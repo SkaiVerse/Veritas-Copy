@@ -39,6 +39,88 @@ private enum EditorOpenBreadcrumbs {
     }
 }
 
+/// Cross-note clipboard for Lasso and Text Box copy/cut payloads.
+/// Each opened note instantiates a fresh `NoteEditorView`, so the payload is kept here (and
+/// mirrored to `UIPasteboard.general` via custom UTIs) to survive note switches.
+@MainActor
+final class VeritasEditorClipboard {
+    static let shared = VeritasEditorClipboard()
+
+    static let lassoBundlePasteboardType = "com.skaiverse.veritas.lasso-bundle"
+    static let textBoxPasteboardType = "com.skaiverse.veritas.textbox"
+
+    struct LassoBundle: Codable {
+        var strokes: [InkStroke]
+        var shapes: [ShapeObject]
+        var textBoxes: [NoteTextBox]
+        var images: [VeritasImageObject]
+        var stickers: [StickerObject]
+        var mediaEmbeds: [MediaEmbedObject]
+        var tapes: [TapeStrip]
+        var mindMaps: [VeritasMindMapObject]
+        var pins: [VeritasPinObject]
+    }
+
+    private var cachedLasso: LassoBundle?
+    private var cachedTextBox: NoteTextBox?
+    private var didAttemptLassoRestore = false
+    private var didAttemptTextBoxRestore = false
+
+    var lassoPayload: LassoBundle? {
+        get {
+            if let cachedLasso { return cachedLasso }
+            guard !didAttemptLassoRestore else { return nil }
+            didAttemptLassoRestore = true
+            guard UIPasteboard.general.contains(pasteboardTypes: [Self.lassoBundlePasteboardType]),
+                  let data = UIPasteboard.general.data(forPasteboardType: Self.lassoBundlePasteboardType),
+                  let decoded = try? JSONDecoder().decode(LassoBundle.self, from: data) else {
+                return nil
+            }
+            cachedLasso = decoded
+            return decoded
+        }
+        set {
+            cachedLasso = newValue
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                UIPasteboard.general.setData(data, forPasteboardType: Self.lassoBundlePasteboardType)
+            } else if newValue == nil {
+                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                    var item = item
+                    item.removeValue(forKey: Self.lassoBundlePasteboardType)
+                    return item
+                }
+            }
+        }
+    }
+
+    var textBoxPayload: NoteTextBox? {
+        get {
+            if let cachedTextBox { return cachedTextBox }
+            guard !didAttemptTextBoxRestore else { return nil }
+            didAttemptTextBoxRestore = true
+            guard UIPasteboard.general.contains(pasteboardTypes: [Self.textBoxPasteboardType]),
+                  let data = UIPasteboard.general.data(forPasteboardType: Self.textBoxPasteboardType),
+                  let decoded = try? JSONDecoder().decode(NoteTextBox.self, from: data) else {
+                return nil
+            }
+            cachedTextBox = decoded
+            return decoded
+        }
+        set {
+            cachedTextBox = newValue
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                UIPasteboard.general.setData(data, forPasteboardType: Self.textBoxPasteboardType)
+            } else if newValue == nil {
+                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                    var item = item
+                    item.removeValue(forKey: Self.textBoxPasteboardType)
+                    return item
+                }
+            }
+        }
+    }
+}
+
 /// Primary Veritas note editor hosting the 240Hz UIKit+Metal vector ink engine,
 /// layered Paper Fill -> Vector PDF -> Procedural Patterns/Shapes/Tape -> Metal Ink,
 /// 4-edge dockable dual-tier toolbar, live Shape/Lasso manipulation, interactive full-screen Ruler
@@ -165,7 +247,10 @@ public struct NoteEditorView: View {
     @State private var lassoSelectionPolygon: [Vec2] = []
     @State private var lassoSelectionRect: RectD = .zero
     @State private var lassoDragTranslationCanvas: Vec2 = .zero
-    @State private var copiedLassoPayload: (strokes: [InkStroke], shapes: [ShapeObject], textBoxes: [NoteTextBox], images: [VeritasImageObject], stickers: [StickerObject], mediaEmbeds: [MediaEmbedObject], tapes: [TapeStrip], mindMaps: [VeritasMindMapObject], pins: [VeritasPinObject])?
+    private var copiedLassoPayload: VeritasEditorClipboard.LassoBundle? {
+        get { VeritasEditorClipboard.shared.lassoPayload }
+        nonmutating set { VeritasEditorClipboard.shared.lassoPayload = newValue }
+    }
     @State private var pendingPasteCanvasPoint: Vec2? = nil
     @State private var showLassoStylePopover = false
     @State private var lassoStrokeWidthSlider: Double = 3.1875
@@ -208,7 +293,10 @@ public struct NoteEditorView: View {
     // Native UITextView Text Box editor state & clipboard
     @State private var selectedTextBoxID: UUID?
     @State private var editingTextBoxID: UUID?
-    @State private var copiedTextBoxPayload: NoteTextBox?
+    private var copiedTextBoxPayload: NoteTextBox? {
+        get { VeritasEditorClipboard.shared.textBoxPayload }
+        nonmutating set { VeritasEditorClipboard.shared.textBoxPayload = newValue }
+    }
     @State private var showTextFontPopover = false
     @State private var fontSearchQuery = ""
     @State private var textBoxWidthDragStart: (id: UUID, width: Double)?
@@ -6539,6 +6627,8 @@ public struct NoteEditorView: View {
                     updatedDoc.strokes[i].segments[j].p1 = updatedDoc.strokes[i].segments[j].p1 + d
                 }
                 updatedDoc.strokes[i].recomputeBounds()
+                let b = updatedDoc.strokes[i].bounds
+                updatedDoc.strokes[i].pageIndex = pageIndex(at: Vec2(b.midX, b.midY))
                 StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                     &updatedDoc.strokes[i],
                     in: updatedDoc.stickers,
@@ -6562,6 +6652,8 @@ public struct NoteEditorView: View {
                 for eIdx in updatedDoc.shapes[i].erasedPaths.indices {
                     updatedDoc.shapes[i].erasedPaths[eIdx].points = updatedDoc.shapes[i].erasedPaths[eIdx].points.map { $0 + d }
                 }
+                let shRect = updatedDoc.shapes[i].rect
+                updatedDoc.shapes[i].pageIndex = pageIndex(at: Vec2(shRect.midX, shRect.midY))
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &updatedDoc.shapes[i],
                     in: updatedDoc.stickers,
@@ -6576,6 +6668,8 @@ public struct NoteEditorView: View {
             for i in updatedDoc.textBoxes.indices where tbSet.contains(updatedDoc.textBoxes[i].id) && !updatedDoc.textBoxes[i].isLocked {
                 updatedDoc.textBoxes[i].rect.x += d.x
                 updatedDoc.textBoxes[i].rect.y += d.y
+                let tbRect = updatedDoc.textBoxes[i].rect
+                updatedDoc.textBoxes[i].pageIndex = pageIndex(at: Vec2(tbRect.midX, tbRect.midY))
                 StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
                     &updatedDoc.textBoxes[i],
                     in: updatedDoc.stickers,
@@ -6623,6 +6717,8 @@ public struct NoteEditorView: View {
                 updatedDoc.tapes[i].start = updatedDoc.tapes[i].start + d
                 updatedDoc.tapes[i].end = updatedDoc.tapes[i].end + d
                 updatedDoc.tapes[i].points = updatedDoc.tapes[i].points.map { $0 + d }
+                let tpMid = (updatedDoc.tapes[i].start + updatedDoc.tapes[i].end) * 0.5
+                updatedDoc.tapes[i].pageIndex = pageIndex(at: tpMid)
             }
 
             let mmSet = Set(lassoSelectedMindMapIDs)
@@ -6848,7 +6944,7 @@ public struct NoteEditorView: View {
         let tpSet = Set(lassoSelectedTapeIDs)
         let mmSet = Set(lassoSelectedMindMapIDs)
         let pinSet = Set(lassoSelectedPinIDs)
-        copiedLassoPayload = (
+        copiedLassoPayload = VeritasEditorClipboard.LassoBundle(
             strokes: document.strokes.filter { sSet.contains($0.id) },
             shapes: document.shapes.filter { shSet.contains($0.id) },
             textBoxes: document.textBoxes.filter { tbSet.contains($0.id) },
@@ -6930,6 +7026,7 @@ public struct NoteEditorView: View {
             st.id = UUID()
             stickerIDMap[oldID] = st.id
             st.rect.x += off.x; st.rect.y += off.y
+            st.pageIndex = pageIndex(at: Vec2(st.rect.midX, st.rect.midY))
             document.stickers.append(st)
             newStickerIDs.append(st.id)
         }
@@ -6943,6 +7040,7 @@ public struct NoteEditorView: View {
                 s.segments[j].p1 = s.segments[j].p1 + off
             }
             s.recomputeBounds()
+            s.pageIndex = pageIndex(at: Vec2(s.bounds.midX, s.bounds.midY))
             StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                 &s,
                 in: document.stickers,
@@ -6965,6 +7063,7 @@ public struct NoteEditorView: View {
             for idx in sh.erasedPaths.indices {
                 sh.erasedPaths[idx].points = sh.erasedPaths[idx].points.map { $0 + off }
             }
+            sh.pageIndex = pageIndex(at: Vec2(sh.rect.midX, sh.rect.midY))
             StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                 &sh,
                 in: document.stickers,
@@ -6978,6 +7077,7 @@ public struct NoteEditorView: View {
             tb.id = UUID()
             tb.parentStickerID = tb.parentStickerID.flatMap { stickerIDMap[$0] }
             tb.rect.x += off.x; tb.rect.y += off.y
+            tb.pageIndex = pageIndex(at: Vec2(tb.rect.midX, tb.rect.midY))
             StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
                 &tb,
                 in: document.stickers,
@@ -6991,12 +7091,14 @@ public struct NoteEditorView: View {
         for var im in payload.images {
             im.id = UUID()
             im.rect.x += off.x; im.rect.y += off.y
+            im.pageIndex = pageIndex(at: Vec2(im.rect.midX, im.rect.midY))
             document.images.append(im)
             newImageIDs.append(im.id)
         }
         for var m in payload.mediaEmbeds {
             m.id = UUID()
             m.rect.x += off.x; m.rect.y += off.y
+            m.pageIndex = pageIndex(at: Vec2(m.rect.midX, m.rect.midY))
             document.mediaEmbeds.append(m)
             newMediaIDs.append(m.id)
         }
@@ -7005,6 +7107,8 @@ public struct NoteEditorView: View {
             tp.start = tp.start + off
             tp.end = tp.end + off
             tp.points = tp.points.map { $0 + off }
+            let tpMid = (tp.start + tp.end) * 0.5
+            tp.pageIndex = pageIndex(at: tpMid)
             document.tapes.append(tp)
             newTapeIDs.append(tp.id)
         }
