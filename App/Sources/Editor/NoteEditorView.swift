@@ -121,6 +121,25 @@ final class VeritasEditorClipboard {
     }
 }
 
+/// Insert-space divider direction shown by the Add Space tool.
+enum SpaceDividerDirection: String, CaseIterable, Identifiable {
+    case down = "Down"
+    case up = "Up"
+    case right = "Right"
+    case left = "Left"
+
+    var id: String { rawValue }
+    var isHorizontal: Bool { self == .down || self == .up }
+    var systemImage: String {
+        switch self {
+        case .down: return "arrow.down.to.line"
+        case .up: return "arrow.up.to.line"
+        case .right: return "arrow.right.to.line"
+        case .left: return "arrow.left.to.line"
+        }
+    }
+}
+
 /// Primary Veritas note editor hosting the 240Hz UIKit+Metal vector ink engine,
 /// layered Paper Fill -> Vector PDF -> Procedural Patterns/Shapes/Tape -> Metal Ink,
 /// 4-edge dockable dual-tier toolbar, live Shape/Lasso manipulation, interactive full-screen Ruler
@@ -141,6 +160,10 @@ public struct NoteEditorView: View {
     // Tool & canvas state
     @State private var activeTool: ActiveEditorTool = .fountain
     @State private var previousInkTool: ActiveEditorTool = .fountain
+    @State private var spaceDividerDirection: SpaceDividerDirection = .down
+    @State private var spaceDividerCanvasPoint: Vec2?
+    @State private var spaceDividerDragDelta: Double = 0
+    @State private var isDraggingSpaceDivider = false
     @State private var eraserMode: EraserMode = .partial
     @State private var eraserRadius: Double = 14.0
     @State private var styleState = ToolbarToolStyleState()
@@ -927,6 +950,13 @@ public struct NoteEditorView: View {
     }
 
     private func handleActiveToolChanged(_ newTool: ActiveEditorTool) {
+        if newTool == .addSpace {
+            resetSpaceDividerPosition()
+        } else {
+            spaceDividerCanvasPoint = nil
+            spaceDividerDragDelta = 0
+            isDraggingSpaceDivider = false
+        }
         if [.pen, .fountain, .pencil, .calligraphy, .highlighter].contains(newTool) {
             previousInkTool = newTool
         }
@@ -946,6 +976,210 @@ public struct NoteEditorView: View {
         }
         if newTool != .lasso && newTool != .shapes {
             selectedImageID = nil
+        }
+    }
+
+    private func resetSpaceDividerPosition() {
+        if document.layoutMode == .whiteboard, containerSize.width > 1, containerSize.height > 1 {
+            let center = viewport.viewToCanvas(
+                CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)
+            )
+            spaceDividerCanvasPoint = center
+        } else {
+            let rect = pageBoundsRect(forPageIndex: currentPageIndex)
+            spaceDividerCanvasPoint = Vec2(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5)
+        }
+        spaceDividerDragDelta = 0
+        isDraggingSpaceDivider = false
+    }
+
+    private func commitSpaceDividerDrag() {
+        guard activeTool == .addSpace,
+              let base = spaceDividerCanvasPoint else { return }
+        let delta = spaceDividerDragDelta
+        spaceDividerDragDelta = 0
+        isDraggingSpaceDivider = false
+        guard abs(delta) >= 2.0 else { return }
+
+        pushUndoSnapshot()
+        var updated = document
+        let targetPage: Int? = updated.layoutMode == .whiteboard ? nil : currentPageIndex
+        let horizontal = spaceDividerDirection.isHorizontal
+        let dividerCoord = horizontal ? base.y : base.x
+
+        func shouldShift(_ rect: RectD, pageIndex: Int) -> Bool {
+            if let targetPage, pageIndex != targetPage { return false }
+            switch spaceDividerDirection {
+            case .down: return rect.minY >= dividerCoord
+            case .up: return rect.maxY <= dividerCoord
+            case .right: return rect.minX >= dividerCoord
+            case .left: return rect.maxX <= dividerCoord
+            }
+        }
+
+        for i in updated.strokes.indices where shouldShift(updated.strokes[i].bounds, pageIndex: updated.strokes[i].pageIndex) {
+            for s in updated.strokes[i].segments.indices {
+                if horizontal {
+                    updated.strokes[i].segments[s].p0.y += delta
+                    updated.strokes[i].segments[s].cp1.y += delta
+                    updated.strokes[i].segments[s].cp2.y += delta
+                    updated.strokes[i].segments[s].p1.y += delta
+                } else {
+                    updated.strokes[i].segments[s].p0.x += delta
+                    updated.strokes[i].segments[s].cp1.x += delta
+                    updated.strokes[i].segments[s].cp2.x += delta
+                    updated.strokes[i].segments[s].p1.x += delta
+                }
+            }
+            updated.strokes[i].recomputeBounds()
+        }
+        for i in updated.shapes.indices where shouldShift(updated.shapes[i].rect, pageIndex: updated.shapes[i].pageIndex) {
+            if horizontal {
+                updated.shapes[i].rect.y += delta
+                if let p = updated.shapes[i].lineStart { updated.shapes[i].lineStart = Vec2(p.x, p.y + delta) }
+                if let p = updated.shapes[i].lineEnd { updated.shapes[i].lineEnd = Vec2(p.x, p.y + delta) }
+                if let p = updated.shapes[i].controlPoint { updated.shapes[i].controlPoint = Vec2(p.x, p.y + delta) }
+            } else {
+                updated.shapes[i].rect.x += delta
+                if let p = updated.shapes[i].lineStart { updated.shapes[i].lineStart = Vec2(p.x + delta, p.y) }
+                if let p = updated.shapes[i].lineEnd { updated.shapes[i].lineEnd = Vec2(p.x + delta, p.y) }
+                if let p = updated.shapes[i].controlPoint { updated.shapes[i].controlPoint = Vec2(p.x + delta, p.y) }
+            }
+        }
+        for i in updated.textBoxes.indices where shouldShift(updated.textBoxes[i].rect, pageIndex: updated.textBoxes[i].pageIndex) {
+            if horizontal { updated.textBoxes[i].rect.y += delta } else { updated.textBoxes[i].rect.x += delta }
+        }
+        for i in updated.images.indices where shouldShift(updated.images[i].rect, pageIndex: updated.images[i].pageIndex) {
+            if horizontal { updated.images[i].rect.y += delta } else { updated.images[i].rect.x += delta }
+        }
+        for i in updated.stickers.indices where shouldShift(updated.stickers[i].rect, pageIndex: updated.stickers[i].pageIndex) {
+            if horizontal { updated.stickers[i].rect.y += delta } else { updated.stickers[i].rect.x += delta }
+        }
+        for i in updated.mediaEmbeds.indices where shouldShift(updated.mediaEmbeds[i].rect, pageIndex: updated.mediaEmbeds[i].pageIndex) {
+            if horizontal { updated.mediaEmbeds[i].rect.y += delta } else { updated.mediaEmbeds[i].rect.x += delta }
+        }
+        for i in updated.tables.indices where shouldShift(updated.tables[i].rect, pageIndex: updated.tables[i].pageIndex) {
+            if horizontal { updated.tables[i].rect.y += delta } else { updated.tables[i].rect.x += delta }
+        }
+        for i in updated.tapes.indices {
+            let rect = tapeBounds(updated.tapes[i])
+            guard shouldShift(rect, pageIndex: updated.tapes[i].pageIndex) else { continue }
+            if horizontal {
+                updated.tapes[i].start.y += delta
+                updated.tapes[i].end.y += delta
+                updated.tapes[i].points = updated.tapes[i].points.map { Vec2($0.x, $0.y + delta) }
+            } else {
+                updated.tapes[i].start.x += delta
+                updated.tapes[i].end.x += delta
+                updated.tapes[i].points = updated.tapes[i].points.map { Vec2($0.x + delta, $0.y) }
+            }
+        }
+        for i in updated.mindMaps.indices {
+            guard updated.mindMaps[i].pageIndex == targetPage || targetPage == nil else { continue }
+            for n in updated.mindMaps[i].nodes.indices {
+                if horizontal { updated.mindMaps[i].nodes[n].position.y += delta }
+                else { updated.mindMaps[i].nodes[n].position.x += delta }
+            }
+        }
+        for i in updated.pins.indices where shouldShift(RectD(x: updated.pins[i].position.x, y: updated.pins[i].position.y, width: 1, height: 1), pageIndex: updated.pins[i].pageIndex) {
+            if horizontal { updated.pins[i].position.y += delta } else { updated.pins[i].position.x += delta }
+        }
+
+        updated.modifiedAt = Date()
+        document = updated
+        spatialIndex.rebuild(from: updated.strokes)
+        onSaveDocument(updated)
+        spaceDividerCanvasPoint = Vec2(
+            horizontal ? base.x : base.x + delta,
+            horizontal ? base.y + delta : base.y
+        )
+        showToast("Added \(spaceDividerDirection.rawValue.lowercased()) space")
+    }
+
+    private func tapeBounds(_ tape: TapeStrip) -> RectD {
+        let pts = tape.pathPoints
+        let xs = pts.map { $0.x }
+        let ys = pts.map { $0.y }
+        let minX = xs.min() ?? tape.start.x
+        let maxX = xs.max() ?? tape.end.x
+        let minY = ys.min() ?? tape.start.y
+        let maxY = ys.max() ?? tape.end.y
+        return RectD(x: minX, y: minY, width: max(1, maxX - minX), height: max(1, maxY - minY))
+    }
+
+    @ViewBuilder
+    private func spaceDividerOverlay(containerSize: CGSize) -> some View {
+        if activeTool == .addSpace, let base = spaceDividerCanvasPoint {
+            let horizontal = spaceDividerDirection.isHorizontal
+            let pageRect = pageBoundsRect(forPageIndex: currentPageIndex)
+            let liveY = base.y + (horizontal ? spaceDividerDragDelta : 0)
+            let liveX = base.x + (horizontal ? 0 : spaceDividerDragDelta)
+            let isWhiteboard = document.layoutMode == .whiteboard
+            let viewCenter = viewport.viewToCanvas(
+                CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)
+            )
+            let centerCanvas = Vec2(
+                horizontal ? (isWhiteboard ? viewCenter.x : pageRect.x + pageRect.width * 0.5) : liveX,
+                horizontal ? liveY : (isWhiteboard ? viewCenter.y : pageRect.y + pageRect.height * 0.5)
+            )
+            let centerView = viewport.canvasToView(centerCanvas)
+            let lineLength = isWhiteboard
+                ? (horizontal ? containerSize.width : containerSize.height)
+                : CGFloat(horizontal ? pageRect.width : pageRect.height) * viewport.zoom
+
+            ZStack {
+                Capsule()
+                    .fill(palette.accentBlue.opacity(isDraggingSpaceDivider ? 0.95 : 0.72))
+                    .frame(width: horizontal ? max(60, lineLength) : 3, height: horizontal ? 3 : max(60, lineLength))
+                    .shadow(color: palette.accentBlue.opacity(0.35), radius: 4, y: horizontal ? 2 : 0)
+                Circle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 2))
+            }
+            .frame(width: horizontal ? max(60, lineLength) : 44, height: horizontal ? 44 : max(60, lineLength))
+            .contentShape(Rectangle())
+            .position(centerView)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("EditorCanvasSpace"))
+                    .onChanged { value in
+                        isDraggingSpaceDivider = true
+                        let raw = horizontal ? Double(value.translation.height) : Double(value.translation.width)
+                        spaceDividerDragDelta = raw / Double(max(viewport.zoom, 0.05))
+                    }
+                    .onEnded { _ in
+                        commitSpaceDividerDrag()
+                    }
+            )
+            .zIndex(36)
+
+            HStack(spacing: 2) {
+                ForEach(SpaceDividerDirection.allCases) { dir in
+                    Button {
+                        spaceDividerDirection = dir
+                        resetSpaceDividerPosition()
+                    } label: {
+                        Image(systemName: dir.systemImage)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(spaceDividerDirection == dir ? .white : palette.primaryText)
+                            .frame(width: 26, height: 24)
+                            .background(
+                                spaceDividerDirection == dir ? palette.accentBlue : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background(.ultraThickMaterial, in: Capsule())
+            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+            .position(
+                x: centerView.x,
+                y: centerView.y - (horizontal ? 38 : 0) + (horizontal ? 0 : 48)
+            )
+            .zIndex(37)
         }
     }
 
@@ -1186,6 +1420,10 @@ public struct NoteEditorView: View {
                     }
                     .allowsHitTesting(false)
                     .zIndex(51)
+                }
+
+                if !isDualCanvasSplit, activeTool == .addSpace {
+                    spaceDividerOverlay(containerSize: geo.size)
                 }
 
                 if !isDualCanvasSplit, let toastMessage {
@@ -3874,6 +4112,9 @@ public struct NoteEditorView: View {
                         },
                         onSaveDocument: {
                             onSaveDocument(document)
+                        },
+                        onPushUndo: {
+                            pushUndoSnapshot()
                         }
                     )
                 }
@@ -8133,7 +8374,8 @@ public struct NoteEditorView: View {
                 to: &document,
                 assetDirectory: assetDirectory,
                 preferredInsertionPage: currentPageIndex,
-                whiteboardVisibleCenter: visibleCenter
+                whiteboardVisibleCenter: visibleCenter,
+                deduplicationStore: store
             )
             PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
             hideNewNoteQuickBar = true
@@ -8360,7 +8602,7 @@ public struct NoteEditorView: View {
             let pageRect = canvasRect(forPageAt: index)
             guard pageRect.width > 1, pageRect.height > 1, pageRect.contains(canvasPt) else { continue }
 
-            let pdfURL = assetDirectory.appendingPathComponent(filename)
+            let pdfURL = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
             guard let pdfDoc = PDFDocument(url: pdfURL),
                   let pdfPage = pdfDoc.page(at: pdfPageIdx) else { continue }
 
@@ -9244,7 +9486,11 @@ public struct NoteEditorView: View {
     private func exportVectorPDFToShareSheet(fromSecondary: Bool = false) {
         let targetDoc = (fromSecondary ? secondaryDocument : nil) ?? document
         let targetDir = (fromSecondary && secondaryDocument != nil) ? store.assetDirectory(for: targetDoc.id) : assetDirectory
-        let data = PDFAndExportManager.exportVectorPDF(document: targetDoc, assetDirectory: targetDir)
+        let data = PDFAndExportManager.exportVectorPDF(
+            document: targetDoc,
+            assetDirectory: targetDir,
+            contentMatchesTheme: settings.contentMatchesTheme
+        )
         let safeTitle = targetDoc.title.replacingOccurrences(of: "/", with: "-")
         let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).pdf")
         do {
@@ -10026,7 +10272,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                     if let cached = cachedPDFDocs[filename] {
                         pdfDoc = cached
                     } else {
-                        let pdfURL = assetDirectory.appendingPathComponent(filename)
+                        let pdfURL = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
                         let loaded = PDFDocument(url: pdfURL)
                         if loaded == nil {
                             AppLogManager.shared.log(.error, category: "PDF", "Failed loading PDFDocument at \(pdfURL.path)")
@@ -10589,6 +10835,7 @@ private struct SecondarySplitPaneView: View {
 
     @State private var tappedSelection: TappedSelection?
     @State private var editingTextBoxID: UUID?
+    @State private var pendingSplitPasteCanvasPoint: Vec2?
 
     private var hasLassoSelection: Bool {
         !lassoSelectedStrokeIDs.isEmpty ||
@@ -10648,6 +10895,9 @@ private struct SecondarySplitPaneView: View {
                         splitCanvasLayers(paneSize: sGeo.size)
                             .frame(width: sGeo.size.width, height: sGeo.size.height)
                             .ignoresSafeArea(.all, edges: .bottom)
+                        if let pastePt = pendingSplitPasteCanvasPoint, !isDualCanvasSplit {
+                            splitPastePillView(pastePt)
+                        }
                         if !isDualCanvasSplit {
                             splitHeaderPill
                         }
@@ -11437,6 +11687,252 @@ private struct SecondarySplitPaneView: View {
         )
     }
 
+    private var hasSplitClipboardContent: Bool {
+        VeritasEditorClipboard.shared.lassoPayload != nil
+            || VeritasEditorClipboard.shared.textBoxPayload != nil
+    }
+
+    private func splitPastePillView(_ pastePt: Vec2) -> some View {
+        let screenPt = viewport.canvasToView(pastePt)
+        return Button {
+            pasteSplitClipboardAtCanvasPoint(pastePt)
+        } label: {
+            Label("Paste", systemImage: "doc.on.clipboard")
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.ultraThickMaterial, in: Capsule())
+                .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+                .shadow(color: .black.opacity(0.20), radius: 6, y: 2)
+        }
+        .buttonStyle(.plain)
+        .position(x: screenPt.x, y: max(44, screenPt.y - 34))
+        .zIndex(34)
+    }
+
+    private func copySplitLassoSelection() {
+        let sSet = Set(lassoSelectedStrokeIDs)
+        let shSet = Set(lassoSelectedShapeIDs)
+        let tbSet = Set(lassoSelectedTextBoxIDs)
+        let imSet = Set(lassoSelectedImageIDs)
+        let stSet = Set(lassoSelectedStickerIDs)
+        let mSet = Set(lassoSelectedMediaIDs)
+        let tpSet = Set(lassoSelectedTapeIDs)
+        VeritasEditorClipboard.shared.lassoPayload = VeritasEditorClipboard.LassoBundle(
+            strokes: document.strokes.filter { sSet.contains($0.id) },
+            shapes: document.shapes.filter { shSet.contains($0.id) },
+            textBoxes: document.textBoxes.filter { tbSet.contains($0.id) },
+            images: document.images.filter { imSet.contains($0.id) },
+            stickers: document.stickers.filter { stSet.contains($0.id) },
+            mediaEmbeds: document.mediaEmbeds.filter { mSet.contains($0.id) },
+            tapes: document.tapes.filter { tpSet.contains($0.id) },
+            mindMaps: [],
+            pins: []
+        )
+        onToast("Copied")
+    }
+
+    private func cutSplitLassoSelection() {
+        copySplitLassoSelection()
+        deleteSplitLassoSelection()
+        onToast("Cut (tap to Paste)")
+    }
+
+    private func pasteSplitLassoSelection() {
+        pasteSplitLassoPayload(offset: Vec2(32, 32))
+    }
+
+    private func pasteSplitClipboardAtCanvasPoint(_ targetPt: Vec2) {
+        pendingSplitPasteCanvasPoint = nil
+        if let payload = VeritasEditorClipboard.shared.lassoPayload {
+            var rects: [RectD] = payload.strokes.map(\.bounds)
+            rects.append(contentsOf: payload.shapes.map(\.rect))
+            rects.append(contentsOf: payload.textBoxes.map(\.rect))
+            rects.append(contentsOf: payload.images.map(\.rect))
+            rects.append(contentsOf: payload.stickers.map(\.rect))
+            rects.append(contentsOf: payload.mediaEmbeds.map(\.rect))
+            rects.append(contentsOf: payload.tapes.map(Self.tapeBoundsForSplitPaste))
+            for map in payload.mindMaps {
+                for node in map.nodes {
+                    rects.append(RectD(x: node.position.x, y: node.position.y, width: 1, height: 1))
+                }
+            }
+            rects.append(contentsOf: payload.pins.map { RectD(x: $0.position.x, y: $0.position.y, width: 1, height: 1) })
+            if let first = rects.first {
+                let union = rects.dropFirst().reduce(first) { $0.union($1) }
+                pasteSplitLassoPayload(offset: Vec2(targetPt.x - union.midX, targetPt.y - union.midY))
+                return
+            }
+        }
+        if var box = VeritasEditorClipboard.shared.textBoxPayload {
+            pushSplitUndo()
+            box.id = UUID()
+            box.rect.x = max(16.0, targetPt.x - box.rect.width * 0.25)
+            box.rect.y = max(16.0, targetPt.y - box.rect.height * 0.5)
+            box.pageIndex = splitPageIndex(at: targetPt)
+            box.isLocked = false
+            box.parentStickerID = nil
+            StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
+                &box,
+                in: document.stickers,
+                inkZOrder: document.inkZOrder,
+                layoutMode: document.layoutMode
+            )
+            document.textBoxes.append(box)
+            document.modifiedAt = Date()
+            onSaveDebounced(document)
+            onToast("Pasted text box")
+        }
+    }
+
+    private static func tapeBoundsForSplitPaste(_ tape: TapeStrip) -> RectD {
+        let pts = tape.pathPoints
+        let x0 = pts.map(\.x).min() ?? tape.start.x
+        let x1 = pts.map(\.x).max() ?? tape.end.x
+        let y0 = pts.map(\.y).min() ?? tape.start.y
+        let y1 = pts.map(\.y).max() ?? tape.end.y
+        return RectD(x: x0, y: y0, width: max(1, x1 - x0), height: max(1, y1 - y0))
+    }
+
+    private func pasteSplitLassoPayload(offset off: Vec2) {
+        guard let payload = VeritasEditorClipboard.shared.lassoPayload else { return }
+        pushSplitUndo()
+        var stickerIDMap: [UUID: UUID] = [:]
+        var newStickerIDs: [UUID] = []
+        for var sticker in payload.stickers {
+            let oldID = sticker.id
+            sticker.id = UUID()
+            stickerIDMap[oldID] = sticker.id
+            sticker.rect.x += off.x
+            sticker.rect.y += off.y
+            sticker.pageIndex = splitPageIndex(at: Vec2(sticker.rect.midX, sticker.rect.midY))
+            document.stickers.append(sticker)
+            newStickerIDs.append(sticker.id)
+        }
+        var newStrokeIDs: [UUID] = []
+        for var stroke in payload.strokes {
+            stroke.id = UUID()
+            stroke.parentStickerID = stroke.parentStickerID.flatMap { stickerIDMap[$0] }
+            for j in stroke.segments.indices {
+                stroke.segments[j].p0 = stroke.segments[j].p0 + off
+                stroke.segments[j].cp1 = stroke.segments[j].cp1 + off
+                stroke.segments[j].cp2 = stroke.segments[j].cp2 + off
+                stroke.segments[j].p1 = stroke.segments[j].p1 + off
+            }
+            stroke.recomputeBounds()
+            stroke.pageIndex = splitPageIndex(at: Vec2(stroke.bounds.midX, stroke.bounds.midY))
+            StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
+                &stroke,
+                in: document.stickers,
+                layoutMode: document.layoutMode,
+                excluding: Set(newStickerIDs)
+            )
+            document.strokes.append(stroke)
+            newStrokeIDs.append(stroke.id)
+        }
+        var newShapeIDs: [UUID] = []
+        for var shape in payload.shapes {
+            shape.id = UUID()
+            shape.parentStickerID = shape.parentStickerID.flatMap { stickerIDMap[$0] }
+            shape.rect.x += off.x
+            shape.rect.y += off.y
+            if let ls = shape.lineStart, let le = shape.lineEnd {
+                shape.lineStart = ls + off
+                shape.lineEnd = le + off
+            }
+            if let cp = shape.controlPoint { shape.controlPoint = cp + off }
+            for idx in shape.erasedPaths.indices {
+                shape.erasedPaths[idx].points = shape.erasedPaths[idx].points.map { $0 + off }
+            }
+            shape.pageIndex = splitPageIndex(at: Vec2(shape.rect.midX, shape.rect.midY))
+            StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
+                &shape,
+                in: document.stickers,
+                layoutMode: document.layoutMode,
+                excluding: Set(newStickerIDs)
+            )
+            document.shapes.append(shape)
+            newShapeIDs.append(shape.id)
+        }
+        var newBoxIDs: [UUID] = []
+        for var box in payload.textBoxes {
+            box.id = UUID()
+            box.parentStickerID = box.parentStickerID.flatMap { stickerIDMap[$0] }
+            box.rect.x += off.x
+            box.rect.y += off.y
+            box.pageIndex = splitPageIndex(at: Vec2(box.rect.midX, box.rect.midY))
+            StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
+                &box,
+                in: document.stickers,
+                inkZOrder: document.inkZOrder,
+                layoutMode: document.layoutMode,
+                excluding: Set(newStickerIDs)
+            )
+            document.textBoxes.append(box)
+            newBoxIDs.append(box.id)
+        }
+        var newImageIDs: [UUID] = []
+        for var image in payload.images {
+            image.id = UUID()
+            image.rect.x += off.x
+            image.rect.y += off.y
+            image.pageIndex = splitPageIndex(at: Vec2(image.rect.midX, image.rect.midY))
+            document.images.append(image)
+            newImageIDs.append(image.id)
+        }
+        var newMediaIDs: [UUID] = []
+        for var embed in payload.mediaEmbeds {
+            embed.id = UUID()
+            embed.rect.x += off.x
+            embed.rect.y += off.y
+            embed.pageIndex = splitPageIndex(at: Vec2(embed.rect.midX, embed.rect.midY))
+            document.mediaEmbeds.append(embed)
+            newMediaIDs.append(embed.id)
+        }
+        var newTapeIDs: [UUID] = []
+        for var tape in payload.tapes {
+            tape.id = UUID()
+            tape.start = tape.start + off
+            tape.end = tape.end + off
+            tape.points = tape.points.map { $0 + off }
+            let mid = (tape.start + tape.end) * 0.5
+            tape.pageIndex = splitPageIndex(at: mid)
+            document.tapes.append(tape)
+            newTapeIDs.append(tape.id)
+        }
+        for var map in payload.mindMaps {
+            map.id = UUID()
+            var nodeIDMap: [UUID: UUID] = [:]
+            for node in map.nodes { nodeIDMap[node.id] = UUID() }
+            for i in map.nodes.indices {
+                map.nodes[i].id = nodeIDMap[map.nodes[i].id] ?? UUID()
+                map.nodes[i].parentId = map.nodes[i].parentId.flatMap { nodeIDMap[$0] }
+                map.nodes[i].position = map.nodes[i].position + off
+            }
+            map.isLocked = false
+            document.mindMaps.append(map)
+        }
+        for var pin in payload.pins {
+            pin.id = UUID()
+            pin.position = pin.position + off
+            pin.pageIndex = splitPageIndex(at: pin.position)
+            document.pins.append(pin)
+        }
+        lassoSelectedStrokeIDs = newStrokeIDs
+        lassoSelectedShapeIDs = newShapeIDs
+        lassoSelectedTextBoxIDs = newBoxIDs
+        lassoSelectedImageIDs = newImageIDs
+        lassoSelectedStickerIDs = newStickerIDs
+        lassoSelectedMediaIDs = newMediaIDs
+        lassoSelectedTapeIDs = newTapeIDs
+        lassoSelectionPolygon = []
+        recomputeSplitLassoBounds()
+        document.modifiedAt = Date()
+        spatialIndex.rebuild(from: document.strokes)
+        onSaveDebounced(document)
+        onToast("Pasted")
+    }
+
     @ViewBuilder
     private var splitBottomActionPill: some View {
         if hasLassoSelection {
@@ -11444,6 +11940,23 @@ private struct SecondarySplitPaneView: View {
                 Text("Selected")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.primaryText)
+                Button { copySplitLassoSelection() } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                Button { cutSplitLassoSelection() } label: {
+                    Label("Cut", systemImage: "scissors")
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                if hasSplitClipboardContent {
+                    Button { pasteSplitLassoSelection() } label: {
+                        Label("Paste", systemImage: "doc.on.clipboard")
+                            .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.plain)
+                }
                 Button { duplicateSplitLassoSelection() } label: {
                     Label("Duplicate", systemImage: "plus.square.on.square")
                         .font(.caption.weight(.medium))
@@ -11514,6 +12027,7 @@ private struct SecondarySplitPaneView: View {
     }
 
     private func handleSplitSingleTap(at pt: Vec2) {
+        pendingSplitPasteCanvasPoint = nil
         if let hitImg = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) })?.id {
             clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .image(hitImg); return
         }
@@ -11529,9 +12043,15 @@ private struct SecondarySplitPaneView: View {
         if let hitMedia = document.mediaEmbeds.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) })?.id {
             clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .media(hitMedia); return
         }
+        let hadSelection = tappedSelection != nil || hasLassoSelection
         editingTextBoxID = nil
         tappedSelection = nil
         clearLassoSelection()
+        if !hadSelection && hasSplitClipboardContent {
+            pendingSplitPasteCanvasPoint = pt
+        } else {
+            pendingSplitPasteCanvasPoint = nil
+        }
     }
 
     private func handleSplitTapTextCanvas(at pt: Vec2) {
@@ -11656,6 +12176,8 @@ private struct SecondarySplitPaneView: View {
                 updated.strokes[i].segments[j].p1 = updated.strokes[i].segments[j].p1 + d
             }
             updated.strokes[i].recomputeBounds()
+            let strokeBounds = updated.strokes[i].bounds
+            updated.strokes[i].pageIndex = splitPageIndex(at: Vec2(strokeBounds.midX, strokeBounds.midY))
             StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                 &updated.strokes[i],
                 in: updated.stickers,
@@ -11673,6 +12195,7 @@ private struct SecondarySplitPaneView: View {
             for eIdx in updated.shapes[i].erasedPaths.indices {
                 updated.shapes[i].erasedPaths[eIdx].points = updated.shapes[i].erasedPaths[eIdx].points.map { $0 + d }
             }
+            updated.shapes[i].pageIndex = splitPageIndex(at: Vec2(updated.shapes[i].rect.midX, updated.shapes[i].rect.midY))
             StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                 &updated.shapes[i],
                 in: updated.stickers,
@@ -11683,6 +12206,7 @@ private struct SecondarySplitPaneView: View {
         let tbSet = Set(lassoSelectedTextBoxIDs)
         for i in updated.textBoxes.indices where tbSet.contains(updated.textBoxes[i].id) && !updated.textBoxes[i].isLocked {
             updated.textBoxes[i].rect.x += d.x; updated.textBoxes[i].rect.y += d.y
+            updated.textBoxes[i].pageIndex = splitPageIndex(at: Vec2(updated.textBoxes[i].rect.midX, updated.textBoxes[i].rect.midY))
             StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
                 &updated.textBoxes[i],
                 in: updated.stickers,
@@ -11694,20 +12218,25 @@ private struct SecondarySplitPaneView: View {
         let imSet = Set(lassoSelectedImageIDs)
         for i in updated.images.indices where imSet.contains(updated.images[i].id) {
             updated.images[i].rect.x += d.x; updated.images[i].rect.y += d.y
+            updated.images[i].pageIndex = splitPageIndex(at: Vec2(updated.images[i].rect.midX, updated.images[i].rect.midY))
         }
         let stSet = Set(lassoSelectedStickerIDs)
         for i in updated.stickers.indices where stSet.contains(updated.stickers[i].id) && !updated.stickers[i].isLocked {
             updated.stickers[i].rect.x += d.x; updated.stickers[i].rect.y += d.y
+            updated.stickers[i].pageIndex = splitPageIndex(at: Vec2(updated.stickers[i].rect.midX, updated.stickers[i].rect.midY))
         }
         let mSet = Set(lassoSelectedMediaIDs)
         for i in updated.mediaEmbeds.indices where mSet.contains(updated.mediaEmbeds[i].id) && !updated.mediaEmbeds[i].isLocked {
             updated.mediaEmbeds[i].rect.x += d.x; updated.mediaEmbeds[i].rect.y += d.y
+            updated.mediaEmbeds[i].pageIndex = splitPageIndex(at: Vec2(updated.mediaEmbeds[i].rect.midX, updated.mediaEmbeds[i].rect.midY))
         }
         let tpSet = Set(lassoSelectedTapeIDs)
         for i in updated.tapes.indices where tpSet.contains(updated.tapes[i].id) {
             updated.tapes[i].start = updated.tapes[i].start + d
             updated.tapes[i].end = updated.tapes[i].end + d
             updated.tapes[i].points = updated.tapes[i].points.map { $0 + d }
+            let tapeMid = (updated.tapes[i].start + updated.tapes[i].end) * 0.5
+            updated.tapes[i].pageIndex = splitPageIndex(at: tapeMid)
         }
         updated.modifiedAt = Date()
         document = updated

@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// Local-first offline document and library store backed by Application Support files.
 public final class VeritasLibraryStore: @unchecked Sendable {
@@ -44,7 +45,11 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         self.rootDirectory = base
         self.notesDirectory = base.appendingPathComponent("Notes", isDirectory: true)
         self.assetsDirectory = base.appendingPathComponent("Assets", isDirectory: true)
-        self.thumbnailsDirectory = base.appendingPathComponent("Thumbnails", isDirectory: true)
+        // Thumbnails are disposable derived data: keep them in Caches/Thumbnails
+        // so app launches paint instantly without re-parsing or re-rendering notes.
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        self.thumbnailsDirectory = caches.appendingPathComponent("Thumbnails", isDirectory: true)
         self.manifestURL = base.appendingPathComponent("manifest.json")
 
         let enc = JSONEncoder()
@@ -165,6 +170,137 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         assetsDirectory.appendingPathComponent(noteId.uuidString, isDirectory: true)
     }
 
+    // MARK: - Deduplicated Global Assets
+
+    /// Chunked SHA-256 so multi-hundred-megabyte PDFs never load fully into memory.
+    public static func sha256Hex(ofFile url: URL, chunkSize: Int = 128 * 1024) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: max(16 * 1024, chunkSize)) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Global content-addressed location for PDFs and other shared attachments.
+    public func globalAssetURL(for filename: String) -> URL {
+        assetsDirectory.appendingPathComponent(filename)
+    }
+
+    /// Resolves an asset filename to the global Assets root first, then the legacy
+    /// per-note folder so older libraries keep opening without migration.
+    public func resolveAssetURL(filename: String, noteID: UUID) -> URL {
+        let global = globalAssetURL(for: filename)
+        if FileManager.default.fileExists(atPath: global.path) { return global }
+        return assetDirectory(for: noteID).appendingPathComponent(filename)
+    }
+
+    /// Copies a PDF into the shared `Assets/<sha256>.pdf` store. Repeated imports
+    /// of identical bytes reuse the existing file with no second copy.
+    @discardableResult
+    public func importDeduplicatedPDF(from sourceURL: URL) throws -> String {
+        let digest = try Self.sha256Hex(ofFile: sourceURL)
+        let filename = "\(digest).pdf"
+        let destination = globalAssetURL(for: filename)
+        if FileManager.default.fileExists(atPath: destination.path) {
+            return filename
+        }
+        try FileManager.default.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
+        let temp = assetsDirectory.appendingPathComponent(".\(digest).\(UUID().uuidString.prefix(6)).tmp")
+        try FileManager.default.copyItem(at: sourceURL, to: temp)
+        do {
+            try FileManager.default.moveItem(at: temp, to: destination)
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
+            if !FileManager.default.fileExists(atPath: destination.path) { throw error }
+        }
+        return filename
+    }
+
+    /// Every asset filename referenced by any note currently on disk.
+    public func referencedAssetFilenames() -> Set<String> {
+        var names = Set<String>()
+        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: file),
+                  let json = try? JSONSerialization.jsonObject(with: data) else { continue }
+            Self.collectAssetNames(from: json, into: &names)
+        }
+        return names
+    }
+
+    private static func collectAssetNames(from value: Any, into names: inout Set<String>) {
+        if let dict = value as? [String: Any] {
+            for (key, child) in dict {
+                let lower = key.lowercased()
+                if lower.hasSuffix("filename") || lower == "filename" {
+                    if let str = child as? String, !str.isEmpty {
+                        names.insert(str)
+                    }
+                } else {
+                    collectAssetNames(from: child, into: &names)
+                }
+            }
+        } else if let array = value as? [Any] {
+            for child in array { collectAssetNames(from: child, into: &names) }
+        }
+    }
+
+    /// Removes unreferenced shared PDFs and legacy per-note asset folders/files.
+    /// Returns the number of files removed and bytes reclaimed for the Settings report.
+    @discardableResult
+    public func cleanUpUnusedAssets() -> (fileCount: Int, bytesFreed: Int64) {
+        let fm = FileManager.default
+        let referenced = referencedAssetFilenames()
+        var removedFiles = 0
+        var bytes: Int64 = 0
+
+        func size(of url: URL) -> Int64 {
+            let attrs = try? fm.attributesOfItem(atPath: url.path)
+            return (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+        }
+
+        let rootEntries = (try? fm.contentsOfDirectory(at: assetsDirectory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        for entry in rootEntries {
+            let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            if isDir {
+                let name = entry.lastPathComponent
+                if let noteID = UUID(uuidString: name) {
+                    if !fm.fileExists(atPath: noteURL(for: noteID).path) {
+                        bytes += directorySize(entry)
+                        if (try? fm.removeItem(at: entry)) != nil { removedFiles += 1 }
+                    } else {
+                        let legacyFiles = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: [.sizeKey])) ?? []
+                        for file in legacyFiles where !referenced.contains(file.lastPathComponent) {
+                            bytes += size(of: file)
+                            if (try? fm.removeItem(at: file)) != nil { removedFiles += 1 }
+                        }
+                    }
+                }
+            } else if !referenced.contains(entry.lastPathComponent) {
+                bytes += size(of: entry)
+                if (try? fm.removeItem(at: entry)) != nil { removedFiles += 1 }
+            }
+        }
+        return (removedFiles, bytes)
+    }
+
+    private func directorySize(_ url: URL) -> Int64 {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in enumerator {
+            if let attrs = try? fm.attributesOfItem(atPath: file.path),
+               let size = attrs[.size] as? NSNumber {
+                total += size.int64Value
+            }
+        }
+        return total
+    }
+
     public func saveDocument(_ document: VeritasDocument) throws {
         try ioQueue.sync {
             pendingDocSaves[document.id]?.cancel()
@@ -202,6 +338,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         try? FileManager.default.removeItem(at: noteURL(for: id))
         removeThumbnails(for: id)
         try? FileManager.default.removeItem(at: assetDirectory(for: id))
+        // Shared global assets are reference-counted across every note on disk.
+        _ = cleanUpUnusedAssets()
     }
 
     private static func sampleStarterStrokes() -> [InkStroke] {

@@ -128,9 +128,11 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         if shouldIndexPDF,
            let pdfName = page.pdfAssetFilename,
            let pdfIdx = page.pdfPageIndex {
-            let pdfURL = assetsRootDirectory
+            let legacyURL = assetsRootDirectory
                 .appendingPathComponent(document.id.uuidString, isDirectory: true)
                 .appendingPathComponent(pdfName)
+            let globalURL = assetsRootDirectory.appendingPathComponent(pdfName)
+            let pdfURL = FileManager.default.fileExists(atPath: legacyURL.path) ? legacyURL : globalURL
             if let pdfDoc = PDFDocument(url: pdfURL),
                let pdfPage = pdfDoc.page(at: pdfIdx) {
                 let crop = pdfPage.bounds(for: .cropBox)

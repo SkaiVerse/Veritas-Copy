@@ -17,6 +17,7 @@ public enum ToolbarVectorIcon: View {
     case pointer
     case tape
     case panHand
+    case addSpace
     case audioMic
     case settingsGear
 
@@ -191,6 +192,10 @@ public enum ToolbarVectorIcon: View {
 
         case .panHand:
             Image(systemName: "hand.raised")
+                .font(.system(size: 19.5, weight: .light))
+
+        case .addSpace:
+            Image(systemName: "arrow.up.and.down.text.horizontal")
                 .font(.system(size: 19.5, weight: .light))
 
         case .audioMic:

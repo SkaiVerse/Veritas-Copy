@@ -1728,6 +1728,8 @@ public struct VeritasSettings: Codable, Hashable, Sendable {
     public var applePencilHoverEnabled: Bool = true
     public var pencilDoubleTapTogglesEraser: Bool = true
     public var fingerPansOnly: Bool = true
+    /// Default OFF: backups stay lean unless the user opts into readable PDF mirrors.
+    public var autoExportReadablePDFsOnBackup: Bool = false
 
     public init() {}
 
@@ -1736,6 +1738,7 @@ public struct VeritasSettings: Codable, Hashable, Sendable {
         case toolbarDock, defaultLayoutMode, narrowMargins, sharpMediaCorners, showStatusBarInEditor
         case twoFingerTapUndoEnabled, threeFingerTapRedoEnabled, applePencilHoverEnabled
         case pencilDoubleTapTogglesEraser, fingerPansOnly
+        case autoExportReadablePDFsOnBackup
     }
 
     public init(from decoder: Decoder) throws {
@@ -1755,5 +1758,6 @@ public struct VeritasSettings: Codable, Hashable, Sendable {
         applePencilHoverEnabled = try c.decodeIfPresent(Bool.self, forKey: .applePencilHoverEnabled) ?? true
         pencilDoubleTapTogglesEraser = try c.decodeIfPresent(Bool.self, forKey: .pencilDoubleTapTogglesEraser) ?? true
         fingerPansOnly = try c.decodeIfPresent(Bool.self, forKey: .fingerPansOnly) ?? true
+        autoExportReadablePDFsOnBackup = try c.decodeIfPresent(Bool.self, forKey: .autoExportReadablePDFsOnBackup) ?? false
     }
 }

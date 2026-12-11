@@ -1632,7 +1632,8 @@ public struct LibraryRootView: View {
                     try PDFAndExportManager.appendPDFPages(
                         pdfURL: url,
                         to: &doc,
-                        assetDirectory: store.assetDirectory(for: doc.id)
+                        assetDirectory: store.assetDirectory(for: doc.id),
+                        deduplicationStore: store
                     )
                     if doc.pages.isEmpty {
                         doc.pages = [VeritasPage(index: 0)]
@@ -1874,7 +1875,11 @@ public struct LibraryRootView: View {
                 try mdData.write(to: outURL, options: .atomic)
                 libraryShareURLs = [outURL]
             case .pdf:
-                let data = PDFAndExportManager.exportVectorPDF(document: doc, assetDirectory: assetDir)
+                let data = PDFAndExportManager.exportVectorPDF(
+                    document: doc,
+                    assetDirectory: assetDir,
+                    contentMatchesTheme: manifest.settings.contentMatchesTheme
+                )
                 let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).pdf")
                 try data.write(to: outURL, options: .atomic)
                 libraryShareURLs = [outURL]
@@ -1884,7 +1889,11 @@ public struct LibraryRootView: View {
                 try data.write(to: outURL, options: .atomic)
                 libraryShareURLs = [outURL]
             case .png:
-                let imgs = PDFAndExportManager.exportPageImages(document: doc, assetDirectory: assetDir)
+                let imgs = PDFAndExportManager.exportPageImages(
+                    document: doc,
+                    assetDirectory: assetDir,
+                    contentMatchesTheme: manifest.settings.contentMatchesTheme
+                )
                 var urls: [URL] = []
                 for (idx, data) in imgs.enumerated() {
                     let suffix = imgs.count > 1 ? "_Page\(idx + 1)" : ""
@@ -2008,7 +2017,7 @@ private struct CachedNoteThumbnailView: View {
 
     var body: some View {
         Group {
-            if let img = renderedImage {
+            if let img = renderedImage ?? ThumbnailMemoryCache.shared.image(for: cacheKey) {
                 Image(uiImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
@@ -2135,7 +2144,7 @@ private struct CachedNoteThumbnailView: View {
             if let page0 = doc.pages.first,
                let pdfName = page0.pdfAssetFilename,
                let pdfIdx = page0.pdfPageIndex,
-               let pdfDoc = PDFDocument(url: store.assetDirectory(for: doc.id).appendingPathComponent(pdfName)),
+               let pdfDoc = PDFDocument(url: store.resolveAssetURL(filename: pdfName, noteID: doc.id)),
                let pdfPage = pdfDoc.page(at: pdfIdx) {
                 let crop = pdfPage.bounds(for: .cropBox)
                 let isRotated = (pdfPage.rotation % 180 != 0)

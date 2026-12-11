@@ -209,7 +209,8 @@ public struct VeritasApp: App {
                 try PDFAndExportManager.appendPDFPages(
                     pdfURL: url,
                     to: &doc,
-                    assetDirectory: store.assetDirectory(for: doc.id)
+                    assetDirectory: store.assetDirectory(for: doc.id),
+                    deduplicationStore: store
                 )
                 if doc.pages.isEmpty { doc.pages = [VeritasPage(index: 0)] }
                 saveUpdatedDocument(doc)

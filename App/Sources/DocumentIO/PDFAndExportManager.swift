@@ -25,27 +25,49 @@ public enum PDFAndExportManager {
         return true
     }
 
+    /// Resolves a shared `Assets/<sha256>.pdf` file first, falling back to the
+    /// legacy per-note `Assets/<noteID>/` folder for older libraries.
+    public static func resolveAssetURL(filename: String, assetDirectory: URL) -> URL {
+        let fm = FileManager.default
+        let legacy = assetDirectory.appendingPathComponent(filename)
+        if fm.fileExists(atPath: legacy.path) { return legacy }
+        let global = assetDirectory.deletingLastPathComponent().appendingPathComponent(filename)
+        if fm.fileExists(atPath: global.path) { return global }
+        return legacy
+    }
+
     @discardableResult
     public static func appendPDFPages(
         pdfURL: URL,
         to document: inout VeritasDocument,
         assetDirectory: URL,
         preferredInsertionPage: Int? = nil,
-        whiteboardVisibleCenter: Vec2? = nil
+        whiteboardVisibleCenter: Vec2? = nil,
+        deduplicationStore: VeritasLibraryStore? = nil
     ) throws -> Int {
-        try FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
-        let baseName = pdfURL.lastPathComponent
-        var filename = baseName
-        var dest = assetDirectory.appendingPathComponent(filename)
-        if FileManager.default.fileExists(atPath: dest.path) {
-            let stem = pdfURL.deletingPathExtension().lastPathComponent
-            let ext = pdfURL.pathExtension.isEmpty ? "pdf" : pdfURL.pathExtension
-            filename = "\(stem)_\(UUID().uuidString.prefix(6)).\(ext)"
-            dest = assetDirectory.appendingPathComponent(filename)
+        let filename: String
+        let resolvedSourceURL: URL
+        if let deduplicationStore {
+            try FileManager.default.createDirectory(at: deduplicationStore.assetsDirectory, withIntermediateDirectories: true)
+            filename = try deduplicationStore.importDeduplicatedPDF(from: pdfURL)
+            resolvedSourceURL = deduplicationStore.globalAssetURL(for: filename)
+        } else {
+            try FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
+            let baseName = pdfURL.lastPathComponent
+            var candidate = baseName
+            var dest = assetDirectory.appendingPathComponent(candidate)
+            if FileManager.default.fileExists(atPath: dest.path) {
+                let stem = pdfURL.deletingPathExtension().lastPathComponent
+                let ext = pdfURL.pathExtension.isEmpty ? "pdf" : pdfURL.pathExtension
+                candidate = "\(stem)_\(UUID().uuidString.prefix(6)).\(ext)"
+                dest = assetDirectory.appendingPathComponent(candidate)
+            }
+            try FileManager.default.copyItem(at: pdfURL, to: dest)
+            filename = candidate
+            resolvedSourceURL = dest
         }
-        try FileManager.default.copyItem(at: pdfURL, to: dest)
 
-        guard let pdf = PDFDocument(url: dest), pdf.pageCount > 0 else {
+        guard let pdf = PDFDocument(url: resolvedSourceURL), pdf.pageCount > 0 else {
             throw NSError(domain: "VeritasDocumentIO", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid PDF document"])
         }
 
@@ -168,6 +190,25 @@ public enum PDFAndExportManager {
         var assets: [String: Data]
     }
 
+    /// All asset filenames the document can reference. Used to bundle shared
+    /// global PDFs without sweeping unrelated files in the library.
+    static func referencedAssetNames(in document: VeritasDocument) -> Set<String> {
+        var names = Set<String>()
+        func add(_ value: String?) {
+            if let value, !value.isEmpty { names.insert(value) }
+        }
+        for page in document.pages { add(page.pdfAssetFilename) }
+        for image in document.images { add(image.assetFilename) }
+        for sticker in document.stickers { add(sticker.customAssetFilename) }
+        for embed in document.mediaEmbeds {
+            add(embed.assetFilename)
+            add(embed.thumbnailFilename)
+        }
+        for track in document.audioTracks { add(track.filename) }
+        add(document.coverSpec?.customImageFilename)
+        return names
+    }
+
     /// Exports a portable `.veritas` archive containing the document + referenced assets (PDFs, images, audio, videos).
     public static func exportVeritasArchive(document: VeritasDocument, assetDirectory: URL? = nil) throws -> Data {
         let enc = JSONEncoder()
@@ -179,6 +220,14 @@ public enum PDFAndExportManager {
             for file in files where file.isFileURL {
                 if let data = try? Data(contentsOf: file) {
                     bundledAssets[file.lastPathComponent] = data
+                }
+            }
+            // Shared content-addressed PDFs live one level above the legacy note folder.
+            let globalDirectory = assetDirectory.deletingLastPathComponent()
+            for name in Self.referencedAssetNames(in: document) where bundledAssets[name] == nil {
+                let globalURL = globalDirectory.appendingPathComponent(name)
+                if let data = try? Data(contentsOf: globalURL) {
+                    bundledAssets[name] = data
                 }
             }
             let bundle = VeritasPortableBundle(formatVersion: 2, document: document, assets: bundledAssets)
@@ -238,11 +287,19 @@ public enum PDFAndExportManager {
     /// Exports an entire note (PDF backgrounds, templates, shapes, highlights, foreground ink, tapes, text, tables, mind maps) into a vector PDF.
     public static func exportVectorPDF(
         document: VeritasDocument,
-        assetDirectory: URL
+        assetDirectory: URL,
+        contentMatchesTheme: Bool = true
     ) -> Data {
         if document.layoutMode == .textDocument {
-            return exportTextDocumentPDF(document: document, assetDirectory: assetDirectory)
+            return exportTextDocumentPDF(
+                document: document,
+                assetDirectory: assetDirectory,
+                contentMatchesTheme: contentMatchesTheme
+            )
         }
+        // Live canvas keeps light-paper colors intact. Only dark paper with
+        // "Content matches theme" adapts ink so PDFs never export black-on-black.
+        let paperAdaptsInk = document.paperColor.isDarkPaper && contentMatchesTheme
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
         let hasAnyNonEmpty = document.pages.indices.contains { !isPageEmpty($0, in: document) }
         return renderer.pdfData { ctx in
@@ -263,7 +320,7 @@ public enum PDFAndExportManager {
 
                 if let pdfName = page.pdfAssetFilename,
                    let pdfIdx = page.pdfPageIndex,
-                   let pdf = PDFDocument(url: assetDirectory.appendingPathComponent(pdfName)),
+                   let pdf = PDFDocument(url: resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)),
                    let pdfPage = pdf.page(at: pdfIdx) {
                     cg.saveGState()
                     let crop = pdfPage.bounds(for: .cropBox)
@@ -287,6 +344,9 @@ public enum PDFAndExportManager {
                 }
 
                 let yShift = -cumulativeY
+                // Imported PDF pages already carry their own paper colors, so only
+                // native paper pages adapt stored ink colors for dark themes.
+                let pageAdaptsInk = paperAdaptsInk && page.pdfAssetFilename == nil
 
                 // 1b. Embedded Photos & Scanned Document Images
                 for imgObj in document.images where imgObj.pageIndex == idx {
@@ -312,19 +372,19 @@ public enum PDFAndExportManager {
                 cg.saveGState()
                 cg.beginTransparencyLayer(auxiliaryInfo: nil)
                 for stroke in pageStrokes where stroke.tool == .highlighter {
-                    drawStroke(stroke, yShift: yShift, in: cg)
+                    drawStroke(stroke, yShift: yShift, invertColor: false, in: cg)
                 }
                 cg.endTransparencyLayer()
                 cg.restoreGState()
 
                 // 3. Shapes + centered labels
                 for shape in document.shapes where shape.pageIndex == idx {
-                    drawShape(shape, yShift: yShift, in: cg)
+                    drawShape(shape, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
                 }
 
                 // 4. Foreground vector ink
                 for stroke in pageStrokes where stroke.tool != .highlighter {
-                    drawStroke(stroke, yShift: yShift, in: cg)
+                    drawStroke(stroke, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
                 }
 
                 // 5. Seamless Tileable Active-Recall Tape strips
@@ -337,7 +397,8 @@ public enum PDFAndExportManager {
                     cg.setLineWidth(CGFloat(tape.thickness))
                     if tape.isRevealed || tape.pattern == .solid {
                         let alpha = tape.isRevealed ? 0.20 : max(0.88, tape.color.a)
-                        cg.setStrokeColor(UIColor(rgba: tape.color.withAlpha(alpha)).cgColor)
+                        let tapeColor = pageAdaptsInk ? tape.color.invertedForDarkPaper().withAlpha(alpha) : tape.color.withAlpha(alpha)
+                        cg.setStrokeColor(UIColor(rgba: tapeColor).cgColor)
                     } else {
                         let tile = PaperCanvasUnderlayView.makeTapeTileImage(pattern: tape.pattern, baseColor: tape.color)
                         cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
@@ -373,7 +434,7 @@ public enum PDFAndExportManager {
 
                     var attrs: [NSAttributedString.Key: Any] = [
                         .font: finalFont,
-                        .foregroundColor: UIColor(rgba: box.color),
+                        .foregroundColor: UIColor(rgba: pageAdaptsInk ? box.color.invertedForDarkPaper() : box.color),
                         .paragraphStyle: para
                     ]
                     if box.isUnderline {
@@ -384,15 +445,15 @@ public enum PDFAndExportManager {
                 }
 
                 // 7. Tables & Mind Maps
-                drawTables(document.tables.filter { $0.pageIndex == idx }, yShift: yShift, in: cg)
-                drawMindMaps(document.mindMaps.filter { $0.pageIndex == idx }, yShift: yShift, in: cg)
+                drawTables(document.tables.filter { $0.pageIndex == idx }, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
+                drawMindMaps(document.mindMaps.filter { $0.pageIndex == idx }, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
 
                 cumulativeY += page.height + 16.0
             }
         }
     }
 
-    private static func exportTextDocumentPDF(document: VeritasDocument, assetDirectory: URL) -> Data {
+    private static func exportTextDocumentPDF(document: VeritasDocument, assetDirectory: URL, contentMatchesTheme: Bool) -> Data {
         let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
         let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
         return renderer.pdfData { ctx in
@@ -401,7 +462,8 @@ public enum PDFAndExportManager {
             cg.setFillColor(UIColor(rgba: document.paperColor.lightColor).cgColor)
             cg.fill(pageBounds)
 
-            let fgColor = document.paperColor.isDarkPaper ? UIColor(white: 0.94, alpha: 1) : UIColor(white: 0.10, alpha: 1)
+            let darkPaper = document.paperColor.isDarkPaper
+            let fgColor = darkPaper ? UIColor(white: 0.94, alpha: 1) : UIColor(white: 0.10, alpha: 1)
             let titleAttrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 24, weight: .bold),
                 .foregroundColor: fgColor
@@ -422,14 +484,15 @@ public enum PDFAndExportManager {
         }
     }
 
-    private static func drawTables(_ tables: [VeritasTableObject], yShift: Double, in cg: CGContext) {
+    private static func drawTables(_ tables: [VeritasTableObject], yShift: Double, invertColor: Bool, in cg: CGContext) {
         for table in tables {
             let rows = max(1, table.rows)
             let cols = max(1, table.columns)
             let cellW = table.rect.width / Double(cols)
             let cellH = table.rect.height / Double(rows)
+            let border = invertColor ? table.borderColor.invertedForDarkPaper() : table.borderColor
             cg.saveGState()
-            cg.setStrokeColor(UIColor(rgba: table.borderColor).cgColor)
+            cg.setStrokeColor(UIColor(rgba: border).cgColor)
             cg.setLineWidth(max(0.8, CGFloat(table.borderWidth)))
             for r in 0..<rows {
                 for c in 0..<cols {
@@ -441,14 +504,14 @@ public enum PDFAndExportManager {
                     )
                     let cell = table.cell(row: r, col: c)
                     if let fill = cell.fillColor {
-                        cg.setFillColor(UIColor(rgba: fill).cgColor)
+                        cg.setFillColor(UIColor(rgba: invertColor ? fill.invertedForDarkPaper() : fill).cgColor)
                         cg.fill(cellRect)
                     }
                     cg.stroke(cellRect)
                     if !cell.text.isEmpty {
                         let attrs: [NSAttributedString.Key: Any] = [
                             .font: UIFont.systemFont(ofSize: CGFloat(cell.fontSize), weight: cell.isBold ? .bold : .regular),
-                            .foregroundColor: UIColor(rgba: table.borderColor)
+                            .foregroundColor: UIColor(rgba: border)
                         ]
                         (cell.text as NSString).draw(in: cellRect.insetBy(dx: 5, dy: 4), withAttributes: attrs)
                     }
@@ -458,13 +521,14 @@ public enum PDFAndExportManager {
         }
     }
 
-    private static func drawMindMaps(_ maps: [VeritasMindMapObject], yShift: Double, in cg: CGContext) {
+    private static func drawMindMaps(_ maps: [VeritasMindMapObject], yShift: Double, invertColor: Bool, in cg: CGContext) {
         for map in maps {
             let byID = Dictionary(uniqueKeysWithValues: map.nodes.map { ($0.id, $0) })
             cg.saveGState()
             for node in map.nodes {
                 guard let pid = node.parentId, let parent = byID[pid] else { continue }
-                cg.setStrokeColor(UIColor(rgba: node.color).cgColor)
+                let nodeColor = invertColor ? node.color.invertedForDarkPaper() : node.color
+                cg.setStrokeColor(UIColor(rgba: nodeColor).cgColor)
                 cg.setLineWidth(2.0)
                 let p0 = CGPoint(x: parent.position.x, y: parent.position.y + yShift)
                 let p1 = CGPoint(x: node.position.x, y: node.position.y + yShift)
@@ -476,7 +540,7 @@ public enum PDFAndExportManager {
             for node in map.nodes {
                 let rect = CGRect(x: node.position.x - 58, y: node.position.y + yShift - 18, width: 116, height: 36)
                 let path = UIBezierPath(roundedRect: rect, cornerRadius: 10)
-                cg.setFillColor(UIColor(rgba: node.color).cgColor)
+                cg.setFillColor(UIColor(rgba: invertColor ? node.color.invertedForDarkPaper() : node.color).cgColor)
                 cg.addPath(path.cgPath)
                 cg.fillPath()
                 let attrs: [NSAttributedString.Key: Any] = [
@@ -492,9 +556,14 @@ public enum PDFAndExportManager {
     /// Exports non-empty pages as high-resolution PNG images (skipping blank pages unless all pages are blank).
     public static func exportPageImages(
         document: VeritasDocument,
-        assetDirectory: URL
+        assetDirectory: URL,
+        contentMatchesTheme: Bool = true
     ) -> [Data] {
-        let pdfData = exportVectorPDF(document: document, assetDirectory: assetDirectory)
+        let pdfData = exportVectorPDF(
+            document: document,
+            assetDirectory: assetDirectory,
+            contentMatchesTheme: contentMatchesTheme
+        )
         guard let pdf = PDFDocument(data: pdfData) else { return [] }
         var imagesData: [Data] = []
         for idx in 0..<pdf.pageCount {
@@ -773,7 +842,7 @@ public enum PDFAndExportManager {
         cg.restoreGState()
     }
 
-    private static func drawShape(_ shape: ShapeObject, yShift: Double, in cg: CGContext) {
+    private static func drawShape(_ shape: ShapeObject, yShift: Double, invertColor: Bool, in cg: CGContext) {
         let r = CGRect(x: shape.rect.x, y: shape.rect.y + yShift, width: shape.rect.width, height: shape.rect.height)
         cg.saveGState()
         if shape.kind != .connector && shape.kind != .arrow && abs(shape.rotation) > 1e-4 {
@@ -873,14 +942,17 @@ public enum PDFAndExportManager {
         }
         if let fill = shape.fillColor, shape.kind != .connector && shape.kind != .arrow {
             cg.addPath(path)
-            cg.setFillColor(UIColor(rgba: fill).cgColor)
+            cg.setFillColor(UIColor(rgba: invertColor ? fill.invertedForDarkPaper() : fill).cgColor)
             cg.fillPath()
         }
         if shape.strokeWidth > 0 {
             cg.addPath(path)
-            let drawCol = (shape.toolKind == .highlighter || shape.strokeColor.a < 0.99)
+            var drawCol = (shape.toolKind == .highlighter || shape.strokeColor.a < 0.99)
                 ? ColorRGBA(r: shape.strokeColor.r, g: shape.strokeColor.g, b: shape.strokeColor.b, a: 1.0)
                 : shape.strokeColor
+            if invertColor && shape.toolKind != .highlighter {
+                drawCol = drawCol.invertedForDarkPaper()
+            }
             cg.setStrokeColor(UIColor(rgba: drawCol).cgColor)
             let sw = CGFloat(shape.strokeWidth)
             cg.setLineWidth(sw)
@@ -919,7 +991,7 @@ public enum PDFAndExportManager {
             para.alignment = .center
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 14.0, weight: .medium),
-                .foregroundColor: UIColor(rgba: shape.strokeColor),
+                .foregroundColor: UIColor(rgba: invertColor ? shape.strokeColor.invertedForDarkPaper() : shape.strokeColor),
                 .paragraphStyle: para
             ]
             let textRect = r.insetBy(dx: 8, dy: max(4, (r.height - 22) * 0.5))
@@ -929,10 +1001,11 @@ public enum PDFAndExportManager {
         cg.restoreGState()
     }
 
-    private static func drawStroke(_ stroke: InkStroke, yShift: Double, in cg: CGContext) {
+    private static func drawStroke(_ stroke: InkStroke, yShift: Double, invertColor: Bool, in cg: CGContext) {
         cg.setLineCap(.round)
         cg.setLineJoin(.round)
-        cg.setStrokeColor(UIColor(rgba: stroke.color).cgColor)
+        let color = (invertColor && stroke.tool != .highlighter) ? stroke.color.invertedForDarkPaper() : stroke.color
+        cg.setStrokeColor(UIColor(rgba: color).cgColor)
         for seg in stroke.segments {
             cg.beginPath()
             cg.move(to: CGPoint(x: seg.p0.x, y: seg.p0.y + yShift))

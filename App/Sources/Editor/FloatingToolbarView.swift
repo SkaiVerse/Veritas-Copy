@@ -412,6 +412,10 @@ public struct FloatingToolbarView: View {
             activeTool = .pan
         }
 
+        toolButton(.addSpace, icon: .addSpace, underline: palette.accentBlue, isActive: activeTool == .addSpace) {
+            activeTool = .addSpace
+        }
+
         actionButton(icon: .audioMic, isActive: isRecordingAudio, tintOverride: isRecordingAudio ? .red : nil) {
             onToggleAudioRecording()
         }

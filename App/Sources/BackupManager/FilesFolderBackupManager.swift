@@ -13,6 +13,7 @@ public final class FilesFolderBackupManager: ObservableObject {
     @Published public private(set) var destinationName: String?
     @Published public private(set) var lastBackupDate: Date?
     @Published public private(set) var statusMessage: String = "No custom folder selected (use Built-in Files or Connect Folder)"
+    @Published public private(set) var lastCleanupReport: String?
     private var activePickerCoordinator: NativeFolderPickerCoordinator?
     private weak var activePickerController: UIDocumentPickerViewController?
     private var isPresentingPicker = false
@@ -485,10 +486,8 @@ public final class FilesFolderBackupManager: ObservableObject {
         let fm = FileManager.default
         let notesBackup = backupDir.appendingPathComponent("Notes", isDirectory: true)
         let assetsBackup = backupDir.appendingPathComponent("Assets", isDirectory: true)
-        let subjectsBackup = backupDir.appendingPathComponent("Subjects", isDirectory: true)
         try fm.createDirectory(at: notesBackup, withIntermediateDirectories: true)
         try fm.createDirectory(at: assetsBackup, withIntermediateDirectories: true)
-        try fm.createDirectory(at: subjectsBackup, withIntermediateDirectories: true)
 
         let manifestSrc = store.rootDirectory.appendingPathComponent("manifest.json")
         if fm.fileExists(atPath: manifestSrc.path) {
@@ -506,16 +505,34 @@ public final class FilesFolderBackupManager: ObservableObject {
             copiedCount += 1
         }
 
-        // Full Asset Parity: PDFs, embedded photos, scans, and audio recordings
-        let assetFolders = (try? fm.contentsOfDirectory(at: store.assetsDirectory, includingPropertiesForKeys: nil)) ?? []
-        for folder in assetFolders {
-            let dst = assetsBackup.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
+        // Full Asset Parity: shared SHA-256 PDFs at the Assets root plus legacy note folders.
+        let assetEntries = (try? fm.contentsOfDirectory(at: store.assetsDirectory, includingPropertiesForKeys: nil)) ?? []
+        for entry in assetEntries {
+            let dst = assetsBackup.appendingPathComponent(entry.lastPathComponent, isDirectory: false)
             if fm.fileExists(atPath: dst.path) { try? fm.removeItem(at: dst) }
-            try? fm.copyItem(at: folder, to: dst)
+            try? fm.copyItem(at: entry, to: dst)
         }
 
-        // Subject-organized human-readable Vector PDF mirror
+        // Never delete anything referenced, but prune stale unreferenced global files.
+        let referenced = store.referencedAssetFilenames()
+        let backupAssetEntries = (try? fm.contentsOfDirectory(at: assetsBackup, includingPropertiesForKeys: nil)) ?? []
+        for entry in backupAssetEntries {
+            let isDirectory = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            if !isDirectory && !referenced.contains(entry.lastPathComponent) {
+                try? fm.removeItem(at: entry)
+            }
+        }
+
         let manifest = store.loadManifestOrBootstrap()
+        let subjectsBackup = backupDir.appendingPathComponent("Subjects", isDirectory: true)
+        guard manifest.settings.autoExportReadablePDFsOnBackup else {
+            // Toggle off: remove the readable PDF mirror, never the note/asset backup.
+            try? fm.removeItem(at: subjectsBackup)
+            return copiedCount
+        }
+        try fm.createDirectory(at: subjectsBackup, withIntermediateDirectories: true)
+
+        // Subject-organized human-readable Vector PDF mirror
         let subjectNames = Dictionary(uniqueKeysWithValues: manifest.subjects.map { ($0.id, $0.name) })
         for summary in manifest.summaries where summary.deletedAt == nil {
             guard let doc = try? store.loadDocument(id: summary.id) else { continue }
@@ -525,10 +542,54 @@ public final class FilesFolderBackupManager: ObservableObject {
             try? fm.createDirectory(at: subjDir, withIntermediateDirectories: true)
             let safeTitle = (doc.title.isEmpty ? "Note" : doc.title).replacingOccurrences(of: "/", with: "-")
             let pdfOut = subjDir.appendingPathComponent("\(safeTitle)-\(doc.id.uuidString.prefix(6)).pdf")
-            let pdfData = PDFAndExportManager.exportVectorPDF(document: doc, assetDirectory: store.assetDirectory(for: doc.id))
+            let pdfData = PDFAndExportManager.exportVectorPDF(
+                document: doc,
+                assetDirectory: store.assetDirectory(for: doc.id),
+                contentMatchesTheme: manifest.settings.contentMatchesTheme
+            )
             try? pdfData.write(to: pdfOut, options: .atomic)
         }
         return copiedCount
+    }
+
+    /// Settings → Backup maintenance: removes unreferenced local assets and the
+    /// regenerable Subjects mirror, reporting exactly how much storage was freed.
+    @discardableResult
+    public func cleanUpUnusedAssetsAndMirrors(store: VeritasLibraryStore) -> (fileCount: Int, bytesFreed: Int64) {
+        let local = store.cleanUpUnusedAssets()
+        var files = local.fileCount
+        var bytes = local.bytesFreed
+
+        if let url = resolveBookmarkedURL() {
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            let subjects = url.appendingPathComponent("VeritasBackup", isDirectory: true)
+                .appendingPathComponent("Subjects", isDirectory: true)
+            if FileManager.default.fileExists(atPath: subjects.path) {
+                bytes += Self.directoryByteCount(subjects)
+                if (try? FileManager.default.removeItem(at: subjects)) != nil { files += 1 }
+            }
+        }
+
+        let mb = Double(bytes) / 1_048_576.0
+        let report = String(format: "Cleaned %d items • %.1f MB freed", files, mb)
+        lastCleanupReport = report
+        statusMessage = report
+        AppLogManager.shared.log(.info, category: "BACKUP", report)
+        return (files, bytes)
+    }
+
+    nonisolated private static func directoryByteCount(_ url: URL) -> Int64 {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in enumerator {
+            if let attrs = try? fm.attributesOfItem(atPath: file.path),
+               let size = attrs[.size] as? NSNumber {
+                total += size.int64Value
+            }
+        }
+        return total
     }
 
     public func restoreFromBackup(into store: VeritasLibraryStore) -> Int {

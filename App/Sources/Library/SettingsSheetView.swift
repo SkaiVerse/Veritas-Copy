@@ -266,6 +266,28 @@ public struct SettingsSheetView: View {
                         Label("Delete Old App-Folder Backup Copies", systemImage: "trash")
                     }
                 }
+
+                Toggle(isOn: $manifest.settings.autoExportReadablePDFsOnBackup) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Auto-export readable PDFs to Subjects/ during backup")
+                            .font(.subheadline)
+                        Text("Off by default to keep backups lean. When on, each synced note also gets a human-readable PDF.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Button {
+                    _ = backupManager.cleanUpUnusedAssetsAndMirrors(store: store)
+                } label: {
+                    Label("Clean Up Unused Assets & Mirrors", systemImage: "trash.slash")
+                }
+
+                if let report = backupManager.lastCleanupReport {
+                    Text(report)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             } header: {
                 Text("Automatic Background Folder Sync")
             } footer: {

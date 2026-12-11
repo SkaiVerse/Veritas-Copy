@@ -16,8 +16,23 @@ public struct PageManagerDrawer: View {
     public let onJumpToCanvasRect: ((RectD) -> Void)?
     public let onSelectItemID: ((UUID, String) -> Void)?
     public let onSaveDocument: (() -> Void)?
+    public let onPushUndo: (() -> Void)?
 
     @State private var showBookmarksOnly = false
+    @State private var isSelecting = false
+    @State private var selectedPageIDs: Set<UUID> = []
+    @State private var selectedMediaKeys: Set<String> = []
+    @State private var pendingPDFAction: PendingPDFAction?
+    @State private var showPDFScopeDialog = false
+
+    private enum PendingPDFAction {
+        case copyPages([VeritasPage])
+        case cutPages([VeritasPage])
+        case deletePages([VeritasPage])
+        case copyMedia(String)
+        case cutMedia(String)
+        case movePages(from: IndexSet, to: Int)
+    }
 
     public init(
         document: Binding<VeritasDocument>,
@@ -29,7 +44,8 @@ public struct PageManagerDrawer: View {
         onSelectPage: @escaping (Int) -> Void,
         onJumpToCanvasRect: ((RectD) -> Void)? = nil,
         onSelectItemID: ((UUID, String) -> Void)? = nil,
-        onSaveDocument: (() -> Void)? = nil
+        onSaveDocument: (() -> Void)? = nil,
+        onPushUndo: (() -> Void)? = nil
     ) {
         self._document = document
         self._currentPageIndex = currentPageIndex
@@ -41,6 +57,7 @@ public struct PageManagerDrawer: View {
         self.onJumpToCanvasRect = onJumpToCanvasRect
         self.onSelectItemID = onSelectItemID
         self.onSaveDocument = onSaveDocument
+        self.onPushUndo = onPushUndo
     }
 
     private var isWhiteboard: Bool { document.layoutMode == .whiteboard }
@@ -56,11 +73,22 @@ public struct PageManagerDrawer: View {
     public var body: some View {
         VStack(spacing: 0) {
             HStack {
+                if isSelecting {
+                    Button("Done") {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            isSelecting = false
+                            selectedPageIDs.removeAll()
+                            selectedMediaKeys.removeAll()
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.accentBlue)
+                }
                 Text(isWhiteboard ? "Canvas Media" : "Pages (\(document.pages.count))")
                     .font(.headline)
                     .foregroundStyle(palette.primaryText)
                 Spacer()
-                if !isWhiteboard {
+                if !isWhiteboard && !isSelecting {
                     Button {
                         showBookmarksOnly.toggle()
                     } label: {
@@ -68,13 +96,76 @@ public struct PageManagerDrawer: View {
                             .foregroundStyle(showBookmarksOnly ? palette.accentBlue : palette.secondaryText)
                     }
                     Button {
+                        onPushUndo?()
                         let sz = document.paperSize.pointSize
                         let newPage = VeritasPage(index: document.pages.count, width: sz.width, height: sz.height)
                         document.pages.append(newPage)
+                        onSaveDocument?()
                     } label: {
                         Image(systemName: "plus.rectangle.on.rectangle")
                             .foregroundStyle(palette.accentBlue)
                     }
+                }
+                Menu {
+                    if !isSelecting {
+                        Button {
+                            isSelecting = true
+                        } label: {
+                            Label("Select", systemImage: "checkmark.circle")
+                        }
+                        Button {
+                            isSelecting = true
+                            selectAllItems()
+                        } label: {
+                            Label("Select All", systemImage: "checkmark.circle.fill")
+                        }
+                        Button {
+                            pasteClipboard()
+                        } label: {
+                            Label("Paste", systemImage: "doc.on.clipboard")
+                        }
+                        .disabled(!PageManagerClipboard.shared.hasContent)
+                    } else {
+                        Button {
+                            selectAllItems()
+                        } label: {
+                            Label("Select All", systemImage: "checkmark.circle.fill")
+                        }
+                        Button {
+                            copySelection()
+                        } label: {
+                            Label("Copy", systemImage: "doc.on.doc")
+                        }
+                        Button {
+                            cutSelection()
+                        } label: {
+                            Label("Cut", systemImage: "scissors")
+                        }
+                        Button {
+                            pasteClipboard()
+                        } label: {
+                            Label("Paste", systemImage: "doc.on.clipboard")
+                        }
+                        .disabled(!PageManagerClipboard.shared.hasContent)
+                        Button {
+                            duplicateSelection()
+                        } label: {
+                            Label("Duplicate", systemImage: "plus.square.on.square")
+                        }
+                        Button(role: .destructive) {
+                            clearSelection()
+                        } label: {
+                            Label("Clear", systemImage: "eraser")
+                        }
+                        Button(role: .destructive) {
+                            deleteSelection()
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+                } label: {
+                    Image(systemName: isSelecting ? "ellipsis.circle.fill" : "ellipsis.circle")
+                        .foregroundStyle(palette.secondaryText)
                 }
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { isPresented = false }
@@ -94,10 +185,15 @@ public struct PageManagerDrawer: View {
                         let pageYOffsets = computePageYOffsets()
                         ForEach(displayedPages) { page in
                             let yOff = pageYOffsets[page.index] ?? (Double(page.index) * (page.height + 16.0))
+                            let isSelected = selectedPageIDs.contains(page.id)
                             HStack(spacing: 10) {
                                 Button {
-                                    currentPageIndex = page.index
-                                    onSelectPage(page.index)
+                                    if isSelecting {
+                                        togglePageSelection(page.id)
+                                    } else {
+                                        currentPageIndex = page.index
+                                        onSelectPage(page.index)
+                                    }
                                 } label: {
                                     HStack(spacing: 10) {
                                         PageDrawerThumbnailView(
@@ -108,6 +204,14 @@ public struct PageManagerDrawer: View {
                                             isCurrentPage: currentPageIndex == page.index,
                                             palette: palette
                                         )
+                                        .overlay(alignment: .topTrailing) {
+                                            if isSelected {
+                                                Image(systemName: "checkmark.circle.fill")
+                                                    .font(.system(size: 16, weight: .semibold))
+                                                    .foregroundStyle(.white, palette.accentBlue)
+                                                    .padding(3)
+                                            }
+                                        }
 
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(page.pdfAssetFilename != nil ? "PDF Page \(page.index + 1)" : "Page \(page.index + 1)")
@@ -120,30 +224,69 @@ public struct PageManagerDrawer: View {
                                         }
                                         Spacer()
                                     }
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
 
-                                Button {
-                                    if let idx = document.pages.firstIndex(where: { $0.id == page.id }) {
-                                        document.pages[idx].isBookmarked.toggle()
+                                if !isSelecting {
+                                    Button {
+                                        onPushUndo?()
+                                        if let idx = document.pages.firstIndex(where: { $0.id == page.id }) {
+                                            document.pages[idx].isBookmarked.toggle()
+                                        }
+                                        onSaveDocument?()
+                                    } label: {
+                                        Image(systemName: page.isBookmarked ? "bookmark.fill" : "bookmark")
+                                            .foregroundStyle(page.isBookmarked ? .orange : palette.secondaryText)
                                     }
-                                } label: {
-                                    Image(systemName: page.isBookmarked ? "bookmark.fill" : "bookmark")
-                                        .foregroundStyle(page.isBookmarked ? .orange : palette.secondaryText)
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
-                            .listRowBackground(palette.cardBackground)
+                            .listRowBackground(isSelected ? palette.sidebarSelectedRow : palette.cardBackground)
                             .contextMenu {
-                                Button("Duplicate Page") { duplicatePage(page) }
+                                Button {
+                                    isSelecting = true
+                                    togglePageSelection(page.id)
+                                } label: {
+                                    Label("Select", systemImage: "checkmark.circle")
+                                }
+                                Button {
+                                    copyPages([page])
+                                } label: {
+                                    Label("Copy Page", systemImage: "doc.on.doc")
+                                }
+                                Button {
+                                    cutPages([page])
+                                } label: {
+                                    Label("Cut Page", systemImage: "scissors")
+                                }
+                                Button {
+                                    pasteClipboard()
+                                } label: {
+                                    Label("Paste", systemImage: "doc.on.clipboard")
+                                }
+                                .disabled(!PageManagerClipboard.shared.hasContent)
+                                Button {
+                                    duplicatePages([page])
+                                } label: {
+                                    Label("Duplicate Page", systemImage: "plus.square.on.square")
+                                }
+                                Button(role: .destructive) {
+                                    clearPages([page])
+                                } label: {
+                                    Label("Clear Page", systemImage: "eraser")
+                                }
                                 if document.pages.count > 1 {
-                                    Button("Delete Page", role: .destructive) { deletePage(page) }
+                                    Button(role: .destructive) {
+                                        deletePages([page])
+                                    } label: {
+                                        Label("Delete Page", systemImage: "trash")
+                                    }
                                 }
                             }
                         }
                         .onMove { from, to in
-                            document.pages.move(fromOffsets: from, toOffset: to)
-                            reindexPages()
+                            requestMovePages(from: from, to: to)
                         }
                     }
                 } else {
@@ -176,6 +319,7 @@ public struct PageManagerDrawer: View {
                                 title: "PDF Page \((pdfPage.pdfPageIndex ?? idx) + 1)",
                                 subtitle: "\(Int(pdfPage.width.rounded()))×\(Int(pdfPage.height.rounded())) • Tap to select",
                                 rect: pdfRect,
+                                selectionKey: "pdf:\(pdfPage.id.uuidString)",
                                 onTap: {
                                     onSelectItemID?(pdfPage.id, "pdf")
                                     onJumpToCanvasRect?(pdfRect)
@@ -198,6 +342,7 @@ public struct PageManagerDrawer: View {
                                 title: "Image \(idx + 1)",
                                 subtitle: isWhiteboard ? "Canvas Image • Tap to jump" : "Page \(img.pageIndex + 1) • Tap to jump",
                                 rect: img.rect,
+                                selectionKey: "image:\(img.id.uuidString)",
                                 onTap: {
                                     onSelectItemID?(img.id, "image")
                                     onJumpToCanvasRect?(img.rect)
@@ -220,6 +365,7 @@ public struct PageManagerDrawer: View {
                                 title: st.stickerKind.replacingOccurrences(of: "_", with: " ").capitalized,
                                 subtitle: isWhiteboard ? "Sticker on Canvas" : "Sticker • Page \(st.pageIndex + 1)",
                                 rect: st.rect,
+                                selectionKey: "sticker:\(st.id.uuidString)",
                                 onTap: {
                                     onSelectItemID?(st.id, "sticker")
                                     onJumpToCanvasRect?(st.rect)
@@ -241,6 +387,7 @@ public struct PageManagerDrawer: View {
                                 title: emb.title,
                                 subtitle: emb.kind == .webArticle ? (emb.urlString ?? "Web Article") : "Video",
                                 rect: emb.rect,
+                                selectionKey: "media:\(emb.id.uuidString)",
                                 onTap: {
                                     onSelectItemID?(emb.id, "media")
                                     onJumpToCanvasRect?(emb.rect)
@@ -263,6 +410,23 @@ public struct PageManagerDrawer: View {
         .background(palette.sidebarBackground)
         .overlay(Rectangle().fill(palette.cardBorder).frame(width: 1), alignment: .leading)
         .shadow(color: .black.opacity(0.28), radius: 14, x: -6)
+        .confirmationDialog(
+            "This page is part of a PDF with \(pendingPDFPageCount) pages.",
+            isPresented: $showPDFScopeDialog,
+            titleVisibility: .visible
+        ) {
+            Button("This Page Only") {
+                executePendingPDFAction(entirePDF: false)
+            }
+            Button("Entire PDF (\(pendingPDFPageCount) Pages)") {
+                executePendingPDFAction(entirePDF: true)
+            }
+            Button("Cancel", role: .cancel) {
+                pendingPDFAction = nil
+            }
+        } message: {
+            Text("Choose whether to affect only this page or every page sharing the same PDF file.")
+        }
     }
 
     private func mediaRow(
@@ -271,12 +435,18 @@ public struct PageManagerDrawer: View {
         title: String,
         subtitle: String,
         rect: RectD,
+        selectionKey: String,
         onTap: @escaping () -> Void,
         onDelete: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 8) {
+        let isSelected = selectedMediaKeys.contains(selectionKey)
+        return HStack(spacing: 8) {
             Button {
-                onTap()
+                if isSelecting {
+                    toggleMediaSelection(selectionKey)
+                } else {
+                    onTap()
+                }
             } label: {
                 HStack(spacing: 8) {
                     if let thumbnail {
@@ -285,11 +455,25 @@ public struct PageManagerDrawer: View {
                             .aspectRatio(contentMode: .fill)
                             .frame(width: 28, height: 28)
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(alignment: .topTrailing) {
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(.white, palette.accentBlue)
+                                }
+                            }
                     } else {
                         Image(systemName: icon)
                             .foregroundStyle(palette.accentBlue)
                             .frame(width: 28, height: 28)
                             .background(palette.accentBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(alignment: .topTrailing) {
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(.white, palette.accentBlue)
+                                }
+                            }
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
@@ -303,38 +487,685 @@ public struct PageManagerDrawer: View {
                     }
                     Spacer()
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
-            Button(role: .destructive) {
-                onDelete()
-            } label: {
-                Image(systemName: "trash")
-                    .font(.caption)
-                    .foregroundStyle(.red)
+            if !isSelecting {
+                Button(role: .destructive) {
+                    onPushUndo?()
+                    onDelete()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
-        .listRowBackground(palette.cardBackground)
+        .listRowBackground(isSelected ? palette.sidebarSelectedRow : palette.cardBackground)
+        .contextMenu {
+            Button {
+                isSelecting = true
+                selectedMediaKeys.insert(selectionKey)
+            } label: {
+                Label("Select", systemImage: "checkmark.circle")
+            }
+            Button {
+                copyMedia(keys: [selectionKey])
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+            Button {
+                cutMedia(keys: [selectionKey])
+            } label: {
+                Label("Cut", systemImage: "scissors")
+            }
+            Button {
+                pasteClipboard()
+            } label: {
+                Label("Paste", systemImage: "doc.on.clipboard")
+            }
+            .disabled(!PageManagerClipboard.shared.hasContent)
+            Button {
+                duplicateMedia(keys: [selectionKey])
+            } label: {
+                Label("Duplicate", systemImage: "plus.square.on.square")
+            }
+            Button(role: .destructive) {
+                onPushUndo?()
+                onDelete()
+                selectedMediaKeys.remove(selectionKey)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
     }
 
-    private func duplicatePage(_ page: VeritasPage) {
-        guard !isWhiteboard else { return }
-        let copy = VeritasPage(index: page.index + 1, width: page.width, height: page.height, isBookmarked: page.isBookmarked)
-        document.pages.insert(copy, at: min(document.pages.count, page.index + 1))
+    // MARK: - Page & Media Actions
+
+    private func finishMutation(newCurrentPage: Int? = nil) {
         reindexPages()
+        if let newCurrentPage {
+            currentPageIndex = max(0, min(newCurrentPage, max(0, document.pages.count - 1)))
+        }
+        document.modifiedAt = Date()
+        onSaveDocument?()
     }
 
-    private func deletePage(_ page: VeritasPage) {
-        guard !isWhiteboard else { return }
-        document.pages.removeAll { $0.id == page.id }
-        document.strokes.removeAll { $0.pageIndex == page.index }
+    private func sharedPDFPageCount(_ page: VeritasPage) -> Int {
+        guard let filename = page.pdfAssetFilename else { return 0 }
+        return document.pages.filter { $0.pdfAssetFilename == filename }.count
+    }
+
+    private func expandedPDFPages(_ pages: [VeritasPage]) -> [VeritasPage] {
+        let names = Set(pages.compactMap { $0.pdfAssetFilename })
+        guard !names.isEmpty else { return pages }
+        return document.pages.filter { page in
+            guard let name = page.pdfAssetFilename else { return false }
+            return names.contains(name)
+        }
+    }
+
+    private func snapshot(for page: VeritasPage, yOffsets: [Int: Double]) -> PageManagerPageSnapshot {
+        PageManagerPageSnapshot(
+            page: page,
+            yOffset: yOffsets[page.index] ?? (Double(page.index) * (page.height + 16.0)),
+            strokes: document.strokes.filter { $0.pageIndex == page.index },
+            shapes: document.shapes.filter { $0.pageIndex == page.index },
+            textBoxes: document.textBoxes.filter { $0.pageIndex == page.index },
+            images: document.images.filter { $0.pageIndex == page.index },
+            stickers: document.stickers.filter { $0.pageIndex == page.index },
+            mediaEmbeds: document.mediaEmbeds.filter { $0.pageIndex == page.index },
+            tapes: document.tapes.filter { $0.pageIndex == page.index },
+            tables: document.tables.filter { $0.pageIndex == page.index },
+            mindMaps: document.mindMaps.filter { $0.pageIndex == page.index },
+            pins: document.pins.filter { $0.pageIndex == page.index }
+        )
+    }
+
+    private func copyPages(_ pages: [VeritasPage]) {
+        guard !isWhiteboard, !pages.isEmpty else { return }
+        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) {
+            pendingPDFAction = .copyPages(pages)
+            showPDFScopeDialog = true
+            return
+        }
+        performCopyPages(pages)
+    }
+
+    private func cutPages(_ pages: [VeritasPage]) {
+        guard !isWhiteboard, !pages.isEmpty else { return }
+        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) {
+            pendingPDFAction = .cutPages(pages)
+            showPDFScopeDialog = true
+            return
+        }
+        onPushUndo?()
+        performCopyPages(pages)
+        performDeletePages(pages)
+    }
+
+    private func deletePages(_ pages: [VeritasPage]) {
+        guard !isWhiteboard, !pages.isEmpty else { return }
+        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) {
+            pendingPDFAction = .deletePages(pages)
+            showPDFScopeDialog = true
+            return
+        }
+        onPushUndo?()
+        performDeletePages(pages)
+    }
+
+    private func performCopyPages(_ pages: [VeritasPage]) {
+        let offsets = computePageYOffsets()
+        PageManagerClipboard.shared.pageSnapshots = pages.map { snapshot(for: $0, yOffsets: offsets) }
+        PageManagerClipboard.shared.mediaSnapshot = nil
+    }
+
+    private func performDeletePages(_ pages: [VeritasPage]) {
+        let ids = Set(pages.map { $0.id })
+        guard !ids.isEmpty else { return }
+        let oldPages = document.pages
+        let removedIndices = Set(oldPages.filter { ids.contains($0.id) }.map { $0.index })
+        let oldOffsets = computePageYOffsets()
+
+        document.strokes.removeAll { removedIndices.contains($0.pageIndex) }
+        document.shapes.removeAll { removedIndices.contains($0.pageIndex) }
+        document.textBoxes.removeAll { removedIndices.contains($0.pageIndex) }
+        document.images.removeAll { removedIndices.contains($0.pageIndex) }
+        document.stickers.removeAll { removedIndices.contains($0.pageIndex) }
+        document.mediaEmbeds.removeAll { removedIndices.contains($0.pageIndex) }
+        document.tapes.removeAll { removedIndices.contains($0.pageIndex) }
+        document.tables.removeAll { removedIndices.contains($0.pageIndex) }
+        document.mindMaps.removeAll { removedIndices.contains($0.pageIndex) }
+        document.pins.removeAll { removedIndices.contains($0.pageIndex) }
+
+        var oldToNew: [Int: Int] = [:]
+        var newYOffsets: [Int: Double] = [:]
+        var newIndex = 0
+        var removedHeightBefore = 0.0
+        var cleanPages: [VeritasPage] = []
+        for (oldIndex, page) in oldPages.enumerated() {
+            if ids.contains(page.id) {
+                removedHeightBefore += page.height + 16.0
+                continue
+            }
+            oldToNew[oldIndex] = newIndex
+            newYOffsets[newIndex] = (oldOffsets[oldIndex] ?? 0) - removedHeightBefore
+            cleanPages.append(page)
+            newIndex += 1
+        }
+        remapContent(oldToNewPageIndex: oldToNew, oldYOffsets: oldOffsets, newYOffsets: newYOffsets)
+
+        document.pages = cleanPages
         reindexPages()
+        if !selectedPageIDs.isDisjoint(with: ids) {
+            selectedPageIDs.subtract(ids)
+        }
         currentPageIndex = min(currentPageIndex, max(0, document.pages.count - 1))
+        finishMutation(newCurrentPage: currentPageIndex)
+    }
+
+    private func clearPages(_ pages: [VeritasPage]) {
+        guard !pages.isEmpty else { return }
+        onPushUndo?()
+        let indices = Set(pages.map { $0.index })
+        document.strokes.removeAll { indices.contains($0.pageIndex) }
+        document.shapes.removeAll { indices.contains($0.pageIndex) }
+        document.textBoxes.removeAll { indices.contains($0.pageIndex) }
+        document.images.removeAll { indices.contains($0.pageIndex) }
+        document.stickers.removeAll { indices.contains($0.pageIndex) }
+        document.mediaEmbeds.removeAll { indices.contains($0.pageIndex) }
+        document.tapes.removeAll { indices.contains($0.pageIndex) }
+        document.tables.removeAll { indices.contains($0.pageIndex) }
+        document.mindMaps.removeAll { indices.contains($0.pageIndex) }
+        document.pins.removeAll { indices.contains($0.pageIndex) }
+        finishMutation()
+    }
+
+    private func duplicatePages(_ pages: [VeritasPage]) {
+        guard !isWhiteboard, !pages.isEmpty else { return }
+        onPushUndo?()
+        let offsets = computePageYOffsets()
+        let snaps = pages.map { snapshot(for: $0, yOffsets: offsets) }
+        let insertion = (pages.map { $0.index }.max() ?? currentPageIndex) + 1
+        insertPageSnapshots(snaps, at: insertion)
+    }
+
+    private func requestMovePages(from: IndexSet, to: Int) {
+        guard !isWhiteboard else { return }
+        let movingPages = from.compactMap { document.pages.indices.contains($0) ? document.pages[$0] : nil }
+        if movingPages.contains(where: { sharedPDFPageCount($0) > 1 }) {
+            pendingPDFAction = .movePages(from: from, to: to)
+            showPDFScopeDialog = true
+            return
+        }
+        onPushUndo?()
+        performMovePages(from: from, to: to, expandSharedPDF: false)
+    }
+
+    private func insertPageSnapshots(_ snapshots: [PageManagerPageSnapshot], at index: Int) {
+        guard !snapshots.isEmpty else { return }
+        let insertIdx = max(0, min(index, document.pages.count))
+        let offsets = computePageYOffsets()
+        var insertY = insertIdx < document.pages.count
+            ? (offsets[insertIdx] ?? 0)
+            : document.pages.reduce(0.0) { $0 + $1.height + 16.0 }
+        let deltaY = snapshots.reduce(0.0) { $0 + $1.page.height + 16.0 }
+        shiftContent(fromPageIndex: insertIdx, deltaPages: snapshots.count, deltaY: deltaY)
+
+        for (offset, snap) in snapshots.enumerated() {
+            var newPage = snap.page
+            newPage.id = UUID()
+            newPage.index = insertIdx + offset
+            document.pages.insert(newPage, at: insertIdx + offset)
+            appendPageContent(snap, pageIndex: newPage.index, deltaY: insertY - snap.yOffset)
+            insertY += newPage.height + 16.0
+        }
+        finishMutation(newCurrentPage: insertIdx)
+    }
+
+    private func appendPageContent(_ snap: PageManagerPageSnapshot, pageIndex: Int, deltaY: Double) {
+        for var stroke in snap.strokes {
+            stroke.id = UUID()
+            stroke.pageIndex = pageIndex
+            for i in stroke.segments.indices {
+                stroke.segments[i].p0.y += deltaY
+                stroke.segments[i].cp1.y += deltaY
+                stroke.segments[i].cp2.y += deltaY
+                stroke.segments[i].p1.y += deltaY
+            }
+            stroke.recomputeBounds()
+            document.strokes.append(stroke)
+        }
+        for var shape in snap.shapes {
+            shape.id = UUID()
+            shape.pageIndex = pageIndex
+            shape.rect.y += deltaY
+            if let p = shape.lineStart { shape.lineStart = Vec2(p.x, p.y + deltaY) }
+            if let p = shape.lineEnd { shape.lineEnd = Vec2(p.x, p.y + deltaY) }
+            if let p = shape.controlPoint { shape.controlPoint = Vec2(p.x, p.y + deltaY) }
+            document.shapes.append(shape)
+        }
+        for var box in snap.textBoxes {
+            box.id = UUID()
+            box.pageIndex = pageIndex
+            box.rect.y += deltaY
+            document.textBoxes.append(box)
+        }
+        for var image in snap.images {
+            image.id = UUID()
+            image.pageIndex = pageIndex
+            image.rect.y += deltaY
+            document.images.append(image)
+        }
+        for var sticker in snap.stickers {
+            sticker.id = UUID()
+            sticker.pageIndex = pageIndex
+            sticker.rect.y += deltaY
+            document.stickers.append(sticker)
+        }
+        for var embed in snap.mediaEmbeds {
+            embed.id = UUID()
+            embed.pageIndex = pageIndex
+            embed.rect.y += deltaY
+            document.mediaEmbeds.append(embed)
+        }
+        for var tape in snap.tapes {
+            tape.id = UUID()
+            tape.pageIndex = pageIndex
+            tape.start.y += deltaY
+            tape.end.y += deltaY
+            tape.points = tape.points.map { Vec2($0.x, $0.y + deltaY) }
+            document.tapes.append(tape)
+        }
+        for var table in snap.tables {
+            table.id = UUID()
+            table.pageIndex = pageIndex
+            table.rect.y += deltaY
+            document.tables.append(table)
+        }
+        for var map in snap.mindMaps {
+            map.id = UUID()
+            map.pageIndex = pageIndex
+            for i in map.nodes.indices { map.nodes[i].position.y += deltaY }
+            document.mindMaps.append(map)
+        }
+        for var pin in snap.pins {
+            pin.id = UUID()
+            pin.pageIndex = pageIndex
+            pin.position.y += deltaY
+            document.pins.append(pin)
+        }
+    }
+
+    /// Shifts every element at or below a page insertion point so global canvas
+    /// coordinates stay aligned with the new paper stack.
+    private func shiftContent(fromPageIndex start: Int, deltaPages: Int, deltaY: Double) {
+        for i in document.strokes.indices where document.strokes[i].pageIndex >= start {
+            document.strokes[i].pageIndex += deltaPages
+            for s in document.strokes[i].segments.indices {
+                document.strokes[i].segments[s].p0.y += deltaY
+                document.strokes[i].segments[s].cp1.y += deltaY
+                document.strokes[i].segments[s].cp2.y += deltaY
+                document.strokes[i].segments[s].p1.y += deltaY
+            }
+            document.strokes[i].recomputeBounds()
+        }
+        for i in document.shapes.indices where document.shapes[i].pageIndex >= start {
+            document.shapes[i].pageIndex += deltaPages
+            document.shapes[i].rect.y += deltaY
+            if let p = document.shapes[i].lineStart { document.shapes[i].lineStart = Vec2(p.x, p.y + deltaY) }
+            if let p = document.shapes[i].lineEnd { document.shapes[i].lineEnd = Vec2(p.x, p.y + deltaY) }
+            if let p = document.shapes[i].controlPoint { document.shapes[i].controlPoint = Vec2(p.x, p.y + deltaY) }
+        }
+        for i in document.textBoxes.indices where document.textBoxes[i].pageIndex >= start {
+            document.textBoxes[i].pageIndex += deltaPages
+            document.textBoxes[i].rect.y += deltaY
+        }
+        for i in document.images.indices where document.images[i].pageIndex >= start {
+            document.images[i].pageIndex += deltaPages
+            document.images[i].rect.y += deltaY
+        }
+        for i in document.stickers.indices where document.stickers[i].pageIndex >= start {
+            document.stickers[i].pageIndex += deltaPages
+            document.stickers[i].rect.y += deltaY
+        }
+        for i in document.mediaEmbeds.indices where document.mediaEmbeds[i].pageIndex >= start {
+            document.mediaEmbeds[i].pageIndex += deltaPages
+            document.mediaEmbeds[i].rect.y += deltaY
+        }
+        for i in document.tapes.indices where document.tapes[i].pageIndex >= start {
+            document.tapes[i].pageIndex += deltaPages
+            document.tapes[i].start.y += deltaY
+            document.tapes[i].end.y += deltaY
+            document.tapes[i].points = document.tapes[i].points.map { Vec2($0.x, $0.y + deltaY) }
+        }
+        for i in document.tables.indices where document.tables[i].pageIndex >= start {
+            document.tables[i].pageIndex += deltaPages
+            document.tables[i].rect.y += deltaY
+        }
+        for i in document.mindMaps.indices where document.mindMaps[i].pageIndex >= start {
+            document.mindMaps[i].pageIndex += deltaPages
+            for n in document.mindMaps[i].nodes.indices { document.mindMaps[i].nodes[n].position.y += deltaY }
+        }
+        for i in document.pins.indices where document.pins[i].pageIndex >= start {
+            document.pins[i].pageIndex += deltaPages
+            document.pins[i].position.y += deltaY
+        }
+    }
+
+    private func performMovePages(from: IndexSet, to: Int, expandSharedPDF: Bool) {
+        let pages = document.pages
+        var movingIndices = Array(from).sorted()
+        if expandSharedPDF {
+            let names = Set(movingIndices.compactMap { pages.indices.contains($0) ? pages[$0].pdfAssetFilename : nil })
+            movingIndices = pages.indices.filter { idx in
+                guard let name = pages[idx].pdfAssetFilename else { return false }
+                return names.contains(name)
+            }
+        }
+        guard !movingIndices.isEmpty else { return }
+        let movingSet = Set(movingIndices)
+        let moving = movingIndices.map { pages[$0] }
+        var remaining = pages.enumerated().filter { !movingSet.contains($0.offset) }.map { $0.element }
+        let removedBefore = movingIndices.filter { $0 < to }.count
+        let insertion = max(0, min(remaining.count, to - removedBefore))
+        remaining.insert(contentsOf: moving, at: insertion)
+
+        let oldOffsets = computePageYOffsets()
+        var newOffsets: [Int: Double] = [:]
+        var runY = 0.0
+        for (idx, page) in remaining.enumerated() {
+            newOffsets[idx] = runY
+            runY += page.height + 16.0
+        }
+        var newIndexByOldIndex: [Int: Int] = [:]
+        var oldIndexByID: [UUID: Int] = [:]
+        for (idx, page) in pages.enumerated() { oldIndexByID[page.id] = idx }
+        for (newIdx, page) in remaining.enumerated() {
+            if let oldIdx = oldIndexByID[page.id] { newIndexByOldIndex[oldIdx] = newIdx }
+        }
+        remapContent(oldToNewPageIndex: newIndexByOldIndex, oldYOffsets: oldOffsets, newYOffsets: newOffsets)
+
+        let movingIDs = Set(moving.map { $0.id })
+        document.pages = remaining
+        for i in document.pages.indices { document.pages[i].index = i }
+        finishMutation(newCurrentPage: document.pages.firstIndex(where: { movingIDs.contains($0.id) }) ?? currentPageIndex)
+    }
+
+    private func remapContent(oldToNewPageIndex: [Int: Int], oldYOffsets: [Int: Double], newYOffsets: [Int: Double]) {
+        func remap(_ pageIndex: Int) -> (index: Int, delta: Double)? {
+            guard let newIdx = oldToNewPageIndex[pageIndex] else { return nil }
+            let delta = (newYOffsets[newIdx] ?? 0) - (oldYOffsets[pageIndex] ?? 0)
+            return (newIdx, delta)
+        }
+        for i in document.strokes.indices {
+            guard let m = remap(document.strokes[i].pageIndex) else { continue }
+            document.strokes[i].pageIndex = m.index
+            for s in document.strokes[i].segments.indices {
+                document.strokes[i].segments[s].p0.y += m.delta
+                document.strokes[i].segments[s].cp1.y += m.delta
+                document.strokes[i].segments[s].cp2.y += m.delta
+                document.strokes[i].segments[s].p1.y += m.delta
+            }
+            document.strokes[i].recomputeBounds()
+        }
+        for i in document.shapes.indices {
+            guard let m = remap(document.shapes[i].pageIndex) else { continue }
+            document.shapes[i].pageIndex = m.index
+            document.shapes[i].rect.y += m.delta
+            if let p = document.shapes[i].lineStart { document.shapes[i].lineStart = Vec2(p.x, p.y + m.delta) }
+            if let p = document.shapes[i].lineEnd { document.shapes[i].lineEnd = Vec2(p.x, p.y + m.delta) }
+            if let p = document.shapes[i].controlPoint { document.shapes[i].controlPoint = Vec2(p.x, p.y + m.delta) }
+        }
+        for i in document.textBoxes.indices {
+            guard let m = remap(document.textBoxes[i].pageIndex) else { continue }
+            document.textBoxes[i].pageIndex = m.index
+            document.textBoxes[i].rect.y += m.delta
+        }
+        for i in document.images.indices {
+            guard let m = remap(document.images[i].pageIndex) else { continue }
+            document.images[i].pageIndex = m.index
+            document.images[i].rect.y += m.delta
+        }
+        for i in document.stickers.indices {
+            guard let m = remap(document.stickers[i].pageIndex) else { continue }
+            document.stickers[i].pageIndex = m.index
+            document.stickers[i].rect.y += m.delta
+        }
+        for i in document.mediaEmbeds.indices {
+            guard let m = remap(document.mediaEmbeds[i].pageIndex) else { continue }
+            document.mediaEmbeds[i].pageIndex = m.index
+            document.mediaEmbeds[i].rect.y += m.delta
+        }
+        for i in document.tapes.indices {
+            guard let m = remap(document.tapes[i].pageIndex) else { continue }
+            document.tapes[i].pageIndex = m.index
+            document.tapes[i].start.y += m.delta
+            document.tapes[i].end.y += m.delta
+            document.tapes[i].points = document.tapes[i].points.map { Vec2($0.x, $0.y + m.delta) }
+        }
+        for i in document.tables.indices {
+            guard let m = remap(document.tables[i].pageIndex) else { continue }
+            document.tables[i].pageIndex = m.index
+            document.tables[i].rect.y += m.delta
+        }
+        for i in document.mindMaps.indices {
+            guard let m = remap(document.mindMaps[i].pageIndex) else { continue }
+            document.mindMaps[i].pageIndex = m.index
+            for n in document.mindMaps[i].nodes.indices { document.mindMaps[i].nodes[n].position.y += m.delta }
+        }
+        for i in document.pins.indices {
+            guard let m = remap(document.pins[i].pageIndex) else { continue }
+            document.pins[i].pageIndex = m.index
+            document.pins[i].position.y += m.delta
+        }
+    }
+
+    private func togglePageSelection(_ id: UUID) {
+        if selectedPageIDs.contains(id) { selectedPageIDs.remove(id) } else { selectedPageIDs.insert(id) }
+    }
+
+    private func toggleMediaSelection(_ key: String) {
+        if selectedMediaKeys.contains(key) { selectedMediaKeys.remove(key) } else { selectedMediaKeys.insert(key) }
+    }
+
+    private func selectAllItems() {
+        if !isWhiteboard {
+            selectedPageIDs = Set(document.pages.map { $0.id })
+            selectedMediaKeys = []
+            return
+        }
+        selectedPageIDs = []
+        var keys = Set<String>()
+        keys.formUnion(document.images.map { "image:\($0.id.uuidString)" })
+        keys.formUnion(document.stickers.map { "sticker:\($0.id.uuidString)" })
+        keys.formUnion(document.mediaEmbeds.map { "media:\($0.id.uuidString)" })
+        keys.formUnion(document.pages.filter { $0.pdfAssetFilename != nil }.map { "pdf:\($0.id.uuidString)" })
+        selectedMediaKeys = keys
+    }
+
+    private func copySelection() {
+        if !selectedPageIDs.isEmpty {
+            let pages = document.pages.filter { selectedPageIDs.contains($0.id) }
+            copyPages(pages)
+        } else if !selectedMediaKeys.isEmpty {
+            copyMedia(keys: selectedMediaKeys)
+        }
+    }
+
+    private func cutSelection() {
+        if !selectedPageIDs.isEmpty {
+            let pages = document.pages.filter { selectedPageIDs.contains($0.id) }
+            cutPages(pages)
+        } else if !selectedMediaKeys.isEmpty {
+            cutMedia(keys: selectedMediaKeys)
+        }
+    }
+
+    private func duplicateSelection() {
+        if !selectedPageIDs.isEmpty {
+            let pages = document.pages.filter { selectedPageIDs.contains($0.id) }
+            duplicatePages(pages)
+        } else if !selectedMediaKeys.isEmpty {
+            duplicateMedia(keys: selectedMediaKeys)
+        }
+    }
+
+    private func clearSelection() {
+        if !selectedPageIDs.isEmpty {
+            clearPages(document.pages.filter { selectedPageIDs.contains($0.id) })
+        } else if !selectedMediaKeys.isEmpty {
+            onPushUndo?()
+            deleteMedia(keys: selectedMediaKeys)
+        }
+        selectedPageIDs.removeAll()
+        selectedMediaKeys.removeAll()
+    }
+
+    private func deleteSelection() {
+        if !selectedPageIDs.isEmpty {
+            deletePages(document.pages.filter { selectedPageIDs.contains($0.id) })
+            selectedPageIDs.removeAll()
+        }
+        if !selectedMediaKeys.isEmpty {
+            onPushUndo?()
+            deleteMedia(keys: selectedMediaKeys)
+            selectedMediaKeys.removeAll()
+        }
+    }
+
+    private func copyMedia(keys: Set<String>) {
+        var snap = PageManagerMediaSnapshot()
+        snap.pageYOffsets = computePageYOffsets()
+        for key in keys {
+            if let id = uuid(from: key, prefix: "image:"), let obj = document.images.first(where: { $0.id == id }) {
+                snap.images.append(obj); snap.sourcePageIndex = obj.pageIndex
+            } else if let id = uuid(from: key, prefix: "sticker:"), let obj = document.stickers.first(where: { $0.id == id }) {
+                snap.stickers.append(obj); snap.sourcePageIndex = obj.pageIndex
+            } else if let id = uuid(from: key, prefix: "media:"), let obj = document.mediaEmbeds.first(where: { $0.id == id }) {
+                snap.mediaEmbeds.append(obj); snap.sourcePageIndex = obj.pageIndex
+            }
+        }
+        guard !(snap.images.isEmpty && snap.stickers.isEmpty && snap.mediaEmbeds.isEmpty) else { return }
+        PageManagerClipboard.shared.mediaSnapshot = snap
+        PageManagerClipboard.shared.pageSnapshots.removeAll()
+    }
+
+    private func cutMedia(keys: Set<String>) {
+        onPushUndo?()
+        copyMedia(keys: keys)
+        deleteMedia(keys: keys)
+    }
+
+    private func duplicateMedia(keys: Set<String>) {
+        onPushUndo?()
+        copyMedia(keys: keys)
+        pasteClipboard(pushUndo: false)
+    }
+
+    private func deleteMedia(keys: Set<String>) {
+        let imageIDs = Set(keys.compactMap { uuid(from: $0, prefix: "image:") })
+        let stickerIDs = Set(keys.compactMap { uuid(from: $0, prefix: "sticker:") })
+        let mediaIDs = Set(keys.compactMap { uuid(from: $0, prefix: "media:") })
+        let pdfIDs = Set(keys.compactMap { uuid(from: $0, prefix: "pdf:") })
+        for id in mediaIDs {
+            NotificationCenter.default.post(name: .veritasStopMediaEmbed, object: Set([id]))
+        }
+        document.images.removeAll { imageIDs.contains($0.id) }
+        document.stickers.removeAll { stickerIDs.contains($0.id) }
+        document.mediaEmbeds.removeAll { mediaIDs.contains($0.id) }
+        if !pdfIDs.isEmpty {
+            document.pages.removeAll { pdfIDs.contains($0.id) }
+            reindexPages()
+        }
+        finishMutation()
+    }
+
+    private func uuid(from key: String, prefix: String) -> UUID? {
+        guard key.hasPrefix(prefix) else { return nil }
+        return UUID(uuidString: String(key.dropFirst(prefix.count)))
+    }
+
+    private func pasteClipboard(pushUndo: Bool = true) {
+        guard PageManagerClipboard.shared.hasContent else { return }
+        if pushUndo { onPushUndo?() }
+        if !PageManagerClipboard.shared.pageSnapshots.isEmpty, !isWhiteboard {
+            let insertion = min(document.pages.count, currentPageIndex + 1)
+            insertPageSnapshots(PageManagerClipboard.shared.pageSnapshots, at: insertion)
+            return
+        }
+        if let media = PageManagerClipboard.shared.mediaSnapshot {
+            let targetPage = isWhiteboard ? 0 : max(0, min(currentPageIndex, max(0, document.pages.count - 1)))
+            let offsets = computePageYOffsets()
+            let targetY = offsets[targetPage] ?? 0
+            let sourceY = media.pageYOffsets[media.sourcePageIndex] ?? 0
+            let delta = targetY - sourceY
+            for var image in media.images {
+                image.id = UUID()
+                image.pageIndex = targetPage
+                image.rect.y += delta
+                document.images.append(image)
+            }
+            for var sticker in media.stickers {
+                sticker.id = UUID()
+                sticker.pageIndex = targetPage
+                sticker.rect.y += delta
+                document.stickers.append(sticker)
+            }
+            for var embed in media.mediaEmbeds {
+                embed.id = UUID()
+                embed.pageIndex = targetPage
+                embed.rect.y += delta
+                document.mediaEmbeds.append(embed)
+            }
+            finishMutation()
+        }
+    }
+
+    private var pendingPDFPageCount: Int {
+        switch pendingPDFAction {
+        case .copyPages(let pages), .cutPages(let pages), .deletePages(let pages):
+            return pages.compactMap { $0.pdfAssetFilename }.first.map { name in
+                document.pages.filter { $0.pdfAssetFilename == name }.count
+            } ?? 1
+        case .movePages(let from, _):
+            guard let idx = from.first, document.pages.indices.contains(idx),
+                  let name = document.pages[idx].pdfAssetFilename else { return 1 }
+            return document.pages.filter { $0.pdfAssetFilename == name }.count
+        case .copyMedia, .cutMedia, .none:
+            return 1
+        }
+    }
+
+    private func executePendingPDFAction(entirePDF: Bool) {
+        guard let action = pendingPDFAction else { return }
+        pendingPDFAction = nil
+        switch action {
+        case .copyPages(let pages):
+            performCopyPages(entirePDF ? expandedPDFPages(pages) : pages)
+        case .cutPages(let pages):
+            let targets = entirePDF ? expandedPDFPages(pages) : pages
+            onPushUndo?()
+            performCopyPages(targets)
+            performDeletePages(targets)
+        case .deletePages(let pages):
+            onPushUndo?()
+            performDeletePages(entirePDF ? expandedPDFPages(pages) : pages)
+        case .movePages(let from, let to):
+            onPushUndo?()
+            performMovePages(from: from, to: to, expandSharedPDF: entirePDF)
+        case .copyMedia(let key):
+            copyMedia(keys: [key])
+        case .cutMedia(let key):
+            cutMedia(keys: [key])
+        }
     }
 
     private func reindexPages() {
-        for i in 0..<document.pages.count {
+        for i in document.pages.indices {
             document.pages[i].index = i
         }
     }
@@ -364,13 +1195,53 @@ public struct PageManagerDrawer: View {
         if let cached = Self.pdfThumbCache.object(forKey: key) {
             return cached
         }
-        guard let pdfDoc = PageDrawerThumbnailCache.shared.pdfDocument(at: assetDirectory.appendingPathComponent(filename)),
+        guard let pdfDoc = PageDrawerThumbnailCache.shared.pdfDocument(at: PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)),
               let pdfPage = pdfDoc.page(at: pageIdx) else { return nil }
         let img = pdfPage.thumbnail(of: CGSize(width: 56, height: 72), for: .cropBox)
         Self.pdfThumbCache.setObject(img, forKey: key)
         return img
     }
 }
+
+// MARK: - Page & Media Clipboard
+
+struct PageManagerPageSnapshot {
+    var page: VeritasPage
+    var yOffset: Double
+    var strokes: [InkStroke]
+    var shapes: [ShapeObject]
+    var textBoxes: [NoteTextBox]
+    var images: [VeritasImageObject]
+    var stickers: [StickerObject]
+    var mediaEmbeds: [MediaEmbedObject]
+    var tapes: [TapeStrip]
+    var tables: [VeritasTableObject]
+    var mindMaps: [VeritasMindMapObject]
+    var pins: [VeritasPinObject]
+}
+
+struct PageManagerMediaSnapshot {
+    var images: [VeritasImageObject] = []
+    var stickers: [StickerObject] = []
+    var mediaEmbeds: [MediaEmbedObject] = []
+    var pageYOffsets: [Int: Double] = [:]
+    var sourcePageIndex: Int = 0
+}
+
+@MainActor
+final class PageManagerClipboard {
+    static let shared = PageManagerClipboard()
+    var pageSnapshots: [PageManagerPageSnapshot] = []
+    var mediaSnapshot: PageManagerMediaSnapshot?
+
+    var hasContent: Bool { !pageSnapshots.isEmpty || mediaSnapshot != nil }
+
+    func clear() {
+        pageSnapshots.removeAll()
+        mediaSnapshot = nil
+    }
+}
+
 
 // MARK: - Async Cached Page Preview Thumbnail (Fast even on 300+ Page PDFs)
 
@@ -557,7 +1428,7 @@ private struct PageDrawerThumbnailView: View {
                 cg.setFillColor(UIColor.white.cgColor)
                 cg.fill(rect)
                 drewPDF = PageDrawerThumbnailCache.shared.drawLockedPDFPage(
-                    url: assetDirectory.appendingPathComponent(pdfName),
+                    url: PDFAndExportManager.resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory),
                     pageIndex: pdfIdx,
                     in: cg,
                     pixelSize: pixelSize
