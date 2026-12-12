@@ -6652,8 +6652,8 @@ public struct NoteEditorView: View {
 
     private func clampedShapePoint(_ p: Vec2, within bounds: RectD) -> Vec2 {
         Vec2(
-            x: max(bounds.x, min(p.x, bounds.maxX)),
-            y: max(bounds.y, min(p.y, bounds.maxY))
+            max(bounds.x, min(p.x, bounds.maxX)),
+            max(bounds.y, min(p.y, bounds.maxY))
         )
     }
 
@@ -6716,12 +6716,12 @@ public struct NoteEditorView: View {
                 }
                 var newStart = fin.start
                 var newEnd = fin.end
-                var newControl = fin.control
+                var newControl: Vec2? = fin.control
                 if document.layoutMode != .whiteboard {
                     let bounds = pageBoundsRect(forPageIndex: document.shapes[idx].pageIndex)
                     newStart = clampedShapePoint(fin.start, within: bounds)
                     newEnd = clampedShapePoint(fin.end, within: bounds)
-                    newControl = clampedShapePoint(fin.control, within: bounds)
+                    newControl = fin.control.map { clampedShapePoint($0, within: bounds) }
                 }
                 document.shapes[idx].lineStart = newStart
                 document.shapes[idx].lineEnd = newEnd
