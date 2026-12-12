@@ -2119,6 +2119,162 @@ private struct CachedNoteThumbnailView: View {
         }
     }
 
+    /// Full-canvas overview for Infinite Canvas notes: union-fits every element
+    /// (strokes, shapes, images, stickers, embeds, text boxes, tapes, imported
+    /// PDF pages) and draws it zoomed out like a canvas minimap.
+    nonisolated private static func drawWhiteboardOverview(
+        doc: VeritasDocument,
+        cg: CGContext,
+        size: CGSize,
+        store: VeritasLibraryStore,
+        isPaperDark: Bool,
+        contentMatchesTheme: Bool
+    ) {
+        // 1. Union bounds across every element on the canvas.
+        var boundsBox: RectD?
+        func include(_ r: RectD) {
+            boundsBox = boundsBox.map { $0.union(r) } ?? r
+        }
+        for s in doc.strokes { include(s.bounds) }
+        for sh in doc.shapes { include(sh.rect) }
+        for im in doc.images { include(im.rect) }
+        for st in doc.stickers { include(st.rect) }
+        for m in doc.mediaEmbeds { include(m.rect) }
+        for b in doc.textBoxes { include(b.rect) }
+        for pg in doc.pages where pg.pdfAssetFilename != nil {
+            include(RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height))
+        }
+        guard var bounds = boundsBox else { return }
+        let pad = 32.0
+        bounds.x -= pad
+        bounds.y -= pad
+        bounds.width += pad * 2
+        bounds.height += pad * 2
+
+        let scale = min(
+            Double(size.width) / max(bounds.width, 60.0),
+            Double(size.height) / max(bounds.height, 60.0)
+        )
+        let offsetX = (Double(size.width) - bounds.width * scale) * 0.5
+        let offsetY = (Double(size.height) - bounds.height * scale) * 0.5
+        func pt(_ p: Vec2) -> CGPoint {
+            CGPoint(x: offsetX + (p.x - bounds.x) * scale, y: offsetY + (p.y - bounds.y) * scale)
+        }
+        func rect(_ r: RectD) -> CGRect {
+            CGRect(
+                x: offsetX + (r.x - bounds.x) * scale,
+                y: offsetY + (r.y - bounds.y) * scale,
+                width: max(1, r.width * scale),
+                height: max(1, r.height * scale)
+            )
+        }
+
+        // 2. Imported PDF pages: white card with crisp scaled vector content.
+        let assetDir = store.assetDirectory(for: doc.id)
+        for pg in doc.pages where pg.pdfAssetFilename != nil {
+            let pageRect = rect(RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height))
+            cg.saveGState()
+            UIColor.white.setFill()
+            cg.fill(pageRect)
+            if let name = pg.pdfAssetFilename, let idx = pg.pdfPageIndex,
+               let pdfDoc = PDFDocument(url: store.resolveAssetURL(filename: name, noteID: doc.id)),
+               let pdfPage = pdfDoc.page(at: idx) {
+                let crop = pdfPage.bounds(for: .cropBox)
+                let isRotated = (pdfPage.rotation % 180 != 0)
+                let uprightW = max(1.0, isRotated ? crop.height : crop.width)
+                let uprightH = max(1.0, isRotated ? crop.width : crop.height)
+                cg.saveGState()
+                cg.translateBy(x: pageRect.minX, y: pageRect.maxY)
+                cg.scaleBy(x: CGFloat(pageRect.width / uprightW), y: -CGFloat(pageRect.height / uprightH))
+                pdfPage.draw(with: .cropBox, to: cg)
+                cg.restoreGState()
+            }
+            cg.setStrokeColor(UIColor.black.opacity(0.12).cgColor)
+            cg.setLineWidth(1)
+            cg.stroke(pageRect)
+            cg.restoreGState()
+        }
+
+        // 3. Embedded photos & scans.
+        for im in doc.images {
+            let imgURL = assetDir.appendingPathComponent(im.assetFilename)
+            if let uiImg = UIImage(contentsOfFile: imgURL.path) {
+                uiImg.draw(in: rect(im.rect))
+            }
+        }
+
+        // 4. Shapes.
+        for sh in doc.shapes {
+            let r = rect(sh.rect)
+            if let fill = sh.fillColor {
+                cg.setFillColor(UIColor(rgba: fill).cgColor)
+                if sh.kind == .circle { cg.fillEllipse(in: r) } else { cg.fill(r) }
+            }
+            cg.setStrokeColor(UIColor(rgba: sh.strokeColor).cgColor)
+            cg.setLineWidth(max(0.8, CGFloat(sh.strokeWidth * scale)))
+            if sh.kind == .circle { cg.strokeEllipse(in: r) } else { cg.stroke(r) }
+        }
+
+        // 5. Text boxes as light cards.
+        for b in doc.textBoxes {
+            let r = rect(b.rect)
+            cg.setFillColor(UIColor.white.withAlphaComponent(0.7).cgColor)
+            cg.fill(r)
+            cg.setStrokeColor(UIColor.black.opacity(0.14).cgColor)
+            cg.setLineWidth(0.8)
+            cg.stroke(r)
+        }
+
+        // 6. Stickers & media embeds as subtle accent cards.
+        for st in doc.stickers {
+            let r = rect(st.rect)
+            cg.setFillColor(UIColor.black.opacity(0.08).cgColor)
+            cg.fill(r)
+            cg.setStrokeColor(UIColor.black.opacity(0.12).cgColor)
+            cg.setLineWidth(0.8)
+            cg.stroke(r)
+        }
+        for m in doc.mediaEmbeds {
+            let r = rect(m.rect)
+            cg.setFillColor(UIColor.black.opacity(0.08).cgColor)
+            cg.fill(r)
+            cg.setStrokeColor(UIColor.black.opacity(0.12).cgColor)
+            cg.setLineWidth(0.8)
+            cg.stroke(r)
+        }
+
+        // 7. Tapes as thick translucent strips.
+        for t in doc.tapes {
+            let pts = t.pathPoints.map { pt($0) }
+            guard pts.count >= 2 else { continue }
+            cg.setStrokeColor(UIColor(rgba: t.color).cgColor)
+            cg.setLineWidth(max(2, CGFloat(t.thickness * scale)))
+            cg.setLineCap(.round)
+            cg.move(to: pts[0])
+            for p in pts.dropFirst() { cg.addLine(to: p) }
+            cg.strokePath()
+        }
+
+        // 8. Ink strokes (prefix cap keeps huge whiteboards responsive).
+        cg.setLineCap(.round)
+        cg.setLineJoin(.round)
+        for s in doc.strokes.prefix(900) {
+            let shouldInvert = isPaperDark && contentMatchesTheme && s.tool != .highlighter
+            let col = shouldInvert ? s.color.invertedForDarkPaper() : s.color
+            cg.setStrokeColor(UIColor(rgba: col).cgColor)
+            cg.setLineWidth(max(0.8, CGFloat(s.baseWidth * scale)))
+            for seg in s.segments {
+                cg.move(to: pt(seg.p0))
+                cg.addCurve(
+                    to: pt(seg.p1),
+                    control1: pt(seg.cp1),
+                    control2: pt(seg.cp2)
+                )
+            }
+            cg.strokePath()
+        }
+    }
+
     nonisolated private static func renderThumbnailImage(
         doc: VeritasDocument,
         store: VeritasLibraryStore,
@@ -2173,6 +2329,21 @@ private struct CachedNoteThumbnailView: View {
                 (previewBody as NSString).draw(
                     in: CGRect(x: 16, y: 46, width: size.width - 32, height: size.height - 62),
                     withAttributes: [.font: UIFont.systemFont(ofSize: 10.5), .foregroundColor: subCol]
+                )
+                return
+            }
+
+            // Infinite Canvas notes: full overview of the ENTIRE canvas zoomed
+            // out — every element across all pages, fitted to the card.
+            // (Pages/Text notes fall through and render only the first page.)
+            if doc.layoutMode == .whiteboard {
+                drawWhiteboardOverview(
+                    doc: doc,
+                    cg: cg,
+                    size: size,
+                    store: store,
+                    isPaperDark: isPaperDark,
+                    contentMatchesTheme: contentMatchesTheme
                 )
                 return
             }

@@ -18,6 +18,7 @@ public enum ToolbarVectorIcon: View {
     case tape
     case panHand
     case addSpace
+    case alignment
     case audioMic
     case settingsGear
 
@@ -197,6 +198,28 @@ public enum ToolbarVectorIcon: View {
         case .addSpace:
             Image(systemName: "arrow.up.and.down.text.horizontal")
                 .font(.system(size: 19.5, weight: .light))
+
+        case .alignment:
+            // Center alignment axis with two differently sized elements flanking it.
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+                var axis = Path()
+                axis.move(to: CGPoint(x: w * 0.5, y: h * 0.08))
+                axis.addLine(to: CGPoint(x: w * 0.5, y: h * 0.92))
+                ctx.stroke(axis, with: .foreground, style: StrokeStyle(lineWidth: 1.32, lineCap: .round))
+                ctx.stroke(
+                    Path(roundedRect: CGRect(x: w * 0.12, y: h * 0.32, width: w * 0.26, height: h * 0.36), cornerRadius: 2),
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: 1.32)
+                )
+                ctx.stroke(
+                    Path(roundedRect: CGRect(x: w * 0.62, y: h * 0.14, width: w * 0.26, height: h * 0.72), cornerRadius: 2),
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: 1.32)
+                )
+            }
+            .frame(width: 24, height: 24)
 
         case .audioMic:
             Image(systemName: "mic")

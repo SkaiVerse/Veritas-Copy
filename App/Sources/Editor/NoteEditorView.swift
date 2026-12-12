@@ -314,6 +314,12 @@ public struct NoteEditorView: View {
     @State private var lassoSelectionPolygon: [Vec2] = []
     @State private var lassoSelectionRect: RectD = .zero
     @State private var lassoDragTranslationCanvas: Vec2 = .zero
+    // Lasso resize anchors: drag a selection corner to scale the whole
+    // selection about the opposite corner (same handles as element transforms).
+    @State private var lassoResizeStartRect: RectD?
+    @State private var lassoResizeBasePolygon: [Vec2] = []
+    @State private var lassoResizeSnapshot: CanvasSelectionTransforms.ScaleSnapshot?
+    @State private var lassoResizeCorner: (CGFloat, CGFloat)?
     private var copiedLassoPayload: VeritasEditorClipboard.LassoBundle? {
         get { VeritasEditorClipboard.shared.lassoPayload }
         nonmutating set { VeritasEditorClipboard.shared.lassoPayload = newValue }
@@ -3029,7 +3035,155 @@ public struct NoteEditorView: View {
                     }
             )
             .position(x: tl.x + 36, y: max(26, tl.y - 16))
+
+            // Corner resize anchors (same handle visuals as element transforms):
+            // drag a corner to scale the whole selection about the opposite corner.
+            ForEach(0..<4, id: \.self) { cornerIdx in
+                lassoResizeCornerHandle(
+                    cornerIndex: cornerIdx,
+                    tl: tl,
+                    w: w,
+                    h: h
+                )
+            }
         }
+    }
+
+    /// One corner resize anchor for the lasso selection. Mirrors the white
+    /// circle + accent ring look of the shape/image/text transform handles.
+    @ViewBuilder
+    private func lassoResizeCornerHandle(
+        cornerIndex: Int,
+        tl: CGPoint,
+        w: CGFloat,
+        h: CGFloat
+    ) -> some View {
+        // (nx, ny) selects which corner of the selection rect this is.
+        let specs: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        let spec = specs[cornerIndex]
+        Circle()
+            .fill(Color.white)
+            .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
+            .frame(width: 14, height: 14)
+            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            .overlay(
+                Circle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 4, height: 4)
+                    .allowsHitTesting(false)
+            )
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .position(x: tl.x + spec.0 * w, y: tl.y + spec.1 * h)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
+                    .onChanged { val in
+                        startOrContinueLassoResize(corner: spec, translation: val.translation)
+                    }
+                    .onEnded { _ in
+                        finishLassoResize()
+                    }
+            )
+    }
+
+    private func startOrContinueLassoResize(
+        corner spec: (CGFloat, CGFloat),
+        translation: CGSize
+    ) {
+        if lassoResizeStartRect == nil {
+            // Ignore the zero-translation first tick so a bare tap on a handle
+            // never pushes an undo entry.
+            guard translation.width != 0 || translation.height != 0 else { return }
+            let selection = currentLassoSelectionSets
+            guard !selection.isEmpty else { return }
+            let snapshot = CanvasSelectionTransforms.captureScaleSnapshot(of: document, selection: selection)
+            guard !snapshot.isEmpty else { return }
+            pushUndoSnapshot()
+            lassoResizeStartRect = lassoSelectionRect
+            lassoResizeBasePolygon = lassoSelectionPolygon
+            lassoResizeSnapshot = snapshot
+            lassoResizeCorner = spec
+        }
+        guard let base = lassoResizeStartRect,
+              let snapshot = lassoResizeSnapshot,
+              let corner = lassoResizeCorner else { return }
+
+        let dx = Double(translation.width / viewport.zoom)
+        let dy = Double(translation.height / viewport.zoom)
+        // Anchor = the corner opposite the dragged one.
+        let anchor = Vec2(
+            corner.0 == 0 ? base.maxX : base.x,
+            corner.1 == 0 ? base.maxY : base.y
+        )
+        let minSide = 24.0
+        let newW = max(minSide, corner.0 == 0 ? base.width - dx : base.width + dx)
+        let newH = max(minSide, corner.1 == 0 ? base.height - dy : base.height + dy)
+        let sx = newW / max(base.width, 1.0)
+        let sy = newH / max(base.height, 1.0)
+        guard sx > 0.02, sy > 0.02, (sx != 1.0 || sy != 1.0) else { return }
+
+        var doc = document
+        CanvasSelectionTransforms.applyScale(
+            snapshot,
+            scaleX: sx,
+            scaleY: sy,
+            anchor: anchor,
+            into: &doc,
+            pageIndexForPoint: { pageIndex(at: $0) }
+        )
+        doc.modifiedAt = Date()
+        document = doc
+
+        // Track the selection outline live so the handles stay under the finger.
+        let newRect = RectD(
+            x: corner.0 == 1 ? anchor.x : anchor.x - newW,
+            y: corner.1 == 1 ? anchor.y : anchor.y - newH,
+            width: newW,
+            height: newH
+        )
+        lassoSelectionRect = newRect
+        if !lassoResizeBasePolygon.isEmpty {
+            lassoSelectionPolygon = lassoResizeBasePolygon.map { p in
+                Vec2(anchor.x + (p.x - anchor.x) * sx, anchor.y + (p.y - anchor.y) * sy)
+            }
+        }
+        // Keep the Metal ink layer live: selected strokes move in the spatial
+        // index as they scale (same incremental pattern as the eraser gesture).
+        let sSet = Set(lassoSelectedStrokeIDs)
+        if !sSet.isEmpty {
+            for stroke in doc.strokes where sSet.contains(stroke.id) {
+                spatialIndex.remove(id: stroke.id)
+                spatialIndex.insert(stroke)
+            }
+            canvasStructureNonce += 1
+        }
+    }
+
+    private func finishLassoResize() {
+        guard lassoResizeStartRect != nil else { return }
+        lassoResizeStartRect = nil
+        lassoResizeSnapshot = nil
+        lassoResizeCorner = nil
+        lassoResizeBasePolygon = []
+        spatialIndex.rebuild(from: document.strokes)
+        recomputeLassoSelectionBounds()
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private var currentLassoSelectionSets: CanvasSelectionSets {
+        CanvasSelectionSets(
+            strokes: Set(lassoSelectedStrokeIDs),
+            shapes: Set(lassoSelectedShapeIDs),
+            textBoxes: Set(lassoSelectedTextBoxIDs),
+            images: Set(lassoSelectedImageIDs),
+            stickers: Set(lassoSelectedStickerIDs),
+            mediaEmbeds: Set(lassoSelectedMediaIDs),
+            tapes: Set(lassoSelectedTapeIDs),
+            mindMaps: Set(lassoSelectedMindMapIDs),
+            pins: Set(lassoSelectedPinIDs),
+            whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
+        )
     }
 
     @ViewBuilder
@@ -4622,8 +4776,52 @@ public struct NoteEditorView: View {
                 if toolbarDockDropTarget != hovered {
                     toolbarDockDropTarget = hovered
                 }
+            },
+            isInfiniteCanvas: document.layoutMode == .whiteboard,
+            selectedElementCount: lassoSelectionElementCount,
+            onAlignSelection: { command in
+                applySelectionAlignment(command)
             }
         )
+    }
+
+    /// Elements covered by the current lasso/finger selection (drives the
+    /// Alignment tool's availability).
+    private var lassoSelectionElementCount: Int {
+        currentLassoSelectionSets.count
+    }
+
+    /// Runs an Alignment tool command against the current lasso selection.
+    private func applySelectionAlignment(_ command: SelectionAlignmentCommand) {
+        let selection = currentLassoSelectionSets
+        guard !selection.isEmpty else { return }
+        if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
+        if command.needsMultipleElements && selection.count < 2 { return }
+
+        pushUndoSnapshot()
+        lassoCommittedShapeOverrides.removeAll()
+        committedStickerOverrides.removeAll()
+        committedTextBoxOverrides.removeAll()
+        committedWhiteboardPDFOverrides.removeAll()
+        lassoDragTranslationCanvas = .zero
+
+        var doc = document
+        let pageRect = document.layoutMode == .whiteboard ? nil : pageBoundsRect(forPageIndex: currentPageIndex)
+        let applied = CanvasSelectionTransforms.align(
+            command,
+            to: &doc,
+            selection: selection,
+            pageRect: pageRect,
+            pageIndexForPoint: { pageIndex(at: $0) }
+        )
+        guard applied else { return }
+
+        document = doc
+        spatialIndex.rebuild(from: document.strokes)
+        canvasStructureNonce += 1
+        recomputeLassoSelectionBounds()
+        document.modifiedAt = Date()
+        onSaveDocument(document)
     }
 
     private var shouldShowNewNoteQuickBar: Bool {
@@ -12195,8 +12393,74 @@ private struct SecondarySplitPaneView: View {
                 onSaveDebounced(document)
                 onToast("Cleared all tapes")
             },
-            onDragDockStateChanged: nil
+            onDragDockStateChanged: nil,
+            isInfiniteCanvas: document.layoutMode == .whiteboard,
+            selectedElementCount: splitSelectionElementCount,
+            onAlignSelection: { command in
+                applySplitSelectionAlignment(command)
+            }
         )
+    }
+
+    /// Elements covered by this pane's lasso selection (drives the Alignment tool).
+    private var splitSelectionElementCount: Int {
+        CanvasSelectionSets(
+            strokes: Set(lassoSelectedStrokeIDs),
+            shapes: Set(lassoSelectedShapeIDs),
+            textBoxes: Set(lassoSelectedTextBoxIDs),
+            images: Set(lassoSelectedImageIDs),
+            stickers: Set(lassoSelectedStickerIDs),
+            mediaEmbeds: Set(lassoSelectedMediaIDs),
+            tapes: Set(lassoSelectedTapeIDs)
+        ).count
+    }
+
+    /// Runs an Alignment tool command against this pane's lasso selection.
+    private func applySplitSelectionAlignment(_ command: SelectionAlignmentCommand) {
+        let selection = CanvasSelectionSets(
+            strokes: Set(lassoSelectedStrokeIDs),
+            shapes: Set(lassoSelectedShapeIDs),
+            textBoxes: Set(lassoSelectedTextBoxIDs),
+            images: Set(lassoSelectedImageIDs),
+            stickers: Set(lassoSelectedStickerIDs),
+            mediaEmbeds: Set(lassoSelectedMediaIDs),
+            tapes: Set(lassoSelectedTapeIDs)
+        )
+        guard !selection.isEmpty else { return }
+        if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
+        if command.needsMultipleElements && selection.count < 2 { return }
+
+        pushSplitUndo()
+        var doc = document
+        // Anchor the alignment against the page that holds the selection center.
+        let selBounds = CanvasSelectionTransforms.selectionBounds(of: document, selection: selection)
+        let anchorIdx = selBounds.map { splitPageIndex(at: Vec2($0.midX, $0.midY)) } ?? 0
+        let pageRect: RectD? = {
+            guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return nil }
+            let safeIdx = max(0, min(anchorIdx, document.pages.count - 1))
+            var cumulativeY = 0.0
+            for i in 0..<safeIdx {
+                cumulativeY += document.pages[i].height + 16.0
+            }
+            let page = document.pages[safeIdx]
+            return RectD(x: 0, y: cumulativeY, width: page.width, height: page.height)
+        }()
+        let applied = CanvasSelectionTransforms.align(
+            command,
+            to: &doc,
+            selection: selection,
+            pageRect: pageRect,
+            pageIndexForPoint: { splitPageIndex(at: $0) }
+        )
+        guard applied else { return }
+
+        document = doc
+        spatialIndex.rebuild(from: document.strokes)
+        canvasStructureNonce += 1
+        if let bounds = CanvasSelectionTransforms.selectionBounds(of: document, selection: selection) {
+            lassoSelectionRect = bounds
+        }
+        onSaveDebounced(document)
     }
 
     private var hasSplitClipboardContent: Bool {

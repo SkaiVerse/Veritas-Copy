@@ -106,6 +106,10 @@ public struct FloatingToolbarView: View {
     public let onColorPickCustom: (Color) -> Void
     public let onClearAllTapes: () -> Void
     public let onDragDockStateChanged: ((ToolbarDockEdge?) -> Void)?
+    /// Alignment tool context (defaults keep the toolbar usable without a host).
+    public var isInfiniteCanvas: Bool = false
+    public var selectedElementCount: Int = 0
+    public var onAlignSelection: ((SelectionAlignmentCommand) -> Void)? = nil
 
     @State private var showPenPopover = false
     @State private var showStyleStabilizationPopover = false
@@ -123,6 +127,10 @@ public struct FloatingToolbarView: View {
     @State private var shapeFillCustomColor: Color = .blue
     @State private var shapeStrokeCustomColor: Color = .black
     @State private var dockDragTranslation: CGSize = .zero
+    /// Hovered tool name + frame (in `floatingToolbarSpace`) shown as a pill
+    /// above the toolbar — rendered outside the tools ScrollView so it is never
+    /// clipped away.
+    @State private var hoverHint: ToolbarHoverHint?
 
     public init(
         activeTool: Binding<ActiveEditorTool>,
@@ -145,7 +153,10 @@ public struct FloatingToolbarView: View {
         onOpenCalibrationHUD: @escaping () -> Void,
         onColorPickCustom: @escaping (Color) -> Void,
         onClearAllTapes: @escaping () -> Void = {},
-        onDragDockStateChanged: ((ToolbarDockEdge?) -> Void)? = nil
+        onDragDockStateChanged: ((ToolbarDockEdge?) -> Void)? = nil,
+        isInfiniteCanvas: Bool = false,
+        selectedElementCount: Int = 0,
+        onAlignSelection: ((SelectionAlignmentCommand) -> Void)? = nil
     ) {
         self._activeTool = activeTool
         self._isRulerVisible = isRulerVisible
@@ -168,6 +179,9 @@ public struct FloatingToolbarView: View {
         self.onColorPickCustom = onColorPickCustom
         self.onClearAllTapes = onClearAllTapes
         self.onDragDockStateChanged = onDragDockStateChanged
+        self.isInfiniteCanvas = isInfiniteCanvas
+        self.selectedElementCount = selectedElementCount
+        self.onAlignSelection = onAlignSelection
     }
 
     private var isVerticalDock: Bool {
@@ -237,6 +251,28 @@ public struct FloatingToolbarView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(palette.pillBorder, lineWidth: 1)
         )
+        .coordinateSpace(name: "floatingToolbarSpace")
+        .onPreferenceChange(ToolbarHoverHintKey.self) { hint in
+            if hint != nil || hoverHint != nil {
+                withAnimation(.easeOut(duration: 0.12)) { hoverHint = hint }
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if let hint = hoverHint {
+                Text(hint.name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(palette.pillBackground, in: Capsule())
+                    .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                    .fixedSize()
+                    .position(x: hint.frame.midX, y: max(14, hint.frame.minY - 24))
+                    .allowsHitTesting(false)
+                    .zIndex(50)
+            }
+        }
         .shadow(color: .black.opacity(palette.isDark ? 0.42 : 0.12), radius: 10, y: 4)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .gesture(dockDragGesture)
@@ -415,6 +451,8 @@ public struct FloatingToolbarView: View {
         toolButton(.addSpace, icon: .addSpace, underline: palette.accentBlue, isActive: activeTool == .addSpace) {
             activeTool = .addSpace
         }
+
+        alignmentMenuButton
 
         actionButton(icon: .audioMic, isActive: isRecordingAudio, tintOverride: isRecordingAudio ? .red : nil, help: isRecordingAudio ? "Stop Recording" : "Record Audio") {
             onToggleAudioRecording()
@@ -1553,6 +1591,57 @@ public struct FloatingToolbarView: View {
         abs(a.r - b.r) < 0.04 && abs(a.g - b.g) < 0.04 && abs(a.b - b.b) < 0.04
     }
 
+    /// Alignment tool (beside the Add Space slider): two modes — align the
+    /// selection against the page/canvas, or align/distribute objects against
+    /// each other when two or more elements are selected.
+    private var alignmentMenuButton: some View {
+        Menu {
+            Section("Align to Page") {
+                Button("Align Left") { onAlignSelection?(.pageLeft) }
+                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
+                Button("Center Horizontally") { onAlignSelection?(.pageHCenter) }
+                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
+                Button("Align Right") { onAlignSelection?(.pageRight) }
+                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
+                Button("Align Top") { onAlignSelection?(.pageTop) }
+                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
+                Button("Center Vertically") { onAlignSelection?(.pageVCenter) }
+                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
+                Button("Align Bottom") { onAlignSelection?(.pageBottom) }
+                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
+            }
+            Section("Align to Object") {
+                Button("Align Left Edges") { onAlignSelection?(.objectsLeft) }
+                    .disabled(selectedElementCount < 2)
+                Button("Center Vertically") { onAlignSelection?(.objectsHCenter) }
+                    .disabled(selectedElementCount < 2)
+                Button("Align Right Edges") { onAlignSelection?(.objectsRight) }
+                    .disabled(selectedElementCount < 2)
+                Button("Align Top Edges") { onAlignSelection?(.objectsTop) }
+                    .disabled(selectedElementCount < 2)
+                Button("Center Horizontally") { onAlignSelection?(.objectsVCenter) }
+                    .disabled(selectedElementCount < 2)
+                Button("Align Bottom Edges") { onAlignSelection?(.objectsBottom) }
+                    .disabled(selectedElementCount < 2)
+                Divider()
+                Button("Distribute Horizontally") { onAlignSelection?(.distributeHorizontally) }
+                    .disabled(selectedElementCount < 3)
+                Button("Distribute Vertically") { onAlignSelection?(.distributeVertically) }
+                    .disabled(selectedElementCount < 3)
+            }
+        } label: {
+            ToolToolbarButton(
+                icon: .alignment,
+                activeUnderline: .clear,
+                tint: nil,
+                helpText: "Align",
+                palette: palette,
+                action: {}
+            )
+        }
+        .help("Align selection to page or objects")
+    }
+
     private func toolButton(
         _ tool: ActiveEditorTool,
         icon: ToolbarVectorIcon,
@@ -1603,6 +1692,21 @@ private extension ActiveEditorTool {
     }
 }
 
+/// Hover hint posted by tool buttons so the toolbar can draw the name pill
+/// OUTSIDE the tools ScrollView (a ScrollView clips its content, which used to
+/// swallow every per-button tooltip).
+struct ToolbarHoverHint: Equatable {
+    let name: String
+    let frame: CGRect
+}
+
+private struct ToolbarHoverHintKey: PreferenceKey {
+    static var defaultValue: ToolbarHoverHint? = nil
+    static func reduce(value: inout ToolbarHoverHint?, nextValue: () -> ToolbarHoverHint?) {
+        value = value ?? nextValue()
+    }
+}
+
 /// Toolbar control with Apple Pencil / pointer hover feedback and a native
 /// tooltip (`.help`) that also serves as the accessibility label.
 private struct ToolToolbarButton: View {
@@ -1634,6 +1738,14 @@ private struct ToolToolbarButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background(
+            GeometryReader { geo in
+                Color.clear.preference(
+                    key: ToolbarHoverHintKey.self,
+                    value: isHovered ? ToolbarHoverHint(name: helpText, frame: geo.frame(in: .named("floatingToolbarSpace"))) : nil
+                )
+            }
+        )
         // Pointer / trackpad hover.
         .onHover { hovering in
             setHovered(hovering)
@@ -1646,22 +1758,6 @@ private struct ToolToolbarButton: View {
                 setHovered(true)
             case .ended:
                 setHovered(false)
-            }
-        }
-        .overlay(alignment: .top) {
-            if isHovered {
-                Text(helpText)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(palette.primaryText)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(palette.pillBackground, in: Capsule())
-                    .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-                    .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
-                    .fixedSize()
-                    .offset(y: -26)
-                    .allowsHitTesting(false)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
         }
         .zIndex(isHovered ? 10 : 0)
