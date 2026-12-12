@@ -1626,7 +1626,9 @@ private struct PageDrawerThumbnailView: View {
             let yOffSnapshot = pageYOffset
             let assetDirSnapshot = assetDirectory
             let contentSnapshot = content
-            let img = await Task.detached(priority: .utility) {
+            // Explicit return type: one branch returns a non-optional disk hit,
+            // the other an optional render, so the closure must agree on `UIImage?`.
+            let img: UIImage? = await Task.detached(priority: .utility) { () -> UIImage? in
                 // Disk cache survives relaunches; only render on a true miss.
                 if let diskHit = PageDrawerThumbnailCache.shared.loadThumbnailFromDisk(for: keySnapshot) {
                     return diskHit

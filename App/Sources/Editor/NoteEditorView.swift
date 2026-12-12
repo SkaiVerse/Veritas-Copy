@@ -704,12 +704,6 @@ public struct NoteEditorView: View {
                             }
                             #endif
                         },
-                        onOpenInsertActionDialog: {
-                            // The press-and-hold menu's Media button on the right pane:
-                            // route the shared insert dialog (and its pickers) to this pane.
-                            splitActionTargetsSecondary = true
-                            showInsertActionDialog = true
-                        },
                         onExportPDF: {
                             exportVectorPDFToShareSheet(fromSecondary: true)
                         },
@@ -740,6 +734,12 @@ public struct NoteEditorView: View {
                         },
                         onToast: { msg in
                             showToast(msg)
+                        },
+                        onOpenInsertActionDialog: {
+                            // The press-and-hold menu's Media button on the right pane:
+                            // route the shared insert dialog (and its pickers) to this pane.
+                            splitActionTargetsSecondary = true
+                            showInsertActionDialog = true
                         }
                     )
                 }
