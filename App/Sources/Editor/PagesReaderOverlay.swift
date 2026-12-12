@@ -3,7 +3,7 @@ import UIKit
 import PDFKit
 import DocumentModel
 
-/// Editing / Presentation / Book Reading switcher for Pages Canvas notes.
+/// Editing / Presentation / Reading Mode switcher for Pages Canvas notes.
 enum PagesViewMode: String, CaseIterable, Identifiable {
     case editing
     case presentation
@@ -15,7 +15,7 @@ enum PagesViewMode: String, CaseIterable, Identifiable {
         switch self {
         case .editing: return "Editing"
         case .presentation: return "Presentation"
-        case .reading: return "Book Reading"
+        case .reading: return "Reading Mode"
         }
     }
 
@@ -41,9 +41,10 @@ private enum PagesReaderPDFCache {
     }
 }
 
-/// Full-screen reader used by Presentation and Book Reading modes.
+/// Full-screen reader used by Presentation and Reading Mode.
 /// It renders the note through the same vector-PDF pipeline as export, so PDF
-/// text layers and typed note text stay selectable/copyable in Reading mode.
+/// text layers and typed note text stay crisp in both modes. Reading Mode works
+/// exactly like Presentation but pages through two-page spreads like a book.
 struct PagesReaderOverlay: View {
     let document: VeritasDocument
     let assetDirectory: URL
@@ -68,6 +69,22 @@ struct PagesReaderOverlay: View {
     private var pageCount: Int { max(document.pages.count, 1) }
     private var safePage: Int { max(0, min(currentPage, pageCount - 1)) }
 
+    /// Reading Mode pages through two-page spreads, so prev/next advance a full
+    /// spread; Presentation advances a single page.
+    private var navigationStep: Int { mode == .reading ? 2 : 1 }
+
+    /// Two-page spread indicator for Reading Mode, e.g. "1–2 / 12". PDFKit pairs
+    /// pages evenly (0–1, 2–3, …) in `.twoUp` mode; a lone trailing page on an
+    /// odd-count document falls back to the plain "11 / 11" form.
+    private var spreadLabel: String {
+        let start = safePage - (safePage % 2)
+        let end = min(start + 1, pageCount - 1)
+        if start == end {
+            return "\(start + 1) / \(pageCount)"
+        }
+        return "\(start + 1)–\(end + 1) / \(pageCount)"
+    }
+
     var body: some View {
         ZStack {
             (mode == .presentation ? Color.black : palette.libraryBackground)
@@ -86,9 +103,9 @@ struct PagesReaderOverlay: View {
                     .tint(mode == .presentation ? .white : palette.accentBlue)
             }
 
-            if mode == .presentation && !pointerMode {
-                // Presentation-only tap surface so PDFKit text selection in
-                // Reading mode keeps receiving every touch.
+            if !pointerMode {
+                // Tap surface for both Presentation and Reading Mode: the PDFView
+                // is non-interactive in both, so every tap toggles the chrome.
                 Color.clear
                     .contentShape(Rectangle())
                     .ignoresSafeArea()
@@ -171,26 +188,26 @@ struct PagesReaderOverlay: View {
             HStack(spacing: 10) {
                 chromeButton("xmark", help: "Close") { onClose() }
 
-                Text(mode == .presentation ? "Presentation" : "Book Reading")
+                Text(mode == .presentation ? "Presentation" : "Reading Mode")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(mode == .presentation ? Color.white.opacity(0.85) : palette.secondaryText)
 
                 Spacer()
 
-                Text("\(safePage + 1) / \(pageCount)")
+                Text(mode == .reading ? spreadLabel : "\(safePage + 1) / \(pageCount)")
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(mode == .presentation ? .white : palette.primaryText)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 6)
                     .background(.ultraThinMaterial, in: Capsule())
 
-                if mode == .presentation {
-                    chromeButton("hand.point.up.left.fill", active: pointerMode, help: "Laser Pointer") {
-                        pointerMode.toggle()
-                        if !pointerMode { pointerLocation = nil }
-                    }
+                // Reading Mode mirrors Presentation chrome exactly; the only
+                // difference is the two-page spread surface underneath.
+                chromeButton("hand.point.up.left.fill", active: pointerMode, help: "Laser Pointer") {
+                    pointerMode.toggle()
+                    if !pointerMode { pointerLocation = nil }
                 }
-                // Page Overview in both modes: Book Reading needs the same jump
+                // Page Overview in both modes: Reading Mode needs the same jump
                 // navigation as slides on long documents.
                 chromeButton("square.grid.2x2", help: "Page Overview") { showOverview = true }
 
@@ -203,8 +220,8 @@ struct PagesReaderOverlay: View {
 
             HStack(spacing: 14) {
                 chromeButton("backward.end.fill", help: "First Page") { goTo(0) }
-                chromeButton("chevron.left", help: "Previous Page") { goTo(safePage - 1) }
-                chromeButton("chevron.right", help: "Next Page") { goTo(safePage + 1) }
+                chromeButton("chevron.left", help: mode == .reading ? "Previous Spread" : "Previous Page") { goTo(safePage - navigationStep) }
+                chromeButton("chevron.right", help: mode == .reading ? "Next Spread" : "Next Page") { goTo(safePage + navigationStep) }
                 chromeButton("forward.end.fill", help: "Last Page") { goTo(pageCount - 1) }
             }
             .padding(.horizontal, 20)
@@ -260,7 +277,9 @@ struct PagesReaderOverlay: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 14)], spacing: 14) {
                         ForEach(0..<pageCount, id: \.self) { idx in
                             Button {
-                                currentPage = idx
+                                // Align to the left page of the spread in Reading
+                                // Mode so the chosen page is always on-screen.
+                                currentPage = mode == .reading ? idx - (idx % 2) : idx
                                 showOverview = false
                                 scheduleAutoHide()
                             } label: {
@@ -308,7 +327,6 @@ struct PagesReaderOverlay: View {
     }
 
     private func scheduleAutoHide() {
-        guard mode == .presentation else { return }
         hideWorkItem?.cancel()
         showChrome = true
         let item = DispatchWorkItem {
@@ -354,9 +372,10 @@ struct PagesReaderOverlay: View {
     }
 }
 
-/// PDFKit host. Reading mode keeps interaction enabled for text selection and
-/// scrolling; Presentation mode disables it so the overlay controls and laser
-/// pointer receive every touch.
+/// PDFKit host. Both modes are non-interactive so the overlay owns every touch
+/// (tap toggles chrome, chrome buttons and the laser pointer navigate):
+/// Presentation pages one slide at a time, Reading Mode pages through two-page
+/// spreads laid out like an open book.
 private struct ReaderPDFSurface: UIViewRepresentable {
     let pdf: PDFDocument
     @Binding var pageIndex: Int
@@ -442,9 +461,11 @@ private struct ReaderPDFSurface: UIViewRepresentable {
             guard lastAppliedReadingMode != readingMode else { return }
             lastAppliedReadingMode = readingMode
             view.displaysPageBreaks = readingMode
-            view.displayMode = readingMode ? .singlePageContinuous : .singlePage
-            view.displayDirection = readingMode ? .vertical : .horizontal
-            view.isUserInteractionEnabled = readingMode
+            // Reading Mode = Presentation behavior with a two-page spread:
+            // horizontal, one spread at a time, overlay-driven navigation.
+            view.displayMode = readingMode ? .twoUp : .singlePage
+            view.displayDirection = .horizontal
+            view.isUserInteractionEnabled = false
         }
 
         deinit {

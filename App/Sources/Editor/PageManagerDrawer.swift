@@ -738,6 +738,10 @@ public struct PageManagerDrawer: View {
 
     private func applyMovePages(from: IndexSet, to: Int) {
         guard !isWhiteboard, !from.isEmpty else { return }
+        // `.onMove` reports positions in the *displayed* array. With the
+        // bookmarks filter active those indices don't map onto `document.pages`,
+        // so applying them would scramble the page order.
+        guard !showBookmarksOnly else { return }
         reindexPages()
         let movingPages = from.compactMap { document.pages.indices.contains($0) ? document.pages[$0] : nil }
         guard !movingPages.isEmpty else { return }
@@ -873,13 +877,16 @@ public struct PageManagerDrawer: View {
     private func shiftContent(fromPageIndex start: Int, deltaPages: Int, deltaY: Double, into doc: inout VeritasDocument) {
         for i in doc.strokes.indices where doc.strokes[i].pageIndex >= start {
             doc.strokes[i].pageIndex += deltaPages
-            for s in doc.strokes[i].segments.indices {
-                doc.strokes[i].segments[s].p0.y += deltaY
-                doc.strokes[i].segments[s].cp1.y += deltaY
-                doc.strokes[i].segments[s].cp2.y += deltaY
-                doc.strokes[i].segments[s].p1.y += deltaY
+            if deltaY != 0 {
+                for s in doc.strokes[i].segments.indices {
+                    doc.strokes[i].segments[s].p0.y += deltaY
+                    doc.strokes[i].segments[s].cp1.y += deltaY
+                    doc.strokes[i].segments[s].cp2.y += deltaY
+                    doc.strokes[i].segments[s].p1.y += deltaY
+                }
+                // Exact vertical translation — see `remapContent`.
+                doc.strokes[i].bounds.y += deltaY
             }
-            doc.strokes[i].recomputeBounds()
         }
         for i in doc.shapes.indices where doc.shapes[i].pageIndex >= start {
             doc.shapes[i].pageIndex += deltaPages
@@ -969,18 +976,24 @@ public struct PageManagerDrawer: View {
         func remap(_ pageIndex: Int) -> (index: Int, delta: Double)? {
             guard let newIdx = oldToNewPageIndex[pageIndex] else { return nil }
             let delta = (newYOffsets[newIdx] ?? 0) - (oldYOffsets[pageIndex] ?? 0)
+            if delta == 0, newIdx == pageIndex { return nil }
             return (newIdx, delta)
         }
         for i in doc.strokes.indices {
             guard let m = remap(doc.strokes[i].pageIndex) else { continue }
             doc.strokes[i].pageIndex = m.index
-            for s in doc.strokes[i].segments.indices {
-                doc.strokes[i].segments[s].p0.y += m.delta
-                doc.strokes[i].segments[s].cp1.y += m.delta
-                doc.strokes[i].segments[s].cp2.y += m.delta
-                doc.strokes[i].segments[s].p1.y += m.delta
+            if m.delta != 0 {
+                for s in doc.strokes[i].segments.indices {
+                    doc.strokes[i].segments[s].p0.y += m.delta
+                    doc.strokes[i].segments[s].cp1.y += m.delta
+                    doc.strokes[i].segments[s].cp2.y += m.delta
+                    doc.strokes[i].segments[s].p1.y += m.delta
+                }
+                // Pure vertical translation: shifting every segment by `delta`
+                // shifts the computed bounds by exactly `delta`, so updating
+                // bounds.y directly is exact and avoids re-walking every segment.
+                doc.strokes[i].bounds.y += m.delta
             }
-            doc.strokes[i].recomputeBounds()
         }
         for i in doc.shapes.indices {
             guard let m = remap(doc.shapes[i].pageIndex) else { continue }

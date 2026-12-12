@@ -203,6 +203,11 @@ public struct NoteEditorView: View {
     @State private var viewport = CanvasViewportTransform(offset: CGPoint(x: 80, y: 92), zoom: 1.0)
     @State private var currentPageIndex: Int = 0
     @State private var spatialIndex = SpatialStrokeIndex()
+    /// Bumped whenever the Page Drawer structurally edits the document
+    /// (reorder/delete/clear/paste). The Metal ink layer watches this nonce and
+    /// forces a redraw even if the `modifiedAt` diff were ever missed, so the
+    /// live canvas can never keep showing pre-edit ink positions.
+    @State private var canvasStructureNonce = 0
 
     // Ruler state
     @State private var rulerCenter: CGPoint = CGPoint(x: 512, y: 384)
@@ -1717,6 +1722,7 @@ public struct NoteEditorView: View {
                 editingPinID != nil ||
                 editingTableCell != nil
             ),
+            structureNonce: canvasStructureNonce,
             onViewportChange: { newViewport in
                 pendingPasteCanvasPoint = nil
                 userHasManuallyNavigated = true
@@ -3842,7 +3848,7 @@ public struct NoteEditorView: View {
                         startPagesViewMode(.reading)
                     } label: {
                         Label(
-                            "Book Reading",
+                            "Reading Mode",
                             systemImage: pagesViewMode == .reading ? "checkmark" : "book"
                         )
                     }
@@ -3855,7 +3861,7 @@ public struct NoteEditorView: View {
                         .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Editing, Presentation, Book Reading")
+                .accessibilityLabel("Editing, Presentation, Reading Mode")
             }
 
             Menu {
@@ -4482,8 +4488,10 @@ public struct NoteEditorView: View {
                         onStructureChanged: {
                             // Drawer edits (reorder/delete/clear/paste) move ink
                             // between pages; rebuild so the Metal canvas culls and
-                            // draws the updated stroke set instead of stale copies.
+                            // draws the updated stroke set instead of stale copies,
+                            // then force an immediate redraw via the nonce.
                             spatialIndex.rebuild(from: document.strokes)
+                            canvasStructureNonce += 1
                         }
                     )
                 }
@@ -10321,6 +10329,9 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
     let pageBoundsForPoint: ((Vec2) -> RectD?)?
     var isActiveSplitPane: Bool = true
     var shouldResignFirstResponderOnTouch: Bool = false
+    /// Incremented by the host after structural page edits (reorder/delete) so
+    /// `applyConfig` can force an immediate Metal redraw of the rebuilt stroke set.
+    var structureNonce: Int = 0
 
     let onViewportChange: (CanvasViewportTransform) -> Void
     let onCommitStroke: (InkStroke) -> Void
@@ -10410,6 +10421,7 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
 
         if let renderer = canvas.renderer {
             let isPaperDark = document.paperColor.isDarkPaper
+            let structureChanged = coordinator.lastStructureNonce != structureNonce
             let needsRedraw = (
                 coordinator.lastDocID != document.id ||
                 coordinator.lastDocModifiedAt != document.modifiedAt ||
@@ -10420,8 +10432,10 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
                 coordinator.lastSelectedIDs != selectedStrokeIDs ||
                 coordinator.lastTranslation != selectedStrokeTranslation ||
                 coordinator.lastViewport != viewportExternal ||
-                coordinator.lastAudioHighlight != audioPlaybackHighlightTime
+                coordinator.lastAudioHighlight != audioPlaybackHighlightTime ||
+                structureChanged
             )
+            coordinator.lastStructureNonce = structureNonce
             coordinator.lastDocID = document.id
             coordinator.lastDocModifiedAt = document.modifiedAt
             let strokeCountChanged = (coordinator.lastStrokeCount != document.strokes.count)
@@ -10468,6 +10482,7 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
         var lastTranslation: Vec2 = .zero
         var lastViewport: CanvasViewportTransform = CanvasViewportTransform()
         var lastAudioHighlight: Double? = nil
+        var lastStructureNonce: Int = 0
 
         init(parent: InkCanvasViewRepresentable) {
             self.parent = parent
@@ -11284,6 +11299,9 @@ private struct SecondarySplitPaneView: View {
 
     @State private var viewport = CanvasViewportTransform(offset: CGPoint(x: 40, y: 70), zoom: 0.72)
     @State private var spatialIndex = SpatialStrokeIndex()
+    /// See `NoteEditorView.canvasStructureNonce` — forces an immediate Metal
+    /// redraw after Page Drawer structural edits in this pane.
+    @State private var canvasStructureNonce = 0
     @State private var undoStack: [VeritasDocument] = []
     @State private var redoStack: [VeritasDocument] = []
 
@@ -11580,6 +11598,7 @@ private struct SecondarySplitPaneView: View {
                 },
                 isActiveSplitPane: isFocusedPane,
                 shouldResignFirstResponderOnTouch: editingTextBoxID != nil,
+                structureNonce: canvasStructureNonce,
                 onViewportChange: { viewport = $0 },
                 onCommitStroke: { stroke in
                     onFocusPane()
@@ -12400,6 +12419,7 @@ private struct SecondarySplitPaneView: View {
             },
             onStructureChanged: {
                 spatialIndex.rebuild(from: document.strokes)
+                canvasStructureNonce += 1
             }
         )
     }
