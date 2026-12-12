@@ -6501,18 +6501,6 @@ public struct NoteEditorView: View {
     // MARK: - Finger-Only Hit Selection, Release Anti-Flicker & Tape Bounds Helpers
 
     private func handleFingerSingleTapOnCanvas(at canvasPt: Vec2) {
-        let hadSelection =
-            selectedShapeID != nil ||
-            editingShapeLabelID != nil ||
-            selectedTextBoxID != nil ||
-            editingTextBoxID != nil ||
-            selectedImageID != nil ||
-            selectedStickerID != nil ||
-            selectedMediaEmbedID != nil ||
-            selectedWhiteboardPDFPageID != nil ||
-            hasLassoSelection ||
-            pendingPasteCanvasPoint != nil
-
         if editingShapeLabelID != nil || editingTextBoxID != nil {
             editingShapeLabelID = nil
             editingTextBoxID = nil
@@ -6634,16 +6622,39 @@ public struct NoteEditorView: View {
         liveArrowTransform = nil
         clearLassoSelection()
 
-        if !hadSelection && (copiedLassoPayload != nil || copiedTextBoxPayload != nil) {
-            pendingPasteCanvasPoint = canvasPt
-        } else {
-            pendingPasteCanvasPoint = nil
-        }
+        // Single tap only clears: the Paste pill is long-press-only (the
+        // long-press action bar offers Paste when the clipboard has content).
+        pendingPasteCanvasPoint = nil
     }
 
     /// Hit-tests all shape kinds (including circles, ovals, polygons, stars, connectors, and curved/straight arrows) in reverse z-order.
     private func hitTestShape(at pt: Vec2) -> UUID? {
         CanvasShapeEraserHelper.hitTestShape(in: document, at: pt, zoom: viewport.zoom)
+    }
+
+    /// Keeps a shape frame inside the paper in paged layouts. Content may never
+    /// hang off the page into the empty area, so oversized frames are scaled to
+    /// fit and the position is clamped to the page bounds. The infinite
+    /// whiteboard has no page boundary and is exempt.
+    private func clampedShapeRect(_ r: RectD, within bounds: RectD) -> RectD {
+        var rect = r
+        let maxW = max(bounds.width, 12.0)
+        let maxH = max(bounds.height, 12.0)
+        if rect.width > maxW || rect.height > maxH {
+            let scale = min(maxW / max(rect.width, 1.0), maxH / max(rect.height, 1.0))
+            rect.width *= scale
+            rect.height *= scale
+        }
+        rect.x = max(bounds.x, min(rect.x, bounds.maxX - rect.width))
+        rect.y = max(bounds.y, min(rect.y, bounds.maxY - rect.height))
+        return rect
+    }
+
+    private func clampedShapePoint(_ p: Vec2, within bounds: RectD) -> Vec2 {
+        Vec2(
+            x: max(bounds.x, min(p.x, bounds.maxX)),
+            y: max(bounds.y, min(p.y, bounds.maxY))
+        )
     }
 
     private func commitDirectShapeTransform(shapeID: UUID) {
@@ -6654,16 +6665,21 @@ public struct NoteEditorView: View {
             withTransaction(tx) {
                 let oldRect = document.shapes[idx].rect
                 let oldRot = document.shapes[idx].rotation
+                var targetRect = fin.rect
+                if document.layoutMode != .whiteboard {
+                    let bounds = pageBoundsRect(forPageIndex: document.shapes[idx].pageIndex)
+                    targetRect = clampedShapeRect(fin.rect, within: bounds)
+                }
                 if !document.shapes[idx].erasedPaths.isEmpty {
                     document.shapes[idx].erasedPaths = PaperCanvasUnderlayView.transformErasedPaths(
                         document.shapes[idx].erasedPaths,
                         fromRect: oldRect,
                         fromRotation: oldRot,
-                        toRect: fin.rect,
+                        toRect: targetRect,
                         toRotation: fin.rotation
                     )
                 }
-                document.shapes[idx].rect = fin.rect
+                document.shapes[idx].rect = targetRect
                 document.shapes[idx].rotation = fin.rotation
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &document.shapes[idx],
@@ -6698,10 +6714,19 @@ public struct NoteEditorView: View {
                         document.shapes[idx].erasedPaths[eIdx].points = document.shapes[idx].erasedPaths[eIdx].points.map { $0 + delta }
                     }
                 }
-                document.shapes[idx].lineStart = fin.start
-                document.shapes[idx].lineEnd = fin.end
-                document.shapes[idx].controlPoint = fin.control
-                document.shapes[idx].rect = arrowBoundingRect(start: fin.start, end: fin.end, control: fin.control)
+                var newStart = fin.start
+                var newEnd = fin.end
+                var newControl = fin.control
+                if document.layoutMode != .whiteboard {
+                    let bounds = pageBoundsRect(forPageIndex: document.shapes[idx].pageIndex)
+                    newStart = clampedShapePoint(fin.start, within: bounds)
+                    newEnd = clampedShapePoint(fin.end, within: bounds)
+                    newControl = clampedShapePoint(fin.control, within: bounds)
+                }
+                document.shapes[idx].lineStart = newStart
+                document.shapes[idx].lineEnd = newEnd
+                document.shapes[idx].controlPoint = newControl
+                document.shapes[idx].rect = arrowBoundingRect(start: newStart, end: newEnd, control: newControl)
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &document.shapes[idx],
                     in: document.stickers,
@@ -11517,7 +11542,10 @@ private struct SecondarySplitPaneView: View {
                     }
                 },
                 onMultiNoteSwitcher: {},
-                onLongPressBlankCanvas: { _ in },
+                onLongPressBlankCanvas: { canvasPt in
+                    // Long-press is the only way to summon the split Paste pill.
+                    pendingSplitPasteCanvasPoint = canvasPt
+                },
                 viewportExternal: viewport
             )
     }
@@ -12083,15 +12111,11 @@ private struct SecondarySplitPaneView: View {
         if let hitMedia = document.mediaEmbeds.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) })?.id {
             clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .media(hitMedia); return
         }
-        let hadSelection = tappedSelection != nil || hasLassoSelection
         editingTextBoxID = nil
         tappedSelection = nil
         clearLassoSelection()
-        if !hadSelection && hasSplitClipboardContent {
-            pendingSplitPasteCanvasPoint = pt
-        } else {
-            pendingSplitPasteCanvasPoint = nil
-        }
+        // Single tap only clears: the split Paste pill is long-press-only.
+        pendingSplitPasteCanvasPoint = nil
     }
 
     private func handleSplitTapTextCanvas(at pt: Vec2) {

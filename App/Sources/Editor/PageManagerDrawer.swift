@@ -588,6 +588,7 @@ public struct PageManagerDrawer: View {
 
     private func copyPages(_ pages: [VeritasPage]) {
         guard !isWhiteboard, !pages.isEmpty else { return }
+        reindexPages()
         if pages.contains(where: { sharedPDFPageCount($0) > 1 }) {
             pendingPDFAction = .copyPages(pages)
             showPDFScopeDialog = true
@@ -598,6 +599,7 @@ public struct PageManagerDrawer: View {
 
     private func cutPages(_ pages: [VeritasPage]) {
         guard !isWhiteboard, !pages.isEmpty else { return }
+        reindexPages()
         if pages.contains(where: { sharedPDFPageCount($0) > 1 }) {
             pendingPDFAction = .cutPages(pages)
             showPDFScopeDialog = true
@@ -610,6 +612,7 @@ public struct PageManagerDrawer: View {
 
     private func deletePages(_ pages: [VeritasPage]) {
         guard !isWhiteboard, !pages.isEmpty else { return }
+        reindexPages()
         if pages.contains(where: { sharedPDFPageCount($0) > 1 }) {
             pendingPDFAction = .deletePages(pages)
             showPDFScopeDialog = true
@@ -672,6 +675,7 @@ public struct PageManagerDrawer: View {
 
     private func clearPages(_ pages: [VeritasPage]) {
         guard !pages.isEmpty else { return }
+        reindexPages()
         onPushUndo?()
         let indices = Set(pages.map { $0.index })
         document.strokes.removeAll { indices.contains($0.pageIndex) }
@@ -689,6 +693,7 @@ public struct PageManagerDrawer: View {
 
     private func duplicatePages(_ pages: [VeritasPage]) {
         guard !isWhiteboard, !pages.isEmpty else { return }
+        reindexPages()
         onPushUndo?()
         let offsets = computePageYOffsets()
         let snaps = pages.map { snapshot(for: $0, yOffsets: offsets) }
@@ -698,6 +703,7 @@ public struct PageManagerDrawer: View {
 
     private func requestMovePages(from: IndexSet, to: Int) {
         guard !isWhiteboard else { return }
+        reindexPages()
         let movingPages = from.compactMap { document.pages.indices.contains($0) ? document.pages[$0] : nil }
         if movingPages.contains(where: { sharedPDFPageCount($0) > 1 }) {
             pendingPDFAction = .movePages(from: from, to: to)
@@ -1117,6 +1123,7 @@ public struct PageManagerDrawer: View {
     /// remaining pages and content so `pageIndex` stays contiguous.
     private func deleteWhiteboardPDFPages(ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
+        reindexPages()
         let removedIndices = Set(document.pages.filter { ids.contains($0.id) }.map { $0.index })
         guard !removedIndices.isEmpty else {
             finishMutation()
@@ -1164,6 +1171,7 @@ public struct PageManagerDrawer: View {
         let canPastePages = !PageManagerClipboard.shared.pageSnapshots.isEmpty && !isWhiteboard
         let canPasteMedia = PageManagerClipboard.shared.mediaSnapshot != nil
         guard canPastePages || canPasteMedia else { return }
+        reindexPages()
         if pushUndo { onPushUndo?() }
         if canPastePages, !PageManagerClipboard.shared.pageSnapshots.isEmpty {
             let insertion = min(document.pages.count, currentPageIndex + 1)
@@ -1263,8 +1271,11 @@ public struct PageManagerDrawer: View {
         var map: [Int: Double] = [:]
         map.reserveCapacity(document.pages.count)
         var runY = 0.0
-        for p in document.pages {
-            map[p.index] = runY
+        // Key by ARRAY position: content `pageIndex` is defined against the
+        // page array order (see `pageIndex(at:)`), never against a possibly
+        // stale `page.index` stored on old or imported documents.
+        for (pos, p) in document.pages.enumerated() {
+            map[pos] = runY
             runY += p.height + 16.0
         }
         return map
