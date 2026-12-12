@@ -10930,7 +10930,7 @@ private struct SecondarySplitPaneView: View {
                         splitCanvasLayers(paneSize: sGeo.size)
                             .frame(width: sGeo.size.width, height: sGeo.size.height)
                             .ignoresSafeArea(.all, edges: .bottom)
-                        if let pastePt = pendingSplitPasteCanvasPoint, !isDualCanvasSplit {
+                        if let pastePt = pendingSplitPasteCanvasPoint {
                             splitPastePillView(pastePt)
                         }
                         if !isDualCanvasSplit {

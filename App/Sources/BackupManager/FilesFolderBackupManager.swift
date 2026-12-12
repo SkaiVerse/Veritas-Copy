@@ -557,12 +557,26 @@ public final class FilesFolderBackupManager: ObservableObject {
             try? fm.copyItem(at: entry, to: dst)
         }
 
-        // Never delete anything referenced, but prune stale unreferenced global files.
+        // Never delete anything referenced, but prune stale unreferenced global
+        // files and removed per-note (legacy) asset folders. A legacy folder can
+        // still be the only home of a referenced PDF, so referenced files stay.
         let referenced = store.referencedAssetFilenames()
-        let backupAssetEntries = (try? fm.contentsOfDirectory(at: assetsBackup, includingPropertiesForKeys: nil)) ?? []
+        let backupAssetEntries = (try? fm.contentsOfDirectory(at: assetsBackup, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
         for entry in backupAssetEntries {
             let isDirectory = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-            if !isDirectory && !referenced.contains(entry.lastPathComponent) {
+            if !isDirectory {
+                if !referenced.contains(entry.lastPathComponent) {
+                    try? fm.removeItem(at: entry)
+                }
+                continue
+            }
+            guard UUID(uuidString: entry.lastPathComponent) != nil else { continue }
+            let children = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil)) ?? []
+            for child in children where !referenced.contains(child.lastPathComponent) {
+                try? fm.removeItem(at: child)
+            }
+            if let remaining = try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil),
+               remaining.isEmpty {
                 try? fm.removeItem(at: entry)
             }
         }
