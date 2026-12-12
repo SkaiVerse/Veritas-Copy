@@ -20,6 +20,10 @@ public struct PageManagerDrawer: View {
     /// removed, so the host can purge stale OCR/search rows for those pages.
     public let onPagesRemovedFrom: ((Int) -> Void)?
     public let onPushUndo: (() -> Void)?
+    /// Called after any structural edit (reorder/delete/clear/paste) so the host
+    /// can rebuild its stroke spatial index. Without this the canvas keeps
+    /// rendering ink from stale index copies at pre-edit positions.
+    public let onStructureChanged: (() -> Void)?
 
     @State private var showBookmarksOnly = false
     @State private var isSelecting = false
@@ -49,7 +53,8 @@ public struct PageManagerDrawer: View {
         onSelectItemID: ((UUID, String) -> Void)? = nil,
         onSaveDocument: (() -> Void)? = nil,
         onPushUndo: (() -> Void)? = nil,
-        onPagesRemovedFrom: ((Int) -> Void)? = nil
+        onPagesRemovedFrom: ((Int) -> Void)? = nil,
+        onStructureChanged: (() -> Void)? = nil
     ) {
         self._document = document
         self._currentPageIndex = currentPageIndex
@@ -63,6 +68,7 @@ public struct PageManagerDrawer: View {
         self.onSaveDocument = onSaveDocument
         self.onPushUndo = onPushUndo
         self.onPagesRemovedFrom = onPagesRemovedFrom
+        self.onStructureChanged = onStructureChanged
     }
 
     private var isWhiteboard: Bool { document.layoutMode == .whiteboard }
@@ -560,6 +566,9 @@ public struct PageManagerDrawer: View {
         }
         document.modifiedAt = Date()
         onSaveDocument?()
+        // Structural edits invalidate the host's stroke spatial index; let it
+        // rebuild so the canvas never paints ink at pre-edit positions.
+        onStructureChanged?()
     }
 
     private func sharedPDFPageCount(_ page: VeritasPage) -> Int {
@@ -638,20 +647,24 @@ public struct PageManagerDrawer: View {
     private func performDeletePages(_ pages: [VeritasPage]) {
         let ids = Set(pages.map { $0.id })
         guard !ids.isEmpty else { return }
-        let oldPages = document.pages
+        // Mutate one local copy and write the document back once. Routing every
+        // element change through the binding performs a full-document get/set
+        // round trip per stroke/shape, which freezes the drawer on large notes.
+        var doc = document
+        let oldPages = doc.pages
         let removedIndices = Set(oldPages.filter { ids.contains($0.id) }.map { $0.index })
         let oldOffsets = computePageYOffsets()
 
-        document.strokes.removeAll { removedIndices.contains($0.pageIndex) }
-        document.shapes.removeAll { removedIndices.contains($0.pageIndex) }
-        document.textBoxes.removeAll { removedIndices.contains($0.pageIndex) }
-        document.images.removeAll { removedIndices.contains($0.pageIndex) }
-        document.stickers.removeAll { removedIndices.contains($0.pageIndex) }
-        document.mediaEmbeds.removeAll { removedIndices.contains($0.pageIndex) }
-        document.tapes.removeAll { removedIndices.contains($0.pageIndex) }
-        document.tables.removeAll { removedIndices.contains($0.pageIndex) }
-        document.mindMaps.removeAll { removedIndices.contains($0.pageIndex) }
-        document.pins.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.strokes.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.shapes.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.textBoxes.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.images.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.stickers.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.mediaEmbeds.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.tapes.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.tables.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.mindMaps.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.pins.removeAll { removedIndices.contains($0.pageIndex) }
 
         var oldToNew: [Int: Int] = [:]
         var newYOffsets: [Int: Double] = [:]
@@ -668,10 +681,11 @@ public struct PageManagerDrawer: View {
             cleanPages.append(page)
             newIndex += 1
         }
-        remapContent(oldToNewPageIndex: oldToNew, oldYOffsets: oldOffsets, newYOffsets: newYOffsets)
+        remapContent(oldToNewPageIndex: oldToNew, oldYOffsets: oldOffsets, newYOffsets: newYOffsets, into: &doc)
 
-        document.pages = cleanPages
-        reindexPages()
+        for i in cleanPages.indices { cleanPages[i].index = i }
+        doc.pages = cleanPages
+        document = doc
         onPagesRemovedFrom?(cleanPages.count)
         if !selectedPageIDs.isDisjoint(with: ids) {
             selectedPageIDs.subtract(ids)
@@ -685,16 +699,18 @@ public struct PageManagerDrawer: View {
         reindexPages()
         onPushUndo?()
         let indices = Set(pages.map { $0.index })
-        document.strokes.removeAll { indices.contains($0.pageIndex) }
-        document.shapes.removeAll { indices.contains($0.pageIndex) }
-        document.textBoxes.removeAll { indices.contains($0.pageIndex) }
-        document.images.removeAll { indices.contains($0.pageIndex) }
-        document.stickers.removeAll { indices.contains($0.pageIndex) }
-        document.mediaEmbeds.removeAll { indices.contains($0.pageIndex) }
-        document.tapes.removeAll { indices.contains($0.pageIndex) }
-        document.tables.removeAll { indices.contains($0.pageIndex) }
-        document.mindMaps.removeAll { indices.contains($0.pageIndex) }
-        document.pins.removeAll { indices.contains($0.pageIndex) }
+        var doc = document
+        doc.strokes.removeAll { indices.contains($0.pageIndex) }
+        doc.shapes.removeAll { indices.contains($0.pageIndex) }
+        doc.textBoxes.removeAll { indices.contains($0.pageIndex) }
+        doc.images.removeAll { indices.contains($0.pageIndex) }
+        doc.stickers.removeAll { indices.contains($0.pageIndex) }
+        doc.mediaEmbeds.removeAll { indices.contains($0.pageIndex) }
+        doc.tapes.removeAll { indices.contains($0.pageIndex) }
+        doc.tables.removeAll { indices.contains($0.pageIndex) }
+        doc.mindMaps.removeAll { indices.contains($0.pageIndex) }
+        doc.pins.removeAll { indices.contains($0.pageIndex) }
+        document = doc
         finishMutation()
     }
 
@@ -709,9 +725,22 @@ public struct PageManagerDrawer: View {
     }
 
     private func requestMovePages(from: IndexSet, to: Int) {
-        guard !isWhiteboard else { return }
+        guard !isWhiteboard, !from.isEmpty else { return }
+        // Let List finish its drag/move transaction before the document changes.
+        // Applying the reorder synchronously inside the gesture re-renders the
+        // whole editor (and every drawer row) mid-session, which wedges the
+        // drawer on large notes. Deferring one tick keeps the drag responsive;
+        // the reorder itself is applied before the next frame settles.
+        DispatchQueue.main.async { [from, to] in
+            self.applyMovePages(from: from, to: to)
+        }
+    }
+
+    private func applyMovePages(from: IndexSet, to: Int) {
+        guard !isWhiteboard, !from.isEmpty else { return }
         reindexPages()
         let movingPages = from.compactMap { document.pages.indices.contains($0) ? document.pages[$0] : nil }
+        guard !movingPages.isEmpty else { return }
         if movingPages.contains(where: { sharedPDFPageCount($0) > 1 }) {
             pendingPDFAction = .movePages(from: from, to: to)
             showPDFScopeDialog = true
@@ -723,26 +752,28 @@ public struct PageManagerDrawer: View {
 
     private func insertPageSnapshots(_ snapshots: [PageManagerPageSnapshot], at index: Int) {
         guard !snapshots.isEmpty else { return }
-        let insertIdx = max(0, min(index, document.pages.count))
+        var doc = document
+        let insertIdx = max(0, min(index, doc.pages.count))
         let offsets = computePageYOffsets()
-        var insertY = insertIdx < document.pages.count
+        var insertY = insertIdx < doc.pages.count
             ? (offsets[insertIdx] ?? 0)
-            : document.pages.reduce(0.0) { $0 + $1.height + 16.0 }
+            : doc.pages.reduce(0.0) { $0 + $1.height + 16.0 }
         let deltaY = snapshots.reduce(0.0) { $0 + $1.page.height + 16.0 }
-        shiftContent(fromPageIndex: insertIdx, deltaPages: snapshots.count, deltaY: deltaY)
+        shiftContent(fromPageIndex: insertIdx, deltaPages: snapshots.count, deltaY: deltaY, into: &doc)
 
         for (offset, snap) in snapshots.enumerated() {
             var newPage = snap.page
             newPage.id = UUID()
             newPage.index = insertIdx + offset
-            document.pages.insert(newPage, at: insertIdx + offset)
-            appendPageContent(snap, pageIndex: newPage.index, offset: Vec2(0, insertY - snap.yOffset))
+            doc.pages.insert(newPage, at: insertIdx + offset)
+            appendPageContent(snap, pageIndex: newPage.index, offset: Vec2(0, insertY - snap.yOffset), into: &doc)
             insertY += newPage.height + 16.0
         }
+        document = doc
         finishMutation(newCurrentPage: insertIdx)
     }
 
-    private func appendPageContent(_ snap: PageManagerPageSnapshot, pageIndex: Int, offset: Vec2) {
+    private func appendPageContent(_ snap: PageManagerPageSnapshot, pageIndex: Int, offset: Vec2, into doc: inout VeritasDocument) {
         var stickerIDMap: [UUID: UUID] = [:]
         for var sticker in snap.stickers {
             let oldID = sticker.id
@@ -751,7 +782,7 @@ public struct PageManagerDrawer: View {
             sticker.pageIndex = pageIndex
             sticker.rect.x += offset.x
             sticker.rect.y += offset.y
-            document.stickers.append(sticker)
+            doc.stickers.append(sticker)
         }
         for var stroke in snap.strokes {
             stroke.id = UUID()
@@ -764,7 +795,7 @@ public struct PageManagerDrawer: View {
                 stroke.segments[i].p1 = stroke.segments[i].p1 + offset
             }
             stroke.recomputeBounds()
-            document.strokes.append(stroke)
+            doc.strokes.append(stroke)
         }
         for var shape in snap.shapes {
             shape.id = UUID()
@@ -778,7 +809,7 @@ public struct PageManagerDrawer: View {
             for eIdx in shape.erasedPaths.indices {
                 shape.erasedPaths[eIdx].points = shape.erasedPaths[eIdx].points.map { $0 + offset }
             }
-            document.shapes.append(shape)
+            doc.shapes.append(shape)
         }
         for var box in snap.textBoxes {
             box.id = UUID()
@@ -786,21 +817,21 @@ public struct PageManagerDrawer: View {
             box.pageIndex = pageIndex
             box.rect.x += offset.x
             box.rect.y += offset.y
-            document.textBoxes.append(box)
+            doc.textBoxes.append(box)
         }
         for var image in snap.images {
             image.id = UUID()
             image.pageIndex = pageIndex
             image.rect.x += offset.x
             image.rect.y += offset.y
-            document.images.append(image)
+            doc.images.append(image)
         }
         for var embed in snap.mediaEmbeds {
             embed.id = UUID()
             embed.pageIndex = pageIndex
             embed.rect.x += offset.x
             embed.rect.y += offset.y
-            document.mediaEmbeds.append(embed)
+            doc.mediaEmbeds.append(embed)
         }
         for var tape in snap.tapes {
             tape.id = UUID()
@@ -808,14 +839,14 @@ public struct PageManagerDrawer: View {
             tape.start = tape.start + offset
             tape.end = tape.end + offset
             tape.points = tape.points.map { $0 + offset }
-            document.tapes.append(tape)
+            doc.tapes.append(tape)
         }
         for var table in snap.tables {
             table.id = UUID()
             table.pageIndex = pageIndex
             table.rect.x += offset.x
             table.rect.y += offset.y
-            document.tables.append(table)
+            doc.tables.append(table)
         }
         for var map in snap.mindMaps {
             map.id = UUID()
@@ -827,74 +858,75 @@ public struct PageManagerDrawer: View {
                 map.nodes[i].parentId = map.nodes[i].parentId.flatMap { nodeIDMap[$0] }
                 map.nodes[i].position = map.nodes[i].position + offset
             }
-            document.mindMaps.append(map)
+            doc.mindMaps.append(map)
         }
         for var pin in snap.pins {
             pin.id = UUID()
             pin.pageIndex = pageIndex
             pin.position = pin.position + offset
-            document.pins.append(pin)
+            doc.pins.append(pin)
         }
     }
 
     /// Shifts every element at or below a page insertion point so global canvas
     /// coordinates stay aligned with the new paper stack.
-    private func shiftContent(fromPageIndex start: Int, deltaPages: Int, deltaY: Double) {
-        for i in document.strokes.indices where document.strokes[i].pageIndex >= start {
-            document.strokes[i].pageIndex += deltaPages
-            for s in document.strokes[i].segments.indices {
-                document.strokes[i].segments[s].p0.y += deltaY
-                document.strokes[i].segments[s].cp1.y += deltaY
-                document.strokes[i].segments[s].cp2.y += deltaY
-                document.strokes[i].segments[s].p1.y += deltaY
+    private func shiftContent(fromPageIndex start: Int, deltaPages: Int, deltaY: Double, into doc: inout VeritasDocument) {
+        for i in doc.strokes.indices where doc.strokes[i].pageIndex >= start {
+            doc.strokes[i].pageIndex += deltaPages
+            for s in doc.strokes[i].segments.indices {
+                doc.strokes[i].segments[s].p0.y += deltaY
+                doc.strokes[i].segments[s].cp1.y += deltaY
+                doc.strokes[i].segments[s].cp2.y += deltaY
+                doc.strokes[i].segments[s].p1.y += deltaY
             }
-            document.strokes[i].recomputeBounds()
+            doc.strokes[i].recomputeBounds()
         }
-        for i in document.shapes.indices where document.shapes[i].pageIndex >= start {
-            document.shapes[i].pageIndex += deltaPages
-            document.shapes[i].rect.y += deltaY
-            if let p = document.shapes[i].lineStart { document.shapes[i].lineStart = Vec2(p.x, p.y + deltaY) }
-            if let p = document.shapes[i].lineEnd { document.shapes[i].lineEnd = Vec2(p.x, p.y + deltaY) }
-            if let p = document.shapes[i].controlPoint { document.shapes[i].controlPoint = Vec2(p.x, p.y + deltaY) }
+        for i in doc.shapes.indices where doc.shapes[i].pageIndex >= start {
+            doc.shapes[i].pageIndex += deltaPages
+            doc.shapes[i].rect.y += deltaY
+            if let p = doc.shapes[i].lineStart { doc.shapes[i].lineStart = Vec2(p.x, p.y + deltaY) }
+            if let p = doc.shapes[i].lineEnd { doc.shapes[i].lineEnd = Vec2(p.x, p.y + deltaY) }
+            if let p = doc.shapes[i].controlPoint { doc.shapes[i].controlPoint = Vec2(p.x, p.y + deltaY) }
         }
-        for i in document.textBoxes.indices where document.textBoxes[i].pageIndex >= start {
-            document.textBoxes[i].pageIndex += deltaPages
-            document.textBoxes[i].rect.y += deltaY
+        for i in doc.textBoxes.indices where doc.textBoxes[i].pageIndex >= start {
+            doc.textBoxes[i].pageIndex += deltaPages
+            doc.textBoxes[i].rect.y += deltaY
         }
-        for i in document.images.indices where document.images[i].pageIndex >= start {
-            document.images[i].pageIndex += deltaPages
-            document.images[i].rect.y += deltaY
+        for i in doc.images.indices where doc.images[i].pageIndex >= start {
+            doc.images[i].pageIndex += deltaPages
+            doc.images[i].rect.y += deltaY
         }
-        for i in document.stickers.indices where document.stickers[i].pageIndex >= start {
-            document.stickers[i].pageIndex += deltaPages
-            document.stickers[i].rect.y += deltaY
+        for i in doc.stickers.indices where doc.stickers[i].pageIndex >= start {
+            doc.stickers[i].pageIndex += deltaPages
+            doc.stickers[i].rect.y += deltaY
         }
-        for i in document.mediaEmbeds.indices where document.mediaEmbeds[i].pageIndex >= start {
-            document.mediaEmbeds[i].pageIndex += deltaPages
-            document.mediaEmbeds[i].rect.y += deltaY
+        for i in doc.mediaEmbeds.indices where doc.mediaEmbeds[i].pageIndex >= start {
+            doc.mediaEmbeds[i].pageIndex += deltaPages
+            doc.mediaEmbeds[i].rect.y += deltaY
         }
-        for i in document.tapes.indices where document.tapes[i].pageIndex >= start {
-            document.tapes[i].pageIndex += deltaPages
-            document.tapes[i].start.y += deltaY
-            document.tapes[i].end.y += deltaY
-            document.tapes[i].points = document.tapes[i].points.map { Vec2($0.x, $0.y + deltaY) }
+        for i in doc.tapes.indices where doc.tapes[i].pageIndex >= start {
+            doc.tapes[i].pageIndex += deltaPages
+            doc.tapes[i].start.y += deltaY
+            doc.tapes[i].end.y += deltaY
+            doc.tapes[i].points = doc.tapes[i].points.map { Vec2($0.x, $0.y + deltaY) }
         }
-        for i in document.tables.indices where document.tables[i].pageIndex >= start {
-            document.tables[i].pageIndex += deltaPages
-            document.tables[i].rect.y += deltaY
+        for i in doc.tables.indices where doc.tables[i].pageIndex >= start {
+            doc.tables[i].pageIndex += deltaPages
+            doc.tables[i].rect.y += deltaY
         }
-        for i in document.mindMaps.indices where document.mindMaps[i].pageIndex >= start {
-            document.mindMaps[i].pageIndex += deltaPages
-            for n in document.mindMaps[i].nodes.indices { document.mindMaps[i].nodes[n].position.y += deltaY }
+        for i in doc.mindMaps.indices where doc.mindMaps[i].pageIndex >= start {
+            doc.mindMaps[i].pageIndex += deltaPages
+            for n in doc.mindMaps[i].nodes.indices { doc.mindMaps[i].nodes[n].position.y += deltaY }
         }
-        for i in document.pins.indices where document.pins[i].pageIndex >= start {
-            document.pins[i].pageIndex += deltaPages
-            document.pins[i].position.y += deltaY
+        for i in doc.pins.indices where doc.pins[i].pageIndex >= start {
+            doc.pins[i].pageIndex += deltaPages
+            doc.pins[i].position.y += deltaY
         }
     }
 
     private func performMovePages(from: IndexSet, to: Int, expandSharedPDF: Bool) {
-        let pages = document.pages
+        var doc = document
+        let pages = doc.pages
         var movingIndices = Array(from).sorted()
         if expandSharedPDF {
             let names = Set(movingIndices.compactMap { pages.indices.contains($0) ? pages[$0].pdfAssetFilename : nil })
@@ -924,80 +956,81 @@ public struct PageManagerDrawer: View {
         for (newIdx, page) in remaining.enumerated() {
             if let oldIdx = oldIndexByID[page.id] { newIndexByOldIndex[oldIdx] = newIdx }
         }
-        remapContent(oldToNewPageIndex: newIndexByOldIndex, oldYOffsets: oldOffsets, newYOffsets: newOffsets)
+        remapContent(oldToNewPageIndex: newIndexByOldIndex, oldYOffsets: oldOffsets, newYOffsets: newOffsets, into: &doc)
 
         let movingIDs = Set(moving.map { $0.id })
-        document.pages = remaining
-        for i in document.pages.indices { document.pages[i].index = i }
-        finishMutation(newCurrentPage: document.pages.firstIndex(where: { movingIDs.contains($0.id) }) ?? currentPageIndex)
+        for i in remaining.indices { remaining[i].index = i }
+        doc.pages = remaining
+        document = doc
+        finishMutation(newCurrentPage: doc.pages.firstIndex(where: { movingIDs.contains($0.id) }) ?? currentPageIndex)
     }
 
-    private func remapContent(oldToNewPageIndex: [Int: Int], oldYOffsets: [Int: Double], newYOffsets: [Int: Double]) {
+    private func remapContent(oldToNewPageIndex: [Int: Int], oldYOffsets: [Int: Double], newYOffsets: [Int: Double], into doc: inout VeritasDocument) {
         func remap(_ pageIndex: Int) -> (index: Int, delta: Double)? {
             guard let newIdx = oldToNewPageIndex[pageIndex] else { return nil }
             let delta = (newYOffsets[newIdx] ?? 0) - (oldYOffsets[pageIndex] ?? 0)
             return (newIdx, delta)
         }
-        for i in document.strokes.indices {
-            guard let m = remap(document.strokes[i].pageIndex) else { continue }
-            document.strokes[i].pageIndex = m.index
-            for s in document.strokes[i].segments.indices {
-                document.strokes[i].segments[s].p0.y += m.delta
-                document.strokes[i].segments[s].cp1.y += m.delta
-                document.strokes[i].segments[s].cp2.y += m.delta
-                document.strokes[i].segments[s].p1.y += m.delta
+        for i in doc.strokes.indices {
+            guard let m = remap(doc.strokes[i].pageIndex) else { continue }
+            doc.strokes[i].pageIndex = m.index
+            for s in doc.strokes[i].segments.indices {
+                doc.strokes[i].segments[s].p0.y += m.delta
+                doc.strokes[i].segments[s].cp1.y += m.delta
+                doc.strokes[i].segments[s].cp2.y += m.delta
+                doc.strokes[i].segments[s].p1.y += m.delta
             }
-            document.strokes[i].recomputeBounds()
+            doc.strokes[i].recomputeBounds()
         }
-        for i in document.shapes.indices {
-            guard let m = remap(document.shapes[i].pageIndex) else { continue }
-            document.shapes[i].pageIndex = m.index
-            document.shapes[i].rect.y += m.delta
-            if let p = document.shapes[i].lineStart { document.shapes[i].lineStart = Vec2(p.x, p.y + m.delta) }
-            if let p = document.shapes[i].lineEnd { document.shapes[i].lineEnd = Vec2(p.x, p.y + m.delta) }
-            if let p = document.shapes[i].controlPoint { document.shapes[i].controlPoint = Vec2(p.x, p.y + m.delta) }
+        for i in doc.shapes.indices {
+            guard let m = remap(doc.shapes[i].pageIndex) else { continue }
+            doc.shapes[i].pageIndex = m.index
+            doc.shapes[i].rect.y += m.delta
+            if let p = doc.shapes[i].lineStart { doc.shapes[i].lineStart = Vec2(p.x, p.y + m.delta) }
+            if let p = doc.shapes[i].lineEnd { doc.shapes[i].lineEnd = Vec2(p.x, p.y + m.delta) }
+            if let p = doc.shapes[i].controlPoint { doc.shapes[i].controlPoint = Vec2(p.x, p.y + m.delta) }
         }
-        for i in document.textBoxes.indices {
-            guard let m = remap(document.textBoxes[i].pageIndex) else { continue }
-            document.textBoxes[i].pageIndex = m.index
-            document.textBoxes[i].rect.y += m.delta
+        for i in doc.textBoxes.indices {
+            guard let m = remap(doc.textBoxes[i].pageIndex) else { continue }
+            doc.textBoxes[i].pageIndex = m.index
+            doc.textBoxes[i].rect.y += m.delta
         }
-        for i in document.images.indices {
-            guard let m = remap(document.images[i].pageIndex) else { continue }
-            document.images[i].pageIndex = m.index
-            document.images[i].rect.y += m.delta
+        for i in doc.images.indices {
+            guard let m = remap(doc.images[i].pageIndex) else { continue }
+            doc.images[i].pageIndex = m.index
+            doc.images[i].rect.y += m.delta
         }
-        for i in document.stickers.indices {
-            guard let m = remap(document.stickers[i].pageIndex) else { continue }
-            document.stickers[i].pageIndex = m.index
-            document.stickers[i].rect.y += m.delta
+        for i in doc.stickers.indices {
+            guard let m = remap(doc.stickers[i].pageIndex) else { continue }
+            doc.stickers[i].pageIndex = m.index
+            doc.stickers[i].rect.y += m.delta
         }
-        for i in document.mediaEmbeds.indices {
-            guard let m = remap(document.mediaEmbeds[i].pageIndex) else { continue }
-            document.mediaEmbeds[i].pageIndex = m.index
-            document.mediaEmbeds[i].rect.y += m.delta
+        for i in doc.mediaEmbeds.indices {
+            guard let m = remap(doc.mediaEmbeds[i].pageIndex) else { continue }
+            doc.mediaEmbeds[i].pageIndex = m.index
+            doc.mediaEmbeds[i].rect.y += m.delta
         }
-        for i in document.tapes.indices {
-            guard let m = remap(document.tapes[i].pageIndex) else { continue }
-            document.tapes[i].pageIndex = m.index
-            document.tapes[i].start.y += m.delta
-            document.tapes[i].end.y += m.delta
-            document.tapes[i].points = document.tapes[i].points.map { Vec2($0.x, $0.y + m.delta) }
+        for i in doc.tapes.indices {
+            guard let m = remap(doc.tapes[i].pageIndex) else { continue }
+            doc.tapes[i].pageIndex = m.index
+            doc.tapes[i].start.y += m.delta
+            doc.tapes[i].end.y += m.delta
+            doc.tapes[i].points = doc.tapes[i].points.map { Vec2($0.x, $0.y + m.delta) }
         }
-        for i in document.tables.indices {
-            guard let m = remap(document.tables[i].pageIndex) else { continue }
-            document.tables[i].pageIndex = m.index
-            document.tables[i].rect.y += m.delta
+        for i in doc.tables.indices {
+            guard let m = remap(doc.tables[i].pageIndex) else { continue }
+            doc.tables[i].pageIndex = m.index
+            doc.tables[i].rect.y += m.delta
         }
-        for i in document.mindMaps.indices {
-            guard let m = remap(document.mindMaps[i].pageIndex) else { continue }
-            document.mindMaps[i].pageIndex = m.index
-            for n in document.mindMaps[i].nodes.indices { document.mindMaps[i].nodes[n].position.y += m.delta }
+        for i in doc.mindMaps.indices {
+            guard let m = remap(doc.mindMaps[i].pageIndex) else { continue }
+            doc.mindMaps[i].pageIndex = m.index
+            for n in doc.mindMaps[i].nodes.indices { doc.mindMaps[i].nodes[n].position.y += m.delta }
         }
-        for i in document.pins.indices {
-            guard let m = remap(document.pins[i].pageIndex) else { continue }
-            document.pins[i].pageIndex = m.index
-            document.pins[i].position.y += m.delta
+        for i in doc.pins.indices {
+            guard let m = remap(doc.pins[i].pageIndex) else { continue }
+            doc.pins[i].pageIndex = m.index
+            doc.pins[i].position.y += m.delta
         }
     }
 
@@ -1131,7 +1164,8 @@ public struct PageManagerDrawer: View {
     private func deleteWhiteboardPDFPages(ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
         reindexPages()
-        let removedIndices = Set(document.pages.filter { ids.contains($0.id) }.map { $0.index })
+        var doc = document
+        let removedIndices = Set(doc.pages.filter { ids.contains($0.id) }.map { $0.index })
         guard !removedIndices.isEmpty else {
             finishMutation()
             return
@@ -1140,32 +1174,33 @@ public struct PageManagerDrawer: View {
             let removedBefore = removedIndices.reduce(0) { $0 + ($1 < index ? 1 : 0) }
             return index - removedBefore
         }
-        document.strokes.removeAll { removedIndices.contains($0.pageIndex) }
-        document.shapes.removeAll { removedIndices.contains($0.pageIndex) }
-        document.textBoxes.removeAll { removedIndices.contains($0.pageIndex) }
-        document.images.removeAll { removedIndices.contains($0.pageIndex) }
-        document.stickers.removeAll { removedIndices.contains($0.pageIndex) }
-        document.mediaEmbeds.removeAll { removedIndices.contains($0.pageIndex) }
-        document.tapes.removeAll { removedIndices.contains($0.pageIndex) }
-        document.tables.removeAll { removedIndices.contains($0.pageIndex) }
-        document.mindMaps.removeAll { removedIndices.contains($0.pageIndex) }
-        document.pins.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.strokes.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.shapes.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.textBoxes.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.images.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.stickers.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.mediaEmbeds.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.tapes.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.tables.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.mindMaps.removeAll { removedIndices.contains($0.pageIndex) }
+        doc.pins.removeAll { removedIndices.contains($0.pageIndex) }
 
-        document.pages.removeAll { ids.contains($0.id) }
-        reindexPages()
+        doc.pages.removeAll { ids.contains($0.id) }
+        for i in doc.pages.indices { doc.pages[i].index = i }
 
-        for i in document.strokes.indices { document.strokes[i].pageIndex = remappedIndex(document.strokes[i].pageIndex) }
-        for i in document.shapes.indices { document.shapes[i].pageIndex = remappedIndex(document.shapes[i].pageIndex) }
-        for i in document.textBoxes.indices { document.textBoxes[i].pageIndex = remappedIndex(document.textBoxes[i].pageIndex) }
-        for i in document.images.indices { document.images[i].pageIndex = remappedIndex(document.images[i].pageIndex) }
-        for i in document.stickers.indices { document.stickers[i].pageIndex = remappedIndex(document.stickers[i].pageIndex) }
-        for i in document.mediaEmbeds.indices { document.mediaEmbeds[i].pageIndex = remappedIndex(document.mediaEmbeds[i].pageIndex) }
-        for i in document.tapes.indices { document.tapes[i].pageIndex = remappedIndex(document.tapes[i].pageIndex) }
-        for i in document.tables.indices { document.tables[i].pageIndex = remappedIndex(document.tables[i].pageIndex) }
-        for i in document.mindMaps.indices { document.mindMaps[i].pageIndex = remappedIndex(document.mindMaps[i].pageIndex) }
-        for i in document.pins.indices { document.pins[i].pageIndex = remappedIndex(document.pins[i].pageIndex) }
+        for i in doc.strokes.indices { doc.strokes[i].pageIndex = remappedIndex(doc.strokes[i].pageIndex) }
+        for i in doc.shapes.indices { doc.shapes[i].pageIndex = remappedIndex(doc.shapes[i].pageIndex) }
+        for i in doc.textBoxes.indices { doc.textBoxes[i].pageIndex = remappedIndex(doc.textBoxes[i].pageIndex) }
+        for i in doc.images.indices { doc.images[i].pageIndex = remappedIndex(doc.images[i].pageIndex) }
+        for i in doc.stickers.indices { doc.stickers[i].pageIndex = remappedIndex(doc.stickers[i].pageIndex) }
+        for i in doc.mediaEmbeds.indices { doc.mediaEmbeds[i].pageIndex = remappedIndex(doc.mediaEmbeds[i].pageIndex) }
+        for i in doc.tapes.indices { doc.tapes[i].pageIndex = remappedIndex(doc.tapes[i].pageIndex) }
+        for i in doc.tables.indices { doc.tables[i].pageIndex = remappedIndex(doc.tables[i].pageIndex) }
+        for i in doc.mindMaps.indices { doc.mindMaps[i].pageIndex = remappedIndex(doc.mindMaps[i].pageIndex) }
+        for i in doc.pins.indices { doc.pins[i].pageIndex = remappedIndex(doc.pins[i].pageIndex) }
 
-        onPagesRemovedFrom?(document.pages.count)
+        document = doc
+        onPagesRemovedFrom?(doc.pages.count)
         finishMutation()
     }
 
@@ -1191,35 +1226,37 @@ public struct PageManagerDrawer: View {
             let targetY = offsets[targetPage] ?? 0
             let sourceY = media.pageYOffsets[media.sourcePageIndex] ?? 0
             let delta = targetY - sourceY
+            var doc = document
             for var image in media.images {
                 image.id = UUID()
                 image.pageIndex = targetPage
                 image.rect.y += delta
-                document.images.append(image)
+                doc.images.append(image)
             }
             for var sticker in media.stickers {
                 sticker.id = UUID()
                 sticker.pageIndex = targetPage
                 sticker.rect.y += delta
-                document.stickers.append(sticker)
+                doc.stickers.append(sticker)
             }
             for var embed in media.mediaEmbeds {
                 embed.id = UUID()
                 embed.pageIndex = targetPage
                 embed.rect.y += delta
-                document.mediaEmbeds.append(embed)
+                doc.mediaEmbeds.append(embed)
             }
             if isWhiteboard {
                 for snap in media.pdfSnapshots {
                     var newPage = snap.page
                     newPage.id = UUID()
-                    newPage.index = document.pages.count
+                    newPage.index = doc.pages.count
                     newPage.originX = (newPage.originX ?? 0) + 24
                     newPage.originY = (newPage.originY ?? 0) + 24
-                    document.pages.append(newPage)
-                    appendPageContent(snap, pageIndex: newPage.index, offset: Vec2(24, 24))
+                    doc.pages.append(newPage)
+                    appendPageContent(snap, pageIndex: newPage.index, offset: Vec2(24, 24), into: &doc)
                 }
             }
+            document = doc
             finishMutation()
         }
     }
@@ -1265,9 +1302,15 @@ public struct PageManagerDrawer: View {
     }
 
     private func reindexPages() {
-        for i in document.pages.indices {
-            document.pages[i].index = i
+        // One batched binding write instead of one full-document get/set round
+        // trip per page, and zero writes when indices are already consistent.
+        var doc = document
+        var didChange = false
+        for i in doc.pages.indices where doc.pages[i].index != i {
+            doc.pages[i].index = i
+            didChange = true
         }
+        if didChange { document = doc }
     }
 
     private func whiteboardPDFRect(for page: VeritasPage) -> RectD {

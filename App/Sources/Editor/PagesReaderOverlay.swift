@@ -28,6 +28,19 @@ enum PagesViewMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// Vector-PDF exports reused across Reading/Presentation sessions. The state
+/// dies with the overlay, so without this cache every re-entry re-exported the
+/// whole note (seconds on large documents). Keyed by document id + modifiedAt,
+/// so any edit (e.g. ink added while annotating) forces exactly one fresh
+/// export and otherwise re-entry is instant.
+private enum PagesReaderPDFCache {
+    static let cache = NSCache<NSString, NSData>()
+
+    static func key(id: UUID, modifiedAt: Date) -> NSString {
+        "\(id.uuidString)|\(modifiedAt.timeIntervalSince1970)" as NSString
+    }
+}
+
 /// Full-screen reader used by Presentation and Book Reading modes.
 /// It renders the note through the same vector-PDF pipeline as export, so PDF
 /// text layers and typed note text stay selectable/copyable in Reading mode.
@@ -47,6 +60,10 @@ struct PagesReaderOverlay: View {
     @State private var pointerMode = false
     @State private var pointerLocation: CGPoint?
     @State private var hideWorkItem: DispatchWorkItem?
+    /// True while a fresh export runs on top of an already-visible PDF (e.g.
+    /// after annotating and resuming), so the reader explains why the newest ink
+    /// isn't on the rendered pages yet instead of looking broken.
+    @State private var isRebuilding = false
 
     private var pageCount: Int { max(document.pages.count, 1) }
     private var safePage: Int { max(0, min(currentPage, pageCount - 1)) }
@@ -103,6 +120,26 @@ struct PagesReaderOverlay: View {
                 )
             }
 
+            if isRebuilding {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(mode == .presentation ? .white : palette.accentBlue)
+                        Text("Updating pages…")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(mode == .presentation ? Color.white.opacity(0.85) : palette.primaryText)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial, in: Capsule())
+                }
+                .padding(.bottom, 84)
+                .transition(.opacity)
+                .zIndex(25)
+            }
+
             if showChrome {
                 chrome
             }
@@ -111,6 +148,7 @@ struct PagesReaderOverlay: View {
                 overview
             }
         }
+        .animation(.easeInOut(duration: 0.18), value: isRebuilding)
         .task(id: document.modifiedAt) {
             await buildReaderPDF()
         }
@@ -151,8 +189,10 @@ struct PagesReaderOverlay: View {
                         pointerMode.toggle()
                         if !pointerMode { pointerLocation = nil }
                     }
-                    chromeButton("square.grid.2x2", help: "Slide Overview") { showOverview = true }
                 }
+                // Page Overview in both modes: Book Reading needs the same jump
+                // navigation as slides on long documents.
+                chromeButton("square.grid.2x2", help: "Page Overview") { showOverview = true }
 
                 chromeButton("pencil.tip.crop.circle", help: "Show / Hide Annotation Tools") { onAnnotate() }
             }
@@ -283,6 +323,19 @@ struct PagesReaderOverlay: View {
     private func buildReaderPDF() async {
         let token = UUID()
         buildToken = token
+        let cacheKey = PagesReaderPDFCache.key(id: document.id, modifiedAt: document.modifiedAt)
+        // A cached export for this exact document revision renders instantly —
+        // re-entering Reading mode must not re-export the whole note.
+        if let cached = PagesReaderPDFCache.cache.object(forKey: cacheKey) {
+            if readerPDF == nil {
+                readerPDF = PDFDocument(data: cached as Data)
+            }
+            isRebuilding = false
+            return
+        }
+        let hasExistingPDF = readerPDF != nil
+        if hasExistingPDF { isRebuilding = true }
+        defer { if hasExistingPDF { isRebuilding = false } }
         let doc = document
         let dir = assetDirectory
         // Render off the main actor and hand back `Data` (Sendable); the
@@ -296,6 +349,7 @@ struct PagesReaderOverlay: View {
             )
         }.value
         guard !Task.isCancelled, buildToken == token else { return }
+        PagesReaderPDFCache.cache.setObject(data as NSData, forKey: cacheKey)
         readerPDF = PDFDocument(data: data)
     }
 }
@@ -318,15 +372,7 @@ private struct ReaderPDFSurface: UIViewRepresentable {
         view.document = pdf
         view.autoScales = true
         view.backgroundColor = backgroundColor
-        view.displaysPageBreaks = readingMode
-        if readingMode {
-            view.displayMode = .singlePageContinuous
-            view.displayDirection = .vertical
-        } else {
-            view.displayMode = .singlePage
-            view.displayDirection = .horizontal
-        }
-        view.isUserInteractionEnabled = readingMode
+        context.coordinator.applyMode(to: view, readingMode: readingMode)
         context.coordinator.view = view
         return view
     }
@@ -335,23 +381,37 @@ private struct ReaderPDFSurface: UIViewRepresentable {
         context.coordinator.parent = self
         if view.document !== pdf {
             view.document = pdf
+            context.coordinator.lastReportedPageIndex = nil
         }
         view.backgroundColor = backgroundColor
+        context.coordinator.applyMode(to: view, readingMode: readingMode)
         let count = max(pdf.pageCount, 1)
         let target = max(0, min(pageIndex, count - 1))
-        if let current = view.currentPage {
-            let currentIndex = pdf.index(for: current)
-            if currentIndex != target, let page = pdf.page(at: target) {
+        guard let current = view.currentPage, view.document === pdf else {
+            if let page = pdf.page(at: target) {
                 view.go(to: page)
             }
-        } else if let page = pdf.page(at: target) {
-            view.go(to: page)
+            return
         }
+        let currentIndex = pdf.index(for: current)
+        // The PDFView itself reported this page (user scrolling in continuous
+        // mode), so it is already on screen. Jumping again would yank the
+        // scroll out from under the user's gesture.
+        guard currentIndex != target,
+              context.coordinator.lastReportedPageIndex != target,
+              let page = pdf.page(at: target) else { return }
+        view.go(to: page)
     }
 
     final class Coordinator {
         var parent: ReaderPDFSurface
         weak var view: PDFView?
+        /// Last page index the PDFView reported via `.PDFViewPageChanged`.
+        /// Lets `updateUIView` tell reader-initiated scrolling apart from
+        /// external navigation (chrome buttons, editor page index) and never
+        /// fight an in-flight scroll gesture.
+        var lastReportedPageIndex: Int?
+        private var lastAppliedReadingMode: Bool?
         private var observer: NSObjectProtocol?
 
         init(parent: ReaderPDFSurface) {
@@ -368,10 +428,23 @@ private struct ReaderPDFSurface: UIViewRepresentable {
                       let doc = changed.document,
                       let current = changed.currentPage else { return }
                 let idx = doc.index(for: current)
-                if idx >= 0, idx != self.parent.pageIndex {
+                guard idx >= 0 else { return }
+                self.lastReportedPageIndex = idx
+                if idx != self.parent.pageIndex {
                     self.parent.pageIndex = idx
                 }
             }
+        }
+
+        func applyMode(to view: PDFView, readingMode: Bool) {
+            // Reassigning displayMode forces a PDFView relayout, so only touch
+            // these when the mode actually changed.
+            guard lastAppliedReadingMode != readingMode else { return }
+            lastAppliedReadingMode = readingMode
+            view.displaysPageBreaks = readingMode
+            view.displayMode = readingMode ? .singlePageContinuous : .singlePage
+            view.displayDirection = readingMode ? .vertical : .horizontal
+            view.isUserInteractionEnabled = readingMode
         }
 
         deinit {

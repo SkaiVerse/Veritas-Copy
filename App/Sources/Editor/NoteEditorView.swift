@@ -4478,6 +4478,12 @@ public struct NoteEditorView: View {
                         },
                         onPagesRemovedFrom: { fromIdx in
                             ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
+                        },
+                        onStructureChanged: {
+                            // Drawer edits (reorder/delete/clear/paste) move ink
+                            // between pages; rebuild so the Metal canvas culls and
+                            // draws the updated stroke set instead of stale copies.
+                            spatialIndex.rebuild(from: document.strokes)
                         }
                     )
                 }
@@ -12391,6 +12397,9 @@ private struct SecondarySplitPaneView: View {
             },
             onPagesRemovedFrom: { fromIdx in
                 ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
+            },
+            onStructureChanged: {
+                spatialIndex.rebuild(from: document.strokes)
             }
         )
     }
