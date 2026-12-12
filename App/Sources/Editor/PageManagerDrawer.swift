@@ -1583,7 +1583,7 @@ private struct PageDrawerThumbnailView: View {
             let yOffSnapshot = pageYOffset
             let assetDirSnapshot = assetDirectory
             let contentSnapshot = content
-            let img = await Task.detached(priority: .utility) {
+            let img: UIImage? = await Task.detached(priority: .utility) { () -> UIImage? in
                 // Disk cache survives relaunches; only render on a true miss.
                 if let diskHit = PageDrawerThumbnailCache.shared.loadThumbnailFromDisk(for: keySnapshot) {
                     return diskHit
