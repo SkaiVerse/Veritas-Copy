@@ -258,6 +258,9 @@ public protocol InkCanvasInteractionDelegate: AnyObject {
     func canvasDidPartialErase(removed: [UUID], replacements: [InkStroke])
     func canvasDidFlushStrokeEraseBatch(removedIDs: [UUID], addedStrokes: [InkStroke])
     func canvasDidBeginEraseGesture()
+    /// The long-press gesture interrupted an in-flight erase hold: the host must
+    /// roll the document back to the snapshot taken at gesture start.
+    func canvasDidCancelEraseGesture()
     func canvasDidEraseShapesAndTapes(from a: Vec2, to b: Vec2, radius: Double, mode: EraserMode)
     func canvasDidEndEraseGesture()
     func canvasDidCompleteLasso(polygon: [Vec2], selectedIDs: [UUID])
@@ -1858,18 +1861,63 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard gesture.state == .began,
               let renderer,
               activePencilTouch == nil,
-              !isPencilHovering,
-              !isErasingActive,
-              !isDraggingLassoSelection else { return }
+              !isPencilHovering else { return }
         let loc = gesture.location(in: self)
         guard loc.y >= 84.0 else { return }
+        // A recognized long-press means the finger wants the press-and-hold menu,
+        // not the tool. A stationary hold may have already started a finger-driven
+        // Lasso / Eraser / Laser action, so cancel it before summoning the menu.
+        cancelInFlightFingerToolActionForLongPress()
         let canvasPt = renderer.viewport.viewToCanvas(loc)
         interactionDelegate?.canvasDidLongPressBlankCanvas(at: canvasPt)
     }
 
+    /// Cancels a finger-driven Lasso / Eraser / Laser action that is still in
+    /// flight when the long-press recognizes, so the press-and-hold menu wins
+    /// over the tool's micro-action (dot erase, degenerate lasso, pointer blip).
+    /// Pencil-driven actions never reach here (guarded upstream).
+    private func cancelInFlightFingerToolActionForLongPress() {
+        switch activeTool {
+        case .eraser:
+            if isErasingActive {
+                isErasingActive = false
+                // Drop the session batch without flushing: the host rolls the
+                // document back via canvasDidCancelEraseGesture below.
+                eraseSessionRemovedIDs.removeAll(keepingCapacity: true)
+                eraseSessionAddedByID.removeAll(keepingCapacity: true)
+                lastErasePoint = nil
+                lastShapeErasePoint = nil
+                activeFingerDrawTouch = nil
+                interactionDelegate?.canvasDidCancelEraseGesture()
+            }
+        case .lasso:
+            if isDraggingLassoSelection {
+                isDraggingLassoSelection = false
+                lassoDragAnchor = nil
+                renderer?.selectedStrokeTranslation = .zero
+                mtkView.setNeedsDisplay()
+                interactionDelegate?.canvasDidUpdateLassoDrag(translation: .zero, ended: true)
+            }
+            lassoPoints.removeAll()
+            lassoOverlayLayer.path = nil
+            activeFingerDrawTouch = nil
+        case .pointer:
+            pointerFadeWorkItem?.cancel()
+            pointerFadeWorkItem = nil
+            pointerTrail.removeAll()
+            updatePointerOverlay()
+            activeFingerDrawTouch = nil
+        default:
+            break
+        }
+    }
+
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer == longPressGesture {
-            if activePencilTouch != nil || isPencilHovering || activeTool == .lasso || activeTool == .eraser || activeTool == .pointer {
+            // Long-press summons the press-and-hold menu for EVERY tool, including
+            // Lasso / Eraser / Laser Pointer. In-flight finger tool actions are
+            // cancelled in handleLongPress once the gesture recognizes.
+            if activePencilTouch != nil || isPencilHovering {
                 return false
             }
             if gestureRecognizer.location(in: self).y < 84.0 {

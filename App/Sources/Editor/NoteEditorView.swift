@@ -231,6 +231,8 @@ public struct NoteEditorView: View {
 
     // Drawers, popovers & overlays
     @State private var showPageManager = false
+    /// Page & Media Drawer for the RIGHT split pane (presented inside SecondarySplitPaneView).
+    @State private var showSplitPageManager = false
     @State private var showNoteSwitcher = false
     @State private var isScrubbingPages = false
     @State private var pagesViewMode: PagesViewMode = .editing
@@ -662,6 +664,7 @@ public struct NoteEditorView: View {
                         isFocusedPane: focusedSplitPaneIsSecondary,
                         canUndoExternal: $canSplitUndo,
                         canRedoExternal: $canSplitRedo,
+                        isPageDrawerPresented: $showSplitPageManager,
                         externalUndoTrigger: splitUndoNonce,
                         externalRedoTrigger: splitRedoNonce,
                         onFocusPane: {
@@ -700,6 +703,12 @@ public struct NoteEditorView: View {
                                 showDocumentScanner = true
                             }
                             #endif
+                        },
+                        onOpenInsertActionDialog: {
+                            // The press-and-hold menu's Media button on the right pane:
+                            // route the shared insert dialog (and its pickers) to this pane.
+                            splitActionTargetsSecondary = true
+                            showInsertActionDialog = true
                         },
                         onExportPDF: {
                             exportVectorPDFToShareSheet(fromSecondary: true)
@@ -1870,6 +1879,9 @@ public struct NoteEditorView: View {
                     didEraseMutateDocument = false
                 }
                 hasPushedUndoInEraseGesture = false
+            },
+            onCancelEraseGesture: {
+                revertInFlightEraseGesture()
             },
             onCompleteLasso: { polygon, selectedStrokeIDs in
                 focusedSplitPaneIsSecondary = false
@@ -3994,6 +4006,7 @@ public struct NoteEditorView: View {
         document = currentSec
         secondaryDocument = currentPri
         focusedSplitPaneIsSecondary = false
+        showSplitPageManager = false
         spatialIndex.rebuild(from: document.strokes)
         ocrIndexer.indexEntireDocument(document)
         showToast("Swapped split panes")
@@ -4004,6 +4017,7 @@ public struct NoteEditorView: View {
             try? store.saveDocument(sec)
         }
         focusedSplitPaneIsSecondary = false
+        showSplitPageManager = false
         canSplitUndo = false
         canSplitRedo = false
         secondaryDocument = nil
@@ -4527,13 +4541,34 @@ public struct NoteEditorView: View {
             containerSize: containerSize,
             isRecordingAudio: audioManager.isRecording,
             onTogglePageManager: {
-                withAnimation(.easeInOut(duration: 0.2)) { showPageManager.toggle() }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    // Route to whichever split pane is currently focused: the right
+                    // pane's drawer lives inside SecondarySplitPaneView.
+                    if isDualCanvasSplit && focusedSplitPaneIsSecondary && secondaryDocument != nil {
+                        showSplitPageManager.toggle()
+                    } else {
+                        showPageManager.toggle()
+                    }
+                }
             },
             onInsertAction: {
+                // Media inserts land in whichever split pane is focused.
+                splitActionTargetsSecondary = (isDualCanvasSplit && focusedSplitPaneIsSecondary && secondaryDocument != nil)
                 showInsertActionDialog = true
             },
             onToggleAudioRecording: {
-                if let newTrack = audioManager.toggleRecording(in: assetDirectory) {
+                if isDualCanvasSplit && focusedSplitPaneIsSecondary, let sec = secondaryDocument {
+                    if let newTrack = audioManager.toggleRecording(in: store.assetDirectory(for: sec.id)) {
+                        var updated = sec
+                        updated.audioTracks.append(newTrack)
+                        updated.modifiedAt = Date()
+                        secondaryDocument = updated
+                        store.scheduleSaveDocument(updated, debounce: 0.15)
+                        showToast("Audio saved (\(Int(newTrack.durationSeconds))s)")
+                    } else if audioManager.isRecording {
+                        showToast("Recording audio synced to ink...")
+                    }
+                } else if let newTrack = audioManager.toggleRecording(in: assetDirectory) {
                     pushUndoSnapshot()
                     document.audioTracks.append(newTrack)
                     onSaveDocument(document)
@@ -6423,6 +6458,23 @@ public struct NoteEditorView: View {
         undoStack.append(makeCurrentUndoSnapshot())
         trimUndoHistory(&undoStack) { $0.estimatedBytes }
         redoStack.removeAll()
+    }
+
+    /// Rolls the document back to the snapshot captured when the (finger) erase
+    /// gesture began, discarding that gesture's undo entry. Used when a long-press
+    /// interrupts a stationary erase hold to summon the press-and-hold menu, so the
+    /// dot erased under the finger before the gesture recognized is undone.
+    private func revertInFlightEraseGesture() {
+        activePartialEraseMaskIndexByShape.removeAll()
+        guard hasPushedUndoInEraseGesture, didEraseMutateDocument, let previous = undoStack.last else {
+            hasPushedUndoInEraseGesture = false
+            didEraseMutateDocument = false
+            return
+        }
+        undoStack.removeLast()
+        applyUndoSnapshot(previous)
+        hasPushedUndoInEraseGesture = false
+        didEraseMutateDocument = false
     }
 
     private func performUndo() {
@@ -9857,6 +9909,9 @@ public struct NoteEditorView: View {
 
             Button {
                 longPressCanvasMenuPoint = nil
+                // This menu lives on the primary pane: never let a stale
+                // secondary-targeting flag route these inserts to the other pane.
+                splitActionTargetsSecondary = false
                 showInsertActionDialog = true
             } label: {
                 VStack(spacing: 2) {
@@ -10273,6 +10328,7 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
     let onFlushEraseBatch: ([UUID], [InkStroke]) -> Void
     let onEraseShapesAndTapes: (Vec2, Vec2, Double, EraserMode) -> Void
     let onEndEraseGesture: () -> Void
+    let onCancelEraseGesture: () -> Void
     let onCompleteLasso: ([Vec2], [UUID]) -> Void
     let onUpdateLassoDrag: (Vec2, Bool) -> Void
     let onClearLassoSelection: () -> Void
@@ -10444,6 +10500,10 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
 
         func canvasDidBeginEraseGesture() {
             parent.onBeginEraseGesture()
+        }
+
+        func canvasDidCancelEraseGesture() {
+            parent.onCancelEraseGesture()
         }
 
         func canvasDidEraseWholeStrokes(_ ids: [UUID]) {
@@ -11194,6 +11254,7 @@ private struct SecondarySplitPaneView: View {
     let isFocusedPane: Bool
     @Binding var canUndoExternal: Bool
     @Binding var canRedoExternal: Bool
+    @Binding var isPageDrawerPresented: Bool
     let externalUndoTrigger: Int
     let externalRedoTrigger: Int
     let onFocusPane: () -> Void
@@ -11212,6 +11273,8 @@ private struct SecondarySplitPaneView: View {
     let onClose: () -> Void
     var onTapSyncedAudio: (Double) -> Void = { _ in }
     var onToast: (String) -> Void = { _ in }
+    /// Opens the shared "Insert into Note" dialog in the parent, targeted at this pane.
+    var onOpenInsertActionDialog: () -> Void = {}
 
     @State private var viewport = CanvasViewportTransform(offset: CGPoint(x: 40, y: 70), zoom: 0.72)
     @State private var spatialIndex = SpatialStrokeIndex()
@@ -11238,7 +11301,9 @@ private struct SecondarySplitPaneView: View {
 
     @State private var tappedSelection: TappedSelection?
     @State private var editingTextBoxID: UUID?
-    @State private var pendingSplitPasteCanvasPoint: Vec2?
+    /// Long-press (press-and-hold) menu anchor in canvas coordinates — mirrors the
+    /// primary pane's `longPressCanvasMenuPoint`.
+    @State private var longPressCanvasMenuPoint: Vec2?
 
     private var hasLassoSelection: Bool {
         !lassoSelectedStrokeIDs.isEmpty ||
@@ -11298,11 +11363,20 @@ private struct SecondarySplitPaneView: View {
                         splitCanvasLayers(paneSize: sGeo.size)
                             .frame(width: sGeo.size.width, height: sGeo.size.height)
                             .ignoresSafeArea(.all, edges: .bottom)
-                        if let pastePt = pendingSplitPasteCanvasPoint {
-                            splitPastePillView(pastePt)
+                        if let menuPt = longPressCanvasMenuPoint {
+                            splitLongPressCanvasActionBar(at: menuPt, containerSize: sGeo.size)
                         }
                         if !isDualCanvasSplit {
                             splitHeaderPill
+                        }
+                        if isPageDrawerPresented {
+                            HStack {
+                                Spacer()
+                                splitPageManagerDrawer(paneSize: sGeo.size)
+                            }
+                            .frame(width: sGeo.size.width, height: sGeo.size.height)
+                            .transition(.move(edge: .trailing))
+                            .zIndex(44)
                         }
                         VStack(spacing: 8) {
                             Spacer()
@@ -11761,6 +11835,9 @@ private struct SecondarySplitPaneView: View {
                         didEraseMutate = false
                     }
                 },
+                onCancelEraseGesture: {
+                    revertSplitEraseGesture()
+                },
                 onCompleteLasso: { polygon, strokeIDs in
                     onFocusPane()
                     tappedSelection = nil
@@ -11882,8 +11959,11 @@ private struct SecondarySplitPaneView: View {
                 },
                 onMultiNoteSwitcher: {},
                 onLongPressBlankCanvas: { canvasPt in
-                    // Long-press is the only way to summon the split Paste pill.
-                    pendingSplitPasteCanvasPoint = canvasPt
+                    onFocusPane()
+                    // Long-press is the only way to summon the press-and-hold menu
+                    // (Paste / Pin / Table / Mind Map / Text / Media), mirroring the
+                    // primary pane's longPressCanvasActionBar.
+                    longPressCanvasMenuPoint = canvasPt
                 },
                 viewportExternal: viewport
             )
@@ -12099,22 +12179,239 @@ private struct SecondarySplitPaneView: View {
             || VeritasEditorClipboard.shared.textBoxPayload != nil
     }
 
-    private func splitPastePillView(_ pastePt: Vec2) -> some View {
-        let screenPt = viewport.canvasToView(pastePt)
-        return Button {
-            pasteSplitClipboardAtCanvasPoint(pastePt)
-        } label: {
-            Label("Paste", systemImage: "doc.on.clipboard")
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.ultraThickMaterial, in: Capsule())
-                .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-                .shadow(color: .black.opacity(0.20), radius: 6, y: 2)
+    /// Full press-and-hold action bar for the right split pane — mirrors the primary
+    /// pane's `longPressCanvasActionBar` exactly (same buttons, layout and styling),
+    /// with every action targeting this pane's document.
+    private func splitLongPressCanvasActionBar(at canvasPt: Vec2, containerSize: CGSize) -> some View {
+        let pt = viewport.canvasToView(canvasPt)
+        let clampedX = min(max(130, pt.x), max(130, containerSize.width - 130))
+        let clampedY = max(72, pt.y - 46)
+        return HStack(spacing: 12) {
+            if hasSplitClipboardContent {
+                Button {
+                    longPressCanvasMenuPoint = nil
+                    pasteSplitClipboardAtCanvasPoint(canvasPt)
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "doc.on.clipboard")
+                        Text("Paste").font(.system(size: 10, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                createSplitPin(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "pin.fill")
+                    Text("Pin").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                insertSplitTable(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "tablecells")
+                    Text("Table").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                insertSplitMindMap(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                    Text("Mind Map").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                handleSplitTapTextCanvas(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "textformat")
+                    Text("Text").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                onOpenInsertActionDialog()
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "photo.on.rectangle")
+                    Text("Media").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .padding(4)
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
-        .position(x: screenPt.x, y: max(44, screenPt.y - 34))
+        .font(.system(size: 14, weight: .semibold))
+        .foregroundStyle(palette.primaryText)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(palette.pillBackground, in: Capsule())
+        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
+        .position(x: clampedX, y: clampedY)
         .zIndex(34)
+    }
+
+    // MARK: - Split Press-and-Hold Menu Actions (target this pane's document)
+
+    private func createSplitPin(at canvasPoint: Vec2) {
+        let pIdx = splitPageIndex(at: canvasPoint)
+        pushSplitUndo()
+        let nextNum = document.pins.count + 1
+        let pin = VeritasPinObject(
+            title: "Pin \(nextNum)",
+            showTitle: false,
+            iconName: "pin.fill",
+            color: ColorRGBA(hex: "#F59E0B"),
+            position: canvasPoint,
+            zoomLock: false,
+            savedZoom: Double(viewport.zoom),
+            pageIndex: pIdx
+        )
+        document.pins.append(pin)
+        document.modifiedAt = Date()
+        onSaveDebounced(document)
+        onToast("Pin added")
+    }
+
+    private func insertSplitTable(at center: Vec2) {
+        let rawRect = RectD(x: center.x - 160, y: center.y - 60, width: 320, height: 120)
+        let clamped = splitClampedEmbedRect(rawRect)
+        pushSplitUndo()
+        let tbl = VeritasTableObject(
+            rect: clamped.rect,
+            rows: 3,
+            columns: 3,
+            pageIndex: clamped.pageIndex
+        )
+        document.tables.append(tbl)
+        document.modifiedAt = Date()
+        onSaveDebounced(document)
+        onToast("Table added")
+    }
+
+    private func insertSplitMindMap(at center: Vec2) {
+        let pIdx = splitPageIndex(at: center)
+        pushSplitUndo()
+        let map = VeritasMindMapObject.starterMap(centeredAt: center, pageIndex: pIdx)
+        document.mindMaps.append(map)
+        document.modifiedAt = Date()
+        onSaveDebounced(document)
+        onToast("Mind Map added")
+    }
+
+    /// Keeps freshly inserted embeds (tables) inside this pane's page bounds —
+    /// mirrors the primary pane's `clampedEmbedRect`.
+    private func splitClampedEmbedRect(_ rect: RectD) -> (rect: RectD, pageIndex: Int) {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return (rect, 0) }
+        let pIdx = splitPageIndex(at: Vec2(rect.midX, rect.midY))
+        var cumulativeY = 0.0
+        var bounds = RectD(x: 0, y: 0, width: 612, height: 792)
+        for (idx, page) in document.pages.enumerated() {
+            if idx == pIdx {
+                bounds = RectD(x: 0, y: cumulativeY, width: page.width, height: page.height)
+                break
+            }
+            cumulativeY += page.height + 16.0
+        }
+        let margin = 8.0
+        let w = min(rect.width, max(36.0, bounds.width - margin * 2.0))
+        let h = min(rect.height, max(36.0, bounds.height - margin * 2.0))
+        let minX = bounds.x + margin
+        let maxX = max(minX, bounds.maxX - margin - w)
+        let minY = bounds.y + margin
+        let maxY = max(minY, bounds.maxY - margin - h)
+        let cx = min(max(minX, rect.x), maxX)
+        let cy = min(max(minY, rect.y), maxY)
+        return (RectD(x: cx, y: cy, width: w, height: h), pIdx)
+    }
+
+    // MARK: - Split Page & Media Drawer (right pane)
+
+    /// Right-edge Page & Media Manager drawer for this pane, presented when the
+    /// shared toolbar's Page Drawer button is tapped while this pane is focused.
+    private func splitPageManagerDrawer(paneSize: CGSize) -> some View {
+        PageManagerDrawer(
+            document: $document,
+            currentPageIndex: Binding(
+                get: {
+                    splitPageIndex(at: viewport.viewToCanvas(CGPoint(x: paneSize.width * 0.5, y: paneSize.height * 0.4)))
+                },
+                set: { idx in
+                    splitJumpToPage(index: idx, paneSize: paneSize)
+                }
+            ),
+            isPresented: $isPageDrawerPresented,
+            palette: palette,
+            assetDirectory: assetDirectory,
+            stickersDirectory: stickersDirectory,
+            onSelectPage: { idx in
+                splitJumpToPage(index: idx, paneSize: paneSize)
+            },
+            onJumpToCanvasRect: { rect in
+                splitJumpToCanvasRect(rect, paneSize: paneSize)
+            },
+            onSelectItemID: { itemID, kind in
+                switch kind {
+                case "image": tappedSelection = .image(itemID)
+                case "sticker": tappedSelection = .sticker(itemID)
+                case "media": tappedSelection = .media(itemID)
+                default: break
+                }
+            },
+            onSaveDocument: {
+                onSaveDebounced(document)
+            },
+            onPushUndo: {
+                pushSplitUndo()
+            },
+            onPagesRemovedFrom: { fromIdx in
+                ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
+            }
+        )
+    }
+
+    private func splitJumpToPage(index: Int, paneSize: CGSize) {
+        guard index >= 0, index < document.pages.count else { return }
+        var yOffset = 0.0
+        for i in 0..<index {
+            yOffset += document.pages[i].height + 16.0
+        }
+        let pageW = CGFloat(document.pages[index].width) * viewport.zoom
+        let cx = max(0, (paneSize.width - pageW) * 0.5)
+        viewport.offset = CGPoint(x: cx, y: 70 - CGFloat(yOffset) * viewport.zoom)
+    }
+
+    private func splitJumpToCanvasRect(_ rect: RectD, paneSize: CGSize) {
+        let center = Vec2(rect.midX, rect.midY)
+        viewport.offset = CGPoint(
+            x: paneSize.width * 0.5 - CGFloat(center.x) * viewport.zoom,
+            y: paneSize.height * 0.5 - CGFloat(center.y) * viewport.zoom
+        )
     }
 
     private func copySplitLassoSelection() {
@@ -12150,7 +12447,7 @@ private struct SecondarySplitPaneView: View {
     }
 
     private func pasteSplitClipboardAtCanvasPoint(_ targetPt: Vec2) {
-        pendingSplitPasteCanvasPoint = nil
+        longPressCanvasMenuPoint = nil
         if let payload = VeritasEditorClipboard.shared.lassoPayload {
             var rects: [RectD] = payload.strokes.map(\.bounds)
             rects.append(contentsOf: payload.shapes.map(\.rect))
@@ -12434,7 +12731,7 @@ private struct SecondarySplitPaneView: View {
     }
 
     private func handleSplitSingleTap(at pt: Vec2) {
-        pendingSplitPasteCanvasPoint = nil
+        longPressCanvasMenuPoint = nil
         if let hitImg = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) })?.id {
             clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .image(hitImg); return
         }
@@ -12453,8 +12750,8 @@ private struct SecondarySplitPaneView: View {
         editingTextBoxID = nil
         tappedSelection = nil
         clearLassoSelection()
-        // Single tap only clears: the split Paste pill is long-press-only.
-        pendingSplitPasteCanvasPoint = nil
+        // Single tap only clears: the press-and-hold menu is long-press-only.
+        longPressCanvasMenuPoint = nil
     }
 
     private func handleSplitTapTextCanvas(at pt: Vec2) {
@@ -12767,6 +13064,25 @@ private struct SecondarySplitPaneView: View {
         trimUndoHistory(&undoStack, estimatedBytes: veritasEstimatedUndoBytes)
         redoStack.removeAll()
         syncExternalUndoState()
+    }
+
+    /// Rolls this pane's document back to the snapshot captured when the (finger)
+    /// erase gesture began, discarding that gesture's undo entry. Used when a
+    /// long-press interrupts a stationary erase hold to summon the menu.
+    private func revertSplitEraseGesture() {
+        activeShapeMasks.removeAll()
+        guard hasPushedEraseUndo, didEraseMutate, let previous = undoStack.last else {
+            hasPushedEraseUndo = false
+            didEraseMutate = false
+            return
+        }
+        undoStack.removeLast()
+        document = previous
+        spatialIndex.rebuild(from: previous.strokes)
+        syncExternalUndoState()
+        onSaveDebounced(previous)
+        hasPushedEraseUndo = false
+        didEraseMutate = false
     }
 }
 
