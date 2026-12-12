@@ -59,7 +59,29 @@ public struct CanvasSelectionSets {
     public var pins: Set<UUID> = []
     public var whiteboardPDFPages: Set<UUID> = []
 
-    public init() {}
+    public init(
+        strokes: Set<UUID> = [],
+        shapes: Set<UUID> = [],
+        textBoxes: Set<UUID> = [],
+        images: Set<UUID> = [],
+        stickers: Set<UUID> = [],
+        mediaEmbeds: Set<UUID> = [],
+        tapes: Set<UUID> = [],
+        mindMaps: Set<UUID> = [],
+        pins: Set<UUID> = [],
+        whiteboardPDFPages: Set<UUID> = []
+    ) {
+        self.strokes = strokes
+        self.shapes = shapes
+        self.textBoxes = textBoxes
+        self.images = images
+        self.stickers = stickers
+        self.mediaEmbeds = mediaEmbeds
+        self.tapes = tapes
+        self.mindMaps = mindMaps
+        self.pins = pins
+        self.whiteboardPDFPages = whiteboardPDFPages
+    }
 
     public var isEmpty: Bool { count == 0 }
 

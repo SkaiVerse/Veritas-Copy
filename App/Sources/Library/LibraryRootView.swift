@@ -2189,7 +2189,7 @@ private struct CachedNoteThumbnailView: View {
                 pdfPage.draw(with: .cropBox, to: cg)
                 cg.restoreGState()
             }
-            cg.setStrokeColor(UIColor.black.opacity(0.12).cgColor)
+            cg.setStrokeColor(UIColor.black.withAlphaComponent(0.12).cgColor)
             cg.setLineWidth(1)
             cg.stroke(pageRect)
             cg.restoreGState()
@@ -2220,7 +2220,7 @@ private struct CachedNoteThumbnailView: View {
             let r = rect(b.rect)
             cg.setFillColor(UIColor.white.withAlphaComponent(0.7).cgColor)
             cg.fill(r)
-            cg.setStrokeColor(UIColor.black.opacity(0.14).cgColor)
+            cg.setStrokeColor(UIColor.black.withAlphaComponent(0.14).cgColor)
             cg.setLineWidth(0.8)
             cg.stroke(r)
         }
@@ -2228,17 +2228,17 @@ private struct CachedNoteThumbnailView: View {
         // 6. Stickers & media embeds as subtle accent cards.
         for st in doc.stickers {
             let r = rect(st.rect)
-            cg.setFillColor(UIColor.black.opacity(0.08).cgColor)
+            cg.setFillColor(UIColor.black.withAlphaComponent(0.08).cgColor)
             cg.fill(r)
-            cg.setStrokeColor(UIColor.black.opacity(0.12).cgColor)
+            cg.setStrokeColor(UIColor.black.withAlphaComponent(0.12).cgColor)
             cg.setLineWidth(0.8)
             cg.stroke(r)
         }
         for m in doc.mediaEmbeds {
             let r = rect(m.rect)
-            cg.setFillColor(UIColor.black.opacity(0.08).cgColor)
+            cg.setFillColor(UIColor.black.withAlphaComponent(0.08).cgColor)
             cg.fill(r)
-            cg.setStrokeColor(UIColor.black.opacity(0.12).cgColor)
+            cg.setStrokeColor(UIColor.black.withAlphaComponent(0.12).cgColor)
             cg.setLineWidth(0.8)
             cg.stroke(r)
         }
