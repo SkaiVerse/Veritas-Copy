@@ -214,12 +214,16 @@ public enum PDFAndExportManager {
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
 
-        if let assetDirectory, FileManager.default.fileExists(atPath: assetDirectory.path) {
+        if let assetDirectory {
             var bundledAssets: [String: Data] = [:]
-            let files = (try? FileManager.default.contentsOfDirectory(at: assetDirectory, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.isFileURL {
-                if let data = try? Data(contentsOf: file) {
-                    bundledAssets[file.lastPathComponent] = data
+            // Newly imported PDFs live in the shared Assets root, so the legacy
+            // per-note folder may not exist at all. Bundle whatever is present.
+            if FileManager.default.fileExists(atPath: assetDirectory.path) {
+                let files = (try? FileManager.default.contentsOfDirectory(at: assetDirectory, includingPropertiesForKeys: nil)) ?? []
+                for file in files where file.isFileURL {
+                    if let data = try? Data(contentsOf: file) {
+                        bundledAssets[file.lastPathComponent] = data
+                    }
                 }
             }
             // Shared content-addressed PDFs live one level above the legacy note folder.

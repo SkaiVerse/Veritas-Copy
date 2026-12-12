@@ -325,10 +325,7 @@ public struct PageManagerDrawer: View {
                                     onJumpToCanvasRect?(pdfRect)
                                 },
                                 onDelete: {
-                                    document.pages.removeAll { $0.id == pdfPage.id }
-                                    reindexPages()
-                                    document.modifiedAt = Date()
-                                    onSaveDocument?()
+                                    deleteWhiteboardPDFPages(ids: [pdfPage.id])
                                 }
                             )
                         }
@@ -720,82 +717,103 @@ public struct PageManagerDrawer: View {
             newPage.id = UUID()
             newPage.index = insertIdx + offset
             document.pages.insert(newPage, at: insertIdx + offset)
-            appendPageContent(snap, pageIndex: newPage.index, deltaY: insertY - snap.yOffset)
+            appendPageContent(snap, pageIndex: newPage.index, offset: Vec2(0, insertY - snap.yOffset))
             insertY += newPage.height + 16.0
         }
         finishMutation(newCurrentPage: insertIdx)
     }
 
-    private func appendPageContent(_ snap: PageManagerPageSnapshot, pageIndex: Int, deltaY: Double) {
+    private func appendPageContent(_ snap: PageManagerPageSnapshot, pageIndex: Int, offset: Vec2) {
+        var stickerIDMap: [UUID: UUID] = [:]
+        for var sticker in snap.stickers {
+            let oldID = sticker.id
+            sticker.id = UUID()
+            stickerIDMap[oldID] = sticker.id
+            sticker.pageIndex = pageIndex
+            sticker.rect.x += offset.x
+            sticker.rect.y += offset.y
+            document.stickers.append(sticker)
+        }
         for var stroke in snap.strokes {
             stroke.id = UUID()
+            stroke.parentStickerID = stroke.parentStickerID.flatMap { stickerIDMap[$0] }
             stroke.pageIndex = pageIndex
             for i in stroke.segments.indices {
-                stroke.segments[i].p0.y += deltaY
-                stroke.segments[i].cp1.y += deltaY
-                stroke.segments[i].cp2.y += deltaY
-                stroke.segments[i].p1.y += deltaY
+                stroke.segments[i].p0 = stroke.segments[i].p0 + offset
+                stroke.segments[i].cp1 = stroke.segments[i].cp1 + offset
+                stroke.segments[i].cp2 = stroke.segments[i].cp2 + offset
+                stroke.segments[i].p1 = stroke.segments[i].p1 + offset
             }
             stroke.recomputeBounds()
             document.strokes.append(stroke)
         }
         for var shape in snap.shapes {
             shape.id = UUID()
+            shape.parentStickerID = shape.parentStickerID.flatMap { stickerIDMap[$0] }
             shape.pageIndex = pageIndex
-            shape.rect.y += deltaY
-            if let p = shape.lineStart { shape.lineStart = Vec2(p.x, p.y + deltaY) }
-            if let p = shape.lineEnd { shape.lineEnd = Vec2(p.x, p.y + deltaY) }
-            if let p = shape.controlPoint { shape.controlPoint = Vec2(p.x, p.y + deltaY) }
+            shape.rect.x += offset.x
+            shape.rect.y += offset.y
+            if let p = shape.lineStart { shape.lineStart = p + offset }
+            if let p = shape.lineEnd { shape.lineEnd = p + offset }
+            if let p = shape.controlPoint { shape.controlPoint = p + offset }
+            for eIdx in shape.erasedPaths.indices {
+                shape.erasedPaths[eIdx].points = shape.erasedPaths[eIdx].points.map { $0 + offset }
+            }
             document.shapes.append(shape)
         }
         for var box in snap.textBoxes {
             box.id = UUID()
+            box.parentStickerID = box.parentStickerID.flatMap { stickerIDMap[$0] }
             box.pageIndex = pageIndex
-            box.rect.y += deltaY
+            box.rect.x += offset.x
+            box.rect.y += offset.y
             document.textBoxes.append(box)
         }
         for var image in snap.images {
             image.id = UUID()
             image.pageIndex = pageIndex
-            image.rect.y += deltaY
+            image.rect.x += offset.x
+            image.rect.y += offset.y
             document.images.append(image)
-        }
-        for var sticker in snap.stickers {
-            sticker.id = UUID()
-            sticker.pageIndex = pageIndex
-            sticker.rect.y += deltaY
-            document.stickers.append(sticker)
         }
         for var embed in snap.mediaEmbeds {
             embed.id = UUID()
             embed.pageIndex = pageIndex
-            embed.rect.y += deltaY
+            embed.rect.x += offset.x
+            embed.rect.y += offset.y
             document.mediaEmbeds.append(embed)
         }
         for var tape in snap.tapes {
             tape.id = UUID()
             tape.pageIndex = pageIndex
-            tape.start.y += deltaY
-            tape.end.y += deltaY
-            tape.points = tape.points.map { Vec2($0.x, $0.y + deltaY) }
+            tape.start = tape.start + offset
+            tape.end = tape.end + offset
+            tape.points = tape.points.map { $0 + offset }
             document.tapes.append(tape)
         }
         for var table in snap.tables {
             table.id = UUID()
             table.pageIndex = pageIndex
-            table.rect.y += deltaY
+            table.rect.x += offset.x
+            table.rect.y += offset.y
             document.tables.append(table)
         }
         for var map in snap.mindMaps {
             map.id = UUID()
             map.pageIndex = pageIndex
-            for i in map.nodes.indices { map.nodes[i].position.y += deltaY }
+            var nodeIDMap: [UUID: UUID] = [:]
+            for node in map.nodes { nodeIDMap[node.id] = UUID() }
+            for i in map.nodes.indices {
+                map.nodes[i].id = nodeIDMap[map.nodes[i].id] ?? UUID()
+                map.nodes[i].parentId = map.nodes[i].parentId.flatMap { nodeIDMap[$0] }
+                map.nodes[i].position = map.nodes[i].position + offset
+            }
             document.mindMaps.append(map)
         }
         for var pin in snap.pins {
             pin.id = UUID()
             pin.pageIndex = pageIndex
-            pin.position.y += deltaY
+            pin.position = pin.position + offset
             document.pins.append(pin)
         }
     }
@@ -1029,15 +1047,16 @@ public struct PageManagerDrawer: View {
         if !selectedPageIDs.isEmpty {
             deletePages(document.pages.filter { selectedPageIDs.contains($0.id) })
             selectedPageIDs.removeAll()
-        }
-        if !selectedMediaKeys.isEmpty {
+            selectedMediaKeys.removeAll()
+        } else if !selectedMediaKeys.isEmpty {
             onPushUndo?()
             deleteMedia(keys: selectedMediaKeys)
             selectedMediaKeys.removeAll()
         }
     }
 
-    private func copyMedia(keys: Set<String>) {
+    @discardableResult
+    private func copyMedia(keys: Set<String>) -> Bool {
         var snap = PageManagerMediaSnapshot()
         snap.pageYOffsets = computePageYOffsets()
         for key in keys {
@@ -1047,22 +1066,26 @@ public struct PageManagerDrawer: View {
                 snap.stickers.append(obj); snap.sourcePageIndex = obj.pageIndex
             } else if let id = uuid(from: key, prefix: "media:"), let obj = document.mediaEmbeds.first(where: { $0.id == id }) {
                 snap.mediaEmbeds.append(obj); snap.sourcePageIndex = obj.pageIndex
+            } else if let id = uuid(from: key, prefix: "pdf:"), let page = document.pages.first(where: { $0.id == id }) {
+                snap.pdfSnapshots.append(snapshot(for: page, yOffsets: snap.pageYOffsets))
+                snap.sourcePageIndex = page.index
             }
         }
-        guard !(snap.images.isEmpty && snap.stickers.isEmpty && snap.mediaEmbeds.isEmpty) else { return }
+        guard !(snap.images.isEmpty && snap.stickers.isEmpty && snap.mediaEmbeds.isEmpty && snap.pdfSnapshots.isEmpty) else { return false }
         PageManagerClipboard.shared.mediaSnapshot = snap
         PageManagerClipboard.shared.pageSnapshots.removeAll()
+        return true
     }
 
     private func cutMedia(keys: Set<String>) {
+        guard copyMedia(keys: keys) else { return }
         onPushUndo?()
-        copyMedia(keys: keys)
         deleteMedia(keys: keys)
     }
 
     private func duplicateMedia(keys: Set<String>) {
+        guard copyMedia(keys: keys) else { return }
         onPushUndo?()
-        copyMedia(keys: keys)
         pasteClipboard(pushUndo: false)
     }
 
@@ -1078,9 +1101,50 @@ public struct PageManagerDrawer: View {
         document.stickers.removeAll { stickerIDs.contains($0.id) }
         document.mediaEmbeds.removeAll { mediaIDs.contains($0.id) }
         if !pdfIDs.isEmpty {
-            document.pages.removeAll { pdfIDs.contains($0.id) }
-            reindexPages()
+            deleteWhiteboardPDFPages(ids: pdfIDs)
+        } else {
+            finishMutation()
         }
+    }
+
+    /// Removes whiteboard PDF pages and their annotations, then renumbers the
+    /// remaining pages and content so `pageIndex` stays contiguous.
+    private func deleteWhiteboardPDFPages(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        let removedIndices = Set(document.pages.filter { ids.contains($0.id) }.map { $0.index })
+        guard !removedIndices.isEmpty else {
+            finishMutation()
+            return
+        }
+        func remappedIndex(_ index: Int) -> Int {
+            let removedBefore = removedIndices.reduce(0) { $0 + ($1 < index ? 1 : 0) }
+            return index - removedBefore
+        }
+        document.strokes.removeAll { removedIndices.contains($0.pageIndex) }
+        document.shapes.removeAll { removedIndices.contains($0.pageIndex) }
+        document.textBoxes.removeAll { removedIndices.contains($0.pageIndex) }
+        document.images.removeAll { removedIndices.contains($0.pageIndex) }
+        document.stickers.removeAll { removedIndices.contains($0.pageIndex) }
+        document.mediaEmbeds.removeAll { removedIndices.contains($0.pageIndex) }
+        document.tapes.removeAll { removedIndices.contains($0.pageIndex) }
+        document.tables.removeAll { removedIndices.contains($0.pageIndex) }
+        document.mindMaps.removeAll { removedIndices.contains($0.pageIndex) }
+        document.pins.removeAll { removedIndices.contains($0.pageIndex) }
+
+        document.pages.removeAll { ids.contains($0.id) }
+        reindexPages()
+
+        for i in document.strokes.indices { document.strokes[i].pageIndex = remappedIndex(document.strokes[i].pageIndex) }
+        for i in document.shapes.indices { document.shapes[i].pageIndex = remappedIndex(document.shapes[i].pageIndex) }
+        for i in document.textBoxes.indices { document.textBoxes[i].pageIndex = remappedIndex(document.textBoxes[i].pageIndex) }
+        for i in document.images.indices { document.images[i].pageIndex = remappedIndex(document.images[i].pageIndex) }
+        for i in document.stickers.indices { document.stickers[i].pageIndex = remappedIndex(document.stickers[i].pageIndex) }
+        for i in document.mediaEmbeds.indices { document.mediaEmbeds[i].pageIndex = remappedIndex(document.mediaEmbeds[i].pageIndex) }
+        for i in document.tapes.indices { document.tapes[i].pageIndex = remappedIndex(document.tapes[i].pageIndex) }
+        for i in document.tables.indices { document.tables[i].pageIndex = remappedIndex(document.tables[i].pageIndex) }
+        for i in document.mindMaps.indices { document.mindMaps[i].pageIndex = remappedIndex(document.mindMaps[i].pageIndex) }
+        for i in document.pins.indices { document.pins[i].pageIndex = remappedIndex(document.pins[i].pageIndex) }
+
         finishMutation()
     }
 
@@ -1090,9 +1154,11 @@ public struct PageManagerDrawer: View {
     }
 
     private func pasteClipboard(pushUndo: Bool = true) {
-        guard PageManagerClipboard.shared.hasContent else { return }
+        let canPastePages = !PageManagerClipboard.shared.pageSnapshots.isEmpty && !isWhiteboard
+        let canPasteMedia = PageManagerClipboard.shared.mediaSnapshot != nil
+        guard canPastePages || canPasteMedia else { return }
         if pushUndo { onPushUndo?() }
-        if !PageManagerClipboard.shared.pageSnapshots.isEmpty, !isWhiteboard {
+        if canPastePages, !PageManagerClipboard.shared.pageSnapshots.isEmpty {
             let insertion = min(document.pages.count, currentPageIndex + 1)
             insertPageSnapshots(PageManagerClipboard.shared.pageSnapshots, at: insertion)
             return
@@ -1121,6 +1187,17 @@ public struct PageManagerDrawer: View {
                 embed.rect.y += delta
                 document.mediaEmbeds.append(embed)
             }
+            if isWhiteboard {
+                for snap in media.pdfSnapshots {
+                    var newPage = snap.page
+                    newPage.id = UUID()
+                    newPage.index = document.pages.count
+                    newPage.originX = (newPage.originX ?? 0) + 24
+                    newPage.originY = (newPage.originY ?? 0) + 24
+                    document.pages.append(newPage)
+                    appendPageContent(snap, pageIndex: newPage.index, offset: Vec2(24, 24))
+                }
+            }
             finishMutation()
         }
     }
@@ -1132,8 +1209,9 @@ public struct PageManagerDrawer: View {
                 document.pages.filter { $0.pdfAssetFilename == name }.count
             } ?? 1
         case .movePages(let from, _):
-            guard let idx = from.first, document.pages.indices.contains(idx),
-                  let name = document.pages[idx].pdfAssetFilename else { return 1 }
+            guard let name = from.compactMap({ idx in
+                document.pages.indices.contains(idx) ? document.pages[idx].pdfAssetFilename : nil
+            }).first else { return 1 }
             return document.pages.filter { $0.pdfAssetFilename == name }.count
         case .copyMedia, .cutMedia, .none:
             return 1
@@ -1224,6 +1302,7 @@ struct PageManagerMediaSnapshot {
     var images: [VeritasImageObject] = []
     var stickers: [StickerObject] = []
     var mediaEmbeds: [MediaEmbedObject] = []
+    var pdfSnapshots: [PageManagerPageSnapshot] = []
     var pageYOffsets: [Int: Double] = [:]
     var sourcePageIndex: Int = 0
 }

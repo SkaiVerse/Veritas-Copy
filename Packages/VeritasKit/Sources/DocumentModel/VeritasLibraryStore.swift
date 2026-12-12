@@ -268,16 +268,16 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             if isDir {
                 let name = entry.lastPathComponent
-                if let noteID = UUID(uuidString: name) {
-                    if !fm.fileExists(atPath: noteURL(for: noteID).path) {
-                        bytes += directorySize(entry)
-                        if (try? fm.removeItem(at: entry)) != nil { removedFiles += 1 }
-                    } else {
-                        let legacyFiles = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: [.sizeKey])) ?? []
-                        for file in legacyFiles where !referenced.contains(file.lastPathComponent) {
-                            bytes += size(of: file)
-                            if (try? fm.removeItem(at: file)) != nil { removedFiles += 1 }
-                        }
+                if UUID(uuidString: name) != nil {
+                    let legacyFiles = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: [.sizeKey])) ?? []
+                    for file in legacyFiles where !referenced.contains(file.lastPathComponent) {
+                        bytes += size(of: file)
+                        if (try? fm.removeItem(at: file)) != nil { removedFiles += 1 }
+                    }
+                    // Drop the folder only when no cross-note reference kept a file alive.
+                    if let remaining = try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil),
+                       remaining.isEmpty {
+                        try? fm.removeItem(at: entry)
                     }
                 }
             } else if !referenced.contains(entry.lastPathComponent) {
@@ -286,19 +286,6 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             }
         }
         return (removedFiles, bytes)
-    }
-
-    private func directorySize(_ url: URL) -> Int64 {
-        let fm = FileManager.default
-        guard let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
-        var total: Int64 = 0
-        for case let file as URL in enumerator {
-            if let attrs = try? fm.attributesOfItem(atPath: file.path),
-               let size = attrs[.size] as? NSNumber {
-                total += size.int64Value
-            }
-        }
-        return total
     }
 
     public func saveDocument(_ document: VeritasDocument) throws {
@@ -335,10 +322,15 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     }
 
     public func deleteDocumentPermanently(id: UUID) throws {
+        // Cancel any debounced write so a deleted note can't reappear after cleanup.
+        ioQueue.sync {
+            pendingDocSaves[id]?.cancel()
+            pendingDocSaves.removeValue(forKey: id)
+        }
         try? FileManager.default.removeItem(at: noteURL(for: id))
         removeThumbnails(for: id)
-        try? FileManager.default.removeItem(at: assetDirectory(for: id))
-        // Shared global assets are reference-counted across every note on disk.
+        // Assets may be shared across notes (cross-note paste, deduplicated PDFs),
+        // so prune by reference instead of deleting this note's folder wholesale.
         _ = cleanUpUnusedAssets()
     }
 

@@ -582,6 +582,10 @@ public struct NoteEditorView: View {
                         },
                         onSaveDebounced: { updated in
                             store.scheduleSaveDocument(updated, debounce: 0.35)
+                            ThumbnailMemoryCache.shared.invalidate(noteID: updated.id)
+                            DispatchQueue.global(qos: .utility).async { [store, id = updated.id] in
+                                store.removeThumbnails(for: id)
+                            }
                         },
                         onOpenSettings: {
                             onOpenSettings()
@@ -1045,6 +1049,13 @@ public struct NoteEditorView: View {
                 if let p = updated.shapes[i].lineEnd { updated.shapes[i].lineEnd = Vec2(p.x + delta, p.y) }
                 if let p = updated.shapes[i].controlPoint { updated.shapes[i].controlPoint = Vec2(p.x + delta, p.y) }
             }
+            for eIdx in updated.shapes[i].erasedPaths.indices {
+                if horizontal {
+                    updated.shapes[i].erasedPaths[eIdx].points = updated.shapes[i].erasedPaths[eIdx].points.map { Vec2($0.x, $0.y + delta) }
+                } else {
+                    updated.shapes[i].erasedPaths[eIdx].points = updated.shapes[i].erasedPaths[eIdx].points.map { Vec2($0.x + delta, $0.y) }
+                }
+            }
         }
         for i in updated.textBoxes.indices where shouldShift(updated.textBoxes[i].rect, pageIndex: updated.textBoxes[i].pageIndex) {
             if horizontal { updated.textBoxes[i].rect.y += delta } else { updated.textBoxes[i].rect.x += delta }
@@ -1075,7 +1086,18 @@ public struct NoteEditorView: View {
             }
         }
         for i in updated.mindMaps.indices {
-            guard updated.mindMaps[i].pageIndex == targetPage || targetPage == nil else { continue }
+            guard targetPage == nil || updated.mindMaps[i].pageIndex == targetPage else { continue }
+            let xs = updated.mindMaps[i].nodes.map(\.position.x)
+            let ys = updated.mindMaps[i].nodes.map(\.position.y)
+            guard let minX = xs.min(), let maxX = xs.max(),
+                  let minY = ys.min(), let maxY = ys.max() else { continue }
+            let mapRect = RectD(
+                x: minX - 58,
+                y: minY - 18,
+                width: max(1, maxX - minX + 116),
+                height: max(1, maxY - minY + 36)
+            )
+            guard shouldShift(mapRect, pageIndex: updated.mindMaps[i].pageIndex) else { continue }
             for n in updated.mindMaps[i].nodes.indices {
                 if horizontal { updated.mindMaps[i].nodes[n].position.y += delta }
                 else { updated.mindMaps[i].nodes[n].position.x += delta }
@@ -1083,6 +1105,19 @@ public struct NoteEditorView: View {
         }
         for i in updated.pins.indices where shouldShift(RectD(x: updated.pins[i].position.x, y: updated.pins[i].position.y, width: 1, height: 1), pageIndex: updated.pins[i].pageIndex) {
             if horizontal { updated.pins[i].position.y += delta } else { updated.pins[i].position.x += delta }
+        }
+        if updated.layoutMode == .whiteboard {
+            for i in updated.pages.indices where updated.pages[i].pdfAssetFilename != nil {
+                let pageRect = RectD(
+                    x: updated.pages[i].originX ?? 0,
+                    y: updated.pages[i].originY ?? 0,
+                    width: updated.pages[i].width,
+                    height: updated.pages[i].height
+                )
+                guard shouldShift(pageRect, pageIndex: updated.pages[i].index) else { continue }
+                if horizontal { updated.pages[i].originY = (updated.pages[i].originY ?? 0) + delta }
+                else { updated.pages[i].originX = (updated.pages[i].originX ?? 0) + delta }
+            }
         }
 
         updated.modifiedAt = Date()

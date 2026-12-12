@@ -106,6 +106,8 @@ public final class FilesFolderBackupManager: ObservableObject {
         let manifest: VeritasLibraryStore.LibraryManifest
         let documents: [VeritasDocument]
         let assetsByNoteID: [String: [String: Data]]
+        /// Content-addressed shared files (`Assets/<sha256>.pdf`). Absent in older backups.
+        let globalAssets: [String: Data]?
     }
 
     /// Packs the entire library (folders, notes, PDFs, images, audio, stickers, settings) into one `.veritasbackup` file
@@ -137,12 +139,26 @@ public final class FilesFolderBackupManager: ObservableObject {
                 }
             }
 
+            // Shared SHA-256 PDFs live at the Assets root; pack every referenced one once.
+            var referencedNames = Set<String>()
+            for doc in docs {
+                referencedNames.formUnion(PDFAndExportManager.referencedAssetNames(in: doc))
+            }
+            var globalAssets: [String: Data] = [:]
+            for name in referencedNames {
+                let url = store.globalAssetURL(for: name)
+                guard FileManager.default.fileExists(atPath: url.path),
+                      let bytes = try? Data(contentsOf: url) else { continue }
+                globalAssets[name] = bytes
+            }
+
             let payload = VeritasFullLibraryBackup(
-                formatVersion: 1,
+                formatVersion: 2,
                 exportedAt: Date(),
                 manifest: manifest,
                 documents: docs,
-                assetsByNoteID: assetsMap
+                assetsByNoteID: assetsMap,
+                globalAssets: globalAssets.isEmpty ? nil : globalAssets
             )
             let enc = JSONEncoder()
             enc.dateEncodingStrategy = .iso8601
@@ -208,6 +224,15 @@ public final class FilesFolderBackupManager: ObservableObject {
                     let summary = backup.manifest.summaries.first(where: { $0.id == doc.id }) ?? NoteCardSummary(from: doc)
                     existingSummariesByID[doc.id] = summary
                     restoredCount += 1
+                }
+                if let globalAssets = backup.globalAssets, !globalAssets.isEmpty {
+                    try FileManager.default.createDirectory(at: store.assetsDirectory, withIntermediateDirectories: true)
+                    for (name, bytes) in globalAssets {
+                        let dst = store.globalAssetURL(for: name)
+                        if !FileManager.default.fileExists(atPath: dst.path) {
+                            try bytes.write(to: dst, options: .atomic)
+                        }
+                    }
                 }
                 currentManifest.summaries = Array(existingSummariesByID.values)
                 try store.saveManifest(currentManifest)
