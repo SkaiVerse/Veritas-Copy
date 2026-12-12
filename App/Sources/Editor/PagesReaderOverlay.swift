@@ -69,6 +69,20 @@ struct PagesReaderOverlay: View {
                     .tint(mode == .presentation ? .white : palette.accentBlue)
             }
 
+            if mode == .presentation && !pointerMode {
+                // Presentation-only tap surface so PDFKit text selection in
+                // Reading mode keeps receiving every touch.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            showChrome.toggle()
+                        }
+                        scheduleAutoHide()
+                    }
+            }
+
             if pointerMode {
                 GeometryReader { _ in
                     if let location = pointerLocation {
@@ -96,16 +110,6 @@ struct PagesReaderOverlay: View {
             if showOverview {
                 overview
             }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            // Reading mode keeps PDFKit interaction (text selection/copy), so it
-            // must not steal taps; chrome auto-fades only in presentation.
-            guard mode == .presentation, !pointerMode else { return }
-            withAnimation(.easeInOut(duration: 0.18)) {
-                showChrome.toggle()
-            }
-            scheduleAutoHide()
         }
         .task(id: document.modifiedAt) {
             await buildReaderPDF()

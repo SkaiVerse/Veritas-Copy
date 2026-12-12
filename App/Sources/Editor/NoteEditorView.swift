@@ -4215,7 +4215,10 @@ public struct NoteEditorView: View {
             .frame(width: 30, height: railHeight)
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 0)
+                // A small movement threshold keeps stray Pencil taps near the
+                // right edge from jumping pages; a deliberate scrub still
+                // tracks live.
+                DragGesture(minimumDistance: 6)
                     .onChanged { value in
                         guard count > 1 else { return }
                         isScrubbingPages = true
