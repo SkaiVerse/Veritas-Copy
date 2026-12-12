@@ -1650,12 +1650,12 @@ public struct LibraryRootView: View {
                     doc.subjectId = targetSubject
                     doc.modifiedAt = Date()
                     let assetDir = store.assetDirectory(for: doc.id)
-                    if !imported.assets.isEmpty {
-                        try FileManager.default.createDirectory(at: assetDir, withIntermediateDirectories: true)
-                        for (name, bytes) in imported.assets {
-                            try? bytes.write(to: assetDir.appendingPathComponent(name))
-                        }
-                    }
+                    PDFAndExportManager.installRestoredAssets(
+                        imported.assets,
+                        into: &doc,
+                        assetDirectory: assetDir,
+                        store: store
+                    )
                     try store.saveDocument(doc)
                     manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
                     ocrIndexer.indexEntireDocument(doc)

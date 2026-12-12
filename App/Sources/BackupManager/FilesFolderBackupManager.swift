@@ -212,27 +212,44 @@ public final class FilesFolderBackupManager: ObservableObject {
 
                 var existingSummariesByID = Dictionary(uniqueKeysWithValues: currentManifest.summaries.map { ($0.id, $0) })
                 var restoredCount = 0
-                for doc in backup.documents {
-                    try store.saveDocument(doc)
-                    if let noteAssets = backup.assetsByNoteID[doc.id.uuidString], !noteAssets.isEmpty {
-                        let dir = store.assetDirectory(for: doc.id)
-                        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                        for (name, bytes) in noteAssets {
-                            try bytes.write(to: dir.appendingPathComponent(name), options: .atomic)
+
+                // Restore shared assets first so notes can point at the
+                // content-addressed filename instead of a duplicate copy.
+                var globalRemap: [String: String] = [:]
+                if let globalAssets = backup.globalAssets {
+                    try? FileManager.default.createDirectory(at: store.assetsDirectory, withIntermediateDirectories: true)
+                    for (name, bytes) in globalAssets {
+                        if name.lowercased().hasSuffix(".pdf") {
+                            globalRemap[name] = store.importDeduplicatedPDFData(bytes)
+                        } else {
+                            let dst = store.globalAssetURL(for: name)
+                            if !FileManager.default.fileExists(atPath: dst.path) {
+                                try? bytes.write(to: dst, options: .atomic)
+                            }
                         }
                     }
+                }
+
+                for restoredDoc in backup.documents {
+                    var doc = restoredDoc
+                    if let noteAssets = backup.assetsByNoteID[doc.id.uuidString], !noteAssets.isEmpty {
+                        PDFAndExportManager.installRestoredAssets(
+                            noteAssets,
+                            into: &doc,
+                            assetDirectory: store.assetDirectory(for: doc.id),
+                            store: store
+                        )
+                    }
+                    if !globalRemap.isEmpty {
+                        for idx in doc.pages.indices {
+                            guard let old = doc.pages[idx].pdfAssetFilename, let new = globalRemap[old] else { continue }
+                            doc.pages[idx].pdfAssetFilename = new
+                        }
+                    }
+                    try store.saveDocument(doc)
                     let summary = backup.manifest.summaries.first(where: { $0.id == doc.id }) ?? NoteCardSummary(from: doc)
                     existingSummariesByID[doc.id] = summary
                     restoredCount += 1
-                }
-                if let globalAssets = backup.globalAssets, !globalAssets.isEmpty {
-                    try FileManager.default.createDirectory(at: store.assetsDirectory, withIntermediateDirectories: true)
-                    for (name, bytes) in globalAssets {
-                        let dst = store.globalAssetURL(for: name)
-                        if !FileManager.default.fileExists(atPath: dst.path) {
-                            try bytes.write(to: dst, options: .atomic)
-                        }
-                    }
                 }
                 currentManifest.summaries = Array(existingSummariesByID.values)
                 try store.saveManifest(currentManifest)
@@ -249,10 +266,12 @@ public final class FilesFolderBackupManager: ObservableObject {
             }
             if !imported.assets.isEmpty {
                 let dir = store.assetDirectory(for: doc.id)
-                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                for (name, bytes) in imported.assets {
-                    try bytes.write(to: dir.appendingPathComponent(name), options: .atomic)
-                }
+                PDFAndExportManager.installRestoredAssets(
+                    imported.assets,
+                    into: &doc,
+                    assetDirectory: dir,
+                    store: store
+                )
             }
             try store.saveDocument(doc)
             manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
@@ -581,6 +600,10 @@ public final class FilesFolderBackupManager: ObservableObject {
     /// regenerable Subjects mirror, reporting exactly how much storage was freed.
     @discardableResult
     public func cleanUpUnusedAssetsAndMirrors(store: VeritasLibraryStore) -> (fileCount: Int, bytesFreed: Int64) {
+        // Collapse identical legacy per-note PDFs into the shared
+        // `Assets/<sha256>.pdf` store before pruning, so duplicate imports from
+        // older app versions are consolidated instead of merely left in place.
+        let consolidated = store.consolidateLegacyPDFAssets()
         let local = store.cleanUpUnusedAssets()
         var files = local.fileCount
         var bytes = local.bytesFreed
@@ -597,7 +620,10 @@ public final class FilesFolderBackupManager: ObservableObject {
         }
 
         let mb = Double(bytes) / 1_048_576.0
-        let report = String(format: "Cleaned %d items • %.1f MB freed", files, mb)
+        var report = String(format: "Cleaned %d items • %.1f MB freed", files, mb)
+        if consolidated > 0 {
+            report += " • Deduplicated \(consolidated) notes"
+        }
         lastCleanupReport = report
         statusMessage = report
         AppLogManager.shared.log(.info, category: "BACKUP", report)

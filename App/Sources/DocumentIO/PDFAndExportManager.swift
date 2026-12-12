@@ -263,6 +263,34 @@ public enum PDFAndExportManager {
         return (doc, [:])
     }
 
+    /// Installs restored archive/backup assets. PDFs go through the shared
+    /// content-addressed store (so restoring the same file for several notes
+    /// stores it once) and page references are rewritten; other assets stay in
+    /// the note's own folder.
+    public static func installRestoredAssets(
+        _ assets: [String: Data],
+        into document: inout VeritasDocument,
+        assetDirectory: URL,
+        store: VeritasLibraryStore
+    ) {
+        guard !assets.isEmpty else { return }
+        try? FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
+
+        var remap: [String: String] = [:]
+        for (name, bytes) in assets {
+            if name.lowercased().hasSuffix(".pdf") {
+                remap[name] = store.importDeduplicatedPDFData(bytes)
+            } else {
+                try? bytes.write(to: assetDirectory.appendingPathComponent(name), options: .atomic)
+            }
+        }
+        guard !remap.isEmpty else { return }
+        for idx in document.pages.indices {
+            guard let old = document.pages[idx].pdfAssetFilename, let new = remap[old] else { continue }
+            document.pages[idx].pdfAssetFilename = new
+        }
+    }
+
     /// Deletes redundant copies left inside the app's `Documents/Inbox` or `-Inbox` temp folders by "Open in..." / picker so Files app shows no duplicate PDF.
     public static func cleanupInboxDuplicateIfNeeded(url: URL) {
         let stdPath = url.standardizedFileURL.path
@@ -372,11 +400,18 @@ public enum PDFAndExportManager {
 
                 let pageStrokes = document.strokes.filter { $0.pageIndex == idx }
 
-                // 2. Highlighters first (behind foreground ink)
+                // 2. Highlighters first (behind foreground ink). The live Metal canvas
+                // composites all highlighter ink through one offscreen texture at 42%
+                // opacity, so overlapping segments never darken into a solid block.
+                // Mirror that here: paint every highlighter opaque inside a single
+                // transparency layer, then composite the layer once at 42%. Using the
+                // per-segment stored alpha would compound on overlap and lose the
+                // marker's set transparency.
                 cg.saveGState()
+                cg.setAlpha(0.42)
                 cg.beginTransparencyLayer(auxiliaryInfo: nil)
                 for stroke in pageStrokes where stroke.tool == .highlighter {
-                    drawStroke(stroke, yShift: yShift, invertColor: false, in: cg)
+                    drawStroke(stroke, yShift: yShift, invertColor: false, overrideAlpha: 1.0, in: cg)
                 }
                 cg.endTransparencyLayer()
                 cg.restoreGState()
@@ -1005,10 +1040,17 @@ public enum PDFAndExportManager {
         cg.restoreGState()
     }
 
-    private static func drawStroke(_ stroke: InkStroke, yShift: Double, invertColor: Bool, in cg: CGContext) {
+    private static func drawStroke(
+        _ stroke: InkStroke,
+        yShift: Double,
+        invertColor: Bool,
+        overrideAlpha: Double? = nil,
+        in cg: CGContext
+    ) {
         cg.setLineCap(.round)
         cg.setLineJoin(.round)
-        let color = (invertColor && stroke.tool != .highlighter) ? stroke.color.invertedForDarkPaper() : stroke.color
+        var color = (invertColor && stroke.tool != .highlighter) ? stroke.color.invertedForDarkPaper() : stroke.color
+        if let overrideAlpha { color = color.withAlpha(overrideAlpha) }
         cg.setStrokeColor(UIColor(rgba: color).cgColor)
         for seg in stroke.segments {
             cg.beginPath()

@@ -220,6 +220,103 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return filename
     }
 
+    /// Hex SHA-256 for in-memory PDF bytes (restored archives / backups).
+    public static func sha256Hex(of data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Writes restored PDF bytes into the shared `Assets/<sha256>.pdf` store and
+    /// returns the content-addressed filename so callers can rewrite references.
+    @discardableResult
+    public func importDeduplicatedPDFData(_ data: Data) -> String {
+        let digest = Self.sha256Hex(of: data)
+        let filename = "\(digest).pdf"
+        let destination = globalAssetURL(for: filename)
+        if !FileManager.default.fileExists(atPath: destination.path) {
+            try? FileManager.default.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
+            try? data.write(to: destination, options: .atomic)
+        }
+        return filename
+    }
+
+    /// One-time, reference-safe consolidation of legacy per-note PDFs. Identical
+    /// files collapse into a single `Assets/<sha256>.pdf`; page references are
+    /// rewritten before the old copies are pruned. Non-PDF assets are untouched.
+    @discardableResult
+    public func consolidateLegacyPDFAssets() -> Int {
+        let fm = FileManager.default
+        let noteFiles = (try? fm.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        var changedNotes = 0
+
+        for file in noteFiles where file.lastPathComponent.hasSuffix(".veritas.json") {
+            let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
+            guard let noteID = UUID(uuidString: rawID),
+                  var doc = try? loadDocument(id: noteID) else { continue }
+
+            let legacyDir = assetDirectory(for: noteID)
+            var remap: [String: String] = [:]
+            var didChange = false
+
+            for idx in doc.pages.indices {
+                guard let name = doc.pages[idx].pdfAssetFilename, !name.isEmpty else { continue }
+                if let mapped = remap[name] {
+                    if doc.pages[idx].pdfAssetFilename != mapped {
+                        doc.pages[idx].pdfAssetFilename = mapped
+                        didChange = true
+                    }
+                    continue
+                }
+                // Already content-addressed? Nothing to migrate.
+                if name.count == 68, name.hasSuffix(".pdf"),
+                   name.dropLast(4).allSatisfy({ $0.isHexDigit }) { continue }
+
+                let legacyURL = legacyDir.appendingPathComponent(name)
+                guard fm.fileExists(atPath: legacyURL.path),
+                      let digest = try? Self.sha256Hex(ofFile: legacyURL) else { continue }
+                let deduped = "\(digest).pdf"
+                let destination = globalAssetURL(for: deduped)
+                if !fm.fileExists(atPath: destination.path) {
+                    try? fm.copyItem(at: legacyURL, to: destination)
+                }
+                remap[name] = deduped
+                if name != deduped {
+                    doc.pages[idx].pdfAssetFilename = deduped
+                    didChange = true
+                }
+            }
+
+            if didChange {
+                try? saveDocument(doc)
+                changedNotes += 1
+            }
+        }
+
+        if changedNotes > 0 {
+            pruneUnreferencedLegacyPDFs()
+        }
+        return changedNotes
+    }
+
+    /// Deletes legacy per-note PDFs that no note references any more. Files still
+    /// referenced by another note are kept so older libraries never break.
+    private func pruneUnreferencedLegacyPDFs() {
+        let fm = FileManager.default
+        let referenced = referencedAssetFilenames()
+        let entries = (try? fm.contentsOfDirectory(at: assetsDirectory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        for entry in entries {
+            let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            guard isDir, UUID(uuidString: entry.lastPathComponent) != nil else { continue }
+            let files = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil)) ?? []
+            for f in files where f.pathExtension.lowercased() == "pdf" && !referenced.contains(f.lastPathComponent) {
+                try? fm.removeItem(at: f)
+            }
+            if let remaining = try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil),
+               remaining.isEmpty {
+                try? fm.removeItem(at: entry)
+            }
+        }
+    }
+
     /// Every asset filename referenced by any note currently on disk.
     public func referencedAssetFilenames() -> Set<String> {
         var names = Set<String>()

@@ -229,12 +229,12 @@ public struct VeritasApp: App {
                     doc.subjectId = manifest.subjects.first(where: { $0.name == "Welcome" })?.id ?? manifest.subjects.first?.id
                 }
                 let assetDir = store.assetDirectory(for: doc.id)
-                if !imported.assets.isEmpty {
-                    try FileManager.default.createDirectory(at: assetDir, withIntermediateDirectories: true)
-                    for (filename, bytes) in imported.assets {
-                        try? bytes.write(to: assetDir.appendingPathComponent(filename))
-                    }
-                }
+                PDFAndExportManager.installRestoredAssets(
+                    imported.assets,
+                    into: &doc,
+                    assetDirectory: assetDir,
+                    store: store
+                )
                 saveUpdatedDocument(doc, immediate: true)
                 ocrIndexer.indexEntireDocument(doc)
                 pendingSearchJump = nil
