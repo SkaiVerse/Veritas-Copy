@@ -225,6 +225,11 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// True when `name` already uses the shared `<64 hex chars>.pdf` format.
+    public static func isContentAddressedPDFName(_ name: String) -> Bool {
+        name.count == 68 && name.hasSuffix(".pdf") && name.dropLast(4).allSatisfy { $0.isHexDigit }
+    }
+
     /// Writes restored PDF bytes into the shared `Assets/<sha256>.pdf` store and
     /// returns the content-addressed filename so callers can rewrite references.
     @discardableResult
@@ -267,8 +272,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                     continue
                 }
                 // Already content-addressed? Nothing to migrate.
-                if name.count == 68, name.hasSuffix(".pdf"),
-                   name.dropLast(4).allSatisfy({ $0.isHexDigit }) { continue }
+                if Self.isContentAddressedPDFName(name) { continue }
 
                 let legacyURL = legacyDir.appendingPathComponent(name)
                 guard fm.fileExists(atPath: legacyURL.path),

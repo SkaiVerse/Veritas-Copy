@@ -1935,10 +1935,40 @@ public struct LibraryRootView: View {
 
     private func duplicateNote(id: UUID) {
         guard var doc = try? store.loadDocument(id: id) else { return }
+        let sourceAssetDir = store.assetDirectory(for: id)
         doc.id = UUID()
         doc.title = "\(doc.title) Copy"
         doc.createdAt = Date()
         doc.modifiedAt = Date()
+
+        // Carry the note's own (non-PDF) assets into the copy so images, audio,
+        // videos and cover art keep working. Legacy per-note PDFs are promoted
+        // into the shared `Assets/<sha256>.pdf` store instead of being copied,
+        // so duplicates never multiply PDF files on disk.
+        let fm = FileManager.default
+        let sourceEntries = (try? fm.contentsOfDirectory(at: sourceAssetDir, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        if sourceEntries.contains(where: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == false }) {
+            let newAssetDir = store.assetDirectory(for: doc.id)
+            try? fm.createDirectory(at: newAssetDir, withIntermediateDirectories: true)
+            for entry in sourceEntries {
+                let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                guard !isDir else { continue }
+                let name = entry.lastPathComponent
+                if name.lowercased().hasSuffix(".pdf"), !VeritasLibraryStore.isContentAddressedPDFName(name) {
+                    if let shared = try? store.importDeduplicatedPDF(from: entry) {
+                        for idx in doc.pages.indices where doc.pages[idx].pdfAssetFilename == name {
+                            doc.pages[idx].pdfAssetFilename = shared
+                        }
+                    }
+                    continue
+                }
+                let dst = newAssetDir.appendingPathComponent(name)
+                if !fm.fileExists(atPath: dst.path) {
+                    try? fm.copyItem(at: entry, to: dst)
+                }
+            }
+        }
+
         try? store.saveDocument(doc)
         manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
         ocrIndexer.indexEntireDocument(doc)
