@@ -1403,7 +1403,12 @@ public struct LibraryRootView: View {
             return
         }
         let types = selectedOCRSourceTypes
-        globalSearchHits = types.isEmpty ? [] : ocrIndexer.search(query: trimmed, sourceTypes: types)
+        // Belt-and-braces: never surface hits from trashed or removed notes
+        // (covers indexes built before deletion started purging rows).
+        let searchableIDs = Set(manifest.summaries.filter { $0.deletedAt == nil }.map { $0.id })
+        globalSearchHits = types.isEmpty
+            ? []
+            : ocrIndexer.search(query: trimmed, sourceTypes: types).filter { searchableIDs.contains($0.noteID) }
     }
 
     private func searchHitBadge(for sourceType: String) -> (icon: String, label: String) {
@@ -1983,6 +1988,8 @@ public struct LibraryRootView: View {
             doc.deletedAt = Date()
             try? store.saveDocument(doc)
         }
+        // Handwriting/typed/PDF search must stop matching trashed notes.
+        ocrIndexer.removeNoteIndex(noteID: id)
         persistManifest()
     }
 

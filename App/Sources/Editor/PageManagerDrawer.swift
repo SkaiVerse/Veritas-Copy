@@ -16,6 +16,9 @@ public struct PageManagerDrawer: View {
     public let onJumpToCanvasRect: ((RectD) -> Void)?
     public let onSelectItemID: ((UUID, String) -> Void)?
     public let onSaveDocument: (() -> Void)?
+    /// Called with the first page index that fell away whenever pages were
+    /// removed, so the host can purge stale OCR/search rows for those pages.
+    public let onPagesRemovedFrom: ((Int) -> Void)?
     public let onPushUndo: (() -> Void)?
 
     @State private var showBookmarksOnly = false
@@ -45,7 +48,8 @@ public struct PageManagerDrawer: View {
         onJumpToCanvasRect: ((RectD) -> Void)? = nil,
         onSelectItemID: ((UUID, String) -> Void)? = nil,
         onSaveDocument: (() -> Void)? = nil,
-        onPushUndo: (() -> Void)? = nil
+        onPushUndo: (() -> Void)? = nil,
+        onPagesRemovedFrom: ((Int) -> Void)? = nil
     ) {
         self._document = document
         self._currentPageIndex = currentPageIndex
@@ -58,6 +62,7 @@ public struct PageManagerDrawer: View {
         self.onSelectItemID = onSelectItemID
         self.onSaveDocument = onSaveDocument
         self.onPushUndo = onPushUndo
+        self.onPagesRemovedFrom = onPagesRemovedFrom
     }
 
     private var isWhiteboard: Bool { document.layoutMode == .whiteboard }
@@ -657,6 +662,7 @@ public struct PageManagerDrawer: View {
 
         document.pages = cleanPages
         reindexPages()
+        onPagesRemovedFrom?(cleanPages.count)
         if !selectedPageIDs.isDisjoint(with: ids) {
             selectedPageIDs.subtract(ids)
         }
@@ -1145,6 +1151,7 @@ public struct PageManagerDrawer: View {
         for i in document.mindMaps.indices { document.mindMaps[i].pageIndex = remappedIndex(document.mindMaps[i].pageIndex) }
         for i in document.pins.indices { document.pins[i].pageIndex = remappedIndex(document.pins[i].pageIndex) }
 
+        onPagesRemovedFrom?(document.pages.count)
         finishMutation()
     }
 

@@ -4150,6 +4150,9 @@ public struct NoteEditorView: View {
                         },
                         onPushUndo: {
                             pushUndoSnapshot()
+                        },
+                        onPagesRemovedFrom: { fromIdx in
+                            ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
                         }
                     )
                 }
@@ -7700,6 +7703,7 @@ public struct NoteEditorView: View {
         if document.layoutMode == .whiteboard && !pdfSet.isEmpty {
             document.pages.removeAll { pdfSet.contains($0.id) && $0.pdfAssetFilename != nil }
             for i in document.pages.indices { document.pages[i].index = i }
+            ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: document.pages.count)
         }
         spatialIndex.rebuild(from: document.strokes)
         clearLassoSelection()
@@ -8875,6 +8879,7 @@ public struct NoteEditorView: View {
                 document.pages.removeAll { $0.id == pageID }
                 for i in document.pages.indices { document.pages[i].index = i }
                 selectedWhiteboardPDFPageID = nil
+                ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: document.pages.count)
                 document.modifiedAt = Date()
                 onSaveDocument(document)
             }

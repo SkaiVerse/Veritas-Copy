@@ -186,6 +186,21 @@ public final class SQLiteFTS5Index {
         }
     }
 
+    /// Drops every indexed row for `noteID` at page index `startPageIndex` and
+    /// above, so pages removed from a note (deleted PDF pages, truncated stacks)
+    /// stop surfacing in search results.
+    public func removePages(from noteID: UUID, startingAt startPageIndex: Int) throws {
+        try queue.sync {
+            let sql = "DELETE FROM search_fts WHERE note_id = ? AND page_index >= ?;"
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            sqlite3_bind_int(stmt, 2, Int32(startPageIndex))
+            sqlite3_step(stmt)
+        }
+    }
+
     /// Searches across titles, handwriting, typed notes, images, and PDFs with exact/prefix FTS5 and strict word-level typo fallback.
     public func search(
         query rawQuery: String,

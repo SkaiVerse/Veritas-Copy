@@ -46,6 +46,9 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
             self.fullIndexGenerationByNote[document.id] = token
+            // Wipe the note's previous rows first so pages that no longer exist
+            // (deleted PDF pages, truncated page stacks) never linger in search.
+            try? self.ftsIndex?.removeNote(noteID: document.id)
             let totalPages = document.pages.count
             for idx in 0..<totalPages {
                 if self.fullIndexGenerationByNote[document.id] != token { return }
@@ -65,6 +68,14 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         queue.async { [weak self] in
             self?.fullIndexGenerationByNote.removeValue(forKey: noteID)
             try? self?.ftsIndex?.removeNote(noteID: noteID)
+        }
+    }
+
+    /// Drops indexed rows for a note's pages at `startingAt` and above — used
+    /// when pages are deleted so search stops matching removed PDF pages.
+    public func removeNotePagesFrom(noteID: UUID, startingAt pageIndex: Int) {
+        queue.async { [weak self] in
+            try? self?.ftsIndex?.removePages(from: noteID, startingAt: pageIndex)
         }
     }
 
