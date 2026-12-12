@@ -188,8 +188,14 @@ public struct PageManagerDrawer: View {
                 if !isWhiteboard {
                     Section("Pages") {
                         let pageYOffsets = computePageYOffsets()
+                        // One pass over the document builds per-page content for
+                        // every row. Previously each row re-scanned all strokes
+                        // (and each thumbnail re-scanned again), which made the
+                        // drawer scale with pages × strokes.
+                        let pageContent = computePageContent()
                         ForEach(displayedPages) { page in
                             let yOff = pageYOffsets[page.index] ?? (Double(page.index) * (page.height + 16.0))
+                            let content = pageContent[page.index] ?? PageDrawerPageContent()
                             let isSelected = selectedPageIDs.contains(page.id)
                             HStack(spacing: 10) {
                                 Button {
@@ -207,7 +213,8 @@ public struct PageManagerDrawer: View {
                                             pageYOffset: yOff,
                                             assetDirectory: assetDirectory,
                                             isCurrentPage: currentPageIndex == page.index,
-                                            palette: palette
+                                            palette: palette,
+                                            content: content
                                         )
                                         .overlay(alignment: .topTrailing) {
                                             if isSelected {
@@ -222,7 +229,7 @@ public struct PageManagerDrawer: View {
                                             Text(page.pdfAssetFilename != nil ? "PDF Page \(page.index + 1)" : "Page \(page.index + 1)")
                                                 .font(.subheadline.weight(.medium))
                                                 .foregroundStyle(palette.primaryText)
-                                            let count = document.strokes.filter { $0.pageIndex == page.index }.count
+                                            let count = content.strokes.count
                                             Text("\(count) strokes")
                                                 .font(.caption2)
                                                 .foregroundStyle(palette.secondaryText)
@@ -1281,6 +1288,27 @@ public struct PageManagerDrawer: View {
         return map
     }
 
+    /// Single pass over ink/shapes/images so the drawer never does O(pages ×
+    /// content) scanning while it is opening.
+    private func computePageContent() -> [Int: PageDrawerPageContent] {
+        var map: [Int: PageDrawerPageContent] = [:]
+        map.reserveCapacity(document.pages.count)
+        for st in document.strokes {
+            map[st.pageIndex, default: PageDrawerPageContent()].strokes.append(st)
+        }
+        for sh in document.shapes {
+            map[sh.pageIndex, default: PageDrawerPageContent()].shapes.append(sh)
+        }
+        for im in document.images {
+            map[im.pageIndex, default: PageDrawerPageContent()].images.append(im)
+        }
+        for (idx, var content) in map {
+            content.signature = PageDrawerPageContent.signature(for: content)
+            map[idx] = content
+        }
+        return map
+    }
+
     private static let pdfThumbCache = NSCache<NSString, UIImage>()
 
     private func pdfThumbnail(for page: VeritasPage) -> UIImage? {
@@ -1347,10 +1375,17 @@ private final class PageDrawerThumbnailCache: @unchecked Sendable {
     private let thumbCache = NSCache<NSString, UIImage>()
     private let pdfCache = NSCache<NSString, PDFDocument>()
     private let pdfLock = NSLock()
+    private let diskQueue = DispatchQueue(label: "veritas.pageDrawerThumbnails", qos: .utility)
+
+    private static let diskFolderName = "VeritasPageDrawerThumbs"
+    private static let diskFileLimit = 600
 
     private init() {
         thumbCache.countLimit = 220
         pdfCache.countLimit = 8
+        DispatchQueue.global(qos: .utility).async {
+            PageDrawerThumbnailCache.pruneDiskCacheIfNeeded()
+        }
     }
 
     func thumbnail(for key: String) -> UIImage? {
@@ -1358,7 +1393,61 @@ private final class PageDrawerThumbnailCache: @unchecked Sendable {
     }
 
     func storeThumbnail(_ img: UIImage, for key: String) {
+        // Memory hit for the current session…
         thumbCache.setObject(img, forKey: key as NSString)
+        // …and a durable copy so reopening the drawer after a relaunch is instant.
+        guard let data = img.pngData() else { return }
+        let url = Self.diskURL(for: key)
+        diskQueue.async {
+            let dir = url.deletingLastPathComponent()
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    /// Called from the thumbnail's detached task, never from `body`.
+    func loadThumbnailFromDisk(for key: String) -> UIImage? {
+        UIImage(contentsOfFile: Self.diskURL(for: key).path)
+    }
+
+    private static func diskDirectory() -> URL {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent(diskFolderName, isDirectory: true)
+    }
+
+    private static func diskURL(for key: String) -> URL {
+        diskDirectory().appendingPathComponent(stableHash(key) + ".png")
+    }
+
+    /// FNV-1a: deterministic across launches (Swift's `hashValue` is not).
+    private static func stableHash(_ string: String) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in string.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x0000_0100_0000_01b3
+        }
+        return String(hash, radix: 16)
+    }
+
+    private static func pruneDiskCacheIfNeeded() {
+        let fm = FileManager.default
+        let dir = Self.diskDirectory()
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        guard let files = try? fm.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        guard files.count > Self.diskFileLimit else { return }
+        let sorted = files.sorted { a, b in
+            let da = (try? a.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
+            let db = (try? b.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
+            return da < db
+        }
+        for url in sorted.prefix(files.count - Self.diskFileLimit) {
+            try? fm.removeItem(at: url)
+        }
     }
 
     func pdfDocument(at url: URL) -> PDFDocument? {
@@ -1405,6 +1494,30 @@ private final class PageDrawerThumbnailCache: @unchecked Sendable {
     }
 }
 
+private struct PageDrawerPageContent: Sendable {
+    var strokes: [InkStroke] = []
+    var shapes: [ShapeObject] = []
+    var images: [VeritasImageObject] = []
+    var signature: String = "empty"
+
+    /// Cheap content fingerprint used to key the thumbnail cache. It must stay
+    /// stable when a page is merely reordered (its strokes/shapes move with
+    /// it) and change when its visible content is edited.
+    static func signature(for content: PageDrawerPageContent) -> String {
+        var parts: [String] = []
+        parts.append("s\(content.strokes.count)")
+        if let last = content.strokes.last { parts.append(last.id.uuidString) }
+        var shapeAcc = 0.0
+        for sh in content.shapes {
+            shapeAcc += sh.rect.x + sh.rect.y + sh.rect.width + sh.rect.height
+        }
+        parts.append("sh\(content.shapes.count):\(Int(shapeAcc))")
+        parts.append("i\(content.images.count)")
+        if let last = content.images.last { parts.append(last.id.uuidString) }
+        return parts.joined(separator: "|")
+    }
+}
+
 private struct PageDrawerThumbnailView: View {
     let document: VeritasDocument
     let page: VeritasPage
@@ -1412,21 +1525,16 @@ private struct PageDrawerThumbnailView: View {
     let assetDirectory: URL?
     let isCurrentPage: Bool
     let palette: VeritasThemePalette
+    let content: PageDrawerPageContent
 
     @State private var renderedThumb: UIImage?
-
-    private var strokeCount: Int {
-        document.strokes.reduce(0) { $0 + ($1.pageIndex == page.index ? 1 : 0) }
-    }
-
-    private var shapeCount: Int {
-        document.shapes.reduce(0) { $0 + ($1.pageIndex == page.index ? 1 : 0) }
-    }
 
     private var cacheKey: String {
         let pdfTag = page.pdfAssetFilename ?? "none"
         let pdfIdx = page.pdfPageIndex ?? -1
-        return "\(document.id.uuidString)|\(page.id.uuidString)|\(pdfTag)|\(pdfIdx)|\(document.paperColor.rawValue)|\(document.paperPattern.rawValue)|s\(strokeCount)|sh\(shapeCount)|y\(Int(pageYOffset))"
+        // No page offset here: content travels with its page, so a reorder must
+        // not invalidate every thumbnail in the drawer.
+        return "\(document.id.uuidString)|\(page.id.uuidString)|\(pdfTag)|\(pdfIdx)|\(document.paperColor.rawValue)|\(document.paperPattern.rawValue)|\(content.signature)"
     }
 
     var body: some View {
@@ -1474,12 +1582,18 @@ private struct PageDrawerThumbnailView: View {
             let pageSnapshot = page
             let yOffSnapshot = pageYOffset
             let assetDirSnapshot = assetDirectory
+            let contentSnapshot = content
             let img = await Task.detached(priority: .utility) {
-                Self.renderThumbnailImage(
+                // Disk cache survives relaunches; only render on a true miss.
+                if let diskHit = PageDrawerThumbnailCache.shared.loadThumbnailFromDisk(for: keySnapshot) {
+                    return diskHit
+                }
+                return Self.renderThumbnailImage(
                     document: docSnapshot,
                     page: pageSnapshot,
                     pageYOffset: yOffSnapshot,
                     assetDirectory: assetDirSnapshot,
+                    content: contentSnapshot,
                     pixelSize: CGSize(width: 104, height: 136)
                 )
             }.value
@@ -1490,11 +1604,12 @@ private struct PageDrawerThumbnailView: View {
         }
     }
 
-    private static func renderThumbnailImage(
+    nonisolated private static func renderThumbnailImage(
         document: VeritasDocument,
         page: VeritasPage,
         pageYOffset: Double,
         assetDirectory: URL?,
+        content: PageDrawerPageContent,
         pixelSize: CGSize
     ) -> UIImage? {
         let pageW = max(1.0, page.width)
@@ -1503,9 +1618,9 @@ private struct PageDrawerThumbnailView: View {
         let bgRGBA = document.paperColor.lightColor
         let hasPDF = (page.pdfAssetFilename != nil && page.pdfPageIndex != nil)
 
-        let pageStrokes = document.strokes.filter { $0.pageIndex == page.index }
-        let pageShapes = document.shapes.filter { $0.pageIndex == page.index }
-        let pageImages = document.images.filter { $0.pageIndex == page.index }
+        let pageStrokes = content.strokes
+        let pageShapes = content.shapes
+        let pageImages = content.images
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0

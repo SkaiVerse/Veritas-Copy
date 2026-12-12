@@ -257,9 +257,12 @@ public enum PDFAndExportManager {
         }
 
         if let bundle = try? dec.decode(VeritasPortableBundle.self, from: payloadData) {
-            return (bundle.document, bundle.assets)
+            var imported = bundle.document
+            imported.sanitizeCanvasElements()
+            return (imported, bundle.assets)
         }
-        let doc = try dec.decode(VeritasDocument.self, from: payloadData)
+        var doc = try dec.decode(VeritasDocument.self, from: payloadData)
+        doc.sanitizeCanvasElements()
         return (doc, [:])
     }
 
@@ -318,10 +321,14 @@ public enum PDFAndExportManager {
 
     /// Exports an entire note (PDF backgrounds, templates, shapes, highlights, foreground ink, tapes, text, tables, mind maps) into a vector PDF.
     public static func exportVectorPDF(
-        document: VeritasDocument,
+        document sourceDocument: VeritasDocument,
         assetDirectory: URL,
-        contentMatchesTheme: Bool = true
+        contentMatchesTheme: Bool = true,
+        skipBlankPages: Bool = true
     ) -> Data {
+        // Never let a persisted ghost stroke/shape bleed into an exported PDF.
+        var document = sourceDocument
+        document.sanitizeCanvasElements()
         if document.layoutMode == .textDocument {
             return exportTextDocumentPDF(
                 document: document,
@@ -333,12 +340,12 @@ public enum PDFAndExportManager {
         // "Content matches theme" adapts ink so PDFs never export black-on-black.
         let paperAdaptsInk = document.paperColor.isDarkPaper && contentMatchesTheme
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
-        let hasAnyNonEmpty = document.pages.indices.contains { !isPageEmpty($0, in: document) }
+        let hasAnyNonEmpty = skipBlankPages && document.pages.indices.contains { !isPageEmpty($0, in: document) }
         return renderer.pdfData { ctx in
             var cumulativeY = 0.0
             for (idx, page) in document.pages.enumerated() {
                 let pageH = page.height
-                if hasAnyNonEmpty && isPageEmpty(idx, in: document) {
+                if skipBlankPages && hasAnyNonEmpty && isPageEmpty(idx, in: document) {
                     cumulativeY += pageH + 16.0
                     continue
                 }

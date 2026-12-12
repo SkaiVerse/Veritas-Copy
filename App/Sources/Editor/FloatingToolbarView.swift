@@ -370,7 +370,7 @@ public struct FloatingToolbarView: View {
             activeTool = .shapes
         }
 
-        actionButton(icon: .pageManager, isActive: false) {
+        actionButton(icon: .pageManager, isActive: false, help: "Page & Media Manager") {
             onTogglePageManager()
         }
 
@@ -378,7 +378,7 @@ public struct FloatingToolbarView: View {
             activeTool = .textBox
         }
 
-        actionButton(icon: .insertMedia, isActive: false) {
+        actionButton(icon: .insertMedia, isActive: false, help: "Insert Media") {
             onInsertAction()
         }
 
@@ -388,7 +388,7 @@ public struct FloatingToolbarView: View {
             }
         }
 
-        actionButton(icon: .compass, isActive: isCompassVisible) {
+        actionButton(icon: .compass, isActive: isCompassVisible, help: "Compass") {
             withAnimation(.easeInOut(duration: 0.16)) {
                 isCompassVisible.toggle()
             }
@@ -416,11 +416,11 @@ public struct FloatingToolbarView: View {
             activeTool = .addSpace
         }
 
-        actionButton(icon: .audioMic, isActive: isRecordingAudio, tintOverride: isRecordingAudio ? .red : nil) {
+        actionButton(icon: .audioMic, isActive: isRecordingAudio, tintOverride: isRecordingAudio ? .red : nil, help: isRecordingAudio ? "Stop Recording" : "Record Audio") {
             onToggleAudioRecording()
         }
 
-        actionButton(icon: .settingsGear, isActive: false) {
+        actionButton(icon: .settingsGear, isActive: false, help: "Editor Settings") {
             onOpenEditorSettings()
         }
 
@@ -1560,34 +1560,119 @@ public struct FloatingToolbarView: View {
         isActive: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                icon
-                    .foregroundStyle(palette.pillIcon)
-                    .frame(width: 32, height: 27)
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(isActive ? underline : Color.clear)
-                    .frame(width: 21, height: 2.8)
-            }
-            .frame(minWidth: 42, minHeight: 40)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        ToolToolbarButton(
+            icon: icon,
+            activeUnderline: isActive ? underline : Color.clear,
+            tint: nil,
+            helpText: tool.tooltipName,
+            palette: palette,
+            action: action
+        )
     }
 
-    private func actionButton(icon: ToolbarVectorIcon, isActive: Bool, tintOverride: Color? = nil, action: @escaping () -> Void) -> some View {
+    private func actionButton(icon: ToolbarVectorIcon, isActive: Bool, tintOverride: Color? = nil, help: String, action: @escaping () -> Void) -> some View {
+        ToolToolbarButton(
+            icon: icon,
+            activeUnderline: isActive ? (tintOverride ?? palette.accentBlue) : Color.clear,
+            tint: tintOverride,
+            helpText: help,
+            palette: palette,
+            action: action
+        )
+    }
+}
+
+private extension ActiveEditorTool {
+    var tooltipName: String {
+        switch self {
+        case .pen: return "Pen"
+        case .fountain: return "Fountain Pen"
+        case .pencil: return "Pencil"
+        case .calligraphy: return "Calligraphy Pen"
+        case .highlighter: return "Highlighter"
+        case .eraser: return "Eraser"
+        case .lasso: return "Lasso Select"
+        case .shapes: return "Shapes"
+        case .textBox: return "Text Box"
+        case .ruler: return "Ruler"
+        case .pointer: return "Laser Pointer"
+        case .tape: return "Tape"
+        case .pan: return "Pan Canvas"
+        case .addSpace: return "Add Space"
+        }
+    }
+}
+
+/// Toolbar control with Apple Pencil / pointer hover feedback and a native
+/// tooltip (`.help`) that also serves as the accessibility label.
+private struct ToolToolbarButton: View {
+    let icon: ToolbarVectorIcon
+    let activeUnderline: Color
+    let tint: Color?
+    let helpText: String
+    let palette: VeritasThemePalette
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
         Button(action: action) {
             VStack(spacing: 3) {
                 icon
-                    .foregroundStyle(tintOverride ?? palette.pillIcon)
+                    .foregroundStyle(tint ?? palette.pillIcon)
                     .frame(width: 32, height: 27)
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(isActive ? (tintOverride ?? palette.accentBlue) : Color.clear)
+                    .fill(activeUnderline)
                     .frame(width: 21, height: 2.8)
             }
             .frame(minWidth: 42, minHeight: 40)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isHovered ? palette.accentBlue.opacity(0.14) : Color.clear)
+            )
+            .scaleEffect(isHovered ? 1.05 : 1.0)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Pointer / trackpad hover.
+        .onHover { hovering in
+            setHovered(hovering)
+        }
+        // Apple Pencil hover (M2 iPad Pro / Pencil Pro): far hover arrives here,
+        // not through `.onHover`, so the name pill and highlight stay in sync.
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                setHovered(true)
+            case .ended:
+                setHovered(false)
+            }
+        }
+        .overlay(alignment: .top) {
+            if isHovered {
+                Text(helpText)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(palette.pillBackground, in: Capsule())
+                    .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                    .fixedSize()
+                    .offset(y: -26)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+        .zIndex(isHovered ? 10 : 0)
+        .help(helpText)
+        .accessibilityLabel(helpText)
+    }
+
+    private func setHovered(_ hovering: Bool) {
+        guard isHovered != hovering else { return }
+        withAnimation(.easeOut(duration: 0.12)) {
+            isHovered = hovering
+        }
     }
 }

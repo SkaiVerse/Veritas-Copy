@@ -11,6 +11,39 @@ import DocumentModel
 import InkEngineMath
 import SearchCore
 
+// Apple Notes / Notability-class history depth. Snapshots are copy-on-write
+// value types, so keeping 200 steps mostly retains element pointer tables
+// rather than duplicating stroke/PDF payloads. A byte budget trims the oldest
+// entries on very large documents so iPad RAM stays bounded.
+private let veritasUndoHistoryLimit = 200
+private let veritasUndoMemoryBudgetBytes = 128 * 1024 * 1024
+
+private func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
+    let elementCount = document.pages.count
+        + document.strokes.count
+        + document.shapes.count
+        + document.tapes.count
+        + document.textBoxes.count
+        + document.images.count
+        + document.stickers.count
+        + document.mediaEmbeds.count
+        + document.tables.count
+        + document.mindMaps.count
+        + document.pins.count
+    return 8_192 + elementCount * 8 + (document.richBodyRTFData?.count ?? 0)
+}
+
+private func trimUndoHistory<T>(_ stack: inout [T], estimatedBytes: (T) -> Int) {
+    while stack.count > veritasUndoHistoryLimit {
+        stack.removeFirst()
+    }
+    guard stack.count > 1 else { return }
+    var total = stack.reduce(0) { $0 + estimatedBytes($1) }
+    while stack.count > 1 && total > veritasUndoMemoryBudgetBytes {
+        total -= estimatedBytes(stack.removeFirst())
+    }
+}
+
 /// Isolates each editor layer into its own tiny SwiftUI view body so Release `-O`
 /// builds never overflow the 1 MB main-thread stack constructing `primaryEditorCanvas`.
 private struct IsolatedEditorNode<Content: View>: View {
@@ -188,6 +221,7 @@ public struct NoteEditorView: View {
         let lassoTapeIDs: [UUID]
         let lassoPolygon: [Vec2]
         let lassoRect: RectD
+        let estimatedBytes: Int
     }
 
     // History stacks (2-finger Undo / 3-finger Redo — syncs Lasso selection bounds too!)
@@ -198,6 +232,9 @@ public struct NoteEditorView: View {
     // Drawers, popovers & overlays
     @State private var showPageManager = false
     @State private var showNoteSwitcher = false
+    @State private var isScrubbingPages = false
+    @State private var pagesViewMode: PagesViewMode = .editing
+    @State private var pagesReaderAnnotating = false
     @State private var secondaryDocument: VeritasDocument?
     @State private var showCalibrationHUD = false
     @State private var showPaperTemplateSheet = false
@@ -453,6 +490,49 @@ public struct NoteEditorView: View {
                     unifiedSplitChromeOverlay(rootSize: rootGeo.size)
                         .frame(width: rootGeo.size.width, height: rootGeo.size.height)
                 }
+                if pagesViewMode != .editing,
+                   isPagedCanvas,
+                   !document.pages.isEmpty,
+                   !pagesReaderAnnotating {
+                    PagesReaderOverlay(
+                        document: document,
+                        assetDirectory: assetDirectory,
+                        palette: palette,
+                        mode: pagesViewMode,
+                        currentPage: $currentPageIndex,
+                        onClose: { exitPagesViewMode() },
+                        onAnnotate: {
+                            pagesReaderAnnotating = true
+                            jumpToPage(index: currentPageIndex)
+                        }
+                    )
+                    .zIndex(3000)
+                    .transition(.opacity)
+                }
+                if pagesViewMode != .editing && pagesReaderAnnotating {
+                    VStack {
+                        Spacer()
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                pagesReaderAnnotating = false
+                            }
+                        } label: {
+                            Label(
+                                pagesViewMode == .presentation ? "Resume Presentation" : "Resume Reading",
+                                systemImage: "play.fill"
+                            )
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(palette.accentBlue, in: Capsule())
+                            .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 92)
+                    }
+                    .zIndex(2500)
+                }
             }
         }
         .ignoresSafeArea(.all, edges: .bottom)
@@ -465,6 +545,13 @@ public struct NoteEditorView: View {
     private var isDualCanvasSplit: Bool {
         guard let sec = secondaryDocument else { return false }
         return document.layoutMode != .textDocument && sec.layoutMode != .textDocument
+    }
+
+    /// True for every page-based canvas (single-page swipe and seamless
+    /// vertical scroll). Infinite whiteboards and text notes are excluded, so
+    /// page navigation/presentation chrome never appears there.
+    private var isPagedCanvas: Bool {
+        document.layoutMode != .whiteboard && document.layoutMode != .textDocument
     }
 
     @ViewBuilder
@@ -1641,6 +1728,7 @@ public struct NoteEditorView: View {
                     in: document.stickers,
                     layoutMode: document.layoutMode
                 )
+                guard committedStroke.isRenderableInk else { return }
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 liveArrowTransform = nil
@@ -1703,6 +1791,7 @@ public struct NoteEditorView: View {
                     in: document.stickers,
                     layoutMode: document.layoutMode
                 )
+                guard shape.isRenderableShape else { return }
                 document.shapes.append(shape)
                 appendPageIfTouchedLastPage(pageIndex: pIdx)
                 document.modifiedAt = Date()
@@ -2517,12 +2606,15 @@ public struct NoteEditorView: View {
                                                 shapeDragStartRect = latest.rect
                                             }
                                             if let base = shapeDragStartRect {
-                                                let moved = RectD(
+                                                var moved = RectD(
                                                     x: base.x + Double(value.translation.width / viewport.zoom),
                                                     y: base.y + Double(value.translation.height / viewport.zoom),
                                                     width: base.width,
                                                     height: base.height
                                                 )
+                                                if document.layoutMode != .whiteboard {
+                                                    moved = clampedShapeRect(moved, within: pageBoundsRect(forPageIndex: latest.pageIndex))
+                                                }
                                                 liveShapeTransform = (shapeID, moved, latest.rotation)
                                             }
                                         }
@@ -3189,7 +3281,10 @@ public struct NoteEditorView: View {
                                 document.shapes[idx].customVertices = shapeDragStartVertices
                             }
 
-                            let nextRect = RectD(x: newX, y: newY, width: newW, height: newH)
+                            var nextRect = RectD(x: newX, y: newY, width: newW, height: newH)
+                            if document.layoutMode != .whiteboard {
+                                nextRect = clampedShapeRect(nextRect, within: pageBoundsRect(forPageIndex: currentShape.pageIndex))
+                            }
                             liveShapeTransform = (shapeID, nextRect, currentShape.rotation)
                         }
                         .onEnded { _ in
@@ -3212,20 +3307,22 @@ public struct NoteEditorView: View {
                 (.left, "arrow.left", -20, height * 0.5)
             ]
             ForEach(Array(specs.enumerated()), id: \.offset) { _, spec in
-                Button {
-                    chainNewShapeFrom(shapeID: shapeID, direction: spec.0)
-                } label: {
-                    Image(systemName: spec.1)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 24, height: 24)
-                        .background(palette.accentBlue, in: Circle())
-                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-                        .shadow(color: .black.opacity(0.24), radius: 3, y: 1)
+                if chainDirectionFits(shape: shape, direction: spec.0) {
+                    Button {
+                        chainNewShapeFrom(shapeID: shapeID, direction: spec.0)
+                    } label: {
+                        Image(systemName: spec.1)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(palette.accentBlue, in: Circle())
+                            .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                            .shadow(color: .black.opacity(0.24), radius: 3, y: 1)
+                    }
+                    .buttonStyle(.plain)
+                    .contentShape(Circle().inset(by: -8))
+                    .position(x: spec.2, y: spec.3)
                 }
-                .buttonStyle(.plain)
-                .contentShape(Circle().inset(by: -8))
-                .position(x: spec.2, y: spec.3)
             }
         }
     }
@@ -3280,9 +3377,56 @@ public struct NoteEditorView: View {
         case up, right, down, left
     }
 
+    /// Pages mode only: a chain handle is shown only when the chained shape
+    /// would land fully inside the current page. Chaining in a direction that
+    /// would overflow the page boundary is hidden/disabled.
+    private func chainDirectionFits(shape: ShapeObject, direction: ShapeChainDirection) -> Bool {
+        guard document.layoutMode != .whiteboard else { return true }
+        let localDir: Vec2
+        let halfExtent: Double
+        switch direction {
+        case .up:
+            localDir = Vec2(0, -1)
+            halfExtent = shape.rect.height * 0.5
+        case .right:
+            localDir = Vec2(1, 0)
+            halfExtent = shape.rect.width * 0.5
+        case .down:
+            localDir = Vec2(0, 1)
+            halfExtent = shape.rect.height * 0.5
+        case .left:
+            localDir = Vec2(-1, 0)
+            halfExtent = shape.rect.width * 0.5
+        }
+        let cosR = cos(shape.rotation)
+        let sinR = sin(shape.rotation)
+        let dir = Vec2(
+            localDir.x * cosR - localDir.y * sinR,
+            localDir.x * sinR + localDir.y * cosR
+        )
+        let center = Vec2(
+            shape.rect.x + shape.rect.width * 0.5,
+            shape.rect.y + shape.rect.height * 0.5
+        )
+        let gap = 64.0
+        let nextCenter = center + Vec2(
+            dir.x * (halfExtent * 2.0 + gap),
+            dir.y * (halfExtent * 2.0 + gap)
+        )
+        // Rotation-invariant bounding radius of the would-be shape.
+        let radius = 0.5 * (shape.rect.width * shape.rect.width
+            + shape.rect.height * shape.rect.height).squareRoot() + 2.0
+        let bounds = pageBoundsRect(forPageIndex: shape.pageIndex)
+        let inset = bounds.insetBy(dx: radius, dy: radius)
+        guard inset.width > 0, inset.height > 0 else { return false }
+        return nextCenter.x >= inset.minX && nextCenter.x <= inset.maxX
+            && nextCenter.y >= inset.minY && nextCenter.y <= inset.maxY
+    }
+
     private func chainNewShapeFrom(shapeID: UUID, direction: ShapeChainDirection) {
         guard let source = document.shapes.first(where: { $0.id == shapeID }),
-              source.kind != .arrow && source.kind != .connector else { return }
+              source.kind != .arrow && source.kind != .connector,
+              chainDirectionFits(shape: source, direction: direction) else { return }
         pushUndoSnapshot()
 
         let localDir: Vec2
@@ -3430,7 +3574,16 @@ public struct NoteEditorView: View {
                             }
                             if let base = arrowDragStart {
                                 let delta = Vec2(Double(value.translation.width / viewport.zoom), Double(value.translation.height / viewport.zoom))
-                                liveArrowTransform = (shapeID, base.start + delta, base.end + delta, base.control.map { $0 + delta })
+                                var nextStart = base.start + delta
+                                var nextEnd = base.end + delta
+                                var nextControl = base.control.map { $0 + delta }
+                                if document.layoutMode != .whiteboard {
+                                    let bounds = pageBoundsRect(forPageIndex: currentShape.pageIndex)
+                                    nextStart = clampedShapePoint(nextStart, within: bounds)
+                                    nextEnd = clampedShapePoint(nextEnd, within: bounds)
+                                    nextControl = nextControl.map { clampedShapePoint($0, within: bounds) }
+                                }
+                                liveArrowTransform = (shapeID, nextStart, nextEnd, nextControl)
                             }
                         }
                         .onEnded { _ in
@@ -3497,7 +3650,15 @@ public struct NoteEditorView: View {
                                 nextE = VeritasShapeConstraintHelper.snapEndpoint45(from: nextS, to: nextE)
                             }
                         }
-                        liveArrowTransform = (shapeID, nextS, nextE, base.control)
+                        var nextCtrl = base.control
+                        if document.layoutMode != .whiteboard,
+                           let pageIdx = document.shapes.first(where: { $0.id == shapeID })?.pageIndex {
+                            let bounds = pageBoundsRect(forPageIndex: pageIdx)
+                            nextS = clampedShapePoint(nextS, within: bounds)
+                            nextE = clampedShapePoint(nextE, within: bounds)
+                            nextCtrl = nextCtrl.map { clampedShapePoint($0, within: bounds) }
+                        }
+                        liveArrowTransform = (shapeID, nextS, nextE, nextCtrl)
                     }
                     .onEnded { _ in
                         commitDirectArrowTransform(shapeID: shapeID)
@@ -3548,9 +3709,13 @@ public struct NoteEditorView: View {
                     let baseMid = base.control.map { ($0 * 2.0 + base.start + base.end) * 0.25 } ?? chordMid
                     let targetMid = baseMid + delta
                     let snapTol = 6.0 / max(Double(viewport.zoom), 0.25)
-                    let nextCtrl: Vec2? = targetMid.distance(to: chordMid) <= snapTol
+                    var nextCtrl: Vec2? = targetMid.distance(to: chordMid) <= snapTol
                         ? nil
                         : Vec2(targetMid.x * 2.0 - chordMid.x, targetMid.y * 2.0 - chordMid.y)
+                    if document.layoutMode != .whiteboard,
+                       let pageIdx = document.shapes.first(where: { $0.id == shapeID })?.pageIndex {
+                        nextCtrl = nextCtrl.map { clampedShapePoint($0, within: pageBoundsRect(forPageIndex: pageIdx)) }
+                    }
                     liveArrowTransform = (shapeID, base.start, base.end, nextCtrl)
                 }
                 .onEnded { _ in
@@ -3642,6 +3807,44 @@ public struct NoteEditorView: View {
             .disabled(!activeCanRedo)
 
             Divider().frame(height: 18).overlay(palette.pillBorder)
+
+            if isPagedCanvas && !isDualCanvasSplit {
+                Menu {
+                    Button {
+                        exitPagesViewMode()
+                    } label: {
+                        Label(
+                            "Editing",
+                            systemImage: pagesViewMode == .editing ? "checkmark" : "pencil.and.outline"
+                        )
+                    }
+                    Button {
+                        startPagesViewMode(.presentation)
+                    } label: {
+                        Label(
+                            "Presentation",
+                            systemImage: pagesViewMode == .presentation ? "checkmark" : "play.rectangle"
+                        )
+                    }
+                    Button {
+                        startPagesViewMode(.reading)
+                    } label: {
+                        Label(
+                            "Book Reading",
+                            systemImage: pagesViewMode == .reading ? "checkmark" : "book"
+                        )
+                    }
+                } label: {
+                    Image(systemName: pagesViewMode == .editing
+                          ? "rectangle.on.rectangle.angled"
+                          : (pagesViewMode == .presentation ? "play.rectangle.fill" : "book.fill"))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(pagesViewMode == .editing ? palette.pillIcon : palette.accentBlue)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Editing, Presentation, Book Reading")
+            }
 
             Menu {
                 Button { exportVectorPDFToShareSheet(fromSecondary: targetsSecondary) } label: {
@@ -3959,6 +4162,94 @@ public struct NoteEditorView: View {
         .zIndex(60)
     }
 
+    /// Prodrafts-inspired vertical page scrubber: drag anywhere on the rail to
+    /// scrub pages with a live page-number knob, then land instantly on release.
+    /// Pages Canvas (`.singlePage`) only — never on Infinite/whiteboard/text notes.
+    private var pageScrubberOverlay: some View {
+        let count = document.pages.count
+        let railHeight: CGFloat = min(320, max(170, containerSize.height * 0.44))
+        let knobHeight: CGFloat = 24
+        let trackHeight = max(1, railHeight - knobHeight)
+        let safeIndex = count > 1 ? max(0, min(currentPageIndex, count - 1)) : 0
+        let progress = count > 1 ? CGFloat(safeIndex) / CGFloat(count - 1) : 0
+
+        return VStack {
+            Spacer(minLength: 0)
+            ZStack(alignment: .top) {
+                Capsule()
+                    .fill(palette.pillBorder.opacity(0.65))
+                    .frame(width: 5, height: trackHeight)
+                    .padding(.top, knobHeight / 2)
+
+                Capsule()
+                    .fill(palette.accentBlue.opacity(0.55))
+                    .frame(width: 5, height: max(2, progress * trackHeight))
+                    .padding(.top, knobHeight / 2)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+
+                if count <= 40 {
+                    ForEach(0..<count, id: \.self) { tick in
+                        let p = count > 1 ? CGFloat(tick) / CGFloat(count - 1) : 0
+                        Capsule()
+                            .fill(palette.secondaryText.opacity(tick == safeIndex ? 0.7 : 0.32))
+                            .frame(width: tick == safeIndex ? 12 : 7, height: 1)
+                            .offset(
+                                x: tick == safeIndex ? 0 : 4,
+                                y: knobHeight / 2 + p * trackHeight
+                            )
+                            .allowsHitTesting(false)
+                    }
+                }
+
+                Text("\(safeIndex + 1)")
+                    .font(.system(size: 10, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: knobHeight)
+                    .background(palette.accentBlue, in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+                    .offset(y: progress * trackHeight)
+                    .allowsHitTesting(false)
+            }
+            .frame(width: 30, height: railHeight)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard count > 1 else { return }
+                        isScrubbingPages = true
+                        let raw = (value.location.y - knobHeight / 2) / trackHeight
+                        let idx = Int((min(max(raw, 0), 1) * CGFloat(count - 1)).rounded())
+                        if idx != currentPageIndex {
+                            jumpToPage(index: idx, animated: false)
+                        }
+                    }
+                    .onEnded { _ in
+                        isScrubbingPages = false
+                        jumpToPage(index: currentPageIndex, animated: true)
+                    }
+            )
+            .overlay(alignment: .leading) {
+                if isScrubbingPages {
+                    Text("\(safeIndex + 1) / \(count)")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(palette.accentBlue, in: Capsule())
+                        .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
+                        .fixedSize()
+                        .offset(x: -56)
+                        .transition(.opacity)
+                }
+            }
+            .opacity(isScrubbingPages ? 1.0 : 0.88)
+            Spacer(minLength: 0)
+        }
+        .animation(.easeOut(duration: 0.12), value: isScrubbingPages)
+    }
+
     private func editorChromeLayer(containerSize: CGSize) -> some View {
         let isEditingRichText = (editingTextBoxID != nil || editingShapeLabelID != nil)
         let topDockNeedsSecondRow = (settings.toolbarDock == .top && containerSize.width < 680)
@@ -4113,6 +4404,23 @@ public struct NoteEditorView: View {
                 if showNoteSwitcher {
                     noteSwitcherDrawerOverlay
                 }
+            }
+
+            // Prodrafts-style fast page scrubber (Pages Canvas only)
+            if isPagedCanvas,
+               !isDualCanvasSplit,
+               document.pages.count > 1,
+               !showPageManager,
+               !showNoteSwitcher,
+               !showInNoteSearch {
+                HStack {
+                    Spacer()
+                    pageScrubberOverlay
+                }
+                .padding(.vertical, 84)
+                .padding(.trailing, settings.toolbarDock == .right ? 74 : 2)
+                .transition(.opacity)
+                .zIndex(4)
             }
 
             // Right-edge Slide-out Page & Media Manager Drawer
@@ -6086,7 +6394,8 @@ public struct NoteEditorView: View {
             lassoMediaIDs: lassoSelectedMediaIDs,
             lassoTapeIDs: lassoSelectedTapeIDs,
             lassoPolygon: lassoSelectionPolygon,
-            lassoRect: lassoSelectionRect
+            lassoRect: lassoSelectionRect,
+            estimatedBytes: veritasEstimatedUndoBytes(document)
         )
     }
 
@@ -6109,13 +6418,14 @@ public struct NoteEditorView: View {
 
     private func pushUndoSnapshot() {
         undoStack.append(makeCurrentUndoSnapshot())
-        if undoStack.count > 40 { undoStack.removeFirst() }
+        trimUndoHistory(&undoStack) { $0.estimatedBytes }
         redoStack.removeAll()
     }
 
     private func performUndo() {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(makeCurrentUndoSnapshot())
+        trimUndoHistory(&redoStack) { $0.estimatedBytes }
         lassoCommittedShapeOverrides.removeAll()
         committedStickerOverrides.removeAll()
         committedTextBoxOverrides.removeAll()
@@ -6131,6 +6441,7 @@ public struct NoteEditorView: View {
     private func performRedo() {
         guard let next = redoStack.popLast() else { return }
         undoStack.append(makeCurrentUndoSnapshot())
+        trimUndoHistory(&undoStack) { $0.estimatedBytes }
         lassoCommittedShapeOverrides.removeAll()
         committedStickerOverrides.removeAll()
         committedTextBoxOverrides.removeAll()
@@ -6429,7 +6740,26 @@ public struct NoteEditorView: View {
         return RectD(x: finalX, y: finalY, width: clampedW, height: clampedH)
     }
 
-    private func jumpToPage(index: Int) {
+    private func startPagesViewMode(_ mode: PagesViewMode) {
+        guard mode != .editing, isPagedCanvas, !document.pages.isEmpty else { return }
+        // Always resume from the page the user is currently viewing.
+        pagesReaderAnnotating = false
+        withAnimation(.easeInOut(duration: 0.2)) {
+            pagesViewMode = mode
+        }
+    }
+
+    private func exitPagesViewMode() {
+        pagesReaderAnnotating = false
+        withAnimation(.easeInOut(duration: 0.2)) {
+            pagesViewMode = .editing
+        }
+        // Reader navigation is authoritative: land the canvas on the last page
+        // that was on screen instead of snapping back to the old viewport.
+        jumpToPage(index: currentPageIndex)
+    }
+
+    private func jumpToPage(index: Int, animated: Bool = true) {
         guard index >= 0, index < document.pages.count else { return }
         currentPageIndex = index
         var yOffset = 0.0
@@ -6437,8 +6767,13 @@ public struct NoteEditorView: View {
             yOffset += document.pages[i].height + 16.0
         }
         let cx = centeredOffsetX(for: containerSize.width)
-        withAnimation(.easeOut(duration: 0.22)) {
-            viewport.offset = CGPoint(x: cx, y: 76 - CGFloat(yOffset) * viewport.zoom)
+        let target = CGPoint(x: cx, y: 76 - CGFloat(yOffset) * viewport.zoom)
+        if animated {
+            withAnimation(.easeOut(duration: 0.22)) {
+                viewport.offset = target
+            }
+        } else {
+            viewport.offset = target
         }
     }
 
@@ -11165,6 +11500,7 @@ private struct SecondarySplitPaneView: View {
                 onViewportChange: { viewport = $0 },
                 onCommitStroke: { stroke in
                     onFocusPane()
+                    guard stroke.isRenderableInk else { return }
                     pushSplitUndo()
                     var updated = document
                     var committed = stroke
@@ -12393,6 +12729,7 @@ private struct SecondarySplitPaneView: View {
     private func performSplitUndo() {
         guard let prev = undoStack.popLast() else { return }
         redoStack.append(document)
+        trimUndoHistory(&redoStack, estimatedBytes: veritasEstimatedUndoBytes)
         document = prev
         clearLassoSelection()
         tappedSelection = nil
@@ -12406,6 +12743,7 @@ private struct SecondarySplitPaneView: View {
     private func performSplitRedo() {
         guard let next = redoStack.popLast() else { return }
         undoStack.append(document)
+        trimUndoHistory(&undoStack, estimatedBytes: veritasEstimatedUndoBytes)
         document = next
         clearLassoSelection()
         tappedSelection = nil
@@ -12423,7 +12761,7 @@ private struct SecondarySplitPaneView: View {
 
     private func pushSplitUndo() {
         undoStack.append(document)
-        if undoStack.count > 25 { undoStack.removeFirst() }
+        trimUndoHistory(&undoStack, estimatedBytes: veritasEstimatedUndoBytes)
         redoStack.removeAll()
         syncExternalUndoState()
     }

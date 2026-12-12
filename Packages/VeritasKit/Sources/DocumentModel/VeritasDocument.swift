@@ -449,6 +449,71 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+// MARK: - Ghost element defence
+
+public extension InkStroke {
+    /// True only when the stroke carries drawable geometry with finite
+    /// coordinates. Interrupted gestures and older builds could persist
+    /// zero-segment or NaN strokes: they are invisible on the live canvas yet
+    /// remain hittable and can smear across an exported PDF.
+    var isRenderableInk: Bool {
+        guard !segments.isEmpty else { return false }
+        guard baseWidth.isFinite, baseWidth > 0 else { return false }
+        guard color.a > 0.0001 else { return false }
+        for seg in segments {
+            guard seg.p0.x.isFinite, seg.p0.y.isFinite,
+                  seg.cp1.x.isFinite, seg.cp1.y.isFinite,
+                  seg.cp2.x.isFinite, seg.cp2.y.isFinite,
+                  seg.p1.x.isFinite, seg.p1.y.isFinite,
+                  seg.width0.isFinite, seg.width1.isFinite else { return false }
+        }
+        return true
+    }
+}
+
+public extension ShapeObject {
+    /// Rejects degenerate, non-finite, or fully invisible shapes (the shape
+    /// equivalent of a ghost stroke).
+    var isRenderableShape: Bool {
+        guard rect.x.isFinite, rect.y.isFinite,
+              rect.width.isFinite, rect.height.isFinite,
+              strokeWidth.isFinite, rotation.isFinite else { return false }
+        if let ls = lineStart, let le = lineEnd {
+            guard ls.x.isFinite, ls.y.isFinite, le.x.isFinite, le.y.isFinite else { return false }
+        }
+        if let cp = controlPoint {
+            guard cp.x.isFinite, cp.y.isFinite else { return false }
+        }
+        let hasVisibleStroke = strokeWidth > 0.01 && strokeColor.a > 0.0001
+        let hasVisibleFill = (fillColor?.a ?? 0) > 0.0001
+        switch kind {
+        case .connector, .arrow:
+            let visible = hasVisibleStroke || hasVisibleFill
+            if let start = lineStart, let end = lineEnd {
+                return visible && start.distance(to: end) > 0.01
+            }
+            // Legacy arrows stored only a frame; accept them while still
+            // rejecting zero-extent ghosts.
+            return visible && (rect.width > 0.01 || rect.height > 0.01)
+        default:
+            guard rect.width > 0.01, rect.height > 0.01 else { return false }
+            return hasVisibleStroke || hasVisibleFill
+        }
+    }
+}
+
+public extension VeritasDocument {
+    /// Drops ghost ink/shapes and repairs stale bounds. Safe to call on load,
+    /// before export, and after paste/undo restoration.
+    mutating func sanitizeCanvasElements() {
+        strokes.removeAll { !$0.isRenderableInk }
+        shapes.removeAll { !$0.isRenderableShape }
+        for i in strokes.indices {
+            strokes[i].recomputeBounds()
+        }
+    }
+}
+
 public enum TapePatternStyle: String, Codable, CaseIterable, Sendable {
     case solid
     case diagonalStripes

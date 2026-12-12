@@ -419,7 +419,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     public func loadDocument(id: UUID) throws -> VeritasDocument {
         let data = try Data(contentsOf: noteURL(for: id))
-        return try decoder.decode(VeritasDocument.self, from: data)
+        var document = try decoder.decode(VeritasDocument.self, from: data)
+        // Self-heal ghost ink/shapes that older builds saved.
+        document.sanitizeCanvasElements()
+        return document
     }
 
     public func deleteDocumentPermanently(id: UUID) throws {
