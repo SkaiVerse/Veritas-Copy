@@ -269,7 +269,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             if isDir {
                 let name = entry.lastPathComponent
                 if UUID(uuidString: name) != nil {
-                    let legacyFiles = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: [.sizeKey])) ?? []
+                    let legacyFiles = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil)) ?? []
                     for file in legacyFiles where !referenced.contains(file.lastPathComponent) {
                         bytes += size(of: file)
                         if (try? fm.removeItem(at: file)) != nil { removedFiles += 1 }
