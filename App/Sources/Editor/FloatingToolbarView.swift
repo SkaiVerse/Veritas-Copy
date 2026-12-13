@@ -3,7 +3,7 @@ import UIKit
 import DocumentModel
 import InkEngineMath
 
-public struct ToolbarToolStyleState {
+public struct ToolbarToolStyleState: Codable, Equatable {
     public var penStyle: InkToolKind = .fountain
     public var penColor: ColorRGBA = .black
     public var penWidth: Double = 3.1875
@@ -81,6 +81,53 @@ public struct ToolbarToolStyleState {
     public init() {}
 }
 
+// MARK: - Last-Used Tool Settings Persistence
+
+public extension ToolbarToolStyleState {
+    /// UserDefaults key for the last-used tool settings. Deliberately global
+    /// (not per document) so choices like the pen color or highlighter width
+    /// carry across different notes/canvases and app sessions.
+    static var persistedToolStyleKey: String { "com.veritas.toolbarToolStyleState.v1" }
+    static var persistedEraserModeKey: String { "com.veritas.toolbarEraserMode.v1" }
+    static var persistedEraserRadiusKey: String { "com.veritas.toolbarEraserRadius.v1" }
+
+    /// Restores the last-used tool settings, falling back to factory defaults
+    /// when nothing has been persisted yet (first launch / corrupt data).
+    static func loadPersisted() -> ToolbarToolStyleState {
+        guard let data = UserDefaults.standard.data(forKey: persistedToolStyleKey),
+              let state = try? JSONDecoder().decode(ToolbarToolStyleState.self, from: data) else {
+            return ToolbarToolStyleState()
+        }
+        return state
+    }
+
+    /// Writes the current tool settings to UserDefaults.
+    func persistToDefaults() {
+        if let data = try? JSONEncoder().encode(self) {
+            UserDefaults.standard.set(data, forKey: Self.persistedToolStyleKey)
+        }
+    }
+
+    /// Restores the last-used eraser swipe mode (falls back to `.partial`).
+    static func loadPersistedEraserMode() -> EraserMode {
+        EraserMode(rawValue: UserDefaults.standard.string(forKey: persistedEraserModeKey) ?? "") ?? .partial
+    }
+
+    /// Restores the last-used eraser radius (falls back to 14pt).
+    static func loadPersistedEraserRadius() -> Double {
+        let radius = UserDefaults.standard.double(forKey: persistedEraserRadiusKey)
+        return radius > 0 ? radius : 14.0
+    }
+
+    static func persistEraserMode(_ mode: EraserMode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: persistedEraserModeKey)
+    }
+
+    static func persistEraserRadius(_ radius: Double) {
+        UserDefaults.standard.set(radius, forKey: persistedEraserRadiusKey)
+    }
+}
+
 /// Dual-tier floating pill toolbar for Veritas,
 /// supporting 4-edge docking (Top/Bottom/Left/Right) with automatic horizontal/vertical orientation flip.
 public struct FloatingToolbarView: View {
@@ -131,6 +178,12 @@ public struct FloatingToolbarView: View {
     /// above the toolbar — rendered outside the tools ScrollView so it is never
     /// clipped away.
     @State private var hoverHint: ToolbarHoverHint?
+    /// Horizontal alignment sub-bar visibility — toggled from the main-toolbar
+    /// Align button and rendered in the same sub-tray slot as the color swatches.
+    @State private var showAlignmentBar = false
+    /// While the alignment bar is open: true anchors the six align buttons to
+    /// the page bounds, false to the selection's combined bounding box.
+    @State private var alignsToPage = false
 
     public init(
         activeTool: Binding<ActiveEditorTool>,
@@ -255,6 +308,13 @@ public struct FloatingToolbarView: View {
         .onPreferenceChange(ToolbarHoverHintKey.self) { hint in
             if hint != nil || hoverHint != nil {
                 withAnimation(.easeOut(duration: 0.12)) { hoverHint = hint }
+            }
+        }
+        .onChange(of: activeTool) { _, _ in
+            // Picking any other tool dismisses the alignment sub-bar so the
+            // regular tool sub-tray (swatches, widths, …) takes its slot back.
+            if showAlignmentBar {
+                showAlignmentBar = false
             }
         }
         .overlay(alignment: .topLeading) {
@@ -452,7 +512,7 @@ public struct FloatingToolbarView: View {
             activeTool = .addSpace
         }
 
-        alignmentMenuButton
+        alignmentBarButton
 
         actionButton(icon: .audioMic, isActive: isRecordingAudio, tintOverride: isRecordingAudio ? .red : nil, help: isRecordingAudio ? "Stop Recording" : "Record Audio") {
             onToggleAudioRecording()
@@ -481,6 +541,7 @@ public struct FloatingToolbarView: View {
     }
 
     private var hasSubTray: Bool {
+        if showAlignmentBar { return true }
         switch activeTool {
         case .pen, .fountain, .calligraphy, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
             return true
@@ -491,43 +552,47 @@ public struct FloatingToolbarView: View {
 
     @ViewBuilder
     private var contextSubTray: some View {
-        switch activeTool {
-        case .pen, .fountain, .calligraphy:
-            inkSubTray(
-                colors: styleState.quickPenColors,
-                selectedColor: $styleState.penColor,
-                selectedWidth: $styleState.penWidth,
-                sizes: InkCalibrationPreset.quickPenSizes,
-                showStyleSelector: true
-            )
-        case .pencil:
-            inkSubTray(
-                colors: styleState.quickPenColors,
-                selectedColor: $styleState.pencilColor,
-                selectedWidth: $styleState.pencilWidth,
-                sizes: InkCalibrationPreset.quickPenSizes,
-                showStyleSelector: true
-            )
-        case .highlighter:
-            inkSubTray(
-                colors: styleState.quickHighlighterColors,
-                selectedColor: $styleState.highlighterColor,
-                selectedWidth: $styleState.highlighterWidth,
-                sizes: InkCalibrationPreset.quickHighlighterSizes,
-                showStyleSelector: true
-            )
-        case .eraser:
-            eraserSubTray
-        case .lasso:
-            lassoSubTray
-        case .shapes:
-            shapesSubTray
-        case .tape:
-            tapeSubTray
-        case .pointer:
-            pointerSubTray
-        default:
-            EmptyView()
+        if showAlignmentBar {
+            alignmentSubBar
+        } else {
+            switch activeTool {
+            case .pen, .fountain, .calligraphy:
+                inkSubTray(
+                    colors: styleState.quickPenColors,
+                    selectedColor: $styleState.penColor,
+                    selectedWidth: $styleState.penWidth,
+                    sizes: InkCalibrationPreset.quickPenSizes,
+                    showStyleSelector: true
+                )
+            case .pencil:
+                inkSubTray(
+                    colors: styleState.quickPenColors,
+                    selectedColor: $styleState.pencilColor,
+                    selectedWidth: $styleState.pencilWidth,
+                    sizes: InkCalibrationPreset.quickPenSizes,
+                    showStyleSelector: true
+                )
+            case .highlighter:
+                inkSubTray(
+                    colors: styleState.quickHighlighterColors,
+                    selectedColor: $styleState.highlighterColor,
+                    selectedWidth: $styleState.highlighterWidth,
+                    sizes: InkCalibrationPreset.quickHighlighterSizes,
+                    showStyleSelector: true
+                )
+            case .eraser:
+                eraserSubTray
+            case .lasso:
+                lassoSubTray
+            case .shapes:
+                shapesSubTray
+            case .tape:
+                tapeSubTray
+            case .pointer:
+                pointerSubTray
+            default:
+                EmptyView()
+            }
         }
     }
 
@@ -1591,55 +1656,173 @@ public struct FloatingToolbarView: View {
         abs(a.r - b.r) < 0.04 && abs(a.g - b.g) < 0.04 && abs(a.b - b.b) < 0.04
     }
 
-    /// Alignment tool (beside the Add Space slider): two modes — align the
-    /// selection against the page/canvas, or align/distribute objects against
-    /// each other when two or more elements are selected.
-    private var alignmentMenuButton: some View {
-        Menu {
-            Section("Align to Page") {
-                Button("Align Left") { onAlignSelection?(.pageLeft) }
-                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
-                Button("Center Horizontally") { onAlignSelection?(.pageHCenter) }
-                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
-                Button("Align Right") { onAlignSelection?(.pageRight) }
-                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
-                Button("Align Top") { onAlignSelection?(.pageTop) }
-                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
-                Button("Center Vertically") { onAlignSelection?(.pageVCenter) }
-                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
-                Button("Align Bottom") { onAlignSelection?(.pageBottom) }
-                    .disabled(isInfiniteCanvas || selectedElementCount == 0)
+    /// Main-toolbar Align button: toggles the horizontal alignment sub-bar
+    /// (replaces the former vertical dropdown Menu).
+    private var alignmentBarButton: some View {
+        ToolToolbarButton(
+            icon: .alignment,
+            activeUnderline: showAlignmentBar ? palette.accentBlue : Color.clear,
+            tint: nil,
+            helpText: "Align",
+            palette: palette,
+            action: {
+                withAnimation(.easeOut(duration: 0.14)) {
+                    showAlignmentBar.toggle()
+                }
             }
-            Section("Align to Object") {
-                Button("Align Left Edges") { onAlignSelection?(.objectsLeft) }
-                    .disabled(selectedElementCount < 2)
-                Button("Center Vertically") { onAlignSelection?(.objectsHCenter) }
-                    .disabled(selectedElementCount < 2)
-                Button("Align Right Edges") { onAlignSelection?(.objectsRight) }
-                    .disabled(selectedElementCount < 2)
-                Button("Align Top Edges") { onAlignSelection?(.objectsTop) }
-                    .disabled(selectedElementCount < 2)
-                Button("Center Horizontally") { onAlignSelection?(.objectsVCenter) }
-                    .disabled(selectedElementCount < 2)
-                Button("Align Bottom Edges") { onAlignSelection?(.objectsBottom) }
-                    .disabled(selectedElementCount < 2)
-                Divider()
-                Button("Distribute Horizontally") { onAlignSelection?(.distributeHorizontally) }
-                    .disabled(selectedElementCount < 3)
-                Button("Distribute Vertically") { onAlignSelection?(.distributeVertically) }
-                    .disabled(selectedElementCount < 3)
+        )
+    }
+
+    /// Divider matching the color-swatch / stroke-width sub-bars.
+    @ViewBuilder
+    private func subBarDivider() -> some View {
+        if isVerticalDock {
+            Divider().frame(width: 22).overlay(palette.pillBorder)
+        } else {
+            Divider().frame(height: 22).overlay(palette.pillBorder)
+        }
+    }
+
+    /// Horizontal alignment sub-toolbar (rendered beneath the main toolbar on
+    /// horizontal docks, exactly where the color swatch sub-bars live):
+    /// [Align To toggle] | [6 align icons] | [2 distribute icons].
+    ///
+    /// The Align To toggle picks the anchor: the selection's combined bounding
+    /// box or the page boundaries (hidden on Infinite Canvas, where there are
+    /// no page bounds). Distribute always equalizes the empty gaps between the
+    /// selected objects.
+    private var alignmentSubBar: some View {
+        // Infinite canvas has no page bounds, so the anchor is always the selection there.
+        let pageAnchor = alignsToPage && !isInfiniteCanvas
+        let count = selectedElementCount
+        let pageDisabled = isInfiniteCanvas || count == 0
+        let objectsDisabled = count < 2
+        let distributeDisabled = count < 3
+        return adaptiveStack(spacing: 8) {
+            if !isInfiniteCanvas {
+                alignmentModeButton(
+                    icon: "rectangle.dashed",
+                    label: "Align to Selection",
+                    isSelected: !pageAnchor,
+                    action: { alignsToPage = false }
+                )
+                alignmentModeButton(
+                    icon: "rectangle.portrait",
+                    label: "Align to Page",
+                    isSelected: pageAnchor,
+                    action: { alignsToPage = true }
+                )
+
+                subBarDivider()
             }
-        } label: {
-            ToolToolbarButton(
-                icon: .alignment,
-                activeUnderline: .clear,
-                tint: nil,
-                helpText: "Align",
-                palette: palette,
-                action: {}
+
+            alignmentCommandButton(
+                icon: "arrow.left.to.line",
+                label: "Align Left",
+                command: pageAnchor ? .pageLeft : .objectsLeft,
+                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
+            )
+            alignmentCommandButton(
+                icon: "arrow.left.and.line.vertical.and.arrow.right",
+                label: "Align Horizontal Center",
+                command: pageAnchor ? .pageHCenter : .objectsHCenter,
+                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
+            )
+            alignmentCommandButton(
+                icon: "arrow.right.to.line",
+                label: "Align Right",
+                command: pageAnchor ? .pageRight : .objectsRight,
+                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
+            )
+            alignmentCommandButton(
+                icon: "arrow.up.to.line",
+                label: "Align Top",
+                command: pageAnchor ? .pageTop : .objectsTop,
+                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
+            )
+            alignmentCommandButton(
+                icon: "arrow.up.and.line.horizontal.and.arrow.down",
+                label: "Align Vertical Center",
+                command: pageAnchor ? .pageVCenter : .objectsVCenter,
+                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
+            )
+            alignmentCommandButton(
+                icon: "arrow.down.to.line",
+                label: "Align Bottom",
+                command: pageAnchor ? .pageBottom : .objectsBottom,
+                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
+            )
+
+            subBarDivider()
+
+            alignmentCommandButton(
+                icon: "arrowtriangle.left.and.line.vertical.and.arrowtriangle.right",
+                label: "Distribute Horizontal Spacing",
+                command: .distributeHorizontally,
+                isDisabled: distributeDisabled
+            )
+            alignmentCommandButton(
+                icon: "arrowtriangle.up.and.line.horizontal.and.arrowtriangle.down",
+                label: "Distribute Vertical Spacing",
+                command: .distributeVertically,
+                isDisabled: distributeDisabled
             )
         }
-        .help("Align selection to page or objects")
+        .foregroundStyle(palette.pillIcon)
+    }
+
+    /// "Align To" anchor toggle button (selection bounds vs. page bounds).
+    private func alignmentModeButton(
+        icon: String,
+        label: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(palette.pillIcon)
+                .frame(width: 36, height: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(isSelected ? palette.accentBlue.opacity(0.22) : Color.clear)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(isSelected ? palette.accentBlue : Color.clear, lineWidth: 1.5)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    /// Align / distribute action button. Commands are no-ops upstream when the
+    /// selection is too small, and disabled here so the state reads clearly.
+    private func alignmentCommandButton(
+        icon: String,
+        label: String,
+        command: SelectionAlignmentCommand,
+        isDisabled: Bool
+    ) -> some View {
+        Button {
+            onAlignSelection?(command)
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(palette.pillIcon)
+                .frame(width: 36, height: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: 8).fill(Color.clear)
+                )
+                .contentShape(Rectangle())
+                .opacity(isDisabled ? 0.32 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     private func toolButton(
@@ -1707,9 +1890,14 @@ private struct ToolbarHoverHintKey: PreferenceKey {
     }
 }
 
-/// Toolbar control with Apple Pencil / pointer hover feedback and a native
-/// tooltip (`.help`) that also serves as the accessibility label.
+/// Toolbar control with Apple Pencil / pointer hover feedback and a name pill
+/// that appears after a short hover delay (the native `.help` tooltip remains
+/// as the accessibility fallback).
 private struct ToolToolbarButton: View {
+    /// How long the pointer must dwell on a button before its name pill shows,
+    /// so quick pencil/pointer passes across the toolbar never flash labels.
+    private static let hintHoverDelayNanos: UInt64 = 450_000_000
+
     let icon: ToolbarVectorIcon
     let activeUnderline: Color
     let tint: Color?
@@ -1718,6 +1906,9 @@ private struct ToolToolbarButton: View {
     let action: () -> Void
 
     @State private var isHovered = false
+    /// Name pill visibility — gated behind `hintHoverDelayNanos` of dwell.
+    @State private var showHint = false
+    @State private var hintDelayTask: Task<Void, Never>?
 
     var body: some View {
         Button(action: action) {
@@ -1742,7 +1933,7 @@ private struct ToolToolbarButton: View {
             GeometryReader { geo in
                 Color.clear.preference(
                     key: ToolbarHoverHintKey.self,
-                    value: isHovered ? ToolbarHoverHint(name: helpText, frame: geo.frame(in: .named("floatingToolbarSpace"))) : nil
+                    value: showHint ? ToolbarHoverHint(name: helpText, frame: geo.frame(in: .named("floatingToolbarSpace"))) : nil
                 )
             }
         )
@@ -1766,9 +1957,24 @@ private struct ToolToolbarButton: View {
     }
 
     private func setHovered(_ hovering: Bool) {
+        // Leaving a button (or moving to another one) always cancels any
+        // pending pill so only a real dwell reveals the label.
+        hintDelayTask?.cancel()
+        hintDelayTask = nil
         guard isHovered != hovering else { return }
         withAnimation(.easeOut(duration: 0.12)) {
             isHovered = hovering
+            if !hovering {
+                showHint = false
+            }
+        }
+        guard hovering else { return }
+        hintDelayTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: Self.hintHoverDelayNanos)
+            guard !Task.isCancelled, isHovered else { return }
+            withAnimation(.easeOut(duration: 0.12)) {
+                showHint = true
+            }
         }
     }
 }

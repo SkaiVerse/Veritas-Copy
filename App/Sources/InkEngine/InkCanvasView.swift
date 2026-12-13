@@ -18,6 +18,11 @@ public final class VeritasFingerModifierTracker: ObservableObject {
     private var modifierRecognizer: WindowModifierRecognizer?
     private var lastReportedShift = false
     private var lastShiftHeldAt: Date = .distantPast
+    /// Timestamp of the last Shift-constrained interaction (shape drawn with
+    /// perfect proportions, 45°-snapped line, or aspect-locked resize). The
+    /// two-finger lift that follows such an interaction is "release the
+    /// modifier" — never a two-finger-tap Undo.
+    private var lastConstrainedInteractionAt: Date = .distantPast
 
     public var isShiftHeld: Bool {
         pruneEndedTouches()
@@ -45,6 +50,19 @@ public final class VeritasFingerModifierTracker: ObservableObject {
             }
         }
         return Date().timeIntervalSince(lastShiftHeldAt) <= graceSeconds
+    }
+
+    /// Records that a Shift-constrained interaction just committed, so the
+    /// two-finger hold that drove it can lift without the two-finger-tap
+    /// recognizer firing an Undo right after (which used to erase/revert the
+    /// shape or resize the moment the modifier fingers came up).
+    public func noteConstrainedInteraction() {
+        lastConstrainedInteractionAt = Date()
+    }
+
+    /// True within `graceSeconds` of the last Shift-constrained interaction.
+    public func shouldSuppressTwoFingerTapUndo(graceSeconds: TimeInterval = 0.75) -> Bool {
+        Date().timeIntervalSince(lastConstrainedInteractionAt) <= graceSeconds
     }
 
     private init() {}
@@ -986,6 +1004,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     to: finalEnd,
                     bounds: holdLine.sheetBounds
                 )
+                // The modifier fingers lift right after this commit — mark it
+                // so their lift is never read as a two-finger-tap Undo.
+                VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
             }
             activeHoldLine = nil
             activeDrawingPageBounds = nil
@@ -1077,7 +1098,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             shapePreviewLayer.path = nil
             if let start = shapeStartPoint, let rawEnd = samples.last?.position ?? shapeCurrentPoint {
                 let clampedEnd = sheetBounds.map { clampPoint(rawEnd, to: $0) } ?? rawEnd
-                let end = VeritasFingerModifierTracker.shared.isShiftHeldForCommit(endingTouch: touch)
+                let shiftForCommit = VeritasFingerModifierTracker.shared.isShiftHeldForCommit(endingTouch: touch)
+                let end = shiftForCommit
                     ? VeritasShapeConstraintHelper.constrainedBoxEnd(
                         kind: activeShapeKind,
                         start: start,
@@ -1085,6 +1107,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                         bounds: sheetBounds
                     )
                     : clampedEnd
+                if shiftForCommit {
+                    // Pencil-up-then-fingers-up must keep the snapped shape:
+                    // flag the commit so the modifier pair's lift can't be read
+                    // as a two-finger-tap Undo (which erased the fresh shape).
+                    VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+                }
                 let minX = min(start.x, end.x)
                 let minY = min(start.y, end.y)
                 let w = abs(end.x - start.x)
@@ -1210,6 +1238,16 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     private func commitPartialOnCancelOrClear() {
+        // Critical Shift-modifier rule: if a system cancellation lands while a
+        // shape is mid-draw under a held two-finger modifier (e.g. the Pencil
+        // lifting first), the shape must COMMIT with its constraint applied —
+        // never be silently discarded ("reset") or committed unconstrained.
+        if activeTool == .shapes,
+           shapeStartPoint != nil,
+           VeritasFingerModifierTracker.shared.isShiftHeldForCommit() {
+            commitInFlightShapeOnCancel()
+            return
+        }
         if let builder = liveBuilder {
             let committedSegs = builder.currentCommittedSegments()
             self.liveBuilder = nil
@@ -1232,6 +1270,51 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
         }
         cancelActiveDrawing()
+    }
+
+    /// Commits an in-flight shape during a cancellation while the Shift
+    /// modifier is held — mirroring the constraint path of a normal lift so
+    /// the perfect square/circle/snapped line survives untouched.
+    private func commitInFlightShapeOnCancel() {
+        guard let start = shapeStartPoint else {
+            cancelActiveDrawing()
+            return
+        }
+        let rawEnd = shapeCurrentPoint ?? start
+        let clampedEnd = activeDrawingPageBounds.map { clampPoint(rawEnd, to: $0) } ?? rawEnd
+        let end = VeritasShapeConstraintHelper.constrainedBoxEnd(
+            kind: activeShapeKind,
+            start: start,
+            end: clampedEnd,
+            bounds: activeDrawingPageBounds
+        )
+        shapeStartPoint = nil
+        shapeCurrentPoint = nil
+        activeDrawingPageBounds = nil
+        shapePreviewLayer.path = nil
+        shapePreviewLayer.lineDashPattern = nil
+        let w = abs(end.x - start.x)
+        let h = abs(end.y - start.y)
+        if w > 8 || h > 8 {
+            let rect = RectD(x: min(start.x, end.x), y: min(start.y, end.y), width: max(12, w), height: max(12, h))
+            if activeShapeKind == .connector || activeShapeKind == .arrow {
+                interactionDelegate?.canvasDidCreateInteractiveShape(
+                    kind: activeShapeKind,
+                    rect: rect,
+                    lineStart: start,
+                    lineEnd: end
+                )
+            } else {
+                interactionDelegate?.canvasDidCreateInteractiveShape(
+                    kind: activeShapeKind,
+                    rect: rect,
+                    lineStart: nil,
+                    lineEnd: nil
+                )
+            }
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
+        mtkView.setNeedsDisplay()
     }
 
     private func cancelActiveDrawing() {
@@ -1776,6 +1859,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
         guard let renderer else { return }
+        // While a Pencil stroke is in flight the finger pair is a Shift
+        // modifier hold — never navigate the viewport mid-shape.
+        guard activePencilTouch == nil else { return }
         let trans = gesture.translation(in: self)
         var next = renderer.viewport
         next.offset.x += trans.x
@@ -1788,6 +1874,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
         guard let renderer else { return }
+        // Same Shift-modifier rule as panning: freeze zooming while the Pencil
+        // is drawing so a held finger pair cannot distort the canvas.
+        guard activePencilTouch == nil else { return }
         let loc = gesture.location(in: self)
         switch gesture.state {
         case .began:
@@ -1843,6 +1932,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     @objc private func handleTwoFingerTap(_ gesture: UITapGestureRecognizer) {
         guard settings.twoFingerTapUndoEnabled, gesture.state == .ended else { return }
+        // Two fingers held as the Shift modifier while a shape/line/resize was
+        // committed must lift cleanly: right after a constrained interaction
+        // this stationary pair is "release the modifier", NOT an Undo tap.
+        guard !VeritasFingerModifierTracker.shared.shouldSuppressTwoFingerTapUndo() else { return }
         interactionDelegate?.canvasDidRequestTwoFingerUndo()
     }
 
@@ -1862,6 +1955,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
               let renderer,
               activePencilTouch == nil,
               !isPencilHovering else { return }
+        // A held two-finger pair is the Shift modifier (perfect shapes /
+        // aspect-locked resize) — never summon the press-and-hold menu over it.
+        guard !VeritasFingerModifierTracker.shared.isShiftHeld else { return }
         let loc = gesture.location(in: self)
         guard loc.y >= 84.0 else { return }
         // A recognized long-press means the finger wants the press-and-hold menu,
@@ -1918,6 +2014,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             // Lasso / Eraser / Laser Pointer. In-flight finger tool actions are
             // cancelled in handleLongPress once the gesture recognizes.
             if activePencilTouch != nil || isPencilHovering {
+                return false
+            }
+            // A held two-finger pair is the Shift modifier, not a menu request.
+            if VeritasFingerModifierTracker.shared.isShiftHeld {
                 return false
             }
             if gestureRecognizer.location(in: self).y < 84.0 {

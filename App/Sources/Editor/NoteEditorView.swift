@@ -197,9 +197,12 @@ public struct NoteEditorView: View {
     @State private var spaceDividerCanvasPoint: Vec2?
     @State private var spaceDividerDragDelta: Double = 0
     @State private var isDraggingSpaceDivider = false
-    @State private var eraserMode: EraserMode = .partial
-    @State private var eraserRadius: Double = 14.0
-    @State private var styleState = ToolbarToolStyleState()
+    @State private var eraserMode: EraserMode = ToolbarToolStyleState.loadPersistedEraserMode()
+    @State private var eraserRadius: Double = ToolbarToolStyleState.loadPersistedEraserRadius()
+    // Last-used tool settings are loaded from UserDefaults so pen/pencil/
+    // highlighter/shape/tape/pointer choices survive canvas switches and app
+    // relaunches (saved on change in attachLifecycleHooks).
+    @State private var styleState = ToolbarToolStyleState.loadPersisted()
     @State private var viewport = CanvasViewportTransform(offset: CGPoint(x: 80, y: 92), zoom: 1.0)
     @State private var currentPageIndex: Int = 0
     @State private var spatialIndex = SpatialStrokeIndex()
@@ -240,6 +243,11 @@ public struct NoteEditorView: View {
     @State private var showSplitPageManager = false
     @State private var showNoteSwitcher = false
     @State private var isScrubbingPages = false
+    // Jump-to-page typing input (opened from the "Page X of Y" pill or a
+    // double-tap on the scrollbar page badge).
+    @State private var showJumpToPage = false
+    @State private var jumpToPageText = ""
+    @FocusState private var jumpToPageFieldFocused: Bool
     @State private var pagesViewMode: PagesViewMode = .editing
     @State private var pagesReaderAnnotating = false
     @State private var secondaryDocument: VeritasDocument?
@@ -790,6 +798,16 @@ public struct NoteEditorView: View {
             }
             .onChange(of: activeTool) { _, newTool in
                 handleActiveToolChanged(newTool)
+            }
+            // Persist last-used tool settings across canvases & app sessions.
+            .onChange(of: styleState) { _, newState in
+                newState.persistToDefaults()
+            }
+            .onChange(of: eraserMode) { _, newMode in
+                ToolbarToolStyleState.persistEraserMode(newMode)
+            }
+            .onChange(of: eraserRadius) { _, newRadius in
+                ToolbarToolStyleState.persistEraserRadius(newRadius)
             }
             .onChange(of: selectedShapeID) { _, _ in
                 showShapeActionFillPopover = false
@@ -3116,8 +3134,17 @@ public struct NoteEditorView: View {
             corner.1 == 0 ? base.maxY : base.y
         )
         let minSide = 24.0
-        let newW = max(minSide, corner.0 == 0 ? base.width - dx : base.width + dx)
-        let newH = max(minSide, corner.1 == 0 ? base.height - dy : base.height + dy)
+        var newW = max(minSide, corner.0 == 0 ? base.width - dx : base.width + dx)
+        var newH = max(minSide, corner.1 == 0 ? base.height - dy : base.height + dy)
+        // Two-finger Shift hold: lock the resize to the selection's existing
+        // aspect ratio so strokes/images scale uniformly in their own shape.
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+            if abs(dx) >= abs(dy) {
+                newH = max(minSide, newW * base.height / max(base.width, 1.0))
+            } else {
+                newW = max(minSide, newH * base.width / max(base.height, 1.0))
+            }
+        }
         let sx = newW / max(base.width, 1.0)
         let sy = newH / max(base.height, 1.0)
         guard sx > 0.02, sy > 0.02, (sx != 1.0 || sy != 1.0) else { return }
@@ -3161,6 +3188,11 @@ public struct NoteEditorView: View {
 
     private func finishLassoResize() {
         guard lassoResizeStartRect != nil else { return }
+        // A Shift-locked resize just committed: the modifier fingers will lift
+        // next, and that lift must not fire a two-finger-tap Undo.
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
         lassoResizeStartRect = nil
         lassoResizeSnapshot = nil
         lassoResizeCorner = nil
@@ -3291,6 +3323,17 @@ public struct NoteEditorView: View {
                         } else {
                             nh = max(36, base.height + dy)
                         }
+                        // Two-finger Shift hold: lock to the image's existing
+                        // aspect ratio so it scales uniformly.
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                            if abs(dx) >= abs(dy) {
+                                nh = max(36, nw * base.height / max(base.width, 1.0))
+                                if spec.3 { ny = base.maxY - nh } // top edge dragged: keep bottom anchored
+                            } else {
+                                nw = max(36, nh * base.width / max(base.height, 1.0))
+                                if spec.2 { nx = base.maxX - nw } // left edge dragged: keep right anchored
+                            }
+                        }
                         let candidate = RectD(x: nx, y: ny, width: nw, height: nh)
                         let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
                         document.images[idx].rect = clampedEmbedResizeRect(
@@ -3301,6 +3344,11 @@ public struct NoteEditorView: View {
                         )
                     }
                     .onEnded { _ in
+                        // A Shift-locked image resize just committed: the
+                        // modifier fingers lift next — never read as Undo.
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+                            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+                        }
                         imageDragStartRect = nil
                         document.modifiedAt = Date()
                         onSaveDocument(document)
@@ -4388,6 +4436,11 @@ public struct NoteEditorView: View {
             }
             .frame(width: 30, height: railHeight)
             .contentShape(Rectangle())
+            // Double-tap the rail (or the floating page badge on it) to type a
+            // page number and jump straight to it.
+            .onTapGesture(count: 2) {
+                openJumpToPageInput()
+            }
             .gesture(
                 // A small movement threshold keeps stray Pencil taps near the
                 // right edge from jumping pages; a deliberate scrub still
@@ -4425,6 +4478,99 @@ public struct NoteEditorView: View {
             Spacer(minLength: 0)
         }
         .animation(.easeOut(duration: 0.12), value: isScrubbingPages)
+    }
+
+    // MARK: - Jump to Page (typed)
+
+    /// Opens the typed page-number input (from the "Page X of Y" pill or a
+    /// double-tap on the scrollbar page badge) and focuses the field.
+    private func openJumpToPageInput() {
+        jumpToPageText = ""
+        showJumpToPage = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            jumpToPageFieldFocused = true
+        }
+    }
+
+    private func submitJumpToPage() {
+        let trimmed = jumpToPageText.trimmingCharacters(in: .whitespaces)
+        guard let page = Int(trimmed), page >= 1, !document.pages.isEmpty else {
+            showJumpToPage = false
+            return
+        }
+        let target = min(page, document.pages.count) - 1
+        showJumpToPage = false
+        jumpToPage(index: target)
+    }
+
+    /// Compact centered popover for typing a page number and jumping to it.
+    private var jumpToPagePopover: some View {
+        let pageCount = max(document.pages.count, 1)
+        return ZStack {
+            Color.black.opacity(0.001)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { showJumpToPage = false }
+
+            VStack(spacing: 12) {
+                Text("Jump to Page")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryText)
+
+                TextField("Page #", text: $jumpToPageText)
+                    .keyboardType(.numberPad)
+                    .submitLabel(.go)
+                    .onSubmit(submitJumpToPage)
+                    .focused($jumpToPageFieldFocused)
+                    .multilineTextAlignment(.center)
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .frame(width: 128, height: 40)
+                    .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(jumpToPageFieldFocused ? palette.accentBlue : palette.pillBorder, lineWidth: 1.2)
+                    )
+
+                Text("1 – \(pageCount)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(palette.secondaryText)
+
+                HStack(spacing: 10) {
+                    Button {
+                        showJumpToPage = false
+                    } label: {
+                        Text("Cancel")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(palette.cardBackground, in: Capsule())
+                            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        submitJumpToPage()
+                    } label: {
+                        Text("Go")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 8)
+                            .background(palette.accentBlue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(18)
+            .frame(width: 248)
+            .background(palette.pillBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(palette.pillBorder, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.2), radius: 12, y: 5)
+        }
     }
 
     private func editorChromeLayer(containerSize: CGSize) -> some View {
@@ -4522,6 +4668,9 @@ public struct NoteEditorView: View {
                                 Text("Page \(currentPageIndex + 1) of \(document.pages.count)")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(palette.primaryText)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { openJumpToPageInput() }
+                                    .accessibilityLabel("Jump to page")
 
                                 Button {
                                     jumpToPage(index: min(document.pages.count - 1, currentPageIndex + 1))
@@ -4600,6 +4749,12 @@ public struct NoteEditorView: View {
                 .zIndex(4)
             }
 
+            // Typed Jump-to-Page input (page pill tap / scrollbar badge double-tap)
+            if showJumpToPage {
+                jumpToPagePopover
+                    .zIndex(60)
+            }
+
             // Right-edge Slide-out Page & Media Manager Drawer
             if showPageManager {
                 HStack {
@@ -4616,6 +4771,9 @@ public struct NoteEditorView: View {
                             jumpToCanvasRect(rect)
                         },
                         onSelectItemID: { itemID, kind in
+                            // Mirror a canvas tap: clear any lasso selection so
+                            // the drawer-picked item is the one highlighted.
+                            clearLassoSelection()
                             selectedShapeID = nil
                             selectedTextBoxID = nil
                             selectedImageID = nil
@@ -7260,6 +7418,11 @@ public struct NoteEditorView: View {
     }
 
     private func commitDirectShapeTransform(shapeID: UUID) {
+        // A Shift-locked resize/rotation just committed: mark it so the
+        // modifier fingers' lift can't fire a two-finger-tap Undo over it.
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
         if let fin = liveShapeTransform, fin.id == shapeID,
            let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) {
             var tx = Transaction()
@@ -11433,6 +11596,9 @@ private struct SecondarySplitPaneView: View {
         case image(UUID)
         case sticker(UUID)
         case media(UUID)
+        /// An imported PDF page on the Infinite Canvas (selected from the
+        /// Page & Media Drawer).
+        case pdf(UUID)
     }
 
     @Binding var document: VeritasDocument
@@ -12665,10 +12831,15 @@ private struct SecondarySplitPaneView: View {
                 splitJumpToCanvasRect(rect, paneSize: paneSize)
             },
             onSelectItemID: { itemID, kind in
+                // Mirror a canvas tap: clear any lasso selection so the
+                // drawer-picked item is the one highlighted.
+                clearLassoSelection()
+                editingTextBoxID = nil
                 switch kind {
                 case "image": tappedSelection = .image(itemID)
                 case "sticker": tappedSelection = .sticker(itemID)
                 case "media": tappedSelection = .media(itemID)
+                case "pdf": tappedSelection = .pdf(itemID)
                 default: break
                 }
             },
@@ -13020,6 +13191,10 @@ private struct SecondarySplitPaneView: View {
         case .image(let id): return document.images.first(where: { $0.id == id })?.rect
         case .sticker(let id): return document.stickers.first(where: { $0.id == id })?.rect
         case .media(let id): return document.mediaEmbeds.first(where: { $0.id == id })?.rect
+        case .pdf(let id):
+            return document.pages.first(where: { $0.id == id }).map { page in
+                RectD(x: page.originX ?? 0.0, y: page.originY ?? 0.0, width: page.width, height: page.height)
+            }
         }
     }
 
@@ -13119,6 +13294,36 @@ private struct SecondarySplitPaneView: View {
         case .media(let id):
             NotificationCenter.default.post(name: .veritasStopMediaEmbed, object: Set([id]))
             updated.mediaEmbeds.removeAll { $0.id == id }
+        case .pdf(let id):
+            // Remove the imported PDF page, its annotations, and renumber the
+            // remaining pages/content so pageIndex stays contiguous.
+            if let removedIndex = updated.pages.firstIndex(where: { $0.id == id }) {
+                updated.strokes.removeAll { $0.pageIndex == removedIndex }
+                updated.shapes.removeAll { $0.pageIndex == removedIndex }
+                updated.textBoxes.removeAll { $0.pageIndex == removedIndex }
+                updated.images.removeAll { $0.pageIndex == removedIndex }
+                updated.stickers.removeAll { $0.pageIndex == removedIndex }
+                updated.mediaEmbeds.removeAll { $0.pageIndex == removedIndex }
+                updated.tapes.removeAll { $0.pageIndex == removedIndex }
+                updated.tables.removeAll { $0.pageIndex == removedIndex }
+                updated.mindMaps.removeAll { $0.pageIndex == removedIndex }
+                updated.pins.removeAll { $0.pageIndex == removedIndex }
+                updated.pages.remove(at: removedIndex)
+                func remapped(_ index: Int) -> Int { index > removedIndex ? index - 1 : index }
+                for i in updated.pages.indices { updated.pages[i].index = i }
+                for i in updated.strokes.indices { updated.strokes[i].pageIndex = remapped(updated.strokes[i].pageIndex) }
+                for i in updated.shapes.indices { updated.shapes[i].pageIndex = remapped(updated.shapes[i].pageIndex) }
+                for i in updated.textBoxes.indices { updated.textBoxes[i].pageIndex = remapped(updated.textBoxes[i].pageIndex) }
+                for i in updated.images.indices { updated.images[i].pageIndex = remapped(updated.images[i].pageIndex) }
+                for i in updated.stickers.indices { updated.stickers[i].pageIndex = remapped(updated.stickers[i].pageIndex) }
+                for i in updated.mediaEmbeds.indices { updated.mediaEmbeds[i].pageIndex = remapped(updated.mediaEmbeds[i].pageIndex) }
+                for i in updated.tapes.indices { updated.tapes[i].pageIndex = remapped(updated.tapes[i].pageIndex) }
+                for i in updated.tables.indices { updated.tables[i].pageIndex = remapped(updated.tables[i].pageIndex) }
+                for i in updated.mindMaps.indices { updated.mindMaps[i].pageIndex = remapped(updated.mindMaps[i].pageIndex) }
+                for i in updated.pins.indices { updated.pins[i].pageIndex = remapped(updated.pins[i].pageIndex) }
+                spatialIndex.rebuild(from: updated.strokes)
+                canvasStructureNonce += 1
+            }
         }
         tappedSelection = nil
         editingTextBoxID = nil

@@ -2001,6 +2001,57 @@ public struct LibraryRootView: View {
 
 // MARK: - Asynchronous Cached Note Thumbnail Loader (Zero Main-Thread Lag)
 
+/// Process-wide coordinator that de-duplicates thumbnail renders.
+///
+/// Every (note, revision, theme) key is rendered at most once at a time: when
+/// several library cards (or the same card re-appearing after a LazyVGrid
+/// scroll-out, which cancels and re-spawns its `.task`) request the same key,
+/// late callers ADOPT the in-flight render instead of spawning another full
+/// document decode. Unbounded duplicate detached renders used to saturate the
+/// utility cooperative pool, which is why cards could sit in a perpetual
+/// loading spinner.
+final class ThumbnailRenderCoordinator: @unchecked Sendable {
+    static let shared = ThumbnailRenderCoordinator()
+
+    private struct InFlightEntry {
+        let task: Task<UIImage?, Never>
+        let token = UUID()
+    }
+
+    private let lock = NSLock()
+    private var inFlight: [String: InFlightEntry] = [:]
+
+    /// Returns the result of rendering `key` — adopting an in-flight render
+    /// when one exists, otherwise starting one. The render closure itself is
+    /// responsible for the disk fast path, PNG write, and memory-cache store,
+    /// so every awaiting view (including ones that appear later) resolves.
+    func renderedImage(
+        key: String,
+        render: @escaping @Sendable () async -> UIImage?
+    ) async -> UIImage? {
+        let entry: InFlightEntry = {
+            lock.lock()
+            defer { lock.unlock() }
+            if let existing = inFlight[key] {
+                return existing
+            }
+            let created = InFlightEntry(task: Task.detached(priority: .utility, operation: render))
+            inFlight[key] = created
+            return created
+        }()
+        let result = await entry.task.value
+        // Completed (or failed) — drop the entry so a future revision can
+        // re-render. Only the owner of the still-registered entry removes it,
+        // so racing awaiters or a freshly restarted render are never clobbered.
+        lock.lock()
+        if inFlight[key]?.token == entry.token {
+            inFlight.removeValue(forKey: key)
+        }
+        lock.unlock()
+        return result
+    }
+}
+
 final class ThumbnailMemoryCache: @unchecked Sendable {
     static let shared = ThumbnailMemoryCache()
     private let cache = NSCache<NSString, UIImage>()
@@ -2090,29 +2141,34 @@ private struct CachedNoteThumbnailView: View {
         }
 
         let thumbURL = store.thumbnailURL(for: card.id, variant: themeVariantTag)
-        let img: UIImage? = await Task.detached(priority: .utility) {
+        let noteID = card.id
+        let modifiedAt = card.modifiedAt
+        let storeRef = store
+        let matchesTheme = contentMatchesTheme
+        let img: UIImage? = await ThumbnailRenderCoordinator.shared.renderedImage(key: key) {
             // Fast path: check paper-theme-specific disk PNG if newer than card.modifiedAt
             if let attrs = try? FileManager.default.attributesOfItem(atPath: thumbURL.path),
                let modDate = attrs[.modificationDate] as? Date,
-               modDate >= card.modifiedAt,
+               modDate >= modifiedAt,
                let diskImg = UIImage(contentsOfFile: thumbURL.path) {
+                ThumbnailMemoryCache.shared.store(diskImg, for: key, noteID: noteID)
                 return diskImg
             }
-            var loadedDoc = try? store.loadDocument(id: card.id)
+            var loadedDoc = try? storeRef.loadDocument(id: noteID)
             if loadedDoc == nil {
                 try? await Task.sleep(nanoseconds: 150_000_000)
-                loadedDoc = try? store.loadDocument(id: card.id)
+                loadedDoc = try? storeRef.loadDocument(id: noteID)
             }
             guard let doc = loadedDoc else { return nil }
-            let rendered = Self.renderThumbnailImage(doc: doc, store: store, contentMatchesTheme: contentMatchesTheme)
+            let rendered = CachedNoteThumbnailView.renderThumbnailImage(doc: doc, store: storeRef, contentMatchesTheme: matchesTheme)
             if let png = rendered.pngData() {
                 try? png.write(to: thumbURL, options: .atomic)
             }
+            ThumbnailMemoryCache.shared.store(rendered, for: key, noteID: noteID)
             return rendered
-        }.value
+        }
 
         if let img {
-            ThumbnailMemoryCache.shared.store(img, for: key, noteID: card.id)
             renderedImage = img
         } else {
             loadFailed = true

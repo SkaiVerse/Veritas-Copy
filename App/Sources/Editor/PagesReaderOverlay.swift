@@ -203,6 +203,10 @@ struct PagesReaderOverlay: View {
 
                 // Reading Mode mirrors Presentation chrome exactly; the only
                 // difference is the two-page spread surface underneath.
+                // Toggling the hand icon on keeps the chrome pinned (no auto
+                // hide) so the same button always stays tappable to toggle
+                // back out — pointer mode used to strand the user once the
+                // chrome faded away and taps only moved the laser dot.
                 chromeButton("hand.point.up.left.fill", active: pointerMode, help: "Laser Pointer") {
                     pointerMode.toggle()
                     if !pointerMode { pointerLocation = nil }
@@ -328,7 +332,12 @@ struct PagesReaderOverlay: View {
 
     private func scheduleAutoHide() {
         hideWorkItem?.cancel()
+        hideWorkItem = nil
         showChrome = true
+        // Laser Pointer (hand) mode pins the chrome: with the surface
+        // consuming taps as pointer moves, an auto-hidden chrome would leave
+        // no way to toggle the mode back off.
+        guard !pointerMode else { return }
         let item = DispatchWorkItem {
             withAnimation(.easeInOut(duration: 0.25)) {
                 showChrome = false
