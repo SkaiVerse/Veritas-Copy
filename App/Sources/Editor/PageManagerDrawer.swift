@@ -1338,7 +1338,7 @@ public struct PageManagerDrawer: View {
                 if run.count >= 2 {
                     let folderID = "wb:\(assetName):\(cur.element.id.uuidString)"
                     let isExpanded = expandedPDFFolderIDs.contains(folderID)
-                        || run.contains { expandedPDFFolderIDs.contains("wb:\(assetName)") }
+                        || expandedPDFFolderIDs.contains("wb:\(assetName)")
                         || run.contains { effectiveCanvasMediaKeys.contains("pdf:\($0.page.id.uuidString)") }
                     let displayName = resolvedPDFDisplayName(for: run.map(\.page), assetFilename: assetName)
                     entries.append(.folder(
