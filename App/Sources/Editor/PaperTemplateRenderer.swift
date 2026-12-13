@@ -159,8 +159,9 @@ public struct PaperCanvasUnderlayView: View {
                         let hh = max(16, CGFloat(hit.normRect.height * wbH) * viewport.zoom)
                         highlightRect = CGRect(x: tl.x, y: tl.y, width: hw, height: hh)
                     }
-                    ctx.fill(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.yellow.opacity(0.45)))
-                    ctx.stroke(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.orange), lineWidth: 2.0)
+                    let colors = highlightColors(pageIndex: hit.pageIndex)
+                    ctx.fill(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(colors.fill))
+                    ctx.stroke(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(colors.stroke), lineWidth: 2.5)
                 } else {
                     var cumulativeY = 0.0
                     for (idx, page) in document.pages.enumerated() {
@@ -178,8 +179,9 @@ public struct PaperCanvasUnderlayView: View {
                                 width: max(20, CGFloat(hit.normRect.width) * pageRect.width),
                                 height: max(14, CGFloat(hit.normRect.height) * pageRect.height)
                             )
-                            ctx.fill(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.yellow.opacity(0.45)))
-                            ctx.stroke(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.orange), lineWidth: 2.0)
+                            let colors = highlightColors(pageIndex: idx)
+                            ctx.fill(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(colors.fill))
+                            ctx.stroke(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(colors.stroke), lineWidth: 2.5)
                             break
                         }
                         cumulativeY += page.height + 16.0
@@ -194,6 +196,18 @@ public struct PaperCanvasUnderlayView: View {
         }
         .allowsHitTesting(false)
         .transaction { $0.animation = nil }
+    }
+
+    private func highlightColors(pageIndex idx: Int) -> (fill: Color, stroke: Color) {
+        let hasPDF = document.pages.indices.contains(idx) && document.pages[idx].pdfAssetFilename != nil
+        if !hasPDF && isPaperDark {
+            let cyan = Color(hex: "#38BDF8")
+            return (cyan.opacity(0.24), cyan)
+        }
+        if !hasPDF && (document.paperColor == .cream || document.paperColor == .legalPad || document.paperColor == .kraft) {
+            return (palette.accentBlue.opacity(0.22), palette.accentBlue)
+        }
+        return (Color.orange.opacity(0.22), Color.orange)
     }
 
     // MARK: - Reusable Pattern Renderers (Also Used for Template Thumbnails!)
@@ -554,6 +568,10 @@ public struct PaperCanvasUnderlayView: View {
                 layer.translateBy(x: -rect.midX, y: -rect.midY)
             }
             layer.draw(Image(uiImage: uiImage), in: rect)
+            if imgObj.deepLinkSource != nil {
+                let borderCol = isPaperDark ? Color.white.opacity(0.24) : Color.black.opacity(0.20)
+                layer.stroke(Path(roundedRect: rect, cornerRadius: 3), with: .color(borderCol), lineWidth: 1.0)
+            }
         }
     }
 
@@ -627,7 +645,7 @@ public struct PaperCanvasUnderlayView: View {
     private static let pencilTileCache = NSCache<NSString, UIImage>()
 
     public static func makePencilTileImage(baseColor: ColorRGBA) -> UIImage {
-        let key = "pen_\(Int(baseColor.r * 255))-\(Int(baseColor.g * 255))-\(Int(baseColor.b * 255))" as NSString
+        let key = "pen2_\(Int(baseColor.r * 255))-\(Int(baseColor.g * 255))-\(Int(baseColor.b * 255))" as NSString
         if let cached = pencilTileCache.object(forKey: key) {
             return cached
         }
@@ -643,11 +661,11 @@ public struct PaperCanvasUnderlayView: View {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 return Double((seed >> 33) & 0xFFFF) / 65535.0
             }
-            for _ in 0..<380 {
+            for _ in 0..<640 {
                 let px = rnd() * Double(tileSide)
                 let py = rnd() * Double(tileSide)
-                let a = 0.26 + 0.58 * rnd()
-                let rad = 0.28 + 0.46 * rnd()
+                let a = 0.44 + 0.54 * rnd()
+                let rad = 0.34 + 0.56 * rnd()
                 cg.setFillColor(UIColor(red: CGFloat(baseColor.r), green: CGFloat(baseColor.g), blue: CGFloat(baseColor.b), alpha: CGFloat(a)).cgColor)
                 cg.fillEllipse(in: CGRect(x: px - rad, y: py - rad, width: rad * 2, height: rad * 2))
             }
@@ -712,11 +730,15 @@ public struct PaperCanvasUnderlayView: View {
             }
         }()
 
-        let isHighlighterShape = (shape.toolKind == .highlighter || shape.strokeColor.a < 0.92)
+        let isHighlighterShape = (shape.toolKind == .highlighter)
         let isPencilShape = (shape.toolKind == .pencil)
-        let resolvedStrokeRGBA = (isPaperDark && contentMatchesTheme && shape.toolKind != .highlighter)
-            ? shape.strokeColor.invertedForDarkPaper()
+        let pageHasPDF = document.pages.indices.contains(shape.pageIndex) && document.pages[shape.pageIndex].pdfAssetFilename != nil
+        let adaptsStroke = isPaperDark && contentMatchesTheme && !isHighlighterShape && !pageHasPDF
+        let resolvedStrokeRGBA = adaptsStroke
+            ? shape.strokeColor.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper)
             : shape.strokeColor
+        let strokeAlpha = resolvedStrokeRGBA.a
+        let opaqueStrokeRGBA = ColorRGBA(r: resolvedStrokeRGBA.r, g: resolvedStrokeRGBA.g, b: resolvedStrokeRGBA.b, a: 1.0)
 
         @inline(__always)
         func applyEraserMask(on layer: inout GraphicsContext) {
@@ -769,29 +791,20 @@ public struct PaperCanvasUnderlayView: View {
             }
 
             let style = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round, dash: dashArr)
-            if isHighlighterShape {
-                ctx.drawLayer { layer in
-                    layer.opacity = resolvedStrokeRGBA.a
-                    let opaque = ColorRGBA(r: resolvedStrokeRGBA.r, g: resolvedStrokeRGBA.g, b: resolvedStrokeRGBA.b, a: 1.0)
-                    layer.stroke(combined, with: .color(Color(rgba: opaque)), style: style)
-                    applyEraserMask(on: &layer)
-                }
-            } else if isPencilShape {
-                ctx.drawLayer { layer in
-                    let pencilTile = Self.makePencilTileImage(baseColor: resolvedStrokeRGBA)
+            ctx.drawLayer { layer in
+                layer.opacity = strokeAlpha
+                if isPencilShape {
+                    let pencilTile = Self.makePencilTileImage(baseColor: opaqueStrokeRGBA)
                     layer.stroke(
                         combined,
                         with: .tiledImage(Image(uiImage: pencilTile), origin: viewport.offset, scale: max(0.35, viewport.zoom * 0.5)),
                         style: style
                     )
-                    layer.stroke(combined, with: .color(Color(rgba: resolvedStrokeRGBA).opacity(0.12)), style: StrokeStyle(lineWidth: max(1.0, lw * 0.45), lineCap: .round, lineJoin: .round, dash: dashArr))
-                    applyEraserMask(on: &layer)
+                    layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: max(1.0, lw * 0.52), lineCap: .round, lineJoin: .round, dash: dashArr))
+                } else {
+                    layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA)), style: style)
                 }
-            } else {
-                ctx.drawLayer { layer in
-                    layer.stroke(combined, with: .color(Color(rgba: resolvedStrokeRGBA)), style: style)
-                    applyEraserMask(on: &layer)
-                }
+                applyEraserMask(on: &layer)
             }
             return
         }
@@ -824,18 +837,15 @@ public struct PaperCanvasUnderlayView: View {
                         lineJoin: .round,
                         dash: dashArr
                     )
-                    if isPencilShape {
-                        let pencilTile = Self.makePencilTileImage(baseColor: resolvedStrokeRGBA)
-                        inner.stroke(path, with: .tiledImage(Image(uiImage: pencilTile), origin: .zero, scale: max(0.35, viewport.zoom * 0.5)), style: style)
-                        inner.stroke(path, with: .color(Color(rgba: resolvedStrokeRGBA).opacity(0.12)), style: StrokeStyle(lineWidth: max(1.0, style.lineWidth * 0.45), lineCap: .round, lineJoin: .round, dash: dashArr))
-                    } else if isHighlighterShape {
-                        inner.drawLayer { hiInner in
-                            hiInner.opacity = resolvedStrokeRGBA.a
-                            let opaque = ColorRGBA(r: resolvedStrokeRGBA.r, g: resolvedStrokeRGBA.g, b: resolvedStrokeRGBA.b, a: 1.0)
-                            hiInner.stroke(path, with: .color(Color(rgba: opaque)), style: style)
+                    inner.drawLayer { strokeInner in
+                        strokeInner.opacity = strokeAlpha
+                        if isPencilShape {
+                            let pencilTile = Self.makePencilTileImage(baseColor: opaqueStrokeRGBA)
+                            strokeInner.stroke(path, with: .tiledImage(Image(uiImage: pencilTile), origin: .zero, scale: max(0.35, viewport.zoom * 0.5)), style: style)
+                            strokeInner.stroke(path, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: max(1.0, style.lineWidth * 0.52), lineCap: .round, lineJoin: .round, dash: dashArr))
+                        } else {
+                            strokeInner.stroke(path, with: .color(Color(rgba: opaqueStrokeRGBA)), style: style)
                         }
-                    } else {
-                        inner.stroke(path, with: .color(Color(rgba: resolvedStrokeRGBA)), style: style)
                     }
                 }
 

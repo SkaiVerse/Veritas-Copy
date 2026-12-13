@@ -17,6 +17,10 @@ public struct VeritasThemePalette {
     public let pillBorder: Color
     public let pillIcon: Color
     public let pillActiveIndicator: Color
+    /// High-contrast WCAG AA (>= 4.5:1) filled badge tokens for deep links, excerpts & counts
+    public let accentBadgeBackground: Color
+    public let accentBadgeForeground: Color
+    public let backlinkTint: Color
     public let defaultInkColor: ColorRGBA
     public let defaultPaperBackground: ColorRGBA
     public let defaultPaperPatternInk: ColorRGBA
@@ -49,6 +53,9 @@ public struct VeritasThemePalette {
                 pillBorder: Color.white.opacity(0.14),
                 pillIcon: Color(hex: "#E5E7EC"),
                 pillActiveIndicator: Color(hex: "#006FFF"),
+                accentBadgeBackground: Color(hex: "#1D4ED8"),
+                accentBadgeForeground: .white,
+                backlinkTint: Color(hex: "#93C5FD"),
                 defaultInkColor: .white,
                 defaultPaperBackground: ColorRGBA(hex: "#000000"),
                 defaultPaperPatternInk: ColorRGBA(r: 0.28, g: 0.30, b: 0.35, a: 0.55)
@@ -69,6 +76,9 @@ public struct VeritasThemePalette {
                 pillBorder: Color(hex: "#3C4F70").opacity(0.45),
                 pillIcon: Color(hex: "#EDF2FC"),
                 pillActiveIndicator: Color(hex: "#4A90E2"),
+                accentBadgeBackground: Color(hex: "#1D4ED8"),
+                accentBadgeForeground: .white,
+                backlinkTint: Color(hex: "#7DD3FC"),
                 defaultInkColor: .white,
                 defaultPaperBackground: ColorRGBA(hex: "#0E131D"),
                 defaultPaperPatternInk: ColorRGBA(r: 0.30, g: 0.40, b: 0.56, a: 0.45)
@@ -89,6 +99,9 @@ public struct VeritasThemePalette {
                 pillBorder: Color.white.opacity(0.16),
                 pillIcon: Color.white,
                 pillActiveIndicator: Color(hex: "#006FFF"),
+                accentBadgeBackground: Color(hex: "#0055CC"),
+                accentBadgeForeground: .white,
+                backlinkTint: Color(hex: "#93C5FD"),
                 defaultInkColor: .white,
                 defaultPaperBackground: ColorRGBA(hex: "#000000"),
                 defaultPaperPatternInk: ColorRGBA(r: 0.26, g: 0.26, b: 0.30, a: 0.55)
@@ -109,6 +122,9 @@ public struct VeritasThemePalette {
                 pillBorder: Color(hex: "#D5C7A3"),
                 pillIcon: Color(hex: "#362B1D"),
                 pillActiveIndicator: Color(hex: "#C56C2C"),
+                accentBadgeBackground: Color(hex: "#A84A14"),
+                accentBadgeForeground: .white,
+                backlinkTint: Color(hex: "#6D28D9"),
                 defaultInkColor: ColorRGBA(hex: "#231B12"),
                 defaultPaperBackground: ColorRGBA(hex: "#F8F1BF"),
                 defaultPaperPatternInk: ColorRGBA(r: 0.65, g: 0.58, b: 0.42, a: 0.45)
@@ -129,6 +145,9 @@ public struct VeritasThemePalette {
                 pillBorder: Color(hex: "#1B2230").opacity(0.14),
                 pillIcon: Color(hex: "#1B2230"),
                 pillActiveIndicator: Color(hex: "#2747B8"),
+                accentBadgeBackground: Color(hex: "#2747B8"),
+                accentBadgeForeground: .white,
+                backlinkTint: Color(hex: "#4338CA"),
                 defaultInkColor: ColorRGBA(hex: "#1B2230"),
                 defaultPaperBackground: ColorRGBA(hex: "#FDF9EC"),
                 defaultPaperPatternInk: ColorRGBA(r: 0.45, g: 0.48, b: 0.54, a: 0.45)
@@ -149,6 +168,9 @@ public struct VeritasThemePalette {
                 pillBorder: Color.white.opacity(0.14),
                 pillIcon: Color(hex: "#ECEAE4"),
                 pillActiveIndicator: Color(hex: "#8FA8FF"),
+                accentBadgeBackground: Color(hex: "#2B4ACB"),
+                accentBadgeForeground: .white,
+                backlinkTint: Color(hex: "#A5B4FC"),
                 defaultInkColor: ColorRGBA(hex: "#ECEAE4"),
                 defaultPaperBackground: ColorRGBA(hex: "#2A2B2F"),
                 defaultPaperPatternInk: ColorRGBA(r: 1.0, g: 1.0, b: 1.0, a: 0.24)
@@ -169,6 +191,9 @@ public struct VeritasThemePalette {
                 pillBorder: Color.black.opacity(0.10),
                 pillIcon: Color(hex: "#1E2229"),
                 pillActiveIndicator: Color(hex: "#006FFF"),
+                accentBadgeBackground: Color(hex: "#005CE6"),
+                accentBadgeForeground: .white,
+                backlinkTint: Color(hex: "#4338CA"),
                 defaultInkColor: .black,
                 defaultPaperBackground: ColorRGBA(hex: "#FFFFFF"),
                 defaultPaperPatternInk: ColorRGBA(r: 0.72, g: 0.75, b: 0.80, a: 0.65)

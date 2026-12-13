@@ -17,6 +17,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
     // Shapes
     public var activeShapeKind: GeometricShapeKind = .rectangle
     public var shapeHasStroke: Bool = true
+    public var shapeStrokeColor: ColorRGBA = .black
     public var shapeStrokeWidth: Double = 3.1875
     public var shapeFillOpacity: Double = 1.0
     public var shapeFillColor: ColorRGBA? = nil
@@ -24,7 +25,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
         get { shapeFillColor != nil }
         set {
             shapeFillColor = newValue
-                ? ColorRGBA(r: penColor.r, g: penColor.g, b: penColor.b, a: shapeFillOpacity)
+                ? ColorRGBA(r: shapeStrokeColor.r, g: shapeStrokeColor.g, b: shapeStrokeColor.b, a: shapeFillOpacity)
                 : nil
         }
     }
@@ -87,6 +88,46 @@ public struct ToolbarToolStyleState: Codable, Equatable {
     ]
 
     public init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case penStyle, penColor, penWidth, pencilColor, pencilWidth, highlighterColor, highlighterWidth
+        case dashPattern, calligraphyAngleDegrees
+        case activeShapeKind, shapeHasStroke, shapeStrokeColor, shapeStrokeWidth, shapeFillOpacity, shapeFillColor
+        case lassoBoxMode
+        case tapeColor, tapeThickness, tapePattern
+        case pointerColor, pointerWidth, pointerHasTail
+        case quickPenColors, quickHighlighterColors, quickTapeColors, quickPointerColors
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        penStyle = try c.decodeIfPresent(InkToolKind.self, forKey: .penStyle) ?? .fountain
+        penColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .penColor) ?? .black
+        penWidth = try c.decodeIfPresent(Double.self, forKey: .penWidth) ?? 3.1875
+        pencilColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .pencilColor) ?? ColorRGBA(hex: "#2C2F36")
+        pencilWidth = try c.decodeIfPresent(Double.self, forKey: .pencilWidth) ?? 2.390625
+        highlighterColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .highlighterColor) ?? .highlighterYellow
+        highlighterWidth = try c.decodeIfPresent(Double.self, forKey: .highlighterWidth) ?? 15.9375
+        dashPattern = try c.decodeIfPresent(InkDashPattern.self, forKey: .dashPattern) ?? .solid
+        calligraphyAngleDegrees = try c.decodeIfPresent(Double.self, forKey: .calligraphyAngleDegrees) ?? 45.0
+        activeShapeKind = try c.decodeIfPresent(GeometricShapeKind.self, forKey: .activeShapeKind) ?? .rectangle
+        shapeHasStroke = try c.decodeIfPresent(Bool.self, forKey: .shapeHasStroke) ?? true
+        shapeStrokeColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .shapeStrokeColor) ?? penColor
+        shapeStrokeWidth = try c.decodeIfPresent(Double.self, forKey: .shapeStrokeWidth) ?? 3.1875
+        shapeFillOpacity = try c.decodeIfPresent(Double.self, forKey: .shapeFillOpacity) ?? 1.0
+        shapeFillColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .shapeFillColor)
+        lassoBoxMode = try c.decodeIfPresent(Bool.self, forKey: .lassoBoxMode) ?? false
+        tapeColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .tapeColor) ?? ColorRGBA(hex: "#F6C33D")
+        tapeThickness = try c.decodeIfPresent(Double.self, forKey: .tapeThickness) ?? 24.0
+        tapePattern = try c.decodeIfPresent(TapePatternStyle.self, forKey: .tapePattern) ?? .diagonalStripes
+        pointerColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .pointerColor) ?? .veritasRed
+        pointerWidth = try c.decodeIfPresent(Double.self, forKey: .pointerWidth) ?? 5.0
+        pointerHasTail = try c.decodeIfPresent(Bool.self, forKey: .pointerHasTail) ?? true
+        quickPenColors = try c.decodeIfPresent([ColorRGBA].self, forKey: .quickPenColors) ?? Self.defaultQuickPenColors
+        quickHighlighterColors = try c.decodeIfPresent([ColorRGBA].self, forKey: .quickHighlighterColors) ?? Self.defaultQuickHighlighterColors
+        quickTapeColors = try c.decodeIfPresent([ColorRGBA].self, forKey: .quickTapeColors) ?? Self.defaultQuickTapeColors
+        quickPointerColors = try c.decodeIfPresent([ColorRGBA].self, forKey: .quickPointerColors) ?? Self.defaultQuickPointerColors
+    }
 }
 
 // MARK: - Last-Used Tool Settings Persistence
@@ -700,7 +741,8 @@ public struct FloatingToolbarView: View {
 
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
                     ForEach(ToolbarToolStyleState.palette24Hex, id: \.self) { hex in
-                        let base = ColorRGBA(hex: hex, alpha: alphaOverride)
+                        let keepAlpha = max(0.05, min(1.0, activeColor.a > 0.01 ? activeColor.a : alphaOverride))
+                        let base = ColorRGBA(hex: hex, alpha: keepAlpha)
                         let disp = displaySwatchColor(base)
                         let isSel = colorsMatch(base, activeColor)
                         Button {
@@ -716,6 +758,28 @@ public struct FloatingToolbarView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    let currentAlpha = max(0.05, min(1.0, activeColor.a > 0.01 ? activeColor.a : alphaOverride))
+                    HStack {
+                        Text("Opacity")
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                        Text("\(Int(round(currentAlpha * 100)))%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { max(0.05, min(1.0, activeColor.a > 0.01 ? activeColor.a : alphaOverride)) },
+                            set: { newAlpha in
+                                let clamped = max(0.05, min(1.0, newAlpha))
+                                onSelectRGBA(activeColor.withAlpha(clamped))
+                            }
+                        ),
+                        in: 0.05...1.0
+                    )
                 }
 
                 Divider()
@@ -850,9 +914,10 @@ public struct FloatingToolbarView: View {
                     .font(.caption.weight(.semibold))
                 }
 
+                let swatchAlpha = swatches(for: kind)[safe: index]?.a ?? alphaOverride
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
                     ForEach(ToolbarToolStyleState.palette24Hex, id: \.self) { hex in
-                        let base = ColorRGBA(hex: hex, alpha: alphaOverride)
+                        let base = ColorRGBA(hex: hex, alpha: max(0.05, min(1.0, swatchAlpha)))
                         let disp = applyDarkInversion ? displaySwatchColor(base) : base
                         let isSel = colorsMatch(base, swatches(for: kind)[safe: index] ?? base)
                         Button {
@@ -871,6 +936,31 @@ public struct FloatingToolbarView: View {
                     }
                 }
 
+                VStack(alignment: .leading, spacing: 4) {
+                    let curA = max(0.05, min(1.0, swatches(for: kind)[safe: index]?.a ?? alphaOverride))
+                    HStack {
+                        Text("Opacity")
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                        Text("\(Int(round(curA * 100)))%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { max(0.05, min(1.0, swatches(for: kind)[safe: index]?.a ?? alphaOverride)) },
+                            set: { newAlpha in
+                                let clamped = max(0.05, min(1.0, newAlpha))
+                                let cur = swatches(for: kind)[safe: index] ?? selectedColor.wrappedValue
+                                let updated = cur.withAlpha(clamped)
+                                replaceSwatch(updated, at: index, for: kind)
+                                selectedColor.wrappedValue = updated
+                            }
+                        ),
+                        in: 0.05...1.0
+                    )
+                }
+
                 Divider()
 
                 ColorPicker("Custom Color", selection: $swatchEditorDraftColor, supportsOpacity: false)
@@ -879,7 +969,8 @@ public struct FloatingToolbarView: View {
                         let ui = UIColor(picked)
                         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
                         ui.getRed(&r, green: &g, blue: &b, alpha: &a)
-                        let newRGBA = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: alphaOverride)
+                        let curA = max(0.05, min(1.0, swatches(for: kind)[safe: index]?.a ?? alphaOverride))
+                        let newRGBA = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: curA)
                         replaceSwatch(newRGBA, at: index, for: kind)
                         selectedColor.wrappedValue = newRGBA
                     }
@@ -995,7 +1086,8 @@ public struct FloatingToolbarView: View {
                         let resolved = UIColor(newColor)
                         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
                         resolved.getRed(&r, green: &g, blue: &b, alpha: &a)
-                        selectedColor.wrappedValue = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: activeTool == .highlighter ? 0.42 : 1.0)
+                        let keepAlpha = max(0.05, min(1.0, selectedColor.wrappedValue.a > 0.01 ? selectedColor.wrappedValue.a : (activeTool == .highlighter ? 0.42 : 1.0)))
+                        selectedColor.wrappedValue = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: keepAlpha)
                         onColorPickCustom(newColor)
                     }
                 )
@@ -1267,7 +1359,7 @@ public struct FloatingToolbarView: View {
                 showShapeStrokePopover.toggle()
             } label: {
                 Circle()
-                    .stroke(styleState.shapeHasStroke ? Color(rgba: displaySwatchColor(styleState.penColor)) : Color.red, lineWidth: 2.6)
+                    .stroke(styleState.shapeHasStroke ? Color(rgba: displaySwatchColor(styleState.shapeStrokeColor)) : Color.red, lineWidth: 2.6)
                     .frame(width: 22, height: 22)
                     .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
@@ -1675,11 +1767,12 @@ public struct FloatingToolbarView: View {
 
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
                 ForEach(ToolbarToolStyleState.palette24Hex, id: \.self) { hex in
-                    let col = ColorRGBA(hex: hex)
-                    let isSel = colorsMatch(col, styleState.penColor) && styleState.shapeHasStroke
+                    let keepAlpha = max(0.05, min(1.0, styleState.shapeStrokeColor.a))
+                    let col = ColorRGBA(hex: hex, alpha: keepAlpha)
+                    let isSel = colorsMatch(col, styleState.shapeStrokeColor) && styleState.shapeHasStroke
                     Button {
                         styleState.shapeHasStroke = true
-                        styleState.penColor = col
+                        styleState.shapeStrokeColor = col
                     } label: {
                         Circle()
                             .fill(Color(rgba: col))
@@ -1690,6 +1783,29 @@ public struct FloatingToolbarView: View {
                 }
             }
 
+            VStack(alignment: .leading, spacing: 4) {
+                let strokeAlpha = max(0.05, min(1.0, styleState.shapeStrokeColor.a))
+                HStack {
+                    Text("Stroke Opacity")
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                    Text("\(Int(round(strokeAlpha * 100)))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Slider(
+                    value: Binding(
+                        get: { max(0.05, min(1.0, styleState.shapeStrokeColor.a)) },
+                        set: { newAlpha in
+                            let clamped = max(0.05, min(1.0, newAlpha))
+                            styleState.shapeHasStroke = true
+                            styleState.shapeStrokeColor = styleState.shapeStrokeColor.withAlpha(clamped)
+                        }
+                    ),
+                    in: 0.05...1.0
+                )
+            }
+
             HStack {
                 ColorPicker("Custom Color", selection: $shapeStrokeCustomColor, supportsOpacity: false)
                     .font(.caption)
@@ -1697,8 +1813,9 @@ public struct FloatingToolbarView: View {
                         let ui = UIColor(picked)
                         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
                         ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+                        let keepAlpha = max(0.05, min(1.0, styleState.shapeStrokeColor.a))
                         styleState.shapeHasStroke = true
-                        styleState.penColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 1.0)
+                        styleState.shapeStrokeColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: keepAlpha)
                     }
             }
 

@@ -22,6 +22,7 @@ public struct PageManagerDrawer: View {
     public let onSelectMediaItems: (([UUID], [UUID], [UUID], [UUID]) -> Void)?
     public let onClearItemSelection: (() -> Void)?
     public let selectedCanvasItemKey: String?
+    public let selectedCanvasMediaKeys: Set<String>
     public let onSaveDocument: (() -> Void)?
     /// Called with the first page index that fell away whenever pages were
     /// removed, so the host can purge stale OCR/search rows for those pages.
@@ -41,9 +42,18 @@ public struct PageManagerDrawer: View {
     @State private var pendingPDFAction: PendingPDFAction?
     @State private var showPDFScopeDialog = false
     @State private var editingTagPageID: UUID? = nil
+    @State private var editingTagTarget: TagEditTarget? = nil
     @State private var customTagDraft = ""
     @State private var showBatchTagSheet = false
     @State private var batchTagDraft = ""
+    @State private var isHandlingDrawerTap = false
+
+    private enum TagEditTarget: Equatable {
+        case page(UUID)
+        case image(UUID)
+        case sticker(UUID)
+        case media(UUID)
+    }
 
     private enum PendingPDFAction {
         case copyPages([VeritasPage])
@@ -78,6 +88,7 @@ public struct PageManagerDrawer: View {
         onSelectMediaItems: (([UUID], [UUID], [UUID], [UUID]) -> Void)? = nil,
         onClearItemSelection: (() -> Void)? = nil,
         selectedCanvasItemKey: String? = nil,
+        selectedCanvasMediaKeys: Set<String> = [],
         onSaveDocument: (() -> Void)? = nil,
         onPushUndo: (() -> Void)? = nil,
         onPagesRemovedFrom: ((Int) -> Void)? = nil,
@@ -97,12 +108,21 @@ public struct PageManagerDrawer: View {
         self.onSelectMediaItems = onSelectMediaItems
         self.onClearItemSelection = onClearItemSelection
         self.selectedCanvasItemKey = selectedCanvasItemKey
+        self.selectedCanvasMediaKeys = selectedCanvasMediaKeys
         self.onSaveDocument = onSaveDocument
         self.onPushUndo = onPushUndo
         self.onPagesRemovedFrom = onPagesRemovedFrom
         self.onStructureChanged = onStructureChanged
         self.backlinksByPage = backlinksByPage
         self.onJumpToBacklink = onJumpToBacklink
+    }
+
+    private var effectiveCanvasMediaKeys: Set<String> {
+        var keys = selectedCanvasMediaKeys
+        if let single = selectedCanvasItemKey {
+            keys.insert(single)
+        }
+        return keys
     }
 
     private var isWhiteboard: Bool { document.layoutMode == .whiteboard }
@@ -232,6 +252,7 @@ public struct PageManagerDrawer: View {
 
             Divider().overlay(palette.cardBorder)
 
+            ScrollViewReader { scrollProxy in
             List {
                 if !isWhiteboard {
                     Section("Pages") {
@@ -286,10 +307,10 @@ public struct PageManagerDrawer: View {
                                                     ForEach(page.tags.prefix(3), id: \.self) { tag in
                                                         Text(tag)
                                                             .font(.system(size: 9, weight: .semibold))
-                                                            .foregroundStyle(palette.accentBlue)
+                                                            .foregroundStyle(palette.accentBadgeForeground)
                                                             .padding(.horizontal, 5)
                                                             .padding(.vertical, 1.5)
-                                                            .background(palette.accentBlue.opacity(0.14), in: Capsule())
+                                                            .background(palette.accentBadgeBackground, in: Capsule())
                                                     }
                                                     if page.tags.count > 3 {
                                                         Text("+\(page.tags.count - 3)")
@@ -299,10 +320,10 @@ public struct PageManagerDrawer: View {
                                                     if let links = backlinksByPage[page.index], !links.isEmpty {
                                                         Text("↙ \(links.count)")
                                                             .font(.system(size: 9, weight: .bold))
-                                                            .foregroundStyle(.white)
+                                                            .foregroundStyle(palette.accentBadgeForeground)
                                                             .padding(.horizontal, 5)
                                                             .padding(.vertical, 1.5)
-                                                            .background(Color.indigo.opacity(0.85), in: Capsule())
+                                                            .background(palette.accentBadgeBackground, in: Capsule())
                                                     }
                                                 }
                                             }
@@ -328,7 +349,7 @@ public struct PageManagerDrawer: View {
                                         } label: {
                                             Image(systemName: "arrow.uturn.backward.circle.fill")
                                                 .font(.system(size: 13, weight: .semibold))
-                                                .foregroundStyle(Color.indigo)
+                                                .foregroundStyle(palette.backlinkTint)
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -445,11 +466,14 @@ public struct PageManagerDrawer: View {
                                 thumbnail: pdfThumb,
                                 title: "PDF Page \((pdfPage.pdfPageIndex ?? idx) + 1)",
                                 subtitle: tagSubtitle,
+                                tags: pdfPage.tags,
                                 rect: pdfRect,
                                 selectionKey: "pdf:\(pdfPage.id.uuidString)",
                                 onTap: {
+                                    isHandlingDrawerTap = true
                                     onSelectItemID?(pdfPage.id, "pdf")
                                     onJumpToCanvasRect?(pdfRect)
+                                    DispatchQueue.main.async { isHandlingDrawerTap = false }
                                 },
                                 onDelete: {
                                     deleteMediaWithPDFScope(keys: ["pdf:\(pdfPage.id.uuidString)"])
@@ -470,63 +494,98 @@ public struct PageManagerDrawer: View {
                             let thumb = assetDirectory.flatMap {
                                 UIImage(contentsOfFile: PDFAndExportManager.resolveAssetURL(filename: img.assetFilename, assetDirectory: $0).path)
                             }
+                            let imgBaseSub = isWhiteboard ? "Canvas Image • Tap to jump" : "Page \(img.pageIndex + 1) • Tap to jump"
+                            let imgSub = img.tags.isEmpty ? imgBaseSub : "\(img.tags.joined(separator: " ")) • \(imgBaseSub)"
                             mediaRow(
                                 icon: "photo",
                                 thumbnail: thumb,
                                 title: "Image \(idx + 1)",
-                                subtitle: isWhiteboard ? "Canvas Image • Tap to jump" : "Page \(img.pageIndex + 1) • Tap to jump",
+                                subtitle: imgSub,
+                                tags: img.tags,
                                 rect: img.rect,
                                 selectionKey: "image:\(img.id.uuidString)",
                                 onTap: {
+                                    isHandlingDrawerTap = true
                                     onSelectItemID?(img.id, "image")
                                     onJumpToCanvasRect?(img.rect)
+                                    DispatchQueue.main.async { isHandlingDrawerTap = false }
                                 },
                                 onDelete: {
                                     onPushUndo?()
                                     document.images.removeAll { $0.id == img.id }
                                     document.modifiedAt = Date()
                                     onSaveDocument?()
+                                },
+                                onEditTag: {
+                                    customTagDraft = ""
+                                    editingTagTarget = .image(img.id)
                                 }
                             )
+                            .popover(isPresented: Binding(
+                                get: { editingTagTarget == .image(img.id) },
+                                set: { if !$0 && editingTagTarget == .image(img.id) { editingTagTarget = nil } }
+                            )) {
+                                tagPopoverView(for: .image(img.id))
+                            }
                         }
                         ForEach(document.stickers) { st in
                             let thumb: UIImage? = st.customAssetFilename.flatMap { fn in
                                 assetDirectory.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent(fn).path) }
                                     ?? stickersDirectory.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent(fn).path) }
                             }
+                            let stBaseSub = isWhiteboard ? "Sticker on Canvas" : "Sticker • Page \(st.pageIndex + 1)"
+                            let stSub = st.tags.isEmpty ? stBaseSub : "\(st.tags.joined(separator: " ")) • \(stBaseSub)"
                             mediaRow(
                                 icon: "sparkles",
                                 thumbnail: thumb,
                                 title: st.stickerKind.replacingOccurrences(of: "_", with: " ").capitalized,
-                                subtitle: isWhiteboard ? "Sticker on Canvas" : "Sticker • Page \(st.pageIndex + 1)",
+                                subtitle: stSub,
+                                tags: st.tags,
                                 rect: st.rect,
                                 selectionKey: "sticker:\(st.id.uuidString)",
                                 onTap: {
+                                    isHandlingDrawerTap = true
                                     onSelectItemID?(st.id, "sticker")
                                     onJumpToCanvasRect?(st.rect)
+                                    DispatchQueue.main.async { isHandlingDrawerTap = false }
                                 },
                                 onDelete: {
                                     onPushUndo?()
                                     document.stickers.removeAll { $0.id == st.id }
                                     document.modifiedAt = Date()
                                     onSaveDocument?()
+                                },
+                                onEditTag: {
+                                    customTagDraft = ""
+                                    editingTagTarget = .sticker(st.id)
                                 }
                             )
+                            .popover(isPresented: Binding(
+                                get: { editingTagTarget == .sticker(st.id) },
+                                set: { if !$0 && editingTagTarget == .sticker(st.id) { editingTagTarget = nil } }
+                            )) {
+                                tagPopoverView(for: .sticker(st.id))
+                            }
                         }
                         ForEach(document.mediaEmbeds) { emb in
                             let thumb: UIImage? = emb.thumbnailFilename.flatMap { fn in
                                 assetDirectory.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent(fn).path) }
                             }
+                            let embBaseSub = emb.kind == .webArticle ? (emb.urlString ?? "Web Article") : "Video"
+                            let embSub = emb.tags.isEmpty ? embBaseSub : "\(emb.tags.joined(separator: " ")) • \(embBaseSub)"
                             mediaRow(
                                 icon: emb.kind == .webArticle ? "globe" : "play.rectangle.fill",
                                 thumbnail: thumb,
                                 title: emb.title,
-                                subtitle: emb.kind == .webArticle ? (emb.urlString ?? "Web Article") : "Video",
+                                subtitle: embSub,
+                                tags: emb.tags,
                                 rect: emb.rect,
                                 selectionKey: "media:\(emb.id.uuidString)",
                                 onTap: {
+                                    isHandlingDrawerTap = true
                                     onSelectItemID?(emb.id, "media")
                                     onJumpToCanvasRect?(emb.rect)
+                                    DispatchQueue.main.async { isHandlingDrawerTap = false }
                                 },
                                 onDelete: {
                                     NotificationCenter.default.post(name: .veritasStopMediaEmbed, object: Set([emb.id]))
@@ -534,14 +593,37 @@ public struct PageManagerDrawer: View {
                                     document.mediaEmbeds.removeAll { $0.id == emb.id }
                                     document.modifiedAt = Date()
                                     onSaveDocument?()
+                                },
+                                onEditTag: {
+                                    customTagDraft = ""
+                                    editingTagTarget = .media(emb.id)
                                 }
                             )
+                            .popover(isPresented: Binding(
+                                get: { editingTagTarget == .media(emb.id) },
+                                set: { if !$0 && editingTagTarget == .media(emb.id) { editingTagTarget = nil } }
+                            )) {
+                                tagPopoverView(for: .media(emb.id))
+                            }
                         }
                     }
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .onChange(of: effectiveCanvasMediaKeys) { oldKeys, newKeys in
+                guard isPresented, !isHandlingDrawerTap, !newKeys.isEmpty else { return }
+                if isSelecting {
+                    selectedMediaKeys = newKeys
+                }
+                let focusKey = newKeys.subtracting(oldKeys).sorted().first ?? newKeys.sorted().first
+                if let focusKey {
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        scrollProxy.scrollTo(focusKey, anchor: .center)
+                    }
+                }
+            }
+            }
         }
         .frame(width: 260)
         .background(palette.sidebarBackground)
@@ -580,10 +662,23 @@ public struct PageManagerDrawer: View {
 
     @ViewBuilder
     private func pageTagPopoverView(for pageID: UUID) -> some View {
-        let currentTags = document.pages.first(where: { $0.id == pageID })?.tags ?? []
+        tagPopoverView(for: .page(pageID))
+    }
+
+    @ViewBuilder
+    private func tagPopoverView(for target: TagEditTarget) -> some View {
+        let currentTags = tagsForTarget(target)
         let presets = ["#formula", "#exam", "#doubt", "#important", "#definition", "#review"]
+        let heading: String = {
+            switch target {
+            case .page: return "Page Tags"
+            case .image: return "Image Tags"
+            case .sticker: return "Sticker Tags"
+            case .media: return "Media Tags"
+            }
+        }()
         VStack(alignment: .leading, spacing: 10) {
-            Text("Page Tags")
+            Text(heading)
                 .font(.headline)
                 .foregroundStyle(palette.primaryText)
 
@@ -592,11 +687,11 @@ public struct PageManagerDrawer: View {
                     .textFieldStyle(.roundedBorder)
                     .submitLabel(.done)
                     .onSubmit {
-                        addTag(customTagDraft, toPageIDs: [pageID])
+                        addTag(customTagDraft, toTarget: target)
                         customTagDraft = ""
                     }
                 Button("Add") {
-                    addTag(customTagDraft, toPageIDs: [pageID])
+                    addTag(customTagDraft, toTarget: target)
                     customTagDraft = ""
                 }
                 .buttonStyle(.borderedProminent)
@@ -611,14 +706,14 @@ public struct PageManagerDrawer: View {
                 ForEach(presets, id: \.self) { tag in
                     let active = currentTags.contains(tag)
                     Button {
-                        togglePageTag(tag, pageID: pageID)
+                        toggleTag(tag, target: target)
                     } label: {
                         Text(tag)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(active ? .white : palette.primaryText)
+                            .foregroundStyle(active ? palette.accentBadgeForeground : palette.primaryText)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
-                            .background(active ? palette.accentBlue : palette.cardBackground, in: Capsule())
+                            .background(active ? palette.accentBadgeBackground : palette.cardBackground, in: Capsule())
                             .overlay(Capsule().stroke(palette.cardBorder, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
@@ -635,7 +730,7 @@ public struct PageManagerDrawer: View {
                     HStack(spacing: 6) {
                         ForEach(customCurrent, id: \.self) { tag in
                             Button {
-                                togglePageTag(tag, pageID: pageID)
+                                toggleTag(tag, target: target)
                             } label: {
                                 HStack(spacing: 4) {
                                     Text(tag)
@@ -643,10 +738,10 @@ public struct PageManagerDrawer: View {
                                         .font(.caption2)
                                 }
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(palette.accentBadgeForeground)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(palette.accentBlue, in: Capsule())
+                                .background(palette.accentBadgeBackground, in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
@@ -658,18 +753,72 @@ public struct PageManagerDrawer: View {
         .frame(width: 280)
     }
 
-    private func togglePageTag(_ raw: String, pageID: UUID) {
-        guard let normalized = VeritasLibraryStore.normalizePageTag(raw),
-              let idx = document.pages.firstIndex(where: { $0.id == pageID }) else { return }
-        onPushUndo?()
-        if let existing = document.pages[idx].tags.firstIndex(of: normalized) {
-            document.pages[idx].tags.remove(at: existing)
-        } else {
-            document.pages[idx].tags.append(normalized)
+    private func tagsForTarget(_ target: TagEditTarget) -> [String] {
+        switch target {
+        case .page(let id):
+            return document.pages.first(where: { $0.id == id })?.tags ?? []
+        case .image(let id):
+            return document.images.first(where: { $0.id == id })?.tags ?? []
+        case .sticker(let id):
+            return document.stickers.first(where: { $0.id == id })?.tags ?? []
+        case .media(let id):
+            return document.mediaEmbeds.first(where: { $0.id == id })?.tags ?? []
         }
+    }
+
+    private func toggleTag(_ raw: String, target: TagEditTarget) {
+        guard let normalized = VeritasLibraryStore.normalizePageTag(raw) else { return }
+        onPushUndo?()
+        var changed = false
+        switch target {
+        case .page(let id):
+            if let idx = document.pages.firstIndex(where: { $0.id == id }) {
+                if let existing = document.pages[idx].tags.firstIndex(of: normalized) {
+                    document.pages[idx].tags.remove(at: existing)
+                } else {
+                    document.pages[idx].tags.append(normalized)
+                }
+                changed = true
+            }
+        case .image(let id):
+            if let idx = document.images.firstIndex(where: { $0.id == id }) {
+                if let existing = document.images[idx].tags.firstIndex(of: normalized) {
+                    document.images[idx].tags.remove(at: existing)
+                } else {
+                    document.images[idx].tags.append(normalized)
+                }
+                changed = true
+            }
+        case .sticker(let id):
+            if let idx = document.stickers.firstIndex(where: { $0.id == id }) {
+                if let existing = document.stickers[idx].tags.firstIndex(of: normalized) {
+                    document.stickers[idx].tags.remove(at: existing)
+                } else {
+                    document.stickers[idx].tags.append(normalized)
+                }
+                changed = true
+            }
+        case .media(let id):
+            if let idx = document.mediaEmbeds.firstIndex(where: { $0.id == id }) {
+                if let existing = document.mediaEmbeds[idx].tags.firstIndex(of: normalized) {
+                    document.mediaEmbeds[idx].tags.remove(at: existing)
+                } else {
+                    document.mediaEmbeds[idx].tags.append(normalized)
+                }
+                changed = true
+            }
+        }
+        guard changed else { return }
         document.modifiedAt = Date()
         onSaveDocument?()
         NotificationCenter.default.post(name: .veritasPageTagsDidChange, object: document.id)
+    }
+
+    private func addTag(_ raw: String, toTarget target: TagEditTarget) {
+        guard let normalized = VeritasLibraryStore.normalizePageTag(raw) else { return }
+        if !tagsForTarget(target).contains(normalized) {
+            toggleTag(normalized, target: target)
+        }
     }
 
     private func addTag(_ raw: String, toPageIDs pageIDs: Set<UUID>) {
@@ -694,6 +843,7 @@ public struct PageManagerDrawer: View {
         thumbnail: UIImage? = nil,
         title: String,
         subtitle: String,
+        tags: [String] = [],
         rect: RectD,
         selectionKey: String,
         onTap: @escaping () -> Void,
@@ -701,7 +851,7 @@ public struct PageManagerDrawer: View {
         onEditTag: (() -> Void)? = nil
     ) -> some View {
         let isSelected = selectedMediaKeys.contains(selectionKey)
-        let isHighlighted = isSelected || (!isSelecting && selectedCanvasItemKey == selectionKey)
+        let isHighlighted = isSelected || (!isSelecting && effectiveCanvasMediaKeys.contains(selectionKey))
         return HStack(spacing: 8) {
             Button {
                 if isSelecting {
@@ -746,6 +896,23 @@ public struct PageManagerDrawer: View {
                             .font(.caption2)
                             .foregroundStyle(palette.secondaryText)
                             .lineLimit(1)
+                        if !tags.isEmpty {
+                            HStack(spacing: 4) {
+                                ForEach(tags.prefix(3), id: \.self) { tag in
+                                    Text(tag)
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(palette.accentBadgeForeground)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1.5)
+                                        .background(palette.accentBadgeBackground, in: Capsule())
+                                }
+                                if tags.count > 3 {
+                                    Text("+\(tags.count - 3)")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(palette.secondaryText)
+                                }
+                            }
+                        }
                     }
                     Spacer()
                 }
@@ -758,9 +925,9 @@ public struct PageManagerDrawer: View {
                     Button {
                         onEditTag()
                     } label: {
-                        Image(systemName: "number.circle")
+                        Image(systemName: tags.isEmpty ? "number.circle" : "number.circle.fill")
                             .font(.caption)
-                            .foregroundStyle(palette.accentBlue)
+                            .foregroundStyle(tags.isEmpty ? palette.secondaryText : palette.accentBlue)
                     }
                     .buttonStyle(.plain)
                 }
@@ -776,6 +943,7 @@ public struct PageManagerDrawer: View {
                 .buttonStyle(.plain)
             }
         }
+        .id(selectionKey)
         .listRowBackground(isHighlighted ? palette.sidebarSelectedRow : palette.cardBackground)
         .contextMenu {
             if let onEditTag {
@@ -1586,6 +1754,8 @@ public struct PageManagerDrawer: View {
     }
 
     private func syncSelectedMediaToCanvas(preferredFocusKey: String? = nil) {
+        isHandlingDrawerTap = true
+        defer { DispatchQueue.main.async { isHandlingDrawerTap = false } }
         var imageIDs: [UUID] = []
         var stickerIDs: [UUID] = []
         var mediaEmbedIDs: [UUID] = []

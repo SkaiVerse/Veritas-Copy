@@ -102,6 +102,7 @@ public struct LibraryRootView: View {
     @State private var allTaggedPages: [VeritasLibraryStore.VeritasTaggedPageRef] = []
     @State private var feedDrawTool: VirtualFeedDrawTool = .browse
     @State private var tagFeedRefreshNonce: Int = 0
+    @AppStorage("com.veritas.pageTagsSectionCollapsed") private var isPageTagsCollapsed = false
 
     @Environment(\.colorScheme) private var systemColorScheme
 
@@ -422,24 +423,40 @@ public struct LibraryRootView: View {
 
                     // Page Tags & Virtual Study Feeds
                     if !tagCountsSummary.isEmpty {
-                        HStack {
-                            Text("Page Tags")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(palette.secondaryText)
-                                .textCase(.uppercase)
-                            Spacer()
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                isPageTagsCollapsed.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("Page Tags")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.secondaryText)
+                                    .textCase(.uppercase)
+                                Spacer()
+                                Text("\(tagCountsSummary.count)")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(palette.secondaryText)
+                                Image(systemName: isPageTagsCollapsed ? "chevron.right" : "chevron.down")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(palette.secondaryText)
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                         .padding(.horizontal, 18)
                         .padding(.top, 12)
                         .padding(.bottom, 2)
 
-                        ForEach(tagCountsSummary, id: \.tag) { item in
-                            sidebarNavRow(
-                                title: item.tag,
-                                icon: "number",
-                                count: item.count,
-                                dest: .tagFeed(item.tag)
-                            )
+                        if !isPageTagsCollapsed {
+                            ForEach(tagCountsSummary, id: \.tag) { item in
+                                sidebarNavRow(
+                                    title: item.tag,
+                                    icon: "number",
+                                    count: item.count,
+                                    dest: .tagFeed(item.tag)
+                                )
+                            }
                         }
                     }
 
@@ -2124,15 +2141,51 @@ public struct LibraryRootView: View {
                 loaded.deletedAt = nil
                 try? store.saveDocument(loaded)
             }
-            pendingSearchJump = (ref.pageIndex, RectD(x: 0.04, y: 0.04, width: 0.92, height: 0.14))
+            var targetNorm = RectD(x: 0.04, y: 0.04, width: 0.92, height: 0.14)
+            if let mr = ref.mediaRect {
+                let pRect = PDFAndExportManager.pageCanvasRect(in: loaded, pageIndex: ref.pageIndex)
+                if pRect.width > 1 && pRect.height > 1 {
+                    targetNorm = RectD(
+                        x: max(0, min(1, (mr.x - pRect.x) / pRect.width)),
+                        y: max(0, min(1, (mr.y - pRect.y) / pRect.height)),
+                        width: max(0.05, min(1, mr.width / pRect.width)),
+                        height: max(0.04, min(1, mr.height / pRect.height))
+                    )
+                }
+            }
+            pendingSearchJump = (ref.pageIndex, targetNorm)
             activeDocument = loaded
         }
     }
 
     private func removeTagFromSourcePage(_ tag: String, ref: VeritasLibraryStore.VeritasTaggedPageRef) {
-        guard var doc = try? store.loadDocument(id: ref.noteID),
-              let pIdx = doc.pages.firstIndex(where: { $0.id == ref.pageID }) else { return }
-        doc.pages[pIdx].tags.removeAll { $0 == tag }
+        guard var doc = try? store.loadDocument(id: ref.noteID) else { return }
+        var changed = false
+        if let mediaID = ref.mediaID {
+            switch ref.mediaKind {
+            case "image":
+                if let idx = doc.images.firstIndex(where: { $0.id == mediaID }) {
+                    doc.images[idx].tags.removeAll { $0 == tag }
+                    changed = true
+                }
+            case "sticker":
+                if let idx = doc.stickers.firstIndex(where: { $0.id == mediaID }) {
+                    doc.stickers[idx].tags.removeAll { $0 == tag }
+                    changed = true
+                }
+            case "media":
+                if let idx = doc.mediaEmbeds.firstIndex(where: { $0.id == mediaID }) {
+                    doc.mediaEmbeds[idx].tags.removeAll { $0 == tag }
+                    changed = true
+                }
+            default:
+                break
+            }
+        } else if let pIdx = doc.pages.firstIndex(where: { $0.id == ref.pageID }) {
+            doc.pages[pIdx].tags.removeAll { $0 == tag }
+            changed = true
+        }
+        guard changed else { return }
         doc.modifiedAt = Date()
         try? store.saveDocument(doc)
         if let sIdx = manifest.summaries.firstIndex(where: { $0.id == doc.id }) {
@@ -2281,7 +2334,8 @@ private struct VirtualTagPageCardView: View {
                         .font(.headline)
                         .foregroundStyle(palette.primaryText)
                         .lineLimit(1)
-                    Text("Page \(ref.pageIndex + 1) • Updated \(ref.modifiedAt.formatted(date: .abbreviated, time: .shortened))")
+                    let mediaPrefix = ref.mediaTitle.map { "\($0) • " } ?? ""
+                    Text("\(mediaPrefix)Page \(ref.pageIndex + 1) • Updated \(ref.modifiedAt.formatted(date: .abbreviated, time: .shortened))")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryText)
                 }
@@ -2301,10 +2355,10 @@ private struct VirtualTagPageCardView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        .foregroundStyle(tag == activeTag ? .white : palette.accentBlue)
+                        .foregroundStyle(tag == activeTag ? palette.accentBadgeForeground : palette.accentBlue)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(tag == activeTag ? palette.accentBlue : palette.accentBlue.opacity(0.12), in: Capsule())
+                        .background(tag == activeTag ? palette.accentBadgeBackground : palette.accentBlue.opacity(0.12), in: Capsule())
                     }
                 }
 
@@ -2312,14 +2366,14 @@ private struct VirtualTagPageCardView: View {
                     onOpenNotebook()
                 } label: {
                     HStack(spacing: 4) {
-                        Text("Open Notebook")
+                        Text(ref.mediaID != nil ? "Open Media" : "Open Notebook")
                         Image(systemName: "arrow.up.right.square")
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.accentBadgeForeground)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 6)
-                    .background(palette.accentBlue, in: Capsule())
+                    .background(palette.accentBadgeBackground, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }

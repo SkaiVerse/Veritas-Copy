@@ -31,6 +31,7 @@ public struct TextDocumentEditorView: View {
     public let onSwapSplit: (() -> Void)?
     public let onCloseSplit: (() -> Void)?
     public var onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil
+    public var onSendLinkedExcerptToOtherPane: ((VeritasEditorClipboard.LinkedExcerptPayload) -> Void)? = nil
 
     @State private var showCalculator = false
     @State private var showSearchBar = false
@@ -60,6 +61,7 @@ public struct TextDocumentEditorView: View {
     @State private var detectedHeadings: [TextDocHeadingItem] = []
     @State private var showHeadingOutlineCard = false
     @State private var slashMenuState: TextDocSlashState?
+    @State private var slashHighlightedIndex: Int = 0
     @State private var activeCursorY: CGFloat = 120
 
     // Add Link & Document Export
@@ -121,7 +123,8 @@ public struct TextDocumentEditorView: View {
         isSplitSecondary: Bool = false,
         onSwapSplit: (() -> Void)? = nil,
         onCloseSplit: (() -> Void)? = nil,
-        onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil
+        onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil,
+        onSendLinkedExcerptToOtherPane: ((VeritasEditorClipboard.LinkedExcerptPayload) -> Void)? = nil
     ) {
         self._document = document
         self._settings = settings
@@ -146,6 +149,7 @@ public struct TextDocumentEditorView: View {
         self.onSwapSplit = onSwapSplit
         self.onCloseSplit = onCloseSplit
         self.onOpenDeepLink = onOpenDeepLink
+        self.onSendLinkedExcerptToOtherPane = onSendLinkedExcerptToOtherPane
     }
 
     public var body: some View {
@@ -182,6 +186,9 @@ public struct TextDocumentEditorView: View {
 
                                     let linkedExcerpts = document.textBoxes.filter { $0.deepLinkSource != nil }
                                     if !linkedExcerpts.isEmpty {
+                                        let cardSurface = isPaperDark ? Color(hex: "#192233").opacity(0.95) : Color(hex: "#F4F7FB").opacity(0.97)
+                                        let cardBorder = isPaperDark ? Color.white.opacity(0.20) : palette.accentBlue.opacity(0.28)
+                                        let cardTextCol = isPaperDark ? Color.white : Color(hex: "#14161A")
                                         VStack(alignment: .leading, spacing: 10) {
                                             Text("Linked Excerpts")
                                                 .font(.caption.weight(.semibold))
@@ -190,12 +197,12 @@ public struct TextDocumentEditorView: View {
                                                 if let link = box.deepLinkSource {
                                                     HStack(alignment: .top, spacing: 10) {
                                                         RoundedRectangle(cornerRadius: 2)
-                                                            .fill(palette.accentBlue)
+                                                            .fill(palette.accentBadgeBackground)
                                                             .frame(width: 3)
                                                         VStack(alignment: .leading, spacing: 6) {
                                                             Text(box.text)
                                                                 .font(.system(size: 13.5))
-                                                                .foregroundStyle(paperForegroundColor)
+                                                                .foregroundStyle(cardTextCol)
                                                                 .textSelection(.enabled)
                                                             HStack(spacing: 8) {
                                                                 Button {
@@ -207,10 +214,10 @@ public struct TextDocumentEditorView: View {
                                                                             .lineLimit(1)
                                                                     }
                                                                     .font(.caption2.weight(.semibold))
-                                                                    .foregroundStyle(.white)
+                                                                    .foregroundStyle(palette.accentBadgeForeground)
                                                                     .padding(.horizontal, 8)
                                                                     .padding(.vertical, 4)
-                                                                    .background(palette.accentBlue, in: Capsule())
+                                                                    .background(palette.accentBadgeBackground, in: Capsule())
                                                                 }
                                                                 .buttonStyle(.plain)
                                                                 Spacer()
@@ -229,10 +236,10 @@ public struct TextDocumentEditorView: View {
                                                         }
                                                     }
                                                     .padding(10)
-                                                    .background(palette.accentBlue.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                    .background(cardSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                                     .overlay(
                                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                            .stroke(palette.accentBlue.opacity(0.25), lineWidth: 1)
+                                                            .stroke(cardBorder, lineWidth: 1)
                                                     )
                                                 }
                                             }
@@ -250,9 +257,13 @@ public struct TextDocumentEditorView: View {
                             .coordinateSpace(name: "TextDocScrollSpace")
                             .onAppear {
                                 documentAreaWidth = areaGeo.size.width
+                                VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(activeCursorY)
                             }
                             .onChange(of: areaGeo.size.width) { _, w in
                                 documentAreaWidth = w
+                            }
+                            .onChange(of: activeCursorY) { _, newY in
+                                VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(newY)
                             }
                             .overlay(alignment: .trailing) {
                                 if !detectedHeadings.isEmpty {
@@ -369,8 +380,29 @@ public struct TextDocumentEditorView: View {
                 selectedTextForLink: $selectedTextForLink,
                 twoFingerUndoEnabled: settings.twoFingerTapUndoEnabled,
                 threeFingerRedoEnabled: settings.threeFingerTapRedoEnabled,
+                isSlashMenuOpen: slashMenuState != nil,
+                hasOppositeSplitPane: onSendLinkedExcerptToOtherPane != nil,
                 onTriggerTwoFingerUndo: { performUndo() },
                 onTriggerThreeFingerRedo: { performRedo() },
+                onSlashMoveSelection: { delta in
+                    moveSlashSelection(delta: delta)
+                },
+                onSlashConfirmSelection: {
+                    confirmSlashSelection()
+                },
+                onSlashDismiss: {
+                    slashMenuState = nil
+                },
+                onCopyTextExcerpt: { text in
+                    let payload = makeTextExcerptPayload(snippet: text)
+                    VeritasEditorClipboard.shared.linkedExcerptPayload = payload
+                    UIPasteboard.general.string = payload.text
+                    showToast("Copied linked excerpt")
+                },
+                onSendTextExcerptToSplit: { text in
+                    let payload = makeTextExcerptPayload(snippet: text)
+                    onSendLinkedExcerptToOtherPane?(payload)
+                },
                 onRequestAddLinkFromMenu: { pickedText in
                     linkTitleInput = pickedText
                     linkURLInput = activeStyleSnapshot.activeLinkURLString ?? ""
@@ -411,6 +443,7 @@ public struct TextDocumentEditorView: View {
             if let slash = slashMenuState {
                 TextDocSlashMenuCard(
                     query: slash.query,
+                    highlightedIndex: slashHighlightedIndex,
                     palette: palette,
                     onSelectOption: { option in
                         handleSlashOptionSelected(option, state: slash)
@@ -428,6 +461,12 @@ public struct TextDocumentEditorView: View {
         }
         .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
         .coordinateSpace(name: "TextDocStageSpace")
+        .onChange(of: slashMenuState?.query) { _, _ in
+            slashHighlightedIndex = 0
+        }
+        .onChange(of: slashMenuState == nil) { _, isNil in
+            if isNil { slashHighlightedIndex = 0 }
+        }
     }
 
     private func computeTextExclusionRects() -> [CGRect] {
@@ -565,6 +604,14 @@ public struct TextDocumentEditorView: View {
                     }
                     Button { dispatchCommand(.insertDivider) } label: {
                         Label("Insert Divider", systemImage: "minus")
+                    }
+                    if VeritasEditorClipboard.shared.linkedExcerptPayload != nil {
+                        Divider()
+                        Button {
+                            pasteLinkedExcerptIntoTextDoc()
+                        } label: {
+                            Label("Paste Linked Excerpt", systemImage: "arrow.up.right.doc.on.clipboard")
+                        }
                     }
 
                     Divider()
@@ -1119,10 +1166,10 @@ public struct TextDocumentEditorView: View {
                         Text("p.\(link.sourcePageIndex + 1)")
                             .font(.system(size: 10, weight: .bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.accentBadgeForeground)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
-                    .background(palette.accentBlue.opacity(0.92), in: Capsule())
+                    .background(palette.accentBadgeBackground, in: Capsule())
                     .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
                 }
                 .buttonStyle(.plain)
@@ -1212,6 +1259,28 @@ public struct TextDocumentEditorView: View {
             }
             Button { alignImage(id: imgObj.id, alignment: 2) } label: {
                 Image(systemName: "arrow.right.to.line")
+            }
+
+            Divider().frame(height: 16)
+
+            Button {
+                let payload = makeImageExcerptPayload(imgObj)
+                VeritasEditorClipboard.shared.linkedExcerptPayload = payload
+                showToast("Copied linked image excerpt")
+            } label: {
+                Image(systemName: "link.badge.plus")
+            }
+            .help("Copy Linked Excerpt")
+
+            if let onSendLinkedExcerptToOtherPane {
+                Button {
+                    let payload = makeImageExcerptPayload(imgObj)
+                    onSendLinkedExcerptToOtherPane(payload)
+                } label: {
+                    Image(systemName: "arrow.right.doc.on.clipboard")
+                        .foregroundStyle(palette.accentBlue)
+                }
+                .help("Send Excerpt to Split Pane")
             }
 
             Divider().frame(height: 16)
@@ -1783,6 +1852,7 @@ public struct TextDocumentEditorView: View {
 
     private func handleSlashOptionSelected(_ option: TextDocSlashOption, state: TextDocSlashState) {
         slashMenuState = nil
+        slashHighlightedIndex = 0
         switch option.kind {
         case .table:
             dispatchCommand(.removeSlashPrefix(location: state.slashLocation, length: state.matchLength))
@@ -1805,6 +1875,108 @@ public struct TextDocumentEditorView: View {
              .todoList, .bulletList, .numberedList, .divider, .monospaced:
             dispatchCommand(.applySlashAction(kind: option.kind, location: state.slashLocation, length: state.matchLength))
         }
+    }
+
+    private func moveSlashSelection(delta: Int) {
+        guard let slash = slashMenuState else { return }
+        let options = TextDocSlashOption.filtered(query: slash.query)
+        guard !options.isEmpty else { return }
+        let count = options.count
+        slashHighlightedIndex = ((slashHighlightedIndex + delta) % count + count) % count
+    }
+
+    private func confirmSlashSelection() {
+        guard let slash = slashMenuState else { return }
+        let options = TextDocSlashOption.filtered(query: slash.query)
+        guard !options.isEmpty else {
+            slashMenuState = nil
+            return
+        }
+        let idx = max(0, min(slashHighlightedIndex, options.count - 1))
+        handleSlashOptionSelected(options[idx], state: slash)
+    }
+
+    private func makeTextExcerptPayload(snippet: String) -> VeritasEditorClipboard.LinkedExcerptPayload {
+        let cleaned = PDFAndExportManager.cleanExtractedExcerptText(snippet)
+        let pageH = max(792.0, Double(measuredTextHeight))
+        let ratioY = max(0.0, min(0.92, Double(activeCursorY) / pageH))
+        let src = VeritasDeepLinkSource(
+            sourceNoteID: document.id,
+            sourceNoteTitle: document.title,
+            sourcePageID: document.pages.first?.id,
+            sourcePageIndex: 0,
+            normalizedRect: RectD(x: 0.05, y: ratioY, width: 0.90, height: 0.12),
+            sourceCanvasRect: RectD(x: 24, y: Double(activeCursorY), width: Double(effectiveColumnWidth - 48), height: 80),
+            excerptPreviewText: String(cleaned.prefix(100))
+        )
+        return VeritasEditorClipboard.LinkedExcerptPayload(
+            kind: .extractedText,
+            source: src,
+            text: cleaned,
+            imageAssetFilename: nil,
+            imageData: nil,
+            preferredSize: Vec2(320, 120)
+        )
+    }
+
+    private func makeImageExcerptPayload(_ imgObj: VeritasImageObject) -> VeritasEditorClipboard.LinkedExcerptPayload {
+        let url = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
+        let bytes = try? Data(contentsOf: url)
+        let normY = max(0.0, min(0.95, imgObj.rect.y / max(792.0, Double(measuredTextHeight))))
+        let src = VeritasDeepLinkSource(
+            sourceNoteID: document.id,
+            sourceNoteTitle: document.title,
+            sourcePageID: document.pages.first?.id,
+            sourcePageIndex: 0,
+            normalizedRect: RectD(x: 0.05, y: normY, width: 0.90, height: 0.18),
+            sourceCanvasRect: imgObj.rect,
+            excerptPreviewText: "Image Excerpt"
+        )
+        return VeritasEditorClipboard.LinkedExcerptPayload(
+            kind: .image,
+            source: src,
+            text: nil,
+            imageAssetFilename: imgObj.assetFilename,
+            imageData: bytes,
+            preferredSize: Vec2(imgObj.rect.width, imgObj.rect.height)
+        )
+    }
+
+    private func pasteLinkedExcerptIntoTextDoc() {
+        guard let payload = VeritasEditorClipboard.shared.linkedExcerptPayload else { return }
+        pushDocUndo()
+        if payload.kind == .extractedText, let text = payload.text, !text.isEmpty {
+            let box = NoteTextBox(
+                rect: RectD(x: 24, y: Double(activeCursorY + 12), width: Double(effectiveColumnWidth - 48), height: 96),
+                text: text,
+                fontSize: 13.5,
+                color: isPaperDark ? .white : .black,
+                pageIndex: 0,
+                cornerRadius: 8,
+                deepLinkSource: payload.source
+            )
+            document.textBoxes.append(box)
+        } else if let imgBytes = payload.imageData ?? payload.imageAssetFilename.flatMap({
+            let u = PDFAndExportManager.resolveAssetURL(filename: $0, assetDirectory: assetDirectory)
+            return try? Data(contentsOf: u)
+        }) {
+            let ext = (payload.imageAssetFilename as NSString?)?.pathExtension ?? "jpg"
+            let saved = store.importDeduplicatedAssetData(imgBytes, fileExtension: ext.isEmpty ? "jpg" : ext)
+            let w = max(140.0, min(Double(effectiveColumnWidth - 48), payload.preferredSize.x))
+            let aspect = payload.preferredSize.y / max(payload.preferredSize.x, 1.0)
+            let h = max(60.0, min(360.0, w * aspect))
+            let imgObj = VeritasImageObject(
+                assetFilename: saved,
+                rect: RectD(x: 0, y: max(24.0, Double(activeCursorY + 16)), width: w, height: h),
+                pageIndex: 0,
+                textWrapMode: .breakText,
+                deepLinkSource: payload.source
+            )
+            document.images.append(imgObj)
+        }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        showToast("Pasted linked excerpt")
     }
 
     private func openAddLinkPrompt(clearPrefillForSlash: Bool = false) {
@@ -2032,6 +2204,14 @@ public struct TextDocSlashOption: Identifiable {
         TextDocSlashOption(id: "audio", kind: .audio, title: "Audio Recording", subtitle: "Record synced voice/lecture audio", badge: "mic", section: "Insert & Tools", keywords: "audio mic voice record"),
         TextDocSlashOption(id: "calc", kind: .calculator, title: "Calculator", subtitle: "Open floating +/- calculator", badge: "plus.forwardslash.minus", section: "Insert & Tools", keywords: "calculator math")
     ]
+
+    static func filtered(query: String) -> [TextDocSlashOption] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return allOptions }
+        return allOptions.filter {
+            $0.title.localizedCaseInsensitiveContains(q) || $0.keywords.localizedCaseInsensitiveContains(q)
+        }
+    }
 }
 
 public enum TextDocFormatCommand {
@@ -2115,53 +2295,66 @@ private final class VeritasDividerAttachment: NSTextAttachment {
 
 private struct TextDocSlashMenuCard: View {
     let query: String
+    let highlightedIndex: Int
     let palette: VeritasThemePalette
     let onSelectOption: (TextDocSlashOption) -> Void
     let onClose: () -> Void
 
     private var filtered: [TextDocSlashOption] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return TextDocSlashOption.allOptions }
-        return TextDocSlashOption.allOptions.filter {
-            $0.title.localizedCaseInsensitiveContains(q) || $0.keywords.localizedCaseInsensitiveContains(q)
-        }
+        TextDocSlashOption.filtered(query: query)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    if filtered.isEmpty {
-                        Text("No matching blocks")
-                            .font(.caption)
-                            .foregroundStyle(palette.secondaryText)
-                            .padding(12)
-                    } else {
-                        let basic = filtered.filter { $0.section == "Basic blocks" }
-                        let tools = filtered.filter { $0.section == "Insert & Tools" }
-                        if !basic.isEmpty {
-                            Text("Basic blocks")
-                                .font(.caption2.weight(.semibold))
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        if filtered.isEmpty {
+                            Text("No matching blocks")
+                                .font(.caption)
                                 .foregroundStyle(palette.secondaryText)
-                                .padding(.horizontal, 12)
-                                .padding(.top, 8)
-                                .padding(.bottom, 3)
-                            ForEach(basic) { opt in optionRow(opt) }
+                                .padding(12)
+                        } else {
+                            let basic = filtered.filter { $0.section == "Basic blocks" }
+                            let tools = filtered.filter { $0.section == "Insert & Tools" }
+                            let indexByID = Dictionary(uniqueKeysWithValues: filtered.enumerated().map { ($0.element.id, $0.offset) })
+                            if !basic.isEmpty {
+                                Text("Basic blocks")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(palette.secondaryText)
+                                    .padding(.horizontal, 12)
+                                    .padding(.top, 8)
+                                    .padding(.bottom, 3)
+                                ForEach(basic) { opt in
+                                    optionRow(opt, isHighlighted: indexByID[opt.id] == highlightedIndex)
+                                        .id(opt.id)
+                                }
+                            }
+                            if !tools.isEmpty {
+                                Text("Insert & Tools")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(palette.secondaryText)
+                                    .padding(.horizontal, 12)
+                                    .padding(.top, 8)
+                                    .padding(.bottom, 3)
+                                ForEach(tools) { opt in
+                                    optionRow(opt, isHighlighted: indexByID[opt.id] == highlightedIndex)
+                                        .id(opt.id)
+                                }
+                            }
                         }
-                        if !tools.isEmpty {
-                            Text("Insert & Tools")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(palette.secondaryText)
-                                .padding(.horizontal, 12)
-                                .padding(.top, 8)
-                                .padding(.bottom, 3)
-                            ForEach(tools) { opt in optionRow(opt) }
+                    }
+                    .padding(.bottom, 6)
+                }
+                .frame(maxHeight: 280)
+                .onChange(of: highlightedIndex) { _, idx in
+                    if filtered.indices.contains(idx) {
+                        withAnimation(.easeOut(duration: 0.12)) {
+                            scrollProxy.scrollTo(filtered[idx].id, anchor: .center)
                         }
                     }
                 }
-                .padding(.bottom, 6)
             }
-            .frame(maxHeight: 280)
 
             Divider()
 
@@ -2170,7 +2363,7 @@ private struct TextDocSlashMenuCard: View {
                     Text("Close menu")
                         .font(.caption.weight(.medium))
                     Spacer()
-                    Text("esc")
+                    Text("↑↓ · ↵ · esc")
                         .font(.caption2)
                         .foregroundStyle(palette.secondaryText)
                 }
@@ -2187,7 +2380,7 @@ private struct TextDocSlashMenuCard: View {
         .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
     }
 
-    private func optionRow(_ opt: TextDocSlashOption) -> some View {
+    private func optionRow(_ opt: TextDocSlashOption, isHighlighted: Bool) -> some View {
         Button {
             onSelectOption(opt)
         } label: {
@@ -2201,13 +2394,16 @@ private struct TextDocSlashMenuCard: View {
                             .font(.system(size: 13, weight: .semibold))
                     }
                 }
-                .foregroundStyle(palette.primaryText)
+                .foregroundStyle(isHighlighted ? palette.accentBadgeForeground : palette.primaryText)
                 .frame(width: 28, height: 28)
-                .background(palette.cardBorder.opacity(0.28), in: RoundedRectangle(cornerRadius: 6))
+                .background(
+                    isHighlighted ? palette.accentBadgeBackground : palette.cardBorder.opacity(0.28),
+                    in: RoundedRectangle(cornerRadius: 6)
+                )
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(opt.title)
-                        .font(.subheadline.weight(.medium))
+                        .font(.subheadline.weight(isHighlighted ? .semibold : .medium))
                         .foregroundStyle(palette.primaryText)
                     Text(opt.subtitle)
                         .font(.caption2)
@@ -2218,6 +2414,11 @@ private struct TextDocSlashMenuCard: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isHighlighted ? palette.accentBlue.opacity(0.16) : Color.clear)
+                    .padding(.horizontal, 6)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -2328,6 +2529,10 @@ private struct TextDocActivityShareSheet: UIViewControllerRepresentable {
 private final class WordUndoTextView: UITextView {
     var onHardwareUndo: (() -> Void)?
     var onHardwareRedo: (() -> Void)?
+    var isSlashMenuOpen: Bool = false
+    var onSlashMoveSelection: ((Int) -> Void)?
+    var onSlashConfirm: (() -> Void)?
+    var onSlashDismiss: (() -> Void)?
 
     // Suppress UIKit's built-in block-coalescing undo manager so Coordinator's
     // word-boundary snapshot stack is the single source of truth for Undo/Redo.
@@ -2340,7 +2545,20 @@ private final class WordUndoTextView: UITextView {
         redoCmd.wantsPriorityOverSystemBehavior = true
         let redoCmdY = UIKeyCommand(input: "y", modifierFlags: .command, action: #selector(handleHardwareRedo))
         redoCmdY.wantsPriorityOverSystemBehavior = true
-        return [undoCmd, redoCmd, redoCmdY] + (super.keyCommands ?? [])
+        var commands: [UIKeyCommand] = []
+        if isSlashMenuOpen {
+            let downCmd = UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(handleSlashDown))
+            downCmd.wantsPriorityOverSystemBehavior = true
+            let upCmd = UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(handleSlashUp))
+            upCmd.wantsPriorityOverSystemBehavior = true
+            let enterCmd = UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(handleSlashConfirm))
+            enterCmd.wantsPriorityOverSystemBehavior = true
+            let escCmd = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(handleSlashDismiss))
+            escCmd.wantsPriorityOverSystemBehavior = true
+            commands.append(contentsOf: [downCmd, upCmd, enterCmd, escCmd])
+        }
+        commands.append(contentsOf: [undoCmd, redoCmd, redoCmdY])
+        return commands + (super.keyCommands ?? [])
     }
 
     @objc private func handleHardwareUndo() {
@@ -2349,6 +2567,22 @@ private final class WordUndoTextView: UITextView {
 
     @objc private func handleHardwareRedo() {
         onHardwareRedo?()
+    }
+
+    @objc private func handleSlashDown() {
+        onSlashMoveSelection?(1)
+    }
+
+    @objc private func handleSlashUp() {
+        onSlashMoveSelection?(-1)
+    }
+
+    @objc private func handleSlashConfirm() {
+        onSlashConfirm?()
+    }
+
+    @objc private func handleSlashDismiss() {
+        onSlashDismiss?()
     }
 }
 
@@ -2371,8 +2605,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var selectedTextForLink: String
     let twoFingerUndoEnabled: Bool
     let threeFingerRedoEnabled: Bool
+    let isSlashMenuOpen: Bool
+    let hasOppositeSplitPane: Bool
     let onTriggerTwoFingerUndo: () -> Void
     let onTriggerThreeFingerRedo: () -> Void
+    let onSlashMoveSelection: (Int) -> Void
+    let onSlashConfirmSelection: () -> Void
+    let onSlashDismiss: () -> Void
+    let onCopyTextExcerpt: (String) -> Void
+    let onSendTextExcerptToSplit: (String) -> Void
     let onRequestAddLinkFromMenu: (String) -> Void
     let onTapLinkURL: (URL, Int) -> Void
     let onTapBackground: () -> Void
@@ -2411,6 +2652,16 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard let coordinator, let tv else { return }
             coordinator.performRedo(on: tv)
         }
+        tv.isSlashMenuOpen = isSlashMenuOpen
+        tv.onSlashMoveSelection = { [weak coordinator = context.coordinator] delta in
+            coordinator?.parent.onSlashMoveSelection(delta)
+        }
+        tv.onSlashConfirm = { [weak coordinator = context.coordinator] in
+            coordinator?.parent.onSlashConfirmSelection()
+        }
+        tv.onSlashDismiss = { [weak coordinator = context.coordinator] in
+            coordinator?.parent.onSlashDismiss()
+        }
 
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTextTap(_:)))
         tap.cancelsTouchesInView = false
@@ -2440,6 +2691,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
     func updateUIView(_ tv: UITextView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.attachedTextView = tv
+        if let wtv = tv as? WordUndoTextView {
+            wtv.isSlashMenuOpen = isSlashMenuOpen
+        }
 
         if context.coordinator.lastPaperDark != isPaperDark {
             context.coordinator.lastPaperDark = isPaperDark
@@ -2653,6 +2907,26 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
             customActions.append(addLinkAction)
 
+            if !picked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let copyExcerptAction = UIAction(
+                    title: "Copy Linked Excerpt",
+                    image: UIImage(systemName: "link.badge.plus")
+                ) { [weak self] _ in
+                    self?.parent.onCopyTextExcerpt(picked)
+                }
+                customActions.append(copyExcerptAction)
+
+                if parent.hasOppositeSplitPane {
+                    let sendExcerptAction = UIAction(
+                        title: "Send Excerpt to Split Pane",
+                        image: UIImage(systemName: "arrow.right.doc.on.clipboard")
+                    ) { [weak self] _ in
+                        self?.parent.onSendTextExcerptToSplit(picked)
+                    }
+                    customActions.append(sendExcerptAction)
+                }
+            }
+
             if hasLink {
                 let removeLinkAction = UIAction(
                     title: "Remove Link",
@@ -2685,6 +2959,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             guard !isApplyingUndoRedo else { return true }
+            if parent.isSlashMenuOpen && (text == "\n" || text == "\r") {
+                DispatchQueue.main.async {
+                    self.parent.onSlashConfirmSelection()
+                }
+                return false
+            }
             let ns = (textView.text ?? "") as NSString
 
             // Prevent typing directly on a divider line (allow backspace/deletion only)
@@ -3715,11 +3995,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     let sub = ns.substring(with: NSRange(location: lineStart, length: prefixLen))
                     if let slashRange = sub.range(of: "/", options: .backwards) {
                         let beforeIdx = slashRange.lowerBound
-                        let isWordBoundary = (beforeIdx == sub.startIndex) || sub[sub.index(before: beforeIdx)].isWhitespace
-                        if isWordBoundary {
+                        let prefixBeforeSlash = String(sub[..<beforeIdx])
+                        let isStartOfCleanLine = prefixBeforeSlash.trimmingCharacters(in: .whitespaces).isEmpty
+                        if isStartOfCleanLine {
                             let query = String(sub[sub.index(after: beforeIdx)...])
                             if !query.contains(" ") && !query.contains("\n") {
-                                let utf16Offset = sub[..<beforeIdx].utf16.count
+                                let utf16Offset = prefixBeforeSlash.utf16.count
                                 foundSlash = TextDocSlashState(
                                     slashLocation: lineStart + utf16Offset,
                                     matchLength: prefixLen - utf16Offset,

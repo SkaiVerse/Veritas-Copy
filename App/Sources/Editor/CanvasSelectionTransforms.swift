@@ -693,6 +693,101 @@ public enum CanvasSelectionTransforms {
     public static func pinBoundingRect(_ pin: VeritasPinObject) -> RectD {
         RectD(x: pin.position.x - 20, y: pin.position.y - 20, width: 40, height: 40)
     }
+
+    // MARK: - Group / Ungroup Helpers
+
+    public static func distinctGroupIDs(in doc: VeritasDocument, selection: CanvasSelectionSets) -> Set<UUID> {
+        var ids = Set<UUID>()
+        for el in doc.strokes where selection.strokes.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.shapes where selection.shapes.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.textBoxes where selection.textBoxes.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.images where selection.images.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.stickers where selection.stickers.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.mediaEmbeds where selection.mediaEmbeds.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.tapes where selection.tapes.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.mindMaps where selection.mindMaps.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.pins where selection.pins.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.tables where selection.tables.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        for el in doc.pages where selection.whiteboardPDFPages.contains(el.id) { if let g = el.groupID { ids.insert(g) } }
+        return ids
+    }
+
+    public static func allElementsInSelectionShareSingleGroup(in doc: VeritasDocument, selection: CanvasSelectionSets) -> Bool {
+        guard selection.count >= 2 else { return false }
+        var sharedGroup: UUID? = nil
+        var checked = 0
+        func visit(_ gid: UUID?) -> Bool {
+            guard let gid else { return false }
+            checked += 1
+            if let existing = sharedGroup { return existing == gid }
+            sharedGroup = gid
+            return true
+        }
+        for el in doc.strokes where selection.strokes.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.shapes where selection.shapes.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.textBoxes where selection.textBoxes.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.images where selection.images.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.stickers where selection.stickers.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.mediaEmbeds where selection.mediaEmbeds.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.tapes where selection.tapes.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.mindMaps where selection.mindMaps.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.pins where selection.pins.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.tables where selection.tables.contains(el.id) { if !visit(el.groupID) { return false } }
+        for el in doc.pages where selection.whiteboardPDFPages.contains(el.id) { if !visit(el.groupID) { return false } }
+        return checked == selection.count && sharedGroup != nil
+    }
+
+    public static func selectionForGroupIDs(_ groupIDs: Set<UUID>, in doc: VeritasDocument) -> CanvasSelectionSets {
+        guard !groupIDs.isEmpty else { return CanvasSelectionSets() }
+        return CanvasSelectionSets(
+            strokes: Set(doc.strokes.filter { $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            shapes: Set(doc.shapes.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            textBoxes: Set(doc.textBoxes.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            images: Set(doc.images.filter { $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            stickers: Set(doc.stickers.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            mediaEmbeds: Set(doc.mediaEmbeds.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            tapes: Set(doc.tapes.filter { $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            mindMaps: Set(doc.mindMaps.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            pins: Set(doc.pins.filter { $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            tables: Set(doc.tables.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            whiteboardPDFPages: doc.layoutMode == .whiteboard
+                ? Set(doc.pages.filter { $0.pdfAssetFilename != nil && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id))
+                : []
+        )
+    }
+
+    public static func expandedSelectionByGroups(in doc: VeritasDocument, selection: CanvasSelectionSets) -> CanvasSelectionSets {
+        let gIDs = distinctGroupIDs(in: doc, selection: selection)
+        guard !gIDs.isEmpty else { return selection }
+        let groupMembers = selectionForGroupIDs(gIDs, in: doc)
+        return CanvasSelectionSets(
+            strokes: selection.strokes.union(groupMembers.strokes),
+            shapes: selection.shapes.union(groupMembers.shapes),
+            textBoxes: selection.textBoxes.union(groupMembers.textBoxes),
+            images: selection.images.union(groupMembers.images),
+            stickers: selection.stickers.union(groupMembers.stickers),
+            mediaEmbeds: selection.mediaEmbeds.union(groupMembers.mediaEmbeds),
+            tapes: selection.tapes.union(groupMembers.tapes),
+            mindMaps: selection.mindMaps.union(groupMembers.mindMaps),
+            pins: selection.pins.union(groupMembers.pins),
+            tables: selection.tables.union(groupMembers.tables),
+            whiteboardPDFPages: selection.whiteboardPDFPages.union(groupMembers.whiteboardPDFPages)
+        )
+    }
+
+    public static func assignGroupID(_ groupID: UUID?, to selection: CanvasSelectionSets, in doc: inout VeritasDocument) {
+        for i in doc.strokes.indices where selection.strokes.contains(doc.strokes[i].id) { doc.strokes[i].groupID = groupID }
+        for i in doc.shapes.indices where selection.shapes.contains(doc.shapes[i].id) { doc.shapes[i].groupID = groupID }
+        for i in doc.textBoxes.indices where selection.textBoxes.contains(doc.textBoxes[i].id) { doc.textBoxes[i].groupID = groupID }
+        for i in doc.images.indices where selection.images.contains(doc.images[i].id) { doc.images[i].groupID = groupID }
+        for i in doc.stickers.indices where selection.stickers.contains(doc.stickers[i].id) { doc.stickers[i].groupID = groupID }
+        for i in doc.mediaEmbeds.indices where selection.mediaEmbeds.contains(doc.mediaEmbeds[i].id) { doc.mediaEmbeds[i].groupID = groupID }
+        for i in doc.tapes.indices where selection.tapes.contains(doc.tapes[i].id) { doc.tapes[i].groupID = groupID }
+        for i in doc.mindMaps.indices where selection.mindMaps.contains(doc.mindMaps[i].id) { doc.mindMaps[i].groupID = groupID }
+        for i in doc.pins.indices where selection.pins.contains(doc.pins[i].id) { doc.pins[i].groupID = groupID }
+        for i in doc.tables.indices where selection.tables.contains(doc.tables[i].id) { doc.tables[i].groupID = groupID }
+        for i in doc.pages.indices where selection.whiteboardPDFPages.contains(doc.pages[i].id) { doc.pages[i].groupID = groupID }
+    }
 }
 
 private extension SelectionAlignmentCommand {

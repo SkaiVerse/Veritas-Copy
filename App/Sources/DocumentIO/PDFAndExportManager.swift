@@ -538,30 +538,23 @@ public enum PDFAndExportManager {
 
                 let pageStrokes = document.strokes.filter { $0.pageIndex == idx }
 
-                // 2. Highlighters first (behind foreground ink). The live Metal canvas
-                // composites all highlighter ink through one offscreen texture at 42%
-                // opacity, so overlapping segments never darken into a solid block.
-                // Mirror that here: paint every highlighter opaque inside a single
-                // transparency layer, then composite the layer once at 42%. Using the
-                // per-segment stored alpha would compound on overlap and lose the
-                // marker's set transparency.
-                cg.saveGState()
-                cg.setAlpha(0.42)
-                cg.beginTransparencyLayer(auxiliaryInfo: nil)
-                for stroke in pageStrokes where stroke.tool == .highlighter {
-                    drawStroke(stroke, yShift: yShift, invertColor: false, overrideAlpha: 1.0, in: cg)
-                }
-                cg.endTransparencyLayer()
-                cg.restoreGState()
+                // 2. Highlighters first (behind foreground ink), grouped by quantized alpha
+                // so overlapping strokes of the same opacity never self-darken while
+                // preserving custom highlighter opacity set by the user.
+                renderHighlightersGroupedByOpacity(
+                    pageStrokes.filter { $0.tool == .highlighter },
+                    yShift: yShift,
+                    in: cg
+                )
 
                 // 3. Shapes + centered labels
                 for shape in document.shapes where shape.pageIndex == idx {
-                    drawShape(shape, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
+                    drawShape(shape, yShift: yShift, invertColor: pageAdaptsInk, preserveLightOnNativeDark: document.paperColor.isDarkPaper, in: cg)
                 }
 
                 // 4. Foreground vector ink
                 for stroke in pageStrokes where stroke.tool != .highlighter {
-                    drawStroke(stroke, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
+                    drawStroke(stroke, yShift: yShift, invertColor: pageAdaptsInk, preserveLightOnNativeDark: document.paperColor.isDarkPaper, in: cg)
                 }
 
                 // 5. Seamless Tileable Active-Recall Tape strips
@@ -574,7 +567,7 @@ public enum PDFAndExportManager {
                     cg.setLineWidth(CGFloat(tape.thickness))
                     if tape.isRevealed || tape.pattern == .solid {
                         let alpha = tape.isRevealed ? 0.20 : max(0.88, tape.color.a)
-                        let tapeColor = pageAdaptsInk ? tape.color.invertedForDarkPaper().withAlpha(alpha) : tape.color.withAlpha(alpha)
+                        let tapeColor = pageAdaptsInk ? tape.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper).withAlpha(alpha) : tape.color.withAlpha(alpha)
                         cg.setStrokeColor(UIColor(rgba: tapeColor).cgColor)
                     } else {
                         let tile = PaperCanvasUnderlayView.makeTapeTileImage(pattern: tape.pattern, baseColor: tape.color)
@@ -611,7 +604,7 @@ public enum PDFAndExportManager {
 
                     var attrs: [NSAttributedString.Key: Any] = [
                         .font: finalFont,
-                        .foregroundColor: UIColor(rgba: pageAdaptsInk ? box.color.invertedForDarkPaper() : box.color),
+                        .foregroundColor: UIColor(rgba: pageAdaptsInk ? box.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper) : box.color),
                         .paragraphStyle: para
                     ]
                     if box.isUnderline {
@@ -1019,7 +1012,7 @@ public enum PDFAndExportManager {
         cg.restoreGState()
     }
 
-    private static func drawShape(_ shape: ShapeObject, yShift: Double, invertColor: Bool, in cg: CGContext) {
+    private static func drawShape(_ shape: ShapeObject, yShift: Double, invertColor: Bool, preserveLightOnNativeDark: Bool = false, in cg: CGContext) {
         let r = CGRect(x: shape.rect.x, y: shape.rect.y + yShift, width: shape.rect.width, height: shape.rect.height)
         cg.saveGState()
         if shape.kind != .connector && shape.kind != .arrow && abs(shape.rotation) > 1e-4 {
@@ -1119,7 +1112,8 @@ public enum PDFAndExportManager {
         }
         if let fill = shape.fillColor, shape.kind != .connector && shape.kind != .arrow {
             cg.addPath(path)
-            cg.setFillColor(UIColor(rgba: invertColor ? fill.invertedForDarkPaper() : fill).cgColor)
+            let resolvedFill = invertColor ? fill.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark) : fill
+            cg.setFillColor(UIColor(rgba: resolvedFill).cgColor)
             cg.fillPath()
         }
         if shape.strokeWidth > 0 {
@@ -1128,9 +1122,14 @@ public enum PDFAndExportManager {
                 ? ColorRGBA(r: shape.strokeColor.r, g: shape.strokeColor.g, b: shape.strokeColor.b, a: 1.0)
                 : shape.strokeColor
             if invertColor && shape.toolKind != .highlighter {
-                drawCol = drawCol.invertedForDarkPaper()
+                drawCol = drawCol.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark)
             }
-            cg.setStrokeColor(UIColor(rgba: drawCol).cgColor)
+            if shape.toolKind == .pencil {
+                let tile = PaperCanvasUnderlayView.makePencilTileImage(baseColor: drawCol)
+                cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
+            } else {
+                cg.setStrokeColor(UIColor(rgba: drawCol).cgColor)
+            }
             let sw = CGFloat(shape.strokeWidth)
             cg.setLineWidth(sw)
             cg.setLineCap(.round)
@@ -1166,9 +1165,10 @@ public enum PDFAndExportManager {
         if let label = shape.labelText, !label.isEmpty {
             let para = NSMutableParagraphStyle()
             para.alignment = .center
+            let labelCol = invertColor ? shape.strokeColor.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark) : shape.strokeColor
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 14.0, weight: .medium),
-                .foregroundColor: UIColor(rgba: invertColor ? shape.strokeColor.invertedForDarkPaper() : shape.strokeColor),
+                .foregroundColor: UIColor(rgba: labelCol),
                 .paragraphStyle: para
             ]
             let textRect = r.insetBy(dx: 8, dy: max(4, (r.height - 22) * 0.5))
@@ -1178,16 +1178,44 @@ public enum PDFAndExportManager {
         cg.restoreGState()
     }
 
+    private static func renderHighlightersGroupedByOpacity(
+        _ highlighters: [InkStroke],
+        yShift: Double,
+        in cg: CGContext
+    ) {
+        guard !highlighters.isEmpty else { return }
+        var groups: [Int: [InkStroke]] = [:]
+        for stroke in highlighters {
+            let bucket = max(2, min(50, Int((max(0.05, min(1.0, stroke.color.a)) * 50.0).rounded())))
+            groups[bucket, default: []].append(stroke)
+        }
+        for bucket in groups.keys.sorted() {
+            guard let strokes = groups[bucket], !strokes.isEmpty else { continue }
+            let alpha = CGFloat(Double(bucket) / 50.0)
+            cg.saveGState()
+            cg.setAlpha(alpha)
+            cg.beginTransparencyLayer(auxiliaryInfo: nil)
+            for stroke in strokes {
+                drawStroke(stroke, yShift: yShift, invertColor: false, preserveLightOnNativeDark: false, overrideAlpha: 1.0, in: cg)
+            }
+            cg.endTransparencyLayer()
+            cg.restoreGState()
+        }
+    }
+
     private static func drawStroke(
         _ stroke: InkStroke,
         yShift: Double,
         invertColor: Bool,
+        preserveLightOnNativeDark: Bool = false,
         overrideAlpha: Double? = nil,
         in cg: CGContext
     ) {
         cg.setLineCap(.round)
         cg.setLineJoin(.round)
-        var color = (invertColor && stroke.tool != .highlighter) ? stroke.color.invertedForDarkPaper() : stroke.color
+        var color = (invertColor && stroke.tool != .highlighter)
+            ? stroke.color.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark)
+            : stroke.color
         if let overrideAlpha { color = color.withAlpha(overrideAlpha) }
         cg.setStrokeColor(UIColor(rgba: color).cgColor)
         for seg in stroke.segments {
@@ -1214,6 +1242,95 @@ public enum PDFAndExportManager {
         public let pageID: UUID?
     }
 
+    /// Normalizes PDF / OCR text by joining broken mid-sentence wraps, removing
+    /// EOL hyphens, preserving paragraphs and list items, and collapsing spaces.
+    public static func cleanExtractedExcerptText(_ raw: String) -> String {
+        let unified = raw
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let rawLines = unified.components(separatedBy: "\n")
+
+        func isListOrBulletLine(_ s: String) -> Bool {
+            let t = s.trimmingCharacters(in: .whitespaces)
+            guard !t.isEmpty else { return false }
+            if t.hasPrefix("•") || t.hasPrefix("- ") || t.hasPrefix("* ") || t.hasPrefix("— ") || t.hasPrefix("☐ ") || t.hasPrefix("☑ ") || t.hasPrefix("○ ") {
+                return true
+            }
+            if let dot = t.firstIndex(of: "."), dot > t.startIndex {
+                let prefix = String(t[..<dot])
+                if prefix.count <= 3, prefix.allSatisfy(\.isNumber),
+                   t.index(after: dot) < t.endIndex, t[t.index(after: dot)] == " " {
+                    return true
+                }
+            }
+            return false
+        }
+
+        func endsWithSentencePunctuation(_ s: String) -> Bool {
+            guard let last = s.trimmingCharacters(in: .whitespaces).last else { return false }
+            return ".!?:;\"')".contains(last)
+        }
+
+        func collapseSpaces(_ s: String) -> String {
+            var out = ""
+            var lastWasSpace = false
+            for ch in s {
+                if ch == " " || ch == "\t" {
+                    if !lastWasSpace {
+                        out.append(" ")
+                        lastWasSpace = true
+                    }
+                } else {
+                    out.append(ch)
+                    lastWasSpace = false
+                }
+            }
+            return out.trimmingCharacters(in: .whitespaces)
+        }
+
+        var paragraphs: [String] = []
+        var currentLines: [String] = []
+
+        func flushParagraph() {
+            guard !currentLines.isEmpty else { return }
+            var merged = ""
+            for line in currentLines {
+                let cleaned = collapseSpaces(line)
+                guard !cleaned.isEmpty else { continue }
+                if merged.isEmpty {
+                    merged = cleaned
+                } else if isListOrBulletLine(cleaned) || endsWithSentencePunctuation(merged) {
+                    merged += "\n" + cleaned
+                } else if merged.hasSuffix("-"),
+                          let beforeHyphen = merged.dropLast().last,
+                          beforeHyphen.isLetter,
+                          let firstNext = cleaned.first,
+                          firstNext.isLetter || firstNext.isNumber {
+                    merged.removeLast()
+                    merged += cleaned
+                } else {
+                    merged += " " + cleaned
+                }
+            }
+            if !merged.isEmpty {
+                paragraphs.append(merged)
+            }
+            currentLines.removeAll()
+        }
+
+        for line in rawLines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                flushParagraph()
+            } else {
+                currentLines.append(trimmed)
+            }
+        }
+        flushParagraph()
+
+        return paragraphs.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     public static func pageCanvasRect(in document: VeritasDocument, pageIndex: Int) -> RectD {
         guard document.pages.indices.contains(pageIndex) else {
             return RectD(x: 0, y: 0, width: 612, height: 792)
@@ -1232,6 +1349,7 @@ public enum PDFAndExportManager {
     public static func extractRegionExcerpt(
         document: VeritasDocument,
         assetDirectory: URL,
+        stickersDirectory: URL? = nil,
         pageIndex: Int,
         canvasRect rawRect: RectD,
         contentMatchesTheme: Bool = true
@@ -1255,7 +1373,8 @@ public enum PDFAndExportManager {
             height: max(0.02, min(1.0, region.height / max(1.0, pRect.height)))
         )
 
-        var pdfText = ""
+        let regionRect = RectD(x: region.x, y: region.y, width: region.width, height: region.height)
+        var textChunks: [String] = []
         var pdfPageRef: PDFPage? = nil
         if let page,
            let pdfName = page.pdfAssetFilename,
@@ -1275,13 +1394,38 @@ public enum PDFAndExportManager {
             )
             let pdfCropRect = uprightRect.applying(pdfPage.transform(for: .cropBox).inverted())
             if let selectionText = pdfPage.selection(for: pdfCropRect)?.string {
-                pdfText = selectionText
-                    .replacingOccurrences(of: "\r\n", with: "\n")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let cleanedPDF = cleanExtractedExcerptText(selectionText)
+                if !cleanedPDF.isEmpty {
+                    textChunks.append(cleanedPDF)
+                }
             }
         }
 
-        // Render high-res snapshot of the selected canvas/PDF region (2x scale, capped nicely)
+        // Also extract text from intersecting TextBoxes & Tables sorted top-to-bottom
+        let intersectingBoxes = document.textBoxes
+            .filter { $0.rect.intersects(regionRect) }
+            .sorted { abs($0.rect.y - $1.rect.y) > 8 ? ($0.rect.y < $1.rect.y) : ($0.rect.x < $1.rect.x) }
+        for box in intersectingBoxes {
+            let cleanedBox = cleanExtractedExcerptText(box.text)
+            if !cleanedBox.isEmpty { textChunks.append(cleanedBox) }
+        }
+        let intersectingTables = document.tables
+            .filter { $0.rect.intersects(regionRect) }
+            .sorted { $0.rect.y < $1.rect.y }
+        for table in intersectingTables {
+            var rowsText: [String] = []
+            for r in 0..<max(1, table.rows) {
+                let rowCells = (0..<max(1, table.columns))
+                    .map { table.cell(row: r, col: $0).text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                if !rowCells.isEmpty { rowsText.append(rowCells.joined(separator: " | ")) }
+            }
+            if !rowsText.isEmpty { textChunks.append(rowsText.joined(separator: "\n")) }
+        }
+
+        var combinedText = textChunks.joined(separator: "\n\n")
+
+        // Render complete 9-layer composite snapshot of the selected canvas/PDF region (2x scale, capped cleanly)
         let maxDim: Double = 960.0
         let scaleFactor = min(2.0, maxDim / max(max(region.width, region.height), 1.0))
         let outSize = CGSize(
@@ -1306,6 +1450,7 @@ public enum PDFAndExportManager {
             cg.scaleBy(x: CGFloat(scaleFactor), y: CGFloat(scaleFactor))
             cg.translateBy(x: -CGFloat(region.x), y: -CGFloat(region.y))
 
+            // 1. PDF page OR native template pattern
             if let pdfPageRef {
                 let crop = pdfPageRef.bounds(for: .cropBox)
                 let isRotated = (pdfPageRef.rotation % 180 != 0)
@@ -1317,50 +1462,174 @@ public enum PDFAndExportManager {
                 cg.scaleBy(x: CGFloat(pRect.width / uprightW), y: -CGFloat(pRect.height / uprightH))
                 pdfPageRef.draw(with: .cropBox, to: cg)
                 cg.restoreGState()
+            } else {
+                drawTemplatePattern(
+                    in: cg,
+                    rect: CGRect(x: pRect.x, y: pRect.y, width: pRect.width, height: pRect.height),
+                    pattern: document.paperPattern,
+                    isDark: isDarkPaper,
+                    narrowMargins: document.narrowMargins
+                )
             }
 
-            let regionRect = RectD(x: region.x, y: region.y, width: region.width, height: region.height)
             let invertInk = (pdfPageRef == nil) && isDarkPaper && contentMatchesTheme
+
+            // 2. Images (with rotation)
             for imgObj in document.images where imgObj.rect.intersects(regionRect) {
                 let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
                 if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
                     let target = CGRect(x: imgObj.rect.x, y: imgObj.rect.y, width: imgObj.rect.width, height: imgObj.rect.height)
                     cg.saveGState()
+                    if abs(imgObj.rotation) > 1e-4 {
+                        cg.translateBy(x: target.midX, y: target.midY)
+                        cg.rotate(by: CGFloat(imgObj.rotation))
+                        cg.translateBy(x: -target.midX, y: -target.midY)
+                    }
                     cg.translateBy(x: 0, y: target.maxY + target.minY)
                     cg.scaleBy(x: 1, y: -1)
                     cg.draw(cgImg, in: target)
                     cg.restoreGState()
                 }
             }
+
+            // 3. Stickers (built-in & custom, with rotation)
+            for st in document.stickers where st.rect.intersects(regionRect) {
+                let target = CGRect(x: st.rect.x, y: st.rect.y, width: st.rect.width, height: st.rect.height)
+                cg.saveGState()
+                if abs(st.rotation) > 1e-4 {
+                    cg.translateBy(x: target.midX, y: target.midY)
+                    cg.rotate(by: CGFloat(st.rotation))
+                    cg.translateBy(x: -target.midX, y: -target.midY)
+                }
+                if let customName = st.customAssetFilename {
+                    let assetCand = resolveAssetURL(filename: customName, assetDirectory: assetDirectory)
+                    let stickerCand = stickersDirectory?.appendingPathComponent(customName)
+                    let loadedImg = UIImage(contentsOfFile: assetCand.path)
+                        ?? stickerCand.flatMap { UIImage(contentsOfFile: $0.path) }
+                    if let uiImg = loadedImg, let cgImg = uiImg.cgImage {
+                        cg.translateBy(x: 0, y: target.maxY + target.minY)
+                        cg.scaleBy(x: 1, y: -1)
+                        cg.draw(cgImg, in: target)
+                    }
+                } else if let builtIn = VeritasBuiltInSticker(rawValue: st.stickerKind) {
+                    builtIn.draw(in: cg, rect: target)
+                }
+                cg.restoreGState()
+            }
+
+            let regionStrokes = document.strokes.filter { $0.bounds.intersects(regionRect) }
+
+            // 4. Highlighters grouped by actual opacity (no double-darkening overlap)
+            renderHighlightersGroupedByOpacity(
+                regionStrokes.filter { $0.tool == .highlighter },
+                yShift: 0,
+                in: cg
+            )
+
+            // 5. Shapes
             for shape in document.shapes where shape.rect.intersects(regionRect) {
-                drawShape(shape, yShift: 0, invertColor: invertInk, in: cg)
+                drawShape(shape, yShift: 0, invertColor: invertInk, preserveLightOnNativeDark: isDarkPaper, in: cg)
             }
-            for stroke in document.strokes where stroke.bounds.intersects(regionRect) {
-                drawStroke(stroke, yShift: 0, invertColor: invertInk, overrideAlpha: stroke.tool == .highlighter ? 0.35 : nil, in: cg)
+
+            // 6. Foreground ink strokes
+            for stroke in regionStrokes where stroke.tool != .highlighter {
+                drawStroke(stroke, yShift: 0, invertColor: invertInk, preserveLightOnNativeDark: isDarkPaper, in: cg)
             }
+
+            // 7. Tapes
+            for tape in document.tapes {
+                let pts = tape.pathPoints
+                guard pts.count >= 2 else { continue }
+                let xs = pts.map(\.x), ys = pts.map(\.y)
+                let tRect = RectD(
+                    x: (xs.min() ?? 0) - tape.thickness,
+                    y: (ys.min() ?? 0) - tape.thickness,
+                    width: ((xs.max() ?? 0) - (xs.min() ?? 0)) + tape.thickness * 2,
+                    height: ((ys.max() ?? 0) - (ys.min() ?? 0)) + tape.thickness * 2
+                )
+                guard tRect.intersects(regionRect) else { continue }
+                cg.saveGState()
+                cg.setLineCap(.round)
+                cg.setLineJoin(.round)
+                cg.setLineWidth(CGFloat(tape.thickness))
+                if tape.isRevealed || tape.pattern == .solid {
+                    let alpha = tape.isRevealed ? 0.20 : max(0.88, tape.color.a)
+                    let tapeColor = invertInk ? tape.color.adaptedForDarkPaper(preserveLightColors: isDarkPaper).withAlpha(alpha) : tape.color.withAlpha(alpha)
+                    cg.setStrokeColor(UIColor(rgba: tapeColor).cgColor)
+                } else {
+                    let tile = PaperCanvasUnderlayView.makeTapeTileImage(pattern: tape.pattern, baseColor: tape.color)
+                    cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
+                }
+                cg.move(to: CGPoint(x: pts[0].x, y: pts[0].y))
+                for pt in pts.dropFirst() {
+                    cg.addLine(to: CGPoint(x: pt.x, y: pt.y))
+                }
+                cg.strokePath()
+                cg.restoreGState()
+            }
+
+            // 8. Styled Text Boxes
+            for box in intersectingBoxes {
+                let baseFont = UIFont(name: box.fontFamily, size: CGFloat(box.fontSize))
+                    ?? UIFont.systemFont(ofSize: CGFloat(box.fontSize))
+                var traits: UIFontDescriptor.SymbolicTraits = []
+                if box.isBold { traits.insert(.traitBold) }
+                if box.isItalic { traits.insert(.traitItalic) }
+                let finalFont = baseFont.fontDescriptor.withSymbolicTraits(traits).map {
+                    UIFont(descriptor: $0, size: CGFloat(box.fontSize))
+                } ?? baseFont
+                let para = NSMutableParagraphStyle()
+                switch box.textAlignmentRaw {
+                case 1: para.alignment = .center
+                case 2: para.alignment = .right
+                default: para.alignment = box.isRTL ? .right : .left
+                }
+                let txtCol = invertInk
+                    ? box.color.adaptedForDarkPaper(preserveLightColors: isDarkPaper)
+                    : box.color
+                var attrs: [NSAttributedString.Key: Any] = [
+                    .font: finalFont,
+                    .foregroundColor: UIColor(rgba: txtCol),
+                    .paragraphStyle: para
+                ]
+                if box.isUnderline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+                (box.text as NSString).draw(
+                    in: CGRect(x: box.rect.x, y: box.rect.y, width: box.rect.width, height: box.rect.height),
+                    withAttributes: attrs
+                )
+            }
+
+            // 9. Tables & Mind Maps
+            drawTables(intersectingTables, yShift: 0, invertColor: invertInk, in: cg)
+            let regionMaps = document.mindMaps.filter { map in
+                map.nodes.contains { node in
+                    RectD(x: node.position.x - 62, y: node.position.y - 22, width: 124, height: 44).intersects(regionRect)
+                }
+            }
+            drawMindMaps(regionMaps, yShift: 0, invertColor: invertInk, in: cg)
+
             cg.restoreGState()
         }
 
-        if pdfText.isEmpty, let cgImg = snapshot.cgImage {
-            var recognizedLines: [String] = []
+        if combinedText.isEmpty, let cgImg = snapshot.cgImage {
+            var observations: [VNRecognizeTextObservation] = []
             let req = VNRecognizeTextRequest { request, _ in
-                guard let obs = request.results as? [VNRecognizedTextObservation] else { return }
-                for o in obs {
-                    if let top = o.topCandidates(1).first?.string {
-                        recognizedLines.append(top)
-                    }
+                if let obs = request.results as? [VNRecognizeTextObservation] {
+                    observations = obs
                 }
             }
             req.recognitionLevel = .accurate
             req.usesLanguageCorrection = true
             let handler = VNImageRequestHandler(cgImage: cgImg, options: [:])
             try? handler.perform([req])
-            pdfText = recognizedLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            let sortedObs = observations.sorted { $0.boundingBox.maxY > $1.boundingBox.maxY }
+            let rawOCR = sortedObs.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+            combinedText = cleanExtractedExcerptText(rawOCR)
         }
 
         return RegionExcerptResult(
             imageData: snapshot.jpegData(compressionQuality: 0.92) ?? snapshot.pngData(),
-            extractedText: pdfText,
+            extractedText: combinedText,
             normalizedRect: normRect,
             sourceCanvasRect: region,
             pageIndex: safeIdx,

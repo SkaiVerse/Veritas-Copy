@@ -32,10 +32,14 @@ public struct ColorRGBA: Codable, Hashable, Sendable {
         }
     }
 
+    public var relativeLuminance: Double {
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
     /// Dark-mode "Content matches theme" hue-preserving luminosity inversion
     /// (pure black flips to crisp off-white while chromatic ink preserves hue).
     public func invertedForDarkPaper() -> ColorRGBA {
-        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        let luminance = relativeLuminance
         if luminance < 0.08 {
             return ColorRGBA(r: 0.96, g: 0.96, b: 0.97, a: a)
         }
@@ -60,6 +64,15 @@ public struct ColorRGBA: Codable, Hashable, Sendable {
             )
         }
         return self
+    }
+
+    /// Guards dark-paper adaptation so inks that already contrast against native dark paper
+    /// are never double-inverted into invisible black-on-black.
+    public func adaptedForDarkPaper(preserveLightColors: Bool = false) -> ColorRGBA {
+        if preserveLightColors && relativeLuminance > 0.55 {
+            return self
+        }
+        return invertedForDarkPaper()
     }
 
     public func withAlpha(_ alpha: Double) -> ColorRGBA {
@@ -264,6 +277,7 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
     public var createdAtMs: UInt64
     public var audioOffsetSeconds: Double?
     public var parentStickerID: UUID?
+    public var groupID: UUID?
     public var segments: [CubicInkSegment]
     public var bounds: RectD
 
@@ -279,6 +293,7 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         createdAtMs: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000.0),
         audioOffsetSeconds: Double? = nil,
         parentStickerID: UUID? = nil,
+        groupID: UUID? = nil,
         segments: [CubicInkSegment]
     ) {
         self.id = id
@@ -292,8 +307,33 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         self.createdAtMs = createdAtMs
         self.audioOffsetSeconds = audioOffsetSeconds
         self.parentStickerID = parentStickerID
+        self.groupID = groupID
         self.segments = segments
         self.bounds = Self.computeBounds(segments: segments, baseWidth: baseWidth)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, tool, dashPattern, color, fillColor, baseWidth, nibAngle
+        case pageIndex, createdAtMs, audioOffsetSeconds, parentStickerID, groupID
+        case segments, bounds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        tool = try c.decodeIfPresent(InkToolKind.self, forKey: .tool) ?? .pen
+        dashPattern = try c.decodeIfPresent(InkDashPattern.self, forKey: .dashPattern) ?? .solid
+        color = try c.decode(ColorRGBA.self, forKey: .color)
+        fillColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .fillColor)
+        baseWidth = try c.decode(Double.self, forKey: .baseWidth)
+        nibAngle = try c.decodeIfPresent(Double.self, forKey: .nibAngle) ?? (.pi / 4.0)
+        pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
+        createdAtMs = try c.decodeIfPresent(UInt64.self, forKey: .createdAtMs) ?? 0
+        audioOffsetSeconds = try c.decodeIfPresent(Double.self, forKey: .audioOffsetSeconds)
+        parentStickerID = try c.decodeIfPresent(UUID.self, forKey: .parentStickerID)
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        segments = try c.decodeIfPresent([CubicInkSegment].self, forKey: .segments) ?? []
+        bounds = try c.decodeIfPresent(RectD.self, forKey: .bounds) ?? Self.computeBounds(segments: segments, baseWidth: baseWidth)
     }
 
     public mutating func recomputeBounds() {
@@ -370,6 +410,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     public var zOrder: Double
     /// Optional ID of a `Family.paper` ("Notes and Tape") sticker that acts as this shape's mini-canvas parent.
     public var parentStickerID: UUID?
+    public var groupID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -392,7 +433,8 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         erasedPaths: [ErasedMaskPath] = [],
         toolKind: InkToolKind = .pen,
         zOrder: Double = -10.0,
-        parentStickerID: UUID? = nil
+        parentStickerID: UUID? = nil,
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -415,12 +457,13 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         self.toolKind = toolKind
         self.zOrder = zOrder
         self.parentStickerID = parentStickerID
+        self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, rect, rotation, strokeColor, fillColor, strokeWidth, dashPattern
         case pageIndex, labelText, customVertices, polygonSides, cornerRadius, isLocked
-        case lineStart, lineEnd, controlPoint, erasedPaths, toolKind, zOrder, parentStickerID
+        case lineStart, lineEnd, controlPoint, erasedPaths, toolKind, zOrder, parentStickerID, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -446,6 +489,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         toolKind = try c.decodeIfPresent(InkToolKind.self, forKey: .toolKind) ?? .pen
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? -10.0
         parentStickerID = try c.decodeIfPresent(UUID.self, forKey: .parentStickerID)
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 }
 
@@ -532,6 +576,7 @@ public struct TapeStrip: Identifiable, Codable, Hashable, Sendable {
     public var pattern: TapePatternStyle
     public var isRevealed: Bool
     public var pageIndex: Int
+    public var groupID: UUID?
 
     public var pathPoints: [Vec2] {
         points.count >= 2 ? points : [start, end]
@@ -546,7 +591,8 @@ public struct TapeStrip: Identifiable, Codable, Hashable, Sendable {
         color: ColorRGBA = ColorRGBA(hex: "#414754"),
         pattern: TapePatternStyle = .diagonalStripes,
         isRevealed: Bool = false,
-        pageIndex: Int = 0
+        pageIndex: Int = 0,
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.start = points.first ?? start
@@ -557,10 +603,11 @@ public struct TapeStrip: Identifiable, Codable, Hashable, Sendable {
         self.pattern = pattern
         self.isRevealed = isRevealed
         self.pageIndex = pageIndex
+        self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, start, end, points, thickness, color, pattern, isRevealed, pageIndex
+        case id, start, end, points, thickness, color, pattern, isRevealed, pageIndex, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -575,6 +622,7 @@ public struct TapeStrip: Identifiable, Codable, Hashable, Sendable {
         pattern = try c.decodeIfPresent(TapePatternStyle.self, forKey: .pattern) ?? .diagonalStripes
         isRevealed = try c.decode(Bool.self, forKey: .isRevealed)
         pageIndex = try c.decode(Int.self, forKey: .pageIndex)
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 }
 
@@ -633,6 +681,7 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
     public var parentStickerID: UUID?
     /// Optional cross-note deep link pointing back to the source note/page/region this excerpt came from.
     public var deepLinkSource: VeritasDeepLinkSource?
+    public var groupID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -654,7 +703,8 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         audioOffsetSeconds: Double? = nil,
         zOrder: Double = 10.0,
         parentStickerID: UUID? = nil,
-        deepLinkSource: VeritasDeepLinkSource? = nil
+        deepLinkSource: VeritasDeepLinkSource? = nil,
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.rect = rect
@@ -676,12 +726,13 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         self.zOrder = zOrder
         self.parentStickerID = parentStickerID
         self.deepLinkSource = deepLinkSource
+        self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
         case id, rect, text, fontFamily, fontSize, color, isBold, isItalic, isUnderline
         case textAlignmentRaw, isRTL, narrowMargins, isDocumentFlow, pageIndex
-        case cornerRadius, isLocked, audioOffsetSeconds, zOrder, parentStickerID, deepLinkSource
+        case cornerRadius, isLocked, audioOffsetSeconds, zOrder, parentStickerID, deepLinkSource, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -706,6 +757,7 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? 10.0
         parentStickerID = try c.decodeIfPresent(UUID.self, forKey: .parentStickerID)
         deepLinkSource = try c.decodeIfPresent(VeritasDeepLinkSource.self, forKey: .deepLinkSource)
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 }
 
@@ -726,6 +778,8 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     public var textWrapMode: TextFlowWrapMode
     /// Optional cross-note deep link pointing back to the source note/page/region this excerpt came from.
     public var deepLinkSource: VeritasDeepLinkSource?
+    public var tags: [String]
+    public var groupID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -735,7 +789,9 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         pageIndex: Int = 0,
         zOrder: Double = -20.0,
         textWrapMode: TextFlowWrapMode = .wrapSquare,
-        deepLinkSource: VeritasDeepLinkSource? = nil
+        deepLinkSource: VeritasDeepLinkSource? = nil,
+        tags: [String] = [],
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.assetFilename = assetFilename
@@ -745,10 +801,12 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         self.zOrder = zOrder
         self.textWrapMode = textWrapMode
         self.deepLinkSource = deepLinkSource
+        self.tags = tags
+        self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode, deepLinkSource
+        case id, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode, deepLinkSource, tags, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -761,6 +819,8 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? -20.0
         textWrapMode = try c.decodeIfPresent(TextFlowWrapMode.self, forKey: .textWrapMode) ?? .wrapSquare
         deepLinkSource = try c.decodeIfPresent(VeritasDeepLinkSource.self, forKey: .deepLinkSource)
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 }
 
@@ -774,6 +834,8 @@ public struct StickerObject: Identifiable, Codable, Hashable, Sendable {
     public var pageIndex: Int
     public var isLocked: Bool
     public var zOrder: Double
+    public var tags: [String]
+    public var groupID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -783,7 +845,9 @@ public struct StickerObject: Identifiable, Codable, Hashable, Sendable {
         rotation: Double = 0,
         pageIndex: Int = 0,
         isLocked: Bool = false,
-        zOrder: Double = -15.0
+        zOrder: Double = -15.0,
+        tags: [String] = [],
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.stickerKind = stickerKind
@@ -793,10 +857,12 @@ public struct StickerObject: Identifiable, Codable, Hashable, Sendable {
         self.pageIndex = pageIndex
         self.isLocked = isLocked
         self.zOrder = zOrder
+        self.tags = tags
+        self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, stickerKind, customAssetFilename, rect, rotation, pageIndex, isLocked, zOrder
+        case id, stickerKind, customAssetFilename, rect, rotation, pageIndex, isLocked, zOrder, tags, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -809,6 +875,8 @@ public struct StickerObject: Identifiable, Codable, Hashable, Sendable {
         pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? -15.0
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 }
 
@@ -830,6 +898,8 @@ public struct MediaEmbedObject: Identifiable, Codable, Hashable, Sendable {
     public var pageIndex: Int
     public var isLocked: Bool
     public var zOrder: Double
+    public var tags: [String]
+    public var groupID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -841,7 +911,9 @@ public struct MediaEmbedObject: Identifiable, Codable, Hashable, Sendable {
         rect: RectD,
         pageIndex: Int = 0,
         isLocked: Bool = false,
-        zOrder: Double = 5.0
+        zOrder: Double = 5.0,
+        tags: [String] = [],
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -853,10 +925,12 @@ public struct MediaEmbedObject: Identifiable, Codable, Hashable, Sendable {
         self.pageIndex = pageIndex
         self.isLocked = isLocked
         self.zOrder = zOrder
+        self.tags = tags
+        self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, urlString, assetFilename, thumbnailFilename, rect, pageIndex, isLocked, zOrder
+        case id, kind, title, urlString, assetFilename, thumbnailFilename, rect, pageIndex, isLocked, zOrder, tags, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -871,6 +945,8 @@ public struct MediaEmbedObject: Identifiable, Codable, Hashable, Sendable {
         pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? 5.0
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 }
 
@@ -1150,6 +1226,7 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     public var zOrder: Double
     public var isLocked: Bool
     public var textWrapMode: TextFlowWrapMode
+    public var groupID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -1162,7 +1239,8 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         pageIndex: Int = 0,
         zOrder: Double = 12.0,
         isLocked: Bool = false,
-        textWrapMode: TextFlowWrapMode = .breakText
+        textWrapMode: TextFlowWrapMode = .breakText,
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.rect = rect
@@ -1187,10 +1265,11 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         self.zOrder = zOrder
         self.isLocked = isLocked
         self.textWrapMode = textWrapMode
+        self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, rect, rows, columns, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode
+        case id, rect, rows, columns, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -1206,6 +1285,7 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? 12.0
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
         textWrapMode = try c.decodeIfPresent(TextFlowWrapMode.self, forKey: .textWrapMode) ?? .breakText
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 
     public func cell(row: Int, col: Int) -> VeritasTableCell {
@@ -1318,19 +1398,36 @@ public struct VeritasMindMapObject: Identifiable, Codable, Hashable, Sendable {
     public var pageIndex: Int
     public var zOrder: Double
     public var isLocked: Bool
+    public var groupID: UUID?
 
     public init(
         id: UUID = UUID(),
         nodes: [VeritasMindMapNode] = [],
         pageIndex: Int = 0,
         zOrder: Double = 14.0,
-        isLocked: Bool = false
+        isLocked: Bool = false,
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.nodes = nodes
         self.pageIndex = pageIndex
         self.zOrder = zOrder
         self.isLocked = isLocked
+        self.groupID = groupID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, nodes, pageIndex, zOrder, isLocked, groupID
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        nodes = try c.decodeIfPresent([VeritasMindMapNode].self, forKey: .nodes) ?? []
+        pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
+        zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? 14.0
+        isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 
     public static func starterMap(centeredAt center: Vec2, pageIndex: Int = 0) -> VeritasMindMapObject {
@@ -1381,9 +1478,10 @@ public struct VeritasPinObject: Identifiable, Codable, Hashable, Sendable {
     public var jumpAnchorRaw: Int
     public var pageIndex: Int
     public var createdAt: Date
+    public var groupID: UUID?
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, showTitle, iconName, color, position, zoomLock, savedZoom, jumpAnchorRaw, pageIndex, createdAt
+        case id, title, showTitle, iconName, color, position, zoomLock, savedZoom, jumpAnchorRaw, pageIndex, createdAt, groupID
     }
 
     public init(
@@ -1397,7 +1495,8 @@ public struct VeritasPinObject: Identifiable, Codable, Hashable, Sendable {
         savedZoom: Double = 1.0,
         jumpAnchorRaw: Int = 1,
         pageIndex: Int = 0,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.title = title
@@ -1410,6 +1509,7 @@ public struct VeritasPinObject: Identifiable, Codable, Hashable, Sendable {
         self.jumpAnchorRaw = jumpAnchorRaw
         self.pageIndex = pageIndex
         self.createdAt = createdAt
+        self.groupID = groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -1425,6 +1525,7 @@ public struct VeritasPinObject: Identifiable, Codable, Hashable, Sendable {
         jumpAnchorRaw = try c.decodeIfPresent(Int.self, forKey: .jumpAnchorRaw) ?? 1
         pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 }
 
@@ -1442,6 +1543,7 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
     public var originY: Double?
     /// Page-level study tags (e.g. `#formula`, `#exam`, `#doubt`).
     public var tags: [String]
+    public var groupID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -1454,7 +1556,8 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         rotationDegrees: Int = 0,
         originX: Double? = nil,
         originY: Double? = nil,
-        tags: [String] = []
+        tags: [String] = [],
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.index = index
@@ -1467,10 +1570,11 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         self.originX = originX
         self.originY = originY
         self.tags = tags
+        self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, index, width, height, isBookmarked, pdfAssetFilename, pdfPageIndex, rotationDegrees, originX, originY, tags
+        case id, index, width, height, isBookmarked, pdfAssetFilename, pdfPageIndex, rotationDegrees, originX, originY, tags, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -1486,6 +1590,7 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         originX = try c.decodeIfPresent(Double.self, forKey: .originX)
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 }
 

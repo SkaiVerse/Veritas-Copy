@@ -65,6 +65,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
     // Thread-safe snapshot updated from main thread
     public var viewport = CanvasViewportTransform()
     public var isDarkPaper = false
+    public var isNativeDarkPaper = false
     public var contentMatchesTheme = true
     public var isHighlighterBehindText = true
     public var clearBackgroundColor: ColorRGBA = .clear
@@ -222,29 +223,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         let foregroundStrokes = visibleStrokes.filter { $0.tool != .highlighter }
 
         let activeIsHighlight = (activeStrokeSnapshot?.tool == .highlighter)
+        let hasHighlighterWork = !highlighterStrokes.isEmpty || activeIsHighlight
         let hasPencilWork = foregroundStrokes.contains { $0.tool == .pencil } || activeStrokeSnapshot?.tool == .pencil
-
-        // PASS 1: Render highlighters into dedicated offscreen scratch texture so overlapping highlighter passes never darken
-        if let hiTex = highlighterTexture, (!highlighterStrokes.isEmpty || activeIsHighlight) {
-            let hiPass = MTLRenderPassDescriptor()
-            hiPass.colorAttachments[0].texture = hiTex
-            hiPass.colorAttachments[0].loadAction = .clear
-            hiPass.colorAttachments[0].storeAction = .store
-            hiPass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-
-            if let hiEncoder = cmdBuffer.makeRenderCommandEncoder(descriptor: hiPass) {
-                hiEncoder.setRenderPipelineState(highlighterOffscreenPipeline)
-                for stroke in highlighterStrokes {
-                    let mat = selectedStrokeIDs.contains(stroke.id) ? projSelected : proj
-                    let mult = playbackAlphaMultiplier(for: stroke)
-                    encodeCommittedStroke(stroke, encoder: hiEncoder, proj: mat, alphaOverride: 1.0, alphaMultiplier: mult)
-                }
-                if let active = activeStrokeSnapshot, active.tool == .highlighter {
-                    encodeActiveStroke(active, encoder: hiEncoder, proj: proj, alphaOverride: 1.0)
-                }
-                hiEncoder.endEncoding()
-            }
-        }
 
         if hasPencilWork {
             ensurePencilTexture(size: drawableSize)
@@ -255,7 +235,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
                     pencilTexture: penTex,
                     proj: proj,
                     projSelected: projSelected,
-                    highlighterStrokesExist: !highlighterStrokes.isEmpty || activeIsHighlight,
+                    highlighterStrokes: highlighterStrokes,
                     foregroundStrokes: foregroundStrokes
                 )
                 cmdBuffer.present(drawable)
@@ -264,16 +244,29 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             }
         }
 
-        // PASS 2: Fast Single Main Canvas Pass when no pencil strokes require MAX scratch compositing
-        renderPass.colorAttachments[0].loadAction = .clear
-        renderPass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        guard let encoder = cmdBuffer.makeRenderCommandEncoder(descriptor: renderPass) else { return }
-
-        if isHighlighterBehindText,
-           let hiTex = highlighterTexture,
-           (!highlighterStrokes.isEmpty || activeIsHighlight) {
-            compositeHighlighterTexture(hiTex, encoder: encoder, opacity: 0.42)
+        // Fast Single-Pass Path (plus per-opacity-bucket offscreen highlighter compositing)
+        var hasClearedDrawable = false
+        if isHighlighterBehindText, hasHighlighterWork, let hiTex = highlighterTexture {
+            renderHighlighterBuckets(
+                cmdBuffer: cmdBuffer,
+                drawableTexture: drawable.texture,
+                hasClearedDrawable: &hasClearedDrawable,
+                hiTex: hiTex,
+                highlighterStrokes: highlighterStrokes,
+                activeHighlight: activeIsHighlight ? activeStrokeSnapshot : nil,
+                proj: proj,
+                projSelected: projSelected
+            )
         }
+
+        let mainPass = MTLRenderPassDescriptor()
+        mainPass.colorAttachments[0].texture = drawable.texture
+        mainPass.colorAttachments[0].loadAction = hasClearedDrawable ? .load : .clear
+        mainPass.colorAttachments[0].storeAction = .store
+        mainPass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        hasClearedDrawable = true
+
+        guard let encoder = cmdBuffer.makeRenderCommandEncoder(descriptor: mainPass) else { return }
 
         encoder.setRenderPipelineState(inkPipeline)
         for stroke in foregroundStrokes {
@@ -286,15 +279,82 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             encodeActiveStroke(active, encoder: encoder, proj: proj, alphaOverride: nil)
         }
 
-        if !isHighlighterBehindText,
-           let hiTex = highlighterTexture,
-           (!highlighterStrokes.isEmpty || activeIsHighlight) {
-            compositeHighlighterTexture(hiTex, encoder: encoder, opacity: 0.42)
+        encoder.endEncoding()
+
+        if !isHighlighterBehindText, hasHighlighterWork, let hiTex = highlighterTexture {
+            renderHighlighterBuckets(
+                cmdBuffer: cmdBuffer,
+                drawableTexture: drawable.texture,
+                hasClearedDrawable: &hasClearedDrawable,
+                hiTex: hiTex,
+                highlighterStrokes: highlighterStrokes,
+                activeHighlight: activeIsHighlight ? activeStrokeSnapshot : nil,
+                proj: proj,
+                projSelected: projSelected
+            )
         }
 
-        encoder.endEncoding()
         cmdBuffer.present(drawable)
         cmdBuffer.commit()
+    }
+
+    private func highlighterAlphaBucket(for alpha: Double) -> Int {
+        max(2, min(50, Int((max(0.05, min(1.0, alpha)) * 50.0).rounded())))
+    }
+
+    private func renderHighlighterBuckets(
+        cmdBuffer: MTLCommandBuffer,
+        drawableTexture: MTLTexture,
+        hasClearedDrawable: inout Bool,
+        hiTex: MTLTexture,
+        highlighterStrokes: [InkStroke],
+        activeHighlight: (tool: InkToolKind, dash: InkDashPattern, color: ColorRGBA, baseWidth: Double, committed: [CubicInkSegment], predicted: [CubicInkSegment])?,
+        proj: simd_float4x4,
+        projSelected: simd_float4x4
+    ) {
+        var committedByBucket: [Int: [InkStroke]] = [:]
+        for st in highlighterStrokes {
+            let b = highlighterAlphaBucket(for: st.color.a)
+            committedByBucket[b, default: []].append(st)
+        }
+        let activeBucket: Int? = activeHighlight.map { highlighterAlphaBucket(for: $0.color.a) }
+        var allBuckets = Set(committedByBucket.keys)
+        if let activeBucket { allBuckets.insert(activeBucket) }
+
+        for bucket in allBuckets.sorted() {
+            let strokes = committedByBucket[bucket] ?? []
+            let includesActive = (activeBucket == bucket)
+            guard !strokes.isEmpty || includesActive else { continue }
+
+            let hiPass = MTLRenderPassDescriptor()
+            hiPass.colorAttachments[0].texture = hiTex
+            hiPass.colorAttachments[0].loadAction = .clear
+            hiPass.colorAttachments[0].storeAction = .store
+            hiPass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            if let hiEncoder = cmdBuffer.makeRenderCommandEncoder(descriptor: hiPass) {
+                hiEncoder.setRenderPipelineState(highlighterOffscreenPipeline)
+                for stroke in strokes {
+                    let mat = selectedStrokeIDs.contains(stroke.id) ? projSelected : proj
+                    let mult = playbackAlphaMultiplier(for: stroke)
+                    encodeCommittedStroke(stroke, encoder: hiEncoder, proj: mat, alphaOverride: 1.0, alphaMultiplier: mult)
+                }
+                if includesActive, let active = activeHighlight {
+                    encodeActiveStroke(active, encoder: hiEncoder, proj: proj, alphaOverride: 1.0)
+                }
+                hiEncoder.endEncoding()
+            }
+
+            let compPass = MTLRenderPassDescriptor()
+            compPass.colorAttachments[0].texture = drawableTexture
+            compPass.colorAttachments[0].loadAction = hasClearedDrawable ? .load : .clear
+            compPass.colorAttachments[0].storeAction = .store
+            compPass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            hasClearedDrawable = true
+            if let compEnc = cmdBuffer.makeRenderCommandEncoder(descriptor: compPass) {
+                compositeHighlighterTexture(hiTex, encoder: compEnc, opacity: Float(bucket) / 50.0)
+                compEnc.endEncoding()
+            }
+        }
     }
 
     /// Renders `.pencil` strokes via offscreen MAX-blend batches so sharp zig-zag reversals inside one stroke
@@ -305,11 +365,13 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         pencilTexture: MTLTexture,
         proj: simd_float4x4,
         projSelected: simd_float4x4,
-        highlighterStrokesExist: Bool,
+        highlighterStrokes: [InkStroke],
         foregroundStrokes: [InkStroke]
     ) {
         var hasInitializedDrawable = false
         var mainEncoder: MTLRenderCommandEncoder?
+        let activeIsHighlight = (activeStrokeSnapshot?.tool == .highlighter)
+        let hasHighlighterWork = !highlighterStrokes.isEmpty || activeIsHighlight
 
         func ensureMainEncoder() -> MTLRenderCommandEncoder? {
             if let existing = mainEncoder { return existing }
@@ -352,10 +414,20 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             }
         }
 
+        if isHighlighterBehindText, hasHighlighterWork, let hiTex = highlighterTexture {
+            renderHighlighterBuckets(
+                cmdBuffer: cmdBuffer,
+                drawableTexture: drawableTexture,
+                hasClearedDrawable: &hasInitializedDrawable,
+                hiTex: hiTex,
+                highlighterStrokes: highlighterStrokes,
+                activeHighlight: activeIsHighlight ? activeStrokeSnapshot : nil,
+                proj: proj,
+                projSelected: projSelected
+            )
+        }
+
         if let enc = ensureMainEncoder() {
-            if isHighlighterBehindText, let hiTex = highlighterTexture, highlighterStrokesExist {
-                compositeHighlighterTexture(hiTex, encoder: enc, opacity: 0.42)
-            }
             enc.setRenderPipelineState(inkPipeline)
         }
 
@@ -422,11 +494,20 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             }
         }
 
-        if !isHighlighterBehindText, let hiTex = highlighterTexture, highlighterStrokesExist, let enc = ensureMainEncoder() {
-            compositeHighlighterTexture(hiTex, encoder: enc, opacity: 0.42)
-        }
-
         closeMainEncoder()
+
+        if !isHighlighterBehindText, hasHighlighterWork, let hiTex = highlighterTexture {
+            renderHighlighterBuckets(
+                cmdBuffer: cmdBuffer,
+                drawableTexture: drawableTexture,
+                hasClearedDrawable: &hasInitializedDrawable,
+                hiTex: hiTex,
+                highlighterStrokes: highlighterStrokes,
+                activeHighlight: activeIsHighlight ? activeStrokeSnapshot : nil,
+                proj: proj,
+                projSelected: projSelected
+            )
+        }
     }
 
     private func compositeHighlighterTexture(_ texture: MTLTexture, encoder: MTLRenderCommandEncoder, opacity: Float) {
@@ -604,7 +685,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         alphaMultiplier: Float = 1.0
     ) -> StrokeUniformsGPU {
         let displayColor = (isDarkPaper && contentMatchesTheme && tool != .highlighter)
-            ? color.invertedForDarkPaper()
+            ? color.adaptedForDarkPaper(preserveLightColors: isNativeDarkPaper)
             : color
         let finalA = (alphaOverride ?? Float(displayColor.a)) * alphaMultiplier
         let kindVal: Float

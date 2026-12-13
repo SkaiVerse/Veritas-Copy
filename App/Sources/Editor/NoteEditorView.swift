@@ -81,6 +81,22 @@ final class VeritasEditorClipboard {
 
     static let lassoBundlePasteboardType = "com.skaiverse.veritas.lasso-bundle"
     static let textBoxPasteboardType = "com.skaiverse.veritas.textbox"
+    static let linkedExcerptPasteboardType = "com.skaiverse.veritas.linked-excerpt"
+
+    enum LinkedExcerptKind: String, Codable, Sendable {
+        case visualSnapshot
+        case extractedText
+        case image
+    }
+
+    struct LinkedExcerptPayload: Codable, Sendable {
+        var kind: LinkedExcerptKind
+        var source: VeritasDeepLinkSource
+        var text: String?
+        var imageAssetFilename: String?
+        var imageData: Data?
+        var preferredSize: Vec2
+    }
 
     struct LassoBundle: Codable {
         var strokes: [InkStroke]
@@ -96,8 +112,38 @@ final class VeritasEditorClipboard {
 
     private var cachedLasso: LassoBundle?
     private var cachedTextBox: NoteTextBox?
+    private var cachedLinkedExcerpt: LinkedExcerptPayload?
     private var didAttemptLassoRestore = false
     private var didAttemptTextBoxRestore = false
+    private var didAttemptExcerptRestore = false
+    var lastTextDocCursorYByDocID: [UUID: Double] = [:]
+
+    var linkedExcerptPayload: LinkedExcerptPayload? {
+        get {
+            if let cachedLinkedExcerpt { return cachedLinkedExcerpt }
+            guard !didAttemptExcerptRestore else { return nil }
+            didAttemptExcerptRestore = true
+            guard UIPasteboard.general.contains(pasteboardTypes: [Self.linkedExcerptPasteboardType]),
+                  let data = UIPasteboard.general.data(forPasteboardType: Self.linkedExcerptPasteboardType),
+                  let decoded = try? JSONDecoder().decode(LinkedExcerptPayload.self, from: data) else {
+                return nil
+            }
+            cachedLinkedExcerpt = decoded
+            return decoded
+        }
+        set {
+            cachedLinkedExcerpt = newValue
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                UIPasteboard.general.setData(data, forPasteboardType: Self.linkedExcerptPasteboardType)
+            } else if newValue == nil {
+                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                    var item = item
+                    item.removeValue(forKey: Self.linkedExcerptPasteboardType)
+                    return item
+                }
+            }
+        }
+    }
 
     var lassoPayload: LassoBundle? {
         get {
@@ -364,8 +410,40 @@ public struct NoteEditorView: View {
     @State private var actionShapeFillOpacity: Double = 1.0
     @State private var hasPushedShapeFillUndo = false
     @State private var actionCustomStrokeColor: Color = .black
+    @State private var actionShapeStrokeOpacity: Double = 1.0
+    @State private var hasPushedShapeStrokeOpacityUndo = false
     @State private var showTextActionColorPopover = false
     @State private var actionCustomTextColor: Color = .black
+    @State private var actionTextOpacity: Double = 1.0
+    @State private var hasPushedTextOpacityUndo = false
+    @State private var lassoStrokeOpacitySlider: Double = 1.0
+    @State private var hasPushedLassoOpacityUndo = false
+    @State private var showSendExcerptToPageSheet = false
+    @State private var pendingExcerptSourceForPageSheet: (
+        sourceDoc: VeritasDocument,
+        sourceAssetDir: URL,
+        kind: VeritasExcerptPullKind,
+        pageIndex: Int,
+        canvasRect: RectD,
+        selectedBoxes: Set<UUID>,
+        explicitText: String?,
+        explicitImageFilename: String?,
+        fromSecondary: Bool
+    )? = nil
+    @State private var sendExcerptTargetPageSelection: Int = 0
+    enum LongPressTagTarget: Equatable {
+        case page(UUID)
+        case image(UUID)
+        case sticker(UUID)
+        case media(UUID)
+    }
+    @State private var longPressTagTarget: LongPressTagTarget? = nil
+    @State private var longPressCustomTagDraft = ""
+    @State private var splitSecondaryVisibleCenter: Vec2 = Vec2(x: 300, y: 200)
+    @State private var splitSecondaryPaneSize: CGSize = .zero
+    @State private var splitSecondaryViewport: CanvasViewportTransform = CanvasViewportTransform(offset: CGPoint(x: 40, y: 70), zoom: 0.72)
+    @State private var crossPaneDragActiveTargetIsSecondary: Bool? = nil
+    @State private var crossPaneDragLabel: String = "Drop to Pull Linked Excerpt"
     @State private var isConvertingHandwriting = false
     @State private var hasAppliedInitialCentering = false
     @State private var hasAppliedInitialSearchJump = false
@@ -459,6 +537,7 @@ public struct NoteEditorView: View {
         switch activeTool {
         case .pencil: return styleState.pencilColor
         case .highlighter: return styleState.highlighterColor
+        case .shapes: return styleState.shapeStrokeColor
         default: return styleState.penColor
         }
     }
@@ -519,6 +598,34 @@ public struct NoteEditorView: View {
                     unifiedSplitChromeOverlay(rootSize: rootGeo.size)
                         .frame(width: rootGeo.size.width, height: rootGeo.size.height)
                 }
+                if let targetIsSec = crossPaneDragActiveTargetIsSecondary {
+                    HStack(spacing: 0) {
+                        if targetIsSec {
+                            Spacer()
+                                .frame(width: rootGeo.size.width * 0.5)
+                        }
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(palette.accentBadgeBackground, style: StrokeStyle(lineWidth: 2.5, dash: [8, 5]))
+                                .background(palette.accentBadgeBackground.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .padding(10)
+                            Label(crossPaneDragLabel, systemImage: "arrow.down.doc.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(palette.accentBadgeForeground)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(palette.accentBadgeBackground, in: Capsule())
+                                .shadow(color: .black.opacity(0.24), radius: 8, y: 3)
+                        }
+                        .frame(width: rootGeo.size.width * 0.5, height: rootGeo.size.height)
+                        if !targetIsSec {
+                            Spacer()
+                                .frame(width: rootGeo.size.width * 0.5)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .zIndex(2800)
+                }
                 if pagesViewMode != .editing,
                    isPagedCanvas,
                    !document.pages.isEmpty,
@@ -563,11 +670,15 @@ public struct NoteEditorView: View {
                     .zIndex(2500)
                 }
             }
+            .coordinateSpace(name: "RootSplitEditorSpace")
         }
         .ignoresSafeArea(.all, edges: .bottom)
         .background(palette.libraryBackground.ignoresSafeArea())
         .preferredColorScheme(palette.isDark ? .dark : .light)
         .statusBarHidden(!settings.showStatusBarInEditor)
+        .sheet(isPresented: $showSendExcerptToPageSheet) {
+            sendExcerptToPageSheetContent
+        }
         return attachSecondarySheets(to: attachMediaSheets(to: attachLifecycleHooks(to: base)))
     }
 
@@ -630,7 +741,10 @@ public struct NoteEditorView: View {
                             },
                             onExportPDF: { exportVectorPDFToShareSheet(fromSecondary: false) },
                             onExportVeritas: { exportVeritasNoteToShareSheet(fromSecondary: false) },
-                            onOpenDeepLink: { link in navigateToDeepLink(link) }
+                            onOpenDeepLink: { link in navigateToDeepLink(link) },
+                            onSendLinkedExcerptToOtherPane: secondaryDocument == nil ? nil : { payload in
+                                insertLinkedExcerptPayloadFromPrimaryToSplit(payload)
+                            }
                         )
                         .overlay {
                             if showNoteSwitcher {
@@ -781,6 +895,28 @@ public struct NoteEditorView: View {
                         },
                         onBacklinksChanged: {
                             refreshBacklinks()
+                        },
+                        visibleCanvasCenterBinding: $splitSecondaryVisibleCenter,
+                        paneSizeBinding: $splitSecondaryPaneSize,
+                        viewportSnapshotBinding: $splitSecondaryViewport,
+                        onCrossPaneDragUpdate: { rootPt, kindLabel in
+                            let dividerX = max(120, containerSize.width)
+                            if rootPt.x < dividerX {
+                                crossPaneDragActiveTargetIsSecondary = false
+                                crossPaneDragLabel = kindLabel
+                            } else {
+                                crossPaneDragActiveTargetIsSecondary = nil
+                            }
+                        },
+                        onCrossPaneDropPayload: { payload, rootPt in
+                            crossPaneDragActiveTargetIsSecondary = nil
+                            let dividerX = max(120, containerSize.width)
+                            guard rootPt == .zero || rootPt.x < dividerX else { return false }
+                            let targetCanvasPt: Vec2? = (rootPt == .zero) ? nil : viewport.viewToCanvas(rootPt)
+                            return insertLinkedExcerptPayloadFromSplitToPrimary(payload, canvasDropPoint: targetCanvasPt)
+                        },
+                        onCrossPaneCancel: {
+                            crossPaneDragActiveTargetIsSecondary = nil
                         }
                     )
                 }
@@ -1859,7 +1995,7 @@ public struct NoteEditorView: View {
                 var shape = ShapeObject(
                     kind: kind,
                     rect: rect,
-                    strokeColor: canonicalColorForStorage(styleState.penColor),
+                    strokeColor: canonicalColorForStorage(styleState.shapeStrokeColor),
                     fillColor: styleState.shapeFillColor,
                     strokeWidth: styleState.shapeHasStroke ? styleState.shapeStrokeWidth : 0.0,
                     dashPattern: styleState.dashPattern,
@@ -2369,6 +2505,16 @@ public struct NoteEditorView: View {
                                     }
                                 }
                         )
+                        .simultaneousGesture(
+                            LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                                .onEnded { _ in
+                                    selectedStickerID = st.id
+                                    longPressCanvasMenuPoint = Vec2(
+                                        baseRect.midX,
+                                        max(baseRect.y + 32, baseRect.midY - min(baseRect.height * 0.2, 60))
+                                    )
+                                }
+                        )
                         .onTapGesture {
                             selectedImageID = nil
                             selectedMediaEmbedID = nil
@@ -2565,6 +2711,16 @@ public struct NoteEditorView: View {
                 }
                 .frame(width: w, height: h)
                 .clipShape(RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous))
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                        .onEnded { _ in
+                            guard isSel else { return }
+                            longPressCanvasMenuPoint = Vec2(
+                                embed.rect.midX,
+                                max(embed.rect.y + 32, embed.rect.midY - min(embed.rect.height * 0.2, 60))
+                            )
+                        }
+                )
                 .background(
                     RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous)
                         .fill(palette.cardBackground)
@@ -2872,7 +3028,25 @@ public struct NoteEditorView: View {
         let displayCol = displayTextColor(for: box)
 
         ZStack(alignment: .topLeading) {
-            if box.cornerRadius > 0.5 {
+            if box.deepLinkSource != nil {
+                let isDarkCard = isPageBackgroundDark(atPageIndex: box.pageIndex)
+                let cardFill = isDarkCard ? Color(hex: "#162033").opacity(0.95) : Color(hex: "#F4F7FC").opacity(0.97)
+                let cardStroke = isDarkCard ? Color.white.opacity(0.24) : palette.accentBadgeBackground.opacity(0.35)
+                RoundedRectangle(cornerRadius: max(6, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
+                    .fill(cardFill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: max(6, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
+                            .stroke(cardStroke, lineWidth: 1)
+                    )
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(palette.accentBadgeBackground)
+                            .frame(width: max(2.5, 3.0 * min(1.4, viewport.zoom)))
+                            .padding(.vertical, 4)
+                            .padding(.leading, 2)
+                    }
+                    .allowsHitTesting(false)
+            } else if box.cornerRadius > 0.5 {
                 RoundedRectangle(cornerRadius: CGFloat(box.cornerRadius) * viewport.zoom, style: .continuous)
                     .fill(isPageBackgroundDark(atPageIndex: box.pageIndex) ? Color.white.opacity(0.06) : Color.black.opacity(0.035))
                     .overlay(
@@ -2964,16 +3138,58 @@ public struct NoteEditorView: View {
         .frame(width: w, height: h)
         .contentShape(Rectangle())
         .gesture(
-            DragGesture(minimumDistance: 5, coordinateSpace: .named("EditorCanvasSpace"))
+            DragGesture(minimumDistance: 5, coordinateSpace: .named("RootSplitEditorSpace"))
                 .onChanged { val in
+                    let dividerX = max(120, containerSize.width) + 2
+                    if secondaryDocument != nil, isSelectedBox, !isEditing, !box.isLocked, val.location.x > dividerX {
+                        if imageDragStartRect == nil {
+                            imageDragStartRect = box.rect
+                        }
+                        if let base = imageDragStartRect,
+                           let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                            document.textBoxes[idx].rect = base
+                        }
+                        crossPaneDragActiveTargetIsSecondary = true
+                        crossPaneDragLabel = "Drop to Pull Linked Text"
+                        return
+                    }
+                    if crossPaneDragActiveTargetIsSecondary != nil {
+                        crossPaneDragActiveTargetIsSecondary = nil
+                    }
+                    let originOffset = CGPoint(
+                        x: val.translation.width,
+                        y: val.translation.height
+                    )
                     handleTextBoxDragChanged(
                         box: box,
                         isSelectedBox: isSelectedBox,
                         isEditing: isEditing,
-                        translation: val.translation
+                        translation: originOffset
                     )
                 }
-                .onEnded { _ in
+                .onEnded { val in
+                    let dividerX = max(120, containerSize.width) + 2
+                    if secondaryDocument != nil,
+                       crossPaneDragActiveTargetIsSecondary == true,
+                       val.location.x > dividerX {
+                        crossPaneDragActiveTargetIsSecondary = nil
+                        if let base = imageDragStartRect,
+                           let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                            document.textBoxes[idx].rect = base
+                        }
+                        imageDragStartRect = nil
+                        let localRight = CGPoint(x: val.location.x - dividerX, y: val.location.y)
+                        let dropCanvasPt = splitSecondaryViewport.viewToCanvas(localRight)
+                        pullExcerptFromPrimaryToSplit(
+                            kind: .extractedText,
+                            explicitRect: box.rect,
+                            explicitPageIndex: box.pageIndex,
+                            explicitText: box.text,
+                            explicitDropPoint: dropCanvasPt
+                        )
+                        return
+                    }
+                    crossPaneDragActiveTargetIsSecondary = nil
                     handleTextBoxDragEnded(boxID: box.id)
                 }
         )
@@ -3095,21 +3311,46 @@ public struct NoteEditorView: View {
                 Text("Move")
                     .font(.system(size: 11, weight: .semibold))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(palette.accentBadgeForeground)
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .background(palette.accentBlue, in: Capsule())
+            .background(palette.accentBadgeBackground, in: Capsule())
             .shadow(radius: 4)
             .contentShape(Capsule())
             .gesture(
-                DragGesture(minimumDistance: 2, coordinateSpace: .named("EditorCanvasSpace"))
+                DragGesture(minimumDistance: 2, coordinateSpace: .named("RootSplitEditorSpace"))
                     .onChanged { val in
+                        let dividerX = max(120, containerSize.width) + 2
+                        if secondaryDocument != nil, val.location.x > dividerX {
+                            lassoDragTranslationCanvas = .zero
+                            crossPaneDragActiveTargetIsSecondary = true
+                            crossPaneDragLabel = "Drop to Pull Linked Excerpt"
+                            return
+                        }
+                        if crossPaneDragActiveTargetIsSecondary != nil {
+                            crossPaneDragActiveTargetIsSecondary = nil
+                        }
                         lassoDragTranslationCanvas = clampedLassoDragTranslation(Vec2(
                             Double(val.translation.width / viewport.zoom),
                             Double(val.translation.height / viewport.zoom)
                         ))
                     }
-                    .onEnded { _ in
+                    .onEnded { val in
+                        let dividerX = max(120, containerSize.width) + 2
+                        if secondaryDocument != nil,
+                           crossPaneDragActiveTargetIsSecondary == true,
+                           val.location.x > dividerX {
+                            crossPaneDragActiveTargetIsSecondary = nil
+                            lassoDragTranslationCanvas = .zero
+                            let localRight = CGPoint(x: val.location.x - dividerX, y: val.location.y)
+                            let dropCanvasPt = splitSecondaryViewport.viewToCanvas(localRight)
+                            pullExcerptFromPrimaryToSplit(
+                                kind: .visualSnapshot,
+                                explicitDropPoint: dropCanvasPt
+                            )
+                            return
+                        }
+                        crossPaneDragActiveTargetIsSecondary = nil
                         commitLassoTranslation()
                     }
             )
@@ -3402,12 +3643,24 @@ public struct NoteEditorView: View {
                 Color.white.opacity(0.001)
                     .contentShape(Rectangle())
                     .gesture(
-                        DragGesture(minimumDistance: 4, coordinateSpace: .named("EditorCanvasSpace"))
+                        DragGesture(minimumDistance: 4, coordinateSpace: .named("RootSplitEditorSpace"))
                             .onChanged { val in
                                 selectedImageID = imgID
                                 if imageDragStartRect == nil {
                                     pushUndoSnapshot()
                                     imageDragStartRect = document.images.first(where: { $0.id == imgID })?.rect
+                                }
+                                let dividerX = max(120, containerSize.width) + 2
+                                if secondaryDocument != nil, val.location.x > dividerX,
+                                   let base = imageDragStartRect,
+                                   let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                    document.images[idx].rect = base
+                                    crossPaneDragActiveTargetIsSecondary = true
+                                    crossPaneDragLabel = "Drop to Pull Linked Image"
+                                    return
+                                }
+                                if crossPaneDragActiveTargetIsSecondary != nil {
+                                    crossPaneDragActiveTargetIsSecondary = nil
                                 }
                                 if let base = imageDragStartRect,
                                    let idx = document.images.firstIndex(where: { $0.id == imgID }) {
@@ -3422,10 +3675,42 @@ public struct NoteEditorView: View {
                                     document.images[idx].pageIndex = bounded.pageIndex
                                 }
                             }
-                            .onEnded { _ in
+                            .onEnded { val in
+                                let dividerX = max(120, containerSize.width) + 2
+                                if secondaryDocument != nil,
+                                   crossPaneDragActiveTargetIsSecondary == true,
+                                   val.location.x > dividerX,
+                                   let base = imageDragStartRect {
+                                    crossPaneDragActiveTargetIsSecondary = nil
+                                    if let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                        document.images[idx].rect = base
+                                    }
+                                    imageDragStartRect = nil
+                                    let localRight = CGPoint(x: val.location.x - dividerX, y: val.location.y)
+                                    let dropCanvasPt = splitSecondaryViewport.viewToCanvas(localRight)
+                                    pullExcerptFromPrimaryToSplit(
+                                        kind: .visualSnapshot,
+                                        explicitRect: imgObj.rect,
+                                        explicitPageIndex: imgObj.pageIndex,
+                                        explicitImageFilename: imgObj.assetFilename,
+                                        explicitDropPoint: dropCanvasPt
+                                    )
+                                    return
+                                }
+                                crossPaneDragActiveTargetIsSecondary = nil
                                 imageDragStartRect = nil
                                 document.modifiedAt = Date()
                                 onSaveDocument(document)
+                            }
+                    )
+                    .simultaneousGesture(
+                        LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                            .onEnded { _ in
+                                selectedImageID = imgID
+                                longPressCanvasMenuPoint = Vec2(
+                                    imgObj.rect.midX,
+                                    max(imgObj.rect.y + 32, imgObj.rect.midY - min(imgObj.rect.height * 0.2, 60))
+                                )
                             }
                     )
                     .onTapGesture {
@@ -4162,10 +4447,10 @@ public struct NoteEditorView: View {
                         Text("\(backlinksBadgeLinks.count)")
                             .font(.system(size: 12, weight: .bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.accentBadgeForeground)
                     .padding(.horizontal, 10)
                     .frame(height: 36)
-                    .background(palette.accentBlue, in: Capsule())
+                    .background(palette.accentBadgeBackground, in: Capsule())
                     .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
                 }
                 .buttonStyle(.plain)
@@ -4452,7 +4737,10 @@ public struct NoteEditorView: View {
                     let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
                     switch activeTool {
                     case .pencil: styleState.pencilColor = picked
-                    case .highlighter: styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 0.42)
+                    case .highlighter:
+                        let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleState.highlighterColor.a)
+                        styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
+                    case .shapes: styleState.shapeStrokeColor = picked
                     default: styleState.penColor = picked
                     }
                 },
@@ -5016,6 +5304,7 @@ public struct NoteEditorView: View {
                             selectedWhiteboardPDFPageID = nil
                         },
                         selectedCanvasItemKey: primarySelectedCanvasItemKey,
+                        selectedCanvasMediaKeys: primarySelectedCanvasMediaKeys,
                         onSaveDocument: {
                             onSaveDocument(document)
                         },
@@ -5051,6 +5340,18 @@ public struct NoteEditorView: View {
         if let id = selectedMediaEmbedID { return "media:\(id.uuidString)" }
         if let id = selectedWhiteboardPDFPageID { return "pdf:\(id.uuidString)" }
         return nil
+    }
+
+    private var primarySelectedCanvasMediaKeys: Set<String> {
+        var keys = Set<String>()
+        if let single = primarySelectedCanvasItemKey { keys.insert(single) }
+        keys.formUnion(lassoSelectedImageIDs.map { "image:\($0.uuidString)" })
+        keys.formUnion(lassoSelectedStickerIDs.map { "sticker:\($0.uuidString)" })
+        keys.formUnion(lassoSelectedMediaIDs.map { "media:\($0.uuidString)" })
+        if document.layoutMode == .whiteboard {
+            keys.formUnion(lassoSelectedPDFPageIDs.map { "pdf:\($0.uuidString)" })
+        }
+        return keys
     }
 
     @ViewBuilder
@@ -5154,7 +5455,10 @@ public struct NoteEditorView: View {
                 let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
                 switch activeTool {
                 case .pencil: styleState.pencilColor = picked
-                case .highlighter: styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 0.42)
+                case .highlighter:
+                    let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleState.highlighterColor.a)
+                    styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
+                case .shapes: styleState.shapeStrokeColor = picked
                 default: styleState.penColor = picked
                 }
             },
@@ -5393,6 +5697,10 @@ public struct NoteEditorView: View {
 
             // 3. Stroke Width Slider + Dash + Color Swatches Popover (slider instead of pt dropdown!)
             Button {
+                if let shape {
+                    actionShapeStrokeOpacity = max(0.05, shape.strokeColor.a)
+                    actionCustomStrokeColor = Color(rgba: ColorRGBA(r: shape.strokeColor.r, g: shape.strokeColor.g, b: shape.strokeColor.b, a: 1.0))
+                }
                 showShapeActionStrokePopover.toggle()
             } label: {
                 let sw = shape?.strokeWidth ?? 0
@@ -5517,6 +5825,66 @@ public struct NoteEditorView: View {
                     .font(.system(size: 16, weight: .medium))
                     .frame(width: 34, height: 34)
                     .contentShape(Rectangle())
+            }
+
+            if let shape {
+                Menu {
+                    if secondaryDocument != nil {
+                        Button {
+                            pullExcerptFromPrimaryToSplit(
+                                kind: .visualSnapshot,
+                                explicitRect: shape.rect,
+                                explicitPageIndex: shape.pageIndex
+                            )
+                        } label: {
+                            Label("Send Visual Excerpt to Split →", systemImage: "photo.badge.arrow.down")
+                        }
+                        if !shape.labelText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button {
+                                pullExcerptFromPrimaryToSplit(
+                                    kind: .extractedText,
+                                    explicitRect: shape.rect,
+                                    explicitPageIndex: shape.pageIndex,
+                                    explicitText: shape.labelText
+                                )
+                            } label: {
+                                Label("Send Text Excerpt to Split →", systemImage: "text.quote")
+                            }
+                        }
+                        Divider()
+                    }
+                    if document.layoutMode != .whiteboard && document.pages.count > 1 {
+                        Button {
+                            openSendExcerptToPageSheetFromPrimary(
+                                kind: .visualSnapshot,
+                                explicitRect: shape.rect,
+                                explicitPageIndex: shape.pageIndex
+                            )
+                        } label: {
+                            Label("Send Excerpt to Page…", systemImage: "doc.on.doc")
+                        }
+                    }
+                    Button {
+                        copyExcerptToClipboardFromPrimary(
+                            kind: .visualSnapshot,
+                            explicitRect: shape.rect,
+                            explicitPageIndex: shape.pageIndex
+                        )
+                    } label: {
+                        Label("Copy Visual Excerpt", systemImage: "camera.viewfinder")
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.up.right.doc.on.clipboard")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Excerpt")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                }
             }
 
             // 7. Delete Shape
@@ -5739,7 +6107,7 @@ public struct NoteEditorView: View {
                     let isSel = currentWidth > 0 && abs(currentStrokeColor.r - col.r) < 0.04 && abs(currentStrokeColor.g - col.g) < 0.04 && abs(currentStrokeColor.b - col.b) < 0.04
                     Button {
                         if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) {
-                            updateShapeStroke(at: i, color: col)
+                            updateShapeStroke(at: i, color: col.withAlpha(actionShapeStrokeOpacity))
                         }
                     } label: {
                         Circle()
@@ -5751,6 +6119,41 @@ public struct NoteEditorView: View {
                 }
             }
 
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Stroke Opacity")
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                    Text("\(Int(round(currentStrokeColor.a * 100)))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Slider(
+                    value: $actionShapeStrokeOpacity,
+                    in: 0.05...1.0,
+                    onEditingChanged: { editing in
+                        if editing {
+                            if !hasPushedShapeStrokeOpacityUndo {
+                                pushUndoSnapshot()
+                                hasPushedShapeStrokeOpacityUndo = true
+                            }
+                        } else {
+                            hasPushedShapeStrokeOpacityUndo = false
+                            document.modifiedAt = Date()
+                            onSaveDocument(document)
+                        }
+                    }
+                )
+                .onChange(of: actionShapeStrokeOpacity) { _, newAlpha in
+                    guard let i = document.shapes.firstIndex(where: { $0.id == shapeID }) else { return }
+                    if !hasPushedShapeStrokeOpacityUndo {
+                        pushUndoSnapshot()
+                        hasPushedShapeStrokeOpacityUndo = true
+                    }
+                    document.shapes[i].strokeColor = document.shapes[i].strokeColor.withAlpha(newAlpha)
+                }
+            }
+
             ColorPicker("Custom Stroke", selection: $actionCustomStrokeColor, supportsOpacity: false)
                 .font(.caption)
                 .onChange(of: actionCustomStrokeColor) { _, picked in
@@ -5758,7 +6161,7 @@ public struct NoteEditorView: View {
                     let ui = UIColor(picked)
                     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
                     ui.getRed(&r, green: &g, blue: &b, alpha: &a)
-                    updateShapeStroke(at: i, color: ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 1.0))
+                    updateShapeStroke(at: i, color: ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: actionShapeStrokeOpacity))
                 }
 
             Button {
@@ -5976,6 +6379,57 @@ public struct NoteEditorView: View {
                     .contentShape(Rectangle())
             }
 
+            if let currentBox {
+                Menu {
+                    if secondaryDocument != nil {
+                        Button {
+                            pullExcerptFromPrimaryToSplit(
+                                kind: .extractedText,
+                                explicitRect: currentBox.rect,
+                                explicitPageIndex: currentBox.pageIndex,
+                                explicitText: currentBox.text
+                            )
+                        } label: {
+                            Label("Send Text Excerpt to Split →", systemImage: "text.quote")
+                        }
+                        Divider()
+                    }
+                    if document.layoutMode != .whiteboard && document.pages.count > 1 {
+                        Button {
+                            openSendExcerptToPageSheetFromPrimary(
+                                kind: .extractedText,
+                                explicitRect: currentBox.rect,
+                                explicitPageIndex: currentBox.pageIndex,
+                                explicitText: currentBox.text
+                            )
+                        } label: {
+                            Label("Send Excerpt to Page…", systemImage: "doc.on.doc")
+                        }
+                    }
+                    Button {
+                        copyExcerptToClipboardFromPrimary(
+                            kind: .extractedText,
+                            explicitRect: currentBox.rect,
+                            explicitPageIndex: currentBox.pageIndex,
+                            explicitText: currentBox.text
+                        )
+                    } label: {
+                        Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.up.right.doc.on.clipboard")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Excerpt")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                }
+            }
+
             // 7. Delete
             Button(role: .destructive) {
                 pushUndoSnapshot()
@@ -6104,6 +6558,10 @@ public struct NoteEditorView: View {
 
                 // Visual 24-color swatch popover (replaces raw hex dropdown!)
                 Button {
+                    if let cur = document.textBoxes.first(where: { $0.id == boxID })?.color {
+                        actionTextOpacity = max(0.05, cur.a)
+                        actionCustomTextColor = Color(rgba: ColorRGBA(r: cur.r, g: cur.g, b: cur.b, a: 1.0))
+                    }
                     showTextActionColorPopover.toggle()
                 } label: {
                     Circle()
@@ -6226,7 +6684,7 @@ public struct NoteEditorView: View {
                     Button {
                         if let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) {
                             pushUndoSnapshot()
-                            document.textBoxes[i].color = col
+                            document.textBoxes[i].color = col.withAlpha(actionTextOpacity)
                             document.modifiedAt = Date()
                             onSaveDocument(document)
                         }
@@ -6239,6 +6697,40 @@ public struct NoteEditorView: View {
                     .buttonStyle(.plain)
                 }
             }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Opacity")
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                    Text("\(Int(round((curColor?.a ?? actionTextOpacity) * 100)))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Slider(
+                    value: $actionTextOpacity,
+                    in: 0.05...1.0,
+                    onEditingChanged: { editing in
+                        if editing {
+                            if !hasPushedTextOpacityUndo {
+                                pushUndoSnapshot()
+                                hasPushedTextOpacityUndo = true
+                            }
+                        } else {
+                            hasPushedTextOpacityUndo = false
+                            document.modifiedAt = Date()
+                            onSaveDocument(document)
+                        }
+                    }
+                )
+                .onChange(of: actionTextOpacity) { _, newAlpha in
+                    guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
+                    if !hasPushedTextOpacityUndo {
+                        pushUndoSnapshot()
+                        hasPushedTextOpacityUndo = true
+                    }
+                    document.textBoxes[i].color = document.textBoxes[i].color.withAlpha(newAlpha)
+                }
+            }
             ColorPicker("Custom Color", selection: $actionCustomTextColor, supportsOpacity: false)
                 .font(.caption)
                 .onChange(of: actionCustomTextColor) { _, picked in
@@ -6247,7 +6739,7 @@ public struct NoteEditorView: View {
                     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
                     ui.getRed(&r, green: &g, blue: &b, alpha: &a)
                     pushUndoSnapshot()
-                    document.textBoxes[i].color = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 1.0)
+                    document.textBoxes[i].color = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: actionTextOpacity)
                     document.modifiedAt = Date()
                     onSaveDocument(document)
                 }
@@ -6447,33 +6939,59 @@ public struct NoteEditorView: View {
             }
             .help("Subtract next lasso from selection")
 
-            if isDualCanvasSplit && secondaryDocument != nil && (lassoPDFRegion != nil || (lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10)) {
+            if lassoPDFRegion != nil || (lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10) {
                 Divider().frame(height: 18)
 
                 Menu {
-                    Button {
-                        pullExcerptFromPrimaryToSplit(kind: .visualSnapshot)
-                    } label: {
-                        Label("Pull Visual Excerpt →", systemImage: "photo.badge.arrow.down")
+                    if secondaryDocument != nil {
+                        Button {
+                            pullExcerptFromPrimaryToSplit(kind: .visualSnapshot)
+                        } label: {
+                            Label("Send Visual Excerpt to Split →", systemImage: "photo.badge.arrow.down")
+                        }
+                        Button {
+                            pullExcerptFromPrimaryToSplit(kind: .extractedText)
+                        } label: {
+                            Label("Send Text Excerpt to Split →", systemImage: "text.quote")
+                        }
+                        Divider()
+                    }
+                    if document.layoutMode != .whiteboard && document.pages.count > 1 {
+                        Button {
+                            openSendExcerptToPageSheetFromPrimary(kind: .visualSnapshot)
+                        } label: {
+                            Label("Send Visual Excerpt to Page…", systemImage: "doc.on.doc")
+                        }
+                        Button {
+                            openSendExcerptToPageSheetFromPrimary(kind: .extractedText)
+                        } label: {
+                            Label("Send Text Excerpt to Page…", systemImage: "doc.text")
+                        }
+                        Divider()
                     }
                     Button {
-                        pullExcerptFromPrimaryToSplit(kind: .extractedText)
+                        copyExcerptToClipboardFromPrimary(kind: .visualSnapshot)
                     } label: {
-                        Label("Pull Text Excerpt →", systemImage: "text.quote")
+                        Label("Copy Visual Excerpt", systemImage: "camera.viewfinder")
+                    }
+                    Button {
+                        copyExcerptToClipboardFromPrimary(kind: .extractedText)
+                    } label: {
+                        Label("Copy Text Excerpt", systemImage: "doc.on.clipboard")
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "arrow.right.doc.on.clipboard")
+                        Image(systemName: "arrow.up.right.doc.on.clipboard")
                             .font(.system(size: 13, weight: .semibold))
                         Text("Excerpt")
                             .font(.caption.weight(.semibold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.accentBadgeForeground)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
-                    .background(palette.accentBlue, in: Capsule())
+                    .background(palette.accentBadgeBackground, in: Capsule())
                 }
-                .help("Send linked excerpt to right split note")
+                .help("Pull or copy linked excerpt")
             }
 
             Divider().frame(height: 18)
@@ -6482,8 +7000,12 @@ public struct NoteEditorView: View {
             Button {
                 if let firstStroke = document.strokes.first(where: { lassoSelectedStrokeIDs.contains($0.id) }) {
                     lassoStrokeWidthSlider = firstStroke.baseWidth
+                    lassoStrokeOpacitySlider = max(0.05, firstStroke.color.a)
                 } else if let firstShape = document.shapes.first(where: { lassoSelectedShapeIDs.contains($0.id) }) {
                     lassoStrokeWidthSlider = max(1.0, firstShape.strokeWidth)
+                    lassoStrokeOpacitySlider = max(0.05, firstShape.strokeColor.a)
+                } else if let firstTape = document.tapes.first(where: { lassoSelectedTapeIDs.contains($0.id) }) {
+                    lassoStrokeOpacitySlider = max(0.05, firstTape.color.a)
                 }
                 if let firstShape = document.shapes.first(where: { lassoSelectedShapeIDs.contains($0.id) }) {
                     if let fill = firstShape.fillColor {
@@ -6583,6 +7105,42 @@ public struct NoteEditorView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Convert selected shapes into an editable Mind Map")
+            }
+
+            let lassoSelSets = currentLassoSelectionSets
+            let canGroup = lassoSelSets.count >= 2 && !CanvasSelectionTransforms.allElementsInSelectionShareSingleGroup(in: document, selection: lassoSelSets)
+            let canUngroup = !CanvasSelectionTransforms.distinctGroupIDs(in: document, selection: lassoSelSets).isEmpty
+            if canGroup {
+                Button { groupPrimaryLassoSelection() } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "rectangle.3.group")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Group")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(palette.accentBlue)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(palette.accentBlue.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Group selected objects")
+            }
+            if canUngroup {
+                Button { ungroupPrimaryLassoSelection() } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "rectangle.3.group.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Ungroup")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.orange.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Ungroup selected group")
             }
 
             // 7. Rotate 90°
@@ -6736,7 +7294,7 @@ public struct NoteEditorView: View {
                             abs($0.r - col.r) < 0.04 && abs($0.g - col.g) < 0.04 && abs($0.b - col.b) < 0.04
                         } ?? false
                         Button {
-                            recolorLassoSelection(col)
+                            recolorLassoSelection(col.withAlpha(lassoStrokeOpacitySlider))
                         } label: {
                             Circle()
                                 .fill(Color(rgba: col))
@@ -6747,13 +7305,46 @@ public struct NoteEditorView: View {
                     }
                 }
 
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(hasShapes ? "Stroke / Ink Opacity" : "Opacity")
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                        Text("\(Int(round((activeStrokeColor?.a ?? lassoStrokeOpacitySlider) * 100)))%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(
+                        value: $lassoStrokeOpacitySlider,
+                        in: 0.05...1.0,
+                        onEditingChanged: { editing in
+                            if editing {
+                                if !hasPushedLassoOpacityUndo {
+                                    pushUndoSnapshot()
+                                    hasPushedLassoOpacityUndo = true
+                                }
+                            } else {
+                                hasPushedLassoOpacityUndo = false
+                                updateLassoStrokeOpacity(lassoStrokeOpacitySlider, commitSave: true)
+                            }
+                        }
+                    )
+                    .onChange(of: lassoStrokeOpacitySlider) { _, newAlpha in
+                        if !hasPushedLassoOpacityUndo {
+                            pushUndoSnapshot()
+                            hasPushedLassoOpacityUndo = true
+                        }
+                        updateLassoStrokeOpacity(newAlpha, commitSave: false)
+                    }
+                }
+
                 ColorPicker("Custom Color", selection: $lassoCustomColor, supportsOpacity: false)
                     .font(.caption)
                     .onChange(of: lassoCustomColor) { _, picked in
                         let ui = UIColor(picked)
                         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
                         ui.getRed(&r, green: &g, blue: &b, alpha: &a)
-                        recolorLassoSelection(ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 1.0))
+                        recolorLassoSelection(ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: lassoStrokeOpacitySlider))
                     }
 
                 if hasShapes {
@@ -7598,22 +8189,30 @@ public struct NoteEditorView: View {
         }
 
         // Priority: Images -> TextBoxes -> Shapes (outline/label/filled) -> Stickers -> Media Embeds
-        if let hitImgID = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) })?.id {
+        if let hitImg = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) }) {
+            pendingPasteCanvasPoint = nil
+            if let gid = hitImg.groupID {
+                selectGroupAsLasso(gid)
+                return
+            }
             clearLassoSelection()
             selectedShapeID = nil
             selectedTextBoxID = nil
             selectedStickerID = nil
             selectedMediaEmbedID = nil
             selectedWhiteboardPDFPageID = nil
-            selectedImageID = hitImgID
-            pendingPasteCanvasPoint = nil
+            selectedImageID = hitImg.id
             return
         }
 
-        if let hitBoxID = document.textBoxes.last(where: { effectiveTextHitRect(for: $0).insetBy(dx: -6, dy: -6).contains(canvasPt) })?.id {
-            if !document.audioTracks.isEmpty,
-               let ts = document.textBoxes.first(where: { $0.id == hitBoxID })?.audioOffsetSeconds {
+        if let hitBox = document.textBoxes.last(where: { effectiveTextHitRect(for: $0).insetBy(dx: -6, dy: -6).contains(canvasPt) }) {
+            if !document.audioTracks.isEmpty, let ts = hitBox.audioOffsetSeconds {
                 playFirstAudioTrack(seekTo: ts)
+                return
+            }
+            pendingPasteCanvasPoint = nil
+            if let gid = hitBox.groupID {
+                selectGroupAsLasso(gid)
                 return
             }
             clearLassoSelection()
@@ -7622,12 +8221,16 @@ public struct NoteEditorView: View {
             selectedStickerID = nil
             selectedMediaEmbedID = nil
             selectedWhiteboardPDFPageID = nil
-            selectedTextBoxID = hitBoxID
-            pendingPasteCanvasPoint = nil
+            selectedTextBoxID = hitBox.id
             return
         }
 
         if let hitShapeID = hitTestShape(at: canvasPt) {
+            pendingPasteCanvasPoint = nil
+            if let gid = document.shapes.first(where: { $0.id == hitShapeID })?.groupID {
+                selectGroupAsLasso(gid)
+                return
+            }
             clearLassoSelection()
             selectedTextBoxID = nil
             selectedImageID = nil
@@ -7635,31 +8238,38 @@ public struct NoteEditorView: View {
             selectedMediaEmbedID = nil
             selectedWhiteboardPDFPageID = nil
             selectedShapeID = hitShapeID
-            pendingPasteCanvasPoint = nil
             return
         }
 
-        if let hitStickerID = document.stickers.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(canvasPt) })?.id {
+        if let hitSticker = document.stickers.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(canvasPt) }) {
+            pendingPasteCanvasPoint = nil
+            if let gid = hitSticker.groupID {
+                selectGroupAsLasso(gid)
+                return
+            }
             clearLassoSelection()
             selectedShapeID = nil
             selectedTextBoxID = nil
             selectedImageID = nil
             selectedMediaEmbedID = nil
             selectedWhiteboardPDFPageID = nil
-            selectedStickerID = hitStickerID
-            pendingPasteCanvasPoint = nil
+            selectedStickerID = hitSticker.id
             return
         }
 
-        if let hitMediaID = document.mediaEmbeds.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) })?.id {
+        if let hitMedia = document.mediaEmbeds.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) }) {
+            pendingPasteCanvasPoint = nil
+            if let gid = hitMedia.groupID {
+                selectGroupAsLasso(gid)
+                return
+            }
             clearLassoSelection()
             selectedShapeID = nil
             selectedTextBoxID = nil
             selectedImageID = nil
             selectedStickerID = nil
             selectedWhiteboardPDFPageID = nil
-            selectedMediaEmbedID = hitMediaID
-            pendingPasteCanvasPoint = nil
+            selectedMediaEmbedID = hitMedia.id
             return
         }
 
@@ -7682,6 +8292,11 @@ public struct NoteEditorView: View {
                              abs(canvasPt.y - r.maxY) <= borderTol
             let clipboardEmpty = (copiedLassoPayload == nil && copiedTextBoxPayload == nil)
             if selectedWhiteboardPDFPageID != hitPDF.id && (nearBorder || clipboardEmpty) {
+                pendingPasteCanvasPoint = nil
+                if let gid = hitPDF.groupID {
+                    selectGroupAsLasso(gid)
+                    return
+                }
                 clearLassoSelection()
                 selectedShapeID = nil
                 selectedTextBoxID = nil
@@ -7689,7 +8304,6 @@ public struct NoteEditorView: View {
                 selectedStickerID = nil
                 selectedMediaEmbedID = nil
                 selectedWhiteboardPDFPageID = hitPDF.id
-                pendingPasteCanvasPoint = nil
                 return
             }
         }
@@ -7951,29 +8565,46 @@ public struct NoteEditorView: View {
             lassoSelectedTableIDs = Array(tableMerged)
             lassoSelectionPolygon = []
         case .subtract:
-            let sSub = Set(lassoSelectedStrokeIDs).subtracting(strokeIDs)
-            let shSub = Set(lassoSelectedShapeIDs).subtracting(newShapeIDs)
-            let tbSub = Set(lassoSelectedTextBoxIDs).subtracting(newBoxIDs)
-            let imSub = Set(lassoSelectedImageIDs).subtracting(newImageIDs)
-            let stSub = Set(lassoSelectedStickerIDs).subtracting(newStickerIDs)
-            let mSub = Set(lassoSelectedMediaIDs).subtracting(newMediaIDs)
-            let tpSub = Set(lassoSelectedTapeIDs).subtracting(newTapeIDs)
-            let pdfSub = Set(lassoSelectedPDFPageIDs).subtracting(newPDFIDs)
-            let mmSub = Set(lassoSelectedMindMapIDs).subtracting(newMindMapIDs)
-            let pinSub = Set(lassoSelectedPinIDs).subtracting(newPinIDs)
-            let tableSub = Set(lassoSelectedTableIDs).subtracting(newTableIDs)
-            lassoSelectedStrokeIDs = Array(sSub)
-            lassoSelectedShapeIDs = Array(shSub)
-            lassoSelectedTextBoxIDs = Array(tbSub)
-            lassoSelectedImageIDs = Array(imSub)
-            lassoSelectedStickerIDs = Array(stSub)
-            lassoSelectedMediaIDs = Array(mSub)
-            lassoSelectedTapeIDs = Array(tpSub)
-            lassoSelectedPDFPageIDs = Array(pdfSub)
-            lassoSelectedMindMapIDs = Array(mmSub)
-            lassoSelectedPinIDs = Array(pinSub)
-            lassoSelectedTableIDs = Array(tableSub)
+            let touched = CanvasSelectionSets(
+                strokes: Set(strokeIDs),
+                shapes: Set(newShapeIDs),
+                textBoxes: Set(newBoxIDs),
+                images: Set(newImageIDs),
+                stickers: Set(newStickerIDs),
+                mediaEmbeds: Set(newMediaIDs),
+                tapes: Set(newTapeIDs),
+                mindMaps: Set(newMindMapIDs),
+                pins: Set(newPinIDs),
+                tables: Set(newTableIDs),
+                whiteboardPDFPages: Set(newPDFIDs)
+            )
+            let expandedTouched = CanvasSelectionTransforms.expandedSelectionByGroups(in: document, selection: touched)
+            lassoSelectedStrokeIDs = Array(Set(lassoSelectedStrokeIDs).subtracting(expandedTouched.strokes))
+            lassoSelectedShapeIDs = Array(Set(lassoSelectedShapeIDs).subtracting(expandedTouched.shapes))
+            lassoSelectedTextBoxIDs = Array(Set(lassoSelectedTextBoxIDs).subtracting(expandedTouched.textBoxes))
+            lassoSelectedImageIDs = Array(Set(lassoSelectedImageIDs).subtracting(expandedTouched.images))
+            lassoSelectedStickerIDs = Array(Set(lassoSelectedStickerIDs).subtracting(expandedTouched.stickers))
+            lassoSelectedMediaIDs = Array(Set(lassoSelectedMediaIDs).subtracting(expandedTouched.mediaEmbeds))
+            lassoSelectedTapeIDs = Array(Set(lassoSelectedTapeIDs).subtracting(expandedTouched.tapes))
+            lassoSelectedPDFPageIDs = Array(Set(lassoSelectedPDFPageIDs).subtracting(expandedTouched.whiteboardPDFPages))
+            lassoSelectedMindMapIDs = Array(Set(lassoSelectedMindMapIDs).subtracting(expandedTouched.mindMaps))
+            lassoSelectedPinIDs = Array(Set(lassoSelectedPinIDs).subtracting(expandedTouched.pins))
+            lassoSelectedTableIDs = Array(Set(lassoSelectedTableIDs).subtracting(expandedTouched.tables))
             lassoSelectionPolygon = []
+        }
+        if lassoCombineMode != .subtract {
+            let expanded = CanvasSelectionTransforms.expandedSelectionByGroups(in: document, selection: currentLassoSelectionSets)
+            lassoSelectedStrokeIDs = Array(expanded.strokes)
+            lassoSelectedShapeIDs = Array(expanded.shapes)
+            lassoSelectedTextBoxIDs = Array(expanded.textBoxes)
+            lassoSelectedImageIDs = Array(expanded.images)
+            lassoSelectedStickerIDs = Array(expanded.stickers)
+            lassoSelectedMediaIDs = Array(expanded.mediaEmbeds)
+            lassoSelectedTapeIDs = Array(expanded.tapes)
+            lassoSelectedPDFPageIDs = Array(expanded.whiteboardPDFPages)
+            lassoSelectedMindMapIDs = Array(expanded.mindMaps)
+            lassoSelectedPinIDs = Array(expanded.pins)
+            lassoSelectedTableIDs = Array(expanded.tables)
         }
         lassoDragTranslationCanvas = .zero
 
@@ -8005,19 +8636,40 @@ public struct NoteEditorView: View {
 
         lassoPDFRegion = nil
         if polyBounds.width >= 18 && polyBounds.height >= 14 {
-            for idx in document.pages.indices where document.pages[idx].pdfAssetFilename != nil {
-                let pRect = canvasRect(forPageAt: idx)
-                if polyBounds.intersects(pRect) {
-                    let minX = max(polyBounds.x, pRect.x)
-                    let minY = max(polyBounds.y, pRect.y)
-                    let maxX = min(polyBounds.maxX, pRect.maxX)
-                    let maxY = min(polyBounds.maxY, pRect.maxY)
-                    if maxX - minX >= 18, maxY - minY >= 14 {
-                        lassoPDFRegion = (
-                            pageIndex: idx,
-                            canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-                        )
-                        break
+            if document.layoutMode == .whiteboard {
+                var matchedPDF: (pageIndex: Int, canvasRect: RectD)? = nil
+                for idx in document.pages.indices where document.pages[idx].pdfAssetFilename != nil {
+                    let pRect = canvasRect(forPageAt: idx)
+                    if polyBounds.intersects(pRect) {
+                        let minX = max(polyBounds.x, pRect.x)
+                        let minY = max(polyBounds.y, pRect.y)
+                        let maxX = min(polyBounds.maxX, pRect.maxX)
+                        let maxY = min(polyBounds.maxY, pRect.maxY)
+                        if maxX - minX >= 18, maxY - minY >= 14 {
+                            matchedPDF = (
+                                pageIndex: idx,
+                                canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+                            )
+                            break
+                        }
+                    }
+                }
+                lassoPDFRegion = matchedPDF ?? (pageIndex: 0, canvasRect: polyBounds)
+            } else {
+                for idx in document.pages.indices {
+                    let pRect = canvasRect(forPageAt: idx)
+                    if polyBounds.intersects(pRect) {
+                        let minX = max(polyBounds.x, pRect.x)
+                        let minY = max(polyBounds.y, pRect.y)
+                        let maxX = min(polyBounds.maxX, pRect.maxX)
+                        let maxY = min(polyBounds.maxY, pRect.maxY)
+                        if maxX - minX >= 18, maxY - minY >= 14 {
+                            lassoPDFRegion = (
+                                pageIndex: idx,
+                                canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+                            )
+                            break
+                        }
                     }
                 }
             }
@@ -8475,9 +9127,18 @@ public struct NoteEditorView: View {
         var newTapeIDs: [UUID] = []
 
         var stickerIDMap: [UUID: UUID] = [:]
+        var groupIDMap: [UUID: UUID] = [:]
+        func remappedGroup(_ gid: UUID?) -> UUID? {
+            guard let gid else { return nil }
+            if let existing = groupIDMap[gid] { return existing }
+            let fresh = UUID()
+            groupIDMap[gid] = fresh
+            return fresh
+        }
         for var st in payload.stickers {
             let oldID = st.id
             st.id = UUID()
+            st.groupID = remappedGroup(st.groupID)
             stickerIDMap[oldID] = st.id
             st.rect.x += off.x; st.rect.y += off.y
             st.pageIndex = pageIndex(at: Vec2(st.rect.midX, st.rect.midY))
@@ -8486,6 +9147,7 @@ public struct NoteEditorView: View {
         }
         for var s in payload.strokes {
             s.id = UUID()
+            s.groupID = remappedGroup(s.groupID)
             s.parentStickerID = s.parentStickerID.flatMap { stickerIDMap[$0] }
             for j in s.segments.indices {
                 s.segments[j].p0 = s.segments[j].p0 + off
@@ -8506,6 +9168,7 @@ public struct NoteEditorView: View {
         }
         for var sh in payload.shapes {
             sh.id = UUID()
+            sh.groupID = remappedGroup(sh.groupID)
             sh.parentStickerID = sh.parentStickerID.flatMap { stickerIDMap[$0] }
             sh.rect.x += off.x; sh.rect.y += off.y
             if let ls = sh.lineStart, let le = sh.lineEnd {
@@ -8529,6 +9192,7 @@ public struct NoteEditorView: View {
         }
         for var tb in payload.textBoxes {
             tb.id = UUID()
+            tb.groupID = remappedGroup(tb.groupID)
             tb.parentStickerID = tb.parentStickerID.flatMap { stickerIDMap[$0] }
             tb.rect.x += off.x; tb.rect.y += off.y
             tb.pageIndex = pageIndex(at: Vec2(tb.rect.midX, tb.rect.midY))
@@ -8544,6 +9208,7 @@ public struct NoteEditorView: View {
         }
         for var im in payload.images {
             im.id = UUID()
+            im.groupID = remappedGroup(im.groupID)
             im.rect.x += off.x; im.rect.y += off.y
             im.pageIndex = pageIndex(at: Vec2(im.rect.midX, im.rect.midY))
             document.images.append(im)
@@ -8551,6 +9216,7 @@ public struct NoteEditorView: View {
         }
         for var m in payload.mediaEmbeds {
             m.id = UUID()
+            m.groupID = remappedGroup(m.groupID)
             m.rect.x += off.x; m.rect.y += off.y
             m.pageIndex = pageIndex(at: Vec2(m.rect.midX, m.rect.midY))
             document.mediaEmbeds.append(m)
@@ -8558,6 +9224,7 @@ public struct NoteEditorView: View {
         }
         for var tp in payload.tapes {
             tp.id = UUID()
+            tp.groupID = remappedGroup(tp.groupID)
             tp.start = tp.start + off
             tp.end = tp.end + off
             tp.points = tp.points.map { $0 + off }
@@ -8569,6 +9236,7 @@ public struct NoteEditorView: View {
         var newMindMapIDs: [UUID] = []
         for var mm in payload.mindMaps {
             mm.id = UUID()
+            mm.groupID = remappedGroup(mm.groupID)
             var nodeIDMap: [UUID: UUID] = [:]
             for n in mm.nodes { nodeIDMap[n.id] = UUID() }
             for i in mm.nodes.indices {
@@ -8583,6 +9251,7 @@ public struct NoteEditorView: View {
         var newPinIDs: [UUID] = []
         for var pin in payload.pins {
             pin.id = UUID()
+            pin.groupID = remappedGroup(pin.groupID)
             pin.position = pin.position + off
             pin.pageIndex = pageIndex(at: pin.position)
             document.pins.append(pin)
@@ -8623,6 +9292,27 @@ public struct NoteEditorView: View {
         spatialIndex.rebuild(from: document.strokes)
         document.modifiedAt = Date()
         onSaveDocument(document)
+    }
+
+    private func updateLassoStrokeOpacity(_ opacity: Double, commitSave: Bool) {
+        let clamped = max(0.05, min(1.0, opacity))
+        let sSet = Set(lassoSelectedStrokeIDs)
+        for i in document.strokes.indices where sSet.contains(document.strokes[i].id) {
+            document.strokes[i].color = document.strokes[i].color.withAlpha(clamped)
+        }
+        let shSet = Set(lassoSelectedShapeIDs)
+        for i in document.shapes.indices where shSet.contains(document.shapes[i].id) {
+            document.shapes[i].strokeColor = document.shapes[i].strokeColor.withAlpha(clamped)
+        }
+        let tpSet = Set(lassoSelectedTapeIDs)
+        for i in document.tapes.indices where tpSet.contains(document.tapes[i].id) {
+            document.tapes[i].color = document.tapes[i].color.withAlpha(clamped)
+        }
+        document.modifiedAt = Date()
+        if commitSave {
+            spatialIndex.rebuild(from: document.strokes)
+            onSaveDocument(document)
+        }
     }
 
     private func resizeLassoSelectionWidth(_ newWidth: Double, commitSave: Bool = true) {
@@ -8722,10 +9412,19 @@ public struct NoteEditorView: View {
         var newPins: [UUID] = []
 
         var stickerIDMap: [UUID: UUID] = [:]
+        var groupIDMap: [UUID: UUID] = [:]
+        func remappedGroup(_ gid: UUID?) -> UUID? {
+            guard let gid else { return nil }
+            if let existing = groupIDMap[gid] { return existing }
+            let fresh = UUID()
+            groupIDMap[gid] = fresh
+            return fresh
+        }
         let stSet = Set(lassoSelectedStickerIDs)
         for st in document.stickers where stSet.contains(st.id) {
             var copy = st
             copy.id = UUID()
+            copy.groupID = remappedGroup(st.groupID)
             stickerIDMap[st.id] = copy.id
             copy.rect.x += offset.x; copy.rect.y += offset.y
             copy.isLocked = false
@@ -8737,6 +9436,7 @@ public struct NoteEditorView: View {
         for stroke in document.strokes where sSet.contains(stroke.id) {
             var copy = stroke
             copy.id = UUID()
+            copy.groupID = remappedGroup(stroke.groupID)
             copy.parentStickerID = stroke.parentStickerID.flatMap { stickerIDMap[$0] }
             for j in copy.segments.indices {
                 copy.segments[j].p0 = copy.segments[j].p0 + offset
@@ -8752,6 +9452,7 @@ public struct NoteEditorView: View {
         for shape in document.shapes where shSet.contains(shape.id) {
             var copy = shape
             copy.id = UUID()
+            copy.groupID = remappedGroup(shape.groupID)
             copy.parentStickerID = shape.parentStickerID.flatMap { stickerIDMap[$0] }
             copy.rect.x += offset.x; copy.rect.y += offset.y
             copy.isLocked = false
@@ -8771,6 +9472,7 @@ public struct NoteEditorView: View {
         for box in document.textBoxes where tbSet.contains(box.id) {
             var copy = box
             copy.id = UUID()
+            copy.groupID = remappedGroup(box.groupID)
             copy.parentStickerID = box.parentStickerID.flatMap { stickerIDMap[$0] }
             copy.rect.x += offset.x; copy.rect.y += offset.y
             copy.isLocked = false
@@ -8781,6 +9483,7 @@ public struct NoteEditorView: View {
         for im in document.images where imSet.contains(im.id) {
             var copy = im
             copy.id = UUID()
+            copy.groupID = remappedGroup(im.groupID)
             copy.rect.x += offset.x; copy.rect.y += offset.y
             document.images.append(copy)
             newImages.append(copy.id)
@@ -8789,6 +9492,7 @@ public struct NoteEditorView: View {
         for m in document.mediaEmbeds where mSet.contains(m.id) {
             var copy = m
             copy.id = UUID()
+            copy.groupID = remappedGroup(m.groupID)
             copy.rect.x += offset.x; copy.rect.y += offset.y
             copy.isLocked = false
             document.mediaEmbeds.append(copy)
@@ -8798,6 +9502,7 @@ public struct NoteEditorView: View {
         for tp in document.tapes where tpSet.contains(tp.id) {
             var copy = tp
             copy.id = UUID()
+            copy.groupID = remappedGroup(tp.groupID)
             copy.start = copy.start + offset
             copy.end = copy.end + offset
             copy.points = copy.points.map { $0 + offset }
@@ -8808,6 +9513,7 @@ public struct NoteEditorView: View {
         for mm in document.mindMaps where mmSet.contains(mm.id) {
             var copy = mm
             copy.id = UUID()
+            copy.groupID = remappedGroup(mm.groupID)
             var nodeMap: [UUID: UUID] = [:]
             for n in copy.nodes { nodeMap[n.id] = UUID() }
             for i in copy.nodes.indices {
@@ -8823,6 +9529,7 @@ public struct NoteEditorView: View {
         for p in document.pins where pinSet.contains(p.id) {
             var copy = p
             copy.id = UUID()
+            copy.groupID = remappedGroup(p.groupID)
             copy.position = copy.position + offset
             copy.pageIndex = pageIndex(at: copy.position)
             document.pins.append(copy)
@@ -8846,6 +9553,56 @@ public struct NoteEditorView: View {
         document.modifiedAt = Date()
         onSaveDocument(document)
         showToast("Duplicated")
+    }
+
+    private func selectGroupAsLasso(_ groupID: UUID) {
+        let sel = CanvasSelectionTransforms.selectionForGroupIDs([groupID], in: document)
+        guard !sel.isEmpty else { return }
+        clearLassoSelection()
+        selectedShapeID = nil
+        selectedTextBoxID = nil
+        selectedImageID = nil
+        selectedStickerID = nil
+        selectedMediaEmbedID = nil
+        selectedWhiteboardPDFPageID = nil
+        editingTextBoxID = nil
+        editingShapeLabelID = nil
+        lassoSelectedStrokeIDs = Array(sel.strokes)
+        lassoSelectedShapeIDs = Array(sel.shapes)
+        lassoSelectedTextBoxIDs = Array(sel.textBoxes)
+        lassoSelectedImageIDs = Array(sel.images)
+        lassoSelectedStickerIDs = Array(sel.stickers)
+        lassoSelectedMediaIDs = Array(sel.mediaEmbeds)
+        lassoSelectedTapeIDs = Array(sel.tapes)
+        lassoSelectedMindMapIDs = Array(sel.mindMaps)
+        lassoSelectedPinIDs = Array(sel.pins)
+        lassoSelectedTableIDs = Array(sel.tables)
+        lassoSelectedPDFPageIDs = Array(sel.whiteboardPDFPages)
+        lassoSelectionPolygon = []
+        recomputeLassoSelectionBounds()
+    }
+
+    private func groupPrimaryLassoSelection() {
+        let sel = currentLassoSelectionSets
+        guard sel.count >= 2 else { return }
+        pushUndoSnapshot()
+        let newGroupID = UUID()
+        CanvasSelectionTransforms.assignGroupID(newGroupID, to: sel, in: &document)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        showToast("Grouped objects")
+    }
+
+    private func ungroupPrimaryLassoSelection() {
+        let sel = currentLassoSelectionSets
+        let gIDs = CanvasSelectionTransforms.distinctGroupIDs(in: document, selection: sel)
+        guard !gIDs.isEmpty else { return }
+        let fullGroupSel = CanvasSelectionTransforms.selectionForGroupIDs(gIDs, in: document)
+        pushUndoSnapshot()
+        CanvasSelectionTransforms.assignGroupID(nil, to: fullGroupSel, in: &document)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        showToast("Ungrouped")
     }
 
     private func deleteLassoSelection() {
@@ -9444,6 +10201,57 @@ public struct NoteEditorView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.primaryText)
 
+            if let imgObj = document.images.first(where: { $0.id == imageID }) {
+                Menu {
+                    if secondaryDocument != nil {
+                        Button {
+                            pullExcerptFromPrimaryToSplit(
+                                kind: .visualSnapshot,
+                                explicitRect: imgObj.rect,
+                                explicitPageIndex: imgObj.pageIndex,
+                                explicitImageFilename: imgObj.assetFilename
+                            )
+                        } label: {
+                            Label("Send Image Excerpt to Split →", systemImage: "photo.badge.arrow.down")
+                        }
+                        Divider()
+                    }
+                    if document.layoutMode != .whiteboard && document.pages.count > 1 {
+                        Button {
+                            openSendExcerptToPageSheetFromPrimary(
+                                kind: .visualSnapshot,
+                                explicitRect: imgObj.rect,
+                                explicitPageIndex: imgObj.pageIndex,
+                                explicitImageFilename: imgObj.assetFilename
+                            )
+                        } label: {
+                            Label("Send Excerpt to Page…", systemImage: "doc.on.doc")
+                        }
+                    }
+                    Button {
+                        copyExcerptToClipboardFromPrimary(
+                            kind: .visualSnapshot,
+                            explicitRect: imgObj.rect,
+                            explicitPageIndex: imgObj.pageIndex,
+                            explicitImageFilename: imgObj.assetFilename
+                        )
+                    } label: {
+                        Label("Copy Image Excerpt", systemImage: "camera.viewfinder")
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.up.right.doc.on.clipboard")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Excerpt")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                }
+            }
+
             Menu {
                 layerOrderingMenuContent { action in
                     pushUndoSnapshot()
@@ -9925,6 +10733,16 @@ public struct NoteEditorView: View {
                                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                                                 committedWhiteboardPDFOverrides.removeValue(forKey: page.id)
                                             }
+                                        }
+                                )
+                                .simultaneousGesture(
+                                    LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                                        .onEnded { _ in
+                                            selectedWhiteboardPDFPageID = page.id
+                                            longPressCanvasMenuPoint = Vec2(
+                                                baseRect.midX,
+                                                max(baseRect.y + 32, baseRect.midY - min(baseRect.height * 0.2, 60))
+                                            )
                                         }
                                 )
                                 .onTapGesture {
@@ -10587,10 +11405,162 @@ public struct NoteEditorView: View {
         }
     }
 
+    private func primaryLongPressTagTarget(at canvasPt: Vec2) -> LongPressTagTarget? {
+        if let id = selectedImageID, document.images.contains(where: { $0.id == id }) {
+            return .image(id)
+        }
+        if let id = selectedStickerID, document.stickers.contains(where: { $0.id == id }) {
+            return .sticker(id)
+        }
+        if let id = selectedMediaEmbedID, document.mediaEmbeds.contains(where: { $0.id == id }) {
+            return .media(id)
+        }
+        if let id = selectedWhiteboardPDFPageID, document.pages.contains(where: { $0.id == id && $0.pdfAssetFilename != nil }) {
+            return .page(id)
+        }
+        if document.layoutMode != .whiteboard {
+            let pIdx = pageIndex(at: canvasPt)
+            if document.pages.indices.contains(pIdx) {
+                return .page(document.pages[pIdx].id)
+            }
+        }
+        return nil
+    }
+
+    private func longPressTagsForTarget(_ target: LongPressTagTarget) -> [String] {
+        switch target {
+        case .page(let id): return document.pages.first(where: { $0.id == id })?.tags ?? []
+        case .image(let id): return document.images.first(where: { $0.id == id })?.tags ?? []
+        case .sticker(let id): return document.stickers.first(where: { $0.id == id })?.tags ?? []
+        case .media(let id): return document.mediaEmbeds.first(where: { $0.id == id })?.tags ?? []
+        }
+    }
+
+    private func toggleLongPressTag(_ raw: String, target: LongPressTagTarget) {
+        guard let normalized = VeritasLibraryStore.normalizePageTag(raw) else { return }
+        pushUndoSnapshot()
+        var changed = false
+        switch target {
+        case .page(let id):
+            if let i = document.pages.firstIndex(where: { $0.id == id }) {
+                if let e = document.pages[i].tags.firstIndex(of: normalized) { document.pages[i].tags.remove(at: e) }
+                else { document.pages[i].tags.append(normalized) }
+                changed = true
+            }
+        case .image(let id):
+            if let i = document.images.firstIndex(where: { $0.id == id }) {
+                if let e = document.images[i].tags.firstIndex(of: normalized) { document.images[i].tags.remove(at: e) }
+                else { document.images[i].tags.append(normalized) }
+                changed = true
+            }
+        case .sticker(let id):
+            if let i = document.stickers.firstIndex(where: { $0.id == id }) {
+                if let e = document.stickers[i].tags.firstIndex(of: normalized) { document.stickers[i].tags.remove(at: e) }
+                else { document.stickers[i].tags.append(normalized) }
+                changed = true
+            }
+        case .media(let id):
+            if let i = document.mediaEmbeds.firstIndex(where: { $0.id == id }) {
+                if let e = document.mediaEmbeds[i].tags.firstIndex(of: normalized) { document.mediaEmbeds[i].tags.remove(at: e) }
+                else { document.mediaEmbeds[i].tags.append(normalized) }
+                changed = true
+            }
+        }
+        guard changed else { return }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        NotificationCenter.default.post(name: .veritasPageTagsDidChange, object: document.id)
+    }
+
+    @ViewBuilder
+    private func longPressTagPopoverView(for target: LongPressTagTarget) -> some View {
+        let currentTags = longPressTagsForTarget(target)
+        let presets = ["#formula", "#exam", "#doubt", "#important", "#definition", "#review"]
+        let heading: String = {
+            switch target {
+            case .page: return "Page Tags"
+            case .image: return "Image Tags"
+            case .sticker: return "Sticker Tags"
+            case .media: return "Media Tags"
+            }
+        }()
+        VStack(alignment: .leading, spacing: 10) {
+            Text(heading)
+                .font(.headline)
+                .foregroundStyle(palette.primaryText)
+            HStack(spacing: 6) {
+                TextField("#custom_tag", text: $longPressCustomTagDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.done)
+                    .onSubmit {
+                        if let norm = VeritasLibraryStore.normalizePageTag(longPressCustomTagDraft),
+                           !currentTags.contains(norm) {
+                            toggleLongPressTag(norm, target: target)
+                        }
+                        longPressCustomTagDraft = ""
+                    }
+                Button("Add") {
+                    if let norm = VeritasLibraryStore.normalizePageTag(longPressCustomTagDraft),
+                       !currentTags.contains(norm) {
+                        toggleLongPressTag(norm, target: target)
+                    }
+                    longPressCustomTagDraft = ""
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(VeritasLibraryStore.normalizePageTag(longPressCustomTagDraft) == nil)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6)], spacing: 6) {
+                ForEach(presets, id: \.self) { tag in
+                    let active = currentTags.contains(tag)
+                    Button {
+                        toggleLongPressTag(tag, target: target)
+                    } label: {
+                        Text(tag)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(active ? palette.accentBadgeForeground : palette.primaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(active ? palette.accentBadgeBackground : palette.cardBackground, in: Capsule())
+                            .overlay(Capsule().stroke(palette.cardBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            let customCurrent = currentTags.filter { !presets.contains($0) }
+            if !customCurrent.isEmpty {
+                Divider()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(customCurrent, id: \.self) { tag in
+                            Button {
+                                toggleLongPressTag(tag, target: target)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(tag)
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.caption2)
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.accentBadgeForeground)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(palette.accentBadgeBackground, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 280)
+    }
+
     private func longPressCanvasActionBar(at canvasPt: Vec2, containerSize: CGSize) -> some View {
         let pt = viewport.canvasToView(canvasPt)
         let clampedX = min(max(130, pt.x), max(130, containerSize.width - 130))
         let clampedY = max(72, pt.y - 46)
+        let tagTarget = primaryLongPressTagTarget(at: canvasPt)
         return HStack(spacing: 12) {
             if copiedLassoPayload != nil || copiedTextBoxPayload != nil {
                 Button {
@@ -10603,6 +11573,41 @@ public struct NoteEditorView: View {
                     }
                 }
                 .buttonStyle(.plain)
+            }
+
+            if VeritasEditorClipboard.shared.linkedExcerptPayload != nil {
+                Button {
+                    longPressCanvasMenuPoint = nil
+                    pasteLinkedExcerptInPrimary(at: canvasPt)
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "arrow.down.doc.fill")
+                        Text("Excerpt").font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(palette.backlinkTint)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let tagTarget {
+                let tagCount = longPressTagsForTarget(tagTarget).count
+                Button {
+                    longPressCustomTagDraft = ""
+                    longPressTagTarget = (longPressTagTarget == tagTarget) ? nil : tagTarget
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: tagCount > 0 ? "number.circle.fill" : "number")
+                        Text("Tag").font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(tagCount > 0 ? palette.backlinkTint : palette.primaryText)
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: Binding(
+                    get: { longPressTagTarget == tagTarget },
+                    set: { if !$0 && longPressTagTarget == tagTarget { longPressTagTarget = nil } }
+                )) {
+                    longPressTagPopoverView(for: tagTarget)
+                }
             }
 
             Button {
@@ -10957,13 +11962,15 @@ public struct NoteEditorView: View {
     }
 
     private func displayTextColor(for box: NoteTextBox) -> ColorRGBA {
-        let isPDFPage = document.pages.indices.contains(box.pageIndex) && document.pages[box.pageIndex].pdfAssetFilename != nil
-        if isPDFPage {
-            // PDF paper is always bright white even on dark paper notes
+        let isDarkBG = isPageBackgroundDark(atPageIndex: box.pageIndex)
+        if box.deepLinkSource != nil {
+            return isDarkBG ? .white : ColorRGBA(r: 0.08, g: 0.09, b: 0.11, a: 1.0)
+        }
+        if !isDarkBG {
             return box.color
         }
-        if document.paperColor.isDarkPaper && settings.contentMatchesTheme {
-            return box.color.invertedForDarkPaper()
+        if settings.contentMatchesTheme {
+            return box.color.adaptedForDarkPaper(preserveLightColors: true)
         }
         return box.color
     }
@@ -11128,10 +12135,10 @@ public struct NoteEditorView: View {
                         Text("p.\(link.sourcePageIndex + 1)")
                             .font(.system(size: 10, weight: .bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.accentBadgeForeground)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
-                    .background(palette.accentBlue.opacity(0.92), in: Capsule())
+                    .background(palette.accentBadgeBackground, in: Capsule())
                     .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
                 }
                 .buttonStyle(.plain)
@@ -11156,10 +12163,10 @@ public struct NoteEditorView: View {
                         Text("p.\(link.sourcePageIndex + 1)")
                             .font(.system(size: 10, weight: .bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.accentBadgeForeground)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
-                    .background(palette.accentBlue.opacity(0.92), in: Capsule())
+                    .background(palette.accentBadgeBackground, in: Capsule())
                     .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
                 }
                 .buttonStyle(.plain)
@@ -11256,11 +12263,21 @@ public struct NoteEditorView: View {
         }
     }
 
-    private func pullExcerptFromPrimaryToSplit(kind: VeritasExcerptPullKind) {
+    private func pullExcerptFromPrimaryToSplit(
+        kind: VeritasExcerptPullKind,
+        explicitRect: RectD? = nil,
+        explicitPageIndex: Int? = nil,
+        explicitText: String? = nil,
+        explicitImageFilename: String? = nil,
+        explicitDropPoint: Vec2? = nil
+    ) {
         guard var target = secondaryDocument else { return }
         let srcPageIdx: Int
         let srcRect: RectD
-        if let pdfReg = lassoPDFRegion {
+        if let r = explicitRect {
+            srcRect = r
+            srcPageIdx = explicitPageIndex ?? pageIndex(at: Vec2(r.midX, r.midY))
+        } else if let pdfReg = lassoPDFRegion {
             srcPageIdx = pdfReg.pageIndex
             srcRect = pdfReg.canvasRect
         } else if lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10 {
@@ -11279,9 +12296,14 @@ public struct NoteEditorView: View {
             canvasRect: srcRect,
             contentMatchesTheme: settings.contentMatchesTheme,
             selectedTextBoxIDs: Set(lassoSelectedTextBoxIDs),
+            explicitText: explicitText,
+            explicitImageFilename: explicitImageFilename,
             into: &target,
             targetStore: store,
-            targetAssetDir: targetAssetDir
+            targetAssetDir: targetAssetDir,
+            preferredVisibleCenter: splitSecondaryVisibleCenter,
+            preferredCanvasDropPoint: explicitDropPoint,
+            preferredCursorY: VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[target.id]
         )
         if ok {
             secondaryDocument = target
@@ -11295,10 +12317,64 @@ public struct NoteEditorView: View {
         }
     }
 
-    private func pullExcerptFromSplitToPrimary(kind: VeritasExcerptPullKind, pageIndex srcPageIdx: Int, canvasRect srcRect: RectD) {
+    private func insertLinkedExcerptPayloadFromPrimaryToSplit(_ payload: VeritasEditorClipboard.LinkedExcerptPayload) {
+        guard var target = secondaryDocument else { return }
+        let ok = VeritasDeepLinkExcerptHelper.insertPayload(
+            payload,
+            into: &target,
+            targetStore: store,
+            preferredVisibleCenter: splitSecondaryVisibleCenter,
+            preferredCursorY: VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[target.id]
+        )
+        if ok {
+            secondaryDocument = target
+            try? store.saveDocument(target)
+            ThumbnailMemoryCache.shared.invalidate(noteID: target.id)
+            refreshBacklinks()
+            showToast("Excerpt sent with deep link")
+        }
+    }
+
+    @discardableResult
+    private func insertLinkedExcerptPayloadFromSplitToPrimary(
+        _ payload: VeritasEditorClipboard.LinkedExcerptPayload,
+        canvasDropPoint: Vec2? = nil
+    ) -> Bool {
+        pushUndoSnapshot()
+        var updated = document
+        let visibleCenter = viewport.viewToCanvas(
+            CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
+        )
+        let ok = VeritasDeepLinkExcerptHelper.insertPayload(
+            payload,
+            into: &updated,
+            targetStore: store,
+            preferredVisibleCenter: visibleCenter,
+            preferredCanvasDropPoint: canvasDropPoint,
+            preferredCursorY: VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[updated.id]
+        )
+        if ok {
+            document = updated
+            onSaveDocument(updated)
+            refreshBacklinks()
+            showToast("Excerpt pulled with deep link")
+        }
+        return ok
+    }
+
+    private func pullExcerptFromSplitToPrimary(
+        kind: VeritasExcerptPullKind,
+        pageIndex srcPageIdx: Int,
+        canvasRect srcRect: RectD,
+        explicitText: String? = nil,
+        explicitImageFilename: String? = nil
+    ) {
         guard let sec = secondaryDocument else { return }
         pushUndoSnapshot()
         var updated = document
+        let visibleCenter = viewport.viewToCanvas(
+            CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
+        )
         let ok = VeritasDeepLinkExcerptHelper.insertExcerpt(
             kind: kind,
             from: sec,
@@ -11307,9 +12383,13 @@ public struct NoteEditorView: View {
             canvasRect: srcRect,
             contentMatchesTheme: settings.contentMatchesTheme,
             selectedTextBoxIDs: [],
+            explicitText: explicitText,
+            explicitImageFilename: explicitImageFilename,
             into: &updated,
             targetStore: store,
-            targetAssetDir: assetDirectory
+            targetAssetDir: assetDirectory,
+            preferredVisibleCenter: visibleCenter,
+            preferredCursorY: VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[updated.id]
         )
         if ok {
             document = updated
@@ -11320,6 +12400,201 @@ public struct NoteEditorView: View {
             showToast("Could not extract text or image from selection")
         }
     }
+
+    private func copyExcerptToClipboardFromPrimary(
+        kind: VeritasExcerptPullKind,
+        explicitRect: RectD? = nil,
+        explicitPageIndex: Int? = nil,
+        explicitText: String? = nil,
+        explicitImageFilename: String? = nil
+    ) {
+        let srcPageIdx: Int
+        let srcRect: RectD
+        if let r = explicitRect {
+            srcRect = r
+            srcPageIdx = explicitPageIndex ?? pageIndex(at: Vec2(r.midX, r.midY))
+        } else if let pdfReg = lassoPDFRegion {
+            srcPageIdx = pdfReg.pageIndex
+            srcRect = pdfReg.canvasRect
+        } else if lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10 {
+            srcRect = lassoSelectionRect
+            srcPageIdx = pageIndex(at: Vec2(srcRect.midX, srcRect.midY))
+        } else {
+            return
+        }
+        guard let payload = VeritasDeepLinkExcerptHelper.makePayload(
+            kind: kind,
+            from: document,
+            sourceAssetDir: assetDirectory,
+            pageIndex: srcPageIdx,
+            canvasRect: srcRect,
+            contentMatchesTheme: settings.contentMatchesTheme,
+            selectedTextBoxIDs: Set(lassoSelectedTextBoxIDs),
+            explicitText: explicitText,
+            explicitImageFilename: explicitImageFilename,
+            store: store
+        ) else {
+            showToast("Could not capture excerpt")
+            return
+        }
+        VeritasEditorClipboard.shared.linkedExcerptPayload = payload
+        if let txt = payload.text, !txt.isEmpty {
+            UIPasteboard.general.string = txt
+        }
+        showToast("Copied linked excerpt")
+    }
+
+    private func pasteLinkedExcerptInPrimary(at canvasPt: Vec2) {
+        guard let payload = VeritasEditorClipboard.shared.linkedExcerptPayload else { return }
+        pushUndoSnapshot()
+        var updated = document
+        let ok = VeritasDeepLinkExcerptHelper.insertPayload(
+            payload,
+            into: &updated,
+            targetStore: store,
+            preferredCanvasDropPoint: canvasPt,
+            preferredCursorY: VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[updated.id]
+        )
+        if ok {
+            document = updated
+            onSaveDocument(updated)
+            refreshBacklinks()
+            showToast("Pasted linked excerpt")
+        }
+    }
+
+    private func openSendExcerptToPageSheetFromPrimary(
+        kind: VeritasExcerptPullKind,
+        explicitRect: RectD? = nil,
+        explicitPageIndex: Int? = nil,
+        explicitText: String? = nil,
+        explicitImageFilename: String? = nil
+    ) {
+        let srcPageIdx: Int
+        let srcRect: RectD
+        if let r = explicitRect {
+            srcRect = r
+            srcPageIdx = explicitPageIndex ?? pageIndex(at: Vec2(r.midX, r.midY))
+        } else if let pdfReg = lassoPDFRegion {
+            srcPageIdx = pdfReg.pageIndex
+            srcRect = pdfReg.canvasRect
+        } else if lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10 {
+            srcRect = lassoSelectionRect
+            srcPageIdx = pageIndex(at: Vec2(srcRect.midX, srcRect.midY))
+        } else {
+            return
+        }
+        pendingExcerptSourceForPageSheet = (
+            sourceDoc: document,
+            sourceAssetDir: assetDirectory,
+            kind: kind,
+            pageIndex: srcPageIdx,
+            canvasRect: srcRect,
+            selectedBoxes: Set(lassoSelectedTextBoxIDs),
+            explicitText: explicitText,
+            explicitImageFilename: explicitImageFilename,
+            fromSecondary: false
+        )
+        sendExcerptTargetPageSelection = min(max(0, document.pages.count - 1), currentPageIndex + 1)
+        showSendExcerptToPageSheet = true
+    }
+
+    @ViewBuilder
+    private var sendExcerptToPageSheetContent: some View {
+        NavigationStack {
+            List {
+                if let pending = pendingExcerptSourceForPageSheet {
+                    let targetDocRef = pending.fromSecondary ? (secondaryDocument ?? document) : document
+                    Section("Choose Target Page in \(targetDocRef.title)") {
+                        ForEach(targetDocRef.pages.indices, id: \.self) { idx in
+                            Button {
+                                applySendExcerptToTargetPage(idx)
+                            } label: {
+                                HStack {
+                                    Text(targetDocRef.pages[idx].pdfAssetFilename != nil ? "PDF Page \(idx + 1)" : "Page \(idx + 1)")
+                                        .foregroundStyle(palette.primaryText)
+                                    Spacer()
+                                    if idx == pending.pageIndex {
+                                        Text("Current")
+                                            .font(.caption)
+                                            .foregroundStyle(palette.secondaryText)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Send Excerpt to Page")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        pendingExcerptSourceForPageSheet = nil
+                        showSendExcerptToPageSheet = false
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func applySendExcerptToTargetPage(_ targetPageIdx: Int) {
+        guard let pending = pendingExcerptSourceForPageSheet else {
+            showSendExcerptToPageSheet = false
+            return
+        }
+        pendingExcerptSourceForPageSheet = nil
+        showSendExcerptToPageSheet = false
+        if pending.fromSecondary, var sec = secondaryDocument {
+            let ok = VeritasDeepLinkExcerptHelper.insertExcerpt(
+                kind: pending.kind,
+                from: sec,
+                sourceAssetDir: store.assetDirectory(for: sec.id),
+                pageIndex: pending.pageIndex,
+                canvasRect: pending.canvasRect,
+                contentMatchesTheme: settings.contentMatchesTheme,
+                selectedTextBoxIDs: pending.selectedBoxes,
+                explicitText: pending.explicitText,
+                explicitImageFilename: pending.explicitImageFilename,
+                into: &sec,
+                targetStore: store,
+                targetAssetDir: store.assetDirectory(for: sec.id),
+                preferredTargetPageIndex: targetPageIdx
+            )
+            if ok {
+                secondaryDocument = sec
+                try? store.saveDocument(sec)
+                refreshBacklinks()
+                showToast("Sent excerpt to Page \(targetPageIdx + 1)")
+            }
+        } else {
+            pushUndoSnapshot()
+            var updated = document
+            let ok = VeritasDeepLinkExcerptHelper.insertExcerpt(
+                kind: pending.kind,
+                from: document,
+                sourceAssetDir: assetDirectory,
+                pageIndex: pending.pageIndex,
+                canvasRect: pending.canvasRect,
+                contentMatchesTheme: settings.contentMatchesTheme,
+                selectedTextBoxIDs: pending.selectedBoxes,
+                explicitText: pending.explicitText,
+                explicitImageFilename: pending.explicitImageFilename,
+                into: &updated,
+                targetStore: store,
+                targetAssetDir: assetDirectory,
+                preferredTargetPageIndex: targetPageIdx
+            )
+            if ok {
+                document = updated
+                onSaveDocument(updated)
+                refreshBacklinks()
+                clearLassoSelection()
+                showToast("Sent excerpt to Page \(targetPageIdx + 1)")
+            }
+        }
+    }
 }
 
 private enum VeritasExcerptPullKind {
@@ -11328,7 +12603,7 @@ private enum VeritasExcerptPullKind {
 }
 
 private enum VeritasDeepLinkExcerptHelper {
-    static func insertExcerpt(
+    static func makePayload(
         kind: VeritasExcerptPullKind,
         from sourceDoc: VeritasDocument,
         sourceAssetDir: URL,
@@ -11336,10 +12611,10 @@ private enum VeritasDeepLinkExcerptHelper {
         canvasRect: RectD,
         contentMatchesTheme: Bool,
         selectedTextBoxIDs: Set<UUID>,
-        into targetDoc: inout VeritasDocument,
-        targetStore: VeritasLibraryStore,
-        targetAssetDir: URL
-    ) -> Bool {
+        explicitText: String? = nil,
+        explicitImageFilename: String? = nil,
+        store: VeritasLibraryStore
+    ) -> VeritasEditorClipboard.LinkedExcerptPayload? {
         let extracted = PDFAndExportManager.extractRegionExcerpt(
             document: sourceDoc,
             assetDirectory: sourceAssetDir,
@@ -11348,19 +12623,18 @@ private enum VeritasDeepLinkExcerptHelper {
             contentMatchesTheme: contentMatchesTheme
         )
 
-        var text = extracted.extractedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = PDFAndExportManager.cleanExtractedExcerptText(explicitText ?? extracted.extractedText)
         if text.isEmpty {
-            let matchingBoxes = sourceDoc.textBoxes.filter { box in
-                selectedTextBoxIDs.contains(box.id) || box.rect.intersects(canvasRect)
-            }
-            text = matchingBoxes
-                .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-                .joined(separator: "\n")
+            let matchingBoxes = sourceDoc.textBoxes
+                .filter { box in selectedTextBoxIDs.contains(box.id) || box.rect.intersects(canvasRect) }
+                .sorted { ($0.rect.y, $0.rect.x) < ($1.rect.y, $1.rect.x) }
+            text = PDFAndExportManager.cleanExtractedExcerptText(
+                matchingBoxes.map(\.text).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: "\n\n")
+            )
         }
 
         let previewSource = text.isEmpty ? "Visual Excerpt" : text
-        let preview = String(previewSource.prefix(100))
+        let preview = String(previewSource.prefix(120))
         let link = VeritasDeepLinkSource(
             sourceNoteID: sourceDoc.id,
             sourceNoteTitle: sourceDoc.title,
@@ -11371,63 +12645,262 @@ private enum VeritasDeepLinkExcerptHelper {
             excerptPreviewText: preview
         )
 
-        // Compute clean, non-overlapping placement inside targetDoc
-        let existingDeepLinkedCount =
-            targetDoc.images.filter { $0.deepLinkSource != nil }.count +
-            targetDoc.textBoxes.filter { $0.deepLinkSource != nil }.count
-        let targetPageIndex = 0
-        let pageW = targetDoc.pages.indices.contains(targetPageIndex)
-            ? targetDoc.pages[targetPageIndex].width
-            : targetDoc.paperSize.pointSize.width
-        let pageOriginX = (targetDoc.layoutMode == .whiteboard)
-            ? (targetDoc.pages.first?.originX ?? 0.0)
-            : 0.0
-        let pageOriginY = (targetDoc.layoutMode == .whiteboard)
-            ? (targetDoc.pages.first?.originY ?? 0.0)
-            : 0.0
-
-        let maxExistingY: Double = max(
-            targetDoc.images.filter { $0.pageIndex == targetPageIndex }.map { $0.rect.maxY }.max() ?? (pageOriginY + 24.0),
-            targetDoc.textBoxes.filter { $0.pageIndex == targetPageIndex }.map { $0.rect.maxY }.max() ?? (pageOriginY + 24.0)
-        )
-        let dropX = pageOriginX + min(64.0 + Double((existingDeepLinkedCount % 3) * 18), max(40.0, pageW - 260.0))
-        let dropY = maxExistingY + 20.0
-
         switch kind {
         case .visualSnapshot:
+            if let explicitImageFilename {
+                let resolved = PDFAndExportManager.resolveAssetURL(filename: explicitImageFilename, assetDirectory: sourceAssetDir)
+                let rawData = try? Data(contentsOf: resolved)
+                let dedup = rawData.map { store.importDeduplicatedAssetData($0, fileExtension: (explicitImageFilename as NSString).pathExtension.isEmpty ? "jpg" : (explicitImageFilename as NSString).pathExtension) } ?? explicitImageFilename
+                return VeritasEditorClipboard.LinkedExcerptPayload(
+                    kind: .image,
+                    source: link,
+                    text: text.isEmpty ? nil : text,
+                    imageAssetFilename: dedup,
+                    imageData: rawData,
+                    preferredSize: Vec2(max(120.0, canvasRect.width), max(60.0, canvasRect.height))
+                )
+            }
             if let imgData = extracted.imageData {
-                let savedFilename = targetStore.importDeduplicatedAssetData(imgData, fileExtension: "jpg")
-                let aspect = canvasRect.height / max(canvasRect.width, 1.0)
-                let boxW = min(max(180.0, canvasRect.width), min(380.0, max(200.0, pageW - 96.0)))
-                let boxH = max(48.0, min(360.0, boxW * aspect))
-                let z = max(
-                    targetDoc.inkZOrder + 2.0,
-                    (targetDoc.images.map(\.zOrder).max() ?? targetDoc.inkZOrder) + 1.0
+                let dedup = store.importDeduplicatedAssetData(imgData, fileExtension: "jpg")
+                return VeritasEditorClipboard.LinkedExcerptPayload(
+                    kind: .visualSnapshot,
+                    source: link,
+                    text: text.isEmpty ? nil : text,
+                    imageAssetFilename: dedup,
+                    imageData: imgData,
+                    preferredSize: Vec2(max(140.0, canvasRect.width), max(60.0, canvasRect.height))
                 )
-                let img = VeritasImageObject(
-                    assetFilename: savedFilename,
-                    rect: RectD(x: dropX, y: dropY, width: boxW, height: boxH),
-                    pageIndex: targetPageIndex,
-                    zOrder: z,
-                    textWrapMode: .breakText,
-                    deepLinkSource: link
+            }
+            let finalText = text.isEmpty ? "Linked excerpt from \(sourceDoc.title) (p.\(extracted.pageIndex + 1))" : text
+            return VeritasEditorClipboard.LinkedExcerptPayload(
+                kind: .extractedText,
+                source: link,
+                text: finalText,
+                imageAssetFilename: nil,
+                imageData: nil,
+                preferredSize: Vec2(320.0, 96.0)
+            )
+
+        case .extractedText:
+            let finalText = text.isEmpty ? "Linked excerpt from \(sourceDoc.title) (p.\(extracted.pageIndex + 1))" : text
+            return VeritasEditorClipboard.LinkedExcerptPayload(
+                kind: .extractedText,
+                source: link,
+                text: finalText,
+                imageAssetFilename: nil,
+                imageData: nil,
+                preferredSize: Vec2(320.0, 96.0)
+            )
+        }
+    }
+
+    static func insertExcerpt(
+        kind: VeritasExcerptPullKind,
+        from sourceDoc: VeritasDocument,
+        sourceAssetDir: URL,
+        pageIndex: Int,
+        canvasRect: RectD,
+        contentMatchesTheme: Bool,
+        selectedTextBoxIDs: Set<UUID>,
+        explicitText: String? = nil,
+        explicitImageFilename: String? = nil,
+        into targetDoc: inout VeritasDocument,
+        targetStore: VeritasLibraryStore,
+        targetAssetDir: URL,
+        preferredTargetPageIndex: Int? = nil,
+        preferredVisibleCenter: Vec2? = nil,
+        preferredCanvasDropPoint: Vec2? = nil,
+        preferredCursorY: Double? = nil
+    ) -> Bool {
+        guard let payload = makePayload(
+            kind: kind,
+            from: sourceDoc,
+            sourceAssetDir: sourceAssetDir,
+            pageIndex: pageIndex,
+            canvasRect: canvasRect,
+            contentMatchesTheme: contentMatchesTheme,
+            selectedTextBoxIDs: selectedTextBoxIDs,
+            explicitText: explicitText,
+            explicitImageFilename: explicitImageFilename,
+            store: targetStore
+        ) else {
+            return false
+        }
+        return insertPayload(
+            payload,
+            into: &targetDoc,
+            targetStore: targetStore,
+            preferredTargetPageIndex: preferredTargetPageIndex,
+            preferredVisibleCenter: preferredVisibleCenter,
+            preferredCanvasDropPoint: preferredCanvasDropPoint,
+            preferredCursorY: preferredCursorY
+        )
+    }
+
+    static func insertPayload(
+        _ payload: VeritasEditorClipboard.LinkedExcerptPayload,
+        into targetDoc: inout VeritasDocument,
+        targetStore: VeritasLibraryStore,
+        preferredTargetPageIndex: Int? = nil,
+        preferredVisibleCenter: Vec2? = nil,
+        preferredCanvasDropPoint: Vec2? = nil,
+        preferredCursorY: Double? = nil
+    ) -> Bool {
+        let targetPageIndex: Int = {
+            if targetDoc.layoutMode == .textDocument || targetDoc.layoutMode == .whiteboard || targetDoc.pages.isEmpty {
+                return 0
+            }
+            if let explicit = preferredTargetPageIndex {
+                return max(0, min(explicit, targetDoc.pages.count - 1))
+            }
+            if let dropPt = preferredCanvasDropPoint {
+                return pageIndex(in: targetDoc, at: dropPt)
+            }
+            if let visCenter = preferredVisibleCenter {
+                return pageIndex(in: targetDoc, at: visCenter)
+            }
+            return 0
+        }()
+
+        let targetBounds: RectD = {
+            if targetDoc.layoutMode == .whiteboard {
+                let first = targetDoc.pages.first
+                return RectD(
+                    x: first?.originX ?? 0.0,
+                    y: first?.originY ?? 0.0,
+                    width: first?.width ?? targetDoc.paperSize.pointSize.width,
+                    height: first?.height ?? targetDoc.paperSize.pointSize.height
                 )
-                targetDoc.images.append(img)
-                targetDoc.modifiedAt = Date()
-                return true
-            } else if !text.isEmpty {
-                // Non-PDF page without raster image: fall back cleanly to linked text box
-                fallthrough
+            } else if targetDoc.layoutMode == .textDocument {
+                return RectD(x: 0, y: 0, width: 612, height: 10000)
+            } else {
+                return PDFAndExportManager.pageCanvasRect(in: targetDoc, pageIndex: targetPageIndex)
+            }
+        }()
+
+        let samePageDeepCount =
+            targetDoc.images.filter { $0.pageIndex == targetPageIndex && $0.deepLinkSource != nil }.count +
+            targetDoc.textBoxes.filter { $0.pageIndex == targetPageIndex && $0.deepLinkSource != nil }.count
+        let nudgeX = Double((samePageDeepCount % 3) * 14 - 14)
+        let nudgeY = Double((samePageDeepCount % 3) * 16 - 16)
+        let margin = 8.0
+
+        switch payload.kind {
+        case .visualSnapshot, .image:
+            let savedFilename: String
+            if let existingName = payload.imageAssetFilename {
+                if let imgData = payload.imageData {
+                    let ext = (existingName as NSString).pathExtension.isEmpty ? "jpg" : (existingName as NSString).pathExtension
+                    savedFilename = targetStore.importDeduplicatedAssetData(imgData, fileExtension: ext)
+                } else {
+                    savedFilename = existingName
+                }
+            } else if let imgData = payload.imageData {
+                savedFilename = targetStore.importDeduplicatedAssetData(imgData, fileExtension: "jpg")
             } else {
                 return false
             }
 
+            let aspect = max(0.15, payload.preferredSize.y / max(payload.preferredSize.x, 1.0))
+            let boxW: Double
+            let boxH: Double
+            let dropX: Double
+            let dropY: Double
+            if targetDoc.layoutMode == .textDocument {
+                boxW = min(max(180.0, payload.preferredSize.x), 360.0)
+                boxH = max(48.0, min(360.0, boxW * aspect))
+                dropX = 0.0
+                let fallbackY = max(
+                    targetDoc.images.map(\.rect.maxY).max() ?? 40.0,
+                    60.0
+                ) + 16.0
+                dropY = preferredCursorY ?? fallbackY
+            } else if targetDoc.layoutMode == .whiteboard {
+                boxW = min(max(180.0, payload.preferredSize.x), 420.0)
+                boxH = max(48.0, min(420.0, boxW * aspect))
+                let anchor = preferredCanvasDropPoint ?? preferredVisibleCenter ?? Vec2(targetBounds.midX, targetBounds.midY)
+                dropX = anchor.x - boxW * 0.5 + (preferredCanvasDropPoint == nil ? nudgeX : 0)
+                dropY = anchor.y - boxH * 0.5 + (preferredCanvasDropPoint == nil ? nudgeY : 0)
+            } else {
+                let maxPageW = max(60.0, targetBounds.width - margin * 2.0)
+                let maxPageH = max(60.0, targetBounds.height - margin * 2.0)
+                boxW = min(max(160.0, payload.preferredSize.x), min(380.0, maxPageW))
+                boxH = min(max(48.0, boxW * aspect), min(380.0, maxPageH))
+                let anchor = preferredCanvasDropPoint ?? preferredVisibleCenter ?? Vec2(targetBounds.midX, targetBounds.midY)
+                let rawX = anchor.x - boxW * 0.5 + (preferredCanvasDropPoint == nil ? nudgeX : 0)
+                let rawY = anchor.y - boxH * 0.5 + (preferredCanvasDropPoint == nil ? nudgeY : 0)
+                let minX = targetBounds.x + margin
+                let maxX = max(minX, targetBounds.maxX - margin - boxW)
+                let minY = targetBounds.y + margin
+                let maxY = max(minY, targetBounds.maxY - margin - boxH)
+                dropX = min(max(minX, rawX), maxX)
+                dropY = min(max(minY, rawY), maxY)
+            }
+
+            let z = max(
+                targetDoc.inkZOrder + 2.0,
+                (targetDoc.images.map(\.zOrder).max() ?? targetDoc.inkZOrder) + 1.0
+            )
+            let img = VeritasImageObject(
+                assetFilename: savedFilename,
+                rect: RectD(x: dropX, y: dropY, width: boxW, height: boxH),
+                pageIndex: targetPageIndex,
+                zOrder: z,
+                textWrapMode: .breakText,
+                deepLinkSource: payload.source
+            )
+            targetDoc.images.append(img)
+            targetDoc.modifiedAt = Date()
+            return true
+
         case .extractedText:
-            let finalText = text.isEmpty ? "Linked excerpt from \(sourceDoc.title) (p.\(extracted.pageIndex + 1))" : text
-            let boxW = min(360.0, max(200.0, pageW - 96.0))
-            let estimatedLines = max(2, Int(ceil(Double(finalText.count) / 42.0)))
-            let boxH = max(58.0, Double(estimatedLines) * 20.0 + 20.0)
-            let boxColor: ColorRGBA = targetDoc.paperColor.isDarkPaper ? .white : .black
+            let cleaned = PDFAndExportManager.cleanExtractedExcerptText(payload.text ?? "")
+            let finalText = cleaned.isEmpty
+                ? "Linked excerpt from \(payload.source.sourceNoteTitle) (p.\(payload.source.sourcePageIndex + 1))"
+                : cleaned
+
+            let boxW: Double = {
+                if targetDoc.layoutMode == .whiteboard || targetDoc.layoutMode == .textDocument {
+                    return 340.0
+                }
+                return min(340.0, max(200.0, targetBounds.width - 64.0))
+            }()
+
+            let measuredTextRect = (finalText as NSString).boundingRect(
+                with: CGSize(width: max(120.0, boxW - 22.0), height: 2200.0),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: UIFont.systemFont(ofSize: 13.5)],
+                context: nil
+            )
+            let desiredH = max(66.0, ceil(Double(measuredTextRect.height)) + 32.0)
+            let boxH: Double = (targetDoc.layoutMode == .whiteboard || targetDoc.layoutMode == .textDocument)
+                ? desiredH
+                : min(desiredH, max(66.0, targetBounds.height - margin * 2.0))
+
+            let dropX: Double
+            let dropY: Double
+            if targetDoc.layoutMode == .textDocument {
+                dropX = 24.0
+                dropY = preferredCursorY ?? ((targetDoc.textBoxes.map(\.rect.maxY).max() ?? 40.0) + 16.0)
+            } else if targetDoc.layoutMode == .whiteboard {
+                let anchor = preferredCanvasDropPoint ?? preferredVisibleCenter ?? Vec2(targetBounds.midX, targetBounds.midY)
+                dropX = anchor.x - boxW * 0.5 + (preferredCanvasDropPoint == nil ? nudgeX : 0)
+                dropY = anchor.y - boxH * 0.5 + (preferredCanvasDropPoint == nil ? nudgeY : 0)
+            } else {
+                let anchor = preferredCanvasDropPoint ?? preferredVisibleCenter ?? Vec2(targetBounds.midX, targetBounds.midY)
+                let rawX = anchor.x - boxW * 0.5 + (preferredCanvasDropPoint == nil ? nudgeX : 0)
+                let rawY = anchor.y - boxH * 0.5 + (preferredCanvasDropPoint == nil ? nudgeY : 0)
+                let minX = targetBounds.x + margin
+                let maxX = max(minX, targetBounds.maxX - margin - boxW)
+                let minY = targetBounds.y + margin
+                let maxY = max(minY, targetBounds.maxY - margin - boxH)
+                dropX = min(max(minX, rawX), maxX)
+                dropY = min(max(minY, rawY), maxY)
+            }
+
+            let targetPageHasPDF = targetDoc.pages.indices.contains(targetPageIndex) && targetDoc.pages[targetPageIndex].pdfAssetFilename != nil
+            let isEffectiveDark = !targetPageHasPDF && targetDoc.paperColor.isDarkPaper
+            let boxColor: ColorRGBA = isEffectiveDark ? .white : .black
             let z = max(
                 targetDoc.inkZOrder + 2.0,
                 (targetDoc.textBoxes.map(\.zOrder).max() ?? targetDoc.inkZOrder) + 1.0
@@ -11438,14 +12911,27 @@ private enum VeritasDeepLinkExcerptHelper {
                 fontSize: 13.5,
                 color: boxColor,
                 pageIndex: targetPageIndex,
-                cornerRadius: 8.0,
+                cornerRadius: 10.0,
                 zOrder: z,
-                deepLinkSource: link
+                deepLinkSource: payload.source
             )
             targetDoc.textBoxes.append(box)
             targetDoc.modifiedAt = Date()
             return true
         }
+    }
+
+    private static func pageIndex(in doc: VeritasDocument, at pt: Vec2) -> Int {
+        guard doc.layoutMode != .whiteboard, !doc.pages.isEmpty else { return 0 }
+        var cumulativeY = 0.0
+        for (idx, page) in doc.pages.enumerated() {
+            let nextY = cumulativeY + page.height + 16.0
+            if pt.y < nextY || idx == doc.pages.count - 1 {
+                return idx
+            }
+            cumulativeY = nextY
+        }
+        return 0
     }
 }
 
@@ -11608,6 +13094,7 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
             coordinator.lastAudioHighlight = audioPlaybackHighlightTime
 
             renderer.isDarkPaper = isPaperDark
+            renderer.isNativeDarkPaper = isPaperDark
             renderer.contentMatchesTheme = settings.contentMatchesTheme
             renderer.isHighlighterBehindText = document.isHighlighterBehindText
             renderer.selectedStrokeIDs = selectedStrokeIDs
@@ -12406,6 +13893,11 @@ private struct SecondarySplitPaneView: View {
         /// An imported PDF page on the Infinite Canvas (selected from the
         /// Page & Media Drawer).
         case pdf(UUID)
+
+        var isImageCase: Bool {
+            if case .image = self { return true }
+            return false
+        }
     }
 
     @Binding var document: VeritasDocument
@@ -12472,9 +13964,18 @@ private struct SecondarySplitPaneView: View {
     var onPullExcerptToOtherPane: (VeritasExcerptPullKind, Int, RectD) -> Void = { _, _, _ in }
     var onJumpToBacklink: (VeritasLibraryStore.VeritasBacklinkReference) -> Void = { _ in }
     var onBacklinksChanged: () -> Void = {}
+    @Binding var visibleCanvasCenterBinding: Vec2
+    @Binding var paneSizeBinding: CGSize
+    @Binding var viewportSnapshotBinding: CanvasViewportTransform
+    var onCrossPaneDragUpdate: (CGPoint, String) -> Void = { _, _ in }
+    var onCrossPaneDropPayload: (VeritasEditorClipboard.LinkedExcerptPayload, CGPoint) -> Bool = { _, _ in false }
+    var onCrossPaneCancel: () -> Void = {}
 
     @State private var viewport = CanvasViewportTransform(offset: CGPoint(x: 40, y: 70), zoom: 0.72)
     @State private var spatialIndex = SpatialStrokeIndex()
+    @State private var splitLongPressTagTarget: NoteEditorView.LongPressTagTarget? = nil
+    @State private var splitCustomTagDraft = ""
+    @State private var splitCrossDragStartRect: RectD? = nil
     /// See `NoteEditorView.canvasStructureNonce` — forces an immediate Metal
     /// redraw after Page Drawer structural edits in this pane.
     @State private var canvasStructureNonce = 0
@@ -12574,7 +14075,10 @@ private struct SecondarySplitPaneView: View {
                     isSplitSecondary: true,
                     onSwapSplit: onSwapWithPrimary,
                     onCloseSplit: onClose,
-                    onOpenDeepLink: onOpenDeepLink
+                    onOpenDeepLink: onOpenDeepLink,
+                    onSendLinkedExcerptToOtherPane: { payload in
+                        _ = onCrossPaneDropPayload(payload, .zero)
+                    }
                 )
             } else {
                 GeometryReader { sGeo in
@@ -12582,6 +14086,19 @@ private struct SecondarySplitPaneView: View {
                         splitCanvasLayers(paneSize: sGeo.size)
                             .frame(width: sGeo.size.width, height: sGeo.size.height)
                             .ignoresSafeArea(.all, edges: .bottom)
+                            .onAppear {
+                                paneSizeBinding = sGeo.size
+                                viewportSnapshotBinding = viewport
+                                visibleCanvasCenterBinding = viewport.viewToCanvas(
+                                    CGPoint(x: sGeo.size.width * 0.5, y: sGeo.size.height * 0.45)
+                                )
+                            }
+                            .onChange(of: sGeo.size) { _, newSize in
+                                paneSizeBinding = newSize
+                                visibleCanvasCenterBinding = viewport.viewToCanvas(
+                                    CGPoint(x: newSize.width * 0.5, y: newSize.height * 0.45)
+                                )
+                            }
                         if let menuPt = longPressCanvasMenuPoint {
                             splitLongPressCanvasActionBar(at: menuPt, containerSize: sGeo.size)
                         }
@@ -12628,7 +14145,10 @@ private struct SecondarySplitPaneView: View {
                                     let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
                                     switch activeToolBinding {
                                     case .pencil: styleStateBinding.pencilColor = picked
-                                    case .highlighter: styleStateBinding.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 0.42)
+                                    case .highlighter:
+                                        let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleStateBinding.highlighterColor.a)
+                                        styleStateBinding.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
+                                    case .shapes: styleStateBinding.shapeStrokeColor = picked
                                     default: styleStateBinding.penColor = picked
                                     }
                                 },
@@ -12792,7 +14312,6 @@ private struct SecondarySplitPaneView: View {
             splitDeepLinkJumpBadgesOverlay
 
             splitLassoAndSelectionOverlay
-                .allowsHitTesting(false)
 
             CanvasRichObjectsOverlayLayer(
                 document: $document,
@@ -12889,7 +14408,13 @@ private struct SecondarySplitPaneView: View {
                 isActiveSplitPane: isFocusedPane,
                 shouldResignFirstResponderOnTouch: editingTextBoxID != nil || editingPinID != nil || editingTableCell != nil,
                 structureNonce: canvasStructureNonce,
-                onViewportChange: { viewport = $0 },
+                onViewportChange: { newVP in
+                    viewport = newVP
+                    viewportSnapshotBinding = newVP
+                    visibleCanvasCenterBinding = newVP.viewToCanvas(
+                        CGPoint(x: max(120, paneSize.width) * 0.5, y: max(120, paneSize.height) * 0.45)
+                    )
+                },
                 onCommitStroke: { stroke in
                     onFocusPane()
                     guard stroke.isRenderableInk else { return }
@@ -13228,25 +14753,58 @@ private struct SecondarySplitPaneView: View {
                     editingPinID = nil
                     splitLassoPDFRegion = nil
                     if polyBounds.width >= 18 && polyBounds.height >= 14 {
-                        for idx in document.pages.indices where document.pages[idx].pdfAssetFilename != nil {
-                            let pRect = PDFAndExportManager.pageCanvasRect(in: document, pageIndex: idx)
-                            if polyBounds.intersects(pRect) {
-                                let minX = max(polyBounds.x, pRect.x)
-                                let minY = max(polyBounds.y, pRect.y)
-                                let maxX = min(polyBounds.maxX, pRect.maxX)
-                                let maxY = min(polyBounds.maxY, pRect.maxY)
-                                if maxX - minX >= 18, maxY - minY >= 14 {
-                                    splitLassoPDFRegion = (
-                                        pageIndex: idx,
-                                        canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-                                    )
-                                    break
+                        if document.layoutMode == .whiteboard {
+                            var matchedPDF: (pageIndex: Int, canvasRect: RectD)? = nil
+                            for idx in document.pages.indices where document.pages[idx].pdfAssetFilename != nil {
+                                let pRect = PDFAndExportManager.pageCanvasRect(in: document, pageIndex: idx)
+                                if polyBounds.intersects(pRect) {
+                                    let minX = max(polyBounds.x, pRect.x)
+                                    let minY = max(polyBounds.y, pRect.y)
+                                    let maxX = min(polyBounds.maxX, pRect.maxX)
+                                    let maxY = min(polyBounds.maxY, pRect.maxY)
+                                    if maxX - minX >= 18, maxY - minY >= 14 {
+                                        matchedPDF = (
+                                            pageIndex: idx,
+                                            canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+                                        )
+                                        break
+                                    }
+                                }
+                            }
+                            splitLassoPDFRegion = matchedPDF ?? (pageIndex: 0, canvasRect: polyBounds)
+                        } else {
+                            for idx in document.pages.indices {
+                                let pRect = PDFAndExportManager.pageCanvasRect(in: document, pageIndex: idx)
+                                if polyBounds.intersects(pRect) {
+                                    let minX = max(polyBounds.x, pRect.x)
+                                    let minY = max(polyBounds.y, pRect.y)
+                                    let maxX = min(polyBounds.maxX, pRect.maxX)
+                                    let maxY = min(polyBounds.maxY, pRect.maxY)
+                                    if maxX - minX >= 18, maxY - minY >= 14 {
+                                        splitLassoPDFRegion = (
+                                            pageIndex: idx,
+                                            canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+                                        )
+                                        break
+                                    }
                                 }
                             }
                         }
                     }
                     lassoSelectionPolygon = lassoBoxMode ? [] : polygon
                     lassoDragTranslationCanvas = .zero
+                    let expandedSplit = CanvasSelectionTransforms.expandedSelectionByGroups(in: document, selection: splitSelectionSets)
+                    lassoSelectedStrokeIDs = Array(expandedSplit.strokes)
+                    lassoSelectedShapeIDs = Array(expandedSplit.shapes)
+                    lassoSelectedTextBoxIDs = Array(expandedSplit.textBoxes)
+                    lassoSelectedImageIDs = Array(expandedSplit.images)
+                    lassoSelectedStickerIDs = Array(expandedSplit.stickers)
+                    lassoSelectedMediaIDs = Array(expandedSplit.mediaEmbeds)
+                    lassoSelectedTapeIDs = Array(expandedSplit.tapes)
+                    lassoSelectedMindMapIDs = Array(expandedSplit.mindMaps)
+                    lassoSelectedPinIDs = Array(expandedSplit.pins)
+                    lassoSelectedTableIDs = Array(expandedSplit.tables)
+                    lassoSelectedPDFPageIDs = Array(expandedSplit.whiteboardPDFPages)
                     recomputeSplitLassoBounds()
                     if lassoSelectionRect.width <= 0, let pdfReg = splitLassoPDFRegion {
                         lassoSelectionRect = pdfReg.canvasRect
@@ -13374,10 +14932,39 @@ private struct SecondarySplitPaneView: View {
             let h = max(32, CGFloat(box.rect.height) * viewport.zoom)
             let isEditing = (editingTextBoxID == box.id)
             let isSel = (tappedSelection == .textBox(box.id))
-            let darkPage = document.paperColor.isDarkPaper
-            let displayCol: ColorRGBA = (darkPage && contentMatchesTheme) ? box.color.invertedForDarkPaper() : box.color
+            let hasPDFOnPage = document.pages.indices.contains(box.pageIndex) && document.pages[box.pageIndex].pdfAssetFilename != nil
+            let isDarkBG = !hasPDFOnPage && document.paperColor.isDarkPaper
+            let displayCol: ColorRGBA = {
+                if box.deepLinkSource != nil {
+                    return isDarkBG ? .white : ColorRGBA(r: 0.08, g: 0.09, b: 0.11, a: 1.0)
+                }
+                if isDarkBG && contentMatchesTheme {
+                    return box.color.adaptedForDarkPaper(preserveLightColors: true)
+                }
+                return box.color
+            }()
 
-            RichTextBoxHostView(
+            ZStack(alignment: .topLeading) {
+                if box.deepLinkSource != nil {
+                    let cardFill = isDarkBG ? Color(hex: "#162033").opacity(0.95) : Color(hex: "#F4F7FC").opacity(0.97)
+                    let cardStroke = isDarkBG ? Color.white.opacity(0.24) : palette.accentBadgeBackground.opacity(0.35)
+                    RoundedRectangle(cornerRadius: max(6, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
+                        .fill(cardFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: max(6, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
+                                .stroke(cardStroke, lineWidth: 1)
+                        )
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(palette.accentBadgeBackground)
+                                .frame(width: max(2.5, 3.0 * min(1.4, viewport.zoom)))
+                                .padding(.vertical, 4)
+                                .padding(.leading, 2)
+                        }
+                        .allowsHitTesting(false)
+                }
+
+                RichTextBoxHostView(
                 text: Binding(
                     get: { document.textBoxes.first(where: { $0.id == box.id })?.text ?? "" },
                     set: { val in
@@ -13414,13 +15001,78 @@ private struct SecondarySplitPaneView: View {
                     onSaveDebounced(document)
                 }
             )
+            }
             .frame(width: w, height: h)
             .overlay(
                 RoundedRectangle(cornerRadius: 4)
                     .stroke(isEditing || isSel ? palette.accentBlue : Color.clear, lineWidth: 1.5)
                     .allowsHitTesting(false)
             )
-            .allowsHitTesting(isEditing)
+            .gesture(
+                DragGesture(minimumDistance: 5, coordinateSpace: .named("RootSplitEditorSpace"))
+                    .onChanged { val in
+                        guard isSel, !isEditing, !box.isLocked else { return }
+                        let dividerX = max(120, paneSizeBinding.width) + 2
+                        if val.location.x < dividerX {
+                            if splitCrossDragStartRect == nil { splitCrossDragStartRect = box.rect }
+                            if let base = splitCrossDragStartRect,
+                               let i = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                                document.textBoxes[i].rect = base
+                            }
+                            onCrossPaneDragUpdate(val.location, "Drop to Pull Linked Text")
+                            return
+                        }
+                        onCrossPaneCancel()
+                        if splitCrossDragStartRect == nil {
+                            pushSplitUndo()
+                            splitCrossDragStartRect = box.rect
+                        }
+                        if let base = splitCrossDragStartRect,
+                           let i = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                            let candidate = RectD(
+                                x: base.x + Double(val.translation.width / viewport.zoom),
+                                y: base.y + Double(val.translation.height / viewport.zoom),
+                                width: base.width,
+                                height: base.height
+                            )
+                            let clamped = splitClampedEmbedRect(candidate)
+                            document.textBoxes[i].rect = clamped.rect
+                            document.textBoxes[i].pageIndex = clamped.pageIndex
+                        }
+                    }
+                    .onEnded { val in
+                        guard isSel, !isEditing else { return }
+                        let dividerX = max(120, paneSizeBinding.width) + 2
+                        if val.location.x < dividerX, let base = splitCrossDragStartRect {
+                            if let i = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                                document.textBoxes[i].rect = base
+                            }
+                            splitCrossDragStartRect = nil
+                            let payload = VeritasDeepLinkExcerptHelper.makePayload(
+                                kind: .extractedText,
+                                from: document,
+                                sourceAssetDir: assetDirectory,
+                                pageIndex: box.pageIndex,
+                                canvasRect: box.rect,
+                                contentMatchesTheme: contentMatchesTheme,
+                                selectedTextBoxIDs: [box.id],
+                                explicitText: box.text,
+                                store: store
+                            )
+                            if let payload {
+                                _ = onCrossPaneDropPayload(payload, val.location)
+                            } else {
+                                onCrossPaneCancel()
+                            }
+                            return
+                        }
+                        onCrossPaneCancel()
+                        splitCrossDragStartRect = nil
+                        document.modifiedAt = Date()
+                        onSaveDebounced(document)
+                    }
+            )
+            .allowsHitTesting(isEditing || isSel)
             .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
             .zIndex(box.zOrder)
         }
@@ -13451,6 +15103,69 @@ private struct SecondarySplitPaneView: View {
                         .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
                 }
 
+                // Cross-pane & local lasso drag handle on split pane
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                        .font(.system(size: 11, weight: .bold))
+                    Text("Move")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(palette.accentBadgeForeground)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(palette.accentBadgeBackground, in: Capsule())
+                .shadow(radius: 4)
+                .contentShape(Capsule())
+                .gesture(
+                    DragGesture(minimumDistance: 2, coordinateSpace: .named("RootSplitEditorSpace"))
+                        .onChanged { val in
+                            let dividerX = max(120, paneSizeBinding.width) + 2
+                            if val.location.x < dividerX {
+                                lassoDragTranslationCanvas = .zero
+                                onCrossPaneDragUpdate(val.location, "Drop to Pull Linked Excerpt")
+                                return
+                            }
+                            onCrossPaneCancel()
+                            lassoDragTranslationCanvas = clampedSplitLassoDragTranslation(Vec2(
+                                Double(val.translation.width / viewport.zoom),
+                                Double(val.translation.height / viewport.zoom)
+                            ))
+                        }
+                        .onEnded { val in
+                            let dividerX = max(120, paneSizeBinding.width) + 2
+                            if val.location.x < dividerX {
+                                let srcPageIdx: Int
+                                let srcRect: RectD
+                                if let reg = splitLassoPDFRegion {
+                                    srcPageIdx = reg.pageIndex
+                                    srcRect = reg.canvasRect
+                                } else {
+                                    srcRect = lassoSelectionRect
+                                    srcPageIdx = splitPageIndex(at: Vec2(srcRect.midX, srcRect.midY))
+                                }
+                                if let payload = VeritasDeepLinkExcerptHelper.makePayload(
+                                    kind: .visualSnapshot,
+                                    from: document,
+                                    sourceAssetDir: assetDirectory,
+                                    pageIndex: srcPageIdx,
+                                    canvasRect: srcRect,
+                                    contentMatchesTheme: contentMatchesTheme,
+                                    selectedTextBoxIDs: Set(lassoSelectedTextBoxIDs),
+                                    store: store
+                                ) {
+                                    _ = onCrossPaneDropPayload(payload, val.location)
+                                } else {
+                                    onCrossPaneCancel()
+                                }
+                                lassoDragTranslationCanvas = .zero
+                                return
+                            }
+                            onCrossPaneCancel()
+                            commitSplitLassoTranslation()
+                        }
+                )
+                .position(x: tl.x + 36, y: max(26, tl.y - 16))
+
                 if isKeyObjectAlignmentMode {
                     let selSets = splitSelectionSets
                     if selSets.count >= 2 {
@@ -13461,9 +15176,89 @@ private struct SecondarySplitPaneView: View {
                 let tl = viewport.canvasToView(Vec2(r.x, r.y))
                 let w = max(24, CGFloat(r.width) * viewport.zoom)
                 let h = max(24, CGFloat(r.height) * viewport.zoom)
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                Color.white.opacity(0.001)
                     .frame(width: w, height: h)
+                    .contentShape(Rectangle())
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                            .allowsHitTesting(false)
+                    )
+                    .gesture(
+                        DragGesture(minimumDistance: 4, coordinateSpace: .named("RootSplitEditorSpace"))
+                            .onChanged { val in
+                                let dividerX = max(120, paneSizeBinding.width) + 2
+                                if val.location.x < dividerX {
+                                    if splitCrossDragStartRect == nil { splitCrossDragStartRect = r }
+                                    onCrossPaneDragUpdate(
+                                        val.location,
+                                        sel.isImageCase ? "Drop to Pull Linked Image" : "Drop to Pull Linked Excerpt"
+                                    )
+                                    return
+                                }
+                                onCrossPaneCancel()
+                                if splitCrossDragStartRect == nil {
+                                    pushSplitUndo()
+                                    splitCrossDragStartRect = r
+                                }
+                                guard let base = splitCrossDragStartRect else { return }
+                                let candidate = RectD(
+                                    x: base.x + Double(val.translation.width / viewport.zoom),
+                                    y: base.y + Double(val.translation.height / viewport.zoom),
+                                    width: base.width,
+                                    height: base.height
+                                )
+                                applySplitSingleSelectionRect(sel, candidate: candidate)
+                            }
+                            .onEnded { val in
+                                let dividerX = max(120, paneSizeBinding.width) + 2
+                                if val.location.x < dividerX {
+                                    if let base = splitCrossDragStartRect {
+                                        applySplitSingleSelectionRect(sel, candidate: base)
+                                    }
+                                    splitCrossDragStartRect = nil
+                                    var explicitImg: String? = nil
+                                    var pIdx = splitPageIndex(at: Vec2(r.midX, r.midY))
+                                    if case .image(let imgID) = sel,
+                                       let imgObj = document.images.first(where: { $0.id == imgID }) {
+                                        explicitImg = imgObj.assetFilename
+                                        pIdx = imgObj.pageIndex
+                                    } else if case .pdf(let pdfID) = sel,
+                                              let idx = document.pages.firstIndex(where: { $0.id == pdfID }) {
+                                        pIdx = idx
+                                    }
+                                    if let payload = VeritasDeepLinkExcerptHelper.makePayload(
+                                        kind: .visualSnapshot,
+                                        from: document,
+                                        sourceAssetDir: assetDirectory,
+                                        pageIndex: pIdx,
+                                        canvasRect: r,
+                                        contentMatchesTheme: contentMatchesTheme,
+                                        selectedTextBoxIDs: [],
+                                        explicitImageFilename: explicitImg,
+                                        store: store
+                                    ) {
+                                        _ = onCrossPaneDropPayload(payload, val.location)
+                                    } else {
+                                        onCrossPaneCancel()
+                                    }
+                                    return
+                                }
+                                onCrossPaneCancel()
+                                splitCrossDragStartRect = nil
+                                document.modifiedAt = Date()
+                                onSaveDebounced(document)
+                            }
+                    )
+                    .simultaneousGesture(
+                        LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                            .onEnded { _ in
+                                longPressCanvasMenuPoint = Vec2(
+                                    r.midX,
+                                    max(r.y + 32, r.midY - min(r.height * 0.2, 60))
+                                )
+                            }
+                    )
                     .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
             }
         }
@@ -13614,7 +15409,10 @@ private struct SecondarySplitPaneView: View {
                 let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
                 switch activeToolBinding {
                 case .pencil: styleStateBinding.pencilColor = picked
-                case .highlighter: styleStateBinding.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 0.42)
+                case .highlighter:
+                    let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleStateBinding.highlighterColor.a)
+                    styleStateBinding.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
+                case .shapes: styleStateBinding.shapeStrokeColor = picked
                 default: styleStateBinding.penColor = picked
                 }
             },
@@ -13724,10 +15522,166 @@ private struct SecondarySplitPaneView: View {
     /// Full press-and-hold action bar for the right split pane — mirrors the primary
     /// pane's `longPressCanvasActionBar` exactly (same buttons, layout and styling),
     /// with every action targeting this pane's document.
+    private func splitLongPressTagTarget(at canvasPt: Vec2) -> NoteEditorView.LongPressTagTarget? {
+        if let sel = tappedSelection {
+            switch sel {
+            case .image(let id) where document.images.contains(where: { $0.id == id }):
+                return .image(id)
+            case .sticker(let id) where document.stickers.contains(where: { $0.id == id }):
+                return .sticker(id)
+            case .media(let id) where document.mediaEmbeds.contains(where: { $0.id == id }):
+                return .media(id)
+            case .pdf(let id) where document.pages.contains(where: { $0.id == id && $0.pdfAssetFilename != nil }):
+                return .page(id)
+            default:
+                break
+            }
+        }
+        if document.layoutMode != .whiteboard {
+            let pIdx = splitPageIndex(at: canvasPt)
+            if document.pages.indices.contains(pIdx) {
+                return .page(document.pages[pIdx].id)
+            }
+        }
+        return nil
+    }
+
+    private func splitTagsForTarget(_ target: NoteEditorView.LongPressTagTarget) -> [String] {
+        switch target {
+        case .page(let id): return document.pages.first(where: { $0.id == id })?.tags ?? []
+        case .image(let id): return document.images.first(where: { $0.id == id })?.tags ?? []
+        case .sticker(let id): return document.stickers.first(where: { $0.id == id })?.tags ?? []
+        case .media(let id): return document.mediaEmbeds.first(where: { $0.id == id })?.tags ?? []
+        }
+    }
+
+    private func toggleSplitLongPressTag(_ raw: String, target: NoteEditorView.LongPressTagTarget) {
+        guard let normalized = VeritasLibraryStore.normalizePageTag(raw) else { return }
+        pushSplitUndo()
+        var updated = document
+        var changed = false
+        switch target {
+        case .page(let id):
+            if let i = updated.pages.firstIndex(where: { $0.id == id }) {
+                if let e = updated.pages[i].tags.firstIndex(of: normalized) { updated.pages[i].tags.remove(at: e) }
+                else { updated.pages[i].tags.append(normalized) }
+                changed = true
+            }
+        case .image(let id):
+            if let i = updated.images.firstIndex(where: { $0.id == id }) {
+                if let e = updated.images[i].tags.firstIndex(of: normalized) { updated.images[i].tags.remove(at: e) }
+                else { updated.images[i].tags.append(normalized) }
+                changed = true
+            }
+        case .sticker(let id):
+            if let i = updated.stickers.firstIndex(where: { $0.id == id }) {
+                if let e = updated.stickers[i].tags.firstIndex(of: normalized) { updated.stickers[i].tags.remove(at: e) }
+                else { updated.stickers[i].tags.append(normalized) }
+                changed = true
+            }
+        case .media(let id):
+            if let i = updated.mediaEmbeds.firstIndex(where: { $0.id == id }) {
+                if let e = updated.mediaEmbeds[i].tags.firstIndex(of: normalized) { updated.mediaEmbeds[i].tags.remove(at: e) }
+                else { updated.mediaEmbeds[i].tags.append(normalized) }
+                changed = true
+            }
+        }
+        guard changed else { return }
+        updated.modifiedAt = Date()
+        document = updated
+        onSaveDebounced(updated)
+        NotificationCenter.default.post(name: .veritasPageTagsDidChange, object: document.id)
+    }
+
+    @ViewBuilder
+    private func splitLongPressTagPopoverView(for target: NoteEditorView.LongPressTagTarget) -> some View {
+        let currentTags = splitTagsForTarget(target)
+        let presets = ["#formula", "#exam", "#doubt", "#important", "#definition", "#review"]
+        let heading: String = {
+            switch target {
+            case .page: return "Page Tags"
+            case .image: return "Image Tags"
+            case .sticker: return "Sticker Tags"
+            case .media: return "Media Tags"
+            }
+        }()
+        VStack(alignment: .leading, spacing: 10) {
+            Text(heading)
+                .font(.headline)
+                .foregroundStyle(palette.primaryText)
+            HStack(spacing: 6) {
+                TextField("#custom_tag", text: $splitCustomTagDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.done)
+                    .onSubmit {
+                        if let norm = VeritasLibraryStore.normalizePageTag(splitCustomTagDraft),
+                           !currentTags.contains(norm) {
+                            toggleSplitLongPressTag(norm, target: target)
+                        }
+                        splitCustomTagDraft = ""
+                    }
+                Button("Add") {
+                    if let norm = VeritasLibraryStore.normalizePageTag(splitCustomTagDraft),
+                       !currentTags.contains(norm) {
+                        toggleSplitLongPressTag(norm, target: target)
+                    }
+                    splitCustomTagDraft = ""
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(VeritasLibraryStore.normalizePageTag(splitCustomTagDraft) == nil)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6)], spacing: 6) {
+                ForEach(presets, id: \.self) { tag in
+                    let active = currentTags.contains(tag)
+                    Button {
+                        toggleSplitLongPressTag(tag, target: target)
+                    } label: {
+                        Text(tag)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(active ? palette.accentBadgeForeground : palette.primaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(active ? palette.accentBadgeBackground : palette.cardBackground, in: Capsule())
+                            .overlay(Capsule().stroke(palette.cardBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            let customCurrent = currentTags.filter { !presets.contains($0) }
+            if !customCurrent.isEmpty {
+                Divider()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(customCurrent, id: \.self) { tag in
+                            Button {
+                                toggleSplitLongPressTag(tag, target: target)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(tag)
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.caption2)
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.accentBadgeForeground)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(palette.accentBadgeBackground, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 280)
+    }
+
     private func splitLongPressCanvasActionBar(at canvasPt: Vec2, containerSize: CGSize) -> some View {
         let pt = viewport.canvasToView(canvasPt)
         let clampedX = min(max(130, pt.x), max(130, containerSize.width - 130))
         let clampedY = max(72, pt.y - 46)
+        let tagTarget = splitLongPressTagTarget(at: canvasPt)
         return HStack(spacing: 12) {
             if hasSplitClipboardContent {
                 Button {
@@ -13740,6 +15694,41 @@ private struct SecondarySplitPaneView: View {
                     }
                 }
                 .buttonStyle(.plain)
+            }
+
+            if VeritasEditorClipboard.shared.linkedExcerptPayload != nil {
+                Button {
+                    longPressCanvasMenuPoint = nil
+                    pasteLinkedExcerptInSplit(at: canvasPt)
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "arrow.down.doc.fill")
+                        Text("Excerpt").font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(palette.backlinkTint)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let tagTarget {
+                let tagCount = splitTagsForTarget(tagTarget).count
+                Button {
+                    splitCustomTagDraft = ""
+                    splitLongPressTagTarget = (splitLongPressTagTarget == tagTarget) ? nil : tagTarget
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: tagCount > 0 ? "number.circle.fill" : "number")
+                        Text("Tag").font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(tagCount > 0 ? palette.backlinkTint : palette.primaryText)
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: Binding(
+                    get: { splitLongPressTagTarget == tagTarget },
+                    set: { if !$0 && splitLongPressTagTarget == tagTarget { splitLongPressTagTarget = nil } }
+                )) {
+                    splitLongPressTagPopoverView(for: tagTarget)
+                }
             }
 
             Button {
@@ -13933,6 +15922,18 @@ private struct SecondarySplitPaneView: View {
         }
     }
 
+    private var splitSelectedCanvasMediaKeys: Set<String> {
+        var keys = Set<String>()
+        if let single = splitSelectedCanvasItemKey { keys.insert(single) }
+        keys.formUnion(lassoSelectedImageIDs.map { "image:\($0.uuidString)" })
+        keys.formUnion(lassoSelectedStickerIDs.map { "sticker:\($0.uuidString)" })
+        keys.formUnion(lassoSelectedMediaIDs.map { "media:\($0.uuidString)" })
+        if document.layoutMode == .whiteboard {
+            keys.formUnion(lassoSelectedPDFPageIDs.map { "pdf:\($0.uuidString)" })
+        }
+        return keys
+    }
+
     /// Right-edge Page & Media Manager drawer for this pane, presented when the
     /// shared toolbar's Page Drawer button is tapped while this pane is focused.
     private func splitPageManagerDrawer(paneSize: CGSize) -> some View {
@@ -13992,6 +15993,7 @@ private struct SecondarySplitPaneView: View {
                 tappedSelection = nil
             },
             selectedCanvasItemKey: splitSelectedCanvasItemKey,
+            selectedCanvasMediaKeys: splitSelectedCanvasMediaKeys,
             onSaveDocument: {
                 onSaveDebounced(document)
             },
@@ -14121,10 +16123,19 @@ private struct SecondarySplitPaneView: View {
         guard let payload = VeritasEditorClipboard.shared.lassoPayload else { return }
         pushSplitUndo()
         var stickerIDMap: [UUID: UUID] = [:]
+        var groupIDMap: [UUID: UUID] = [:]
+        func remappedGroup(_ gid: UUID?) -> UUID? {
+            guard let gid else { return nil }
+            if let existing = groupIDMap[gid] { return existing }
+            let fresh = UUID()
+            groupIDMap[gid] = fresh
+            return fresh
+        }
         var newStickerIDs: [UUID] = []
         for var sticker in payload.stickers {
             let oldID = sticker.id
             sticker.id = UUID()
+            sticker.groupID = remappedGroup(sticker.groupID)
             stickerIDMap[oldID] = sticker.id
             sticker.rect.x += off.x
             sticker.rect.y += off.y
@@ -14135,6 +16146,7 @@ private struct SecondarySplitPaneView: View {
         var newStrokeIDs: [UUID] = []
         for var stroke in payload.strokes {
             stroke.id = UUID()
+            stroke.groupID = remappedGroup(stroke.groupID)
             stroke.parentStickerID = stroke.parentStickerID.flatMap { stickerIDMap[$0] }
             for j in stroke.segments.indices {
                 stroke.segments[j].p0 = stroke.segments[j].p0 + off
@@ -14156,6 +16168,7 @@ private struct SecondarySplitPaneView: View {
         var newShapeIDs: [UUID] = []
         for var shape in payload.shapes {
             shape.id = UUID()
+            shape.groupID = remappedGroup(shape.groupID)
             shape.parentStickerID = shape.parentStickerID.flatMap { stickerIDMap[$0] }
             shape.rect.x += off.x
             shape.rect.y += off.y
@@ -14180,6 +16193,7 @@ private struct SecondarySplitPaneView: View {
         var newBoxIDs: [UUID] = []
         for var box in payload.textBoxes {
             box.id = UUID()
+            box.groupID = remappedGroup(box.groupID)
             box.parentStickerID = box.parentStickerID.flatMap { stickerIDMap[$0] }
             box.rect.x += off.x
             box.rect.y += off.y
@@ -14197,6 +16211,7 @@ private struct SecondarySplitPaneView: View {
         var newImageIDs: [UUID] = []
         for var image in payload.images {
             image.id = UUID()
+            image.groupID = remappedGroup(image.groupID)
             image.rect.x += off.x
             image.rect.y += off.y
             image.pageIndex = splitPageIndex(at: Vec2(image.rect.midX, image.rect.midY))
@@ -14206,6 +16221,7 @@ private struct SecondarySplitPaneView: View {
         var newMediaIDs: [UUID] = []
         for var embed in payload.mediaEmbeds {
             embed.id = UUID()
+            embed.groupID = remappedGroup(embed.groupID)
             embed.rect.x += off.x
             embed.rect.y += off.y
             embed.pageIndex = splitPageIndex(at: Vec2(embed.rect.midX, embed.rect.midY))
@@ -14215,6 +16231,7 @@ private struct SecondarySplitPaneView: View {
         var newTapeIDs: [UUID] = []
         for var tape in payload.tapes {
             tape.id = UUID()
+            tape.groupID = remappedGroup(tape.groupID)
             tape.start = tape.start + off
             tape.end = tape.end + off
             tape.points = tape.points.map { $0 + off }
@@ -14226,6 +16243,7 @@ private struct SecondarySplitPaneView: View {
         var newMapIDs: [UUID] = []
         for var map in payload.mindMaps {
             map.id = UUID()
+            map.groupID = remappedGroup(map.groupID)
             var nodeIDMap: [UUID: UUID] = [:]
             for node in map.nodes { nodeIDMap[node.id] = UUID() }
             for i in map.nodes.indices {
@@ -14240,6 +16258,7 @@ private struct SecondarySplitPaneView: View {
         var newPinIDs: [UUID] = []
         for var pin in payload.pins {
             pin.id = UUID()
+            pin.groupID = remappedGroup(pin.groupID)
             pin.position = pin.position + off
             pin.pageIndex = splitPageIndex(at: pin.position)
             document.pins.append(pin)
@@ -14271,32 +16290,43 @@ private struct SecondarySplitPaneView: View {
                 Text("Selected")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.primaryText)
-                if splitLassoPDFRegion != nil || (lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10) {
-                    Menu {
-                        Button {
-                            pullExcerptFromSplit(kind: .visualSnapshot)
-                        } label: {
-                            Label("← Pull Visual Excerpt", systemImage: "photo.badge.arrow.down")
-                        }
-                        Button {
-                            pullExcerptFromSplit(kind: .extractedText)
-                        } label: {
-                            Label("← Pull Text Excerpt", systemImage: "text.quote")
-                        }
+            if splitLassoPDFRegion != nil || (lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10) {
+                Menu {
+                    Button {
+                        pullExcerptFromSplit(kind: .visualSnapshot)
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.left.doc.on.clipboard")
-                                .font(.caption2.weight(.semibold))
-                            Text("Excerpt")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(palette.accentBlue, in: Capsule())
+                        Label("← Send Visual Excerpt to Primary", systemImage: "photo.badge.arrow.down")
                     }
+                    Button {
+                        pullExcerptFromSplit(kind: .extractedText)
+                    } label: {
+                        Label("← Send Text Excerpt to Primary", systemImage: "text.quote")
+                    }
+                    Divider()
+                    Button {
+                        copySplitExcerptToClipboard(kind: .visualSnapshot)
+                    } label: {
+                        Label("Copy Visual Excerpt", systemImage: "camera.viewfinder")
+                    }
+                    Button {
+                        copySplitExcerptToClipboard(kind: .extractedText)
+                    } label: {
+                        Label("Copy Text Excerpt", systemImage: "doc.on.clipboard")
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.left.doc.on.clipboard")
+                            .font(.caption2.weight(.semibold))
+                        Text("Excerpt")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(palette.accentBadgeBackground, in: Capsule())
                 }
-                Button { copySplitLassoSelection() } label: {
+            }
+            Button { copySplitLassoSelection() } label: {
                     Label("Copy", systemImage: "doc.on.doc")
                         .font(.caption.weight(.medium))
                 }
@@ -14318,6 +16348,25 @@ private struct SecondarySplitPaneView: View {
                         .font(.caption.weight(.medium))
                 }
                 .buttonStyle(.plain)
+                let splitSelSets = splitSelectionSets
+                let canSplitGroup = splitSelSets.count >= 2 && !CanvasSelectionTransforms.allElementsInSelectionShareSingleGroup(in: document, selection: splitSelSets)
+                let canSplitUngroup = !CanvasSelectionTransforms.distinctGroupIDs(in: document, selection: splitSelSets).isEmpty
+                if canSplitGroup {
+                    Button { groupSplitLassoSelection() } label: {
+                        Label("Group", systemImage: "rectangle.3.group")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if canSplitUngroup {
+                    Button { ungroupSplitLassoSelection() } label: {
+                        Label("Ungroup", systemImage: "rectangle.3.group.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                    }
+                    .buttonStyle(.plain)
+                }
                 Button("Delete", role: .destructive) {
                     deleteSplitLassoSelection()
                 }
@@ -14341,6 +16390,76 @@ private struct SecondarySplitPaneView: View {
                 if case .textBox(let tid) = sel {
                     Button("Edit") { editingTextBoxID = tid }
                         .font(.caption.weight(.semibold))
+                }
+                if let selRect = rectForSplitSelection(sel) {
+                    Menu {
+                        Button {
+                            let imgName: String? = {
+                                if case .image(let id) = sel {
+                                    return document.images.first(where: { $0.id == id })?.assetFilename
+                                }
+                                return nil
+                            }()
+                            let boxTxt: String? = {
+                                if case .textBox(let id) = sel {
+                                    return document.textBoxes.first(where: { $0.id == id })?.text
+                                }
+                                return nil
+                            }()
+                            let kind: VeritasExcerptPullKind = (boxTxt != nil) ? .extractedText : .visualSnapshot
+                            let pIdx = splitPageIndex(at: Vec2(selRect.midX, selRect.midY))
+                            if let payload = VeritasDeepLinkExcerptHelper.makePayload(
+                                kind: kind,
+                                from: document,
+                                sourceAssetDir: assetDirectory,
+                                pageIndex: pIdx,
+                                canvasRect: selRect,
+                                contentMatchesTheme: contentMatchesTheme,
+                                selectedTextBoxIDs: [],
+                                explicitText: boxTxt,
+                                explicitImageFilename: imgName,
+                                store: store
+                            ) {
+                                _ = onCrossPaneDropPayload(payload, .zero)
+                            }
+                        } label: {
+                            Label("← Send Excerpt to Primary", systemImage: "arrow.left.doc.on.clipboard")
+                        }
+                        Button {
+                            let imgName: String? = {
+                                if case .image(let id) = sel {
+                                    return document.images.first(where: { $0.id == id })?.assetFilename
+                                }
+                                return nil
+                            }()
+                            let boxTxt: String? = {
+                                if case .textBox(let id) = sel {
+                                    return document.textBoxes.first(where: { $0.id == id })?.text
+                                }
+                                return nil
+                            }()
+                            copySplitExcerptToClipboard(
+                                kind: boxTxt != nil ? .extractedText : .visualSnapshot,
+                                explicitRect: selRect,
+                                explicitPageIndex: splitPageIndex(at: Vec2(selRect.midX, selRect.midY)),
+                                explicitText: boxTxt,
+                                explicitImageFilename: imgName
+                            )
+                        } label: {
+                            Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.left.doc.on.clipboard")
+                                .font(.caption2.weight(.semibold))
+                            Text("Excerpt")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(palette.accentBadgeForeground)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(palette.accentBadgeBackground, in: Capsule())
+                    }
                 }
                 Button("Delete", role: .destructive) {
                     deleteTappedSelection(sel)
@@ -14433,20 +16552,27 @@ private struct SecondarySplitPaneView: View {
                 return
             }
         }
-        if let hitImg = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) })?.id {
-            clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .image(hitImg); return
+        if let hitImg = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) }) {
+            if let gid = hitImg.groupID { selectSplitGroupAsLasso(gid); return }
+            clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .image(hitImg.id); return
         }
-        if let hitBox = document.textBoxes.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(pt) })?.id {
-            clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .textBox(hitBox); return
+        if let hitBox = document.textBoxes.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(pt) }) {
+            if let gid = hitBox.groupID { selectSplitGroupAsLasso(gid); return }
+            clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .textBox(hitBox.id); return
         }
         if let hitShape = CanvasShapeEraserHelper.hitTestShape(in: document, at: pt, zoom: viewport.zoom) {
+            if let gid = document.shapes.first(where: { $0.id == hitShape })?.groupID {
+                selectSplitGroupAsLasso(gid); return
+            }
             clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .shape(hitShape); return
         }
-        if let hitSticker = document.stickers.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(pt) })?.id {
-            clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .sticker(hitSticker); return
+        if let hitSticker = document.stickers.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(pt) }) {
+            if let gid = hitSticker.groupID { selectSplitGroupAsLasso(gid); return }
+            clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .sticker(hitSticker.id); return
         }
-        if let hitMedia = document.mediaEmbeds.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) })?.id {
-            clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .media(hitMedia); return
+        if let hitMedia = document.mediaEmbeds.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) }) {
+            if let gid = hitMedia.groupID { selectSplitGroupAsLasso(gid); return }
+            clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .media(hitMedia.id); return
         }
         editingTextBoxID = nil
         tappedSelection = nil
@@ -14727,14 +16853,89 @@ private struct SecondarySplitPaneView: View {
         onSaveDebounced(updated)
     }
 
+    private func selectSplitGroupAsLasso(_ groupID: UUID) {
+        let sel = CanvasSelectionTransforms.selectionForGroupIDs([groupID], in: document)
+        guard !sel.isEmpty else { return }
+        clearLassoSelection()
+        tappedSelection = nil
+        editingTextBoxID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = nil
+        lassoSelectedStrokeIDs = Array(sel.strokes)
+        lassoSelectedShapeIDs = Array(sel.shapes)
+        lassoSelectedTextBoxIDs = Array(sel.textBoxes)
+        lassoSelectedImageIDs = Array(sel.images)
+        lassoSelectedStickerIDs = Array(sel.stickers)
+        lassoSelectedMediaIDs = Array(sel.mediaEmbeds)
+        lassoSelectedTapeIDs = Array(sel.tapes)
+        lassoSelectedMindMapIDs = Array(sel.mindMaps)
+        lassoSelectedPinIDs = Array(sel.pins)
+        lassoSelectedTableIDs = Array(sel.tables)
+        lassoSelectedPDFPageIDs = Array(sel.whiteboardPDFPages)
+        lassoSelectionPolygon = []
+        recomputeSplitLassoBounds()
+    }
+
+    private func groupSplitLassoSelection() {
+        let sel = splitSelectionSets
+        guard sel.count >= 2 else { return }
+        pushSplitUndo()
+        var updated = document
+        CanvasSelectionTransforms.assignGroupID(UUID(), to: sel, in: &updated)
+        updated.modifiedAt = Date()
+        document = updated
+        onSaveDebounced(updated)
+        onToast("Grouped objects")
+    }
+
+    private func ungroupSplitLassoSelection() {
+        let sel = splitSelectionSets
+        let gIDs = CanvasSelectionTransforms.distinctGroupIDs(in: document, selection: sel)
+        guard !gIDs.isEmpty else { return }
+        let fullSel = CanvasSelectionTransforms.selectionForGroupIDs(gIDs, in: document)
+        pushSplitUndo()
+        var updated = document
+        CanvasSelectionTransforms.assignGroupID(nil, to: fullSel, in: &updated)
+        updated.modifiedAt = Date()
+        document = updated
+        onSaveDebounced(updated)
+        onToast("Ungrouped")
+    }
+
     private func duplicateSplitLassoSelection() {
         pushSplitUndo()
         let off = Vec2(24, 24)
         var updated = document
+        var stickerIDMap: [UUID: UUID] = [:]
+        var groupIDMap: [UUID: UUID] = [:]
+        func remappedGroup(_ gid: UUID?) -> UUID? {
+            guard let gid else { return nil }
+            if let existing = groupIDMap[gid] { return existing }
+            let fresh = UUID()
+            groupIDMap[gid] = fresh
+            return fresh
+        }
+
+        var newSt: [UUID] = []
+        let stSet = Set(lassoSelectedStickerIDs)
+        for var st in updated.stickers where stSet.contains(st.id) {
+            let oldID = st.id
+            st.id = UUID()
+            st.groupID = remappedGroup(st.groupID)
+            stickerIDMap[oldID] = st.id
+            st.rect.x += off.x; st.rect.y += off.y
+            st.isLocked = false
+            updated.stickers.append(st)
+            newSt.append(st.id)
+        }
         var newS: [UUID] = []
         let sSet = Set(lassoSelectedStrokeIDs)
         for var st in updated.strokes where sSet.contains(st.id) {
             st.id = UUID()
+            st.groupID = remappedGroup(st.groupID)
+            st.parentStickerID = st.parentStickerID.flatMap { stickerIDMap[$0] }
             for j in st.segments.indices {
                 st.segments[j].p0 = st.segments[j].p0 + off
                 st.segments[j].cp1 = st.segments[j].cp1 + off
@@ -14748,13 +16949,83 @@ private struct SecondarySplitPaneView: View {
         var newSh: [UUID] = []
         let shSet = Set(lassoSelectedShapeIDs)
         for var sh in updated.shapes where shSet.contains(sh.id) {
-            sh.id = UUID(); sh.rect.x += off.x; sh.rect.y += off.y
+            sh.id = UUID()
+            sh.groupID = remappedGroup(sh.groupID)
+            sh.parentStickerID = sh.parentStickerID.flatMap { stickerIDMap[$0] }
+            sh.rect.x += off.x; sh.rect.y += off.y
             if let ls = sh.lineStart, let le = sh.lineEnd { sh.lineStart = ls + off; sh.lineEnd = le + off }
             if let cp = sh.controlPoint { sh.controlPoint = cp + off }
             updated.shapes.append(sh); newSh.append(sh.id)
         }
+        var newTb: [UUID] = []
+        let tbSet = Set(lassoSelectedTextBoxIDs)
+        for var tb in updated.textBoxes where tbSet.contains(tb.id) {
+            tb.id = UUID()
+            tb.groupID = remappedGroup(tb.groupID)
+            tb.parentStickerID = tb.parentStickerID.flatMap { stickerIDMap[$0] }
+            tb.rect.x += off.x; tb.rect.y += off.y
+            tb.isLocked = false
+            updated.textBoxes.append(tb); newTb.append(tb.id)
+        }
+        var newIm: [UUID] = []
+        let imSet = Set(lassoSelectedImageIDs)
+        for var im in updated.images where imSet.contains(im.id) {
+            im.id = UUID()
+            im.groupID = remappedGroup(im.groupID)
+            im.rect.x += off.x; im.rect.y += off.y
+            updated.images.append(im); newIm.append(im.id)
+        }
+        var newM: [UUID] = []
+        let mSet = Set(lassoSelectedMediaIDs)
+        for var m in updated.mediaEmbeds where mSet.contains(m.id) {
+            m.id = UUID()
+            m.groupID = remappedGroup(m.groupID)
+            m.rect.x += off.x; m.rect.y += off.y
+            m.isLocked = false
+            updated.mediaEmbeds.append(m); newM.append(m.id)
+        }
+        var newTp: [UUID] = []
+        let tpSet = Set(lassoSelectedTapeIDs)
+        for var tp in updated.tapes where tpSet.contains(tp.id) {
+            tp.id = UUID()
+            tp.groupID = remappedGroup(tp.groupID)
+            tp.start = tp.start + off
+            tp.end = tp.end + off
+            tp.points = tp.points.map { $0 + off }
+            updated.tapes.append(tp); newTp.append(tp.id)
+        }
+        var newMM: [UUID] = []
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        for var mm in updated.mindMaps where mmSet.contains(mm.id) {
+            mm.id = UUID()
+            mm.groupID = remappedGroup(mm.groupID)
+            var nodeMap: [UUID: UUID] = [:]
+            for n in mm.nodes { nodeMap[n.id] = UUID() }
+            for i in mm.nodes.indices {
+                mm.nodes[i].id = nodeMap[mm.nodes[i].id] ?? UUID()
+                mm.nodes[i].parentId = mm.nodes[i].parentId.flatMap { nodeMap[$0] }
+                mm.nodes[i].position = mm.nodes[i].position + off
+            }
+            mm.isLocked = false
+            updated.mindMaps.append(mm); newMM.append(mm.id)
+        }
+        var newPin: [UUID] = []
+        let pSet = Set(lassoSelectedPinIDs)
+        for var pin in updated.pins where pSet.contains(pin.id) {
+            pin.id = UUID()
+            pin.groupID = remappedGroup(pin.groupID)
+            pin.position = pin.position + off
+            updated.pins.append(pin); newPin.append(pin.id)
+        }
         lassoSelectedStrokeIDs = newS
         lassoSelectedShapeIDs = newSh
+        lassoSelectedTextBoxIDs = newTb
+        lassoSelectedImageIDs = newIm
+        lassoSelectedStickerIDs = newSt
+        lassoSelectedMediaIDs = newM
+        lassoSelectedTapeIDs = newTp
+        lassoSelectedMindMapIDs = newMM
+        lassoSelectedPinIDs = newPin
         lassoSelectionPolygon.removeAll()
         updated.modifiedAt = Date()
         document = updated
@@ -14829,10 +17100,10 @@ private struct SecondarySplitPaneView: View {
                         Text("p.\(link.sourcePageIndex + 1)")
                             .font(.system(size: 10, weight: .bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.accentBadgeForeground)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
-                    .background(palette.accentBlue.opacity(0.92), in: Capsule())
+                    .background(palette.accentBadgeBackground, in: Capsule())
                     .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
                 }
                 .buttonStyle(.plain)
@@ -14856,10 +17127,10 @@ private struct SecondarySplitPaneView: View {
                         Text("p.\(link.sourcePageIndex + 1)")
                             .font(.system(size: 10, weight: .bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.accentBadgeForeground)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
-                    .background(palette.accentBlue.opacity(0.92), in: Capsule())
+                    .background(palette.accentBadgeBackground, in: Capsule())
                     .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
                 }
                 .buttonStyle(.plain)
@@ -14883,6 +17154,107 @@ private struct SecondarySplitPaneView: View {
         }
         onPullExcerptToOtherPane(kind, pageIdx, rect)
         clearLassoSelection()
+    }
+
+    private func copySplitExcerptToClipboard(
+        kind: VeritasExcerptPullKind,
+        explicitRect: RectD? = nil,
+        explicitPageIndex: Int? = nil,
+        explicitText: String? = nil,
+        explicitImageFilename: String? = nil
+    ) {
+        let srcPageIdx: Int
+        let srcRect: RectD
+        if let r = explicitRect {
+            srcRect = r
+            srcPageIdx = explicitPageIndex ?? splitPageIndex(at: Vec2(r.midX, r.midY))
+        } else if let reg = splitLassoPDFRegion {
+            srcPageIdx = reg.pageIndex
+            srcRect = reg.canvasRect
+        } else if lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10 {
+            srcRect = lassoSelectionRect
+            srcPageIdx = splitPageIndex(at: Vec2(srcRect.midX, srcRect.midY))
+        } else {
+            return
+        }
+        guard let payload = VeritasDeepLinkExcerptHelper.makePayload(
+            kind: kind,
+            from: document,
+            sourceAssetDir: assetDirectory,
+            pageIndex: srcPageIdx,
+            canvasRect: srcRect,
+            contentMatchesTheme: contentMatchesTheme,
+            selectedTextBoxIDs: Set(lassoSelectedTextBoxIDs),
+            explicitText: explicitText,
+            explicitImageFilename: explicitImageFilename,
+            store: store
+        ) else {
+            onToast("Could not capture excerpt")
+            return
+        }
+        VeritasEditorClipboard.shared.linkedExcerptPayload = payload
+        if let txt = payload.text, !txt.isEmpty {
+            UIPasteboard.general.string = txt
+        }
+        onToast("Copied linked excerpt")
+    }
+
+    private func pasteLinkedExcerptInSplit(at canvasPt: Vec2) {
+        guard let payload = VeritasEditorClipboard.shared.linkedExcerptPayload else { return }
+        pushSplitUndo()
+        var updated = document
+        let ok = VeritasDeepLinkExcerptHelper.insertPayload(
+            payload,
+            into: &updated,
+            targetStore: store,
+            preferredCanvasDropPoint: canvasPt,
+            preferredCursorY: VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[updated.id]
+        )
+        if ok {
+            document = updated
+            onSaveDebounced(updated)
+            refreshSplitBacklinks()
+            onToast("Pasted linked excerpt")
+        }
+    }
+
+    private func applySplitSingleSelectionRect(_ sel: TappedSelection, candidate: RectD) {
+        var updated = document
+        let clamped = splitClampedEmbedRect(candidate)
+        switch sel {
+        case .shape(let id):
+            if let i = updated.shapes.firstIndex(where: { $0.id == id && !$0.isLocked }) {
+                updated.shapes[i].rect = clamped.rect
+                updated.shapes[i].pageIndex = clamped.pageIndex
+            }
+        case .textBox(let id):
+            if let i = updated.textBoxes.firstIndex(where: { $0.id == id && !$0.isLocked }) {
+                updated.textBoxes[i].rect = clamped.rect
+                updated.textBoxes[i].pageIndex = clamped.pageIndex
+            }
+        case .image(let id):
+            if let i = updated.images.firstIndex(where: { $0.id == id }) {
+                updated.images[i].rect = clamped.rect
+                updated.images[i].pageIndex = clamped.pageIndex
+            }
+        case .sticker(let id):
+            if let i = updated.stickers.firstIndex(where: { $0.id == id && !$0.isLocked }) {
+                updated.stickers[i].rect = clamped.rect
+                updated.stickers[i].pageIndex = clamped.pageIndex
+            }
+        case .media(let id):
+            if let i = updated.mediaEmbeds.firstIndex(where: { $0.id == id && !$0.isLocked }) {
+                updated.mediaEmbeds[i].rect = clamped.rect
+                updated.mediaEmbeds[i].pageIndex = clamped.pageIndex
+            }
+        case .pdf(let id):
+            if updated.layoutMode == .whiteboard,
+               let i = updated.pages.firstIndex(where: { $0.id == id }) {
+                updated.pages[i].originX = candidate.x
+                updated.pages[i].originY = candidate.y
+            }
+        }
+        document = updated
     }
 
     private func refreshSplitBacklinks() {

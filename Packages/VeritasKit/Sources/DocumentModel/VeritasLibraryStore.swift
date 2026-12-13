@@ -659,7 +659,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     }
 
     public struct VeritasTaggedPageRef: Identifiable, Hashable, Sendable {
-        public var id: String { "\(noteID.uuidString)|\(pageID.uuidString)" }
+        public var id: String { "\(noteID.uuidString)|\(pageID.uuidString)|\(mediaID?.uuidString ?? "page")" }
         public let noteID: UUID
         public let noteTitle: String
         public let subjectID: UUID?
@@ -670,6 +670,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         public let tags: [String]
         public let modifiedAt: Date
         public let hasPDF: Bool
+        public let mediaID: UUID?
+        public let mediaKind: String?
+        public let mediaTitle: String?
+        public let mediaRect: RectD?
 
         public init(
             noteID: UUID,
@@ -681,7 +685,11 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             pageHeight: Double,
             tags: [String],
             modifiedAt: Date,
-            hasPDF: Bool
+            hasPDF: Bool,
+            mediaID: UUID? = nil,
+            mediaKind: String? = nil,
+            mediaTitle: String? = nil,
+            mediaRect: RectD? = nil
         ) {
             self.noteID = noteID
             self.noteTitle = noteTitle
@@ -693,6 +701,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             self.tags = tags
             self.modifiedAt = modifiedAt
             self.hasPDF = hasPDF
+            self.mediaID = mediaID
+            self.mediaKind = mediaKind
+            self.mediaTitle = mediaTitle
+            self.mediaRect = mediaRect
         }
     }
 
@@ -784,6 +796,74 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                     tags: Array(Set(normalized)).sorted(),
                     modifiedAt: doc.modifiedAt,
                     hasPDF: page.pdfAssetFilename != nil
+                ))
+            }
+
+            func pageInfo(for idx: Int) -> VeritasPage? {
+                if doc.pages.indices.contains(idx) { return doc.pages[idx] }
+                return doc.pages.first
+            }
+
+            for img in doc.images where !img.tags.isEmpty {
+                let normalized = img.tags.compactMap { Self.normalizePageTag($0) }
+                guard !normalized.isEmpty, let pg = pageInfo(for: img.pageIndex) else { continue }
+                refs.append(VeritasTaggedPageRef(
+                    noteID: doc.id,
+                    noteTitle: doc.title,
+                    subjectID: doc.subjectId,
+                    pageID: pg.id,
+                    pageIndex: max(0, min(img.pageIndex, max(0, doc.pages.count - 1))),
+                    pageWidth: pg.width,
+                    pageHeight: pg.height,
+                    tags: Array(Set(normalized)).sorted(),
+                    modifiedAt: doc.modifiedAt,
+                    hasPDF: pg.pdfAssetFilename != nil,
+                    mediaID: img.id,
+                    mediaKind: "image",
+                    mediaTitle: "Image",
+                    mediaRect: img.rect
+                ))
+            }
+
+            for st in doc.stickers where !st.tags.isEmpty {
+                let normalized = st.tags.compactMap { Self.normalizePageTag($0) }
+                guard !normalized.isEmpty, let pg = pageInfo(for: st.pageIndex) else { continue }
+                refs.append(VeritasTaggedPageRef(
+                    noteID: doc.id,
+                    noteTitle: doc.title,
+                    subjectID: doc.subjectId,
+                    pageID: pg.id,
+                    pageIndex: max(0, min(st.pageIndex, max(0, doc.pages.count - 1))),
+                    pageWidth: pg.width,
+                    pageHeight: pg.height,
+                    tags: Array(Set(normalized)).sorted(),
+                    modifiedAt: doc.modifiedAt,
+                    hasPDF: pg.pdfAssetFilename != nil,
+                    mediaID: st.id,
+                    mediaKind: "sticker",
+                    mediaTitle: st.stickerKind.replacingOccurrences(of: "_", with: " ").capitalized,
+                    mediaRect: st.rect
+                ))
+            }
+
+            for emb in doc.mediaEmbeds where !emb.tags.isEmpty {
+                let normalized = emb.tags.compactMap { Self.normalizePageTag($0) }
+                guard !normalized.isEmpty, let pg = pageInfo(for: emb.pageIndex) else { continue }
+                refs.append(VeritasTaggedPageRef(
+                    noteID: doc.id,
+                    noteTitle: doc.title,
+                    subjectID: doc.subjectId,
+                    pageID: pg.id,
+                    pageIndex: max(0, min(emb.pageIndex, max(0, doc.pages.count - 1))),
+                    pageWidth: pg.width,
+                    pageHeight: pg.height,
+                    tags: Array(Set(normalized)).sorted(),
+                    modifiedAt: doc.modifiedAt,
+                    hasPDF: pg.pdfAssetFilename != nil,
+                    mediaID: emb.id,
+                    mediaKind: "media",
+                    mediaTitle: emb.title,
+                    mediaRect: emb.rect
                 ))
             }
         }
