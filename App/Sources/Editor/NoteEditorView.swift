@@ -315,7 +315,7 @@ public struct NoteEditorView: View {
                 paneContentView(
                     for: .primary,
                     documentBinding: $document,
-                    rootSize: CGSize(width: leftWidth, height: rootSize.height)
+                    rootSize: rootSize
                 )
                 .frame(width: leftWidth, height: rootSize.height)
                 .clipped()
@@ -340,7 +340,7 @@ public struct NoteEditorView: View {
                 paneContentView(
                     for: .secondary,
                     documentBinding: secondaryBinding,
-                    rootSize: CGSize(width: rightWidth, height: rootSize.height)
+                    rootSize: rootSize
                 )
                 .frame(width: rightWidth, height: rootSize.height)
                 .clipped()
@@ -586,6 +586,13 @@ public struct NoteEditorView: View {
             },
             onSwapSplit: { swapPrimaryAndSecondaryDocuments() },
             onCloseSplit: { closeSecondaryDocument() }
+        )
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                if secondaryDocument != nil && focusedPane != role {
+                    focusedPane = role
+                }
+            }
         )
     }
 
@@ -898,6 +905,29 @@ public struct NoteEditorView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
+
+            if isDualCanvasSplit && document.layoutMode != .textDocument {
+                let leftOpen = commandBus.state(for: .primary).showPageManager
+                Button {
+                    focusedPane = .primary
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        if containerSize.width < 920 {
+                            commandBus.handlers(for: .secondary)?.closePageManager?()
+                        }
+                        commandBus.handlers(for: .primary)?.togglePageManager?()
+                    }
+                } label: {
+                    Image(systemName: leftOpen ? "sidebar.right" : "rectangle.stack")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(leftOpen ? palette.accentBlue : palette.pillIcon)
+                        .frame(width: 40, height: 40)
+                        .background(palette.pillBackground, in: Circle())
+                        .overlay(Circle().stroke(leftOpen ? palette.accentBlue.opacity(0.65) : palette.pillBorder, lineWidth: 1))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Left Pane Pages & Media")
+            }
 
             if !backlinks.isEmpty {
                 Button {

@@ -271,6 +271,10 @@ public final class VeritasEditorClipboard {
         var pins: [VeritasPinObject]
     }
 
+    public enum InternalPayloadKind {
+        case none, lasso, textBox, plainText
+    }
+
     private var cachedLasso: LassoBundle?
     private var cachedTextBox: NoteTextBox?
     private var cachedLinkedExcerpt: LinkedExcerptPayload?
@@ -278,6 +282,16 @@ public final class VeritasEditorClipboard {
     private var didAttemptTextBoxRestore = false
     private var didAttemptExcerptRestore = false
     var lastTextDocCursorYByDocID: [UUID: Double] = [:]
+    var lastCopiedChangeCount: Int = -1
+    var lastInternalCopyKind: InternalPayloadKind = .none
+
+    public func copyPlainText(_ text: String) {
+        cachedLasso = nil
+        cachedTextBox = nil
+        UIPasteboard.general.string = text
+        lastCopiedChangeCount = UIPasteboard.general.changeCount
+        lastInternalCopyKind = .plainText
+    }
 
     var linkedExcerptPayload: LinkedExcerptPayload? {
         get {
@@ -323,6 +337,8 @@ public final class VeritasEditorClipboard {
             cachedLasso = newValue
             if let newValue, let data = try? JSONEncoder().encode(newValue) {
                 UIPasteboard.general.setData(data, forPasteboardType: Self.lassoBundlePasteboardType)
+                lastCopiedChangeCount = UIPasteboard.general.changeCount
+                lastInternalCopyKind = .lasso
             } else if newValue == nil {
                 UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
                     var item = item
@@ -350,6 +366,8 @@ public final class VeritasEditorClipboard {
             cachedTextBox = newValue
             if let newValue, let data = try? JSONEncoder().encode(newValue) {
                 UIPasteboard.general.setData(data, forPasteboardType: Self.textBoxPasteboardType)
+                lastCopiedChangeCount = UIPasteboard.general.changeCount
+                lastInternalCopyKind = .textBox
             } else if newValue == nil {
                 UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
                     var item = item

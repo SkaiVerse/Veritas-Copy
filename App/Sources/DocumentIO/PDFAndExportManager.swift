@@ -14,22 +14,35 @@ public final class VeritasThumbnailPipeline: @unchecked Sendable {
         let q = OperationQueue()
         q.name = "com.veritas.thumbnailRender"
         q.qualityOfService = .userInitiated
-        q.maxConcurrentOperationCount = 2
+        q.maxConcurrentOperationCount = 4
         return q
     }()
 
-    private let pdfLock = NSLock()
+    private let locksGuard = NSLock()
+    private var pdfLocksByPath: [String: NSLock] = [:]
     private let pdfCache = NSCache<NSString, PDFDocument>()
     private let callbacksLock = NSLock()
     private var activeContinuations: [String: [CheckedContinuation<UIImage?, Never>]] = [:]
 
     private init() {
-        pdfCache.countLimit = 12
+        pdfCache.countLimit = 24
+    }
+
+    private func lock(for path: String) -> NSLock {
+        locksGuard.lock()
+        defer { locksGuard.unlock() }
+        if let existing = pdfLocksByPath[path] {
+            return existing
+        }
+        let created = NSLock()
+        pdfLocksByPath[path] = created
+        return created
     }
 
     public func pdfDocument(at url: URL) -> PDFDocument? {
-        pdfLock.lock()
-        defer { pdfLock.unlock() }
+        let fileLock = lock(for: url.path)
+        fileLock.lock()
+        defer { fileLock.unlock() }
         let k = url.path as NSString
         if let cached = pdfCache.object(forKey: k) {
             return cached
@@ -40,6 +53,25 @@ public final class VeritasThumbnailPipeline: @unchecked Sendable {
         return doc
     }
 
+    public func pdfThumbnailImage(at url: URL, pageIndex: Int, size: CGSize) -> UIImage? {
+        let fileLock = lock(for: url.path)
+        fileLock.lock()
+        defer { fileLock.unlock() }
+        let k = url.path as NSString
+        let pdfDoc: PDFDocument?
+        if let cached = pdfCache.object(forKey: k) {
+            pdfDoc = cached
+        } else if FileManager.default.fileExists(atPath: url.path),
+                  let loaded = PDFDocument(url: url) {
+            pdfCache.setObject(loaded, forKey: k)
+            pdfDoc = loaded
+        } else {
+            pdfDoc = nil
+        }
+        guard let pdfPage = pdfDoc?.page(at: pageIndex) else { return nil }
+        return pdfPage.thumbnail(of: size, for: .cropBox)
+    }
+
     public func drawPDFPage(
         at url: URL,
         pageIndex: Int,
@@ -47,8 +79,9 @@ public final class VeritasThumbnailPipeline: @unchecked Sendable {
         targetRect: CGRect,
         fillWhiteBackground: Bool = true
     ) -> Bool {
-        pdfLock.lock()
-        defer { pdfLock.unlock() }
+        let fileLock = lock(for: url.path)
+        fileLock.lock()
+        defer { fileLock.unlock() }
         let k = url.path as NSString
         let pdfDoc: PDFDocument?
         if let cached = pdfCache.object(forKey: k) {
@@ -61,6 +94,19 @@ public final class VeritasThumbnailPipeline: @unchecked Sendable {
             pdfDoc = nil
         }
         guard let pdfPage = pdfDoc?.page(at: pageIndex) else { return false }
+        if max(targetRect.width, targetRect.height) <= 220 {
+            let thumb = pdfPage.thumbnail(of: targetRect.size, for: .cropBox)
+            cg.saveGState()
+            if fillWhiteBackground {
+                cg.setFillColor(UIColor.white.cgColor)
+                cg.fill(targetRect)
+            }
+            UIGraphicsPushContext(cg)
+            thumb.draw(in: targetRect)
+            UIGraphicsPopContext()
+            cg.restoreGState()
+            return true
+        }
         let crop = pdfPage.bounds(for: .cropBox)
         let isRotated = (pdfPage.rotation % 180 != 0)
         let uW = max(1.0, isRotated ? crop.height : crop.width)
@@ -71,6 +117,7 @@ public final class VeritasThumbnailPipeline: @unchecked Sendable {
         let dx = targetRect.minX + (targetRect.width - uW * fitScale) * 0.5
         let dy = targetRect.minY + (targetRect.height - uH * fitScale) * 0.5
         cg.saveGState()
+        cg.interpolationQuality = .low
         if fillWhiteBackground {
             cg.setFillColor(UIColor.white.cgColor)
             cg.fill(targetRect)

@@ -417,6 +417,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     let onMultiNoteSwitcher: () -> Void
     let onLongPressBlankCanvas: (Vec2) -> Void
     var onDoubleTapCanvas: ((Vec2) -> Void)? = nil
+    var onLiveLassoPointsChanged: (([Vec2], Bool) -> Void)? = nil
     let viewportExternal: CanvasViewportTransform
 
     func makeCoordinator() -> Coordinator {
@@ -472,6 +473,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.pageBoundsForPoint = pageBoundsForPoint
         canvas.isActiveSplitPane = isActiveSplitPane
         canvas.shouldResignFirstResponderOnTouch = shouldResignFirstResponderOnTouch
+        canvas.rendersLassoOverlayExternally = (onLiveLassoPointsChanged != nil)
         canvas.hasErasableShapesOrTapes = !document.shapes.isEmpty || !document.tapes.isEmpty
         canvas.setPanOneFingerEnabled(activeTool == .pan || settings.fingerPansOnly)
 
@@ -606,6 +608,10 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
 
         func canvasDidCompleteLasso(polygon: [Vec2], selectedIDs: [UUID]) {
             parent.onCompleteLasso(polygon, selectedIDs)
+        }
+
+        func canvasDidUpdateLiveLassoPoints(_ points: [Vec2], isClosed: Bool) {
+            parent.onLiveLassoPointsChanged?(points, isClosed)
         }
 
         func canvasDidUpdateLassoDrag(translation: Vec2, ended: Bool) {

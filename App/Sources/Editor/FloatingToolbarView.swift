@@ -391,6 +391,20 @@ public struct FloatingToolbarView: View {
         }
         .onChange(of: showAlignmentBar) { _, isOpen in
             onAlignmentBarVisibilityChanged?(isOpen)
+            if isOpen {
+                syncAnchorForSelectionCount(oldCount: selectedElementCount, newCount: selectedElementCount)
+            }
+            isKeyObjectAnchorActive = isOpen && (alignmentAnchor == .keyObject)
+        }
+        .onChange(of: selectedElementCount) { oldCount, newCount in
+            syncAnchorForSelectionCount(oldCount: oldCount, newCount: newCount)
+        }
+        .onChange(of: isInfiniteCanvas) { _, infinite in
+            if infinite, alignmentAnchor == .page {
+                wasAutoSwitchedToPageAnchor = false
+                alignmentAnchor = .selection
+                isKeyObjectAnchorActive = false
+            }
         }
         .overlay(alignment: .topLeading) {
             if let hint = hoverHint {
@@ -2133,32 +2147,23 @@ public struct FloatingToolbarView: View {
             distributeSpacingControl
         }
         .foregroundStyle(palette.pillIcon)
-        .onChange(of: isInfiniteCanvas) { _, infinite in
-            if infinite, alignmentAnchor == .page {
-                wasAutoSwitchedToPageAnchor = false
-                alignmentAnchor = .selection
-                isKeyObjectAnchorActive = false
-            }
-        }
-        .onChange(of: selectedElementCount) { oldCount, newCount in
-            if newCount == 1 && !isInfiniteCanvas && alignmentAnchor != .page {
-                alignmentAnchor = .page
-                isKeyObjectAnchorActive = false
-                wasAutoSwitchedToPageAnchor = true
-            } else if newCount >= 2 && oldCount <= 1 && wasAutoSwitchedToPageAnchor && alignmentAnchor == .page {
-                alignmentAnchor = .selection
-                wasAutoSwitchedToPageAnchor = false
-            }
-        }
-        .onChange(of: showAlignmentBar) { _, shown in
-            if shown && selectedElementCount == 1 && !isInfiniteCanvas && alignmentAnchor != .page {
-                alignmentAnchor = .page
-                wasAutoSwitchedToPageAnchor = true
-            }
-            isKeyObjectAnchorActive = shown && (alignmentAnchor == .keyObject)
+        .onAppear {
+            syncAnchorForSelectionCount(oldCount: selectedElementCount, newCount: selectedElementCount)
+            isKeyObjectAnchorActive = showAlignmentBar && (alignmentAnchor == .keyObject)
         }
         .onChange(of: alignmentAnchor) { _, newAnchor in
             isKeyObjectAnchorActive = showAlignmentBar && (newAnchor == .keyObject)
+        }
+    }
+
+    private func syncAnchorForSelectionCount(oldCount: Int, newCount: Int) {
+        if newCount == 1 && !isInfiniteCanvas && alignmentAnchor != .page {
+            alignmentAnchor = .page
+            isKeyObjectAnchorActive = false
+            wasAutoSwitchedToPageAnchor = true
+        } else if newCount >= 2 && oldCount <= 1 && wasAutoSwitchedToPageAnchor && alignmentAnchor == .page {
+            alignmentAnchor = .selection
+            wasAutoSwitchedToPageAnchor = false
         }
     }
 

@@ -368,6 +368,8 @@ extension VeritasCanvasPaneView {
 
 
     func handleActiveToolChanged(_ newTool: ActiveEditorTool) {
+        highlightedHitRect = nil
+        isSpaceDividerPushActive = false
         if newTool == .addSpace {
             resetSpaceDividerPosition()
         } else {
@@ -409,15 +411,26 @@ extension VeritasCanvasPaneView {
         }
         spaceDividerDragDelta = 0
         isDraggingSpaceDivider = false
+        isSpaceDividerPushActive = false
     }
 
     func commitSpaceDividerDrag() {
         guard activeTool == .addSpace,
-              let base = spaceDividerCanvasPoint else { return }
+              isSpaceDividerPushActive,
+              let base = spaceDividerCanvasPoint else {
+            spaceDividerDragDelta = 0
+            isDraggingSpaceDivider = false
+            return
+        }
         let rawDelta = spaceDividerDragDelta
         spaceDividerDragDelta = 0
         isDraggingSpaceDivider = false
-        guard abs(rawDelta) >= 2.0 else { return }
+        switch spaceDividerDirection {
+        case .down, .right:
+            guard rawDelta >= 2.0 else { return }
+        case .up, .left:
+            guard rawDelta <= -2.0 else { return }
+        }
 
         var updated = document
         let isWhiteboard = (updated.layoutMode == .whiteboard)
@@ -967,7 +980,7 @@ extension VeritasCanvasPaneView {
     }
 
     var lassoSelectionElementCount: Int {
-        effectiveAlignmentSelectionSets.count
+        CanvasSelectionTransforms.alignmentUnitCount(in: document, selection: effectiveAlignmentSelectionSets)
     }
 
     /// Runs an Alignment tool command against the current lasso or single tap-selected element.
@@ -975,7 +988,8 @@ extension VeritasCanvasPaneView {
         let selection = effectiveAlignmentSelectionSets
         guard !selection.isEmpty else { return }
         if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
-        if command.needsMultipleElements && selection.count < 2 { return }
+        let unitCount = CanvasSelectionTransforms.alignmentUnitCount(in: document, selection: selection)
+        if command.needsMultipleElements && unitCount < 2 { return }
 
         var chosenKeyID: UUID? = nil
         if command.needsKeyObject {
@@ -2456,6 +2470,31 @@ extension VeritasCanvasPaneView {
 
     /// Floating Lasso Capsule Menu with `+` / `−` selection modes
     var lassoActionPill: some View {
+        let pillMaxWidth = max(220, containerSize.width - 28)
+        return ViewThatFits(in: .horizontal) {
+            lassoActionPillRow
+                .fixedSize(horizontal: true, vertical: true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                lassoActionPillRow
+                    .fixedSize(horizontal: true, vertical: true)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+            }
+            .frame(maxWidth: pillMaxWidth)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(palette.pillIcon)
+        .background(palette.pillBackground, in: Capsule())
+        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        .clipShape(Capsule())
+        .shadow(radius: 10)
+        .padding(.bottom, 6)
+    }
+
+    var lassoActionPillRow: some View {
         HStack(spacing: 8) {
             // 1. Add (+) / Subtract (−) selection modes (works INSIDE or OUTSIDE current selection!)
             Button {
@@ -2532,12 +2571,15 @@ extension VeritasCanvasPaneView {
                             .font(.system(size: 13, weight: .semibold))
                         Text("Excerpt")
                             .font(.caption.weight(.semibold))
+                            .lineLimit(1)
                     }
                     .foregroundStyle(palette.accentBadgeForeground)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
                     .background(palette.accentBadgeBackground, in: Capsule())
+                    .fixedSize(horizontal: true, vertical: true)
                 }
+                .fixedSize(horizontal: true, vertical: true)
                 .help("Pull or copy linked excerpt")
             }
 
@@ -2622,11 +2664,13 @@ extension VeritasCanvasPaneView {
                             .font(.system(size: 13, weight: .semibold))
                         Text("Detach")
                             .font(.caption.weight(.semibold))
+                            .lineLimit(1)
                     }
                     .foregroundStyle(.orange)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .background(Color.orange.opacity(0.12), in: Capsule())
+                    .fixedSize(horizontal: true, vertical: true)
                 }
                 .buttonStyle(.plain)
                 .help("Ungroup / detach attached text and drawings from sticker")
@@ -2644,11 +2688,13 @@ extension VeritasCanvasPaneView {
                             .font(.system(size: 13, weight: .semibold))
                         Text("Mind Map")
                             .font(.caption.weight(.semibold))
+                            .lineLimit(1)
                     }
                     .foregroundStyle(palette.accentBlue)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .background(palette.accentBlue.opacity(0.12), in: Capsule())
+                    .fixedSize(horizontal: true, vertical: true)
                 }
                 .buttonStyle(.plain)
                 .help("Convert selected shapes into an editable Mind Map")
@@ -2664,11 +2710,13 @@ extension VeritasCanvasPaneView {
                             .font(.system(size: 13, weight: .semibold))
                         Text("Group")
                             .font(.caption.weight(.semibold))
+                            .lineLimit(1)
                     }
                     .foregroundStyle(palette.accentBlue)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .background(palette.accentBlue.opacity(0.12), in: Capsule())
+                    .fixedSize(horizontal: true, vertical: true)
                 }
                 .buttonStyle(.plain)
                 .help("Group selected objects")
@@ -2680,11 +2728,13 @@ extension VeritasCanvasPaneView {
                             .font(.system(size: 13, weight: .semibold))
                         Text("Ungroup")
                             .font(.caption.weight(.semibold))
+                            .lineLimit(1)
                     }
                     .foregroundStyle(.orange)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .background(Color.orange.opacity(0.12), in: Capsule())
+                    .fixedSize(horizontal: true, vertical: true)
                 }
                 .buttonStyle(.plain)
                 .help("Ungroup selected group")
@@ -2767,13 +2817,6 @@ extension VeritasCanvasPaneView {
             }
             .buttonStyle(.plain)
         }
-        .foregroundStyle(palette.pillIcon)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(palette.pillBackground, in: Capsule())
-        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-        .shadow(radius: 10)
-        .padding(.bottom, 6)
     }
 
     var lassoStylePopoverEditor: some View {
@@ -3767,6 +3810,7 @@ extension VeritasCanvasPaneView {
     // MARK: - Finger-Only Hit Selection, Release Anti-Flicker & Tape Bounds Helpers
 
     func handleFingerSingleTapOnCanvas(at canvasPt: Vec2) {
+        highlightedHitRect = nil
         pdfWordSelection = nil
         pdfWordExpandedToLine = false
         if editingShapeLabelID != nil || editingTextBoxID != nil {
@@ -3776,10 +3820,10 @@ extension VeritasCanvasPaneView {
             onSaveDocument(document)
         }
 
-        // In "Align to Key Object" mode with multiple objects selected, tapping
-        // any selected element locks it as the Key Object instead of clearing lasso.
+        // In "Align to Key Object" mode with multiple objects/units selected, tapping
+        // any selected element locks it (or its group) as the Key Object instead of clearing lasso.
         let activeSel = currentLassoSelectionSets
-        if isKeyObjectAlignmentMode, activeSel.count >= 2 {
+        if isKeyObjectAlignmentMode, CanvasSelectionTransforms.alignmentUnitCount(in: document, selection: activeSel) >= 2 {
             let tol = 14.0 / max(Double(viewport.zoom), 0.25)
             if let hitKeyID = CanvasSelectionTransforms.hitTestSelectedElement(at: canvasPt, in: document, selection: activeSel, tolerance: tol) {
                 alignmentKeyObjectID = hitKeyID
@@ -4170,7 +4214,7 @@ extension VeritasCanvasPaneView {
                 .frame(maxWidth: 140)
 
             Button {
-                UIPasteboard.general.string = activeText
+                VeritasEditorClipboard.shared.copyPlainText(activeText)
                 onShowToast("Copied text")
                 pdfWordSelection = nil
                 pdfSelectionStartAnchor = nil
@@ -4605,7 +4649,7 @@ extension VeritasCanvasPaneView {
         }
         lassoDragTranslationCanvas = .zero
 
-        var rects: [RectD] = []
+        let previousPDFRegion = lassoPDFRegion
         let activeStrokeSet = Set(lassoSelectedStrokeIDs)
         let activeShapeSet = Set(lassoSelectedShapeIDs)
         let activeBoxSet = Set(lassoSelectedTextBoxIDs)
@@ -4617,68 +4661,116 @@ extension VeritasCanvasPaneView {
         let activeMMSet = Set(lassoSelectedMindMapIDs)
         let activePinSet = Set(lassoSelectedPinIDs)
         let activeTableSet = Set(lassoSelectedTableIDs)
-        rects.append(contentsOf: document.strokes.filter { activeStrokeSet.contains($0.id) }.map(\.bounds))
-        rects.append(contentsOf: document.shapes.filter { activeShapeSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
-        rects.append(contentsOf: document.textBoxes.filter { activeBoxSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
-        rects.append(contentsOf: document.images.filter { activeImgSet.contains($0.id) }.map(\.rect))
-        rects.append(contentsOf: document.stickers.filter { activeStickerSet.contains($0.id) }.map(\.rect))
-        rects.append(contentsOf: document.mediaEmbeds.filter { activeMediaSet.contains($0.id) }.map(\.rect))
-        rects.append(contentsOf: document.tapes.filter { activeTapeSet.contains($0.id) }.map { tapeBoundingRect($0) })
-        rects.append(contentsOf: document.mindMaps.filter { activeMMSet.contains($0.id) }.map { mindMapBoundingRect($0) })
-        rects.append(contentsOf: document.pins.filter { activePinSet.contains($0.id) }.map { pinBoundingRect($0) })
-        rects.append(contentsOf: document.tables.filter { activeTableSet.contains($0.id) }.map(\.rect))
-        if document.layoutMode == .whiteboard {
-            rects.append(contentsOf: document.pages.filter { activePDFSet.contains($0.id) }.map { whiteboardPDFRect(for: $0) })
-        }
+        let hadObjectsInPreviousSelection = (lassoCombineMode == .add) && (!rects.isEmpty || previousPDFRegion != nil)
+        _ = hadObjectsInPreviousSelection
+        let minPDFW: Double = (previousPDFRegion != nil && lassoCombineMode != .replace) ? 6.0 : 14.0
+        let minPDFH: Double = (previousPDFRegion != nil && lassoCombineMode != .replace) ? 6.0 : 10.0
 
-        lassoPDFRegion = nil
-        if lassoCombineMode != .subtract && rects.isEmpty && polyBounds.width >= 18 && polyBounds.height >= 14 {
+        func detectPDFRegion(in bounds: RectD) -> (pageIndex: Int, canvasRect: RectD)? {
+            guard bounds.width >= minPDFW, bounds.height >= minPDFH else { return nil }
             if document.layoutMode == .whiteboard {
-                var matchedPDF: (pageIndex: Int, canvasRect: RectD)? = nil
                 for idx in document.pages.indices where document.pages[idx].pdfAssetFilename != nil {
                     let pRect = canvasRect(forPageAt: idx)
-                    if polyBounds.intersects(pRect) {
-                        let minX = max(polyBounds.x, pRect.x)
-                        let minY = max(polyBounds.y, pRect.y)
-                        let maxX = min(polyBounds.maxX, pRect.maxX)
-                        let maxY = min(polyBounds.maxY, pRect.maxY)
-                        if maxX - minX >= 18, maxY - minY >= 14 {
-                            matchedPDF = (
-                                pageIndex: idx,
-                                canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-                            )
-                            break
+                    if bounds.intersects(pRect) {
+                        let minX = max(bounds.x, pRect.x)
+                        let minY = max(bounds.y, pRect.y)
+                        let maxX = min(bounds.maxX, pRect.maxX)
+                        let maxY = min(bounds.maxY, pRect.maxY)
+                        if maxX - minX >= minPDFW, maxY - minY >= minPDFH {
+                            return (pageIndex: idx, canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
                         }
                     }
                 }
-                lassoPDFRegion = matchedPDF ?? (pageIndex: 0, canvasRect: polyBounds)
+                return (pageIndex: 0, canvasRect: bounds)
             } else {
                 for idx in document.pages.indices {
                     let pRect = canvasRect(forPageAt: idx)
-                    if polyBounds.intersects(pRect) {
-                        let minX = max(polyBounds.x, pRect.x)
-                        let minY = max(polyBounds.y, pRect.y)
-                        let maxX = min(polyBounds.maxX, pRect.maxX)
-                        let maxY = min(polyBounds.maxY, pRect.maxY)
-                        if maxX - minX >= 18, maxY - minY >= 14 {
-                            lassoPDFRegion = (
-                                pageIndex: idx,
-                                canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-                            )
-                            break
+                    if bounds.intersects(pRect) {
+                        let minX = max(bounds.x, pRect.x)
+                        let minY = max(bounds.y, pRect.y)
+                        let maxX = min(bounds.maxX, pRect.maxX)
+                        let maxY = min(bounds.maxY, pRect.maxY)
+                        if maxX - minX >= minPDFW, maxY - minY >= minPDFH {
+                            return (pageIndex: idx, canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
                         }
                     }
                 }
             }
+            return nil
         }
 
-        if let first = rects.first {
+        func subtractPDFRegion(_ base: RectD, removing cut: RectD) -> RectD? {
+            guard base.intersects(cut) else { return base }
+            let interX = max(base.x, cut.x)
+            let interY = max(base.y, cut.y)
+            let interMaxX = min(base.maxX, cut.maxX)
+            let interMaxY = min(base.maxY, cut.maxY)
+            let interArea = max(0, interMaxX - interX) * max(0, interMaxY - interY)
+            let baseArea = max(1, base.width * base.height)
+            if interArea >= baseArea * 0.78 {
+                return nil
+            }
+            var candidates: [RectD] = []
+            if interY - base.y >= 10.0 {
+                candidates.append(RectD(x: base.x, y: base.y, width: base.width, height: interY - base.y))
+            }
+            if base.maxY - interMaxY >= 10.0 {
+                candidates.append(RectD(x: base.x, y: interMaxY, width: base.width, height: base.maxY - interMaxY))
+            }
+            if interX - base.x >= 14.0 {
+                candidates.append(RectD(x: base.x, y: base.y, width: interX - base.x, height: base.height))
+            }
+            if base.maxX - interMaxX >= 14.0 {
+                candidates.append(RectD(x: interMaxX, y: base.y, width: base.maxX - interMaxX, height: base.height))
+            }
+            return candidates
+                .filter { $0.width >= 14.0 && $0.height >= 10.0 }
+                .max(by: { ($0.width * $0.height) < ($1.width * $1.height) })
+        }
+
+        // Collect all selected canvas elements cleanly
+        _ = (activeStrokeSet, activeShapeSet, activeBoxSet, activeImgSet, activeStickerSet, activeMediaSet, activeTapeSet, activePDFSet, activeMMSet, activePinSet, activeTableSet)
+        switch lassoCombineMode {
+        case .replace:
+            lassoPDFRegion = rects.isEmpty ? detectPDFRegion(in: polyBounds) : nil
+        case .add:
+            if let prev = previousPDFRegion {
+                if let matched = detectPDFRegion(in: polyBounds) {
+                    lassoPDFRegion = (pageIndex: prev.pageIndex, canvasRect: prev.canvasRect.union(matched.canvasRect))
+                } else {
+                    lassoPDFRegion = prev
+                }
+            } else if rects.isEmpty {
+                lassoPDFRegion = detectPDFRegion(in: polyBounds)
+            } else {
+                lassoPDFRegion = nil
+            }
+        case .subtract:
+            if let prev = previousPDFRegion, rects.isEmpty {
+                if let trimmed = subtractPDFRegion(prev.canvasRect, removing: polyBounds) {
+                    lassoPDFRegion = (pageIndex: prev.pageIndex, canvasRect: trimmed)
+                } else {
+                    lassoPDFRegion = nil
+                }
+            } else if let prev = previousPDFRegion, !rects.isEmpty {
+                if let trimmed = subtractPDFRegion(prev.canvasRect, removing: polyBounds) {
+                    lassoPDFRegion = (pageIndex: prev.pageIndex, canvasRect: trimmed)
+                } else {
+                    lassoPDFRegion = nil
+                }
+            } else {
+                lassoPDFRegion = nil
+            }
+        }
+
+        var combinedRects = rects
+        if let pdfRegion = lassoPDFRegion {
+            combinedRects.append(pdfRegion.canvasRect)
+        }
+        if let first = combinedRects.first {
             var union = first
-            for r in rects.dropFirst() { union = union.union(r) }
+            for r in combinedRects.dropFirst() { union = union.union(r) }
             lassoSelectionRect = union
-            lassoSelectionPolygon.removeAll()
-        } else if let pdfRegion = lassoPDFRegion {
-            lassoSelectionRect = pdfRegion.canvasRect
             lassoSelectionPolygon.removeAll()
         } else {
             lassoCombineMode = .replace
@@ -4920,6 +5012,9 @@ extension VeritasCanvasPaneView {
         if document.layoutMode == .whiteboard {
             rects.append(contentsOf: document.pages.filter { pdfSet.contains($0.id) }.map { whiteboardPDFRect(for: $0) })
         }
+        if let pdfReg = lassoPDFRegion {
+            rects.append(pdfReg.canvasRect)
+        }
         if let first = rects.first {
             var u = first
             for r in rects.dropFirst() { u = u.union(r) }
@@ -5080,9 +5175,23 @@ extension VeritasCanvasPaneView {
         pasteLassoPayload(offset: Vec2(32, 32))
     }
 
+    var canPasteClipboardContent: Bool {
+        if copiedLassoPayload != nil || copiedTextBoxPayload != nil { return true }
+        if UIPasteboard.general.hasImages { return true }
+        if let str = UIPasteboard.general.string,
+           !str.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return true
+        }
+        return false
+    }
+
     func pasteClipboardAtCanvasPoint(_ targetPt: Vec2) {
         pendingPasteCanvasPoint = nil
-        if let payload = copiedLassoPayload {
+        let clipboard = VeritasEditorClipboard.shared
+        let systemClipboardNewer = (UIPasteboard.general.changeCount != clipboard.lastCopiedChangeCount)
+
+        func pasteLassoBundleIfPresent() -> Bool {
+            guard let payload = copiedLassoPayload else { return false }
             var rects: [RectD] = payload.strokes.map(\.bounds)
             rects.append(contentsOf: payload.shapes.map(\.rect))
             rects.append(contentsOf: payload.textBoxes.map(\.rect))
@@ -5092,19 +5201,27 @@ extension VeritasCanvasPaneView {
             rects.append(contentsOf: payload.tapes.map { tapeBoundingRect($0) })
             rects.append(contentsOf: payload.mindMaps.map { mindMapBoundingRect($0) })
             rects.append(contentsOf: payload.pins.map { pinBoundingRect($0) })
-            if let first = rects.first {
-                let u = rects.dropFirst().reduce(first) { $0.union($1) }
-                let delta = Vec2(targetPt.x - u.midX, targetPt.y - u.midY)
-                pasteLassoPayload(offset: delta)
-                return
-            }
+            guard let first = rects.first else { return false }
+            let u = rects.dropFirst().reduce(first) { $0.union($1) }
+            let delta = Vec2(targetPt.x - u.midX, targetPt.y - u.midY)
+            pasteLassoPayload(offset: delta)
+            return true
         }
-        if var pastedBox = copiedTextBoxPayload {
+
+        func pasteCopiedBoxIfPresent() -> Bool {
+            guard var pastedBox = copiedTextBoxPayload else { return false }
             pushUndoSnapshot()
             pastedBox.id = UUID()
-            pastedBox.rect.x = max(16.0, targetPt.x - pastedBox.rect.width * 0.25)
-            pastedBox.rect.y = max(16.0, targetPt.y - pastedBox.rect.height * 0.5)
-            pastedBox.pageIndex = pageIndex(at: targetPt)
+            let pIdx = pageIndex(at: targetPt)
+            let rawRect = RectD(
+                x: targetPt.x - pastedBox.rect.width * 0.25,
+                y: targetPt.y - pastedBox.rect.height * 0.5,
+                width: pastedBox.rect.width,
+                height: pastedBox.rect.height
+            )
+            let clamped = clampedEmbedRect(rawRect, pageIndexHint: pIdx)
+            pastedBox.rect = clamped.rect
+            pastedBox.pageIndex = clamped.pageIndex
             pastedBox.isLocked = false
             pastedBox.parentStickerID = nil
             StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
@@ -5114,11 +5231,73 @@ extension VeritasCanvasPaneView {
                 layoutMode: document.layoutMode
             )
             document.textBoxes.append(pastedBox)
+            appendPageIfTouchedLastPage(pageIndex: pastedBox.pageIndex)
             selectedTextBoxID = pastedBox.id
             document.modifiedAt = Date()
             onSaveDocument(document)
             onShowToast("Pasted text box")
+            return true
         }
+
+        if !systemClipboardNewer {
+            if clipboard.lastInternalCopyKind == .lasso, pasteLassoBundleIfPresent() { return }
+            if clipboard.lastInternalCopyKind == .textBox, pasteCopiedBoxIfPresent() { return }
+        }
+
+        if let text = UIPasteboard.general.string,
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let pIdx = pageIndex(at: targetPt)
+            let pageW = document.layoutMode == .whiteboard
+                ? 560.0
+                : (document.pages.indices.contains(pIdx) ? document.pages[pIdx].width : 612.0)
+            let fontSize = max(12.0, document.defaultFontSize)
+            let boxW = min(360.0, max(180.0, pageW * 0.6))
+            let measured = (text as NSString).boundingRect(
+                with: CGSize(width: max(80, boxW - 20), height: 1800),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: UIFont.systemFont(ofSize: CGFloat(fontSize))],
+                context: nil
+            )
+            let boxH = min(560.0, max(44.0, ceil(Double(measured.height)) + 24.0))
+            let rawRect = RectD(
+                x: targetPt.x - boxW * 0.5,
+                y: targetPt.y - boxH * 0.5,
+                width: boxW,
+                height: boxH
+            )
+            let clamped = clampedEmbedRect(rawRect, pageIndexHint: pIdx)
+            pushUndoSnapshot()
+            var newBox = NoteTextBox(
+                rect: clamped.rect,
+                text: text,
+                fontSize: fontSize,
+                color: contrastingTextColorForStorage(atPageIndex: clamped.pageIndex),
+                isRTL: false,
+                narrowMargins: document.narrowMargins,
+                pageIndex: clamped.pageIndex
+            )
+            StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
+                &newBox,
+                in: document.stickers,
+                inkZOrder: document.inkZOrder,
+                layoutMode: document.layoutMode
+            )
+            document.textBoxes.append(newBox)
+            appendPageIfTouchedLastPage(pageIndex: clamped.pageIndex)
+            selectedTextBoxID = newBox.id
+            document.modifiedAt = Date()
+            scheduleOCRAndSave(pageIndex: clamped.pageIndex)
+            onShowToast("Pasted text")
+            return
+        }
+
+        if let img = UIPasteboard.general.image {
+            insertImageIntoCurrentNote(img, at: targetPt)
+            return
+        }
+
+        if pasteLassoBundleIfPresent() { return }
+        _ = pasteCopiedBoxIfPresent()
     }
 
     func pasteLassoPayload(offset off: Vec2) {
@@ -6299,13 +6478,13 @@ extension VeritasCanvasPaneView {
         .padding(.bottom, 6)
     }
 
-    func insertImageIntoCurrentNote(_ uiImage: UIImage) {
+    func insertImageIntoCurrentNote(_ uiImage: UIImage, at explicitCanvasPoint: Vec2? = nil) {
         guard let imageData = uiImage.jpegData(compressionQuality: 0.90) ?? uiImage.pngData() else { return }
         let ext = uiImage.jpegData(compressionQuality: 0.90) != nil ? "jpg" : "png" 
         let filename = store.importDeduplicatedAssetData(imageData, fileExtension: ext)
 
         let aspect = max(0.2, min(4.0, Double(uiImage.size.height / max(uiImage.size.width, 1))))
-        let visibleCenter = viewport.viewToCanvas(
+        let visibleCenter = explicitCanvasPoint ?? viewport.viewToCanvas(
             CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
         )
         let targetPage: Int
@@ -6327,7 +6506,9 @@ extension VeritasCanvasPaneView {
             imgX = visibleCenter.x - targetW * 0.5
             imgY = visibleCenter.y - targetH * 0.5
         } else {
-            targetPage = max(0, min(currentPageIndex, max(0, document.pages.count - 1)))
+            targetPage = explicitCanvasPoint != nil
+                ? pageIndex(at: visibleCenter)
+                : max(0, min(currentPageIndex, max(0, document.pages.count - 1)))
             var cumulativeY = 0.0
             for i in 0..<targetPage {
                 cumulativeY += document.pages[i].height + 16.0
@@ -7371,7 +7552,7 @@ extension VeritasCanvasPaneView {
         let clampedY = max(72, pt.y - 46)
         let tagTarget = longPressTagTargetForPoint(at: canvasPt)
         return HStack(spacing: 12) {
-            if copiedLassoPayload != nil || copiedTextBoxPayload != nil {
+            if canPasteClipboardContent {
                 Button {
                     longPressCanvasMenuPoint = nil
                     pasteClipboardAtCanvasPoint(canvasPt)

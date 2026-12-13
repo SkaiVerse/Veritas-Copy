@@ -125,6 +125,13 @@ private struct SelectionElementRef {
     let kind: SelectionElementKind
     let id: UUID
     let rect: RectD
+    let groupID: UUID?
+}
+
+private struct AlignUnit {
+    let id: UUID
+    let rect: RectD
+    let memberIDs: [UUID]
 }
 
 /// Shared translate/scale math for multi-element selections (lasso selection).
@@ -149,9 +156,57 @@ public enum CanvasSelectionTransforms {
         elementRefs(of: doc, selection: selection).map { ($0.id, $0.rect) }
     }
 
-    /// Bounding rect of a specific selected element (e.g. locked Key Object).
+    /// Bounding rect of a specific selected element (or its entire composite
+    /// group when grouped, e.g. for highlighting a locked Key Object).
     public static func rectForSelectedElement(id: UUID, in doc: VeritasDocument, selection: CanvasSelectionSets) -> RectD? {
-        elementRefs(of: doc, selection: selection).first(where: { $0.id == id })?.rect
+        let refs = elementRefs(of: doc, selection: selection)
+        if let hit = refs.first(where: { $0.id == id }) {
+            if let gid = hit.groupID {
+                let members = refs.filter { $0.groupID == gid }
+                if var u = members.first?.rect {
+                    for m in members.dropFirst() { u = u.union(m.rect) }
+                    return u
+                }
+            }
+            return hit.rect
+        }
+        return alignUnits(from: refs).first(where: { $0.id == id || $0.memberIDs.contains(id) })?.rect
+    }
+
+    /// Number of independent alignment units in `selection` (elements sharing a
+    /// `groupID` count as 1 unit).
+    public static func alignmentUnitCount(in doc: VeritasDocument, selection: CanvasSelectionSets) -> Int {
+        guard !selection.isEmpty else { return 0 }
+        return alignUnits(from: elementRefs(of: doc, selection: selection)).count
+    }
+
+    private static func alignUnits(from refs: [SelectionElementRef]) -> [AlignUnit] {
+        var ungrouped: [AlignUnit] = []
+        var groupedOrder: [UUID] = []
+        var groupedRects: [UUID: RectD] = [:]
+        var groupedIDs: [UUID: [UUID]] = [:]
+        for ref in refs {
+            if let gid = ref.groupID {
+                if let existing = groupedRects[gid] {
+                    groupedRects[gid] = existing.union(ref.rect)
+                    groupedIDs[gid, default: []].append(ref.id)
+                } else {
+                    groupedOrder.append(gid)
+                    groupedRects[gid] = ref.rect
+                    groupedIDs[gid] = [ref.id]
+                }
+            } else {
+                ungrouped.append(AlignUnit(id: ref.id, rect: ref.rect, memberIDs: [ref.id]))
+            }
+        }
+        var units = ungrouped
+        units.reserveCapacity(ungrouped.count + groupedOrder.count)
+        for gid in groupedOrder {
+            if let rect = groupedRects[gid], let ids = groupedIDs[gid] {
+                units.append(AlignUnit(id: gid, rect: rect, memberIDs: ids))
+            }
+        }
+        return units
     }
 
     /// Hit-tests all selected elements at `point`, preferring smaller enclosed
@@ -176,52 +231,52 @@ public enum CanvasSelectionTransforms {
         refs.reserveCapacity(selection.count)
         if !selection.strokes.isEmpty {
             for s in doc.strokes where selection.strokes.contains(s.id) {
-                refs.append(SelectionElementRef(kind: .stroke, id: s.id, rect: s.bounds))
+                refs.append(SelectionElementRef(kind: .stroke, id: s.id, rect: s.bounds, groupID: s.groupID))
             }
         }
         if !selection.shapes.isEmpty {
             for s in doc.shapes where selection.shapes.contains(s.id) {
-                refs.append(SelectionElementRef(kind: .shape, id: s.id, rect: s.rect))
+                refs.append(SelectionElementRef(kind: .shape, id: s.id, rect: s.rect, groupID: s.groupID))
             }
         }
         if !selection.textBoxes.isEmpty {
             for b in doc.textBoxes where selection.textBoxes.contains(b.id) {
-                refs.append(SelectionElementRef(kind: .textBox, id: b.id, rect: b.rect))
+                refs.append(SelectionElementRef(kind: .textBox, id: b.id, rect: b.rect, groupID: b.groupID))
             }
         }
         if !selection.images.isEmpty {
             for im in doc.images where selection.images.contains(im.id) {
-                refs.append(SelectionElementRef(kind: .image, id: im.id, rect: im.rect))
+                refs.append(SelectionElementRef(kind: .image, id: im.id, rect: im.rect, groupID: im.groupID))
             }
         }
         if !selection.stickers.isEmpty {
             for st in doc.stickers where selection.stickers.contains(st.id) {
-                refs.append(SelectionElementRef(kind: .sticker, id: st.id, rect: st.rect))
+                refs.append(SelectionElementRef(kind: .sticker, id: st.id, rect: st.rect, groupID: st.groupID))
             }
         }
         if !selection.mediaEmbeds.isEmpty {
             for m in doc.mediaEmbeds where selection.mediaEmbeds.contains(m.id) {
-                refs.append(SelectionElementRef(kind: .mediaEmbed, id: m.id, rect: m.rect))
+                refs.append(SelectionElementRef(kind: .mediaEmbed, id: m.id, rect: m.rect, groupID: m.groupID))
             }
         }
         if !selection.tapes.isEmpty {
             for t in doc.tapes where selection.tapes.contains(t.id) {
-                refs.append(SelectionElementRef(kind: .tape, id: t.id, rect: tapeBoundingRect(t)))
+                refs.append(SelectionElementRef(kind: .tape, id: t.id, rect: tapeBoundingRect(t), groupID: t.groupID))
             }
         }
         if !selection.mindMaps.isEmpty {
             for mm in doc.mindMaps where selection.mindMaps.contains(mm.id) {
-                refs.append(SelectionElementRef(kind: .mindMap, id: mm.id, rect: mindMapBoundingRect(mm)))
+                refs.append(SelectionElementRef(kind: .mindMap, id: mm.id, rect: mindMapBoundingRect(mm), groupID: mm.groupID))
             }
         }
         if !selection.pins.isEmpty {
             for p in doc.pins where selection.pins.contains(p.id) {
-                refs.append(SelectionElementRef(kind: .pin, id: p.id, rect: pinBoundingRect(p)))
+                refs.append(SelectionElementRef(kind: .pin, id: p.id, rect: pinBoundingRect(p), groupID: p.groupID))
             }
         }
         if !selection.tables.isEmpty {
             for t in doc.tables where selection.tables.contains(t.id) {
-                refs.append(SelectionElementRef(kind: .table, id: t.id, rect: t.rect))
+                refs.append(SelectionElementRef(kind: .table, id: t.id, rect: t.rect, groupID: t.groupID))
             }
         }
         if !selection.whiteboardPDFPages.isEmpty {
@@ -229,7 +284,8 @@ public enum CanvasSelectionTransforms {
                 refs.append(SelectionElementRef(
                     kind: .pdfPage,
                     id: pg.id,
-                    rect: RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height)
+                    rect: RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height),
+                    groupID: pg.groupID
                 ))
             }
         }
@@ -259,20 +315,24 @@ public enum CanvasSelectionTransforms {
         guard !selection.isEmpty else { return false }
         if command.needsPageAnchor && pageRect == nil { return false }
         let refs = elementRefs(of: doc, selection: selection)
-        guard !refs.isEmpty else { return false }
+        let units = alignUnits(from: refs)
+        guard !units.isEmpty else { return false }
 
-        var bbox = refs[0].rect
-        for r in refs.dropFirst() { bbox = r.rect.union(bbox) }
+        var bbox = units[0].rect
+        for u in units.dropFirst() { bbox = u.rect.union(bbox) }
 
         var deltas: [UUID: Vec2] = [:]
 
-        func setDelta(_ ref: SelectionElementRef, _ dx: Double, _ dy: Double) {
+        func setUnitDelta(_ unit: AlignUnit, _ dx: Double, _ dy: Double) {
             guard dx != 0 || dy != 0 else { return }
-            deltas[ref.id] = Vec2(dx, dy)
+            let delta = Vec2(dx, dy)
+            for memberID in unit.memberIDs {
+                deltas[memberID] = delta
+            }
         }
 
         if command.needsPageAnchor, let page = pageRect {
-            // Group moves as one unit: identical delta for every element.
+            // Selection (including any grouped items) moves together relative to page.
             let dx: Double
             let dy: Double
             switch command {
@@ -285,55 +345,54 @@ public enum CanvasSelectionTransforms {
             default: return false
             }
             if dx == 0, dy == 0 { return false }
-            for r in refs { deltas[r.id] = Vec2(dx, dy) }
+            for u in units { setUnitDelta(u, dx, dy) }
         } else if command.needsKeyObject {
-            // Key-object alignment: the key element stays put and every other
-            // selected element lines up against its edges/centers.
-            guard refs.count >= 2 else { return false }
-            let key: SelectionElementRef
-            if let keyObjectID, let explicitKey = refs.first(where: { $0.id == keyObjectID }) {
+            // Key-object alignment: grouped items act as one rigid unit.
+            guard units.count >= 2 else { return false }
+            let key: AlignUnit
+            if let keyObjectID, let explicitKey = units.first(where: { $0.id == keyObjectID || $0.memberIDs.contains(keyObjectID) }) {
                 key = explicitKey
-            } else if let largest = refs.max(by: { lhs, rhs in
+            } else if let largest = units.max(by: { lhs, rhs in
                 lhs.rect.width * lhs.rect.height < rhs.rect.width * rhs.rect.height
             }) {
-                // No explicit key: the largest object is the natural visual
+                // No explicit key: the largest unit is the natural visual
                 // anchor, so it stays locked while the rest align to it.
                 key = largest
             } else {
                 return false
             }
             let anchor = key.rect
-            for r in refs where r.id != key.id {
+            for u in units where u.id != key.id {
                 switch command {
-                case .keyObjectLeft: setDelta(r, anchor.x - r.rect.x, 0)
-                case .keyObjectHCenter: setDelta(r, anchor.midX - r.rect.midX, 0)
-                case .keyObjectRight: setDelta(r, anchor.maxX - r.rect.maxX, 0)
-                case .keyObjectTop: setDelta(r, 0, anchor.y - r.rect.y)
-                case .keyObjectVCenter: setDelta(r, 0, anchor.midY - r.rect.midY)
-                case .keyObjectBottom: setDelta(r, 0, anchor.maxY - r.rect.maxY)
+                case .keyObjectLeft: setUnitDelta(u, anchor.x - u.rect.x, 0)
+                case .keyObjectHCenter: setUnitDelta(u, anchor.midX - u.rect.midX, 0)
+                case .keyObjectRight: setUnitDelta(u, anchor.maxX - u.rect.maxX, 0)
+                case .keyObjectTop: setUnitDelta(u, 0, anchor.y - u.rect.y)
+                case .keyObjectVCenter: setUnitDelta(u, 0, anchor.midY - u.rect.midY)
+                case .keyObjectBottom: setUnitDelta(u, 0, anchor.maxY - u.rect.maxY)
                 default: break
                 }
             }
         } else if command.isDistributeCommand {
             let horizontal = (command == .distributeHorizontally)
             let fixedGap = fixedSpacing.map { max(0, $0) }
-            guard refs.count >= (fixedGap == nil ? 3 : 2) else { return false }
-            // First/last stay fixed for equal-gap distribution; a fixed gap
-            // anchors on the first element and lays the rest out from there.
-            let sorted = refs.sorted {
+            guard units.count >= (fixedGap == nil ? 3 : 2) else { return false }
+            // First/last units stay fixed for equal-gap distribution; a fixed gap
+            // anchors on the first unit and lays the rest out from there.
+            let sorted = units.sorted {
                 horizontal ? $0.rect.x < $1.rect.x : $0.rect.y < $1.rect.y
             }
             let first = sorted.first!
 
             if let gapValue = fixedGap {
                 var cursor = horizontal ? first.rect.maxX : first.rect.maxY
-                for r in sorted.dropFirst() {
-                    let size = horizontal ? r.rect.width : r.rect.height
+                for u in sorted.dropFirst() {
+                    let size = horizontal ? u.rect.width : u.rect.height
                     let target = cursor + gapValue
                     if horizontal {
-                        setDelta(r, target - r.rect.x, 0)
+                        setUnitDelta(u, target - u.rect.x, 0)
                     } else {
-                        setDelta(r, 0, target - r.rect.y)
+                        setUnitDelta(u, 0, target - u.rect.y)
                     }
                     cursor = target + size
                 }
@@ -342,7 +401,7 @@ public enum CanvasSelectionTransforms {
                 let span = horizontal
                     ? (last.rect.maxX - first.rect.x)
                     : (last.rect.maxY - first.rect.y)
-                // Equal gaps consume the span minus every element's own size.
+                // Equal gaps consume the span minus every unit's own size.
                 let allSizes = sorted.reduce(0.0) {
                     horizontal ? $0 + $1.rect.width : $0 + $1.rect.height
                 }
@@ -350,27 +409,28 @@ public enum CanvasSelectionTransforms {
                 guard slotCount > 1 else { return false }
                 let gap = max(0.0, (span - allSizes) / Double(slotCount))
                 var cursor = horizontal ? first.rect.maxX : first.rect.maxY
-                for r in sorted.dropFirst().dropLast() {
-                    let size = horizontal ? r.rect.width : r.rect.height
+                for u in sorted.dropFirst().dropLast() {
+                    let size = horizontal ? u.rect.width : u.rect.height
                     let target = cursor + gap
                     if horizontal {
-                        setDelta(r, target - r.rect.x, 0)
+                        setUnitDelta(u, target - u.rect.x, 0)
                     } else {
-                        setDelta(r, 0, target - r.rect.y)
+                        setUnitDelta(u, 0, target - u.rect.y)
                     }
                     cursor = target + size
                 }
             }
         } else {
-            // Object alignment: line each element up against the selection bounds.
-            for r in refs {
+            // Object alignment: line each unit up against the selection bounds.
+            guard units.count >= 2 else { return false }
+            for u in units {
                 switch command {
-                case .objectsLeft: setDelta(r, bbox.x - r.rect.x, 0)
-                case .objectsHCenter: setDelta(r, bbox.midX - r.rect.midX, 0)
-                case .objectsRight: setDelta(r, bbox.maxX - r.rect.maxX, 0)
-                case .objectsTop: setDelta(r, 0, bbox.y - r.rect.y)
-                case .objectsVCenter: setDelta(r, 0, bbox.midY - r.rect.midY)
-                case .objectsBottom: setDelta(r, 0, bbox.maxY - r.rect.maxY)
+                case .objectsLeft: setUnitDelta(u, bbox.x - u.rect.x, 0)
+                case .objectsHCenter: setUnitDelta(u, bbox.midX - u.rect.midX, 0)
+                case .objectsRight: setUnitDelta(u, bbox.maxX - u.rect.maxX, 0)
+                case .objectsTop: setUnitDelta(u, 0, bbox.y - u.rect.y)
+                case .objectsVCenter: setUnitDelta(u, 0, bbox.midY - u.rect.midY)
+                case .objectsBottom: setUnitDelta(u, 0, bbox.maxY - u.rect.maxY)
                 default: break
                 }
             }

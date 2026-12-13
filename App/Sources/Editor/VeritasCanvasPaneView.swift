@@ -100,6 +100,7 @@ struct VeritasCanvasPaneView: View {
     @State var spaceDividerCanvasPoint: Vec2?
     @State var spaceDividerDragDelta: Double = 0
     @State var isDraggingSpaceDivider = false
+    @State var isSpaceDividerPushActive = false
 
     @State var viewport = CanvasViewportTransform(offset: CGPoint(x: 80, y: 92), zoom: 1.0)
     @State var currentPageIndex: Int = 0
@@ -192,6 +193,8 @@ struct VeritasCanvasPaneView: View {
     @State var lassoSelectedPinIDs: [UUID] = []
     @State var lassoSelectedTableIDs: [UUID] = []
     @State var lassoSelectionPolygon: [Vec2] = []
+    @State var liveLassoDrawingPolygon: [Vec2] = []
+    @State var liveLassoDrawingClosed: Bool = false
     @State var lassoSelectionRect: RectD = .zero
     @State var lassoDragTranslationCanvas: Vec2 = .zero
     @State var alignmentKeyObjectID: UUID? = nil
@@ -371,12 +374,19 @@ struct VeritasCanvasPaneView: View {
 
     private struct PaneToolbarSyncSignature: Equatable {
         let docID: UUID
+        let isFocused: Bool
         let undoCount: Int
         let redoCount: Int
         let selCount: Int
         let keyID: UUID?
         let isKeyMode: Bool
         let shapeID: UUID?
+        let textBoxID: UUID?
+        let imageID: UUID?
+        let stickerID: UUID?
+        let mediaEmbedID: UUID?
+        let tableID: UUID?
+        let whiteboardPDFID: UUID?
         let pageIndex: Int
         let showDrawer: Bool
         let showSearch: Bool
@@ -389,12 +399,19 @@ struct VeritasCanvasPaneView: View {
     private var toolbarSyncSignature: PaneToolbarSyncSignature {
         PaneToolbarSyncSignature(
             docID: document.id,
+            isFocused: isFocusedPane,
             undoCount: undoStack.count,
             redoCount: redoStack.count,
             selCount: effectiveAlignmentSelectionSets.count,
             keyID: alignmentKeyObjectID,
             isKeyMode: isKeyObjectAlignmentMode,
             shapeID: selectedShapeID,
+            textBoxID: selectedTextBoxID,
+            imageID: selectedImageID,
+            stickerID: selectedStickerID,
+            mediaEmbedID: selectedMediaEmbedID,
+            tableID: selectedTableID,
+            whiteboardPDFID: selectedWhiteboardPDFPageID,
             pageIndex: currentPageIndex,
             showDrawer: showPageManager,
             showSearch: showInNoteSearch,
@@ -485,7 +502,7 @@ struct VeritasCanvasPaneView: View {
 
                 // Floating 1-finger Tap-to-Paste menu pill at canvas tap location
                 if let pastePt = pendingPasteCanvasPoint,
-                   (copiedLassoPayload != nil || copiedTextBoxPayload != nil) {
+                   canPasteClipboardContent {
                     LazyTypeErasedNode {
                         floatingPastePillView(pastePt: pastePt, containerSize: geo.size)
                     }
@@ -557,6 +574,12 @@ struct VeritasCanvasPaneView: View {
                     )
                     .allowsHitTesting(false)
                 }
+
+                // Always draw active lasso marquee & finished selection transform box ABOVE every canvas object & excerpt
+                liveLassoDrawingOverlay
+                    .zIndex(100_010)
+                lassoSelectionOverlay
+                    .zIndex(100_011)
 
                 // 6. Full-Viewport Compass Ruler Overlay (focused pane only)
                 if showRulerAlongsideTools && (!isSplitOpen || isFocusedPane) {
@@ -1079,6 +1102,22 @@ struct VeritasCanvasPaneView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+
+                Button {
+                    focusPane()
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showPageManager.toggle()
+                    }
+                } label: {
+                    Image(systemName: showPageManager ? "sidebar.left" : "rectangle.stack")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(showPageManager ? palette.accentBlue : palette.pillIcon)
+                        .frame(width: 40, height: 40)
+                        .background(palette.pillBackground, in: Circle())
+                        .overlay(Circle().stroke(palette.pillBorder, lineWidth: 1))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
             } else {
                 Button {
                     focusPane()
@@ -1469,59 +1508,127 @@ struct VeritasCanvasPaneView: View {
                 ? (horizontal ? containerSize.width : containerSize.height)
                 : CGFloat(horizontal ? pageRect.width : pageRect.height) * viewport.zoom
 
+            let dividerColor = isSpaceDividerPushActive ? palette.accentBlue : palette.secondaryText
             ZStack {
-                Capsule()
-                    .fill(palette.accentBlue.opacity(isDraggingSpaceDivider ? 0.95 : 0.72))
-                    .frame(width: horizontal ? max(60, lineLength) : 3, height: horizontal ? 3 : max(60, lineLength))
-                    .shadow(color: palette.accentBlue.opacity(0.35), radius: 4, y: horizontal ? 2 : 0)
-                Circle()
-                    .fill(palette.accentBlue)
-                    .frame(width: 14, height: 14)
-                    .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 2))
+                if isSpaceDividerPushActive {
+                    Capsule()
+                        .fill(dividerColor.opacity(isDraggingSpaceDivider ? 0.96 : 0.78))
+                        .frame(width: horizontal ? max(60, lineLength) : 3, height: horizontal ? 3 : max(60, lineLength))
+                        .shadow(color: dividerColor.opacity(0.35), radius: 4, y: horizontal ? 2 : 0)
+                } else {
+                    Path { p in
+                        if horizontal {
+                            p.move(to: CGPoint(x: 0, y: 22))
+                            p.addLine(to: CGPoint(x: max(60, lineLength), y: 22))
+                        } else {
+                            p.move(to: CGPoint(x: 22, y: 0))
+                            p.addLine(to: CGPoint(x: 22, y: max(60, lineLength)))
+                        }
+                    }
+                    .stroke(dividerColor.opacity(0.82), style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+                }
+                ZStack {
+                    if isSpaceDividerPushActive {
+                        Circle()
+                            .stroke(palette.accentBlue.opacity(0.38), lineWidth: 6)
+                            .frame(width: 34, height: 34)
+                    }
+                    Circle()
+                        .fill(isSpaceDividerPushActive ? palette.accentBlue : palette.pillBackground)
+                        .frame(width: 28, height: 28)
+                        .overlay(
+                            Circle()
+                                .stroke(isSpaceDividerPushActive ? Color.white.opacity(0.92) : palette.pillBorder, lineWidth: 2)
+                        )
+                        .shadow(color: .black.opacity(0.24), radius: 4, y: 2)
+                    Image(systemName: isSpaceDividerPushActive
+                          ? spaceDividerDirection.systemImage
+                          : (horizontal ? "line.3.horizontal" : "line.3.vertical"))
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(isSpaceDividerPushActive ? .white : palette.pillIcon)
+                }
+                .contentShape(Circle())
+                .onTapGesture {
+                    focusPane()
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        isSpaceDividerPushActive.toggle()
+                        spaceDividerDragDelta = 0
+                        isDraggingSpaceDivider = false
+                    }
+                }
             }
             .frame(width: horizontal ? max(60, lineLength) : 44, height: horizontal ? 44 : max(60, lineLength))
             .contentShape(Rectangle())
             .position(centerView)
             .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
                     .onChanged { value in
                         focusPane()
                         isDraggingSpaceDivider = true
-                        let raw = horizontal ? Double(value.translation.height) : Double(value.translation.width)
-                        spaceDividerDragDelta = raw / Double(max(viewport.zoom, 0.05))
+                        let zoom = Double(max(viewport.zoom, 0.05))
+                        let rawDelta = (horizontal ? Double(value.translation.height) : Double(value.translation.width)) / zoom
+                        if !isSpaceDividerPushActive {
+                            spaceDividerDragDelta = rawDelta
+                        } else {
+                            switch spaceDividerDirection {
+                            case .down, .right:
+                                spaceDividerDragDelta = max(0, rawDelta)
+                            case .up, .left:
+                                spaceDividerDragDelta = min(0, rawDelta)
+                            }
+                        }
                     }
                     .onEnded { _ in
-                        commitSpaceDividerDrag()
+                        if isSpaceDividerPushActive {
+                            commitSpaceDividerDrag()
+                        } else {
+                            if let base = spaceDividerCanvasPoint {
+                                spaceDividerCanvasPoint = Vec2(
+                                    base.x + (horizontal ? 0 : spaceDividerDragDelta),
+                                    base.y + (horizontal ? spaceDividerDragDelta : 0)
+                                )
+                            }
+                            spaceDividerDragDelta = 0
+                            isDraggingSpaceDivider = false
+                        }
                     }
             )
             .zIndex(36)
 
-            HStack(spacing: 2) {
-                ForEach(SpaceDividerDirection.allCases) { dir in
-                    Button {
-                        focusPane()
-                        spaceDividerDirection = dir
-                        resetSpaceDividerPosition()
-                    } label: {
-                        Image(systemName: dir.systemImage)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(spaceDividerDirection == dir ? .white : palette.primaryText)
-                            .frame(width: 26, height: 24)
-                            .background(
-                                spaceDividerDirection == dir ? palette.accentBlue : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            )
+            HStack(spacing: 6) {
+                HStack(spacing: 2) {
+                    ForEach(SpaceDividerDirection.allCases) { dir in
+                        Button {
+                            focusPane()
+                            spaceDividerDirection = dir
+                            if !isSpaceDividerPushActive {
+                                resetSpaceDividerPosition()
+                            }
+                        } label: {
+                            Image(systemName: dir.systemImage)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(spaceDividerDirection == dir ? .white : palette.primaryText)
+                                .frame(width: 26, height: 24)
+                                .background(
+                                    spaceDividerDirection == dir ? palette.accentBlue : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                )
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                Text(isSpaceDividerPushActive ? "Push \(spaceDividerDirection.rawValue)" : "Tap circle to push")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isSpaceDividerPushActive ? palette.accentBlue : palette.secondaryText)
+                    .padding(.trailing, 6)
             }
             .padding(3)
             .background(.ultraThickMaterial, in: Capsule())
-            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+            .overlay(Capsule().stroke(isSpaceDividerPushActive ? palette.accentBlue.opacity(0.6) : palette.pillBorder, lineWidth: 1))
             .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
             .position(
                 x: centerView.x,
-                y: centerView.y - (horizontal ? 38 : 0) + (horizontal ? 0 : 48)
+                y: centerView.y - (horizontal ? 42 : 0) + (horizontal ? 0 : 52)
             )
             .zIndex(37)
         }
@@ -1579,6 +1686,7 @@ struct VeritasCanvasPaneView: View {
             ),
             structureNonce: canvasStructureNonce,
             onViewportChange: { newViewport in
+                focusPane()
                 pendingPasteCanvasPoint = nil
                 userHasManuallyNavigated = true
                 viewport = clampedViewport(newViewport, containerWidth: containerWidth)
@@ -1593,6 +1701,7 @@ struct VeritasCanvasPaneView: View {
             },
             onCommitStroke: { stroke in
                 focusPane()
+                highlightedHitRect = nil
                 var committedStroke = stroke
                 StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                     &committedStroke,
@@ -1628,6 +1737,7 @@ struct VeritasCanvasPaneView: View {
             },
             onStartDrawingInteraction: {
                 focusPane()
+                highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 selectedWhiteboardPDFPageID = nil
@@ -1639,6 +1749,7 @@ struct VeritasCanvasPaneView: View {
             },
             onCreateInteractiveShape: { kind, rect, lineStart, lineEnd in
                 focusPane()
+                highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
                 pushUndoSnapshot()
                 hideNewNoteQuickBar = true
@@ -1705,6 +1816,7 @@ struct VeritasCanvasPaneView: View {
             },
             onBeginEraseGesture: {
                 focusPane()
+                highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 liveArrowTransform = nil
@@ -1777,7 +1889,10 @@ struct VeritasCanvasPaneView: View {
             },
             onCompleteLasso: { polygon, selectedStrokeIDs in
                 focusPane()
+                highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
+                liveLassoDrawingPolygon = []
+                liveLassoDrawingClosed = false
                 handleLassoCompleted(polygon: polygon, strokeIDs: selectedStrokeIDs)
             },
             onUpdateLassoDrag: { translation, ended in
@@ -1829,6 +1944,7 @@ struct VeritasCanvasPaneView: View {
             },
             onTapTextCanvas: { canvasPt in
                 focusPane()
+                highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
                 handleTapTextCanvas(at: canvasPt)
             },
@@ -1870,6 +1986,15 @@ struct VeritasCanvasPaneView: View {
             onDoubleTapCanvas: { canvasPt in
                 focusPane()
                 handleFingerDoubleTapOnCanvas(at: canvasPt)
+            },
+            onLiveLassoPointsChanged: { points, isClosed in
+                if !liveLassoDrawingPolygon.isEmpty || !points.isEmpty {
+                    liveLassoDrawingPolygon = points
+                    liveLassoDrawingClosed = isClosed
+                    if !points.isEmpty {
+                        highlightedHitRect = nil
+                    }
+                }
             },
             viewportExternal: viewport
         )
@@ -2158,7 +2283,6 @@ struct VeritasCanvasPaneView: View {
             whiteboardPDFOverlaysLayer.zIndex(99_999)
             stickerOverlaysLayer.zIndex(100_000)
             shapeOverlaysLayer(lassoShiftedShapes: lassoShiftedShapes).zIndex(100_001)
-            lassoSelectionOverlay.zIndex(100_002)
             embeddedImageOverlaysLayer.zIndex(100_003)
             deepLinkJumpBadgesOverlay(
                 shiftedImages: shiftedImages,
@@ -3072,6 +3196,29 @@ struct VeritasCanvasPaneView: View {
         UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
         document.modifiedAt = Date()
         onSaveDocument(document)
+    }
+
+    @ViewBuilder
+    var liveLassoDrawingOverlay: some View {
+        if liveLassoDrawingPolygon.count >= 2 {
+            Canvas { context, _ in
+                var path = Path()
+                path.move(to: viewport.canvasToView(liveLassoDrawingPolygon[0]))
+                for pt in liveLassoDrawingPolygon.dropFirst() {
+                    path.addLine(to: viewport.canvasToView(pt))
+                }
+                if liveLassoDrawingClosed {
+                    path.closeSubpath()
+                }
+                context.fill(path, with: .color(palette.accentBlue.opacity(0.08)))
+                context.stroke(
+                    path,
+                    with: .color(palette.accentBlue),
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: [6, 4])
+                )
+            }
+            .allowsHitTesting(false)
+        }
     }
 
     @ViewBuilder
@@ -4299,12 +4446,12 @@ struct VeritasCanvasPaneView: View {
             Spacer(minLength: 0)
             ZStack(alignment: .top) {
                 Capsule()
-                    .fill(palette.pillBorder.opacity(0.65))
+                    .fill(palette.primaryText.opacity(0.24))
                     .frame(width: 5, height: trackHeight)
                     .padding(.top, knobHeight / 2)
 
                 Capsule()
-                    .fill(palette.accentBlue.opacity(0.55))
+                    .fill(palette.accentBlue.opacity(0.85))
                     .frame(width: 5, height: max(2, progress * trackHeight))
                     .padding(.top, knobHeight / 2)
                     .frame(maxHeight: .infinity, alignment: .top)
@@ -4314,8 +4461,8 @@ struct VeritasCanvasPaneView: View {
                     ForEach(0..<count, id: \.self) { tick in
                         let p = count > 1 ? CGFloat(tick) / CGFloat(count - 1) : 0
                         Capsule()
-                            .fill(palette.secondaryText.opacity(tick == safeIndex ? 0.7 : 0.32))
-                            .frame(width: tick == safeIndex ? 12 : 7, height: 1)
+                            .fill(palette.primaryText.opacity(tick == safeIndex ? 0.92 : 0.45))
+                            .frame(width: tick == safeIndex ? 13 : 7, height: tick == safeIndex ? 1.5 : 1)
                             .offset(
                                 x: tick == safeIndex ? 0 : 4,
                                 y: knobHeight / 2 + p * trackHeight
@@ -4326,15 +4473,20 @@ struct VeritasCanvasPaneView: View {
 
                 Text("\(safeIndex + 1)")
                     .font(.system(size: 10, weight: .bold).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.accentBadgeForeground)
                     .frame(width: 32, height: knobHeight)
-                    .background(palette.accentBlue, in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                    .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1.2))
+                    .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
                     .offset(y: progress * trackHeight)
                     .allowsHitTesting(false)
             }
-            .frame(width: 30, height: railHeight)
+            .frame(width: 34, height: railHeight)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 4)
+            .background(palette.pillBackground.opacity(0.92), in: Capsule())
+            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+            .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
             .contentShape(Rectangle())
             // Double-tap the rail (or the floating page badge on it) to type a
             // page number and jump straight to it.

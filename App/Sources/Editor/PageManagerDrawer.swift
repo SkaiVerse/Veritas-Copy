@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PDFKit
+import ImageIO
 import DocumentModel
 
 extension Notification.Name {
@@ -325,6 +326,9 @@ public struct PageManagerDrawer: View {
                         .onMove { from, to in
                             requestMovePagesFromFlattened(from: from, to: to, rows: rows)
                         }
+                        .onAppear {
+                            prewarmVisiblePageThumbnails(pageContent: pageContent, yOffsets: pageYOffsets)
+                        }
                     }
                 } else {
                     Section {
@@ -359,14 +363,20 @@ public struct PageManagerDrawer: View {
                                 )
                             case .single(let idx, let pdfPage, let isInsideFolder):
                                 let pdfRect = whiteboardPDFRect(for: pdfPage)
-                                let pdfThumb = pdfThumbnail(for: pdfPage)
-                                let titlePrefix = isInsideFolder ? "Page \((pdfPage.pdfPageIndex ?? idx) + 1)" : "PDF Page \((pdfPage.pdfPageIndex ?? idx) + 1)"
+                                let pdfURL: URL? = {
+                                    guard let assetDirectory, let filename = pdfPage.pdfAssetFilename else { return nil }
+                                    return PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
+                                }()
+                                let pdfPageIdx = pdfPage.pdfPageIndex ?? idx
+                                let titlePrefix = isInsideFolder ? "Page \(pdfPageIdx + 1)" : "PDF Page \(pdfPageIdx + 1)"
                                 let tagSubtitle = pdfPage.tags.isEmpty
                                     ? "\(Int(pdfPage.width.rounded()))×\(Int(pdfPage.height.rounded())) • Tap to select"
                                     : "\(pdfPage.tags.joined(separator: " ")) • \(Int(pdfPage.width.rounded()))×\(Int(pdfPage.height.rounded()))"
                                 mediaRow(
                                     icon: "doc.richtext",
-                                    thumbnail: pdfThumb,
+                                    asyncThumbKey: pdfURL.map { "wbpdf|\($0.path)#\(pdfPageIdx)" },
+                                    asyncPDFURL: pdfURL,
+                                    asyncPDFPageIndex: pdfPageIdx,
                                     title: titlePrefix,
                                     subtitle: tagSubtitle,
                                     tags: pdfPage.tags,
@@ -396,14 +406,14 @@ public struct PageManagerDrawer: View {
                             }
                         }
                         ForEach(Array(document.images.enumerated()), id: \.element.id) { idx, img in
-                            let thumb = assetDirectory.flatMap {
-                                UIImage(contentsOfFile: PDFAndExportManager.resolveAssetURL(filename: img.assetFilename, assetDirectory: $0).path)
-                            }
+                            let imgURL = assetDirectory.map { PDFAndExportManager.resolveAssetURL(filename: img.assetFilename, assetDirectory: $0) }
                             let imgBaseSub = isWhiteboard ? "Canvas Image • Tap to jump" : "Page \(img.pageIndex + 1) • Tap to jump"
                             let imgSub = img.tags.isEmpty ? imgBaseSub : "\(img.tags.joined(separator: " ")) • \(imgBaseSub)"
                             mediaRow(
                                 icon: "photo",
-                                thumbnail: thumb,
+                                thumbnail: nil,
+                                asyncThumbKey: imgURL.map { "img|\($0.path)" },
+                                asyncThumbURL: imgURL,
                                 title: "Image \(idx + 1)",
                                 subtitle: imgSub,
                                 tags: img.tags,
@@ -434,15 +444,18 @@ public struct PageManagerDrawer: View {
                             }
                         }
                         ForEach(document.stickers) { st in
-                            let thumb: UIImage? = st.customAssetFilename.flatMap { fn in
-                                assetDirectory.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent(fn).path) }
-                                    ?? stickersDirectory.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent(fn).path) }
+                            let stURL: URL? = st.customAssetFilename.flatMap { fn in
+                                let a = assetDirectory?.appendingPathComponent(fn)
+                                if let a, FileManager.default.fileExists(atPath: a.path) { return a }
+                                return stickersDirectory?.appendingPathComponent(fn)
                             }
                             let stBaseSub = isWhiteboard ? "Sticker on Canvas" : "Sticker • Page \(st.pageIndex + 1)"
                             let stSub = st.tags.isEmpty ? stBaseSub : "\(st.tags.joined(separator: " ")) • \(stBaseSub)"
                             mediaRow(
                                 icon: "sparkles",
-                                thumbnail: thumb,
+                                thumbnail: nil,
+                                asyncThumbKey: stURL.map { "st|\($0.path)" },
+                                asyncThumbURL: stURL,
                                 title: st.stickerKind.replacingOccurrences(of: "_", with: " ").capitalized,
                                 subtitle: stSub,
                                 tags: st.tags,
@@ -473,14 +486,16 @@ public struct PageManagerDrawer: View {
                             }
                         }
                         ForEach(document.mediaEmbeds) { emb in
-                            let thumb: UIImage? = emb.thumbnailFilename.flatMap { fn in
-                                assetDirectory.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent(fn).path) }
+                            let embURL = emb.thumbnailFilename.flatMap { fn in
+                                assetDirectory.map { $0.appendingPathComponent(fn) }
                             }
                             let embBaseSub = emb.kind == .webArticle ? (emb.urlString ?? "Web Article") : "Video"
                             let embSub = emb.tags.isEmpty ? embBaseSub : "\(emb.tags.joined(separator: " ")) • \(embBaseSub)"
                             mediaRow(
                                 icon: emb.kind == .webArticle ? "globe" : "play.rectangle.fill",
-                                thumbnail: thumb,
+                                thumbnail: nil,
+                                asyncThumbKey: embURL.map { "emb|\($0.path)" },
+                                asyncThumbURL: embURL,
                                 title: emb.title,
                                 subtitle: embSub,
                                 tags: emb.tags,
@@ -769,6 +784,10 @@ public struct PageManagerDrawer: View {
     private func mediaRow(
         icon: String,
         thumbnail: UIImage? = nil,
+        asyncThumbKey: String? = nil,
+        asyncThumbURL: URL? = nil,
+        asyncPDFURL: URL? = nil,
+        asyncPDFPageIndex: Int? = nil,
         title: String,
         subtitle: String,
         tags: [String] = [],
@@ -802,6 +821,23 @@ public struct PageManagerDrawer: View {
                                         .foregroundStyle(.white, palette.accentBlue)
                                 }
                             }
+                    } else if let asyncThumbKey, let asyncPDFURL, let asyncPDFPageIndex {
+                        AsyncDrawerPDFThumb(
+                            cacheKey: asyncThumbKey,
+                            pdfURL: asyncPDFURL,
+                            pageIndex: asyncPDFPageIndex,
+                            fallbackIcon: icon,
+                            accentColor: palette.accentBlue,
+                            isSelected: isSelected
+                        )
+                    } else if let asyncThumbKey, let asyncThumbURL {
+                        AsyncDrawerFileThumb(
+                            cacheKey: asyncThumbKey,
+                            fileURL: asyncThumbURL,
+                            fallbackIcon: icon,
+                            accentColor: palette.accentBlue,
+                            isSelected: isSelected
+                        )
                     } else {
                         Image(systemName: icon)
                             .foregroundStyle(palette.accentBlue)
@@ -2724,21 +2760,67 @@ public struct PageManagerDrawer: View {
         return map
     }
 
-    private static let pdfThumbCache = NSCache<NSString, UIImage>()
+    private static func cachedThumbnail(for key: String) -> UIImage? {
+        PageDrawerThumbnailCache.shared.thumbnail(for: key)
+    }
+
+    nonisolated fileprivate static func downsampledImage(at url: URL, maxPixelSize: CGFloat = 120) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let cgImg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cgImg)
+    }
 
     private func pdfThumbnail(for page: VeritasPage) -> UIImage? {
         guard let assetDirectory,
               let filename = page.pdfAssetFilename,
               let pageIdx = page.pdfPageIndex else { return nil }
-        let key = "\(assetDirectory.path)/\(filename)#\(pageIdx)" as NSString
-        if let cached = Self.pdfThumbCache.object(forKey: key) {
-            return cached
+        let key = "wbpdf|\(assetDirectory.path)/\(filename)#\(pageIdx)"
+        return Self.cachedThumbnail(for: key)
+    }
+
+    private func prewarmVisiblePageThumbnails(pageContent: [Int: PageDrawerPageContent], yOffsets: [Int: Double]) {
+        guard !document.pages.isEmpty else { return }
+        let center = max(0, min(currentPageIndex, document.pages.count - 1))
+        let lo = max(0, center - 4)
+        let hi = min(document.pages.count - 1, center + 14)
+        let docSnapshot = document
+        let assetDirSnapshot = assetDirectory
+        let pagesSlice = Array(document.pages[lo...hi])
+        Task.detached(priority: .utility) {
+            for p in pagesSlice {
+                let content = pageContent[p.index] ?? PageDrawerPageContent()
+                let yOff = yOffsets[p.index] ?? 0.0
+                let pdfTag = p.pdfAssetFilename ?? "none"
+                let pdfIdx = p.pdfPageIndex ?? -1
+                let key = "\(docSnapshot.id.uuidString)|\(p.id.uuidString)|\(pdfTag)|\(pdfIdx)|\(docSnapshot.paperColor.rawValue)|\(docSnapshot.paperPattern.rawValue)|\(content.signature)"
+                if PageDrawerThumbnailCache.shared.thumbnail(for: key) != nil { continue }
+                _ = await VeritasThumbnailPipeline.shared.enqueueRender(key: "page|\(key)") {
+                    if let mem = PageDrawerThumbnailCache.shared.thumbnail(for: key) { return mem }
+                    if let disk = PageDrawerThumbnailCache.shared.loadThumbnailFromDisk(for: key) {
+                        PageDrawerThumbnailCache.shared.storeThumbnail(disk, for: key)
+                        return disk
+                    }
+                    let rendered = PageDrawerThumbnailView.renderThumbnailImage(
+                        document: docSnapshot,
+                        page: p,
+                        pageYOffset: yOff,
+                        assetDirectory: assetDirSnapshot,
+                        content: content,
+                        pixelSize: CGSize(width: 104, height: 136)
+                    )
+                    if let rendered {
+                        PageDrawerThumbnailCache.shared.storeThumbnail(rendered, for: key)
+                    }
+                    return rendered
+                }
+            }
         }
-        guard let pdfDoc = PageDrawerThumbnailCache.shared.pdfDocument(at: PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)),
-              let pdfPage = pdfDoc.page(at: pageIdx) else { return nil }
-        let img = pdfPage.thumbnail(of: CGSize(width: 56, height: 72), for: .cropBox)
-        Self.pdfThumbCache.setObject(img, forKey: key)
-        return img
     }
 }
 
@@ -2807,9 +2889,9 @@ private final class PageDrawerThumbnailCache: @unchecked Sendable {
     func storeThumbnail(_ img: UIImage, for key: String) {
         // Memory hit for the current session…
         thumbCache.setObject(img, forKey: key as NSString)
-        // …and a durable copy so reopening the drawer after a relaunch is instant.
-        guard let data = img.pngData() else { return }
-        let url = Self.diskURL(for: key)
+        // …and a durable JPEG copy so reopening the drawer after a relaunch is instant.
+        guard let data = img.jpegData(compressionQuality: 0.78) else { return }
+        let url = Self.diskURL(for: key, ext: "jpg")
         diskQueue.async {
             let dir = url.deletingLastPathComponent()
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -2819,7 +2901,8 @@ private final class PageDrawerThumbnailCache: @unchecked Sendable {
 
     /// Called from the thumbnail's detached task, never from `body`.
     func loadThumbnailFromDisk(for key: String) -> UIImage? {
-        UIImage(contentsOfFile: Self.diskURL(for: key).path)
+        UIImage(contentsOfFile: Self.diskURL(for: key, ext: "jpg").path)
+            ?? UIImage(contentsOfFile: Self.diskURL(for: key, ext: "png").path)
     }
 
     private static func diskDirectory() -> URL {
@@ -2828,8 +2911,8 @@ private final class PageDrawerThumbnailCache: @unchecked Sendable {
         return base.appendingPathComponent(diskFolderName, isDirectory: true)
     }
 
-    private static func diskURL(for key: String) -> URL {
-        diskDirectory().appendingPathComponent(stableHash(key) + ".png")
+    private static func diskURL(for key: String, ext: String = "jpg") -> URL {
+        diskDirectory().appendingPathComponent(stableHash(key) + ".\(ext)")
     }
 
     /// FNV-1a: deterministic across launches (Swift's `hashValue` is not).
@@ -3013,7 +3096,7 @@ private struct PageDrawerThumbnailView: View {
         }
     }
 
-    nonisolated private static func renderThumbnailImage(
+    nonisolated static func renderThumbnailImage(
         document: VeritasDocument,
         page: VeritasPage,
         pageYOffset: Double,
@@ -3030,6 +3113,21 @@ private struct PageDrawerThumbnailView: View {
         let pageStrokes = content.strokes
         let pageShapes = content.shapes
         let pageImages = content.images
+
+        // Fast path: blank annotated PDF page uses PDFKit's direct thumbnail renderer
+        // without allocating a separate UIGraphicsImageRenderer context.
+        if hasPDF,
+           pageStrokes.isEmpty,
+           pageShapes.isEmpty,
+           pageImages.isEmpty,
+           let assetDirectory,
+           let pdfName = page.pdfAssetFilename,
+           let pdfIdx = page.pdfPageIndex {
+            let url = PDFAndExportManager.resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)
+            if let fastThumb = VeritasThumbnailPipeline.shared.pdfThumbnailImage(at: url, pageIndex: pdfIdx, size: pixelSize) {
+                return fastThumb
+            }
+        }
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
@@ -3165,6 +3263,128 @@ private struct PageDrawerThumbnailView: View {
                     )
                 }
                 cg.strokePath()
+            }
+        }
+    }
+}
+
+private struct AsyncDrawerFileThumb: View {
+    let cacheKey: String
+    let fileURL: URL
+    let fallbackIcon: String
+    let accentColor: Color
+    let isSelected: Bool
+
+    @State private var loaded: UIImage?
+
+    var body: some View {
+        let img = loaded ?? PageDrawerThumbnailCache.shared.thumbnail(for: cacheKey)
+        Group {
+            if let img {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 28, height: 28)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            } else {
+                Image(systemName: fallbackIcon)
+                    .foregroundStyle(accentColor)
+                    .frame(width: 28, height: 28)
+                    .background(accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if isSelected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white, accentColor)
+            }
+        }
+        .task(id: cacheKey) {
+            if let cached = PageDrawerThumbnailCache.shared.thumbnail(for: cacheKey) {
+                loaded = cached
+                return
+            }
+            let urlSnapshot = fileURL
+            let keySnapshot = cacheKey
+            let decoded = await VeritasThumbnailPipeline.shared.enqueueRender(key: "media|\(keySnapshot)") {
+                if let mem = PageDrawerThumbnailCache.shared.thumbnail(for: keySnapshot) { return mem }
+                if let disk = PageDrawerThumbnailCache.shared.loadThumbnailFromDisk(for: keySnapshot) {
+                    PageDrawerThumbnailCache.shared.storeThumbnail(disk, for: keySnapshot)
+                    return disk
+                }
+                let thumb = PageManagerDrawer.downsampledImage(at: urlSnapshot, maxPixelSize: 120)
+                if let thumb {
+                    PageDrawerThumbnailCache.shared.storeThumbnail(thumb, for: keySnapshot)
+                }
+                return thumb
+            }
+            if !Task.isCancelled, let decoded {
+                loaded = decoded
+            }
+        }
+    }
+}
+
+private struct AsyncDrawerPDFThumb: View {
+    let cacheKey: String
+    let pdfURL: URL
+    let pageIndex: Int
+    let fallbackIcon: String
+    let accentColor: Color
+    let isSelected: Bool
+
+    @State private var loaded: UIImage?
+
+    var body: some View {
+        let img = loaded ?? PageDrawerThumbnailCache.shared.thumbnail(for: cacheKey)
+        Group {
+            if let img {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 28, height: 28)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            } else {
+                Image(systemName: fallbackIcon)
+                    .foregroundStyle(accentColor)
+                    .frame(width: 28, height: 28)
+                    .background(accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if isSelected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white, accentColor)
+            }
+        }
+        .task(id: cacheKey) {
+            if let cached = PageDrawerThumbnailCache.shared.thumbnail(for: cacheKey) {
+                loaded = cached
+                return
+            }
+            let urlSnapshot = pdfURL
+            let pageIdxSnapshot = pageIndex
+            let keySnapshot = cacheKey
+            let rendered = await VeritasThumbnailPipeline.shared.enqueueRender(key: "wbpdf|\(keySnapshot)") {
+                if let mem = PageDrawerThumbnailCache.shared.thumbnail(for: keySnapshot) { return mem }
+                if let disk = PageDrawerThumbnailCache.shared.loadThumbnailFromDisk(for: keySnapshot) {
+                    PageDrawerThumbnailCache.shared.storeThumbnail(disk, for: keySnapshot)
+                    return disk
+                }
+                let thumb = VeritasThumbnailPipeline.shared.pdfThumbnailImage(
+                    at: urlSnapshot,
+                    pageIndex: pageIdxSnapshot,
+                    size: CGSize(width: 96, height: 124)
+                )
+                if let thumb {
+                    PageDrawerThumbnailCache.shared.storeThumbnail(thumb, for: keySnapshot)
+                }
+                return thumb
+            }
+            if !Task.isCancelled, let rendered {
+                loaded = rendered
             }
         }
     }

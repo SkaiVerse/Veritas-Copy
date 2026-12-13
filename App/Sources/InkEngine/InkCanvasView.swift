@@ -285,6 +285,7 @@ public protocol InkCanvasInteractionDelegate: AnyObject {
     func canvasDidEraseShapesAndTapes(from a: Vec2, to b: Vec2, radius: Double, mode: EraserMode)
     func canvasDidEndEraseGesture()
     func canvasDidCompleteLasso(polygon: [Vec2], selectedIDs: [UUID])
+    func canvasDidUpdateLiveLassoPoints(_ points: [Vec2], isClosed: Bool)
     func canvasDidUpdateLassoDrag(translation: Vec2, ended: Bool)
     func canvasDidClearLassoSelection()
     func canvasDidTapStrokeWithAudio(offsetSeconds: Double)
@@ -381,6 +382,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private var eraseSessionAddedByID: [UUID: InkStroke] = [:]
     private weak var pencilInteraction: UIPencilInteraction?
     private var lassoPoints: [Vec2] = []
+    public var rendersLassoOverlayExternally: Bool = false
     private var isDraggingLassoSelection = false
     private var lassoDragAnchor: Vec2?
     private var shapeStartPoint: Vec2?
@@ -845,7 +847,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 isDraggingLassoSelection = true
                 lassoDragAnchor = first.position
                 lassoPoints.removeAll()
-                lassoOverlayLayer.path = nil
+                updateLassoOverlay()
                 return
             }
             if hasActiveSel && lassoCombineModeIsReplace {
@@ -1222,7 +1224,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 interactionDelegate?.canvasDidCompleteLasso(polygon: closedPoly, selectedIDs: selected)
             }
             lassoPoints.removeAll()
-            lassoOverlayLayer.path = nil
+            updateLassoOverlay()
 
         case .tape:
             tapePreviewLayer.path = nil
@@ -1362,7 +1364,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         isDraggingLassoSelection = false
         lassoDragAnchor = nil
         lassoPoints.removeAll()
-        lassoOverlayLayer.path = nil
+        updateLassoOverlay()
         shapeStartPoint = nil
         shapeCurrentPoint = nil
         shapePreviewLayer.path = nil
@@ -1637,6 +1639,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     private func updateLassoOverlay() {
         guard let renderer, lassoPoints.count >= 2 else {
+            lassoOverlayLayer.path = nil
+            interactionDelegate?.canvasDidUpdateLiveLassoPoints([], isClosed: false)
+            return
+        }
+        interactionDelegate?.canvasDidUpdateLiveLassoPoints(lassoPoints, isClosed: lassoBoxMode)
+        if rendersLassoOverlayExternally {
             lassoOverlayLayer.path = nil
             return
         }
@@ -2036,7 +2044,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 interactionDelegate?.canvasDidUpdateLassoDrag(translation: .zero, ended: true)
             }
             lassoPoints.removeAll()
-            lassoOverlayLayer.path = nil
+            updateLassoOverlay()
             activeFingerDrawTouch = nil
         case .pointer:
             pointerFadeWorkItem?.cancel()
