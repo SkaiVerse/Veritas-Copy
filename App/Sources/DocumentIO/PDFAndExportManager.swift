@@ -1612,9 +1612,9 @@ public enum PDFAndExportManager {
         }
 
         if combinedText.isEmpty, let cgImg = snapshot.cgImage {
-            var observations: [VNRecognizeTextObservation] = []
+            var observations: [VNRecognizedTextObservation] = []
             let req = VNRecognizeTextRequest { request, _ in
-                if let obs = request.results as? [VNRecognizeTextObservation] {
+                if let obs = request.results as? [VNRecognizedTextObservation] {
                     observations = obs
                 }
             }

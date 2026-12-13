@@ -5839,13 +5839,14 @@ public struct NoteEditorView: View {
                         } label: {
                             Label("Send Visual Excerpt to Split →", systemImage: "photo.badge.arrow.down")
                         }
-                        if !shape.labelText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if let rawLabel = shape.labelText,
+                           !rawLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Button {
                                 pullExcerptFromPrimaryToSplit(
                                     kind: .extractedText,
                                     explicitRect: shape.rect,
                                     explicitPageIndex: shape.pageIndex,
-                                    explicitText: shape.labelText
+                                    explicitText: rawLabel
                                 )
                             } label: {
                                 Label("Send Text Excerpt to Split →", systemImage: "text.quote")
@@ -12618,6 +12619,7 @@ private enum VeritasDeepLinkExcerptHelper {
         let extracted = PDFAndExportManager.extractRegionExcerpt(
             document: sourceDoc,
             assetDirectory: sourceAssetDir,
+            stickersDirectory: store.stickersDirectory,
             pageIndex: pageIndex,
             canvasRect: canvasRect,
             contentMatchesTheme: contentMatchesTheme
