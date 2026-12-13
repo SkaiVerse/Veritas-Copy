@@ -32,22 +32,6 @@ public struct ColorRGBA: Codable, Hashable, Sendable {
         }
     }
 
-    /// Unpacks Notability Model.Color little-endian UInt32 (0xAABBGGRR).
-    public init(notabilityABGR packed: UInt32) {
-        self.r = Double(packed & 0xFF) / 255.0
-        self.g = Double((packed >> 8) & 0xFF) / 255.0
-        self.b = Double((packed >> 16) & 0xFF) / 255.0
-        self.a = Double((packed >> 24) & 0xFF) / 255.0
-    }
-
-    public var notabilityABGR: UInt32 {
-        let rr = UInt32((min(max(r, 0), 1) * 255.0).rounded()) & 0xFF
-        let gg = UInt32((min(max(g, 0), 1) * 255.0).rounded()) & 0xFF
-        let bb = UInt32((min(max(b, 0), 1) * 255.0).rounded()) & 0xFF
-        let aa = UInt32((min(max(a, 0), 1) * 255.0).rounded()) & 0xFF
-        return (aa << 24) | (bb << 16) | (gg << 8) | rr
-    }
-
     /// Dark-mode "Content matches theme" hue-preserving luminosity inversion
     /// (pure black flips to crisp off-white while chromatic ink preserves hue).
     public func invertedForDarkPaper() -> ColorRGBA {
@@ -85,9 +69,9 @@ public struct ColorRGBA: Codable, Hashable, Sendable {
     public static let black = ColorRGBA(r: 0, g: 0, b: 0, a: 1)
     public static let white = ColorRGBA(r: 1, g: 1, b: 1, a: 1)
     public static let clear = ColorRGBA(r: 0, g: 0, b: 0, a: 0)
-    public static let notabilityBlue = ColorRGBA(hex: "#006FFF")
-    public static let notabilityRed = ColorRGBA(hex: "#F05F50")
-    public static let notabilityGreen = ColorRGBA(hex: "#5FB945")
+    public static let veritasBlue = ColorRGBA(hex: "#006FFF")
+    public static let veritasRed = ColorRGBA(hex: "#F05F50")
+    public static let veritasGreen = ColorRGBA(hex: "#5FB945")
     public static let highlighterYellow = ColorRGBA(r: 1.0, g: 0.96, b: 0.15, a: 0.42)
 }
 
@@ -465,6 +449,71 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+// MARK: - Ghost element defence
+
+public extension InkStroke {
+    /// True only when the stroke carries drawable geometry with finite
+    /// coordinates. Interrupted gestures and older builds could persist
+    /// zero-segment or NaN strokes: they are invisible on the live canvas yet
+    /// remain hittable and can smear across an exported PDF.
+    var isRenderableInk: Bool {
+        guard !segments.isEmpty else { return false }
+        guard baseWidth.isFinite, baseWidth > 0 else { return false }
+        guard color.a > 0.0001 else { return false }
+        for seg in segments {
+            guard seg.p0.x.isFinite, seg.p0.y.isFinite,
+                  seg.cp1.x.isFinite, seg.cp1.y.isFinite,
+                  seg.cp2.x.isFinite, seg.cp2.y.isFinite,
+                  seg.p1.x.isFinite, seg.p1.y.isFinite,
+                  seg.width0.isFinite, seg.width1.isFinite else { return false }
+        }
+        return true
+    }
+}
+
+public extension ShapeObject {
+    /// Rejects degenerate, non-finite, or fully invisible shapes (the shape
+    /// equivalent of a ghost stroke).
+    var isRenderableShape: Bool {
+        guard rect.x.isFinite, rect.y.isFinite,
+              rect.width.isFinite, rect.height.isFinite,
+              strokeWidth.isFinite, rotation.isFinite else { return false }
+        if let ls = lineStart, let le = lineEnd {
+            guard ls.x.isFinite, ls.y.isFinite, le.x.isFinite, le.y.isFinite else { return false }
+        }
+        if let cp = controlPoint {
+            guard cp.x.isFinite, cp.y.isFinite else { return false }
+        }
+        let hasVisibleStroke = strokeWidth > 0.01 && strokeColor.a > 0.0001
+        let hasVisibleFill = (fillColor?.a ?? 0) > 0.0001
+        switch kind {
+        case .connector, .arrow:
+            let visible = hasVisibleStroke || hasVisibleFill
+            if let start = lineStart, let end = lineEnd {
+                return visible && start.distance(to: end) > 0.01
+            }
+            // Legacy arrows stored only a frame; accept them while still
+            // rejecting zero-extent ghosts.
+            return visible && (rect.width > 0.01 || rect.height > 0.01)
+        default:
+            guard rect.width > 0.01, rect.height > 0.01 else { return false }
+            return hasVisibleStroke || hasVisibleFill
+        }
+    }
+}
+
+public extension VeritasDocument {
+    /// Drops ghost ink/shapes and repairs stale bounds. Safe to call on load,
+    /// before export, and after paste/undo restoration.
+    mutating func sanitizeCanvasElements() {
+        strokes.removeAll { !$0.isRenderableInk }
+        shapes.removeAll { !$0.isRenderableShape }
+        for i in strokes.indices {
+            strokes[i].recomputeBounds()
+        }
+    }
+}
+
 public enum TapePatternStyle: String, Codable, CaseIterable, Sendable {
     case solid
     case diagonalStripes
@@ -623,6 +672,12 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+public enum TextFlowWrapMode: String, Codable, CaseIterable, Sendable {
+    case wrapSquare
+    case breakText
+    case inFront
+}
+
 /// An embedded raster photo, scanned page image, or PNG/JPEG asset placed on a note canvas.
 public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
@@ -631,6 +686,7 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     public var rotation: Double
     public var pageIndex: Int
     public var zOrder: Double
+    public var textWrapMode: TextFlowWrapMode
 
     public init(
         id: UUID = UUID(),
@@ -638,7 +694,8 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         rect: RectD,
         rotation: Double = 0,
         pageIndex: Int = 0,
-        zOrder: Double = -20.0
+        zOrder: Double = -20.0,
+        textWrapMode: TextFlowWrapMode = .wrapSquare
     ) {
         self.id = id
         self.assetFilename = assetFilename
@@ -646,10 +703,11 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         self.rotation = rotation
         self.pageIndex = pageIndex
         self.zOrder = zOrder
+        self.textWrapMode = textWrapMode
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, assetFilename, rect, rotation, pageIndex, zOrder
+        case id, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -660,6 +718,7 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0
         pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? -20.0
+        textWrapMode = try c.decodeIfPresent(TextFlowWrapMode.self, forKey: .textWrapMode) ?? .wrapSquare
     }
 }
 
@@ -773,7 +832,7 @@ public struct MediaEmbedObject: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
-// MARK: - Paper & Page Specifications (Verified from Notability PaperTemplates)
+// MARK: - Paper & Page Specifications
 
 public enum PaperSizePreset: String, Codable, CaseIterable, Sendable {
     case letter
@@ -921,6 +980,7 @@ public enum VeritasCoverStyle: String, Codable, CaseIterable, Sendable {
     case firstPage
     case cloth
     case print
+    case customImage
 }
 
 public enum VeritasClothColor: String, Codable, CaseIterable, Sendable {
@@ -965,19 +1025,22 @@ public struct VeritasCoverSpec: Codable, Hashable, Sendable {
     public var primaryInk: VeritasRisoInk
     public var secondaryInk: VeritasRisoInk
     public var seed: UInt32
+    public var customImageFilename: String?
 
     public init(
         style: VeritasCoverStyle = .cloth,
         cloth: VeritasClothColor = .cobalt,
         primaryInk: VeritasRisoInk = .blue,
         secondaryInk: VeritasRisoInk = .yellow,
-        seed: UInt32 = 1
+        seed: UInt32 = 1,
+        customImageFilename: String? = nil
     ) {
         self.style = style
         self.cloth = cloth
         self.primaryInk = primaryInk
         self.secondaryInk = secondaryInk
         self.seed = seed
+        self.customImageFilename = customImageFilename
     }
 }
 
@@ -985,6 +1048,342 @@ public enum CanvasLayoutMode: String, Codable, CaseIterable, Sendable {
     case seamless
     case singlePage
     case whiteboard
+    case textDocument
+}
+
+// MARK: - Interactive Tables, Mind Maps & Pins
+
+public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var row: Int
+    public var col: Int
+    public var text: String
+    public var fillColor: ColorRGBA?
+    public var textColor: ColorRGBA?
+    public var fontSize: Double
+    public var isBold: Bool
+    public var isItalic: Bool
+    public var isUnderline: Bool
+    public var isStrikethrough: Bool
+    public var alignmentRaw: Int
+
+    public init(
+        id: UUID = UUID(),
+        row: Int,
+        col: Int,
+        text: String = "",
+        fillColor: ColorRGBA? = nil,
+        textColor: ColorRGBA? = nil,
+        fontSize: Double = 15.0,
+        isBold: Bool = false,
+        isItalic: Bool = false,
+        isUnderline: Bool = false,
+        isStrikethrough: Bool = false,
+        alignmentRaw: Int = 0
+    ) {
+        self.id = id
+        self.row = row
+        self.col = col
+        self.text = text
+        self.fillColor = fillColor
+        self.textColor = textColor
+        self.fontSize = fontSize
+        self.isBold = isBold
+        self.isItalic = isItalic
+        self.isUnderline = isUnderline
+        self.isStrikethrough = isStrikethrough
+        self.alignmentRaw = alignmentRaw
+    }
+}
+
+public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var rect: RectD
+    public var rows: Int
+    public var columns: Int
+    public var cells: [VeritasTableCell]
+    public var borderColor: ColorRGBA
+    public var borderWidth: Double
+    public var pageIndex: Int
+    public var zOrder: Double
+    public var isLocked: Bool
+    public var textWrapMode: TextFlowWrapMode
+
+    public init(
+        id: UUID = UUID(),
+        rect: RectD,
+        rows: Int = 2,
+        columns: Int = 2,
+        cells: [VeritasTableCell]? = nil,
+        borderColor: ColorRGBA = ColorRGBA(r: 0.55, g: 0.58, b: 0.64, a: 1.0),
+        borderWidth: Double = 1.25,
+        pageIndex: Int = 0,
+        zOrder: Double = 12.0,
+        isLocked: Bool = false,
+        textWrapMode: TextFlowWrapMode = .breakText
+    ) {
+        self.id = id
+        self.rect = rect
+        let rCount = max(1, rows)
+        let cCount = max(1, columns)
+        self.rows = rCount
+        self.columns = cCount
+        if let cells {
+            self.cells = cells
+        } else {
+            var created: [VeritasTableCell] = []
+            for r in 0..<rCount {
+                for c in 0..<cCount {
+                    created.append(VeritasTableCell(row: r, col: c))
+                }
+            }
+            self.cells = created
+        }
+        self.borderColor = borderColor
+        self.borderWidth = borderWidth
+        self.pageIndex = pageIndex
+        self.zOrder = zOrder
+        self.isLocked = isLocked
+        self.textWrapMode = textWrapMode
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, rect, rows, columns, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        rect = try c.decode(RectD.self, forKey: .rect)
+        rows = try c.decode(Int.self, forKey: .rows)
+        columns = try c.decode(Int.self, forKey: .columns)
+        cells = try c.decode([VeritasTableCell].self, forKey: .cells)
+        borderColor = try c.decode(ColorRGBA.self, forKey: .borderColor)
+        borderWidth = try c.decode(Double.self, forKey: .borderWidth)
+        pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
+        zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? 12.0
+        isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
+        textWrapMode = try c.decodeIfPresent(TextFlowWrapMode.self, forKey: .textWrapMode) ?? .breakText
+    }
+
+    public func cell(row: Int, col: Int) -> VeritasTableCell {
+        cells.first(where: { $0.row == row && $0.col == col }) ?? VeritasTableCell(row: row, col: col)
+    }
+
+    public mutating func updateCell(_ updated: VeritasTableCell) {
+        if let idx = cells.firstIndex(where: { $0.row == updated.row && $0.col == updated.col }) {
+            cells[idx] = updated
+        } else {
+            cells.append(updated)
+        }
+    }
+
+    public mutating func addRow(preserveHeightPerRow: Bool = true) {
+        insertRow(at: max(1, rows), preserveHeightPerRow: preserveHeightPerRow)
+    }
+
+    public mutating func insertRow(at index: Int, preserveHeightPerRow: Bool = true) {
+        let oldRows = max(1, rows)
+        let clamped = max(0, min(oldRows, index))
+        let rowH = rect.height / Double(oldRows)
+        for i in cells.indices where cells[i].row >= clamped {
+            cells[i].row += 1
+        }
+        rows = oldRows + 1
+        for c in 0..<columns {
+            cells.append(VeritasTableCell(row: clamped, col: c))
+        }
+        if preserveHeightPerRow {
+            rect.height += max(32.0, rowH)
+        }
+    }
+
+    public mutating func addColumn(preserveWidthPerCol: Bool = true) {
+        insertColumn(at: max(1, columns), preserveWidthPerCol: preserveWidthPerCol)
+    }
+
+    public mutating func insertColumn(at index: Int, preserveWidthPerCol: Bool = true) {
+        let oldCols = max(1, columns)
+        let clamped = max(0, min(oldCols, index))
+        let colW = rect.width / Double(oldCols)
+        for i in cells.indices where cells[i].col >= clamped {
+            cells[i].col += 1
+        }
+        columns = oldCols + 1
+        for r in 0..<rows {
+            cells.append(VeritasTableCell(row: r, col: clamped))
+        }
+        if preserveWidthPerCol {
+            rect.width += max(64.0, colW)
+        }
+    }
+
+    public mutating func removeRow(at index: Int) {
+        guard rows > 1, index >= 0, index < rows else { return }
+        let rowH = rect.height / Double(rows)
+        cells.removeAll { $0.row == index }
+        for i in cells.indices where cells[i].row > index {
+            cells[i].row -= 1
+        }
+        rows -= 1
+        rect.height = max(36.0, rect.height - rowH)
+    }
+
+    public mutating func removeColumn(at index: Int) {
+        guard columns > 1, index >= 0, index < columns else { return }
+        let colW = rect.width / Double(columns)
+        cells.removeAll { $0.col == index }
+        for i in cells.indices where cells[i].col > index {
+            cells[i].col -= 1
+        }
+        columns -= 1
+        rect.width = max(80.0, rect.width - colW)
+    }
+}
+
+public struct VeritasMindMapNode: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var parentId: UUID?
+    public var text: String
+    public var position: Vec2
+    public var color: ColorRGBA
+    /// 0 = capsule pill, 1 = rounded rectangle, 2 = circle/oval, 3 = clean underline
+    public var shapeStyle: Int
+    public var isCollapsed: Bool
+
+    public init(
+        id: UUID = UUID(),
+        parentId: UUID? = nil,
+        text: String = "Topic",
+        position: Vec2 = .zero,
+        color: ColorRGBA = .veritasBlue,
+        shapeStyle: Int = 0,
+        isCollapsed: Bool = false
+    ) {
+        self.id = id
+        self.parentId = parentId
+        self.text = text
+        self.position = position
+        self.color = color
+        self.shapeStyle = shapeStyle
+        self.isCollapsed = isCollapsed
+    }
+}
+
+public struct VeritasMindMapObject: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var nodes: [VeritasMindMapNode]
+    public var pageIndex: Int
+    public var zOrder: Double
+    public var isLocked: Bool
+
+    public init(
+        id: UUID = UUID(),
+        nodes: [VeritasMindMapNode] = [],
+        pageIndex: Int = 0,
+        zOrder: Double = 14.0,
+        isLocked: Bool = false
+    ) {
+        self.id = id
+        self.nodes = nodes
+        self.pageIndex = pageIndex
+        self.zOrder = zOrder
+        self.isLocked = isLocked
+    }
+
+    public static func starterMap(centeredAt center: Vec2, pageIndex: Int = 0) -> VeritasMindMapObject {
+        let rootID = UUID()
+        let root = VeritasMindMapNode(
+            id: rootID,
+            parentId: nil,
+            text: "Central Idea",
+            position: center,
+            color: ColorRGBA(hex: "#006FFF"),
+            shapeStyle: 1
+        )
+        let leftChild = VeritasMindMapNode(
+            parentId: rootID,
+            text: "Branch 1",
+            position: Vec2(center.x - 165, center.y - 68),
+            color: ColorRGBA(hex: "#FF9F0A"),
+            shapeStyle: 0
+        )
+        let rightTop = VeritasMindMapNode(
+            parentId: rootID,
+            text: "Branch 2",
+            position: Vec2(center.x + 165, center.y - 68),
+            color: ColorRGBA(hex: "#30D158"),
+            shapeStyle: 0
+        )
+        let rightBottom = VeritasMindMapNode(
+            parentId: rootID,
+            text: "Branch 3",
+            position: Vec2(center.x + 165, center.y + 68),
+            color: ColorRGBA(hex: "#AF52DE"),
+            shapeStyle: 0
+        )
+        return VeritasMindMapObject(nodes: [root, leftChild, rightTop, rightBottom], pageIndex: pageIndex)
+    }
+}
+
+public struct VeritasPinObject: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var showTitle: Bool
+    public var iconName: String
+    public var color: ColorRGBA
+    public var position: Vec2
+    public var zoomLock: Bool
+    public var savedZoom: Double
+    /// 0 = Top Left, 1 = Center, 2 = Top Center
+    public var jumpAnchorRaw: Int
+    public var pageIndex: Int
+    public var createdAt: Date
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, showTitle, iconName, color, position, zoomLock, savedZoom, jumpAnchorRaw, pageIndex, createdAt
+    }
+
+    public init(
+        id: UUID = UUID(),
+        title: String = "Pin",
+        showTitle: Bool = true,
+        iconName: String = "pin.fill",
+        color: ColorRGBA = ColorRGBA(hex: "#FF9F0A"),
+        position: Vec2 = .zero,
+        zoomLock: Bool = false,
+        savedZoom: Double = 1.0,
+        jumpAnchorRaw: Int = 1,
+        pageIndex: Int = 0,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.showTitle = showTitle
+        self.iconName = iconName
+        self.color = color
+        self.position = position
+        self.zoomLock = zoomLock
+        self.savedZoom = savedZoom
+        self.jumpAnchorRaw = jumpAnchorRaw
+        self.pageIndex = pageIndex
+        self.createdAt = createdAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Pin"
+        showTitle = try c.decodeIfPresent(Bool.self, forKey: .showTitle) ?? true
+        iconName = try c.decodeIfPresent(String.self, forKey: .iconName) ?? "pin.fill"
+        color = try c.decodeIfPresent(ColorRGBA.self, forKey: .color) ?? ColorRGBA(hex: "#FF9F0A")
+        position = try c.decodeIfPresent(Vec2.self, forKey: .position) ?? .zero
+        zoomLock = try c.decodeIfPresent(Bool.self, forKey: .zoomLock) ?? false
+        savedZoom = try c.decodeIfPresent(Double.self, forKey: .savedZoom) ?? 1.0
+        jumpAnchorRaw = try c.decodeIfPresent(Int.self, forKey: .jumpAnchorRaw) ?? 1
+        pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+    }
 }
 
 public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
@@ -1107,8 +1506,16 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     public var stickers: [StickerObject]
     public var mediaEmbeds: [MediaEmbedObject]
     public var audioTracks: [VeritasAudioTrack]
+    public var tables: [VeritasTableObject]
+    public var mindMaps: [VeritasMindMapObject]
+    public var pins: [VeritasPinObject]
+    public var richBodyRTFData: Data?
+    public var richBodyPlainText: String
     public var coverSpec: VeritasCoverSpec?
     public var inkZOrder: Double
+    public var lastViewportX: Double?
+    public var lastViewportY: Double?
+    public var lastViewportZoom: Double?
 
     public init(
         id: UUID = UUID(),
@@ -1136,8 +1543,16 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         stickers: [StickerObject] = [],
         mediaEmbeds: [MediaEmbedObject] = [],
         audioTracks: [VeritasAudioTrack] = [],
+        tables: [VeritasTableObject] = [],
+        mindMaps: [VeritasMindMapObject] = [],
+        pins: [VeritasPinObject] = [],
+        richBodyRTFData: Data? = nil,
+        richBodyPlainText: String = "",
         coverSpec: VeritasCoverSpec? = nil,
-        inkZOrder: Double = 0.0
+        inkZOrder: Double = 0.0,
+        lastViewportX: Double? = nil,
+        lastViewportY: Double? = nil,
+        lastViewportZoom: Double? = nil
     ) {
         self.id = id
         self.title = title
@@ -1174,8 +1589,16 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         self.stickers = stickers
         self.mediaEmbeds = mediaEmbeds
         self.audioTracks = audioTracks
+        self.tables = tables
+        self.mindMaps = mindMaps
+        self.pins = pins
+        self.richBodyRTFData = richBodyRTFData
+        self.richBodyPlainText = richBodyPlainText
         self.coverSpec = coverSpec
         self.inkZOrder = inkZOrder
+        self.lastViewportX = lastViewportX
+        self.lastViewportY = lastViewportY
+        self.lastViewportZoom = lastViewportZoom
     }
 
     enum CodingKeys: String, CodingKey {
@@ -1184,7 +1607,8 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         case defaultFontFamily, defaultFontSize, handwritingLanguage
         case isHighlighterBehindText, narrowMargins
         case pages, strokes, shapes, tapes, textBoxes, images, stickers, mediaEmbeds, audioTracks
-        case coverSpec, inkZOrder
+        case tables, mindMaps, pins, richBodyRTFData, richBodyPlainText
+        case coverSpec, inkZOrder, lastViewportX, lastViewportY, lastViewportZoom
     }
 
     public init(from decoder: Decoder) throws {
@@ -1214,8 +1638,16 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         stickers = try c.decodeIfPresent([StickerObject].self, forKey: .stickers) ?? []
         mediaEmbeds = try c.decodeIfPresent([MediaEmbedObject].self, forKey: .mediaEmbeds) ?? []
         audioTracks = try c.decodeIfPresent([VeritasAudioTrack].self, forKey: .audioTracks) ?? []
+        tables = try c.decodeIfPresent([VeritasTableObject].self, forKey: .tables) ?? []
+        mindMaps = try c.decodeIfPresent([VeritasMindMapObject].self, forKey: .mindMaps) ?? []
+        pins = try c.decodeIfPresent([VeritasPinObject].self, forKey: .pins) ?? []
+        richBodyRTFData = try c.decodeIfPresent(Data.self, forKey: .richBodyRTFData)
+        richBodyPlainText = try c.decodeIfPresent(String.self, forKey: .richBodyPlainText) ?? ""
         coverSpec = try c.decodeIfPresent(VeritasCoverSpec.self, forKey: .coverSpec)
         inkZOrder = try c.decodeIfPresent(Double.self, forKey: .inkZOrder) ?? 0.0
+        lastViewportX = try c.decodeIfPresent(Double.self, forKey: .lastViewportX)
+        lastViewportY = try c.decodeIfPresent(Double.self, forKey: .lastViewportY)
+        lastViewportZoom = try c.decodeIfPresent(Double.self, forKey: .lastViewportZoom)
     }
 }
 
@@ -1263,6 +1695,7 @@ public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {
     public var subjectId: UUID?
     public var isFavorite: Bool
     public var isWhiteboard: Bool
+    public var isTextDocument: Bool
     public var pageCount: Int
     public var strokeCount: Int
     public var createdAt: Date
@@ -1277,6 +1710,7 @@ public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {
         self.subjectId = doc.subjectId
         self.isFavorite = doc.isFavorite
         self.isWhiteboard = doc.layoutMode == .whiteboard
+        self.isTextDocument = doc.layoutMode == .textDocument
         self.pageCount = doc.pages.count
         self.strokeCount = doc.strokes.count
         self.createdAt = doc.createdAt
@@ -1287,7 +1721,7 @@ public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, subjectId, isFavorite, isWhiteboard, pageCount, strokeCount, createdAt, modifiedAt, deletedAt, paperColor, coverSpec
+        case id, title, subjectId, isFavorite, isWhiteboard, isTextDocument, pageCount, strokeCount, createdAt, modifiedAt, deletedAt, paperColor, coverSpec
     }
 
     public init(from decoder: Decoder) throws {
@@ -1297,6 +1731,7 @@ public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {
         subjectId = try c.decodeIfPresent(UUID.self, forKey: .subjectId)
         isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         isWhiteboard = try c.decodeIfPresent(Bool.self, forKey: .isWhiteboard) ?? false
+        isTextDocument = try c.decodeIfPresent(Bool.self, forKey: .isTextDocument) ?? false
         pageCount = try c.decodeIfPresent(Int.self, forKey: .pageCount) ?? 1
         strokeCount = try c.decodeIfPresent(Int.self, forKey: .strokeCount) ?? 0
         createdAt = try c.decode(Date.self, forKey: .createdAt)
@@ -1358,6 +1793,8 @@ public struct VeritasSettings: Codable, Hashable, Sendable {
     public var applePencilHoverEnabled: Bool = true
     public var pencilDoubleTapTogglesEraser: Bool = true
     public var fingerPansOnly: Bool = true
+    /// Default OFF: backups stay lean unless the user opts into readable PDF mirrors.
+    public var autoExportReadablePDFsOnBackup: Bool = false
 
     public init() {}
 
@@ -1366,6 +1803,7 @@ public struct VeritasSettings: Codable, Hashable, Sendable {
         case toolbarDock, defaultLayoutMode, narrowMargins, sharpMediaCorners, showStatusBarInEditor
         case twoFingerTapUndoEnabled, threeFingerTapRedoEnabled, applePencilHoverEnabled
         case pencilDoubleTapTogglesEraser, fingerPansOnly
+        case autoExportReadablePDFsOnBackup
     }
 
     public init(from decoder: Decoder) throws {
@@ -1385,5 +1823,6 @@ public struct VeritasSettings: Codable, Hashable, Sendable {
         applePencilHoverEnabled = try c.decodeIfPresent(Bool.self, forKey: .applePencilHoverEnabled) ?? true
         pencilDoubleTapTogglesEraser = try c.decodeIfPresent(Bool.self, forKey: .pencilDoubleTapTogglesEraser) ?? true
         fingerPansOnly = try c.decodeIfPresent(Bool.self, forKey: .fingerPansOnly) ?? true
+        autoExportReadablePDFsOnBackup = try c.decodeIfPresent(Bool.self, forKey: .autoExportReadablePDFsOnBackup) ?? false
     }
 }

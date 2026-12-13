@@ -86,12 +86,12 @@ public struct PencilSqueezeArchMenu: View {
     }
 
     public var body: some View {
-        let scale = min(1.0, max(0.74, (containerSize.width - 32.0) / 380.0))
+        let scale = min(1.0, max(0.72, (containerSize.width - 32.0) / 400.0))
         let effectiveStart = (archMode == .sizes || archMode == .colors) ? -172.0 : startAngleDeg
         let effectiveEnd = (archMode == .sizes || archMode == .colors) ? -42.0 : endAngleDeg
         let radius = baseRadius * scale
         let halfBand = baseHalfBand * scale
-        let arcCenter = clampedArcCenter(radius: radius, halfBand: halfBand, endAngleDeg: effectiveEnd)
+        let arcCenter = clampedArcCenter(radius: radius, halfBand: halfBand, startAngleDeg: effectiveStart, endAngleDeg: effectiveEnd)
 
         let archShape = ArchCapsuleBandShape(
             center: arcCenter,
@@ -219,7 +219,7 @@ public struct PencilSqueezeArchMenu: View {
             if archMode == .colors && showFullColorSwatchPopover {
                 let rainbowPt = slotPosition(angleDeg: effectiveEnd, center: arcCenter, radius: radius)
                 let panelW: CGFloat = min(312, max(260, containerSize.width - 28))
-                let panelH: CGFloat = 430
+                let panelH: CGFloat = min(430, max(240, containerSize.height - 28))
                 let desiredX = rainbowPt.x - panelW * 0.45
                 let minCenterX = panelW * 0.5 + 14
                 let maxCenterX = max(minCenterX, containerSize.width - panelW * 0.5 - 14)
@@ -231,10 +231,11 @@ public struct PencilSqueezeArchMenu: View {
                 let maxCenterY = max(minCenterY, containerSize.height - panelH * 0.5 - 14)
                 let clampedY = min(max(desiredCenterY, minCenterY), maxCenterY)
 
-                AppleNotesColorsPanelView(
+                VeritasArchColorsPanelView(
                     selectedRGBA: activeColorBinding,
                     defaultAlpha: activeTool == .highlighter ? 0.42 : 1.0,
                     palette: palette,
+                    maxHeight: panelH,
                     displaySwatchColor: { displaySwatchColor($0) },
                     onPickedCustomColor: { onColorPickCustom($0) },
                     onClose: {
@@ -244,6 +245,7 @@ public struct PencilSqueezeArchMenu: View {
                     }
                 )
                 .frame(width: panelW)
+                .frame(maxHeight: panelH)
                 .position(x: clampedX, y: clampedY)
                 .transition(.scale(scale: 0.94).combined(with: .opacity))
             }
@@ -416,8 +418,8 @@ public struct PencilSqueezeArchMenu: View {
         endDeg: Double
     ) -> some View {
         let sizes = activeTool == .eraser
-            ? InkCalibrationPreset.notabilityEraserRadii
-            : InkCalibrationPreset.notabilityPenWidths
+            ? InkCalibrationPreset.veritasEraserRadii
+            : InkCalibrationPreset.veritasPenWidths
         let binding = activeTool == .eraser ? $eraserRadius : activeWidthBinding
         let totalSlots = sizes.count + 1 // Active tool / back button + 12 sizes along the curved arch
         let stepDeg = (endDeg - startDeg) / Double(max(1, totalSlots - 1))
@@ -426,19 +428,30 @@ public struct PencilSqueezeArchMenu: View {
             center: center,
             radius: radius,
             halfBand: halfBand,
-            anglesDeg: [startDeg + stepDeg * 0.55]
+            anglesDeg: [startDeg + stepDeg * 0.58]
         )
         .stroke(palette.pillBorder.opacity(0.9), lineWidth: 1.0)
         .allowsHitTesting(false)
 
-        // Leftmost back slot shows active tool icon; re-tapping returns to all tools
-        archToolSlot(angleDeg: startDeg, center: center, radius: radius, scale: scale, isActive: true) {
+        // Leftmost back slot shows return arrow; re-tapping returns to all tools
+        let backPt = slotPosition(angleDeg: startDeg, center: center, radius: radius)
+        Button {
             withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .tools }
-        } icon: {
-            Image(systemName: "chevron.left")
-                .font(.system(size: 16 * scale, weight: .bold))
-                .foregroundStyle(palette.accentBlue)
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(palette.accentBlue.opacity(0.20))
+                    .overlay(Circle().stroke(palette.accentBlue.opacity(0.85), lineWidth: 1.4))
+                    .frame(width: 30 * scale, height: 30 * scale)
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14.5 * scale, weight: .semibold))
+                    .foregroundStyle(palette.accentBlue)
+            }
+            .frame(width: 34 * scale, height: 34 * scale)
+            .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .position(x: backPt.x, y: backPt.y)
 
         ForEach(Array(sizes.enumerated()), id: \.offset) { idx, w in
             let ang = startDeg + stepDeg * Double(idx + 1)
@@ -498,19 +511,30 @@ public struct PencilSqueezeArchMenu: View {
             center: center,
             radius: radius,
             halfBand: halfBand,
-            anglesDeg: [startDeg + stepDeg * 0.55]
+            anglesDeg: [startDeg + stepDeg * 0.58]
         )
         .stroke(palette.pillBorder.opacity(0.9), lineWidth: 1.0)
         .allowsHitTesting(false)
 
-        archToolSlot(angleDeg: startDeg, center: center, radius: radius, scale: scale, isActive: true) {
+        let backPt = slotPosition(angleDeg: startDeg, center: center, radius: radius)
+        Button {
             showFullColorSwatchPopover = false
             withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .tools }
-        } icon: {
-            Image(systemName: "chevron.left")
-                .font(.system(size: 16 * scale, weight: .bold))
-                .foregroundStyle(palette.accentBlue)
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(palette.accentBlue.opacity(0.20))
+                    .overlay(Circle().stroke(palette.accentBlue.opacity(0.85), lineWidth: 1.4))
+                    .frame(width: 30 * scale, height: 30 * scale)
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14.5 * scale, weight: .semibold))
+                    .foregroundStyle(palette.accentBlue)
+            }
+            .frame(width: 34 * scale, height: 34 * scale)
+            .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .position(x: backPt.x, y: backPt.y)
 
         ForEach(Array(arcColors.enumerated()), id: \.offset) { idx, raw in
             let ang = startDeg + stepDeg * Double(idx + 1)
@@ -568,13 +592,24 @@ public struct PencilSqueezeArchMenu: View {
 
     @ViewBuilder
     private func inPlaceEraserModesArc(center: CGPoint, radius: CGFloat, halfBand: CGFloat, scale: CGFloat) -> some View {
-        archToolSlot(angleDeg: undoAngle, center: center, radius: radius, scale: scale, isActive: true) {
+        let backPt = slotPosition(angleDeg: undoAngle, center: center, radius: radius)
+        Button {
             withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .tools }
-        } icon: {
-            Image(systemName: "chevron.left")
-                .font(.system(size: 16 * scale, weight: .bold))
-                .foregroundStyle(palette.accentBlue)
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(palette.accentBlue.opacity(0.20))
+                    .overlay(Circle().stroke(palette.accentBlue.opacity(0.85), lineWidth: 1.4))
+                    .frame(width: 30 * scale, height: 30 * scale)
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14.5 * scale, weight: .semibold))
+                    .foregroundStyle(palette.accentBlue)
+            }
+            .frame(width: 34 * scale, height: 34 * scale)
+            .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .position(x: backPt.x, y: backPt.y)
 
         let d = 32.0 * scale
         let wholePt = slotPosition(angleDeg: option1Angle, center: center, radius: radius)
@@ -665,13 +700,15 @@ public struct PencilSqueezeArchMenu: View {
         return CGFloat(6.5 + norm * 11.5) * scale
     }
 
-    private func clampedArcCenter(radius: CGFloat, halfBand: CGFloat, endAngleDeg: Double) -> CGPoint {
+    private func clampedArcCenter(radius: CGFloat, halfBand: CGFloat, startAngleDeg: Double, endAngleDeg: Double) -> CGPoint {
         // Position arc center so the hovering Pencil nib lands symmetrically under the crest between left Undo and right Size
         let desiredCx = anchorPoint.x + 37.0 * (radius / baseRadius)
         let desiredCy = anchorPoint.y + radius * 0.66
 
-        let minCx = radius + halfBand + 14.0
-        let maxCx = max(minCx, containerSize.width - (radius * cos(CGFloat(abs(endAngleDeg) * .pi / 180.0)) + halfBand + 14.0))
+        let startCos = abs(cos(CGFloat(startAngleDeg * .pi / 180.0)))
+        let endCos = max(0, cos(CGFloat(endAngleDeg * .pi / 180.0)))
+        let minCx = radius * startCos + halfBand + 14.0
+        let maxCx = max(minCx, containerSize.width - (radius * endCos + halfBand + 14.0))
         let minCy = radius + halfBand + 16.0
         let maxCy = max(minCy, containerSize.height - 20.0)
 
@@ -772,8 +809,8 @@ private struct ArchRadialDividerShape: Shape {
     }
 }
 
-/// Floating Apple Notes-style Colors panel (`Grid | Spectrum | Sliders` + Opacity + Quick Swatches) anchored cleanly inside screen bounds.
-private struct AppleNotesColorsPanelView: View {
+/// Floating Colors panel (`Grid | Spectrum | Sliders` + Opacity + Quick Swatches) anchored cleanly inside screen bounds.
+private struct VeritasArchColorsPanelView: View {
     enum TabMode: String, CaseIterable {
         case grid = "Grid"
         case spectrum = "Spectrum"
@@ -783,6 +820,7 @@ private struct AppleNotesColorsPanelView: View {
     @Binding var selectedRGBA: ColorRGBA
     let defaultAlpha: Double
     let palette: VeritasThemePalette
+    let maxHeight: CGFloat
     let displaySwatchColor: (ColorRGBA) -> ColorRGBA
     let onPickedCustomColor: (Color) -> Void
     let onClose: () -> Void
@@ -801,8 +839,30 @@ private struct AppleNotesColorsPanelView: View {
     ]
 
     var body: some View {
+        Group {
+            if maxHeight < 420 {
+                ScrollView(.vertical, showsIndicators: false) {
+                    panelContent
+                }
+            } else {
+                panelContent
+            }
+        }
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(palette.pillBackground.opacity(palette.isDark ? 0.80 : 0.86), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.pillBorder, lineWidth: 1.0))
+        .shadow(color: Color.black.opacity(palette.isDark ? 0.55 : 0.22), radius: 18, y: 8)
+        .onAppear {
+            if !initialized {
+                syncFromSelectedRGBA()
+                initialized = true
+            }
+        }
+    }
+
+    private var panelContent: some View {
         let disp = displaySwatchColor(selectedRGBA)
-        VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Circle()
                     .fill(Color(rgba: disp))
@@ -933,16 +993,6 @@ private struct AppleNotesColorsPanelView: View {
             }
         }
         .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .background(palette.pillBackground.opacity(palette.isDark ? 0.80 : 0.86), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.pillBorder, lineWidth: 1.0))
-        .shadow(color: Color.black.opacity(palette.isDark ? 0.55 : 0.22), radius: 18, y: 8)
-        .onAppear {
-            if !initialized {
-                syncFromSelectedRGBA()
-                initialized = true
-            }
-        }
     }
 
     private var colorMatrixGrid: some View {

@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
-/// Procedural Notability-matched paper background renderer (Dot, College/Narrow/Wide Rule, Grid, Cornell, Isometric),
+/// Procedural paper background renderer (Dot, College/Narrow/Wide Rule, Grid, Cornell, Isometric),
 /// template preview thumbnails, geometric shapes (with centered wrapped text labels), tileable patterned tape strips,
 /// embedded images/scans, and search match bounding box highlights.
 public struct PaperCanvasUnderlayView: View {
@@ -19,6 +19,7 @@ public struct PaperCanvasUnderlayView: View {
     public let lassoShiftedShapeIDs: Set<UUID>
     public let lassoShiftedStickerIDs: Set<UUID>
     public let lassoShiftedTapeIDs: Set<UUID>
+    public let lassoShiftedImageIDs: Set<UUID>
     public let lassoDragTranslation: Vec2
     public let committedShapeOverrides: [UUID: ShapeObject]
     public let committedStickerOverrides: [UUID: RectD]
@@ -27,6 +28,7 @@ public struct PaperCanvasUnderlayView: View {
     public let includeElements: Bool
     public let onlyItemID: UUID?
     public let filterExactZOrder: Double?
+    public let editingShapeLabelID: UUID?
 
     public init(
         document: VeritasDocument,
@@ -42,6 +44,7 @@ public struct PaperCanvasUnderlayView: View {
         lassoShiftedShapeIDs: Set<UUID> = [],
         lassoShiftedStickerIDs: Set<UUID> = [],
         lassoShiftedTapeIDs: Set<UUID> = [],
+        lassoShiftedImageIDs: Set<UUID> = [],
         lassoDragTranslation: Vec2 = .zero,
         committedShapeOverrides: [UUID: ShapeObject] = [:],
         committedStickerOverrides: [UUID: RectD] = [:],
@@ -49,7 +52,8 @@ public struct PaperCanvasUnderlayView: View {
         includePattern: Bool = true,
         includeElements: Bool = true,
         onlyItemID: UUID? = nil,
-        filterExactZOrder: Double? = nil
+        filterExactZOrder: Double? = nil,
+        editingShapeLabelID: UUID? = nil
     ) {
         self.document = document
         self.palette = palette
@@ -64,6 +68,7 @@ public struct PaperCanvasUnderlayView: View {
         self.lassoShiftedShapeIDs = lassoShiftedShapeIDs
         self.lassoShiftedStickerIDs = lassoShiftedStickerIDs
         self.lassoShiftedTapeIDs = lassoShiftedTapeIDs
+        self.lassoShiftedImageIDs = lassoShiftedImageIDs
         self.lassoDragTranslation = lassoDragTranslation
         self.committedShapeOverrides = committedShapeOverrides
         self.committedStickerOverrides = committedStickerOverrides
@@ -72,6 +77,7 @@ public struct PaperCanvasUnderlayView: View {
         self.includeElements = includeElements
         self.onlyItemID = onlyItemID
         self.filterExactZOrder = filterExactZOrder
+        self.editingShapeLabelID = editingShapeLabelID
     }
 
     private var isPaperDark: Bool {
@@ -509,12 +515,17 @@ public struct PaperCanvasUnderlayView: View {
         }
         guard let uiImage else { return }
 
-        let tl = viewport.canvasToView(Vec2(imgObj.rect.x, imgObj.rect.y))
+        var effRect = imgObj.rect
+        if lassoShiftedImageIDs.contains(imgObj.id) {
+            effRect.x += lassoDragTranslation.x
+            effRect.y += lassoDragTranslation.y
+        }
+        let tl = viewport.canvasToView(Vec2(effRect.x, effRect.y))
         let rect = CGRect(
             x: tl.x,
             y: tl.y,
-            width: CGFloat(imgObj.rect.width) * viewport.zoom,
-            height: CGFloat(imgObj.rect.height) * viewport.zoom
+            width: CGFloat(effRect.width) * viewport.zoom,
+            height: CGFloat(effRect.height) * viewport.zoom
         )
         ctx.drawLayer { layer in
             if abs(imgObj.rotation) > 1e-4 {
@@ -612,11 +623,11 @@ public struct PaperCanvasUnderlayView: View {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 return Double((seed >> 33) & 0xFFFF) / 65535.0
             }
-            for _ in 0..<260 {
+            for _ in 0..<380 {
                 let px = rnd() * Double(tileSide)
                 let py = rnd() * Double(tileSide)
-                let a = 0.22 + 0.62 * rnd()
-                let rad = 0.4 + 0.65 * rnd()
+                let a = 0.26 + 0.58 * rnd()
+                let rad = 0.28 + 0.46 * rnd()
                 cg.setFillColor(UIColor(red: CGFloat(baseColor.r), green: CGFloat(baseColor.g), blue: CGFloat(baseColor.b), alpha: CGFloat(a)).cgColor)
                 cg.fillEllipse(in: CGRect(x: px - rad, y: py - rad, width: rad * 2, height: rad * 2))
             }
@@ -753,7 +764,7 @@ public struct PaperCanvasUnderlayView: View {
                         with: .tiledImage(Image(uiImage: pencilTile), origin: viewport.offset, scale: max(0.35, viewport.zoom * 0.5)),
                         style: style
                     )
-                    layer.stroke(combined, with: .color(Color(rgba: resolvedStrokeRGBA).opacity(0.32)), style: StrokeStyle(lineWidth: max(1.0, lw * 0.65), lineCap: .round, lineJoin: .round, dash: dashArr))
+                    layer.stroke(combined, with: .color(Color(rgba: resolvedStrokeRGBA).opacity(0.12)), style: StrokeStyle(lineWidth: max(1.0, lw * 0.45), lineCap: .round, lineJoin: .round, dash: dashArr))
                     applyEraserMask(on: &layer)
                 }
             } else {
@@ -796,7 +807,7 @@ public struct PaperCanvasUnderlayView: View {
                     if isPencilShape {
                         let pencilTile = Self.makePencilTileImage(baseColor: resolvedStrokeRGBA)
                         inner.stroke(path, with: .tiledImage(Image(uiImage: pencilTile), origin: .zero, scale: max(0.35, viewport.zoom * 0.5)), style: style)
-                        inner.stroke(path, with: .color(Color(rgba: resolvedStrokeRGBA).opacity(0.30)), style: StrokeStyle(lineWidth: max(1.0, style.lineWidth * 0.65), lineCap: .round, lineJoin: .round, dash: dashArr))
+                        inner.stroke(path, with: .color(Color(rgba: resolvedStrokeRGBA).opacity(0.12)), style: StrokeStyle(lineWidth: max(1.0, style.lineWidth * 0.45), lineCap: .round, lineJoin: .round, dash: dashArr))
                     } else if isHighlighterShape {
                         inner.drawLayer { hiInner in
                             hiInner.opacity = resolvedStrokeRGBA.a
@@ -808,7 +819,7 @@ public struct PaperCanvasUnderlayView: View {
                     }
                 }
 
-                if let label = shape.labelText, !label.isEmpty {
+                if let label = shape.labelText, !label.isEmpty, shape.id != editingShapeLabelID {
                     let textCol: Color = {
                         if let fill = shape.fillColor {
                             let lum = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b

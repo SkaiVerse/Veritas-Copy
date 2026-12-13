@@ -11,7 +11,169 @@ import DocumentModel
 import InkEngineMath
 import SearchCore
 
-/// Primary Notability-matched note editor hosting the 240Hz UIKit+Metal vector ink engine,
+// Apple Notes / Notability-class history depth. Snapshots are copy-on-write
+// value types, so keeping 200 steps mostly retains element pointer tables
+// rather than duplicating stroke/PDF payloads. A byte budget trims the oldest
+// entries on very large documents so iPad RAM stays bounded.
+private let veritasUndoHistoryLimit = 200
+private let veritasUndoMemoryBudgetBytes = 128 * 1024 * 1024
+
+private func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
+    let elementCount = document.pages.count
+        + document.strokes.count
+        + document.shapes.count
+        + document.tapes.count
+        + document.textBoxes.count
+        + document.images.count
+        + document.stickers.count
+        + document.mediaEmbeds.count
+        + document.tables.count
+        + document.mindMaps.count
+        + document.pins.count
+    return 8_192 + elementCount * 8 + (document.richBodyRTFData?.count ?? 0)
+}
+
+private func trimUndoHistory<T>(_ stack: inout [T], estimatedBytes: (T) -> Int) {
+    while stack.count > veritasUndoHistoryLimit {
+        stack.removeFirst()
+    }
+    guard stack.count > 1 else { return }
+    var total = stack.reduce(0) { $0 + estimatedBytes($1) }
+    while stack.count > 1 && total > veritasUndoMemoryBudgetBytes {
+        total -= estimatedBytes(stack.removeFirst())
+    }
+}
+
+/// Isolates each editor layer into its own tiny SwiftUI view body so Release `-O`
+/// builds never overflow the 1 MB main-thread stack constructing `primaryEditorCanvas`.
+private struct IsolatedEditorNode<Content: View>: View {
+    let build: () -> Content
+    init(@ViewBuilder _ build: @escaping () -> Content) {
+        self.build = build
+    }
+    var body: some View { build() }
+}
+
+private struct LazyTypeErasedNode: View {
+    let build: () -> AnyView
+    init<V: View>(@ViewBuilder _ build: @escaping () -> V) {
+        self.build = { AnyView(build()) }
+    }
+    var body: some View { build() }
+}
+
+@MainActor
+private enum EditorOpenBreadcrumbs {
+    private static var lastDocID: UUID?
+    static func recordCanvasEntry(docID: UUID, mode: CanvasLayoutMode) {
+        guard lastDocID != docID else { return }
+        lastDocID = docID
+        AppLogManager.shared.logSync(.info, category: "CANVAS", "Entered primaryEditorCanvas (mode=\(mode.rawValue))")
+    }
+}
+
+/// Cross-note clipboard for Lasso and Text Box copy/cut payloads.
+/// Each opened note instantiates a fresh `NoteEditorView`, so the payload is kept here (and
+/// mirrored to `UIPasteboard.general` via custom UTIs) to survive note switches.
+@MainActor
+final class VeritasEditorClipboard {
+    static let shared = VeritasEditorClipboard()
+
+    static let lassoBundlePasteboardType = "com.skaiverse.veritas.lasso-bundle"
+    static let textBoxPasteboardType = "com.skaiverse.veritas.textbox"
+
+    struct LassoBundle: Codable {
+        var strokes: [InkStroke]
+        var shapes: [ShapeObject]
+        var textBoxes: [NoteTextBox]
+        var images: [VeritasImageObject]
+        var stickers: [StickerObject]
+        var mediaEmbeds: [MediaEmbedObject]
+        var tapes: [TapeStrip]
+        var mindMaps: [VeritasMindMapObject]
+        var pins: [VeritasPinObject]
+    }
+
+    private var cachedLasso: LassoBundle?
+    private var cachedTextBox: NoteTextBox?
+    private var didAttemptLassoRestore = false
+    private var didAttemptTextBoxRestore = false
+
+    var lassoPayload: LassoBundle? {
+        get {
+            if let cachedLasso { return cachedLasso }
+            guard !didAttemptLassoRestore else { return nil }
+            didAttemptLassoRestore = true
+            guard UIPasteboard.general.contains(pasteboardTypes: [Self.lassoBundlePasteboardType]),
+                  let data = UIPasteboard.general.data(forPasteboardType: Self.lassoBundlePasteboardType),
+                  let decoded = try? JSONDecoder().decode(LassoBundle.self, from: data) else {
+                return nil
+            }
+            cachedLasso = decoded
+            return decoded
+        }
+        set {
+            cachedLasso = newValue
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                UIPasteboard.general.setData(data, forPasteboardType: Self.lassoBundlePasteboardType)
+            } else if newValue == nil {
+                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                    var item = item
+                    item.removeValue(forKey: Self.lassoBundlePasteboardType)
+                    return item
+                }
+            }
+        }
+    }
+
+    var textBoxPayload: NoteTextBox? {
+        get {
+            if let cachedTextBox { return cachedTextBox }
+            guard !didAttemptTextBoxRestore else { return nil }
+            didAttemptTextBoxRestore = true
+            guard UIPasteboard.general.contains(pasteboardTypes: [Self.textBoxPasteboardType]),
+                  let data = UIPasteboard.general.data(forPasteboardType: Self.textBoxPasteboardType),
+                  let decoded = try? JSONDecoder().decode(NoteTextBox.self, from: data) else {
+                return nil
+            }
+            cachedTextBox = decoded
+            return decoded
+        }
+        set {
+            cachedTextBox = newValue
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                UIPasteboard.general.setData(data, forPasteboardType: Self.textBoxPasteboardType)
+            } else if newValue == nil {
+                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                    var item = item
+                    item.removeValue(forKey: Self.textBoxPasteboardType)
+                    return item
+                }
+            }
+        }
+    }
+}
+
+/// Insert-space divider direction shown by the Add Space tool.
+enum SpaceDividerDirection: String, CaseIterable, Identifiable {
+    case down = "Down"
+    case up = "Up"
+    case right = "Right"
+    case left = "Left"
+
+    var id: String { rawValue }
+    var isHorizontal: Bool { self == .down || self == .up }
+    var systemImage: String {
+        switch self {
+        case .down: return "arrow.down.to.line"
+        case .up: return "arrow.up.to.line"
+        case .right: return "arrow.right.to.line"
+        case .left: return "arrow.left.to.line"
+        }
+    }
+}
+
+/// Primary Veritas note editor hosting the 240Hz UIKit+Metal vector ink engine,
 /// layered Paper Fill -> Vector PDF -> Procedural Patterns/Shapes/Tape -> Metal Ink,
 /// 4-edge dockable dual-tier toolbar, live Shape/Lasso manipulation, interactive full-screen Ruler
 /// with straight-edge snapping, UIKit UITextView Type tool, multi-note split view, and Vision OCR search.
@@ -31,12 +193,24 @@ public struct NoteEditorView: View {
     // Tool & canvas state
     @State private var activeTool: ActiveEditorTool = .fountain
     @State private var previousInkTool: ActiveEditorTool = .fountain
-    @State private var eraserMode: EraserMode = .partial
-    @State private var eraserRadius: Double = 14.0
-    @State private var styleState = ToolbarToolStyleState()
+    @State private var spaceDividerDirection: SpaceDividerDirection = .down
+    @State private var spaceDividerCanvasPoint: Vec2?
+    @State private var spaceDividerDragDelta: Double = 0
+    @State private var isDraggingSpaceDivider = false
+    @State private var eraserMode: EraserMode = ToolbarToolStyleState.loadPersistedEraserMode()
+    @State private var eraserRadius: Double = ToolbarToolStyleState.loadPersistedEraserRadius()
+    // Last-used tool settings are loaded from UserDefaults so pen/pencil/
+    // highlighter/shape/tape/pointer choices survive canvas switches and app
+    // relaunches (saved on change in attachLifecycleHooks).
+    @State private var styleState = ToolbarToolStyleState.loadPersisted()
     @State private var viewport = CanvasViewportTransform(offset: CGPoint(x: 80, y: 92), zoom: 1.0)
     @State private var currentPageIndex: Int = 0
     @State private var spatialIndex = SpatialStrokeIndex()
+    /// Bumped whenever the Page Drawer structurally edits the document
+    /// (reorder/delete/clear/paste). The Metal ink layer watches this nonce and
+    /// forces a redraw even if the `modifiedAt` diff were ever missed, so the
+    /// live canvas can never keep showing pre-edit ink positions.
+    @State private var canvasStructureNonce = 0
 
     // Ruler state
     @State private var rulerCenter: CGPoint = CGPoint(x: 512, y: 384)
@@ -55,6 +229,7 @@ public struct NoteEditorView: View {
         let lassoTapeIDs: [UUID]
         let lassoPolygon: [Vec2]
         let lassoRect: RectD
+        let estimatedBytes: Int
     }
 
     // History stacks (2-finger Undo / 3-finger Redo — syncs Lasso selection bounds too!)
@@ -64,7 +239,17 @@ public struct NoteEditorView: View {
 
     // Drawers, popovers & overlays
     @State private var showPageManager = false
+    /// Page & Media Drawer for the RIGHT split pane (presented inside SecondarySplitPaneView).
+    @State private var showSplitPageManager = false
     @State private var showNoteSwitcher = false
+    @State private var isScrubbingPages = false
+    // Jump-to-page typing input (opened from the "Page X of Y" pill or a
+    // double-tap on the scrollbar page badge).
+    @State private var showJumpToPage = false
+    @State private var jumpToPageText = ""
+    @FocusState private var jumpToPageFieldFocused: Bool
+    @State private var pagesViewMode: PagesViewMode = .editing
+    @State private var pagesReaderAnnotating = false
     @State private var secondaryDocument: VeritasDocument?
     @State private var showCalibrationHUD = false
     @State private var showPaperTemplateSheet = false
@@ -108,12 +293,13 @@ public struct NoteEditorView: View {
     @State private var selectedShapeID: UUID?
     @State private var editingShapeLabelID: UUID?
     @State private var shapeDragStartRect: RectD?
+    @State private var shapeDragStartVertices: [Vec2]?
     @State private var shapeRotateStartAngle: Double?
     @State private var liveShapeTransform: (id: UUID, rect: RectD, rotation: Double)?
     @State private var liveArrowTransform: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)?
     @State private var arrowDragStart: (start: Vec2, end: Vec2, control: Vec2?)?
 
-    // Eraser gesture batching (1 undo + 1 async save per swipe -> zero .ntb lag)
+    // Eraser gesture batching (1 undo + 1 async save per swipe -> zero lag)
     @State private var hasPushedUndoInEraseGesture = false
     @State private var didEraseMutateDocument = false
     @State private var activePartialEraseMaskIndexByShape: [UUID: Int] = [:]
@@ -131,10 +317,22 @@ public struct NoteEditorView: View {
     @State private var lassoSelectedMediaIDs: [UUID] = []
     @State private var lassoSelectedTapeIDs: [UUID] = []
     @State private var lassoSelectedPDFPageIDs: [UUID] = []
+    @State private var lassoSelectedMindMapIDs: [UUID] = []
+    @State private var lassoSelectedPinIDs: [UUID] = []
+    @State private var lassoSelectedTableIDs: [UUID] = []
     @State private var lassoSelectionPolygon: [Vec2] = []
     @State private var lassoSelectionRect: RectD = .zero
     @State private var lassoDragTranslationCanvas: Vec2 = .zero
-    @State private var copiedLassoPayload: (strokes: [InkStroke], shapes: [ShapeObject], textBoxes: [NoteTextBox], images: [VeritasImageObject], stickers: [StickerObject], mediaEmbeds: [MediaEmbedObject], tapes: [TapeStrip])?
+    // Lasso resize anchors: drag a selection corner to scale the whole
+    // selection about the opposite corner (same handles as element transforms).
+    @State private var lassoResizeStartRect: RectD?
+    @State private var lassoResizeBasePolygon: [Vec2] = []
+    @State private var lassoResizeSnapshot: CanvasSelectionTransforms.ScaleSnapshot?
+    @State private var lassoResizeCorner: (CGFloat, CGFloat)?
+    private var copiedLassoPayload: VeritasEditorClipboard.LassoBundle? {
+        get { VeritasEditorClipboard.shared.lassoPayload }
+        nonmutating set { VeritasEditorClipboard.shared.lassoPayload = newValue }
+    }
     @State private var pendingPasteCanvasPoint: Vec2? = nil
     @State private var showLassoStylePopover = false
     @State private var lassoStrokeWidthSlider: Double = 3.1875
@@ -147,6 +345,7 @@ public struct NoteEditorView: View {
     @State private var hasPushedLassoTapeWidthUndo = false
     @State private var lassoCommittedShapeOverrides: [UUID: ShapeObject] = [:]
     @State private var focusedSplitPaneIsSecondary = false
+    @State private var splitActionTargetsSecondary = false
     @State private var canSplitUndo = false
     @State private var canSplitRedo = false
     @State private var splitUndoNonce = 0
@@ -162,7 +361,10 @@ public struct NoteEditorView: View {
     @State private var actionCustomTextColor: Color = .black
     @State private var isConvertingHandwriting = false
     @State private var hasAppliedInitialCentering = false
+    @State private var hasAppliedInitialSearchJump = false
     @State private var userHasManuallyNavigated = false
+    @State private var viewportSyncTick: Int = 0
+    @ObservedObject private var modifierTracker = VeritasFingerModifierTracker.shared
 
     private static let allSystemFontFamilies: [String] = {
         var fams = UIFont.familyNames
@@ -173,7 +375,10 @@ public struct NoteEditorView: View {
     // Native UITextView Text Box editor state & clipboard
     @State private var selectedTextBoxID: UUID?
     @State private var editingTextBoxID: UUID?
-    @State private var copiedTextBoxPayload: NoteTextBox?
+    private var copiedTextBoxPayload: NoteTextBox? {
+        get { VeritasEditorClipboard.shared.textBoxPayload }
+        nonmutating set { VeritasEditorClipboard.shared.textBoxPayload = newValue }
+    }
     @State private var showTextFontPopover = false
     @State private var fontSearchQuery = ""
     @State private var textBoxWidthDragStart: (id: UUID, width: Double)?
@@ -188,7 +393,20 @@ public struct NoteEditorView: View {
     @State private var squeezeArchAnchorPoint: CGPoint = .zero
     @State private var lastPencilSqueezeAt: Date = .distantPast
 
+    // Floating Calculator, Compass, Tables, Mind Maps & Pins
+    @State private var showCalculator = false
+    @State private var showCompassOverlay = false
+    @State private var compassCenterCanvas: Vec2 = Vec2(306, 360)
+    @State private var compassRadiusCanvas: Double = 110
+    @State private var showPinsPanel = false
+    @State private var editingPinID: UUID?
+    @State private var selectedTableID: UUID?
+    @State private var editingTableCell: VeritasTableCellSelection?
+    @State private var selectedMindMapNodeRef: VeritasMindMapNodeSelection?
+    @State private var longPressCanvasMenuPoint: Vec2?
+
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     public init(
         document: Binding<VeritasDocument>,
@@ -258,6 +476,15 @@ public struct NoteEditorView: View {
         )
     }
 
+    private var currentCompassGeometry: ActiveCompassGeometry? {
+        guard showCompassOverlay else { return nil }
+        return ActiveCompassGeometry(
+            center: compassCenterCanvas,
+            radius: compassRadiusCanvas,
+            snapThresholdCanvas: 24.0 / max(Double(viewport.zoom), 0.25)
+        )
+    }
+
     @State private var showRulerPersistent = false
     private var showRulerAlongsideTools: Bool { showRulerPersistent }
 
@@ -277,102 +504,265 @@ public struct NoteEditorView: View {
     }
 
     public var body: some View {
-        let base = splitPaneContainerView
-            .background(palette.libraryBackground.ignoresSafeArea())
-            .preferredColorScheme(palette.isDark ? .dark : .light)
-            .statusBarHidden(!settings.showStatusBarInEditor)
+        let base = GeometryReader { rootGeo in
+            ZStack {
+                splitPaneContainerView
+                    .frame(width: rootGeo.size.width, height: rootGeo.size.height)
+                if isDualCanvasSplit {
+                    unifiedSplitChromeOverlay(rootSize: rootGeo.size)
+                        .frame(width: rootGeo.size.width, height: rootGeo.size.height)
+                }
+                if pagesViewMode != .editing,
+                   isPagedCanvas,
+                   !document.pages.isEmpty,
+                   !pagesReaderAnnotating {
+                    PagesReaderOverlay(
+                        document: document,
+                        assetDirectory: assetDirectory,
+                        palette: palette,
+                        mode: pagesViewMode,
+                        currentPage: $currentPageIndex,
+                        onClose: { exitPagesViewMode() },
+                        onAnnotate: {
+                            pagesReaderAnnotating = true
+                            jumpToPage(index: currentPageIndex)
+                        }
+                    )
+                    .zIndex(3000)
+                    .transition(.opacity)
+                }
+                if pagesViewMode != .editing && pagesReaderAnnotating {
+                    VStack {
+                        Spacer()
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                pagesReaderAnnotating = false
+                            }
+                        } label: {
+                            Label(
+                                pagesViewMode == .presentation ? "Resume Presentation" : "Resume Reading",
+                                systemImage: "play.fill"
+                            )
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(palette.accentBlue, in: Capsule())
+                            .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 92)
+                    }
+                    .zIndex(2500)
+                }
+            }
+        }
+        .ignoresSafeArea(.all, edges: .bottom)
+        .background(palette.libraryBackground.ignoresSafeArea())
+        .preferredColorScheme(palette.isDark ? .dark : .light)
+        .statusBarHidden(!settings.showStatusBarInEditor)
         return attachSecondarySheets(to: attachMediaSheets(to: attachLifecycleHooks(to: base)))
+    }
+
+    private var isDualCanvasSplit: Bool {
+        guard let sec = secondaryDocument else { return false }
+        return document.layoutMode != .textDocument && sec.layoutMode != .textDocument
+    }
+
+    /// True for every page-based canvas (single-page swipe and seamless
+    /// vertical scroll). Infinite whiteboards and text notes are excluded, so
+    /// page navigation/presentation chrome never appears there.
+    private var isPagedCanvas: Bool {
+        document.layoutMode != .whiteboard && document.layoutMode != .textDocument
     }
 
     @ViewBuilder
     private var splitPaneContainerView: some View {
         HStack(spacing: 2) {
-            primaryEditorCanvas
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 2)
-                        .stroke(secondaryDocument != nil && !focusedSplitPaneIsSecondary ? palette.accentBlue.opacity(0.45) : Color.clear, lineWidth: 2)
-                        .allowsHitTesting(false)
-                )
+            Group {
+                if document.layoutMode == .textDocument {
+                    LazyTypeErasedNode {
+                        TextDocumentEditorView(
+                            document: $document,
+                            settings: $settings,
+                            store: store,
+                            ocrIndexer: ocrIndexer,
+                            audioManager: audioManager,
+                            palette: palette,
+                            assetDirectory: assetDirectory,
+                            hasNoteSwitcherTarget: !allSummaries.isEmpty,
+                            onBack: { dismissPrimaryEditor() },
+                            onToggleSwitcher: {
+                                withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
+                            },
+                            onSaveDocument: { updated in onSaveDocument(updated) },
+                            onOpenSettings: { onOpenSettings() },
+                            onOpenTemplates: {
+                                splitActionTargetsSecondary = false
+                                showPaperTemplateSheet = true
+                            },
+                            onOpenAudioSheet: {
+                                splitActionTargetsSecondary = false
+                                showAudioSheet = true
+                            },
+                            onInsertPhotoLibrary: {
+                                splitActionTargetsSecondary = false
+                                showPhotoPicker = true
+                            },
+                            onInsertImageFile: {
+                                splitActionTargetsSecondary = false
+                                showImageFilePicker = true
+                            },
+                            onScanDocument: {
+                                #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
+                                if VNDocumentCameraViewController.isSupported {
+                                    splitActionTargetsSecondary = false
+                                    showDocumentScanner = true
+                                }
+                                #endif
+                            },
+                            onExportPDF: { exportVectorPDFToShareSheet(fromSecondary: false) },
+                            onExportVeritas: { exportVeritasNoteToShareSheet(fromSecondary: false) }
+                        )
+                        .overlay {
+                            if showNoteSwitcher {
+                                noteSwitcherDrawerOverlay
+                            }
+                        }
+                    }
+                } else {
+                    LazyTypeErasedNode {
+                        primaryEditorCanvas
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(
+                RoundedRectangle(cornerRadius: 2)
+                    .stroke(secondaryDocument != nil && !focusedSplitPaneIsSecondary ? palette.accentBlue.opacity(0.45) : Color.clear, lineWidth: 2)
+                    .allowsHitTesting(false)
+            )
             if let secondaryBinding = secondaryDocumentBinding {
                 Divider().overlay(palette.accentBlue)
-                SecondarySplitPaneView(
-                    document: secondaryBinding,
-                    palette: palette,
-                    contentMatchesTheme: settings.contentMatchesTheme,
-                    assetDirectory: store.assetDirectory(for: secondaryBinding.wrappedValue.id),
-                    stickersDirectory: store.stickersDirectory,
-                    activeTool: activeTool,
-                    eraserMode: eraserMode,
-                    eraserRadius: eraserRadius,
-                    activeColor: activeStrokeColor,
-                    activeBaseWidth: activeStrokeWidth,
-                    activeDashPattern: styleState.dashPattern,
-                    activeNibAngle: styleState.calligraphyAngleDegrees * .pi / 180.0,
-                    activeShapeKind: styleState.activeShapeKind,
-                    activeShapeHasStroke: styleState.shapeHasStroke,
-                    activeShapeFillColor: styleState.shapeFillColor,
-                    activeTapeColor: styleState.tapeColor,
-                    activeTapeThickness: styleState.tapeThickness,
-                    activePointerColor: styleState.pointerColor,
-                    activePointerHasTail: styleState.pointerHasTail,
-                    lassoBoxMode: styleState.lassoBoxMode,
-                    calibrationPreset: calibrationPreset,
-                    settings: settings,
-                    isFocusedPane: focusedSplitPaneIsSecondary,
-                    canUndoExternal: $canSplitUndo,
-                    canRedoExternal: $canSplitRedo,
-                    externalUndoTrigger: splitUndoNonce,
-                    externalRedoTrigger: splitRedoNonce,
-                    onFocusPane: {
-                        focusedSplitPaneIsSecondary = true
-                    },
-                    onSaveDebounced: { updated in
-                        store.scheduleSaveDocument(updated, debounce: 0.35)
-                    },
-                    onSwapWithPrimary: {
-                        guard let currentSec = secondaryDocument else { return }
-                        let currentPri = document
-                        onSaveDocument(currentPri)
-                        try? store.saveDocument(currentSec)
-                        undoStack.removeAll()
-                        redoStack.removeAll()
-                        canSplitUndo = false
-                        canSplitRedo = false
-                        clearLassoSelection()
-                        selectedShapeID = nil
-                        selectedTextBoxID = nil
-                        selectedImageID = nil
-                        selectedStickerID = nil
-                        selectedMediaEmbedID = nil
-                        selectedWhiteboardPDFPageID = nil
-                        document = currentSec
-                        secondaryDocument = currentPri
-                        focusedSplitPaneIsSecondary = false
-                        spatialIndex.rebuild(from: document.strokes)
-                        ocrIndexer.indexEntireDocument(document)
-                        showToast("Swapped split panes")
-                    },
-                    onClose: {
-                        if let sec = secondaryDocument {
-                            try? store.saveDocument(sec)
+                LazyTypeErasedNode {
+                    SecondarySplitPaneView(
+                        document: secondaryBinding,
+                        settingsBinding: $settings,
+                        store: store,
+                        ocrIndexer: ocrIndexer,
+                        audioManager: audioManager,
+                        palette: palette,
+                        contentMatchesTheme: settings.contentMatchesTheme,
+                        assetDirectory: store.assetDirectory(for: secondaryBinding.wrappedValue.id),
+                        stickersDirectory: store.stickersDirectory,
+                        activeTool: activeTool,
+                        eraserMode: eraserMode,
+                        eraserRadius: eraserRadius,
+                        activeColor: activeStrokeColor,
+                        activeBaseWidth: activeStrokeWidth,
+                        activeDashPattern: styleState.dashPattern,
+                        activeNibAngle: styleState.calligraphyAngleDegrees * .pi / 180.0,
+                        activeShapeKind: styleState.activeShapeKind,
+                        activeShapeHasStroke: styleState.shapeHasStroke,
+                        activeShapeFillColor: styleState.shapeFillColor,
+                        activeTapeColor: styleState.tapeColor,
+                        activeTapeThickness: styleState.tapeThickness,
+                        activePointerColor: styleState.pointerColor,
+                        activePointerHasTail: styleState.pointerHasTail,
+                        lassoBoxMode: styleState.lassoBoxMode,
+                        calibrationPreset: calibrationPreset,
+                        settings: settings,
+                        isPrimaryTextDoc: document.layoutMode == .textDocument,
+                        isDualCanvasSplit: isDualCanvasSplit,
+                        activeToolBinding: $activeTool,
+                        isRulerVisibleBinding: $showRulerPersistent,
+                        isCompassVisibleBinding: $showCompassOverlay,
+                        eraserModeBinding: $eraserMode,
+                        eraserRadiusBinding: $eraserRadius,
+                        styleStateBinding: $styleState,
+                        calibrationPresetBinding: $calibrationPreset,
+                        isFocusedPane: focusedSplitPaneIsSecondary,
+                        canUndoExternal: $canSplitUndo,
+                        canRedoExternal: $canSplitRedo,
+                        isPageDrawerPresented: $showSplitPageManager,
+                        externalUndoTrigger: splitUndoNonce,
+                        externalRedoTrigger: splitRedoNonce,
+                        onFocusPane: {
+                            focusedSplitPaneIsSecondary = true
+                        },
+                        onSaveDebounced: { updated in
+                            store.scheduleSaveDocument(updated, debounce: 0.35)
+                            ThumbnailMemoryCache.shared.invalidate(noteID: updated.id)
+                            DispatchQueue.global(qos: .utility).async { [store, id = updated.id] in
+                                store.removeThumbnails(for: id)
+                            }
+                        },
+                        onOpenSettings: {
+                            onOpenSettings()
+                        },
+                        onOpenTemplates: {
+                            splitActionTargetsSecondary = true
+                            showPaperTemplateSheet = true
+                        },
+                        onOpenAudioSheet: {
+                            splitActionTargetsSecondary = true
+                            showAudioSheet = true
+                        },
+                        onInsertPhotoLibrary: {
+                            splitActionTargetsSecondary = true
+                            showPhotoPicker = true
+                        },
+                        onInsertImageFile: {
+                            splitActionTargetsSecondary = true
+                            showImageFilePicker = true
+                        },
+                        onScanDocument: {
+                            #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
+                            if VNDocumentCameraViewController.isSupported {
+                                splitActionTargetsSecondary = true
+                                showDocumentScanner = true
+                            }
+                            #endif
+                        },
+                        onExportPDF: {
+                            exportVectorPDFToShareSheet(fromSecondary: true)
+                        },
+                        onExportVeritas: {
+                            exportVeritasNoteToShareSheet(fromSecondary: true)
+                        },
+                        onPencilDoubleTap: {
+                            focusedSplitPaneIsSecondary = true
+                            togglePencilEraser()
+                        },
+                        onPencilSqueezePalette: { localPt, paneSize in
+                            focusedSplitPaneIsSecondary = true
+                            let pt = localPt ?? CGPoint(x: paneSize.width * 0.5, y: paneSize.height * 0.45)
+                            togglePencilSqueezeArchMenu(at: CGPoint(x: pt.x + paneSize.width + 2, y: pt.y))
+                        },
+                        onSwapWithPrimary: {
+                            swapPrimaryAndSecondaryDocuments()
+                        },
+                        onClose: {
+                            closeSecondaryDocument()
+                        },
+                        onTapSyncedAudio: { offsetSeconds in
+                            if audioManager.isRecording {
+                                showToast("Recording active — stop recording to play synced audio")
+                            } else {
+                                showToast("Audio at \(Int(offsetSeconds))s")
+                            }
+                        },
+                        onToast: { msg in
+                            showToast(msg)
+                        },
+                        onOpenInsertActionDialog: {
+                            // The press-and-hold menu's Media button on the right pane:
+                            // route the shared insert dialog (and its pickers) to this pane.
+                            splitActionTargetsSecondary = true
+                            showInsertActionDialog = true
                         }
-                        focusedSplitPaneIsSecondary = false
-                        canSplitUndo = false
-                        canSplitRedo = false
-                        secondaryDocument = nil
-                    },
-                    onTapSyncedAudio: { offsetSeconds in
-                        if audioManager.isRecording {
-                            showToast("Recording active — stop recording to play synced audio")
-                        } else {
-                            showToast("Audio at \(Int(offsetSeconds))s")
-                        }
-                    },
-                    onToast: { msg in
-                        showToast(msg)
-                    }
-                )
+                    )
+                }
                 .id(secondaryBinding.wrappedValue.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -402,8 +792,43 @@ public struct NoteEditorView: View {
                     rulerCenter = CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)
                 }
             }
+            .onChange(of: showCompassOverlay) { _, shown in
+                if shown && containerSize.width > 120 && containerSize.height > 120 {
+                    compassCenterCanvas = viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
+                }
+            }
             .onChange(of: activeTool) { _, newTool in
                 handleActiveToolChanged(newTool)
+            }
+            // Persist last-used tool settings across canvases & app sessions.
+            .onChange(of: styleState) { _, newState in
+                newState.persistToDefaults()
+            }
+            .onChange(of: eraserMode) { _, newMode in
+                ToolbarToolStyleState.persistEraserMode(newMode)
+            }
+            .onChange(of: eraserRadius) { _, newRadius in
+                ToolbarToolStyleState.persistEraserRadius(newRadius)
+            }
+            .onChange(of: selectedShapeID) { _, _ in
+                showShapeActionFillPopover = false
+                showShapeActionStrokePopover = false
+                shapeDragStartRect = nil
+                shapeRotateStartAngle = nil
+                arrowDragStart = nil
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active {
+                    syncLastViewportToDocument(size: containerSize)
+                    onSaveDocument(document)
+                }
+            }
+            .task(id: viewportSyncTick) {
+                guard viewportSyncTick > 0 else { return }
+                try? await Task.sleep(nanoseconds: 850_000_000)
+                guard !Task.isCancelled else { return }
+                syncLastViewportToDocument(size: containerSize)
+                store.scheduleSaveDocument(document, debounce: 0.15)
             }
     }
 
@@ -463,48 +888,76 @@ public struct NoteEditorView: View {
     }
 
     private func attachSecondarySheets<V: View>(to content: V) -> some View {
-        content
+        let useSecondary = splitActionTargetsSecondary && secondaryDocument != nil
+        let targetDocBinding = useSecondary ? (secondaryDocumentBinding ?? $document) : $document
+        let targetAssetDir = useSecondary ? store.assetDirectory(for: targetDocBinding.wrappedValue.id) : assetDirectory
+
+        return content
             .sheet(isPresented: $showPaperTemplateSheet) {
-                PaperTemplateConfigSheet(document: $document, palette: palette)
+                PaperTemplateConfigSheet(document: targetDocBinding, palette: palette)
                     .onDisappear {
-                        document.modifiedAt = Date()
-                        onSaveDocument(document)
+                        if useSecondary {
+                            if var sec = secondaryDocument {
+                                sec.modifiedAt = Date()
+                                secondaryDocument = sec
+                                store.scheduleSaveDocument(sec, debounce: 0.15)
+                            }
+                            splitActionTargetsSecondary = false
+                        } else {
+                            document.modifiedAt = Date()
+                            onSaveDocument(document)
+                        }
                     }
             }
             .sheet(isPresented: $showAudioSheet) {
                 AudioRecordingsSheet(
-                    document: $document,
-                    assetDirectory: assetDirectory,
+                    document: targetDocBinding,
+                    assetDirectory: targetAssetDir,
                     audioManager: audioManager,
                     palette: palette,
                     onSave: {
-                        document.modifiedAt = Date()
-                        onSaveDocument(document)
+                        if useSecondary {
+                            if var sec = secondaryDocument {
+                                sec.modifiedAt = Date()
+                                secondaryDocument = sec
+                                store.scheduleSaveDocument(sec, debounce: 0.15)
+                            }
+                        } else {
+                            document.modifiedAt = Date()
+                            onSaveDocument(document)
+                        }
                     }
                 )
+                .onDisappear { splitActionTargetsSecondary = false }
             }
             .sheet(isPresented: $showPDFImportPicker) {
                 PDFImportDocumentPicker { importPDFIntoCurrentNote(url: $0) }
             }
             .sheet(isPresented: $showPhotoPicker) {
                 PhotoLibraryPickerView { images in
-                    for img in images { insertImageIntoCurrentNote(img) }
+                    let toSec = splitActionTargetsSecondary && secondaryDocument != nil
+                    for img in images { insertImageIntoCurrentNote(img, intoSecondary: toSec) }
+                    splitActionTargetsSecondary = false
                 }
             }
             .sheet(isPresented: $showImageFilePicker) {
                 ImageFileDocumentPicker { url in
                     let accessed = url.startAccessingSecurityScopedResource()
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    let toSec = splitActionTargetsSecondary && secondaryDocument != nil
                     if let data = try? Data(contentsOf: url), let img = UIImage(data: data) {
-                        insertImageIntoCurrentNote(img)
+                        insertImageIntoCurrentNote(img, intoSecondary: toSec)
                     }
+                    splitActionTargetsSecondary = false
                     PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
                 }
             }
             #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
             .fullScreenCover(isPresented: $showDocumentScanner) {
                 DocumentCameraScannerView { scannedImages in
-                    for img in scannedImages { insertImageIntoCurrentNote(img) }
+                    let toSec = splitActionTargetsSecondary && secondaryDocument != nil
+                    for img in scannedImages { insertImageIntoCurrentNote(img, intoSecondary: toSec) }
+                    splitActionTargetsSecondary = false
                 }
             }
             #endif
@@ -532,13 +985,34 @@ public struct NoteEditorView: View {
         if pdfPageCount > 0 {
             ocrIndexer.indexEntireDocument(document)
         }
+        hasAppliedInitialSearchJump = false
         if let jump = initialSearchJump {
-            jumpToPage(index: jump.pageIndex)
             highlightedHitRect = jump
+            if containerSize.width > 120 && containerSize.height > 120 {
+                applyInitialSearchJumpIfNeeded(size: containerSize)
+            }
         }
     }
 
+    private func applyInitialSearchJumpIfNeeded(size: CGSize) {
+        guard !hasAppliedInitialSearchJump,
+              let jump = initialSearchJump,
+              size.width > 120,
+              size.height > 120 else { return }
+        hasAppliedInitialSearchJump = true
+        hasAppliedInitialCentering = true
+        userHasManuallyNavigated = true
+        highlightedHitRect = jump
+        jumpToSearchTarget(
+            pageIndex: jump.pageIndex,
+            normRect: jump.normRect,
+            containerSize: size,
+            animated: false
+        )
+    }
+
     private func handleEditorDisappear() {
+        syncLastViewportToDocument(size: containerSize)
         if !settings.keepScreenAwake {
             UIApplication.shared.isIdleTimerDisabled = false
         }
@@ -548,7 +1022,38 @@ public struct NoteEditorView: View {
         }
     }
 
+    private func syncLastViewportToDocument(size: CGSize) {
+        guard size.width > 120, size.height > 120 else { return }
+        guard hasAppliedInitialCentering || hasAppliedInitialSearchJump || userHasManuallyNavigated else { return }
+        let mid = viewport.viewToCanvas(CGPoint(x: size.width * 0.5, y: size.height * 0.45))
+        document.lastViewportX = mid.x
+        document.lastViewportY = mid.y
+        document.lastViewportZoom = Double(viewport.zoom)
+    }
+
+    private func restoreSavedViewportIfAvailable(size: CGSize) -> Bool {
+        guard size.width > 120, size.height > 120,
+              let cx = document.lastViewportX,
+              let cy = document.lastViewportY,
+              let savedZoom = document.lastViewportZoom,
+              savedZoom > 0.05 else {
+            return false
+        }
+        let z = CGFloat(min(max(savedZoom, 0.10), 10.0))
+        let ox = size.width * 0.5 - CGFloat(cx) * z
+        let oy = size.height * 0.45 - CGFloat(cy) * z
+        viewport = clampedViewport(
+            CanvasViewportTransform(offset: CGPoint(x: ox, y: oy), zoom: z),
+            containerWidth: size.width
+        )
+        if document.layoutMode != .whiteboard {
+            currentPageIndex = pageIndex(at: Vec2(cx, cy))
+        }
+        return true
+    }
+
     private func handleDocumentIDChanged() {
+        viewportSyncTick = 0
         undoStack.removeAll()
         redoStack.removeAll()
         selectedShapeID = nil
@@ -561,12 +1066,27 @@ public struct NoteEditorView: View {
         clearLassoSelection()
         spatialIndex.rebuild(from: document.strokes)
         hasAppliedInitialCentering = false
+        hasAppliedInitialSearchJump = false
         userHasManuallyNavigated = false
-        centerDocumentInViewport(size: containerSize)
-        hasAppliedInitialCentering = true
+        if initialSearchJump != nil, containerSize.width > 120, containerSize.height > 120 {
+            applyInitialSearchJumpIfNeeded(size: containerSize)
+        } else if restoreSavedViewportIfAvailable(size: containerSize) {
+            hasAppliedInitialCentering = true
+            userHasManuallyNavigated = true
+        } else {
+            centerDocumentInViewport(size: containerSize)
+            hasAppliedInitialCentering = true
+        }
     }
 
     private func handleActiveToolChanged(_ newTool: ActiveEditorTool) {
+        if newTool == .addSpace {
+            resetSpaceDividerPosition()
+        } else {
+            spaceDividerCanvasPoint = nil
+            spaceDividerDragDelta = 0
+            isDraggingSpaceDivider = false
+        }
         if [.pen, .fountain, .pencil, .calligraphy, .highlighter].contains(newTool) {
             previousInkTool = newTool
         }
@@ -586,6 +1106,241 @@ public struct NoteEditorView: View {
         }
         if newTool != .lasso && newTool != .shapes {
             selectedImageID = nil
+        }
+    }
+
+    private func resetSpaceDividerPosition() {
+        if document.layoutMode == .whiteboard, containerSize.width > 1, containerSize.height > 1 {
+            let center = viewport.viewToCanvas(
+                CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)
+            )
+            spaceDividerCanvasPoint = center
+        } else {
+            let rect = pageBoundsRect(forPageIndex: currentPageIndex)
+            spaceDividerCanvasPoint = Vec2(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5)
+        }
+        spaceDividerDragDelta = 0
+        isDraggingSpaceDivider = false
+    }
+
+    private func commitSpaceDividerDrag() {
+        guard activeTool == .addSpace,
+              let base = spaceDividerCanvasPoint else { return }
+        let delta = spaceDividerDragDelta
+        spaceDividerDragDelta = 0
+        isDraggingSpaceDivider = false
+        guard abs(delta) >= 2.0 else { return }
+
+        pushUndoSnapshot()
+        var updated = document
+        let targetPage: Int? = updated.layoutMode == .whiteboard ? nil : currentPageIndex
+        let horizontal = spaceDividerDirection.isHorizontal
+        let dividerCoord = horizontal ? base.y : base.x
+
+        func shouldShift(_ rect: RectD, pageIndex: Int) -> Bool {
+            if let targetPage, pageIndex != targetPage { return false }
+            switch spaceDividerDirection {
+            case .down: return rect.minY >= dividerCoord
+            case .up: return rect.maxY <= dividerCoord
+            case .right: return rect.minX >= dividerCoord
+            case .left: return rect.maxX <= dividerCoord
+            }
+        }
+
+        for i in updated.strokes.indices where shouldShift(updated.strokes[i].bounds, pageIndex: updated.strokes[i].pageIndex) {
+            for s in updated.strokes[i].segments.indices {
+                if horizontal {
+                    updated.strokes[i].segments[s].p0.y += delta
+                    updated.strokes[i].segments[s].cp1.y += delta
+                    updated.strokes[i].segments[s].cp2.y += delta
+                    updated.strokes[i].segments[s].p1.y += delta
+                } else {
+                    updated.strokes[i].segments[s].p0.x += delta
+                    updated.strokes[i].segments[s].cp1.x += delta
+                    updated.strokes[i].segments[s].cp2.x += delta
+                    updated.strokes[i].segments[s].p1.x += delta
+                }
+            }
+            updated.strokes[i].recomputeBounds()
+        }
+        for i in updated.shapes.indices where shouldShift(updated.shapes[i].rect, pageIndex: updated.shapes[i].pageIndex) {
+            if horizontal {
+                updated.shapes[i].rect.y += delta
+                if let p = updated.shapes[i].lineStart { updated.shapes[i].lineStart = Vec2(p.x, p.y + delta) }
+                if let p = updated.shapes[i].lineEnd { updated.shapes[i].lineEnd = Vec2(p.x, p.y + delta) }
+                if let p = updated.shapes[i].controlPoint { updated.shapes[i].controlPoint = Vec2(p.x, p.y + delta) }
+            } else {
+                updated.shapes[i].rect.x += delta
+                if let p = updated.shapes[i].lineStart { updated.shapes[i].lineStart = Vec2(p.x + delta, p.y) }
+                if let p = updated.shapes[i].lineEnd { updated.shapes[i].lineEnd = Vec2(p.x + delta, p.y) }
+                if let p = updated.shapes[i].controlPoint { updated.shapes[i].controlPoint = Vec2(p.x + delta, p.y) }
+            }
+            for eIdx in updated.shapes[i].erasedPaths.indices {
+                if horizontal {
+                    updated.shapes[i].erasedPaths[eIdx].points = updated.shapes[i].erasedPaths[eIdx].points.map { Vec2($0.x, $0.y + delta) }
+                } else {
+                    updated.shapes[i].erasedPaths[eIdx].points = updated.shapes[i].erasedPaths[eIdx].points.map { Vec2($0.x + delta, $0.y) }
+                }
+            }
+        }
+        for i in updated.textBoxes.indices where shouldShift(updated.textBoxes[i].rect, pageIndex: updated.textBoxes[i].pageIndex) {
+            if horizontal { updated.textBoxes[i].rect.y += delta } else { updated.textBoxes[i].rect.x += delta }
+        }
+        for i in updated.images.indices where shouldShift(updated.images[i].rect, pageIndex: updated.images[i].pageIndex) {
+            if horizontal { updated.images[i].rect.y += delta } else { updated.images[i].rect.x += delta }
+        }
+        for i in updated.stickers.indices where shouldShift(updated.stickers[i].rect, pageIndex: updated.stickers[i].pageIndex) {
+            if horizontal { updated.stickers[i].rect.y += delta } else { updated.stickers[i].rect.x += delta }
+        }
+        for i in updated.mediaEmbeds.indices where shouldShift(updated.mediaEmbeds[i].rect, pageIndex: updated.mediaEmbeds[i].pageIndex) {
+            if horizontal { updated.mediaEmbeds[i].rect.y += delta } else { updated.mediaEmbeds[i].rect.x += delta }
+        }
+        for i in updated.tables.indices where shouldShift(updated.tables[i].rect, pageIndex: updated.tables[i].pageIndex) {
+            if horizontal { updated.tables[i].rect.y += delta } else { updated.tables[i].rect.x += delta }
+        }
+        for i in updated.tapes.indices {
+            let rect = tapeBounds(updated.tapes[i])
+            guard shouldShift(rect, pageIndex: updated.tapes[i].pageIndex) else { continue }
+            if horizontal {
+                updated.tapes[i].start.y += delta
+                updated.tapes[i].end.y += delta
+                updated.tapes[i].points = updated.tapes[i].points.map { Vec2($0.x, $0.y + delta) }
+            } else {
+                updated.tapes[i].start.x += delta
+                updated.tapes[i].end.x += delta
+                updated.tapes[i].points = updated.tapes[i].points.map { Vec2($0.x + delta, $0.y) }
+            }
+        }
+        for i in updated.mindMaps.indices {
+            guard targetPage == nil || updated.mindMaps[i].pageIndex == targetPage else { continue }
+            let xs = updated.mindMaps[i].nodes.map(\.position.x)
+            let ys = updated.mindMaps[i].nodes.map(\.position.y)
+            guard let minX = xs.min(), let maxX = xs.max(),
+                  let minY = ys.min(), let maxY = ys.max() else { continue }
+            let mapRect = RectD(
+                x: minX - 58,
+                y: minY - 18,
+                width: max(1, maxX - minX + 116),
+                height: max(1, maxY - minY + 36)
+            )
+            guard shouldShift(mapRect, pageIndex: updated.mindMaps[i].pageIndex) else { continue }
+            for n in updated.mindMaps[i].nodes.indices {
+                if horizontal { updated.mindMaps[i].nodes[n].position.y += delta }
+                else { updated.mindMaps[i].nodes[n].position.x += delta }
+            }
+        }
+        for i in updated.pins.indices where shouldShift(RectD(x: updated.pins[i].position.x, y: updated.pins[i].position.y, width: 1, height: 1), pageIndex: updated.pins[i].pageIndex) {
+            if horizontal { updated.pins[i].position.y += delta } else { updated.pins[i].position.x += delta }
+        }
+        if updated.layoutMode == .whiteboard {
+            for i in updated.pages.indices where updated.pages[i].pdfAssetFilename != nil {
+                let pageRect = RectD(
+                    x: updated.pages[i].originX ?? 0,
+                    y: updated.pages[i].originY ?? 0,
+                    width: updated.pages[i].width,
+                    height: updated.pages[i].height
+                )
+                guard shouldShift(pageRect, pageIndex: updated.pages[i].index) else { continue }
+                if horizontal { updated.pages[i].originY = (updated.pages[i].originY ?? 0) + delta }
+                else { updated.pages[i].originX = (updated.pages[i].originX ?? 0) + delta }
+            }
+        }
+
+        updated.modifiedAt = Date()
+        document = updated
+        spatialIndex.rebuild(from: updated.strokes)
+        onSaveDocument(updated)
+        spaceDividerCanvasPoint = Vec2(
+            horizontal ? base.x : base.x + delta,
+            horizontal ? base.y + delta : base.y
+        )
+        showToast("Added \(spaceDividerDirection.rawValue.lowercased()) space")
+    }
+
+    private func tapeBounds(_ tape: TapeStrip) -> RectD {
+        let pts = tape.pathPoints
+        let xs = pts.map { $0.x }
+        let ys = pts.map { $0.y }
+        let minX = xs.min() ?? tape.start.x
+        let maxX = xs.max() ?? tape.end.x
+        let minY = ys.min() ?? tape.start.y
+        let maxY = ys.max() ?? tape.end.y
+        return RectD(x: minX, y: minY, width: max(1, maxX - minX), height: max(1, maxY - minY))
+    }
+
+    @ViewBuilder
+    private func spaceDividerOverlay(containerSize: CGSize) -> some View {
+        if activeTool == .addSpace, let base = spaceDividerCanvasPoint {
+            let horizontal = spaceDividerDirection.isHorizontal
+            let pageRect = pageBoundsRect(forPageIndex: currentPageIndex)
+            let liveY = base.y + (horizontal ? spaceDividerDragDelta : 0)
+            let liveX = base.x + (horizontal ? 0 : spaceDividerDragDelta)
+            let isWhiteboard = document.layoutMode == .whiteboard
+            let viewCenter = viewport.viewToCanvas(
+                CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)
+            )
+            let centerCanvas = Vec2(
+                horizontal ? (isWhiteboard ? viewCenter.x : pageRect.x + pageRect.width * 0.5) : liveX,
+                horizontal ? liveY : (isWhiteboard ? viewCenter.y : pageRect.y + pageRect.height * 0.5)
+            )
+            let centerView = viewport.canvasToView(centerCanvas)
+            let lineLength = isWhiteboard
+                ? (horizontal ? containerSize.width : containerSize.height)
+                : CGFloat(horizontal ? pageRect.width : pageRect.height) * viewport.zoom
+
+            ZStack {
+                Capsule()
+                    .fill(palette.accentBlue.opacity(isDraggingSpaceDivider ? 0.95 : 0.72))
+                    .frame(width: horizontal ? max(60, lineLength) : 3, height: horizontal ? 3 : max(60, lineLength))
+                    .shadow(color: palette.accentBlue.opacity(0.35), radius: 4, y: horizontal ? 2 : 0)
+                Circle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 2))
+            }
+            .frame(width: horizontal ? max(60, lineLength) : 44, height: horizontal ? 44 : max(60, lineLength))
+            .contentShape(Rectangle())
+            .position(centerView)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("EditorCanvasSpace"))
+                    .onChanged { value in
+                        isDraggingSpaceDivider = true
+                        let raw = horizontal ? Double(value.translation.height) : Double(value.translation.width)
+                        spaceDividerDragDelta = raw / Double(max(viewport.zoom, 0.05))
+                    }
+                    .onEnded { _ in
+                        commitSpaceDividerDrag()
+                    }
+            )
+            .zIndex(36)
+
+            HStack(spacing: 2) {
+                ForEach(SpaceDividerDirection.allCases) { dir in
+                    Button {
+                        spaceDividerDirection = dir
+                        resetSpaceDividerPosition()
+                    } label: {
+                        Image(systemName: dir.systemImage)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(spaceDividerDirection == dir ? .white : palette.primaryText)
+                            .frame(width: 26, height: 24)
+                            .background(
+                                spaceDividerDirection == dir ? palette.accentBlue : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background(.ultraThickMaterial, in: Capsule())
+            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+            .position(
+                x: centerView.x,
+                y: centerView.y - (horizontal ? 38 : 0) + (horizontal ? 0 : 48)
+            )
+            .zIndex(37)
         }
     }
 
@@ -632,141 +1387,208 @@ public struct NoteEditorView: View {
     // MARK: - Primary Editor Canvas & Chrome
 
     private var primaryEditorCanvas: some View {
-        GeometryReader { geo in
+        let _ = EditorOpenBreadcrumbs.recordCanvasEntry(docID: document.id, mode: document.layoutMode)
+        return GeometryReader { geo in
             ZStack {
                 // 1. Opaque Paper Sheet Backing (BELOW PDFs so PDF pages are NEVER buried!)
-                PaperBackgroundFillLayer(
-                    document: document,
-                    palette: palette,
-                    viewport: viewport
-                )
+                LazyTypeErasedNode {
+                    PaperBackgroundFillLayer(
+                        document: document,
+                        palette: palette,
+                        viewport: viewport
+                    )
+                }
 
                 // 2. Imported PDF Vector Pages (VISIBLE above Paper Backing, below Ink & Annotations)
-                PDFBackgroundCanvasLayer(
-                    document: document,
-                    viewport: viewport,
-                    assetDirectory: assetDirectory,
-                    liveWhiteboardPDFTransform: liveWhiteboardPDFRect,
-                    committedWhiteboardPDFOverrides: committedWhiteboardPDFOverrides,
-                    lassoShiftedPDFPageIDs: Set(lassoSelectedPDFPageIDs),
-                    lassoDragTranslation: lassoDragTranslationCanvas
-                )
+                LazyTypeErasedNode {
+                    PDFBackgroundCanvasLayer(
+                        document: document,
+                        viewport: viewport,
+                        assetDirectory: assetDirectory,
+                        liveWhiteboardPDFTransform: liveWhiteboardPDFRect,
+                        committedWhiteboardPDFOverrides: committedWhiteboardPDFOverrides,
+                        lassoShiftedPDFPageIDs: Set(lassoSelectedPDFPageIDs),
+                        lassoDragTranslation: lassoDragTranslationCanvas
+                    )
+                }
 
                 // 3a. Pattern dots/lines/grid + Search Highlights
-                PaperCanvasUnderlayView(
-                    document: document,
-                    palette: palette,
-                    viewport: viewport,
-                    contentMatchesTheme: settings.contentMatchesTheme,
-                    highlightedHitRect: highlightedHitRect,
-                    assetDirectory: assetDirectory,
-                    stickersDirectory: store.stickersDirectory,
-                    liveShapeOverride: liveShapeTransform,
-                    liveArrowOverride: liveArrowTransform,
-                    lassoShiftedShapeIDs: Set(lassoSelectedShapeIDs),
-                    lassoShiftedStickerIDs: Set(lassoSelectedStickerIDs),
-                    lassoShiftedTapeIDs: Set(lassoSelectedTapeIDs),
-                    lassoDragTranslation: lassoDragTranslationCanvas,
-                    committedShapeOverrides: lassoCommittedShapeOverrides,
-                    filterElementsAboveInk: false,
-                    includePattern: true,
-                    includeElements: false
-                )
+                LazyTypeErasedNode {
+                    PaperCanvasUnderlayView(
+                        document: document,
+                        palette: palette,
+                        viewport: viewport,
+                        contentMatchesTheme: settings.contentMatchesTheme,
+                        highlightedHitRect: highlightedHitRect,
+                        assetDirectory: assetDirectory,
+                        stickersDirectory: store.stickersDirectory,
+                        liveShapeOverride: liveShapeTransform,
+                        liveArrowOverride: liveArrowTransform,
+                        lassoShiftedShapeIDs: Set(lassoSelectedShapeIDs),
+                        lassoShiftedStickerIDs: Set(lassoSelectedStickerIDs),
+                        lassoShiftedTapeIDs: Set(lassoSelectedTapeIDs),
+                        lassoDragTranslation: lassoDragTranslationCanvas,
+                        committedShapeOverrides: lassoCommittedShapeOverrides,
+                        filterElementsAboveInk: false,
+                        includePattern: true,
+                        includeElements: false
+                    )
+                }
 
                 // 3b. Elements ordered BELOW Ink (custom zOrder < inkZOrder + batched zOrder == inkZOrder shapes/images/stickers)
-                belowInkElementsLayer
+                LazyTypeErasedNode {
+                    belowInkElementsLayer
+                }
 
-                // 4. 240Hz Raw UIKit Touch + Metal Vector Ink Layer (Pencil-safe direct gestures & straight-edge snap)
-                inkCanvasLayerView(containerWidth: geo.size.width)
+                // 4. 240Hz Raw UIKit Touch + Metal Vector Ink Layer (concrete IsolatedEditorNode keeps UIViewRepresentable identity)
+                IsolatedEditorNode {
+                    inkCanvasLayerView(containerWidth: geo.size.width)
+                }
 
                 // Floating 1-finger Tap-to-Paste menu pill at canvas tap location
                 if let pastePt = pendingPasteCanvasPoint,
                    (copiedLassoPayload != nil || copiedTextBoxPayload != nil) {
-                    floatingPastePillView(pastePt: pastePt, containerSize: geo.size)
+                    LazyTypeErasedNode {
+                        floatingPastePillView(pastePt: pastePt, containerSize: geo.size)
+                    }
                 }
 
                 // 5. Above-Ink Elements (Shapes/Images/Stickers with zOrder > inkZOrder, TextBoxes/Media >= inkZOrder) + Selection Handles
-                interactiveOverlaysLayer
-
-                // 5b. Masking Tape ALWAYS stays at the very front above Text, Shapes, Images, Stickers, Ink, and Media
-                TapeCanvasOverlayView(
-                    document: document,
-                    viewport: viewport,
-                    lassoShiftedTapeIDs: Set(lassoSelectedTapeIDs),
-                    lassoDragTranslation: lassoDragTranslationCanvas
-                )
-                .allowsHitTesting(false)
-
-                // 6. Full-Viewport Compass Ruler Overlay (`Tools.mp4` 0:29–1:05)
-                if showRulerAlongsideTools {
-                    RulerOverlayView(
-                        isPresented: Binding(
-                            get: { showRulerAlongsideTools },
-                            set: { show in
-                                showRulerPersistent = show
-                                if !show && activeTool == .ruler {
-                                    activeTool = previousInkTool
-                                }
-                            }
-                        ),
-                        center: $rulerCenter,
-                        angleDegrees: $rulerAngleDegrees,
-                        unit: $rulerUnit,
-                        viewport: viewport,
-                        containerSize: geo.size,
-                        palette: palette
-                    )
+                LazyTypeErasedNode {
+                    interactiveOverlaysLayer
                 }
 
-                // 7. Dockable 4-Edge Toolbar, Top Controls, Zoom Pill, Search, Text Bar & Drawers
-                editorChromeLayer(containerSize: geo.size)
-
-                // 7b. Apple Pencil Pro Squeeze Arch Menu anchored near hover pose
-                if showSqueezeArchMenu {
-                    PencilSqueezeArchMenu(
-                        activeTool: $activeTool,
-                        styleState: $styleState,
-                        eraserMode: $eraserMode,
-                        eraserRadius: $eraserRadius,
+                // 5a. Tables, Mind Maps & Pins
+                LazyTypeErasedNode {
+                    CanvasRichObjectsOverlayLayer(
+                        document: $document,
+                        viewport: viewport,
                         palette: palette,
                         isDarkPaper: document.paperColor.isDarkPaper,
                         contentMatchesTheme: settings.contentMatchesTheme,
-                        anchorPoint: squeezeArchAnchorPoint,
+                        selectedTableID: $selectedTableID,
+                        editingCell: $editingTableCell,
+                        selectedNodeRef: $selectedMindMapNodeRef,
+                        editingPinID: $editingPinID,
                         containerSize: geo.size,
-                        canUndo: !undoStack.isEmpty,
-                        onUndo: { performUndo() },
-                        onColorPickCustom: { swiftUIColor in
-                            let uiColor = UIColor(swiftUIColor)
-                            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
-                            uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
-                            let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
-                            switch activeTool {
-                            case .pencil: styleState.pencilColor = picked
-                            case .highlighter: styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 0.42)
-                            default: styleState.penColor = picked
-                            }
+                        lassoShiftedMindMapIDs: Set(lassoSelectedMindMapIDs),
+                        lassoShiftedPinIDs: Set(lassoSelectedPinIDs),
+                        lassoShiftedTableIDs: Set(lassoSelectedTableIDs),
+                        lassoDragTranslation: lassoDragTranslationCanvas,
+                        clampTableRect: { rect in clampedEmbedRect(rect).rect },
+                        onDuplicatePin: { pinID in
+                            guard let src = document.pins.first(where: { $0.id == pinID }) else { return }
+                            pushUndoSnapshot()
+                            var copy = src
+                            copy.id = UUID()
+                            copy.title = src.title.isEmpty ? "Pin" : "\(src.title) Copy"
+                            copy.position = Vec2(src.position.x + 28, src.position.y + 28)
+                            document.pins.append(copy)
+                            editingPinID = copy.id
+                            document.modifiedAt = Date()
+                            onSaveDocument(document)
                         },
-                        onSqueezeToggle: {
-                            togglePencilSqueezeArchMenu(at: nil)
-                        },
-                        onDismiss: {
-                            withAnimation(.spring(response: 0.20, dampingFraction: 0.86)) {
-                                showSqueezeArchMenu = false
-                            }
+                        onPushUndo: { pushUndoSnapshot() },
+                        onSave: {
+                            document.modifiedAt = Date()
+                            onSaveDocument(document)
                         }
                     )
-                    .zIndex(46)
-                    .transition(.scale(scale: 0.90).combined(with: .opacity))
+                }
+
+                // 5b. Masking Tape ALWAYS stays at the very front above Text, Shapes, Images, Stickers, Ink, and Media
+                LazyTypeErasedNode {
+                    TapeCanvasOverlayView(
+                        document: document,
+                        viewport: viewport,
+                        lassoShiftedTapeIDs: Set(lassoSelectedTapeIDs),
+                        lassoDragTranslation: lassoDragTranslationCanvas
+                    )
+                    .allowsHitTesting(false)
+                }
+
+                // 6. Full-Viewport Compass Ruler Overlay (`Tools.mp4` 0:29–1:05)
+                if showRulerAlongsideTools {
+                    LazyTypeErasedNode {
+                        RulerOverlayView(
+                            isPresented: Binding(
+                                get: { showRulerAlongsideTools },
+                                set: { show in
+                                    showRulerPersistent = show
+                                    if !show && activeTool == .ruler {
+                                        activeTool = previousInkTool
+                                    }
+                                }
+                            ),
+                            center: $rulerCenter,
+                            angleDegrees: $rulerAngleDegrees,
+                            unit: $rulerUnit,
+                            viewport: viewport,
+                            containerSize: geo.size,
+                            palette: palette
+                        )
+                    }
+                }
+
+                // 6b. Interactive Drafting Compass, Long-Press Action Pill, Pins & Calculator Overlays
+                if showCompassOverlay {
+                    LazyTypeErasedNode {
+                        compassOverlayLayer
+                    }
+                    .zIndex(39)
+                }
+                if showPinsPanel || showCalculator || longPressCanvasMenuPoint != nil {
+                    LazyTypeErasedNode {
+                        ZStack {
+                            auxiliaryOverlaysLayer(containerSize: geo.size)
+                        }
+                    }
+                    .zIndex(48)
+                }
+
+                // 7. Dockable 4-Edge Toolbar, Top Controls, Zoom Pill, Search, Text Bar & Drawers
+                LazyTypeErasedNode {
+                    editorChromeLayer(containerSize: geo.size)
+                }
+                .zIndex(42)
+
+                // 7b. Apple Pencil Pro Squeeze Arch Menu anchored near hover pose (single / mixed mode)
+                if !isDualCanvasSplit && showSqueezeArchMenu {
+                    squeezeArchMenuOverlay(containerSize: geo.size)
                 }
 
                 // 8. Live Ink Calibration HUD overlay for Split View tuning
-                if showCalibrationHUD {
+                if !isDualCanvasSplit && showCalibrationHUD {
                     InkCalibrationHUD(preset: $calibrationPreset, isPresented: $showCalibrationHUD)
                         .zIndex(50)
                 }
 
-                // 9. Transient Toast Notification
-                if let toastMessage {
+                // 9. One-Finger Shift Constrain indicator pill + Transient Toast Notification
+                if !isDualCanvasSplit && modifierTracker.isShiftHeldPublished && (activeTool == .shapes || selectedShapeID != nil) {
+                    VStack {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("1:1 Shift Lock")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(palette.accentBlue.opacity(0.90), in: Capsule())
+                        .shadow(color: .black.opacity(0.20), radius: 4, y: 2)
+                        .padding(.top, 64)
+                        Spacer()
+                    }
+                    .allowsHitTesting(false)
+                    .zIndex(51)
+                }
+
+                if !isDualCanvasSplit, activeTool == .addSpace {
+                    spaceDividerOverlay(containerSize: geo.size)
+                }
+
+                if !isDualCanvasSplit, let toastMessage {
                     VStack {
                         Spacer()
                         Text(toastMessage)
@@ -785,9 +1607,16 @@ public struct NoteEditorView: View {
             .onAppear {
                 containerSize = geo.size
                 rulerCenter = CGPoint(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
-                if !hasAppliedInitialCentering && geo.size.width > 120 && geo.size.height > 120 {
-                    centerDocumentInViewport(size: geo.size)
-                    hasAppliedInitialCentering = true
+                if initialSearchJump != nil && !hasAppliedInitialSearchJump && geo.size.width > 120 && geo.size.height > 120 {
+                    applyInitialSearchJumpIfNeeded(size: geo.size)
+                } else if !hasAppliedInitialCentering && geo.size.width > 120 && geo.size.height > 120 {
+                    if restoreSavedViewportIfAvailable(size: geo.size) {
+                        hasAppliedInitialCentering = true
+                        userHasManuallyNavigated = true
+                    } else {
+                        centerDocumentInViewport(size: geo.size)
+                        hasAppliedInitialCentering = true
+                    }
                 }
             }
             .onChange(of: document.shapes) { _, latestShapes in
@@ -845,7 +1674,17 @@ public struct NoteEditorView: View {
             .onChange(of: geo.size) { _, newSize in
                 containerSize = newSize
                 if newSize.width > 120 && newSize.height > 120 {
-                    if !userHasManuallyNavigated {
+                    if initialSearchJump != nil && !hasAppliedInitialSearchJump {
+                        applyInitialSearchJumpIfNeeded(size: newSize)
+                    } else if !hasAppliedInitialCentering {
+                        if restoreSavedViewportIfAvailable(size: newSize) {
+                            hasAppliedInitialCentering = true
+                            userHasManuallyNavigated = true
+                        } else {
+                            centerDocumentInViewport(size: newSize)
+                            hasAppliedInitialCentering = true
+                        }
+                    } else if !userHasManuallyNavigated {
                         centerDocumentInViewport(size: newSize)
                         hasAppliedInitialCentering = true
                     } else {
@@ -854,6 +1693,7 @@ public struct NoteEditorView: View {
                 }
             }
         }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     // MARK: - Split Canvas Subviews for Fast Swift Type-Checking
@@ -892,6 +1732,7 @@ public struct NoteEditorView: View {
             layoutMode: document.layoutMode,
             basePageWidth: document.pages.first?.width ?? document.paperSize.pointSize.width,
             activeRulerGeometry: currentRulerGeometry,
+            activeCompassGeometry: currentCompassGeometry,
             calibrationPreset: calibrationPreset,
             settings: settings,
             palette: palette,
@@ -899,6 +1740,15 @@ public struct NoteEditorView: View {
             activeAudioTimeProvider: { audioManager.activeSyncTimestamp },
             pageIndexForPoint: { pageIndex(at: $0) },
             pageBoundsForPoint: document.layoutMode == .whiteboard ? nil : { pageBounds(at: $0) },
+            isActiveSplitPane: secondaryDocument == nil || !focusedSplitPaneIsSecondary,
+            shouldResignFirstResponderOnTouch: (
+                editingTextBoxID != nil ||
+                editingShapeLabelID != nil ||
+                showInNoteSearch ||
+                editingPinID != nil ||
+                editingTableCell != nil
+            ),
+            structureNonce: canvasStructureNonce,
             onViewportChange: { newViewport in
                 pendingPasteCanvasPoint = nil
                 userHasManuallyNavigated = true
@@ -910,6 +1760,7 @@ public struct NoteEditorView: View {
                         currentPageIndex = visibleIdx
                     }
                 }
+                viewportSyncTick &+= 1
             },
             onCommitStroke: { stroke in
                 var committedStroke = stroke
@@ -918,6 +1769,7 @@ public struct NoteEditorView: View {
                     in: document.stickers,
                     layoutMode: document.layoutMode
                 )
+                guard committedStroke.isRenderableInk else { return }
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 liveArrowTransform = nil
@@ -980,6 +1832,7 @@ public struct NoteEditorView: View {
                     in: document.stickers,
                     layoutMode: document.layoutMode
                 )
+                guard shape.isRenderableShape else { return }
                 document.shapes.append(shape)
                 appendPageIfTouchedLastPage(pageIndex: pIdx)
                 document.modifiedAt = Date()
@@ -988,11 +1841,17 @@ public struct NoteEditorView: View {
                 selectedStickerID = nil
                 selectedMediaEmbedID = nil
                 clearLassoSelection()
+                showShapeActionFillPopover = false
+                showShapeActionStrokePopover = false
+                shapeDragStartRect = nil
+                shapeRotateStartAngle = nil
+                arrowDragStart = nil
                 selectedShapeID = shape.id
-                AppLogManager.shared.log(.info, category: "SHAPE", "Created interactive shape \(kind.rawValue) on page \(shape.pageIndex + 1)")
+                AppLogManager.shared.logSync(.info, category: "SHAPE", "Created interactive shape \(kind.rawValue) on page \(shape.pageIndex + 1)")
                 onSaveDocument(document)
             },
             onBeginEraseGesture: {
+                focusedSplitPaneIsSecondary = false
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 liveArrowTransform = nil
@@ -1024,6 +1883,17 @@ public struct NoteEditorView: View {
                 }
                 didEraseMutateDocument = true
             },
+            onFlushEraseBatch: { removedIDs, addedStrokes in
+                guard !removedIDs.isEmpty || !addedStrokes.isEmpty else { return }
+                if !hasPushedUndoInEraseGesture {
+                    pushUndoSnapshot()
+                    hasPushedUndoInEraseGesture = true
+                }
+                let removedSet = Set(removedIDs)
+                document.strokes.removeAll { removedSet.contains($0.id) }
+                document.strokes.append(contentsOf: addedStrokes)
+                didEraseMutateDocument = true
+            },
             onEraseShapesAndTapes: { a, b, radius, mode in
                 eraseShapesAndTapes(from: a, to: b, radius: radius, mode: mode)
             },
@@ -1042,26 +1912,33 @@ public struct NoteEditorView: View {
                 }
                 hasPushedUndoInEraseGesture = false
             },
+            onCancelEraseGesture: {
+                revertInFlightEraseGesture()
+            },
             onCompleteLasso: { polygon, selectedStrokeIDs in
+                focusedSplitPaneIsSecondary = false
                 pendingPasteCanvasPoint = nil
                 handleLassoCompleted(polygon: polygon, strokeIDs: selectedStrokeIDs)
             },
             onUpdateLassoDrag: { translation, ended in
                 pendingPasteCanvasPoint = nil
+                let clamped = clampedLassoDragTranslation(translation)
                 if ended {
-                    lassoDragTranslationCanvas = translation
+                    lassoDragTranslationCanvas = clamped
                     commitLassoTranslation()
                 } else {
-                    lassoDragTranslationCanvas = translation
+                    lassoDragTranslationCanvas = clamped
                 }
             },
             onClearLassoSelection: {
                 clearLassoSelection()
             },
             onTapStrokeAudio: { offsetSeconds in
+                focusedSplitPaneIsSecondary = false
                 playFirstAudioTrack(seekTo: offsetSeconds)
             },
             onCreateTapeStrip: { points in
+                focusedSplitPaneIsSecondary = false
                 pendingPasteCanvasPoint = nil
                 guard let first = points.first, let last = points.last, points.count >= 2 else { return }
                 pushUndoSnapshot()
@@ -1083,6 +1960,7 @@ public struct NoteEditorView: View {
                 onSaveDocument(document)
             },
             onTapTapeStrip: { tapeID in
+                focusedSplitPaneIsSecondary = false
                 if let idx = document.tapes.firstIndex(where: { $0.id == tapeID }) {
                     document.tapes[idx].isRevealed.toggle()
                     document.modifiedAt = Date()
@@ -1090,23 +1968,42 @@ public struct NoteEditorView: View {
                 }
             },
             onTapTextCanvas: { canvasPt in
+                focusedSplitPaneIsSecondary = false
                 pendingPasteCanvasPoint = nil
                 handleTapTextCanvas(at: canvasPt)
             },
             onSingleFingerTapCanvas: { canvasPt in
+                focusedSplitPaneIsSecondary = false
                 handleFingerSingleTapOnCanvas(at: canvasPt)
             },
             onTapFillShape: { canvasPoint in
+                focusedSplitPaneIsSecondary = false
                 fillClosedShapeOrStroke(at: canvasPoint)
             },
-            onTwoFingerUndo: { performUndo() },
-            onThreeFingerRedo: { performRedo() },
-            onPencilDoubleTap: { togglePencilEraser() },
+            onTwoFingerUndo: {
+                focusedSplitPaneIsSecondary = false
+                performUndo()
+            },
+            onThreeFingerRedo: {
+                focusedSplitPaneIsSecondary = false
+                performRedo()
+            },
+            onPencilDoubleTap: {
+                focusedSplitPaneIsSecondary = false
+                togglePencilEraser()
+            },
             onPencilSqueezePalette: { viewPt in
+                focusedSplitPaneIsSecondary = false
                 togglePencilSqueezeArchMenu(at: viewPt)
             },
             onMultiNoteSwitcher: {
                 withAnimation(.spring(response: 0.28)) { showNoteSwitcher = true }
+            },
+            onLongPressBlankCanvas: { canvasPt in
+                pendingPasteCanvasPoint = nil
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                    longPressCanvasMenuPoint = canvasPt
+                }
             },
             viewportExternal: viewport
         )
@@ -1153,6 +2050,7 @@ public struct NoteEditorView: View {
         let lassoShiftedBoxes = Set(lassoSelectedTextBoxIDs)
         let shiftedStickers = Set(lassoSelectedStickerIDs)
         let shiftedTapes = Set(lassoSelectedTapeIDs)
+        let shiftedImages = Set(lassoSelectedImageIDs)
         let activeElementDelta = directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas
         return ZStack(alignment: .topLeading) {
             ForEach(document.shapes.filter { $0.zOrder < inkZ }, id: \.id) { sh in
@@ -1169,12 +2067,14 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     committedShapeOverrides: lassoCommittedShapeOverrides,
                     filterElementsAboveInk: nil,
                     includePattern: false,
                     includeElements: true,
-                    onlyItemID: sh.id
+                    onlyItemID: sh.id,
+                    editingShapeLabelID: editingShapeLabelID
                 )
                 .zIndex(sh.zOrder)
             }
@@ -1191,6 +2091,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     filterElementsAboveInk: nil,
                     includePattern: false,
@@ -1213,6 +2114,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     committedStickerOverrides: committedStickerOverrides,
                     filterElementsAboveInk: nil,
@@ -1237,13 +2139,15 @@ public struct NoteEditorView: View {
                 lassoShiftedShapeIDs: lassoShiftedShapes,
                 lassoShiftedStickerIDs: shiftedStickers,
                 lassoShiftedTapeIDs: shiftedTapes,
+                lassoShiftedImageIDs: shiftedImages,
                 lassoDragTranslation: activeElementDelta,
                 committedShapeOverrides: lassoCommittedShapeOverrides,
                 committedStickerOverrides: committedStickerOverrides,
                 filterElementsAboveInk: false,
                 includePattern: false,
                 includeElements: true,
-                filterExactZOrder: inkZ
+                filterExactZOrder: inkZ,
+                editingShapeLabelID: editingShapeLabelID
             )
             .zIndex(inkZ)
 
@@ -1260,6 +2164,7 @@ public struct NoteEditorView: View {
         let lassoShiftedBoxes = Set(lassoSelectedTextBoxIDs)
         let shiftedStickers = Set(lassoSelectedStickerIDs)
         let shiftedTapes = Set(lassoSelectedTapeIDs)
+        let shiftedImages = Set(lassoSelectedImageIDs)
         let activeElementDelta = directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas
 
         return ZStack(alignment: .topLeading) {
@@ -1277,12 +2182,14 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     committedShapeOverrides: lassoCommittedShapeOverrides,
                     filterElementsAboveInk: true,
                     includePattern: false,
                     includeElements: true,
-                    onlyItemID: sh.id
+                    onlyItemID: sh.id,
+                    editingShapeLabelID: editingShapeLabelID
                 )
                 .zIndex(sh.zOrder)
             }
@@ -1299,6 +2206,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     filterElementsAboveInk: true,
                     includePattern: false,
@@ -1321,6 +2229,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     committedStickerOverrides: committedStickerOverrides,
                     filterElementsAboveInk: true,
@@ -1375,13 +2284,13 @@ public struct NoteEditorView: View {
                                             Double(val.translation.width / viewport.zoom),
                                             Double(val.translation.height / viewport.zoom)
                                         )
-                                        liveStickerTransform = (
-                                            id: st.id,
-                                            rect: RectD(x: base.x + delta.x, y: base.y + delta.y, width: base.width, height: base.height)
-                                        )
+                                        let candidate = RectD(x: base.x + delta.x, y: base.y + delta.y, width: base.width, height: base.height)
+                                        let clamped = clampedEmbedRect(candidate).rect
+                                        let effectiveDelta = Vec2(clamped.x - base.x, clamped.y - base.y)
+                                        liveStickerTransform = (id: st.id, rect: clamped)
                                         if isPaperCanvasSticker(st) {
                                             directDraggedStickerID = st.id
-                                            directStickerDragDelta = delta
+                                            directStickerDragDelta = effectiveDelta
                                         }
                                     }
                                 }
@@ -1391,8 +2300,10 @@ public struct NoteEditorView: View {
                                     withTransaction(tx) {
                                         if let fin = liveStickerTransform, fin.id == st.id,
                                            let idx = document.stickers.firstIndex(where: { $0.id == st.id }) {
-                                            committedStickerOverrides[st.id] = fin.rect
-                                            document.stickers[idx].rect = fin.rect
+                                            let finClamped = clampedEmbedRect(fin.rect)
+                                            committedStickerOverrides[st.id] = finClamped.rect
+                                            document.stickers[idx].rect = finClamped.rect
+                                            document.stickers[idx].pageIndex = finClamped.pageIndex
                                         }
                                         if let draggedID = directDraggedStickerID {
                                             commitDirectStickerChildDrag(stickerID: draggedID, delta: directStickerDragDelta)
@@ -1459,7 +2370,9 @@ public struct NoteEditorView: View {
                         let newH = max(28.0, newW * aspect)
                         let newX = corner.0 == 0 ? (base.maxX - newW) : base.x
                         let newY = corner.1 == 0 ? (base.maxY - newH) : base.y
-                        liveStickerTransform = (id: sticker.id, rect: RectD(x: newX, y: newY, width: newW, height: newH))
+                        let candidate = RectD(x: newX, y: newY, width: newW, height: newH)
+                        let bounded = clampedEmbedResizeRect(candidate, pageIndex: pageIndex(at: Vec2(base.midX, base.midY)))
+                        liveStickerTransform = (id: sticker.id, rect: bounded)
                     }
                     .onEnded { _ in
                         var tx = Transaction()
@@ -1495,11 +2408,12 @@ public struct NoteEditorView: View {
             let w = max(140, CGFloat(embed.rect.width) * viewport.zoom)
             let h = max(92, CGFloat(embed.rect.height) * viewport.zoom)
             let isSel = (selectedMediaEmbedID == embed.id)
+            let handlePad: CGFloat = 18
 
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
-                    // Dedicated header drag bar — separated from video/web content so dragging never fights player touches
-                    HStack(spacing: 8) {
+                    // Dedicated header drag bar — padded clear of corner resize handles so dragging never conflicts
+                    HStack(spacing: 6) {
                         Image(systemName: embed.kind == .webArticle ? "globe" : "play.rectangle.fill")
                             .font(.system(size: max(11, 13 * min(1.2, viewport.zoom))))
                             .foregroundStyle(palette.accentBlue)
@@ -1507,31 +2421,33 @@ public struct NoteEditorView: View {
                             .font(.system(size: max(10, 12 * min(1.2, viewport.zoom)), weight: .semibold))
                             .foregroundStyle(palette.primaryText)
                             .lineLimit(1)
-                        Spacer()
+                        Spacer(minLength: 4)
+                        if !embed.isLocked {
+                            Capsule()
+                                .fill(palette.secondaryText.opacity(0.35))
+                                .frame(width: 26, height: 4)
+                        }
                         if isSel {
-                            if !embed.isLocked {
-                                Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(palette.secondaryText)
-                            }
                             Button {
                                 openMediaEmbed(embed)
                             } label: {
                                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(palette.accentBlue)
-                                    .frame(width: 24, height: 22)
+                                    .frame(width: 26, height: 24)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.leading, isSel ? 20 : 10)
+                    .padding(.trailing, isSel ? 20 : 10)
+                    .padding(.vertical, 9)
+                    .frame(minHeight: 34)
                     .background(palette.cardBackground)
                     .contentShape(Rectangle())
                     .highPriorityGesture(
-                        DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
+                        DragGesture(minimumDistance: 2, coordinateSpace: .named("EditorCanvasSpace"))
                             .onChanged { val in
                                 guard isSel, !embed.isLocked else { return }
                                 if imageDragStartRect == nil {
@@ -1540,8 +2456,15 @@ public struct NoteEditorView: View {
                                 }
                                 if let base = imageDragStartRect,
                                    let idx = document.mediaEmbeds.firstIndex(where: { $0.id == embed.id }) {
-                                    document.mediaEmbeds[idx].rect.x = base.x + Double(val.translation.width / viewport.zoom)
-                                    document.mediaEmbeds[idx].rect.y = base.y + Double(val.translation.height / viewport.zoom)
+                                    let candidate = RectD(
+                                        x: base.x + Double(val.translation.width / viewport.zoom),
+                                        y: base.y + Double(val.translation.height / viewport.zoom),
+                                        width: base.width,
+                                        height: base.height
+                                    )
+                                    let bounded = clampedEmbedRect(candidate)
+                                    document.mediaEmbeds[idx].rect = bounded.rect
+                                    document.mediaEmbeds[idx].pageIndex = bounded.pageIndex
                                 }
                             }
                             .onEnded { _ in
@@ -1554,38 +2477,44 @@ public struct NoteEditorView: View {
                     Divider().overlay(palette.cardBorder)
 
                     // Inline Web Reader OR Inline Video Player with auto-hiding media controls
-                    if embed.kind == .webArticle {
-                        if let urlStr = embed.urlString, let url = URL(string: urlStr), h >= 120 {
-                            VeritasInlineWebView(url: url, embedID: embed.id)
-                                .allowsHitTesting(isSel)
-                        } else {
-                            HStack {
-                                Text(embed.urlString ?? "Web Article")
-                                    .font(.caption)
-                                    .foregroundStyle(palette.secondaryText)
-                                    .lineLimit(2)
-                                Spacer()
+                    Group {
+                        if embed.kind == .webArticle {
+                            if let urlStr = embed.urlString, let url = URL(string: urlStr), h >= 120 {
+                                VeritasInlineWebView(
+                                    url: url,
+                                    embedID: embed.id,
+                                    pageZoom: max(0.35, min(3.0, viewport.zoom))
+                                )
+                            } else {
+                                HStack {
+                                    Text(embed.urlString ?? "Web Article")
+                                        .font(.caption)
+                                        .foregroundStyle(palette.secondaryText)
+                                        .lineLimit(2)
+                                    Spacer()
+                                }
+                                .padding(10)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                .background(palette.cardBackground)
                             }
-                            .padding(10)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .background(palette.cardBackground)
+                        } else if embed.kind == .videoFile, let assetName = embed.assetFilename {
+                            let vURL = assetDirectory.appendingPathComponent(assetName)
+                            VeritasInlineVideoView(videoURL: vURL, embedID: embed.id, onRequestFullscreen: { openMediaEmbed(embed) })
+                        } else if let urlStr = embed.urlString, let url = URL(string: urlStr) {
+                            VeritasInlineWebView(
+                                url: url,
+                                embedID: embed.id,
+                                enableInlineVideoControls: true,
+                                onRequestFullscreen: { openMediaEmbed(embed) }
+                            )
+                        } else {
+                            Color.black.opacity(0.85)
                         }
-                    } else if embed.kind == .videoFile, let assetName = embed.assetFilename {
-                        let vURL = assetDirectory.appendingPathComponent(assetName)
-                        VeritasInlineVideoView(videoURL: vURL, embedID: embed.id, onRequestFullscreen: { openMediaEmbed(embed) })
-                            .allowsHitTesting(isSel)
-                    } else if let urlStr = embed.urlString, let url = URL(string: urlStr) {
-                        VeritasInlineWebView(
-                            url: url,
-                            embedID: embed.id,
-                            enableInlineVideoControls: true,
-                            onRequestFullscreen: { openMediaEmbed(embed) }
-                        )
-                        .allowsHitTesting(isSel)
-                    } else {
-                        Color.black.opacity(0.85)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                 }
+                .frame(width: w, height: h)
                 .clipShape(RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous))
                 .background(
                     RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous)
@@ -1598,14 +2527,15 @@ public struct NoteEditorView: View {
                             lineWidth: isSel ? 2.2 : 1
                         )
                 )
+                .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+                .position(x: handlePad + w * 0.5, y: handlePad + h * 0.5)
 
                 if isSel && !embed.isLocked {
-                    mediaEmbedResizeHandles(embedID: embed.id, width: w, height: h)
-                        .zIndex(25)
+                    mediaEmbedResizeHandles(embedID: embed.id, width: w, height: h, insetPad: handlePad)
+                        .zIndex(30)
                 }
             }
-            .frame(width: w, height: h)
-            .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+            .frame(width: w + handlePad * 2, height: h + handlePad * 2)
             .allowsHitTesting(isSel)
             .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
             .zIndex(embed.zOrder)
@@ -1613,7 +2543,7 @@ public struct NoteEditorView: View {
     }
 
     @ViewBuilder
-    private func mediaEmbedResizeHandles(embedID: UUID, width: CGFloat, height: CGFloat) -> some View {
+    private func mediaEmbedResizeHandles(embedID: UUID, width: CGFloat, height: CGFloat, insetPad: CGFloat) -> some View {
         let corners: [(CGFloat, CGFloat, Bool, Bool)] = [
             (0, 0, true, true),
             (1, 0, false, true),
@@ -1624,7 +2554,7 @@ public struct NoteEditorView: View {
             let spec = corners[i]
             ZStack {
                 Color.clear
-                    .frame(width: 54, height: 54)
+                    .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
                 Circle()
                     .fill(Color.white)
@@ -1661,7 +2591,23 @@ public struct NoteEditorView: View {
                         } else {
                             nh = max(96, base.height + dy)
                         }
-                        document.mediaEmbeds[idx].rect = RectD(x: nx, y: ny, width: nw, height: nh)
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                            let aspect = base.height / max(base.width, 1.0)
+                            let drivenW = max(140.0, max(nw, nh / max(aspect, 0.1)))
+                            let drivenH = max(96.0, drivenW * aspect)
+                            nx = spec.2 ? (base.maxX - drivenW) : base.x
+                            ny = spec.3 ? (base.maxY - drivenH) : base.y
+                            nw = drivenW
+                            nh = drivenH
+                        }
+                        let candidate = RectD(x: nx, y: ny, width: nw, height: nh)
+                        let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
+                        document.mediaEmbeds[idx].rect = clampedEmbedResizeRect(
+                            candidate,
+                            pageIndex: pIdx,
+                            minWidth: 140,
+                            minHeight: 96
+                        )
                     }
                     .onEnded { _ in
                         imageDragStartRect = nil
@@ -1669,19 +2615,25 @@ public struct NoteEditorView: View {
                         onSaveDocument(document)
                     }
             )
-            .position(x: spec.0 * width, y: spec.1 * height)
+            .position(x: insetPad + spec.0 * width, y: insetPad + spec.1 * height)
         }
     }
 
     @ViewBuilder
     private func shapeOverlaysLayer(lassoShiftedShapes: Set<UUID>) -> some View {
-        // A. Interactive Shapes (Only selected/editing shape intercepts gestures so unselected shapes pan smoothly!)
-        if selectedShapeID != nil || editingShapeLabelID != nil {
-            ForEach($document.shapes) { $shape in
-                let isLassoMoving = lassoShiftedShapes.contains(shape.id) && !shape.isLocked
-                let isSel = (selectedShapeID == shape.id)
-                let isEditingLabel = (editingShapeLabelID == shape.id)
-                if isSel || isEditingLabel {
+        // A. Interactive Shapes (UUID-safe single-shape lookup: avoids ForEach($document.shapes) index bindings!)
+        let activeIDs: [UUID] = {
+            var ids: [UUID] = []
+            if let selID = selectedShapeID { ids.append(selID) }
+            if let editID = editingShapeLabelID, editID != selectedShapeID { ids.append(editID) }
+            return ids
+        }()
+        if !activeIDs.isEmpty {
+            ForEach(activeIDs, id: \.self) { shapeID in
+                if let shape = document.shapes.first(where: { $0.id == shapeID }) {
+                    let isLassoMoving = lassoShiftedShapes.contains(shape.id) && !shape.isLocked
+                    let isSel = (selectedShapeID == shape.id)
+                    let isEditingLabel = (editingShapeLabelID == shape.id)
                     if shape.kind != .connector && shape.kind != .arrow {
                         let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
                         let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
@@ -1693,121 +2645,133 @@ public struct NoteEditorView: View {
                         let h = max(24, CGFloat(activeRect.height) * viewport.zoom)
 
                         ZStack {
-                        Color.white.opacity(0.001)
-                            .contentShape(Rectangle())
-                            .gesture(
-                                DragGesture(minimumDistance: 4, coordinateSpace: .named("EditorCanvasSpace"))
-                                    .onChanged { value in
-                                        guard (activeTool == .shapes || selectedShapeID == shape.id), !shape.isLocked else { return }
-                                        selectedShapeID = shape.id
-                                        selectedTextBoxID = nil
-                                        if shapeDragStartRect == nil {
-                                            pushUndoSnapshot()
-                                            shapeDragStartRect = shape.rect
+                            Color.white.opacity(0.001)
+                                .contentShape(Rectangle())
+                                .gesture(
+                                    DragGesture(minimumDistance: 4, coordinateSpace: .named("EditorCanvasSpace"))
+                                        .onChanged { value in
+                                            guard let latest = document.shapes.first(where: { $0.id == shapeID }),
+                                                  (activeTool == .shapes || selectedShapeID == shapeID),
+                                                  !latest.isLocked else { return }
+                                            selectedShapeID = shapeID
+                                            selectedTextBoxID = nil
+                                            if shapeDragStartRect == nil {
+                                                pushUndoSnapshot()
+                                                shapeDragStartRect = latest.rect
+                                            }
+                                            if let base = shapeDragStartRect {
+                                                var moved = RectD(
+                                                    x: base.x + Double(value.translation.width / viewport.zoom),
+                                                    y: base.y + Double(value.translation.height / viewport.zoom),
+                                                    width: base.width,
+                                                    height: base.height
+                                                )
+                                                if document.layoutMode != .whiteboard {
+                                                    moved = clampedShapeRect(moved, within: pageBoundsRect(forPageIndex: latest.pageIndex))
+                                                }
+                                                liveShapeTransform = (shapeID, moved, latest.rotation)
+                                            }
                                         }
-                                        if let base = shapeDragStartRect {
-                                            let moved = RectD(
-                                                x: base.x + Double(value.translation.width / viewport.zoom),
-                                                y: base.y + Double(value.translation.height / viewport.zoom),
-                                                width: base.width,
-                                                height: base.height
-                                            )
-                                            liveShapeTransform = (shape.id, moved, shape.rotation)
+                                        .onEnded { _ in
+                                            commitDirectShapeTransform(shapeID: shapeID)
                                         }
-                                    }
-                                    .onEnded { _ in
-                                        commitDirectShapeTransform(shapeID: shape.id)
-                                    }
-                            )
-                            .onTapGesture(count: 2) {
-                                selectedShapeID = shape.id
-                                selectedTextBoxID = nil
-                                editingShapeLabelID = shape.id
-                            }
-                            .onTapGesture {
-                                if editingShapeLabelID != nil && editingShapeLabelID != shape.id {
-                                    editingShapeLabelID = nil
-                                    onSaveDocument(document)
+                                )
+                                .onTapGesture(count: 2) {
+                                    selectedShapeID = shapeID
+                                    selectedTextBoxID = nil
+                                    editingShapeLabelID = shapeID
                                 }
-                                selectedTextBoxID = nil
-                                selectedShapeID = shape.id
-                            }
-
-                        if isEditingLabel {
-                            let fillContrast: ColorRGBA = {
-                                if let fill = shape.fillColor {
-                                    let lum = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b
-                                    return lum > 0.52 ? .black : .white
-                                }
-                                return (isPageBackgroundDark(atPageIndex: shape.pageIndex) && settings.contentMatchesTheme) ? .white : .black
-                            }()
-                            RichTextBoxHostView(
-                                text: Binding(
-                                    get: { shape.labelText ?? "" },
-                                    set: { shape.labelText = $0 }
-                                ),
-                                fontFamily: $document.defaultFontFamily,
-                                fontSize: .constant(14.0),
-                                isBold: .constant(false),
-                                isItalic: .constant(false),
-                                isUnderline: .constant(false),
-                                textAlignmentRaw: .constant(1),
-                                isRTL: .constant(false),
-                                narrowMargins: .constant(true),
-                                color: .constant(fillContrast),
-                                isEditing: true,
-                                isCentered: true,
-                                zoom: viewport.zoom,
-                                canvasWidth: max(60, activeRect.width - 12),
-                                displayTextColor: fillContrast,
-                                onCommit: {
-                                    document.modifiedAt = Date()
-                                    onSaveDocument(document)
-                                },
-                                onEndEditing: {
-                                    if editingShapeLabelID == shape.id {
-                                        editingShapeLabelID = nil
-                                    }
-                                    document.modifiedAt = Date()
-                                    onSaveDocument(document)
-                                }
-                            )
-                            .frame(width: max(36, w - 16), height: max(24, h - 16))
-                            .clipped()
-                        } else if isSel && (shape.labelText ?? "").isEmpty {
-                            Text("Add text")
-                                .font(.system(size: max(10, 13 * viewport.zoom)))
-                                .foregroundStyle(palette.secondaryText)
                                 .onTapGesture {
-                                    editingShapeLabelID = shape.id
+                                    if editingShapeLabelID != nil && editingShapeLabelID != shapeID {
+                                        editingShapeLabelID = nil
+                                        onSaveDocument(document)
+                                    }
+                                    selectedTextBoxID = nil
+                                    selectedShapeID = shapeID
                                 }
-                        }
 
-                        if isSel {
-                            Rectangle()
-                                .stroke(shape.isLocked ? Color.orange : palette.accentBlue, lineWidth: 1.6)
-                                .allowsHitTesting(false)
+                            if isEditingLabel {
+                                let fillContrast: ColorRGBA = {
+                                    if let fill = shape.fillColor {
+                                        let lum = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b
+                                        return lum > 0.52 ? .black : .white
+                                    }
+                                    return (isPageBackgroundDark(atPageIndex: shape.pageIndex) && settings.contentMatchesTheme) ? .white : .black
+                                }()
+                                RichTextBoxHostView(
+                                    text: Binding(
+                                        get: { document.shapes.first(where: { $0.id == shapeID })?.labelText ?? "" },
+                                        set: { newVal in
+                                            if let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) {
+                                                document.shapes[idx].labelText = newVal
+                                            }
+                                        }
+                                    ),
+                                    fontFamily: $document.defaultFontFamily,
+                                    fontSize: .constant(14.0),
+                                    isBold: .constant(false),
+                                    isItalic: .constant(false),
+                                    isUnderline: .constant(false),
+                                    textAlignmentRaw: .constant(1),
+                                    isRTL: .constant(false),
+                                    narrowMargins: .constant(true),
+                                    color: .constant(fillContrast),
+                                    isEditing: true,
+                                    isCentered: true,
+                                    zoom: viewport.zoom,
+                                    canvasWidth: max(60, activeRect.width - 12),
+                                    displayTextColor: fillContrast,
+                                    onCommit: {
+                                        document.modifiedAt = Date()
+                                        onSaveDocument(document)
+                                    },
+                                    onEndEditing: {
+                                        if editingShapeLabelID == shapeID {
+                                            editingShapeLabelID = nil
+                                        }
+                                        document.modifiedAt = Date()
+                                        onSaveDocument(document)
+                                    }
+                                )
+                                .frame(width: max(36, w - 16))
+                                .clipped()
+                            } else if isSel && (shape.labelText ?? "").isEmpty {
+                                Text("Add text")
+                                    .font(.system(size: max(10, 13 * viewport.zoom)))
+                                    .foregroundStyle(palette.secondaryText)
+                                    .onTapGesture {
+                                        editingShapeLabelID = shapeID
+                                    }
+                            }
 
-                            if shape.isLocked {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .padding(5)
-                                    .background(Color.orange, in: Circle())
-                                    .position(x: w - 6, y: 6)
+                            if isSel {
+                                Rectangle()
+                                    .stroke(shape.isLocked ? Color.orange : palette.accentBlue, lineWidth: 1.6)
                                     .allowsHitTesting(false)
-                            } else {
-                                shapeResizeHandles(shape: $shape, width: w, height: h)
-                                shapeRotateKnob(shape: $shape, width: w, height: h, centerScreen: CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5))
+
+                                if shape.isLocked {
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(5)
+                                        .background(Color.orange, in: Circle())
+                                        .position(x: w - 6, y: 6)
+                                        .allowsHitTesting(false)
+                                } else {
+                                    shapeResizeHandles(shape: shape, width: w, height: h)
+                                    if editingShapeLabelID != shapeID {
+                                        shapeChainDirectionalHandles(shape: shape, width: w, height: h)
+                                    }
+                                    shapeRotateKnob(shape: shape, width: w, height: h, centerScreen: CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5))
+                                }
                             }
                         }
+                        .rotationEffect(.radians(activeRot))
+                        .frame(width: w, height: h)
+                        .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+                    } else {
+                        arrowShapeOverlay(shape: shape, lassoShifted: isLassoMoving)
                     }
-                    .rotationEffect(.radians(activeRot))
-                    .frame(width: w, height: h)
-                    .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
-                } else {
-                    arrowShapeOverlay(shape: $shape, lassoShifted: isLassoMoving)
-                }
                 }
             }
         }
@@ -2091,73 +3055,256 @@ public struct NoteEditorView: View {
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .named("EditorCanvasSpace"))
                     .onChanged { val in
-                        lassoDragTranslationCanvas = Vec2(
+                        lassoDragTranslationCanvas = clampedLassoDragTranslation(Vec2(
                             Double(val.translation.width / viewport.zoom),
                             Double(val.translation.height / viewport.zoom)
-                        )
+                        ))
                     }
                     .onEnded { _ in
                         commitLassoTranslation()
                     }
             )
             .position(x: tl.x + 36, y: max(26, tl.y - 16))
+
+            // Corner resize anchors (same handle visuals as element transforms):
+            // drag a corner to scale the whole selection about the opposite corner.
+            ForEach(0..<4, id: \.self) { cornerIdx in
+                lassoResizeCornerHandle(
+                    cornerIndex: cornerIdx,
+                    tl: tl,
+                    w: w,
+                    h: h
+                )
+            }
         }
+    }
+
+    /// One corner resize anchor for the lasso selection. Mirrors the white
+    /// circle + accent ring look of the shape/image/text transform handles.
+    @ViewBuilder
+    private func lassoResizeCornerHandle(
+        cornerIndex: Int,
+        tl: CGPoint,
+        w: CGFloat,
+        h: CGFloat
+    ) -> some View {
+        // (nx, ny) selects which corner of the selection rect this is.
+        let specs: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        let spec = specs[cornerIndex]
+        Circle()
+            .fill(Color.white)
+            .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
+            .frame(width: 14, height: 14)
+            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            .overlay(
+                Circle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 4, height: 4)
+                    .allowsHitTesting(false)
+            )
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .position(x: tl.x + spec.0 * w, y: tl.y + spec.1 * h)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
+                    .onChanged { val in
+                        startOrContinueLassoResize(corner: spec, translation: val.translation)
+                    }
+                    .onEnded { _ in
+                        finishLassoResize()
+                    }
+            )
+    }
+
+    private func startOrContinueLassoResize(
+        corner spec: (CGFloat, CGFloat),
+        translation: CGSize
+    ) {
+        if lassoResizeStartRect == nil {
+            // Ignore the zero-translation first tick so a bare tap on a handle
+            // never pushes an undo entry.
+            guard translation.width != 0 || translation.height != 0 else { return }
+            let selection = currentLassoSelectionSets
+            guard !selection.isEmpty else { return }
+            let snapshot = CanvasSelectionTransforms.captureScaleSnapshot(of: document, selection: selection)
+            guard !snapshot.isEmpty else { return }
+            pushUndoSnapshot()
+            lassoResizeStartRect = lassoSelectionRect
+            lassoResizeBasePolygon = lassoSelectionPolygon
+            lassoResizeSnapshot = snapshot
+            lassoResizeCorner = spec
+        }
+        guard let base = lassoResizeStartRect,
+              let snapshot = lassoResizeSnapshot,
+              let corner = lassoResizeCorner else { return }
+
+        let dx = Double(translation.width / viewport.zoom)
+        let dy = Double(translation.height / viewport.zoom)
+        // Anchor = the corner opposite the dragged one.
+        let anchor = Vec2(
+            corner.0 == 0 ? base.maxX : base.x,
+            corner.1 == 0 ? base.maxY : base.y
+        )
+        let minSide = 24.0
+        var newW = max(minSide, corner.0 == 0 ? base.width - dx : base.width + dx)
+        var newH = max(minSide, corner.1 == 0 ? base.height - dy : base.height + dy)
+        // Two-finger Shift hold: lock the resize to the selection's existing
+        // aspect ratio so strokes/images scale uniformly in their own shape.
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+            if abs(dx) >= abs(dy) {
+                newH = max(minSide, newW * base.height / max(base.width, 1.0))
+            } else {
+                newW = max(minSide, newH * base.width / max(base.height, 1.0))
+            }
+        }
+        // Pages mode: keep the scaled selection inside the current page so the
+        // lasso resize can never push elements past the page boundary.
+        if document.layoutMode != .whiteboard, !document.pages.isEmpty {
+            let bounds = pageBoundsRect(forPageIndex: pageIndex(at: Vec2(base.midX, base.midY)))
+            let margin = 8.0
+            if corner.0 == 0 {
+                newW = min(newW, max(minSide, anchor.x - (bounds.x + margin)))
+            } else {
+                newW = min(newW, max(minSide, (bounds.maxX - margin) - anchor.x))
+            }
+            if corner.1 == 0 {
+                newH = min(newH, max(minSide, anchor.y - (bounds.y + margin)))
+            } else {
+                newH = min(newH, max(minSide, (bounds.maxY - margin) - anchor.y))
+            }
+        }
+        let sx = newW / max(base.width, 1.0)
+        let sy = newH / max(base.height, 1.0)
+        guard sx > 0.02, sy > 0.02, (sx != 1.0 || sy != 1.0) else { return }
+
+        var doc = document
+        CanvasSelectionTransforms.applyScale(
+            snapshot,
+            scaleX: sx,
+            scaleY: sy,
+            anchor: anchor,
+            into: &doc,
+            pageIndexForPoint: { pageIndex(at: $0) }
+        )
+        doc.modifiedAt = Date()
+        document = doc
+
+        // Track the selection outline live so the handles stay under the finger.
+        let newRect = RectD(
+            x: corner.0 == 1 ? anchor.x : anchor.x - newW,
+            y: corner.1 == 1 ? anchor.y : anchor.y - newH,
+            width: newW,
+            height: newH
+        )
+        lassoSelectionRect = newRect
+        if !lassoResizeBasePolygon.isEmpty {
+            lassoSelectionPolygon = lassoResizeBasePolygon.map { p in
+                Vec2(anchor.x + (p.x - anchor.x) * sx, anchor.y + (p.y - anchor.y) * sy)
+            }
+        }
+        // Keep the Metal ink layer live: selected strokes move in the spatial
+        // index as they scale (same incremental pattern as the eraser gesture).
+        let sSet = Set(lassoSelectedStrokeIDs)
+        if !sSet.isEmpty {
+            for stroke in doc.strokes where sSet.contains(stroke.id) {
+                spatialIndex.remove(id: stroke.id)
+                spatialIndex.insert(stroke)
+            }
+            canvasStructureNonce += 1
+        }
+    }
+
+    private func finishLassoResize() {
+        guard lassoResizeStartRect != nil else { return }
+        // A Shift-locked resize just committed: the modifier fingers will lift
+        // next, and that lift must not fire a two-finger-tap Undo.
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
+        lassoResizeStartRect = nil
+        lassoResizeSnapshot = nil
+        lassoResizeCorner = nil
+        lassoResizeBasePolygon = []
+        spatialIndex.rebuild(from: document.strokes)
+        recomputeLassoSelectionBounds()
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private var currentLassoSelectionSets: CanvasSelectionSets {
+        CanvasSelectionSets(
+            strokes: Set(lassoSelectedStrokeIDs),
+            shapes: Set(lassoSelectedShapeIDs),
+            textBoxes: Set(lassoSelectedTextBoxIDs),
+            images: Set(lassoSelectedImageIDs),
+            stickers: Set(lassoSelectedStickerIDs),
+            mediaEmbeds: Set(lassoSelectedMediaIDs),
+            tapes: Set(lassoSelectedTapeIDs),
+            mindMaps: Set(lassoSelectedMindMapIDs),
+            pins: Set(lassoSelectedPinIDs),
+            tables: Set(lassoSelectedTableIDs),
+            whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
+        )
     }
 
     @ViewBuilder
     private var embeddedImageOverlaysLayer: some View {
-        // D. Embedded Photos & Scanned Document Images (drag & 4-corner resize when selected or manipulating media)
-        ForEach($document.images) { $imgObj in
+        // D. Embedded Photos & Scanned Document Images (UUID-safe direct lookup: avoids ForEach($document.images) index bindings!)
+        if let imgID = selectedImageID,
+           let imgObj = document.images.first(where: { $0.id == imgID }) {
             let isLassoMoving = Set(lassoSelectedImageIDs).contains(imgObj.id)
             let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
             let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
             let tl = viewport.canvasToView(Vec2(imgObj.rect.x + dxCanvas, imgObj.rect.y + dyCanvas))
             let w = max(32, CGFloat(imgObj.rect.width) * viewport.zoom)
             let h = max(32, CGFloat(imgObj.rect.height) * viewport.zoom)
-            let isSel = (selectedImageID == imgObj.id)
 
-            if isSel {
-                ZStack {
-                    Color.white.opacity(0.001)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 4, coordinateSpace: .named("EditorCanvasSpace"))
-                                .onChanged { val in
-                                    selectedImageID = imgObj.id
-                                    if imageDragStartRect == nil {
-                                        pushUndoSnapshot()
-                                        imageDragStartRect = imgObj.rect
-                                    }
-                                    if let base = imageDragStartRect {
-                                        imgObj.rect.x = base.x + Double(val.translation.width / viewport.zoom)
-                                        imgObj.rect.y = base.y + Double(val.translation.height / viewport.zoom)
-                                    }
+            ZStack {
+                Color.white.opacity(0.001)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 4, coordinateSpace: .named("EditorCanvasSpace"))
+                            .onChanged { val in
+                                selectedImageID = imgID
+                                if imageDragStartRect == nil {
+                                    pushUndoSnapshot()
+                                    imageDragStartRect = document.images.first(where: { $0.id == imgID })?.rect
                                 }
-                                .onEnded { _ in
-                                    imageDragStartRect = nil
-                                    document.modifiedAt = Date()
-                                    onSaveDocument(document)
+                                if let base = imageDragStartRect,
+                                   let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                    let candidate = RectD(
+                                        x: base.x + Double(val.translation.width / viewport.zoom),
+                                        y: base.y + Double(val.translation.height / viewport.zoom),
+                                        width: base.width,
+                                        height: base.height
+                                    )
+                                    let bounded = clampedEmbedRect(candidate)
+                                    document.images[idx].rect = bounded.rect
+                                    document.images[idx].pageIndex = bounded.pageIndex
                                 }
-                        )
-                        .onTapGesture {
-                            selectedImageID = isSel ? nil : imgObj.id
-                        }
-
-                    if isSel {
-                        Rectangle()
-                            .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
-                            .allowsHitTesting(false)
-                        imageResizeHandles(image: $imgObj, width: w, height: h)
+                            }
+                            .onEnded { _ in
+                                imageDragStartRect = nil
+                                document.modifiedAt = Date()
+                                onSaveDocument(document)
+                            }
+                    )
+                    .onTapGesture {
+                        selectedImageID = nil
                     }
-                }
-                .frame(width: w, height: h)
-                .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+
+                Rectangle()
+                    .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                    .allowsHitTesting(false)
+                imageResizeHandles(imageID: imgID, width: w, height: h)
             }
+            .frame(width: w, height: h)
+            .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
         }
     }
 
     @ViewBuilder
-    private func imageResizeHandles(image: Binding<VeritasImageObject>, width: CGFloat, height: CGFloat) -> some View {
+    private func imageResizeHandles(imageID: UUID, width: CGFloat, height: CGFloat) -> some View {
         let corners: [(CGFloat, CGFloat, Bool, Bool)] = [
             (0, 0, true, true),
             (1, 0, false, true),
@@ -2178,46 +3325,130 @@ public struct NoteEditorView: View {
             }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
-                        .onChanged { val in
-                            if imageDragStartRect == nil {
-                                pushUndoSnapshot()
-                                imageDragStartRect = image.wrappedValue.rect
-                            }
-                            guard let base = imageDragStartRect else { return }
-                            let dx = Double(val.translation.width / viewport.zoom)
-                            let dy = Double(val.translation.height / viewport.zoom)
-                            var nx = base.x
-                            var ny = base.y
-                            var nw = base.width
-                            var nh = base.height
-                            if spec.2 {
-                                let shift = min(dx, base.width - 36)
-                                nx += shift
-                                nw -= shift
-                            } else {
-                                nw = max(36, base.width + dx)
-                            }
-                            if spec.3 {
-                                let shift = min(dy, base.height - 36)
-                                ny += shift
-                                nh -= shift
-                            } else {
-                                nh = max(36, base.height + dy)
-                            }
-                            image.wrappedValue.rect = RectD(x: nx, y: ny, width: nw, height: nh)
+                    .onChanged { val in
+                        if imageDragStartRect == nil {
+                            pushUndoSnapshot()
+                            imageDragStartRect = document.images.first(where: { $0.id == imageID })?.rect
                         }
-                        .onEnded { _ in
-                            imageDragStartRect = nil
-                            document.modifiedAt = Date()
-                            onSaveDocument(document)
+                        guard let base = imageDragStartRect,
+                              let idx = document.images.firstIndex(where: { $0.id == imageID }) else { return }
+                        let dx = Double(val.translation.width / viewport.zoom)
+                        let dy = Double(val.translation.height / viewport.zoom)
+                        var nx = base.x
+                        var ny = base.y
+                        var nw = base.width
+                        var nh = base.height
+                        if spec.2 {
+                            let shift = min(dx, base.width - 36)
+                            nx += shift
+                            nw -= shift
+                        } else {
+                            nw = max(36, base.width + dx)
                         }
-                )
-                .position(x: spec.0 * width, y: spec.1 * height)
+                        if spec.3 {
+                            let shift = min(dy, base.height - 36)
+                            ny += shift
+                            nh -= shift
+                        } else {
+                            nh = max(36, base.height + dy)
+                        }
+                        // Two-finger Shift hold: lock to the image's existing
+                        // aspect ratio so it scales uniformly.
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                            if abs(dx) >= abs(dy) {
+                                nh = max(36, nw * base.height / max(base.width, 1.0))
+                                if spec.3 { ny = base.maxY - nh } // top edge dragged: keep bottom anchored
+                            } else {
+                                nw = max(36, nh * base.width / max(base.height, 1.0))
+                                if spec.2 { nx = base.maxX - nw } // left edge dragged: keep right anchored
+                            }
+                        }
+                        let candidate = RectD(x: nx, y: ny, width: nw, height: nh)
+                        let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
+                        document.images[idx].rect = clampedEmbedResizeRect(
+                            candidate,
+                            pageIndex: pIdx,
+                            minWidth: 36,
+                            minHeight: 36
+                        )
+                    }
+                    .onEnded { _ in
+                        // A Shift-locked image resize just committed: the
+                        // modifier fingers lift next — never read as Undo.
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+                            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+                        }
+                        imageDragStartRect = nil
+                        document.modifiedAt = Date()
+                        onSaveDocument(document)
+                    }
+            )
+            .position(x: spec.0 * width, y: spec.1 * height)
         }
     }
 
+    private static func constrainedShapeAspectAndVertices(
+        for shape: ShapeObject,
+        base: RectD
+    ) -> (aspect: Double, snappedVertices: [Vec2]?) {
+        guard shape.kind == .triangle else {
+            return (1.0, nil)
+        }
+        let eqAspect = sqrt(3.0) * 0.5
+        guard let verts = shape.customVertices, verts.count == 3 else {
+            return (eqAspect, nil)
+        }
+        let pts = verts.map { Vec2($0.x * max(base.width, 1.0), $0.y * max(base.height, 1.0)) }
+        var bestIdx = 0
+        var bestAngle = 0.0
+        for i in 0..<3 {
+            let prev = pts[(i + 2) % 3]
+            let cur = pts[i]
+            let next = pts[(i + 1) % 3]
+            let u = prev - cur
+            let v = next - cur
+            let lu = hypot(u.x, u.y)
+            let lv = hypot(v.x, v.y)
+            if lu > 1e-4 && lv > 1e-4 {
+                let cosA = min(max((u.x * v.x + u.y * v.y) / (lu * lv), -1.0), 1.0)
+                let ang = acos(cosA)
+                if ang > bestAngle {
+                    bestAngle = ang
+                    bestIdx = i
+                }
+            }
+        }
+        // >= 75 deg -> snap to perfect 45-45-90 right-angled triangle
+        if bestAngle >= (75.0 * .pi / 180.0) {
+            let rx = verts[bestIdx].x < 0.5 ? 0.0 : 1.0
+            let ry = verts[bestIdx].y < 0.5 ? 0.0 : 1.0
+            let iA = (bestIdx + 1) % 3
+            let iB = (bestIdx + 2) % 3
+            var out = verts
+            out[bestIdx] = Vec2(rx, ry)
+            let dAx = abs(verts[iA].x - rx)
+            let dBx = abs(verts[iB].x - rx)
+            if dAx >= dBx {
+                out[iA] = Vec2(1.0 - rx, ry)
+                out[iB] = Vec2(rx, 1.0 - ry)
+            } else {
+                out[iA] = Vec2(rx, 1.0 - ry)
+                out[iB] = Vec2(1.0 - rx, ry)
+            }
+            return (1.0, out)
+        }
+        // Otherwise snap to upright or inverted equilateral triangle
+        let sortedY = verts.sorted { $0.y < $1.y }
+        let pointsUp = (sortedY[1].y - sortedY[0].y) >= (sortedY[2].y - sortedY[1].y)
+        let eqVerts = pointsUp
+            ? [Vec2(0.5, 0.0), Vec2(1.0, 1.0), Vec2(0.0, 1.0)]
+            : [Vec2(0.0, 0.0), Vec2(1.0, 0.0), Vec2(0.5, 1.0)]
+        return (eqAspect, eqVerts)
+    }
+
     @ViewBuilder
-    private func shapeResizeHandles(shape: Binding<ShapeObject>, width: CGFloat, height: CGFloat) -> some View {
+    private func shapeResizeHandles(shape: ShapeObject, width: CGFloat, height: CGFloat) -> some View {
+        let shapeID = shape.id
         let handleOffsets: [(CGFloat, CGFloat, Bool, Bool, Bool, Bool)] = [
             // (nx, ny, movesMinX, movesMinY, movesMaxX, movesMaxY)
             (0, 0, true, true, false, false),
@@ -2232,17 +3463,24 @@ public struct NoteEditorView: View {
 
         ForEach(0..<handleOffsets.count, id: \.self) { i in
             let spec = handleOffsets[i]
-            Circle()
-                .fill(Color.white)
-                .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
-                .frame(width: 12, height: 12)
-                .contentShape(Circle().inset(by: -10))
-                .gesture(
-                    DragGesture(minimumDistance: 2, coordinateSpace: .named("EditorCanvasSpace"))
+            ZStack {
+                Color.clear
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+                Circle()
+                    .fill(Color.white)
+                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
+                    .frame(width: 14, height: 14)
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            }
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
                         .onChanged { val in
+                            let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
                             if shapeDragStartRect == nil {
                                 pushUndoSnapshot()
-                                shapeDragStartRect = shape.wrappedValue.rect
+                                shapeDragStartRect = currentShape.rect
+                                shapeDragStartVertices = currentShape.customVertices
                             }
                             guard let base = shapeDragStartRect else { return }
                             let dx = Double(val.translation.width / viewport.zoom)
@@ -2255,11 +3493,51 @@ public struct NoteEditorView: View {
                             if spec.3 { let d = min(dy, base.height - 20); newY += d; newH -= d }
                             if spec.4 { newW = max(20, base.width + dx) }
                             if spec.5 { newH = max(20, base.height + dy) }
-                            let nextRect = RectD(x: newX, y: newY, width: newW, height: newH)
-                            liveShapeTransform = (shape.wrappedValue.id, nextRect, shape.wrappedValue.rotation)
+
+                            if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                                let specResult = Self.constrainedShapeAspectAndVertices(for: currentShape, base: base)
+                                let aspect = specResult.aspect
+                                let movesX = spec.2 || spec.4
+                                let movesY = spec.3 || spec.5
+                                if movesX && movesY {
+                                    let drivenW = max(20.0, max(newW, newH / aspect))
+                                    let drivenH = drivenW * aspect
+                                    newX = spec.2 ? (base.maxX - drivenW) : base.x
+                                    newY = spec.3 ? (base.maxY - drivenH) : base.y
+                                    newW = drivenW
+                                    newH = drivenH
+                                } else if movesY {
+                                    let drivenH = max(20.0, newH)
+                                    let drivenW = max(20.0, drivenH / aspect)
+                                    newX = base.midX - drivenW * 0.5
+                                    newY = spec.3 ? (base.maxY - drivenH) : base.y
+                                    newW = drivenW
+                                    newH = drivenH
+                                } else {
+                                    let drivenW = max(20.0, newW)
+                                    let drivenH = max(20.0, drivenW * aspect)
+                                    newX = spec.2 ? (base.maxX - drivenW) : base.x
+                                    newY = base.midY - drivenH * 0.5
+                                    newW = drivenW
+                                    newH = drivenH
+                                }
+                                if let snappedVerts = specResult.snappedVertices,
+                                   let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) {
+                                    document.shapes[idx].customVertices = snappedVerts
+                                }
+                            } else if let idx = document.shapes.firstIndex(where: { $0.id == shapeID }),
+                                      document.shapes[idx].customVertices != shapeDragStartVertices {
+                                document.shapes[idx].customVertices = shapeDragStartVertices
+                            }
+
+                            var nextRect = RectD(x: newX, y: newY, width: newW, height: newH)
+                            if document.layoutMode != .whiteboard {
+                                nextRect = clampedShapeRect(nextRect, within: pageBoundsRect(forPageIndex: currentShape.pageIndex))
+                            }
+                            liveShapeTransform = (shapeID, nextRect, currentShape.rotation)
                         }
                         .onEnded { _ in
-                            commitDirectShapeTransform(shapeID: shape.wrappedValue.id)
+                            commitDirectShapeTransform(shapeID: shapeID)
                         }
                 )
                 .position(x: spec.0 * width, y: spec.1 * height)
@@ -2267,12 +3545,45 @@ public struct NoteEditorView: View {
     }
 
     @ViewBuilder
-    private func shapeRotateKnob(shape: Binding<ShapeObject>, width: CGFloat, height: CGFloat, centerScreen: CGPoint) -> some View {
+    private func shapeChainDirectionalHandles(shape: ShapeObject, width: CGFloat, height: CGFloat) -> some View {
+        let shapeID = shape.id
+        let isRotatableClosed = shape.kind != .arrow && shape.kind != .connector
+        if isRotatableClosed {
+            let specs: [(ShapeChainDirection, String, CGFloat, CGFloat)] = [
+                (.up, "arrow.up", width * 0.5, -20),
+                (.right, "arrow.right", width + 20, height * 0.5),
+                (.down, "arrow.down", width * 0.5, height + 20),
+                (.left, "arrow.left", -20, height * 0.5)
+            ]
+            ForEach(Array(specs.enumerated()), id: \.offset) { _, spec in
+                if chainDirectionFits(shape: shape, direction: spec.0) {
+                    Button {
+                        chainNewShapeFrom(shapeID: shapeID, direction: spec.0)
+                    } label: {
+                        Image(systemName: spec.1)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(palette.accentBlue, in: Circle())
+                            .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                            .shadow(color: .black.opacity(0.24), radius: 3, y: 1)
+                    }
+                    .buttonStyle(.plain)
+                    .contentShape(Circle().inset(by: -8))
+                    .position(x: spec.2, y: spec.3)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func shapeRotateKnob(shape: ShapeObject, width: CGFloat, height: CGFloat, centerScreen: CGPoint) -> some View {
+        let shapeID = shape.id
         ZStack {
             Rectangle()
                 .fill(palette.accentBlue.opacity(0.65))
-                .frame(width: 1.5, height: 18)
-                .position(x: width * 0.5, y: height + 9)
+                .frame(width: 1.5, height: 14)
+                .position(x: width * 0.5, y: height + 36)
                 .allowsHitTesting(false)
 
             Image(systemName: "arrow.triangle.2.circlepath")
@@ -2286,26 +3597,168 @@ public struct NoteEditorView: View {
                 .gesture(
                     DragGesture(minimumDistance: 2, coordinateSpace: .named("EditorCanvasSpace"))
                         .onChanged { val in
+                            let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
                             if shapeRotateStartAngle == nil {
                                 pushUndoSnapshot()
-                                shapeRotateStartAngle = shape.wrappedValue.rotation
+                                shapeRotateStartAngle = currentShape.rotation
                             }
                             let dx = Double(val.location.x - centerScreen.x)
                             let dy = Double(val.location.y - centerScreen.y)
                             var rawAngle = atan2(dy, dx) - (.pi * 0.5)
-                            // Snap lightly near 0/45/90 deg increments
+                            // Snap strictly to 45 deg when Shift finger held, or lightly near 45 deg otherwise
                             let step = Double.pi / 4.0
                             let snapped = (rawAngle / step).rounded() * step
-                            if abs(rawAngle - snapped) < 0.055 { rawAngle = snapped }
-                            let baseRect = (liveShapeTransform?.id == shape.wrappedValue.id) ? liveShapeTransform!.rect : shape.wrappedValue.rect
-                            liveShapeTransform = (shape.wrappedValue.id, baseRect, rawAngle)
+                            if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) || abs(rawAngle - snapped) < 0.055 {
+                                rawAngle = snapped
+                            }
+                            let baseRect = (liveShapeTransform?.id == shapeID) ? liveShapeTransform!.rect : currentShape.rect
+                            liveShapeTransform = (shapeID, baseRect, rawAngle)
                         }
                         .onEnded { _ in
-                            commitDirectShapeTransform(shapeID: shape.wrappedValue.id)
+                            commitDirectShapeTransform(shapeID: shapeID)
                         }
                 )
-                .position(x: width * 0.5, y: height + 26)
+                .position(x: width * 0.5, y: height + 49)
         }
+    }
+
+    private enum ShapeChainDirection {
+        case up, right, down, left
+    }
+
+    /// Pages mode only: a chain handle is shown only when the chained shape
+    /// would land fully inside the current page. Chaining in a direction that
+    /// would overflow the page boundary is hidden/disabled.
+    private func chainDirectionFits(shape: ShapeObject, direction: ShapeChainDirection) -> Bool {
+        guard document.layoutMode != .whiteboard else { return true }
+        let localDir: Vec2
+        let halfExtent: Double
+        switch direction {
+        case .up:
+            localDir = Vec2(0, -1)
+            halfExtent = shape.rect.height * 0.5
+        case .right:
+            localDir = Vec2(1, 0)
+            halfExtent = shape.rect.width * 0.5
+        case .down:
+            localDir = Vec2(0, 1)
+            halfExtent = shape.rect.height * 0.5
+        case .left:
+            localDir = Vec2(-1, 0)
+            halfExtent = shape.rect.width * 0.5
+        }
+        let cosR = cos(shape.rotation)
+        let sinR = sin(shape.rotation)
+        let dir = Vec2(
+            localDir.x * cosR - localDir.y * sinR,
+            localDir.x * sinR + localDir.y * cosR
+        )
+        let center = Vec2(
+            shape.rect.x + shape.rect.width * 0.5,
+            shape.rect.y + shape.rect.height * 0.5
+        )
+        let gap = 64.0
+        let nextCenter = center + Vec2(
+            dir.x * (halfExtent * 2.0 + gap),
+            dir.y * (halfExtent * 2.0 + gap)
+        )
+        // Rotation-invariant bounding radius of the would-be shape.
+        let radius = 0.5 * (shape.rect.width * shape.rect.width
+            + shape.rect.height * shape.rect.height).squareRoot() + 2.0
+        let bounds = pageBoundsRect(forPageIndex: shape.pageIndex)
+        let inset = bounds.insetBy(dx: radius, dy: radius)
+        guard inset.width > 0, inset.height > 0 else { return false }
+        return nextCenter.x >= inset.minX && nextCenter.x <= inset.maxX
+            && nextCenter.y >= inset.minY && nextCenter.y <= inset.maxY
+    }
+
+    private func chainNewShapeFrom(shapeID: UUID, direction: ShapeChainDirection) {
+        guard let source = document.shapes.first(where: { $0.id == shapeID }),
+              source.kind != .arrow && source.kind != .connector,
+              chainDirectionFits(shape: source, direction: direction) else { return }
+        pushUndoSnapshot()
+
+        let localDir: Vec2
+        let halfExtent: Double
+        switch direction {
+        case .up:
+            localDir = Vec2(0, -1)
+            halfExtent = source.rect.height * 0.5
+        case .right:
+            localDir = Vec2(1, 0)
+            halfExtent = source.rect.width * 0.5
+        case .down:
+            localDir = Vec2(0, 1)
+            halfExtent = source.rect.height * 0.5
+        case .left:
+            localDir = Vec2(-1, 0)
+            halfExtent = source.rect.width * 0.5
+        }
+
+        let cosR = cos(source.rotation)
+        let sinR = sin(source.rotation)
+        let dir = Vec2(
+            localDir.x * cosR - localDir.y * sinR,
+            localDir.x * sinR + localDir.y * cosR
+        )
+        let gap = 64.0
+        let sourceCenter = Vec2(
+            source.rect.x + source.rect.width * 0.5,
+            source.rect.y + source.rect.height * 0.5
+        )
+        let arrowStart = sourceCenter + Vec2(dir.x * halfExtent, dir.y * halfExtent)
+        let arrowEnd = arrowStart + Vec2(dir.x * gap, dir.y * gap)
+        let newCenter = arrowEnd + Vec2(dir.x * halfExtent, dir.y * halfExtent)
+
+        let connector = ShapeObject(
+            kind: .arrow,
+            rect: arrowBoundingRect(start: arrowStart, end: arrowEnd, control: nil),
+            strokeColor: source.strokeColor,
+            fillColor: nil,
+            strokeWidth: max(2.0, source.strokeWidth),
+            dashPattern: source.dashPattern,
+            pageIndex: source.pageIndex,
+            lineStart: arrowStart,
+            lineEnd: arrowEnd,
+            toolKind: source.toolKind,
+            zOrder: source.zOrder - 0.1
+        )
+        let newRect = RectD(
+            x: newCenter.x - source.rect.width * 0.5,
+            y: newCenter.y - source.rect.height * 0.5,
+            width: source.rect.width,
+            height: source.rect.height
+        )
+        var nextShape = ShapeObject(
+            kind: source.kind,
+            rect: newRect,
+            rotation: source.rotation,
+            strokeColor: source.strokeColor,
+            fillColor: source.fillColor,
+            strokeWidth: source.strokeWidth,
+            dashPattern: source.dashPattern,
+            pageIndex: source.pageIndex,
+            labelText: nil,
+            customVertices: source.customVertices,
+            polygonSides: source.polygonSides,
+            cornerRadius: source.cornerRadius,
+            isLocked: false,
+            toolKind: source.toolKind,
+            zOrder: source.zOrder,
+            parentStickerID: source.parentStickerID
+        )
+        StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
+            &nextShape,
+            in: document.stickers,
+            layoutMode: document.layoutMode
+        )
+
+        document.shapes.append(connector)
+        document.shapes.append(nextShape)
+        selectedShapeID = nextShape.id
+        editingShapeLabelID = nil
+        document.modifiedAt = Date()
+        onSaveDocument(document)
     }
 
     private func arrowBoundingRect(start: Vec2, end: Vec2, control: Vec2?) -> RectD {
@@ -2326,12 +3779,13 @@ public struct NoteEditorView: View {
     }
 
     @ViewBuilder
-    private func arrowShapeOverlay(shape: Binding<ShapeObject>, lassoShifted: Bool) -> some View {
-        let shift = (lassoShifted && !shape.wrappedValue.isLocked) ? lassoDragTranslationCanvas : .zero
-        let liveOv = (liveArrowTransform?.id == shape.wrappedValue.id) ? liveArrowTransform : nil
-        let baseStart = liveOv?.start ?? shape.wrappedValue.lineStart ?? Vec2(shape.wrappedValue.rect.x, shape.wrappedValue.rect.y)
-        let baseEnd = liveOv?.end ?? shape.wrappedValue.lineEnd ?? Vec2(shape.wrappedValue.rect.maxX, shape.wrappedValue.rect.maxY)
-        let baseCtrl = (liveOv != nil) ? liveOv?.control : shape.wrappedValue.controlPoint
+    private func arrowShapeOverlay(shape: ShapeObject, lassoShifted: Bool) -> some View {
+        let shapeID = shape.id
+        let shift = (lassoShifted && !shape.isLocked) ? lassoDragTranslationCanvas : .zero
+        let liveOv = (liveArrowTransform?.id == shapeID) ? liveArrowTransform : nil
+        let baseStart = liveOv?.start ?? shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+        let baseEnd = liveOv?.end ?? shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+        let baseCtrl = (liveOv != nil) ? liveOv?.control : shape.controlPoint
         let sPt = baseStart + shift
         let ePt = baseEnd + shift
         let cPt = baseCtrl.map { $0 + shift }
@@ -2341,16 +3795,12 @@ public struct NoteEditorView: View {
         let p2 = viewport.canvasToView(ePt)
         let pCtrl = cPt.map { viewport.canvasToView($0) }
         let pMid = viewport.canvasToView(midCanvas)
-        let isSel = (selectedShapeID == shape.wrappedValue.id)
+        let isSel = (selectedShapeID == shapeID)
         let hitEnabled = isSel
         let hitPath = arrowCurveHitPath(p1: p1, p2: p2, pCtrl: pCtrl)
             .strokedPath(StrokeStyle(lineWidth: 28, lineCap: .round, lineJoin: .round))
 
         ZStack(alignment: .topLeading) {
-            Color.clear
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .allowsHitTesting(false)
-
             hitPath
                 .fill(Color.white.opacity(0.001))
                 .contentShape(hitPath)
@@ -2358,13 +3808,14 @@ public struct NoteEditorView: View {
                 .onTapGesture {
                     selectedTextBoxID = nil
                     editingShapeLabelID = nil
-                    selectedShapeID = shape.wrappedValue.id
+                    selectedShapeID = shapeID
                 }
                 .gesture(
                     DragGesture(minimumDistance: 4, coordinateSpace: .named("EditorCanvasSpace"))
                         .onChanged { value in
-                            guard (activeTool == .shapes || isSel), !shape.wrappedValue.isLocked else { return }
-                            selectedShapeID = shape.wrappedValue.id
+                            let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
+                            guard (activeTool == .shapes || isSel), !currentShape.isLocked else { return }
+                            selectedShapeID = shapeID
                             selectedTextBoxID = nil
                             if arrowDragStart == nil {
                                 pushUndoSnapshot()
@@ -2372,16 +3823,25 @@ public struct NoteEditorView: View {
                             }
                             if let base = arrowDragStart {
                                 let delta = Vec2(Double(value.translation.width / viewport.zoom), Double(value.translation.height / viewport.zoom))
-                                liveArrowTransform = (shape.wrappedValue.id, base.start + delta, base.end + delta, base.control.map { $0 + delta })
+                                var nextStart = base.start + delta
+                                var nextEnd = base.end + delta
+                                var nextControl = base.control.map { $0 + delta }
+                                if document.layoutMode != .whiteboard {
+                                    let bounds = pageBoundsRect(forPageIndex: currentShape.pageIndex)
+                                    nextStart = clampedShapePoint(nextStart, within: bounds)
+                                    nextEnd = clampedShapePoint(nextEnd, within: bounds)
+                                    nextControl = nextControl.map { clampedShapePoint($0, within: bounds) }
+                                }
+                                liveArrowTransform = (shapeID, nextStart, nextEnd, nextControl)
                             }
                         }
                         .onEnded { _ in
-                            commitDirectArrowTransform(shapeID: shape.wrappedValue.id)
+                            commitDirectArrowTransform(shapeID: shapeID)
                         }
                 )
 
             if isSel {
-                if shape.wrappedValue.isLocked {
+                if shape.isLocked {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(.white)
@@ -2398,9 +3858,9 @@ public struct NoteEditorView: View {
                     .stroke(palette.accentBlue.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
                     .allowsHitTesting(false)
 
-                    arrowEndpointKnob(shape: shape, isStart: true, position: p1, curStart: baseStart, curEnd: baseEnd, curCtrl: baseCtrl)
-                    arrowEndpointKnob(shape: shape, isStart: false, position: p2, curStart: baseStart, curEnd: baseEnd, curCtrl: baseCtrl)
-                    arrowBendKnob(shape: shape, position: pMid, curStart: baseStart, curEnd: baseEnd, curCtrl: baseCtrl)
+                    arrowEndpointKnob(shapeID: shapeID, isStart: true, position: p1, curStart: baseStart, curEnd: baseEnd, curCtrl: baseCtrl)
+                    arrowEndpointKnob(shapeID: shapeID, isStart: false, position: p2, curStart: baseStart, curEnd: baseEnd, curCtrl: baseCtrl)
+                    arrowBendKnob(shapeID: shapeID, position: pMid, curStart: baseStart, curEnd: baseEnd, curCtrl: baseCtrl)
                 }
             }
         }
@@ -2408,7 +3868,7 @@ public struct NoteEditorView: View {
 
     @ViewBuilder
     private func arrowEndpointKnob(
-        shape: Binding<ShapeObject>,
+        shapeID: UUID,
         isStart: Bool,
         position: CGPoint,
         curStart: Vec2,
@@ -2430,12 +3890,27 @@ public struct NoteEditorView: View {
                         }
                         guard let base = arrowDragStart else { return }
                         let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
-                        let nextS = isStart ? (base.start + delta) : base.start
-                        let nextE = isStart ? base.end : (base.end + delta)
-                        liveArrowTransform = (shape.wrappedValue.id, nextS, nextE, base.control)
+                        var nextS = isStart ? (base.start + delta) : base.start
+                        var nextE = isStart ? base.end : (base.end + delta)
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                            if isStart {
+                                nextS = VeritasShapeConstraintHelper.snapEndpoint45(from: nextE, to: nextS)
+                            } else {
+                                nextE = VeritasShapeConstraintHelper.snapEndpoint45(from: nextS, to: nextE)
+                            }
+                        }
+                        var nextCtrl = base.control
+                        if document.layoutMode != .whiteboard,
+                           let pageIdx = document.shapes.first(where: { $0.id == shapeID })?.pageIndex {
+                            let bounds = pageBoundsRect(forPageIndex: pageIdx)
+                            nextS = clampedShapePoint(nextS, within: bounds)
+                            nextE = clampedShapePoint(nextE, within: bounds)
+                            nextCtrl = nextCtrl.map { clampedShapePoint($0, within: bounds) }
+                        }
+                        liveArrowTransform = (shapeID, nextS, nextE, nextCtrl)
                     }
                     .onEnded { _ in
-                        commitDirectArrowTransform(shapeID: shape.wrappedValue.id)
+                        commitDirectArrowTransform(shapeID: shapeID)
                     }
             )
             .position(x: position.x, y: position.y)
@@ -2443,7 +3918,7 @@ public struct NoteEditorView: View {
 
     @ViewBuilder
     private func arrowBendKnob(
-        shape: Binding<ShapeObject>,
+        shapeID: UUID,
         position: CGPoint,
         curStart: Vec2,
         curEnd: Vec2,
@@ -2461,11 +3936,12 @@ public struct NoteEditorView: View {
         .shadow(color: Color.black.opacity(0.22), radius: 3, y: 1)
         .contentShape(Circle().inset(by: -14))
         .onTapGesture(count: 2) {
+            guard let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) else { return }
             pushUndoSnapshot()
-            shape.wrappedValue.controlPoint = nil
-            let s = shape.wrappedValue.lineStart ?? curStart
-            let e = shape.wrappedValue.lineEnd ?? curEnd
-            shape.wrappedValue.rect = arrowBoundingRect(start: s, end: e, control: nil)
+            document.shapes[idx].controlPoint = nil
+            let s = document.shapes[idx].lineStart ?? curStart
+            let e = document.shapes[idx].lineEnd ?? curEnd
+            document.shapes[idx].rect = arrowBoundingRect(start: s, end: e, control: nil)
             document.modifiedAt = Date()
             onSaveDocument(document)
         }
@@ -2482,13 +3958,17 @@ public struct NoteEditorView: View {
                     let baseMid = base.control.map { ($0 * 2.0 + base.start + base.end) * 0.25 } ?? chordMid
                     let targetMid = baseMid + delta
                     let snapTol = 6.0 / max(Double(viewport.zoom), 0.25)
-                    let nextCtrl: Vec2? = targetMid.distance(to: chordMid) <= snapTol
+                    var nextCtrl: Vec2? = targetMid.distance(to: chordMid) <= snapTol
                         ? nil
                         : Vec2(targetMid.x * 2.0 - chordMid.x, targetMid.y * 2.0 - chordMid.y)
-                    liveArrowTransform = (shape.wrappedValue.id, base.start, base.end, nextCtrl)
+                    if document.layoutMode != .whiteboard,
+                       let pageIdx = document.shapes.first(where: { $0.id == shapeID })?.pageIndex {
+                        nextCtrl = nextCtrl.map { clampedShapePoint($0, within: pageBoundsRect(forPageIndex: pageIdx)) }
+                    }
+                    liveArrowTransform = (shapeID, base.start, base.end, nextCtrl)
                 }
                 .onEnded { _ in
-                    commitDirectArrowTransform(shapeID: shape.wrappedValue.id)
+                    commitDirectArrowTransform(shapeID: shapeID)
                 }
         )
         .position(x: position.x, y: position.y)
@@ -2496,12 +3976,341 @@ public struct NoteEditorView: View {
 
     // MARK: - Top / Bottom / Left / Right Floating Toolbar & Chrome
 
-    private func editorChromeLayer(containerSize: CGSize) -> some View {
-        let isEditingRichText = (editingTextBoxID != nil || editingShapeLabelID != nil)
-        let isBottomDockOverlapZoom = (settings.toolbarDock == .bottom && containerSize.width < 840)
+    private var hasActiveToolbarSubTray: Bool {
+        switch activeTool {
+        case .pen, .fountain, .calligraphy, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
+            return true
+        default:
+            return false
+        }
+    }
 
+    @ViewBuilder
+    private var topNavLeftCluster: some View {
+        HStack(spacing: 6) {
+            Button(action: dismissPrimaryEditor) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(palette.pillIcon)
+                    .frame(width: 44, height: 44)
+                    .background(palette.pillBackground, in: Circle())
+                    .overlay(Circle().stroke(palette.pillBorder, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
+            } label: {
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(palette.pillIcon)
+                    .frame(width: 40, height: 40)
+                    .background(palette.pillBackground, in: Circle())
+                    .overlay(Circle().stroke(palette.pillBorder, lineWidth: 1))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private var topNavRightCluster: some View {
+        let targetsSecondary = (isDualCanvasSplit && focusedSplitPaneIsSecondary && secondaryDocument != nil)
+        let activeCanUndo = (focusedSplitPaneIsSecondary && secondaryDocument != nil) ? canSplitUndo : !undoStack.isEmpty
+        let activeCanRedo = (focusedSplitPaneIsSecondary && secondaryDocument != nil) ? canSplitRedo : !redoStack.isEmpty
+
+        HStack(spacing: 4) {
+            Button {
+                if focusedSplitPaneIsSecondary && secondaryDocument != nil {
+                    splitUndoNonce += 1
+                } else {
+                    performUndo()
+                }
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(!activeCanUndo ? palette.secondaryText.opacity(0.45) : palette.pillIcon)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!activeCanUndo)
+
+            Button {
+                if focusedSplitPaneIsSecondary && secondaryDocument != nil {
+                    splitRedoNonce += 1
+                } else {
+                    performRedo()
+                }
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(!activeCanRedo ? palette.secondaryText.opacity(0.45) : palette.pillIcon)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!activeCanRedo)
+
+            Divider().frame(height: 18).overlay(palette.pillBorder)
+
+            if isPagedCanvas && !isDualCanvasSplit {
+                Menu {
+                    Button {
+                        exitPagesViewMode()
+                    } label: {
+                        Label(
+                            "Editing",
+                            systemImage: pagesViewMode == .editing ? "checkmark" : "pencil.and.outline"
+                        )
+                    }
+                    Button {
+                        startPagesViewMode(.presentation)
+                    } label: {
+                        Label(
+                            "Presentation",
+                            systemImage: pagesViewMode == .presentation ? "checkmark" : "play.rectangle"
+                        )
+                    }
+                    Button {
+                        startPagesViewMode(.reading)
+                    } label: {
+                        Label(
+                            "Reading Mode",
+                            systemImage: pagesViewMode == .reading ? "checkmark" : "book"
+                        )
+                    }
+                } label: {
+                    Image(systemName: pagesViewMode == .editing
+                          ? "rectangle.on.rectangle.angled"
+                          : (pagesViewMode == .presentation ? "play.rectangle.fill" : "book.fill"))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(pagesViewMode == .editing ? palette.pillIcon : palette.accentBlue)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Editing, Presentation, Reading Mode")
+            }
+
+            Menu {
+                Button { exportVectorPDFToShareSheet(fromSecondary: targetsSecondary) } label: {
+                    Label("Export Vector PDF", systemImage: "doc.richtext")
+                }
+                Button { exportVeritasNoteToShareSheet(fromSecondary: targetsSecondary) } label: {
+                    Label("Export Veritas Note (.veritas)", systemImage: "archivebox")
+                }
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(palette.pillIcon)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+
+            Menu {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showInNoteSearch.toggle() }
+                } label: {
+                    Label("Search in Note", systemImage: "magnifyingglass")
+                }
+                Button {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                        showCalculator.toggle()
+                    }
+                } label: {
+                    Label(showCalculator ? "Hide Calculator" : "Calculator", systemImage: "plus.forwardslash.minus")
+                }
+                Divider()
+                Button { insertTableAtViewportCenter() } label: {
+                    Label("Insert Table", systemImage: "tablecells")
+                }
+                Button { insertMindMapAtViewportCenter() } label: {
+                    Label("Insert Mind Map", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+                Button {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                        showPinsPanel.toggle()
+                    }
+                } label: {
+                    Label("Pins (\(document.pins.count))", systemImage: "pin")
+                }
+                Divider()
+                Button {
+                    splitActionTargetsSecondary = targetsSecondary
+                    showPaperTemplateSheet = true
+                } label: {
+                    Label("Templates & Paper", systemImage: "doc.richtext")
+                }
+                Button { showCalibrationHUD.toggle() } label: {
+                    Label("Ink Calibration HUD", systemImage: "slider.horizontal.3")
+                }
+                Button {
+                    withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
+                } label: {
+                    Label("Multi-Note Split View", systemImage: "rectangle.split.2x1")
+                }
+                Divider()
+                Menu("View Mode") {
+                    if document.layoutMode == .whiteboard {
+                        Label("Infinite Whiteboard (Locked)", systemImage: "lock.fill")
+                    } else {
+                        Button {
+                            document.layoutMode = .seamless
+                            onSaveDocument(document)
+                        } label: {
+                            Label("Seamless Vertical Scroll", systemImage: document.layoutMode == .seamless ? "checkmark" : "arrow.up.and.down")
+                        }
+                        Button {
+                            document.layoutMode = .singlePage
+                            onSaveDocument(document)
+                        } label: {
+                            Label("Single Page Swipe", systemImage: document.layoutMode == .singlePage ? "checkmark" : "arrow.left.and.right")
+                        }
+                    }
+                }
+                Button {
+                    document.isHighlighterBehindText.toggle()
+                    onSaveDocument(document)
+                } label: {
+                    Label(
+                        document.isHighlighterBehindText ? "Highlighter: Behind Ink" : "Highlighter: Over Ink",
+                        systemImage: "highlighter"
+                    )
+                }
+                Divider()
+                Button { onOpenSettings() } label: {
+                    Label("App Settings", systemImage: "gearshape")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(palette.pillIcon)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+
+            if isDualCanvasSplit {
+                Divider().frame(height: 18).overlay(palette.pillBorder)
+
+                Button { swapPrimaryAndSecondaryDocuments() } label: {
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.accentBlue)
+                        .frame(width: 34, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Swap split panes")
+
+                Button { closeSecondaryDocument() } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(palette.secondaryText)
+                        .frame(width: 34, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Close split pane")
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 40)
+        .background(palette.pillBackground, in: Capsule())
+        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+        .fixedSize()
+    }
+
+    private func swapPrimaryAndSecondaryDocuments() {
+        guard let currentSec = secondaryDocument else { return }
+        let currentPri = document
+        onSaveDocument(currentPri)
+        try? store.saveDocument(currentSec)
+        undoStack.removeAll()
+        redoStack.removeAll()
+        canSplitUndo = false
+        canSplitRedo = false
+        clearLassoSelection()
+        selectedShapeID = nil
+        selectedTextBoxID = nil
+        selectedImageID = nil
+        selectedStickerID = nil
+        selectedMediaEmbedID = nil
+        selectedWhiteboardPDFPageID = nil
+        document = currentSec
+        secondaryDocument = currentPri
+        focusedSplitPaneIsSecondary = false
+        showSplitPageManager = false
+        spatialIndex.rebuild(from: document.strokes)
+        ocrIndexer.indexEntireDocument(document)
+        showToast("Swapped split panes")
+    }
+
+    private func closeSecondaryDocument() {
+        if let sec = secondaryDocument {
+            try? store.saveDocument(sec)
+        }
+        focusedSplitPaneIsSecondary = false
+        showSplitPageManager = false
+        canSplitUndo = false
+        canSplitRedo = false
+        secondaryDocument = nil
+    }
+
+    @ViewBuilder
+    private func squeezeArchMenuOverlay(containerSize: CGSize) -> some View {
+        let activeDoc = (isDualCanvasSplit && focusedSplitPaneIsSecondary ? secondaryDocument : nil) ?? document
+        let activeCanUndo = (isDualCanvasSplit && focusedSplitPaneIsSecondary && secondaryDocument != nil) ? canSplitUndo : !undoStack.isEmpty
+        LazyTypeErasedNode {
+            PencilSqueezeArchMenu(
+                activeTool: $activeTool,
+                styleState: $styleState,
+                eraserMode: $eraserMode,
+                eraserRadius: $eraserRadius,
+                palette: palette,
+                isDarkPaper: activeDoc.paperColor.isDarkPaper,
+                contentMatchesTheme: settings.contentMatchesTheme,
+                anchorPoint: squeezeArchAnchorPoint,
+                containerSize: containerSize,
+                canUndo: activeCanUndo,
+                onUndo: {
+                    if isDualCanvasSplit && focusedSplitPaneIsSecondary && secondaryDocument != nil {
+                        splitUndoNonce += 1
+                    } else {
+                        performUndo()
+                    }
+                },
+                onColorPickCustom: { swiftUIColor in
+                    let uiColor = UIColor(swiftUIColor)
+                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+                    uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+                    let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
+                    switch activeTool {
+                    case .pencil: styleState.pencilColor = picked
+                    case .highlighter: styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 0.42)
+                    default: styleState.penColor = picked
+                    }
+                },
+                onSqueezeToggle: {
+                    togglePencilSqueezeArchMenu(at: nil)
+                },
+                onDismiss: {
+                    withAnimation(.spring(response: 0.20, dampingFraction: 0.86)) {
+                        showSqueezeArchMenu = false
+                    }
+                }
+            )
+        }
+        .zIndex(46)
+        .transition(.scale(scale: 0.90).combined(with: .opacity))
+    }
+
+    private func unifiedSplitChromeOverlay(rootSize: CGSize) -> some View {
+        let topDockNeedsSecondRow = (settings.toolbarDock == .top && rootSize.width < 680)
         return ZStack {
-            // 4 Translucent Edge Drop Zones shown while dragging the dockable toolbar
             if let dropTarget = toolbarDockDropTarget {
                 toolbarDockDropZonesOverlay(highlighted: dropTarget)
                     .allowsHitTesting(false)
@@ -2509,172 +4318,349 @@ public struct NoteEditorView: View {
             }
 
             VStack(spacing: 8) {
-                // Top Row: Back + Switcher | Optional Top Toolbar | Undo/Redo/Share/More
                 HStack(alignment: .top, spacing: 12) {
-                    HStack(spacing: 6) {
-                        Button {
-                            if audioManager.isRecording, let track = audioManager.stopRecording() {
-                                document.audioTracks.append(track)
-                                document.modifiedAt = Date()
-                            }
-                            didExplicitlyDismiss = true
-                            onSaveDocument(document)
-                            onDismissWithDocument(document)
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(palette.pillIcon)
-                                .frame(width: 40, height: 40)
-                                .background(palette.pillBackground, in: Circle())
-                                .overlay(Circle().stroke(palette.pillBorder, lineWidth: 1))
-                                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                        }
-
-                        Button {
-                            withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
-                        } label: {
-                            Image(systemName: "sidebar.left")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(palette.pillIcon)
-                                .frame(width: 38, height: 38)
-                                .background(palette.pillBackground, in: Circle())
-                                .overlay(Circle().stroke(palette.pillBorder, lineWidth: 1))
-                        }
-                    }
-
+                    topNavLeftCluster
                     Spacer(minLength: 4)
-
-                    if settings.toolbarDock == .top {
-                        floatingToolbar(containerSize: containerSize)
+                    if settings.toolbarDock == .top && !topDockNeedsSecondRow {
+                        floatingToolbar(containerSize: rootSize)
                     }
-
                     Spacer(minLength: 4)
-
-                    // Undo | Redo | Share | More
-                    HStack(spacing: 4) {
-                        let activeCanUndo = (focusedSplitPaneIsSecondary && secondaryDocument != nil) ? canSplitUndo : !undoStack.isEmpty
-                        let activeCanRedo = (focusedSplitPaneIsSecondary && secondaryDocument != nil) ? canSplitRedo : !redoStack.isEmpty
-
-                        Button {
-                            if focusedSplitPaneIsSecondary && secondaryDocument != nil {
-                                splitUndoNonce += 1
-                            } else {
-                                performUndo()
-                            }
-                        } label: {
-                            Image(systemName: "arrow.uturn.backward")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(!activeCanUndo ? palette.secondaryText.opacity(0.45) : palette.pillIcon)
-                                .frame(width: 34, height: 34)
-                        }
-                        .disabled(!activeCanUndo)
-
-                        Button {
-                            if focusedSplitPaneIsSecondary && secondaryDocument != nil {
-                                splitRedoNonce += 1
-                            } else {
-                                performRedo()
-                            }
-                        } label: {
-                            Image(systemName: "arrow.uturn.forward")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(!activeCanRedo ? palette.secondaryText.opacity(0.45) : palette.pillIcon)
-                                .frame(width: 34, height: 34)
-                        }
-                        .disabled(!activeCanRedo)
-
-                        Divider().frame(height: 18).overlay(palette.pillBorder)
-
-                        Menu {
-                            Button { exportVectorPDFToShareSheet() } label: {
-                                Label("Export Vector PDF", systemImage: "doc.richtext")
-                            }
-                            Button { exportVeritasNoteToShareSheet() } label: {
-                                Label("Export Veritas Note (.veritas)", systemImage: "archivebox")
-                            }
-                        } label: {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(palette.pillIcon)
-                                .frame(width: 34, height: 34)
-                        }
-
-                        Menu {
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.2)) { showInNoteSearch.toggle() }
-                            } label: {
-                                Label("Search in Note", systemImage: "magnifyingglass")
-                            }
-                            Button { showPaperTemplateSheet = true } label: {
-                                Label("Templates & Paper", systemImage: "doc.richtext")
-                            }
-                            Button { showCalibrationHUD.toggle() } label: {
-                                Label("Ink Calibration HUD", systemImage: "slider.horizontal.3")
-                            }
-                            Button {
-                                withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
-                            } label: {
-                                Label("Multi-Note Split View", systemImage: "rectangle.split.2x1")
-                            }
-                            Divider()
-                            Menu("View Mode") {
-                                if document.layoutMode == .whiteboard {
-                                    Label("Infinite Whiteboard (Locked)", systemImage: "lock.fill")
-                                } else {
-                                    Button {
-                                        document.layoutMode = .seamless
-                                        onSaveDocument(document)
-                                    } label: {
-                                        Label("Seamless Vertical Scroll", systemImage: document.layoutMode == .seamless ? "checkmark" : "arrow.up.and.down")
-                                    }
-                                    Button {
-                                        document.layoutMode = .singlePage
-                                        onSaveDocument(document)
-                                    } label: {
-                                        Label("Single Page Swipe", systemImage: document.layoutMode == .singlePage ? "checkmark" : "arrow.left.and.right")
-                                    }
-                                }
-                            }
-                            Button {
-                                document.isHighlighterBehindText.toggle()
-                                onSaveDocument(document)
-                            } label: {
-                                Label(
-                                    document.isHighlighterBehindText ? "Highlighter: Behind Ink" : "Highlighter: Over Ink",
-                                    systemImage: "highlighter"
-                                )
-                            }
-                            Divider()
-                            Button { onOpenSettings() } label: {
-                                Label("App Settings", systemImage: "gearshape")
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(palette.pillIcon)
-                                .frame(width: 34, height: 34)
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .frame(height: 40)
-                    .background(palette.pillBackground, in: Capsule())
-                    .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-                    .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                    topNavRightCluster
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
 
-                if showInNoteSearch {
-                    inNoteSearchPanel.padding(.horizontal, 24)
-                }
-
-                if audioManager.isRecording || !document.audioTracks.isEmpty {
-                    audioBarPill
+                if topDockNeedsSecondRow {
+                    floatingToolbar(containerSize: rootSize)
+                        .padding(.horizontal, 12)
                 }
 
                 Spacer()
 
-                // Contextual action bars (Image / Shape / Text Box / Lasso / Empty Note Quick Setup) — strictly UUID-safe!
+                if settings.toolbarDock == .bottom {
+                    floatingToolbar(containerSize: rootSize)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
+                }
+            }
+
+            if settings.toolbarDock == .left {
+                HStack {
+                    floatingToolbar(containerSize: rootSize)
+                        .padding(.leading, 12)
+                        .padding(.top, 64)
+                        .padding(.bottom, 58)
+                    Spacer()
+                }
+            } else if settings.toolbarDock == .right {
+                HStack {
+                    Spacer()
+                    floatingToolbar(containerSize: rootSize)
+                        .padding(.trailing, 12)
+                        .padding(.top, 64)
+                        .padding(.bottom, 58)
+                }
+            }
+
+            if showNoteSwitcher {
+                noteSwitcherDrawerOverlay
+            }
+
+            if showSqueezeArchMenu {
+                squeezeArchMenuOverlay(containerSize: rootSize)
+            }
+
+            if showCalibrationHUD {
+                InkCalibrationHUD(preset: $calibrationPreset, isPresented: $showCalibrationHUD)
+                    .zIndex(50)
+            }
+
+            if modifierTracker.isShiftHeldPublished && (activeTool == .shapes || selectedShapeID != nil) {
+                VStack {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("1:1 Shift Lock")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(palette.accentBlue.opacity(0.90), in: Capsule())
+                    .shadow(color: .black.opacity(0.20), radius: 4, y: 2)
+                    .padding(.top, 64)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+                .zIndex(51)
+            }
+
+            if let toastMessage {
+                VStack {
+                    Spacer()
+                    Text(toastMessage)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.ultraThickMaterial, in: Capsule())
+                        .shadow(radius: 6)
+                        .padding(.bottom, 76)
+                }
+                .transition(.opacity)
+                .allowsHitTesting(false)
+            }
+        }
+        .zIndex(60)
+    }
+
+    /// Prodrafts-inspired vertical page scrubber: drag anywhere on the rail to
+    /// scrub pages with a live page-number knob, then land instantly on release.
+    /// Pages Canvas (`.singlePage`) only — never on Infinite/whiteboard/text notes.
+    private var pageScrubberOverlay: some View {
+        let count = document.pages.count
+        let railHeight: CGFloat = min(320, max(170, containerSize.height * 0.44))
+        let knobHeight: CGFloat = 24
+        let trackHeight = max(1, railHeight - knobHeight)
+        let safeIndex = count > 1 ? max(0, min(currentPageIndex, count - 1)) : 0
+        let progress = count > 1 ? CGFloat(safeIndex) / CGFloat(count - 1) : 0
+
+        return VStack {
+            Spacer(minLength: 0)
+            ZStack(alignment: .top) {
+                Capsule()
+                    .fill(palette.pillBorder.opacity(0.65))
+                    .frame(width: 5, height: trackHeight)
+                    .padding(.top, knobHeight / 2)
+
+                Capsule()
+                    .fill(palette.accentBlue.opacity(0.55))
+                    .frame(width: 5, height: max(2, progress * trackHeight))
+                    .padding(.top, knobHeight / 2)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+
+                if count <= 40 {
+                    ForEach(0..<count, id: \.self) { tick in
+                        let p = count > 1 ? CGFloat(tick) / CGFloat(count - 1) : 0
+                        Capsule()
+                            .fill(palette.secondaryText.opacity(tick == safeIndex ? 0.7 : 0.32))
+                            .frame(width: tick == safeIndex ? 12 : 7, height: 1)
+                            .offset(
+                                x: tick == safeIndex ? 0 : 4,
+                                y: knobHeight / 2 + p * trackHeight
+                            )
+                            .allowsHitTesting(false)
+                    }
+                }
+
+                Text("\(safeIndex + 1)")
+                    .font(.system(size: 10, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: knobHeight)
+                    .background(palette.accentBlue, in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+                    .offset(y: progress * trackHeight)
+                    .allowsHitTesting(false)
+            }
+            .frame(width: 30, height: railHeight)
+            .contentShape(Rectangle())
+            // Double-tap the rail (or the floating page badge on it) to type a
+            // page number and jump straight to it.
+            .onTapGesture(count: 2) {
+                openJumpToPageInput()
+            }
+            .gesture(
+                // A small movement threshold keeps stray Pencil taps near the
+                // right edge from jumping pages; a deliberate scrub still
+                // tracks live.
+                DragGesture(minimumDistance: 6)
+                    .onChanged { value in
+                        guard count > 1 else { return }
+                        isScrubbingPages = true
+                        let raw = (value.location.y - knobHeight / 2) / trackHeight
+                        let idx = Int((min(max(raw, 0), 1) * CGFloat(count - 1)).rounded())
+                        if idx != currentPageIndex {
+                            jumpToPage(index: idx, animated: false)
+                        }
+                    }
+                    .onEnded { _ in
+                        isScrubbingPages = false
+                        jumpToPage(index: currentPageIndex, animated: true)
+                    }
+            )
+            .overlay(alignment: .leading) {
+                if isScrubbingPages {
+                    Text("\(safeIndex + 1) / \(count)")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(palette.accentBlue, in: Capsule())
+                        .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
+                        .fixedSize()
+                        .offset(x: -56)
+                        .transition(.opacity)
+                }
+            }
+            .opacity(isScrubbingPages ? 1.0 : 0.88)
+            Spacer(minLength: 0)
+        }
+        .animation(.easeOut(duration: 0.12), value: isScrubbingPages)
+    }
+
+    // MARK: - Jump to Page (typed)
+
+    /// Opens the typed page-number input (from the "Page X of Y" pill or a
+    /// double-tap on the scrollbar page badge) and focuses the field.
+    private func openJumpToPageInput() {
+        jumpToPageText = ""
+        showJumpToPage = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            jumpToPageFieldFocused = true
+        }
+    }
+
+    private func submitJumpToPage() {
+        let trimmed = jumpToPageText.trimmingCharacters(in: .whitespaces)
+        guard let page = Int(trimmed), page >= 1, !document.pages.isEmpty else {
+            showJumpToPage = false
+            return
+        }
+        let target = min(page, document.pages.count) - 1
+        showJumpToPage = false
+        jumpToPage(index: target)
+    }
+
+    /// Compact centered popover for typing a page number and jumping to it.
+    private var jumpToPagePopover: some View {
+        let pageCount = max(document.pages.count, 1)
+        return ZStack {
+            Color.black.opacity(0.001)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { showJumpToPage = false }
+
+            VStack(spacing: 12) {
+                Text("Jump to Page")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryText)
+
+                TextField("Page #", text: $jumpToPageText)
+                    .keyboardType(.numberPad)
+                    .submitLabel(.go)
+                    .onSubmit(submitJumpToPage)
+                    .focused($jumpToPageFieldFocused)
+                    .multilineTextAlignment(.center)
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .frame(width: 128, height: 40)
+                    .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(jumpToPageFieldFocused ? palette.accentBlue : palette.pillBorder, lineWidth: 1.2)
+                    )
+
+                Text("1 – \(pageCount)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(palette.secondaryText)
+
+                HStack(spacing: 10) {
+                    Button {
+                        showJumpToPage = false
+                    } label: {
+                        Text("Cancel")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(palette.cardBackground, in: Capsule())
+                            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        submitJumpToPage()
+                    } label: {
+                        Text("Go")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 8)
+                            .background(palette.accentBlue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(18)
+            .frame(width: 248)
+            .background(palette.pillBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(palette.pillBorder, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.2), radius: 12, y: 5)
+        }
+    }
+
+    private func editorChromeLayer(containerSize: CGSize) -> some View {
+        let isEditingRichText = (editingTextBoxID != nil || editingShapeLabelID != nil)
+        let topDockNeedsSecondRow = (settings.toolbarDock == .top && containerSize.width < 680)
+        let isBottomDockOverlapZoom = (
+            settings.toolbarDock == .bottom &&
+            (isDualCanvasSplit || containerSize.width < 1040 || (document.layoutMode == .singlePage && containerSize.width < 1120))
+        )
+        let verticalDockClearance: CGFloat = hasActiveToolbarSubTray ? 132 : 76
+        let pillLeadingClearance: CGFloat = settings.toolbarDock == .left ? verticalDockClearance : 16
+        let pillTrailingClearance: CGFloat = (!isDualCanvasSplit && settings.toolbarDock == .right) ? verticalDockClearance : 16
+
+        return ZStack {
+            // 4 Translucent Edge Drop Zones shown while dragging the dockable toolbar (single / mixed mode)
+            if !isDualCanvasSplit, let dropTarget = toolbarDockDropTarget {
+                toolbarDockDropZonesOverlay(highlighted: dropTarget)
+                    .allowsHitTesting(false)
+                    .zIndex(5)
+            }
+
+            VStack(spacing: 8) {
+                if isDualCanvasSplit {
+                    Color.clear
+                        .frame(height: settings.toolbarDock == .top ? 64 : 52)
+                        .allowsHitTesting(false)
+                } else {
+                    // Top Row: Back + Switcher | Optional Top Toolbar | Undo/Redo/Share/More
+                    HStack(alignment: .top, spacing: 12) {
+                        topNavLeftCluster
+                        Spacer(minLength: 4)
+                        if settings.toolbarDock == .top && !topDockNeedsSecondRow {
+                            floatingToolbar(containerSize: containerSize)
+                        }
+                        Spacer(minLength: 4)
+                        topNavRightCluster
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+
+                    if topDockNeedsSecondRow {
+                        floatingToolbar(containerSize: containerSize)
+                            .padding(.horizontal, 12)
+                    }
+                }
+
+                if showInNoteSearch {
+                    inNoteSearchPanel
+                        .padding(.leading, pillLeadingClearance)
+                        .padding(.trailing, pillTrailingClearance)
+                }
+
+                if audioManager.isRecording || !document.audioTracks.isEmpty {
+                    audioBarPill
+                        .padding(.leading, pillLeadingClearance)
+                        .padding(.trailing, pillTrailingClearance)
+                }
+
+                Spacer()
+
+                // Contextual action bars (Image / Shape / Text Box / Lasso / Empty Note Quick Setup) — direct VStack children
                 if let imgSelID = selectedImageID, document.images.contains(where: { $0.id == imgSelID }) {
                     imageSelectedActionPill(imageID: imgSelID)
                 } else if let stSelID = selectedStickerID, document.stickers.contains(where: { $0.id == stSelID }) {
@@ -2695,8 +4681,9 @@ public struct NoteEditorView: View {
                     newNoteQuickBar
                 }
 
-                // Single-row flush bottom baseline (`floatingToolbar` sits right at the bottom edge with zero dead space; `zoomPillControl` tucks into bottom-right)
+                // Single-row flush bottom baseline (`floatingToolbar` sits right at the bottom edge with zero dead space; `zoomPillControl` shifts cleanly when overlapped)
                 ZStack(alignment: .bottom) {
+                    let bottomOverlapOffset: CGFloat = isBottomDockOverlapZoom ? (hasActiveToolbarSubTray ? 108 : 60) : 0
                     HStack {
                         if document.layoutMode == .singlePage {
                             HStack(spacing: 8) {
@@ -2710,6 +4697,9 @@ public struct NoteEditorView: View {
                                 Text("Page \(currentPageIndex + 1) of \(document.pages.count)")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(palette.primaryText)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { openJumpToPageInput() }
+                                    .accessibilityLabel("Jump to page")
 
                                 Button {
                                     jumpToPage(index: min(document.pages.count - 1, currentPageIndex + 1))
@@ -2722,21 +4712,22 @@ public struct NoteEditorView: View {
                             .padding(.vertical, 5)
                             .background(palette.pillBackground, in: Capsule())
                             .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+                            .padding(.bottom, bottomOverlapOffset)
                         }
 
                         Spacer()
                         zoomPillControl
-                            .padding(.bottom, isBottomDockOverlapZoom ? 104 : 0)
+                            .padding(.bottom, bottomOverlapOffset)
                     }
                     .padding(.horizontal, 16)
 
-                    if settings.toolbarDock == .bottom {
+                    if !isDualCanvasSplit && settings.toolbarDock == .bottom {
                         floatingToolbar(containerSize: containerSize)
                     }
                 }
                 .padding(.bottom, isEditingRichText ? 6 : 8)
 
-                // Full-width Notability Bottom Text Formatting Bar (strictly UUID-safe -> zero index crashes!)
+                // Full-width Bottom Text Formatting Bar (strictly UUID-safe -> zero index crashes!)
                 if let editID = editingTextBoxID, document.textBoxes.contains(where: { $0.id == editID }) {
                     fullWidthTextFormattingBar(boxID: editID)
                 } else if let shapeEditID = editingShapeLabelID, document.shapes.contains(where: { $0.id == shapeEditID }) {
@@ -2744,100 +4735,53 @@ public struct NoteEditorView: View {
                 }
             }
 
-            // Left / Right Docked Toolbars constrained cleanly between top navigation controls and bottom zoom pill
-            if settings.toolbarDock == .left {
-                HStack {
-                    floatingToolbar(containerSize: containerSize)
-                        .padding(.leading, 12)
-                        .padding(.top, 64)
-                        .padding(.bottom, 54)
-                    Spacer()
+            // Left / Right Docked Toolbars constrained cleanly between top navigation controls and bottom zoom pill (single / mixed mode)
+            if !isDualCanvasSplit {
+                if settings.toolbarDock == .left {
+                    HStack {
+                        floatingToolbar(containerSize: containerSize)
+                            .padding(.leading, 12)
+                            .padding(.top, 64)
+                            .padding(.bottom, 58)
+                        Spacer()
+                    }
+                } else if settings.toolbarDock == .right {
+                    HStack {
+                        Spacer()
+                        floatingToolbar(containerSize: containerSize)
+                            .padding(.trailing, 12)
+                            .padding(.top, 64)
+                            .padding(.bottom, 58)
+                    }
                 }
-            } else if settings.toolbarDock == .right {
-                HStack {
-                    Spacer()
-                    floatingToolbar(containerSize: containerSize)
-                        .padding(.trailing, 12)
-                        .padding(.top, 64)
-                        .padding(.bottom, 54)
+
+                // Left-edge Multi-Note Switcher Drawer (always reads latest library summaries sorted newest-first!)
+                if showNoteSwitcher {
+                    noteSwitcherDrawerOverlay
                 }
             }
 
-            // Left-edge Multi-Note Switcher Drawer (always reads latest library summaries sorted newest-first!)
-            if showNoteSwitcher {
-                let liveSummaries = (store.loadManifestOrBootstrap().summaries.isEmpty ? allSummaries : store.loadManifestOrBootstrap().summaries)
-                    .sorted { $0.modifiedAt > $1.modifiedAt }
+            // Prodrafts-style fast page scrubber (Pages Canvas only)
+            if isPagedCanvas,
+               !isDualCanvasSplit,
+               document.pages.count > 1,
+               !showPageManager,
+               !showNoteSwitcher,
+               !showInNoteSearch {
                 HStack {
-                    MultiNoteSwitcherDrawer(
-                        summaries: liveSummaries,
-                        currentPrimaryID: document.id,
-                        secondaryNoteID: secondaryDocument?.id,
-                        palette: palette,
-                        onOpenPrimary: { chosenID in
-                            if chosenID == document.id {
-                                showNoteSwitcher = false
-                                return
-                            }
-                            if let sec = secondaryDocument, sec.id == chosenID {
-                                let oldPri = document
-                                onSaveDocument(oldPri)
-                                try? store.saveDocument(sec)
-                                undoStack.removeAll()
-                                redoStack.removeAll()
-                                canSplitUndo = false
-                                canSplitRedo = false
-                                clearLassoSelection()
-                                document = sec
-                                secondaryDocument = oldPri
-                                focusedSplitPaneIsSecondary = false
-                                spatialIndex.rebuild(from: document.strokes)
-                                ocrIndexer.indexEntireDocument(document)
-                                showNoteSwitcher = false
-                                return
-                            }
-                            if let loaded = try? store.loadDocument(id: chosenID) {
-                                onSaveDocument(document)
-                                undoStack.removeAll()
-                                redoStack.removeAll()
-                                clearLassoSelection()
-                                selectedShapeID = nil
-                                selectedTextBoxID = nil
-                                selectedImageID = nil
-                                selectedStickerID = nil
-                                selectedMediaEmbedID = nil
-                                selectedWhiteboardPDFPageID = nil
-                                document = loaded
-                                focusedSplitPaneIsSecondary = false
-                                spatialIndex.rebuild(from: document.strokes)
-                                ocrIndexer.indexEntireDocument(document)
-                                showNoteSwitcher = false
-                            }
-                        },
-                        onOpenSecondary: { chosenID in
-                            if chosenID == document.id {
-                                showToast("Note is already open on the left side")
-                                return
-                            }
-                            if let loaded = try? store.loadDocument(id: chosenID) {
-                                canSplitUndo = false
-                                canSplitRedo = false
-                                secondaryDocument = loaded
-                                focusedSplitPaneIsSecondary = true
-                                showNoteSwitcher = false
-                            }
-                        },
-                        onCloseSecondary: {
-                            if let sec = secondaryDocument {
-                                try? store.saveDocument(sec)
-                            }
-                            secondaryDocument = nil
-                        },
-                        onDismiss: { showNoteSwitcher = false }
-                    )
                     Spacer()
+                    pageScrubberOverlay
                 }
-                .transition(.move(edge: .leading))
-                .zIndex(40)
+                .padding(.vertical, 84)
+                .padding(.trailing, settings.toolbarDock == .right ? 74 : 2)
+                .transition(.opacity)
+                .zIndex(4)
+            }
+
+            // Typed Jump-to-Page input (page pill tap / scrollbar badge double-tap)
+            if showJumpToPage {
+                jumpToPagePopover
+                    .zIndex(60)
             }
 
             // Right-edge Slide-out Page & Media Manager Drawer
@@ -2853,15 +4797,27 @@ public struct NoteEditorView: View {
                         stickersDirectory: store.stickersDirectory,
                         onSelectPage: { idx in jumpToPage(index: idx) },
                         onJumpToCanvasRect: { rect in
+                            if document.layoutMode != .whiteboard {
+                                currentPageIndex = pageIndex(at: Vec2(rect.midX, rect.midY))
+                            }
                             jumpToCanvasRect(rect)
                         },
                         onSelectItemID: { itemID, kind in
+                            // Mirror a canvas tap: clear any lasso selection so
+                            // the drawer-picked item is the one highlighted.
+                            clearLassoSelection()
                             selectedShapeID = nil
+                            editingShapeLabelID = nil
                             selectedTextBoxID = nil
+                            editingTextBoxID = nil
                             selectedImageID = nil
                             selectedStickerID = nil
                             selectedMediaEmbedID = nil
                             selectedWhiteboardPDFPageID = nil
+                            selectedTableID = nil
+                            editingTableCell = nil
+                            selectedMindMapNodeRef = nil
+                            editingPinID = nil
                             switch kind {
                             case "image": selectedImageID = itemID
                             case "sticker": selectedStickerID = itemID
@@ -2870,8 +4826,50 @@ public struct NoteEditorView: View {
                             default: break
                             }
                         },
+                        onSelectMediaItems: { imageIDs, stickerIDs, mediaEmbedIDs, pdfPageIDs in
+                            clearLassoSelection()
+                            selectedShapeID = nil
+                            editingShapeLabelID = nil
+                            selectedTextBoxID = nil
+                            editingTextBoxID = nil
+                            selectedImageID = nil
+                            selectedStickerID = nil
+                            selectedMediaEmbedID = nil
+                            selectedWhiteboardPDFPageID = nil
+                            selectedTableID = nil
+                            editingTableCell = nil
+                            selectedMindMapNodeRef = nil
+                            editingPinID = nil
+                            lassoSelectedImageIDs = imageIDs
+                            lassoSelectedStickerIDs = stickerIDs
+                            lassoSelectedMediaIDs = mediaEmbedIDs
+                            lassoSelectedPDFPageIDs = pdfPageIDs
+                            recomputeLassoSelectionBounds()
+                        },
+                        onClearItemSelection: {
+                            clearLassoSelection()
+                            selectedImageID = nil
+                            selectedStickerID = nil
+                            selectedMediaEmbedID = nil
+                            selectedWhiteboardPDFPageID = nil
+                        },
+                        selectedCanvasItemKey: primarySelectedCanvasItemKey,
                         onSaveDocument: {
                             onSaveDocument(document)
+                        },
+                        onPushUndo: {
+                            pushUndoSnapshot()
+                        },
+                        onPagesRemovedFrom: { fromIdx in
+                            ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
+                        },
+                        onStructureChanged: {
+                            // Drawer edits (reorder/delete/clear/paste) move ink
+                            // between pages; rebuild so the Metal canvas culls and
+                            // draws the updated stroke set instead of stale copies,
+                            // then force an immediate redraw via the nonce.
+                            spatialIndex.rebuild(from: document.strokes)
+                            canvasStructureNonce += 1
                         }
                     )
                 }
@@ -2879,6 +4877,14 @@ public struct NoteEditorView: View {
                 .zIndex(40)
             }
         }
+    }
+
+    private var primarySelectedCanvasItemKey: String? {
+        if let id = selectedImageID { return "image:\(id.uuidString)" }
+        if let id = selectedStickerID { return "sticker:\(id.uuidString)" }
+        if let id = selectedMediaEmbedID { return "media:\(id.uuidString)" }
+        if let id = selectedWhiteboardPDFPageID { return "pdf:\(id.uuidString)" }
+        return nil
     }
 
     @ViewBuilder
@@ -2919,27 +4925,50 @@ public struct NoteEditorView: View {
     }
 
     private func floatingToolbar(containerSize: CGSize) -> some View {
-        FloatingToolbarView(
+        let targetDoc = (isDualCanvasSplit && focusedSplitPaneIsSecondary ? secondaryDocument : nil) ?? document
+        return FloatingToolbarView(
             activeTool: $activeTool,
             isRulerVisible: $showRulerPersistent,
+            isCompassVisible: $showCompassOverlay,
             eraserMode: $eraserMode,
             eraserRadius: $eraserRadius,
             styleState: $styleState,
             calibrationPreset: $calibrationPreset,
             dockEdge: $settings.toolbarDock,
             palette: palette,
-            isDarkPaper: document.paperColor.isDarkPaper,
+            isDarkPaper: targetDoc.paperColor.isDarkPaper,
             contentMatchesTheme: settings.contentMatchesTheme,
             containerSize: containerSize,
             isRecordingAudio: audioManager.isRecording,
             onTogglePageManager: {
-                withAnimation(.easeInOut(duration: 0.2)) { showPageManager.toggle() }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    // Route to whichever split pane is currently focused: the right
+                    // pane's drawer lives inside SecondarySplitPaneView.
+                    if isDualCanvasSplit && focusedSplitPaneIsSecondary && secondaryDocument != nil {
+                        showSplitPageManager.toggle()
+                    } else {
+                        showPageManager.toggle()
+                    }
+                }
             },
             onInsertAction: {
+                // Media inserts land in whichever split pane is focused.
+                splitActionTargetsSecondary = (isDualCanvasSplit && focusedSplitPaneIsSecondary && secondaryDocument != nil)
                 showInsertActionDialog = true
             },
             onToggleAudioRecording: {
-                if let newTrack = audioManager.toggleRecording(in: assetDirectory) {
+                if isDualCanvasSplit && focusedSplitPaneIsSecondary, let sec = secondaryDocument {
+                    if let newTrack = audioManager.toggleRecording(in: store.assetDirectory(for: sec.id)) {
+                        var updated = sec
+                        updated.audioTracks.append(newTrack)
+                        updated.modifiedAt = Date()
+                        secondaryDocument = updated
+                        store.scheduleSaveDocument(updated, debounce: 0.15)
+                        showToast("Audio saved (\(Int(newTrack.durationSeconds))s)")
+                    } else if audioManager.isRecording {
+                        showToast("Recording audio synced to ink...")
+                    }
+                } else if let newTrack = audioManager.toggleRecording(in: assetDirectory) {
                     pushUndoSnapshot()
                     document.audioTracks.append(newTrack)
                     onSaveDocument(document)
@@ -2964,22 +4993,85 @@ public struct NoteEditorView: View {
                 }
             },
             onClearAllTapes: {
-                clearAllTapes()
+                if isDualCanvasSplit && focusedSplitPaneIsSecondary, var sec = secondaryDocument {
+                    guard !sec.tapes.isEmpty else { return }
+                    sec.tapes.removeAll()
+                    sec.modifiedAt = Date()
+                    secondaryDocument = sec
+                    store.scheduleSaveDocument(sec, debounce: 0.15)
+                    showToast("Cleared all tapes")
+                } else {
+                    clearAllTapes()
+                }
             },
             onDragDockStateChanged: { hovered in
                 if toolbarDockDropTarget != hovered {
                     toolbarDockDropTarget = hovered
                 }
+            },
+            isInfiniteCanvas: document.layoutMode == .whiteboard,
+            selectedElementCount: lassoSelectionElementCount,
+            onAlignSelection: { command in
+                applySelectionAlignment(command)
+            },
+            onDistributeSelection: { horizontal, spacingPoints in
+                applySelectionAlignment(
+                    horizontal ? .distributeHorizontally : .distributeVertically,
+                    spacing: spacingPoints
+                )
             }
         )
+    }
+
+    /// Elements covered by the current lasso/finger selection (drives the
+    /// Alignment tool's availability).
+    private var lassoSelectionElementCount: Int {
+        currentLassoSelectionSets.count
+    }
+
+    /// Runs an Alignment tool command against the current lasso selection.
+    private func applySelectionAlignment(_ command: SelectionAlignmentCommand, spacing: Double? = nil) {
+        let selection = currentLassoSelectionSets
+        guard !selection.isEmpty else { return }
+        if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
+        if command.needsMultipleElements && selection.count < 2 { return }
+
+        pushUndoSnapshot()
+        lassoCommittedShapeOverrides.removeAll()
+        committedStickerOverrides.removeAll()
+        committedTextBoxOverrides.removeAll()
+        committedWhiteboardPDFOverrides.removeAll()
+        lassoDragTranslationCanvas = .zero
+
+        var doc = document
+        let pageRect = document.layoutMode == .whiteboard ? nil : pageBoundsRect(forPageIndex: currentPageIndex)
+        let applied = CanvasSelectionTransforms.align(
+            command,
+            to: &doc,
+            selection: selection,
+            pageRect: pageRect,
+            fixedSpacing: spacing,
+            pageIndexForPoint: { pageIndex(at: $0) }
+        )
+        guard applied else { return }
+
+        document = doc
+        spatialIndex.rebuild(from: document.strokes)
+        canvasStructureNonce += 1
+        recomputeLassoSelectionBounds()
+        document.modifiedAt = Date()
+        onSaveDocument(document)
     }
 
     private var shouldShowNewNoteQuickBar: Bool {
         !hideNewNoteQuickBar &&
         document.layoutMode != .whiteboard &&
+        document.layoutMode != .textDocument &&
         document.strokes.isEmpty &&
         document.shapes.isEmpty &&
         document.textBoxes.isEmpty &&
+        document.tables.isEmpty &&
+        document.mindMaps.isEmpty &&
         document.tapes.isEmpty &&
         document.pages.allSatisfy { $0.pdfAssetFilename == nil }
     }
@@ -2987,6 +5079,11 @@ public struct NoteEditorView: View {
     /// Matching `New Note.mp4`: generously sized bottom quick setup bar inside freshly opened blank notes.
     private var newNoteQuickBar: some View {
         HStack(spacing: 16) {
+            quickSetupChip("Text", icon: "doc.text") {
+                document.layoutMode = .textDocument
+                document.paperPattern = .blank
+                onSaveDocument(document)
+            }
             quickSetupChip("Whiteboard", icon: "scribble.variable") {
                 document.layoutMode = .whiteboard
                 document.paperSize = .whiteboard
@@ -3053,7 +5150,7 @@ public struct NoteEditorView: View {
         .buttonStyle(.plain)
     }
 
-    /// Notability floating Shape Capsule Menu (`ScreenRecording_12-04-2026 23-32-08_1.mp4`)
+    /// Floating Shape Capsule Menu
     private func shapeSelectedActionPill(shapeID: UUID) -> some View {
         let currentIdx = document.shapes.firstIndex(where: { $0.id == shapeID })
         let shape = currentIdx.map { document.shapes[$0] }
@@ -3157,8 +5254,30 @@ public struct NoteEditorView: View {
             }
             .buttonStyle(.plain)
 
-            // 6. More (Mirror H/V, Lock, Layer Order)
+            if let shape, shape.kind != .arrow && shape.kind != .connector {
+                Button {
+                    convertShapesToMindMap(rootShapeID: shapeID, explicitShapeIDs: nil)
+                } label: {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(palette.accentBlue)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Turn connected shapes into Mind Map")
+            }
+
+            // 6. More (To Mind Map, Mirror H/V, Lock, Layer Order)
             Menu {
+                if let shape, shape.kind != .arrow && shape.kind != .connector {
+                    Button {
+                        convertShapesToMindMap(rootShapeID: shapeID, explicitShapeIDs: nil)
+                    } label: {
+                        Label("Turn into Mind Map", systemImage: "point.3.connected.trianglepath.dotted")
+                    }
+                    Divider()
+                }
                 Button("Mirror Horizontal") {
                     guard let i = document.shapes.firstIndex(where: { $0.id == shapeID }) else { return }
                     pushUndoSnapshot()
@@ -3527,7 +5646,7 @@ public struct NoteEditorView: View {
         onSaveDocument(document)
     }
 
-    /// Notability floating Text Box Capsule Menu — strictly UUID-safe (zero index-out-of-range crashes!)
+    /// Floating Text Box Capsule Menu — strictly UUID-safe (zero index-out-of-range crashes!)
     private func textBoxSelectedActionPill(boxID: UUID) -> some View {
         let currentBox = document.textBoxes.first(where: { $0.id == boxID })
         let hasWideFlow = (currentBox?.rect.width ?? 0) > 340
@@ -4114,10 +6233,13 @@ public struct NoteEditorView: View {
         !lassoSelectedStickerIDs.isEmpty ||
         !lassoSelectedMediaIDs.isEmpty ||
         !lassoSelectedTapeIDs.isEmpty ||
-        !lassoSelectedPDFPageIDs.isEmpty
+        !lassoSelectedPDFPageIDs.isEmpty ||
+        !lassoSelectedMindMapIDs.isEmpty ||
+        !lassoSelectedPinIDs.isEmpty ||
+        !lassoSelectedTableIDs.isEmpty
     }
 
-    /// Notability floating Lasso Capsule Menu (`ScreenRecording_12-04-2026 23-45-43_1.mp4`) + Photoshop `+` / `−` selection modes
+    /// Floating Lasso Capsule Menu with `+` / `−` selection modes
     private var lassoActionPill: some View {
         HStack(spacing: 8) {
             // 1. Add (+) / Subtract (−) selection modes (works INSIDE or OUTSIDE current selection!)
@@ -4232,6 +6354,28 @@ public struct NoteEditorView: View {
                 .help("Ungroup / detach attached text and drawings from sticker")
             }
 
+            let lassoConvertibleShapes = document.shapes.contains {
+                lassoSelectedShapeIDs.contains($0.id) && $0.kind != .arrow && $0.kind != .connector
+            }
+            if lassoConvertibleShapes {
+                Button {
+                    convertShapesToMindMap(rootShapeID: nil, explicitShapeIDs: Set(lassoSelectedShapeIDs))
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "point.3.connected.trianglepath.dotted")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Mind Map")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(palette.accentBlue)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(palette.accentBlue.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Convert selected shapes into an editable Mind Map")
+            }
+
             // 7. Rotate 90°
             Button { rotateLassoSelection(by: .pi * 0.5) } label: {
                 Image(systemName: "rotate.right")
@@ -4241,7 +6385,7 @@ public struct NoteEditorView: View {
             }
             .buttonStyle(.plain)
 
-            // 8. More (Convert to Text, Mirror H/V, Rotate 45°)
+            // 8. More (Convert to Text, Mind Map, Mirror H/V, Rotate 45°)
             Menu {
                 if !lassoSelectedStrokeIDs.isEmpty {
                     Button {
@@ -4249,6 +6393,15 @@ public struct NoteEditorView: View {
                     } label: {
                         Label("Convert to Text", systemImage: "textformat.abc")
                     }
+                }
+                if lassoConvertibleShapes {
+                    Button {
+                        convertShapesToMindMap(rootShapeID: nil, explicitShapeIDs: Set(lassoSelectedShapeIDs))
+                    } label: {
+                        Label("Convert Shapes to Mind Map", systemImage: "point.3.connected.trianglepath.dotted")
+                    }
+                }
+                if !lassoSelectedStrokeIDs.isEmpty || lassoConvertibleShapes {
                     Divider()
                 }
                 Button("Mirror Horizontal") { mirrorLassoSelection(horizontal: true) }
@@ -4665,47 +6818,57 @@ public struct NoteEditorView: View {
     }
 
     private func jumpToSearchHit(_ hit: HandwritingSearchHit) {
-        highlightedHitRect = (hit.pageIndex, hit.normalizedRect)
+        jumpToSearchTarget(pageIndex: hit.pageIndex, normRect: hit.normalizedRect, animated: true)
+    }
+
+    private func jumpToSearchTarget(
+        pageIndex: Int,
+        normRect: RectD,
+        containerSize overrideSize: CGSize? = nil,
+        animated: Bool = true
+    ) {
+        highlightedHitRect = (pageIndex, normRect)
+        let targetSize = overrideSize ?? containerSize
         if document.layoutMode == .whiteboard {
-            if document.pages.indices.contains(hit.pageIndex),
-               document.pages[hit.pageIndex].pdfAssetFilename != nil,
-               let ox = document.pages[hit.pageIndex].originX,
-               let oy = document.pages[hit.pageIndex].originY {
-                let p = document.pages[hit.pageIndex]
+            if document.pages.indices.contains(pageIndex),
+               document.pages[pageIndex].pdfAssetFilename != nil,
+               let ox = document.pages[pageIndex].originX,
+               let oy = document.pages[pageIndex].originY {
+                let p = document.pages[pageIndex]
                 let rect = RectD(
-                    x: ox + hit.normalizedRect.x * p.width,
-                    y: oy + hit.normalizedRect.y * p.height,
-                    width: max(24.0, hit.normalizedRect.width * p.width),
-                    height: max(16.0, hit.normalizedRect.height * p.height)
+                    x: ox + normRect.x * p.width,
+                    y: oy + normRect.y * p.height,
+                    width: max(24.0, normRect.width * p.width),
+                    height: max(16.0, normRect.height * p.height)
                 )
-                jumpToCanvasRect(rect)
+                jumpToCanvasRect(rect, containerSize: targetSize, minimumZoom: 1.25, animated: animated)
                 return
             }
             let wbW = max(1.0, document.pages.first?.width ?? 4096.0)
             let wbH = max(1.0, document.pages.first?.height ?? 4096.0)
             let rect = RectD(
-                x: hit.normalizedRect.x * wbW,
-                y: hit.normalizedRect.y * wbH,
-                width: max(20.0, hit.normalizedRect.width * wbW),
-                height: max(14.0, hit.normalizedRect.height * wbH)
+                x: normRect.x * wbW,
+                y: normRect.y * wbH,
+                width: max(20.0, normRect.width * wbW),
+                height: max(14.0, normRect.height * wbH)
             )
-            jumpToCanvasRect(rect)
+            jumpToCanvasRect(rect, containerSize: targetSize, minimumZoom: 1.25, animated: animated)
             return
         }
-        guard document.pages.indices.contains(hit.pageIndex) else { return }
-        currentPageIndex = hit.pageIndex
+        guard document.pages.indices.contains(pageIndex) else { return }
+        currentPageIndex = pageIndex
         var yOffset = 0.0
-        for i in 0..<hit.pageIndex {
+        for i in 0..<pageIndex {
             yOffset += document.pages[i].height + 16.0
         }
-        let p = document.pages[hit.pageIndex]
+        let p = document.pages[pageIndex]
         let hitRect = RectD(
-            x: hit.normalizedRect.x * p.width,
-            y: yOffset + hit.normalizedRect.y * p.height,
-            width: max(24.0, hit.normalizedRect.width * p.width),
-            height: max(16.0, hit.normalizedRect.height * p.height)
+            x: normRect.x * p.width,
+            y: yOffset + normRect.y * p.height,
+            width: max(24.0, normRect.width * p.width),
+            height: max(16.0, normRect.height * p.height)
         )
-        jumpToCanvasRect(hitRect)
+        jumpToCanvasRect(hitRect, containerSize: targetSize, minimumZoom: 1.05, animated: animated)
     }
 
     // MARK: - Actions & Business Logic
@@ -4721,7 +6884,8 @@ public struct NoteEditorView: View {
             lassoMediaIDs: lassoSelectedMediaIDs,
             lassoTapeIDs: lassoSelectedTapeIDs,
             lassoPolygon: lassoSelectionPolygon,
-            lassoRect: lassoSelectionRect
+            lassoRect: lassoSelectionRect,
+            estimatedBytes: veritasEstimatedUndoBytes(document)
         )
     }
 
@@ -4744,13 +6908,31 @@ public struct NoteEditorView: View {
 
     private func pushUndoSnapshot() {
         undoStack.append(makeCurrentUndoSnapshot())
-        if undoStack.count > 40 { undoStack.removeFirst() }
+        trimUndoHistory(&undoStack) { $0.estimatedBytes }
         redoStack.removeAll()
+    }
+
+    /// Rolls the document back to the snapshot captured when the (finger) erase
+    /// gesture began, discarding that gesture's undo entry. Used when a long-press
+    /// interrupts a stationary erase hold to summon the press-and-hold menu, so the
+    /// dot erased under the finger before the gesture recognized is undone.
+    private func revertInFlightEraseGesture() {
+        activePartialEraseMaskIndexByShape.removeAll()
+        guard hasPushedUndoInEraseGesture, didEraseMutateDocument, let previous = undoStack.last else {
+            hasPushedUndoInEraseGesture = false
+            didEraseMutateDocument = false
+            return
+        }
+        undoStack.removeLast()
+        applyUndoSnapshot(previous)
+        hasPushedUndoInEraseGesture = false
+        didEraseMutateDocument = false
     }
 
     private func performUndo() {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(makeCurrentUndoSnapshot())
+        trimUndoHistory(&redoStack) { $0.estimatedBytes }
         lassoCommittedShapeOverrides.removeAll()
         committedStickerOverrides.removeAll()
         committedTextBoxOverrides.removeAll()
@@ -4766,6 +6948,7 @@ public struct NoteEditorView: View {
     private func performRedo() {
         guard let next = redoStack.popLast() else { return }
         undoStack.append(makeCurrentUndoSnapshot())
+        trimUndoHistory(&undoStack) { $0.estimatedBytes }
         lassoCommittedShapeOverrides.removeAll()
         committedStickerOverrides.removeAll()
         committedTextBoxOverrides.removeAll()
@@ -4997,7 +7180,119 @@ public struct NoteEditorView: View {
         return 0
     }
 
-    private func jumpToPage(index: Int) {
+    private func pageBoundsRect(forPageIndex idx: Int) -> RectD {
+        guard !document.pages.isEmpty else { return RectD(x: 0, y: 0, width: 612, height: 792) }
+        let safeIdx = max(0, min(idx, document.pages.count - 1))
+        var cumulativeY = 0.0
+        for i in 0..<safeIdx {
+            cumulativeY += document.pages[i].height + 16.0
+        }
+        let page = document.pages[safeIdx]
+        return RectD(x: 0, y: cumulativeY, width: page.width, height: page.height)
+    }
+
+    /// Constrains a live lasso drag offset so the whole selection stays within
+    /// the current page in Pages mode. Infinite Canvas (whiteboard) is
+    /// unbounded, so the offset passes straight through there.
+    private func clampedLassoDragTranslation(_ translation: Vec2) -> Vec2 {
+        guard document.layoutMode != .whiteboard,
+              !document.pages.isEmpty,
+              lassoSelectionRect.width > 0,
+              lassoSelectionRect.height > 0 else { return translation }
+        let base = lassoSelectionRect
+        let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
+        let bounds = pageBoundsRect(forPageIndex: pIdx)
+        let margin = 8.0
+        var d = translation
+        if base.width <= bounds.width - margin * 2.0 {
+            let minDX = (bounds.x + margin) - base.x
+            let maxDX = (bounds.maxX - margin) - base.maxX
+            d.x = min(max(d.x, minDX), maxDX)
+        }
+        if base.height <= bounds.height - margin * 2.0 {
+            let minDY = (bounds.y + margin) - base.y
+            let maxDY = (bounds.maxY - margin) - base.maxY
+            d.y = min(max(d.y, minDY), maxDY)
+        }
+        return d
+    }
+
+    private func clampedEmbedRect(
+        _ rect: RectD,
+        preferredPageIndex: Int? = nil,
+        margin: Double = 8.0
+    ) -> (rect: RectD, pageIndex: Int) {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else {
+            return (rect, 0)
+        }
+        let pIdx: Int
+        if let preferredPageIndex, document.pages.indices.contains(preferredPageIndex) {
+            pIdx = preferredPageIndex
+        } else {
+            pIdx = pageIndex(at: Vec2(rect.midX, rect.midY))
+        }
+        let bounds = pageBoundsRect(forPageIndex: pIdx)
+        let maxW = max(36.0, bounds.width - margin * 2.0)
+        let maxH = max(36.0, bounds.height - margin * 2.0)
+        var w = min(rect.width, maxW)
+        var h = min(rect.height, maxH)
+        if rect.width > maxW || rect.height > maxH {
+            let aspect = rect.height / max(rect.width, 1.0)
+            if w * aspect <= maxH {
+                h = max(36.0, w * aspect)
+            } else {
+                w = max(36.0, h / max(aspect, 0.01))
+            }
+        }
+        let minX = bounds.x + margin
+        let maxX = max(minX, bounds.maxX - margin - w)
+        let minY = bounds.y + margin
+        let maxY = max(minY, bounds.maxY - margin - h)
+        let cx = min(max(minX, rect.x), maxX)
+        let cy = min(max(minY, rect.y), maxY)
+        return (RectD(x: cx, y: cy, width: w, height: h), pIdx)
+    }
+
+    private func clampedEmbedResizeRect(
+        _ rect: RectD,
+        pageIndex pIdx: Int,
+        minWidth: Double = 28.0,
+        minHeight: Double = 28.0,
+        margin: Double = 8.0
+    ) -> RectD {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return rect }
+        let bounds = pageBoundsRect(forPageIndex: pIdx)
+        let left = max(bounds.x + margin, rect.x)
+        let top = max(bounds.y + margin, rect.y)
+        let right = min(bounds.maxX - margin, rect.maxX)
+        let bottom = min(bounds.maxY - margin, rect.maxY)
+        let clampedW = max(minWidth, right - left)
+        let clampedH = max(minHeight, bottom - top)
+        let finalX = min(left, max(bounds.x + margin, bounds.maxX - margin - clampedW))
+        let finalY = min(top, max(bounds.y + margin, bounds.maxY - margin - clampedH))
+        return RectD(x: finalX, y: finalY, width: clampedW, height: clampedH)
+    }
+
+    private func startPagesViewMode(_ mode: PagesViewMode) {
+        guard mode != .editing, isPagedCanvas, !document.pages.isEmpty else { return }
+        // Always resume from the page the user is currently viewing.
+        pagesReaderAnnotating = false
+        withAnimation(.easeInOut(duration: 0.2)) {
+            pagesViewMode = mode
+        }
+    }
+
+    private func exitPagesViewMode() {
+        pagesReaderAnnotating = false
+        withAnimation(.easeInOut(duration: 0.2)) {
+            pagesViewMode = .editing
+        }
+        // Reader navigation is authoritative: land the canvas on the last page
+        // that was on screen instead of snapping back to the old viewport.
+        jumpToPage(index: currentPageIndex)
+    }
+
+    private func jumpToPage(index: Int, animated: Bool = true) {
         guard index >= 0, index < document.pages.count else { return }
         currentPageIndex = index
         var yOffset = 0.0
@@ -5005,8 +7300,13 @@ public struct NoteEditorView: View {
             yOffset += document.pages[i].height + 16.0
         }
         let cx = centeredOffsetX(for: containerSize.width)
-        withAnimation(.easeOut(duration: 0.22)) {
-            viewport.offset = CGPoint(x: cx, y: 76 - CGFloat(yOffset) * viewport.zoom)
+        let target = CGPoint(x: cx, y: 76 - CGFloat(yOffset) * viewport.zoom)
+        if animated {
+            withAnimation(.easeOut(duration: 0.22)) {
+                viewport.offset = target
+            }
+        } else {
+            viewport.offset = target
         }
     }
 
@@ -5069,18 +7369,6 @@ public struct NoteEditorView: View {
     // MARK: - Finger-Only Hit Selection, Release Anti-Flicker & Tape Bounds Helpers
 
     private func handleFingerSingleTapOnCanvas(at canvasPt: Vec2) {
-        let hadSelection =
-            selectedShapeID != nil ||
-            editingShapeLabelID != nil ||
-            selectedTextBoxID != nil ||
-            editingTextBoxID != nil ||
-            selectedImageID != nil ||
-            selectedStickerID != nil ||
-            selectedMediaEmbedID != nil ||
-            selectedWhiteboardPDFPageID != nil ||
-            hasLassoSelection ||
-            pendingPasteCanvasPoint != nil
-
         if editingShapeLabelID != nil || editingTextBoxID != nil {
             editingShapeLabelID = nil
             editingTextBoxID = nil
@@ -5153,6 +7441,11 @@ public struct NoteEditorView: View {
             return
         }
 
+        if handlePDFAnnotationTapIfNeeded(at: canvasPt) {
+            pendingPasteCanvasPoint = nil
+            return
+        }
+
         if document.layoutMode == .whiteboard,
            let hitPDF = document.pages.last(where: { page in
                guard page.pdfAssetFilename != nil else { return false }
@@ -5188,16 +7481,18 @@ public struct NoteEditorView: View {
         selectedStickerID = nil
         selectedMediaEmbedID = nil
         selectedWhiteboardPDFPageID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        longPressCanvasMenuPoint = nil
         liveWhiteboardPDFRect = nil
         liveShapeTransform = nil
         liveArrowTransform = nil
         clearLassoSelection()
 
-        if !hadSelection && (copiedLassoPayload != nil || copiedTextBoxPayload != nil) {
-            pendingPasteCanvasPoint = canvasPt
-        } else {
-            pendingPasteCanvasPoint = nil
-        }
+        // Single tap only clears: the Paste pill is long-press-only (the
+        // long-press action bar offers Paste when the clipboard has content).
+        pendingPasteCanvasPoint = nil
     }
 
     /// Hit-tests all shape kinds (including circles, ovals, polygons, stars, connectors, and curved/straight arrows) in reverse z-order.
@@ -5205,7 +7500,37 @@ public struct NoteEditorView: View {
         CanvasShapeEraserHelper.hitTestShape(in: document, at: pt, zoom: viewport.zoom)
     }
 
+    /// Keeps a shape frame inside the paper in paged layouts. Content may never
+    /// hang off the page into the empty area, so oversized frames are scaled to
+    /// fit and the position is clamped to the page bounds. The infinite
+    /// whiteboard has no page boundary and is exempt.
+    private func clampedShapeRect(_ r: RectD, within bounds: RectD) -> RectD {
+        var rect = r
+        let maxW = max(bounds.width, 12.0)
+        let maxH = max(bounds.height, 12.0)
+        if rect.width > maxW || rect.height > maxH {
+            let scale = min(maxW / max(rect.width, 1.0), maxH / max(rect.height, 1.0))
+            rect.width *= scale
+            rect.height *= scale
+        }
+        rect.x = max(bounds.x, min(rect.x, bounds.maxX - rect.width))
+        rect.y = max(bounds.y, min(rect.y, bounds.maxY - rect.height))
+        return rect
+    }
+
+    private func clampedShapePoint(_ p: Vec2, within bounds: RectD) -> Vec2 {
+        Vec2(
+            max(bounds.x, min(p.x, bounds.maxX)),
+            max(bounds.y, min(p.y, bounds.maxY))
+        )
+    }
+
     private func commitDirectShapeTransform(shapeID: UUID) {
+        // A Shift-locked resize/rotation just committed: mark it so the
+        // modifier fingers' lift can't fire a two-finger-tap Undo over it.
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
         if let fin = liveShapeTransform, fin.id == shapeID,
            let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) {
             var tx = Transaction()
@@ -5213,16 +7538,21 @@ public struct NoteEditorView: View {
             withTransaction(tx) {
                 let oldRect = document.shapes[idx].rect
                 let oldRot = document.shapes[idx].rotation
+                var targetRect = fin.rect
+                if document.layoutMode != .whiteboard {
+                    let bounds = pageBoundsRect(forPageIndex: document.shapes[idx].pageIndex)
+                    targetRect = clampedShapeRect(fin.rect, within: bounds)
+                }
                 if !document.shapes[idx].erasedPaths.isEmpty {
                     document.shapes[idx].erasedPaths = PaperCanvasUnderlayView.transformErasedPaths(
                         document.shapes[idx].erasedPaths,
                         fromRect: oldRect,
                         fromRotation: oldRot,
-                        toRect: fin.rect,
+                        toRect: targetRect,
                         toRotation: fin.rotation
                     )
                 }
-                document.shapes[idx].rect = fin.rect
+                document.shapes[idx].rect = targetRect
                 document.shapes[idx].rotation = fin.rotation
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &document.shapes[idx],
@@ -5234,6 +7564,7 @@ public struct NoteEditorView: View {
             onSaveDocument(document)
         }
         shapeDragStartRect = nil
+        shapeDragStartVertices = nil
         shapeRotateStartAngle = nil
         DispatchQueue.main.async {
             if shapeDragStartRect == nil && shapeRotateStartAngle == nil && liveShapeTransform?.id == shapeID {
@@ -5256,10 +7587,19 @@ public struct NoteEditorView: View {
                         document.shapes[idx].erasedPaths[eIdx].points = document.shapes[idx].erasedPaths[eIdx].points.map { $0 + delta }
                     }
                 }
-                document.shapes[idx].lineStart = fin.start
-                document.shapes[idx].lineEnd = fin.end
-                document.shapes[idx].controlPoint = fin.control
-                document.shapes[idx].rect = arrowBoundingRect(start: fin.start, end: fin.end, control: fin.control)
+                var newStart = fin.start
+                var newEnd = fin.end
+                var newControl: Vec2? = fin.control
+                if document.layoutMode != .whiteboard {
+                    let bounds = pageBoundsRect(forPageIndex: document.shapes[idx].pageIndex)
+                    newStart = clampedShapePoint(fin.start, within: bounds)
+                    newEnd = clampedShapePoint(fin.end, within: bounds)
+                    newControl = fin.control.map { clampedShapePoint($0, within: bounds) }
+                }
+                document.shapes[idx].lineStart = newStart
+                document.shapes[idx].lineEnd = newEnd
+                document.shapes[idx].controlPoint = newControl
+                document.shapes[idx].rect = arrowBoundingRect(start: newStart, end: newEnd, control: newControl)
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &document.shapes[idx],
                     in: document.stickers,
@@ -5285,6 +7625,18 @@ public struct NoteEditorView: View {
         CanvasShapeEraserHelper.tapeIntersectsPolygon(tape, polygon: polygon, spatialIndex: spatialIndex)
     }
 
+    private func mindMapBoundingRect(_ map: VeritasMindMapObject) -> RectD {
+        guard !map.nodes.isEmpty else { return .zero }
+        var rects = map.nodes.map { RectD(x: $0.position.x - 62, y: $0.position.y - 22, width: 124, height: 44) }
+        var u = rects.removeFirst()
+        for r in rects { u = u.union(r) }
+        return u
+    }
+
+    private func pinBoundingRect(_ pin: VeritasPinObject) -> RectD {
+        RectD(x: pin.position.x - 20, y: pin.position.y - 20, width: 40, height: 40)
+    }
+
     private func handleLassoCompleted(polygon: [Vec2], strokeIDs: [UUID]) {
         selectedShapeID = nil
         selectedTextBoxID = nil
@@ -5307,6 +7659,19 @@ public struct NoteEditorView: View {
             : Array(Set(newBoxIDs).union(attachedTextBoxIDs(for: paperStickerIDs)))
         let newMediaIDs = document.mediaEmbeds.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
         let newTapeIDs = document.tapes.filter { tapeIntersectsPolygon($0, polygon: polygon) }.map(\.id)
+        let newMindMapIDs = document.mindMaps.filter { map in
+            guard !map.isLocked else { return false }
+            return map.nodes.contains { node in
+                let nodeRect = RectD(x: node.position.x - 62, y: node.position.y - 22, width: 124, height: 44)
+                return spatialIndex.rectIntersectsPolygon(nodeRect, polygon: polygon)
+            }
+        }.map(\.id)
+        let newPinIDs = document.pins.filter { pin in
+            spatialIndex.rectIntersectsPolygon(pinBoundingRect(pin), polygon: polygon)
+        }.map(\.id)
+        let newTableIDs = document.tables.filter { table in
+            !table.isLocked && spatialIndex.rectIntersectsPolygon(table.rect, polygon: polygon)
+        }.map(\.id)
         let polyBounds = RectD.bounding(points: polygon)
         let newPDFIDs: [UUID] = document.layoutMode == .whiteboard
             ? document.pages.filter { page in
@@ -5335,6 +7700,9 @@ public struct NoteEditorView: View {
             lassoSelectedMediaIDs = newMediaIDs
             lassoSelectedTapeIDs = newTapeIDs
             lassoSelectedPDFPageIDs = newPDFIDs
+            lassoSelectedMindMapIDs = newMindMapIDs
+            lassoSelectedPinIDs = newPinIDs
+            lassoSelectedTableIDs = newTableIDs
             lassoSelectionPolygon = styleState.lassoBoxMode ? [] : polygon
         case .add:
             let sMerged = Set(lassoSelectedStrokeIDs).union(mergedStrokeIDs)
@@ -5345,6 +7713,9 @@ public struct NoteEditorView: View {
             let mMerged = Set(lassoSelectedMediaIDs).union(newMediaIDs)
             let tpMerged = Set(lassoSelectedTapeIDs).union(newTapeIDs)
             let pdfMerged = Set(lassoSelectedPDFPageIDs).union(newPDFIDs)
+            let mmMerged = Set(lassoSelectedMindMapIDs).union(newMindMapIDs)
+            let pinMerged = Set(lassoSelectedPinIDs).union(newPinIDs)
+            let tableMerged = Set(lassoSelectedTableIDs).union(newTableIDs)
             lassoSelectedStrokeIDs = Array(sMerged)
             lassoSelectedShapeIDs = Array(shMerged)
             lassoSelectedTextBoxIDs = Array(tbMerged)
@@ -5353,6 +7724,9 @@ public struct NoteEditorView: View {
             lassoSelectedMediaIDs = Array(mMerged)
             lassoSelectedTapeIDs = Array(tpMerged)
             lassoSelectedPDFPageIDs = Array(pdfMerged)
+            lassoSelectedMindMapIDs = Array(mmMerged)
+            lassoSelectedPinIDs = Array(pinMerged)
+            lassoSelectedTableIDs = Array(tableMerged)
             lassoSelectionPolygon = []
         case .subtract:
             let sSub = Set(lassoSelectedStrokeIDs).subtracting(strokeIDs)
@@ -5363,6 +7737,9 @@ public struct NoteEditorView: View {
             let mSub = Set(lassoSelectedMediaIDs).subtracting(newMediaIDs)
             let tpSub = Set(lassoSelectedTapeIDs).subtracting(newTapeIDs)
             let pdfSub = Set(lassoSelectedPDFPageIDs).subtracting(newPDFIDs)
+            let mmSub = Set(lassoSelectedMindMapIDs).subtracting(newMindMapIDs)
+            let pinSub = Set(lassoSelectedPinIDs).subtracting(newPinIDs)
+            let tableSub = Set(lassoSelectedTableIDs).subtracting(newTableIDs)
             lassoSelectedStrokeIDs = Array(sSub)
             lassoSelectedShapeIDs = Array(shSub)
             lassoSelectedTextBoxIDs = Array(tbSub)
@@ -5371,6 +7748,9 @@ public struct NoteEditorView: View {
             lassoSelectedMediaIDs = Array(mSub)
             lassoSelectedTapeIDs = Array(tpSub)
             lassoSelectedPDFPageIDs = Array(pdfSub)
+            lassoSelectedMindMapIDs = Array(mmSub)
+            lassoSelectedPinIDs = Array(pinSub)
+            lassoSelectedTableIDs = Array(tableSub)
             lassoSelectionPolygon = []
         }
         lassoDragTranslationCanvas = .zero
@@ -5384,6 +7764,9 @@ public struct NoteEditorView: View {
         let activeMediaSet = Set(lassoSelectedMediaIDs)
         let activeTapeSet = Set(lassoSelectedTapeIDs)
         let activePDFSet = Set(lassoSelectedPDFPageIDs)
+        let activeMMSet = Set(lassoSelectedMindMapIDs)
+        let activePinSet = Set(lassoSelectedPinIDs)
+        let activeTableSet = Set(lassoSelectedTableIDs)
         rects.append(contentsOf: document.strokes.filter { activeStrokeSet.contains($0.id) }.map(\.bounds))
         rects.append(contentsOf: document.shapes.filter { activeShapeSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.textBoxes.filter { activeBoxSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
@@ -5391,6 +7774,9 @@ public struct NoteEditorView: View {
         rects.append(contentsOf: document.stickers.filter { activeStickerSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.mediaEmbeds.filter { activeMediaSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.tapes.filter { activeTapeSet.contains($0.id) }.map { tapeBoundingRect($0) })
+        rects.append(contentsOf: document.mindMaps.filter { activeMMSet.contains($0.id) }.map { mindMapBoundingRect($0) })
+        rects.append(contentsOf: document.pins.filter { activePinSet.contains($0.id) }.map { pinBoundingRect($0) })
+        rects.append(contentsOf: document.tables.filter { activeTableSet.contains($0.id) }.map(\.rect))
         if document.layoutMode == .whiteboard {
             rects.append(contentsOf: document.pages.filter { activePDFSet.contains($0.id) }.map { whiteboardPDFRect(for: $0) })
         }
@@ -5403,11 +7789,14 @@ public struct NoteEditorView: View {
             lassoSelectionRect = .zero
             lassoSelectionPolygon.removeAll()
         }
-        AppLogManager.shared.log(.info, category: "LASSO", "Selected strokes=\(lassoSelectedStrokeIDs.count), shapes=\(lassoSelectedShapeIDs.count), textBoxes=\(lassoSelectedTextBoxIDs.count), images=\(lassoSelectedImageIDs.count), tapes=\(lassoSelectedTapeIDs.count)")
+        AppLogManager.shared.logSync(.info, category: "LASSO", "Selected strokes=\(lassoSelectedStrokeIDs.count), shapes=\(lassoSelectedShapeIDs.count), textBoxes=\(lassoSelectedTextBoxIDs.count), images=\(lassoSelectedImageIDs.count), tapes=\(lassoSelectedTapeIDs.count)")
     }
 
     private func commitLassoTranslation() {
-        let d = lassoDragTranslationCanvas
+        var d = lassoDragTranslationCanvas
+        if document.layoutMode != .whiteboard {
+            d = clampedLassoDragTranslation(d)
+        }
         guard abs(d.x) > 0.5 || abs(d.y) > 0.5 else {
             lassoDragTranslationCanvas = .zero
             return
@@ -5428,6 +7817,8 @@ public struct NoteEditorView: View {
                     updatedDoc.strokes[i].segments[j].p1 = updatedDoc.strokes[i].segments[j].p1 + d
                 }
                 updatedDoc.strokes[i].recomputeBounds()
+                let b = updatedDoc.strokes[i].bounds
+                updatedDoc.strokes[i].pageIndex = pageIndex(at: Vec2(b.midX, b.midY))
                 StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                     &updatedDoc.strokes[i],
                     in: updatedDoc.stickers,
@@ -5451,6 +7842,8 @@ public struct NoteEditorView: View {
                 for eIdx in updatedDoc.shapes[i].erasedPaths.indices {
                     updatedDoc.shapes[i].erasedPaths[eIdx].points = updatedDoc.shapes[i].erasedPaths[eIdx].points.map { $0 + d }
                 }
+                let shRect = updatedDoc.shapes[i].rect
+                updatedDoc.shapes[i].pageIndex = pageIndex(at: Vec2(shRect.midX, shRect.midY))
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &updatedDoc.shapes[i],
                     in: updatedDoc.stickers,
@@ -5465,6 +7858,8 @@ public struct NoteEditorView: View {
             for i in updatedDoc.textBoxes.indices where tbSet.contains(updatedDoc.textBoxes[i].id) && !updatedDoc.textBoxes[i].isLocked {
                 updatedDoc.textBoxes[i].rect.x += d.x
                 updatedDoc.textBoxes[i].rect.y += d.y
+                let tbRect = updatedDoc.textBoxes[i].rect
+                updatedDoc.textBoxes[i].pageIndex = pageIndex(at: Vec2(tbRect.midX, tbRect.midY))
                 StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
                     &updatedDoc.textBoxes[i],
                     in: updatedDoc.stickers,
@@ -5477,22 +7872,34 @@ public struct NoteEditorView: View {
 
             let imSet = Set(lassoSelectedImageIDs)
             for i in updatedDoc.images.indices where imSet.contains(updatedDoc.images[i].id) {
-                updatedDoc.images[i].rect.x += d.x
-                updatedDoc.images[i].rect.y += d.y
+                var moved = updatedDoc.images[i].rect
+                moved.x += d.x
+                moved.y += d.y
+                let bounded = clampedEmbedRect(moved)
+                updatedDoc.images[i].rect = bounded.rect
+                updatedDoc.images[i].pageIndex = bounded.pageIndex
             }
 
             var committedStickers: [UUID: RectD] = [:]
             let stSet = Set(lassoSelectedStickerIDs)
             for i in updatedDoc.stickers.indices where stSet.contains(updatedDoc.stickers[i].id) && !updatedDoc.stickers[i].isLocked {
-                updatedDoc.stickers[i].rect.x += d.x
-                updatedDoc.stickers[i].rect.y += d.y
-                committedStickers[updatedDoc.stickers[i].id] = updatedDoc.stickers[i].rect
+                var moved = updatedDoc.stickers[i].rect
+                moved.x += d.x
+                moved.y += d.y
+                let bounded = clampedEmbedRect(moved)
+                updatedDoc.stickers[i].rect = bounded.rect
+                updatedDoc.stickers[i].pageIndex = bounded.pageIndex
+                committedStickers[updatedDoc.stickers[i].id] = bounded.rect
             }
 
             let mSet = Set(lassoSelectedMediaIDs)
             for i in updatedDoc.mediaEmbeds.indices where mSet.contains(updatedDoc.mediaEmbeds[i].id) && !updatedDoc.mediaEmbeds[i].isLocked {
-                updatedDoc.mediaEmbeds[i].rect.x += d.x
-                updatedDoc.mediaEmbeds[i].rect.y += d.y
+                var moved = updatedDoc.mediaEmbeds[i].rect
+                moved.x += d.x
+                moved.y += d.y
+                let bounded = clampedEmbedRect(moved)
+                updatedDoc.mediaEmbeds[i].rect = bounded.rect
+                updatedDoc.mediaEmbeds[i].pageIndex = bounded.pageIndex
             }
 
             let tpSet = Set(lassoSelectedTapeIDs)
@@ -5500,6 +7907,30 @@ public struct NoteEditorView: View {
                 updatedDoc.tapes[i].start = updatedDoc.tapes[i].start + d
                 updatedDoc.tapes[i].end = updatedDoc.tapes[i].end + d
                 updatedDoc.tapes[i].points = updatedDoc.tapes[i].points.map { $0 + d }
+                let tpMid = (updatedDoc.tapes[i].start + updatedDoc.tapes[i].end) * 0.5
+                updatedDoc.tapes[i].pageIndex = pageIndex(at: tpMid)
+            }
+
+            let mmSet = Set(lassoSelectedMindMapIDs)
+            for i in updatedDoc.mindMaps.indices where mmSet.contains(updatedDoc.mindMaps[i].id) && !updatedDoc.mindMaps[i].isLocked {
+                for nIdx in updatedDoc.mindMaps[i].nodes.indices {
+                    updatedDoc.mindMaps[i].nodes[nIdx].position = updatedDoc.mindMaps[i].nodes[nIdx].position + d
+                }
+            }
+
+            let pinSet = Set(lassoSelectedPinIDs)
+            for i in updatedDoc.pins.indices where pinSet.contains(updatedDoc.pins[i].id) {
+                let nextPos = updatedDoc.pins[i].position + d
+                updatedDoc.pins[i].position = nextPos
+                updatedDoc.pins[i].pageIndex = pageIndex(at: nextPos)
+            }
+
+            let tableSet = Set(lassoSelectedTableIDs)
+            for i in updatedDoc.tables.indices where tableSet.contains(updatedDoc.tables[i].id) && !updatedDoc.tables[i].isLocked {
+                updatedDoc.tables[i].rect.x += d.x
+                updatedDoc.tables[i].rect.y += d.y
+                let tableRect = updatedDoc.tables[i].rect
+                updatedDoc.tables[i].pageIndex = pageIndex(at: Vec2(tableRect.midX, tableRect.midY))
             }
 
             var committedPDFs: [UUID: RectD] = [:]
@@ -5577,9 +8008,15 @@ public struct NoteEditorView: View {
         let stSet = Set(lassoSelectedStickerIDs)
         let mSet = Set(lassoSelectedMediaIDs)
         let pdfSet = Set(lassoSelectedPDFPageIDs)
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        let pinSet = Set(lassoSelectedPinIDs)
+        let tableSet = Set(lassoSelectedTableIDs)
         rects.append(contentsOf: document.stickers.filter { stSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.mediaEmbeds.filter { mSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.tapes.filter { tpSet.contains($0.id) }.map { tapeBoundingRect($0) })
+        rects.append(contentsOf: document.mindMaps.filter { mmSet.contains($0.id) }.map { mindMapBoundingRect($0) })
+        rects.append(contentsOf: document.pins.filter { pinSet.contains($0.id) }.map { pinBoundingRect($0) })
+        rects.append(contentsOf: document.tables.filter { tableSet.contains($0.id) }.map(\.rect))
         if document.layoutMode == .whiteboard {
             rects.append(contentsOf: document.pages.filter { pdfSet.contains($0.id) }.map { whiteboardPDFRect(for: $0) })
         }
@@ -5705,21 +8142,34 @@ public struct NoteEditorView: View {
         let stSet = Set(lassoSelectedStickerIDs)
         let mSet = Set(lassoSelectedMediaIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
-        copiedLassoPayload = (
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        let pinSet = Set(lassoSelectedPinIDs)
+        copiedLassoPayload = VeritasEditorClipboard.LassoBundle(
             strokes: document.strokes.filter { sSet.contains($0.id) },
             shapes: document.shapes.filter { shSet.contains($0.id) },
             textBoxes: document.textBoxes.filter { tbSet.contains($0.id) },
             images: document.images.filter { imSet.contains($0.id) },
             stickers: document.stickers.filter { stSet.contains($0.id) },
             mediaEmbeds: document.mediaEmbeds.filter { mSet.contains($0.id) },
-            tapes: document.tapes.filter { tpSet.contains($0.id) }
+            tapes: document.tapes.filter { tpSet.contains($0.id) },
+            mindMaps: document.mindMaps.filter { mmSet.contains($0.id) },
+            pins: document.pins.filter { pinSet.contains($0.id) }
         )
         showToast("Copied")
     }
 
     private func cutLassoSelection() {
         copyLassoSelection()
+        // Tables are not part of the Codable lasso clipboard payload, so a Cut
+        // must never remove them (they would disappear without being pastable).
+        // Keep them selected and only delete the clipboard-capable elements.
+        let retainedTableIDs = lassoSelectedTableIDs
+        lassoSelectedTableIDs = []
         deleteLassoSelection()
+        if !retainedTableIDs.isEmpty {
+            lassoSelectedTableIDs = retainedTableIDs
+            recomputeLassoSelectionBounds()
+        }
         showToast("Cut (1-finger tap anywhere to Paste)")
     }
 
@@ -5737,6 +8187,8 @@ public struct NoteEditorView: View {
             rects.append(contentsOf: payload.stickers.map(\.rect))
             rects.append(contentsOf: payload.mediaEmbeds.map(\.rect))
             rects.append(contentsOf: payload.tapes.map { tapeBoundingRect($0) })
+            rects.append(contentsOf: payload.mindMaps.map { mindMapBoundingRect($0) })
+            rects.append(contentsOf: payload.pins.map { pinBoundingRect($0) })
             if let first = rects.first {
                 let u = rects.dropFirst().reduce(first) { $0.union($1) }
                 let delta = Vec2(targetPt.x - u.midX, targetPt.y - u.midY)
@@ -5783,6 +8235,7 @@ public struct NoteEditorView: View {
             st.id = UUID()
             stickerIDMap[oldID] = st.id
             st.rect.x += off.x; st.rect.y += off.y
+            st.pageIndex = pageIndex(at: Vec2(st.rect.midX, st.rect.midY))
             document.stickers.append(st)
             newStickerIDs.append(st.id)
         }
@@ -5796,6 +8249,7 @@ public struct NoteEditorView: View {
                 s.segments[j].p1 = s.segments[j].p1 + off
             }
             s.recomputeBounds()
+            s.pageIndex = pageIndex(at: Vec2(s.bounds.midX, s.bounds.midY))
             StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                 &s,
                 in: document.stickers,
@@ -5818,6 +8272,7 @@ public struct NoteEditorView: View {
             for idx in sh.erasedPaths.indices {
                 sh.erasedPaths[idx].points = sh.erasedPaths[idx].points.map { $0 + off }
             }
+            sh.pageIndex = pageIndex(at: Vec2(sh.rect.midX, sh.rect.midY))
             StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                 &sh,
                 in: document.stickers,
@@ -5831,6 +8286,7 @@ public struct NoteEditorView: View {
             tb.id = UUID()
             tb.parentStickerID = tb.parentStickerID.flatMap { stickerIDMap[$0] }
             tb.rect.x += off.x; tb.rect.y += off.y
+            tb.pageIndex = pageIndex(at: Vec2(tb.rect.midX, tb.rect.midY))
             StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
                 &tb,
                 in: document.stickers,
@@ -5844,12 +8300,14 @@ public struct NoteEditorView: View {
         for var im in payload.images {
             im.id = UUID()
             im.rect.x += off.x; im.rect.y += off.y
+            im.pageIndex = pageIndex(at: Vec2(im.rect.midX, im.rect.midY))
             document.images.append(im)
             newImageIDs.append(im.id)
         }
         for var m in payload.mediaEmbeds {
             m.id = UUID()
             m.rect.x += off.x; m.rect.y += off.y
+            m.pageIndex = pageIndex(at: Vec2(m.rect.midX, m.rect.midY))
             document.mediaEmbeds.append(m)
             newMediaIDs.append(m.id)
         }
@@ -5858,8 +8316,32 @@ public struct NoteEditorView: View {
             tp.start = tp.start + off
             tp.end = tp.end + off
             tp.points = tp.points.map { $0 + off }
+            let tpMid = (tp.start + tp.end) * 0.5
+            tp.pageIndex = pageIndex(at: tpMid)
             document.tapes.append(tp)
             newTapeIDs.append(tp.id)
+        }
+        var newMindMapIDs: [UUID] = []
+        for var mm in payload.mindMaps {
+            mm.id = UUID()
+            var nodeIDMap: [UUID: UUID] = [:]
+            for n in mm.nodes { nodeIDMap[n.id] = UUID() }
+            for i in mm.nodes.indices {
+                mm.nodes[i].id = nodeIDMap[mm.nodes[i].id] ?? UUID()
+                mm.nodes[i].parentId = mm.nodes[i].parentId.flatMap { nodeIDMap[$0] }
+                mm.nodes[i].position = mm.nodes[i].position + off
+            }
+            mm.isLocked = false
+            document.mindMaps.append(mm)
+            newMindMapIDs.append(mm.id)
+        }
+        var newPinIDs: [UUID] = []
+        for var pin in payload.pins {
+            pin.id = UUID()
+            pin.position = pin.position + off
+            pin.pageIndex = pageIndex(at: pin.position)
+            document.pins.append(pin)
+            newPinIDs.append(pin.id)
         }
         lassoSelectedStrokeIDs = newStrokeIDs
         lassoSelectedShapeIDs = newShapeIDs
@@ -5868,6 +8350,8 @@ public struct NoteEditorView: View {
         lassoSelectedStickerIDs = newStickerIDs
         lassoSelectedMediaIDs = newMediaIDs
         lassoSelectedTapeIDs = newTapeIDs
+        lassoSelectedMindMapIDs = newMindMapIDs
+        lassoSelectedPinIDs = newPinIDs
         lassoSelectionPolygon = []
         recomputeLassoSelectionBounds()
         spatialIndex.rebuild(from: document.strokes)
@@ -5989,6 +8473,8 @@ public struct NoteEditorView: View {
         var newStickers: [UUID] = []
         var newMedia: [UUID] = []
         var newTapes: [UUID] = []
+        var newMindMaps: [UUID] = []
+        var newPins: [UUID] = []
 
         var stickerIDMap: [UUID: UUID] = [:]
         let stSet = Set(lassoSelectedStickerIDs)
@@ -6073,6 +8559,30 @@ public struct NoteEditorView: View {
             document.tapes.append(copy)
             newTapes.append(copy.id)
         }
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        for mm in document.mindMaps where mmSet.contains(mm.id) {
+            var copy = mm
+            copy.id = UUID()
+            var nodeMap: [UUID: UUID] = [:]
+            for n in copy.nodes { nodeMap[n.id] = UUID() }
+            for i in copy.nodes.indices {
+                copy.nodes[i].id = nodeMap[copy.nodes[i].id] ?? UUID()
+                copy.nodes[i].parentId = copy.nodes[i].parentId.flatMap { nodeMap[$0] }
+                copy.nodes[i].position = copy.nodes[i].position + offset
+            }
+            copy.isLocked = false
+            document.mindMaps.append(copy)
+            newMindMaps.append(copy.id)
+        }
+        let pinSet = Set(lassoSelectedPinIDs)
+        for p in document.pins where pinSet.contains(p.id) {
+            var copy = p
+            copy.id = UUID()
+            copy.position = copy.position + offset
+            copy.pageIndex = pageIndex(at: copy.position)
+            document.pins.append(copy)
+            newPins.append(copy.id)
+        }
 
         lassoSelectedStrokeIDs = newStrokes
         lassoSelectedShapeIDs = newShapes
@@ -6081,6 +8591,8 @@ public struct NoteEditorView: View {
         lassoSelectedStickerIDs = newStickers
         lassoSelectedMediaIDs = newMedia
         lassoSelectedTapeIDs = newTapes
+        lassoSelectedMindMapIDs = newMindMaps
+        lassoSelectedPinIDs = newPins
         if !lassoSelectionPolygon.isEmpty {
             lassoSelectionPolygon = lassoSelectionPolygon.map { $0 + offset }
         }
@@ -6101,6 +8613,9 @@ public struct NoteEditorView: View {
         let mSet = Set(lassoSelectedMediaIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
         let pdfSet = Set(lassoSelectedPDFPageIDs)
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        let pinSet = Set(lassoSelectedPinIDs)
+        let tableSet = Set(lassoSelectedTableIDs)
         document.strokes.removeAll { sSet.contains($0.id) }
         document.shapes.removeAll { shSet.contains($0.id) }
         document.textBoxes.removeAll { tbSet.contains($0.id) }
@@ -6111,9 +8626,20 @@ public struct NoteEditorView: View {
         }
         document.mediaEmbeds.removeAll { mSet.contains($0.id) }
         document.tapes.removeAll { tpSet.contains($0.id) }
+        document.mindMaps.removeAll { mmSet.contains($0.id) }
+        document.pins.removeAll { pinSet.contains($0.id) }
+        document.tables.removeAll { tableSet.contains($0.id) }
+        if !pinSet.isEmpty, let eid = editingPinID, pinSet.contains(eid) {
+            editingPinID = nil
+        }
+        if let tid = selectedTableID, tableSet.contains(tid) {
+            selectedTableID = nil
+            editingTableCell = nil
+        }
         if document.layoutMode == .whiteboard && !pdfSet.isEmpty {
             document.pages.removeAll { pdfSet.contains($0.id) && $0.pdfAssetFilename != nil }
             for i in document.pages.indices { document.pages[i].index = i }
+            ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: document.pages.count)
         }
         spatialIndex.rebuild(from: document.strokes)
         clearLassoSelection()
@@ -6131,6 +8657,9 @@ public struct NoteEditorView: View {
         lassoSelectedMediaIDs.removeAll()
         lassoSelectedTapeIDs.removeAll()
         lassoSelectedPDFPageIDs.removeAll()
+        lassoSelectedMindMapIDs.removeAll()
+        lassoSelectedPinIDs.removeAll()
+        lassoSelectedTableIDs.removeAll()
         lassoSelectionPolygon.removeAll()
         lassoSelectionRect = .zero
         lassoDragTranslationCanvas = .zero
@@ -6239,7 +8768,13 @@ public struct NoteEditorView: View {
                 selectedStickerID = nil
                 selectedMediaEmbedID = nil
                 clearLassoSelection()
+                showShapeActionFillPopover = false
+                showShapeActionStrokePopover = false
+                shapeDragStartRect = nil
+                shapeRotateStartAngle = nil
+                arrowDragStart = nil
                 selectedShapeID = shape.id
+                AppLogManager.shared.logSync(.info, category: "SHAPE", "Hold-to-Snap created \(shape.kind.rawValue) on page \(shape.pageIndex + 1)")
             }
             appendPageIfTouchedLastPage(pageIndex: rawStroke.pageIndex)
             document.modifiedAt = Date()
@@ -6303,7 +8838,14 @@ public struct NoteEditorView: View {
         selectedStickerID = nil
         selectedMediaEmbedID = nil
         clearLassoSelection()
+        showShapeActionFillPopover = false
+        showShapeActionStrokePopover = false
+        shapeDragStartRect = nil
+        shapeDragStartVertices = nil
+        shapeRotateStartAngle = nil
+        arrowDragStart = nil
         selectedShapeID = shape.id
+        AppLogManager.shared.logSync(.info, category: "SHAPE", "Hold-to-Snap committed line on page \(pageIndex + 1)")
         appendPageIfTouchedLastPage(pageIndex: pageIndex)
         document.modifiedAt = Date()
         onSaveDocument(document)
@@ -6445,6 +8987,196 @@ public struct NoteEditorView: View {
         }
     }
 
+    private func convertShapesToMindMap(rootShapeID: UUID?, explicitShapeIDs: Set<UUID>?) {
+        let closedShapes = document.shapes.filter { $0.kind != .arrow && $0.kind != .connector }
+        let connectors = document.shapes.filter { $0.kind == .arrow || $0.kind == .connector }
+        guard !closedShapes.isEmpty else { return }
+
+        func pointToRectDistance(_ p: Vec2, _ r: RectD) -> Double {
+            let cx = min(max(p.x, r.x), r.x + r.width)
+            let cy = min(max(p.y, r.y), r.y + r.height)
+            return hypot(p.x - cx, p.y - cy)
+        }
+
+        func nearestShape(to p: Vec2, within maxDist: Double, from candidates: [ShapeObject]) -> ShapeObject? {
+            var best: ShapeObject?
+            var bestD = maxDist
+            for s in candidates {
+                let d = pointToRectDistance(p, s.rect)
+                if d <= bestD {
+                    bestD = d
+                    best = s
+                }
+            }
+            return best
+        }
+
+        // Build adjacency across connectors/arrows
+        var directedEdges: [(from: UUID, to: UUID, connectorID: UUID)] = []
+        var undirectedAdj: [UUID: [UUID]] = [:]
+        let connectThreshold = 52.0
+        for conn in connectors {
+            guard let ls = conn.lineStart, let le = conn.lineEnd else { continue }
+            guard let src = nearestShape(to: ls, within: connectThreshold, from: closedShapes),
+                  let dst = nearestShape(to: le, within: connectThreshold, from: closedShapes),
+                  src.id != dst.id else { continue }
+            directedEdges.append((src.id, dst.id, conn.id))
+            undirectedAdj[src.id, default: []].append(dst.id)
+            undirectedAdj[dst.id, default: []].append(src.id)
+        }
+
+        var targetShapeIDs: Set<UUID> = []
+        if let explicit = explicitShapeIDs, !explicit.isEmpty {
+            targetShapeIDs = Set(closedShapes.filter { explicit.contains($0.id) }.map(\.id))
+        } else if let rid = rootShapeID {
+            var queue: [UUID] = [rid]
+            var seen: Set<UUID> = [rid]
+            while !queue.isEmpty {
+                let cur = queue.removeFirst()
+                for nxt in undirectedAdj[cur, default: []] where !seen.contains(nxt) {
+                    seen.insert(nxt)
+                    queue.append(nxt)
+                }
+            }
+            targetShapeIDs = seen
+        }
+
+        let chosenShapes = closedShapes.filter { targetShapeIDs.contains($0.id) }
+        guard !chosenShapes.isEmpty else { return }
+
+        // Choose root shape
+        let chosenByID = Dictionary(uniqueKeysWithValues: chosenShapes.map { ($0.id, $0) })
+        let incomingCounts: [UUID: Int] = directedEdges.reduce(into: [:]) { counts, edge in
+            if targetShapeIDs.contains(edge.from) && targetShapeIDs.contains(edge.to) {
+                counts[edge.to, default: 0] += 1
+            }
+        }
+        let chosenRootShape: ShapeObject = {
+            if let rid = rootShapeID, let direct = chosenByID[rid] {
+                return direct
+            }
+            let rootsWithNoIncoming = chosenShapes.filter { incomingCounts[$0.id, default: 0] == 0 }
+            let pool = rootsWithNoIncoming.isEmpty ? chosenShapes : rootsWithNoIncoming
+            return pool.min {
+                let ay = $0.rect.y + $0.rect.height * 0.5
+                let by = $1.rect.y + $1.rect.height * 0.5
+                if abs(ay - by) > 24 { return ay < by }
+                return $0.rect.x < $1.rect.x
+            } ?? chosenShapes[0]
+        }()
+
+        // Traverse BFS from chosenRootShape outward to assign parent-child links
+        var parentByShapeID: [UUID: UUID?] = [chosenRootShape.id: nil]
+        var order: [UUID] = [chosenRootShape.id]
+        var bfsQueue: [UUID] = [chosenRootShape.id]
+        while !bfsQueue.isEmpty {
+            let cur = bfsQueue.removeFirst()
+            var neighbors: [UUID] = directedEdges
+                .filter { $0.from == cur && targetShapeIDs.contains($0.to) }
+                .map(\.to)
+            for nb in undirectedAdj[cur, default: []] where targetShapeIDs.contains(nb) && !neighbors.contains(nb) {
+                neighbors.append(nb)
+            }
+            for nb in neighbors where parentByShapeID[nb] == nil && nb != chosenRootShape.id {
+                parentByShapeID[nb] = cur
+                order.append(nb)
+                bfsQueue.append(nb)
+            }
+        }
+        // Attach any disconnected selected shapes directly to root
+        for sh in chosenShapes where parentByShapeID[sh.id] == nil && sh.id != chosenRootShape.id {
+            parentByShapeID[sh.id] = chosenRootShape.id
+            order.append(sh.id)
+        }
+
+        // Collect all connector IDs linking chosen shapes + explicitly selected connectors
+        var removeIDs = targetShapeIDs
+        for edge in directedEdges where targetShapeIDs.contains(edge.from) && targetShapeIDs.contains(edge.to) {
+            removeIDs.insert(edge.connectorID)
+        }
+        if let explicit = explicitShapeIDs {
+            for c in connectors where explicit.contains(c.id) {
+                removeIDs.insert(c.id)
+            }
+        }
+
+        var consumedTextBoxIDs: Set<UUID> = []
+        var nodeIDByShapeID: [UUID: UUID] = [:]
+        for sid in order { nodeIDByShapeID[sid] = UUID() }
+
+        var nodes: [VeritasMindMapNode] = []
+        for (idx, sid) in order.enumerated() {
+            guard let sh = chosenByID[sid], let nodeID = nodeIDByShapeID[sid] else { continue }
+            let trimmedLabel = (sh.labelText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            var title = trimmedLabel
+            if title.isEmpty {
+                if let tb = document.textBoxes.first(where: { tb in
+                    !consumedTextBoxIDs.contains(tb.id) &&
+                    sh.rect.contains(Vec2(tb.rect.x + tb.rect.width * 0.5, tb.rect.y + tb.rect.height * 0.5))
+                }) {
+                    let tbText = tb.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !tbText.isEmpty {
+                        title = tbText
+                        consumedTextBoxIDs.insert(tb.id)
+                    }
+                }
+            }
+            if title.isEmpty {
+                title = (sid == chosenRootShape.id) ? "Central Idea" : "Topic \(idx)"
+            }
+            let style: Int = {
+                switch sh.kind {
+                case .circle: return 2
+                case .rectangle where sh.cornerRadius > 8: return 0
+                default: return 1
+                }
+            }()
+            let baseColor: ColorRGBA = {
+                if let fill = sh.fillColor, fill.a > 0.08 {
+                    return ColorRGBA(r: fill.r, g: fill.g, b: fill.b, a: 1.0)
+                }
+                if sh.strokeWidth > 0 && sh.strokeColor.a > 0.08 {
+                    return ColorRGBA(r: sh.strokeColor.r, g: sh.strokeColor.g, b: sh.strokeColor.b, a: 1.0)
+                }
+                return ColorRGBA(hex: "#006FFF")
+            }()
+            let parentShapeID = parentByShapeID[sid] ?? nil
+            let parentNodeID = parentShapeID.flatMap { nodeIDByShapeID[$0] }
+            nodes.append(
+                VeritasMindMapNode(
+                    id: nodeID,
+                    parentId: parentNodeID,
+                    text: title,
+                    position: Vec2(sh.rect.x + sh.rect.width * 0.5, sh.rect.y + sh.rect.height * 0.5),
+                    color: baseColor,
+                    shapeStyle: style,
+                    isCollapsed: false
+                )
+            )
+        }
+
+        guard !nodes.isEmpty, let rootNodeID = nodeIDByShapeID[chosenRootShape.id] else { return }
+
+        pushUndoSnapshot()
+        document.shapes.removeAll { removeIDs.contains($0.id) }
+        if !consumedTextBoxIDs.isEmpty {
+            document.textBoxes.removeAll { consumedTextBoxIDs.contains($0.id) }
+        }
+        let newMap = VeritasMindMapObject(
+            nodes: nodes,
+            pageIndex: chosenRootShape.pageIndex,
+            zOrder: max(document.inkZOrder + 2.0, 14.0)
+        )
+        document.mindMaps.append(newMap)
+        selectedShapeID = nil
+        editingShapeLabelID = nil
+        clearLassoSelection()
+        selectedMindMapNodeRef = VeritasMindMapNodeSelection(mapID: newMap.id, nodeID: rootNodeID)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        showToast("Converted \(nodes.count) shapes into Mind Map")
+    }
+
     private func playFirstAudioTrack(seekTo: Double?) {
         if audioManager.isRecording, let track = audioManager.stopRecording() {
             document.audioTracks.append(track)
@@ -6503,8 +9235,36 @@ public struct NoteEditorView: View {
         .padding(.bottom, 6)
     }
 
-    private func insertImageIntoCurrentNote(_ uiImage: UIImage) {
+    private func insertImageIntoCurrentNote(_ uiImage: UIImage, intoSecondary: Bool = false) {
         guard let jpegData = uiImage.jpegData(compressionQuality: 0.90) ?? uiImage.pngData() else { return }
+        if intoSecondary, var secDoc = secondaryDocument {
+            let secAssetDir = store.assetDirectory(for: secDoc.id)
+            do {
+                try FileManager.default.createDirectory(at: secAssetDir, withIntermediateDirectories: true)
+                let filename = "Img_\(UUID().uuidString.prefix(8)).jpg"
+                let dest = secAssetDir.appendingPathComponent(filename)
+                try jpegData.write(to: dest, options: .atomic)
+                let aspect = max(0.2, min(4.0, Double(uiImage.size.height / max(uiImage.size.width, 1))))
+                let targetW = secDoc.layoutMode == .textDocument ? 280.0 : 320.0
+                let targetH = min(360.0, targetW * aspect)
+                let imgX = secDoc.layoutMode == .textDocument ? 0.0 : 40.0
+                let imgY = secDoc.layoutMode == .textDocument ? (60.0 + Double(secDoc.images.count) * 44.0) : 60.0
+                let obj = VeritasImageObject(
+                    assetFilename: filename,
+                    rect: RectD(x: imgX, y: imgY, width: targetW, height: targetH),
+                    pageIndex: 0,
+                    textWrapMode: .wrapSquare
+                )
+                secDoc.images.append(obj)
+                secDoc.modifiedAt = Date()
+                secondaryDocument = secDoc
+                store.scheduleSaveDocument(secDoc, debounce: 0.15)
+                showToast("Inserted Image")
+            } catch {
+                showToast("Failed to insert image")
+            }
+            return
+        }
         do {
             try FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
             let filename = "Img_\(UUID().uuidString.prefix(8)).jpg"
@@ -6521,7 +9281,13 @@ public struct NoteEditorView: View {
             let imgX: Double
             let imgY: Double
 
-            if document.layoutMode == .whiteboard {
+            if document.layoutMode == .textDocument {
+                targetPage = 0
+                targetW = 280.0
+                targetH = min(360.0, targetW * aspect)
+                imgX = 0.0
+                imgY = 60.0 + Double(document.images.count) * 44.0
+            } else if document.layoutMode == .whiteboard {
                 targetPage = 0
                 targetW = 360.0
                 targetH = targetW * aspect
@@ -6555,7 +9321,8 @@ public struct NoteEditorView: View {
             let obj = VeritasImageObject(
                 assetFilename: filename,
                 rect: RectD(x: imgX, y: imgY, width: targetW, height: targetH),
-                pageIndex: targetPage
+                pageIndex: targetPage,
+                textWrapMode: .wrapSquare
             )
             document.images.append(obj)
             appendPageIfTouchedLastPage(pageIndex: targetPage)
@@ -6583,7 +9350,8 @@ public struct NoteEditorView: View {
                 to: &document,
                 assetDirectory: assetDirectory,
                 preferredInsertionPage: currentPageIndex,
-                whiteboardVisibleCenter: visibleCenter
+                whiteboardVisibleCenter: visibleCenter,
+                deduplicationStore: store
             )
             PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
             hideNewNoteQuickBar = true
@@ -6610,13 +9378,17 @@ public struct NoteEditorView: View {
     private func insertBuiltInSticker(_ sticker: VeritasBuiltInSticker) {
         let sz = sticker.defaultSize
         let pt = defaultCenterInsertionPoint(width: Double(sz.width), height: Double(sz.height))
+        let bounded = clampedEmbedRect(
+            RectD(x: pt.x, y: pt.y, width: Double(sz.width), height: Double(sz.height)),
+            preferredPageIndex: pageIndex(at: Vec2(pt.x + Double(sz.width) * 0.5, pt.y + Double(sz.height) * 0.5))
+        )
         pushUndoSnapshot()
         hideNewNoteQuickBar = true
         let obj = StickerObject(
             stickerKind: sticker.rawValue,
             customAssetFilename: nil,
-            rect: RectD(x: pt.x, y: pt.y, width: Double(sz.width), height: Double(sz.height)),
-            pageIndex: pageIndex(at: pt)
+            rect: bounded.rect,
+            pageIndex: bounded.pageIndex
         )
         document.stickers.append(obj)
         appendPageIfTouchedLastPage(pageIndex: obj.pageIndex)
@@ -6637,13 +9409,17 @@ public struct NoteEditorView: View {
             let w = 140.0
             let h = max(48.0, w * aspect)
             let pt = defaultCenterInsertionPoint(width: w, height: h)
+            let bounded = clampedEmbedRect(
+                RectD(x: pt.x, y: pt.y, width: w, height: h),
+                preferredPageIndex: pageIndex(at: Vec2(pt.x + w * 0.5, pt.y + h * 0.5))
+            )
             pushUndoSnapshot()
             hideNewNoteQuickBar = true
             let obj = StickerObject(
                 stickerKind: "custom",
                 customAssetFilename: assetName,
-                rect: RectD(x: pt.x, y: pt.y, width: w, height: h),
-                pageIndex: pageIndex(at: pt)
+                rect: bounded.rect,
+                pageIndex: bounded.pageIndex
             )
             document.stickers.append(obj)
             appendPageIfTouchedLastPage(pageIndex: obj.pageIndex)
@@ -6666,6 +9442,13 @@ public struct NoteEditorView: View {
         let w = kind == .webArticle ? 360.0 : 360.0
         let h = kind == .webArticle ? 270.0 : 220.0
         let pt = defaultCenterInsertionPoint(width: w, height: h)
+        let targetPage = document.layoutMode == .whiteboard
+            ? 0
+            : pageIndex(at: Vec2(pt.x + w * 0.5, pt.y + h * 0.5))
+        let bounded = clampedEmbedRect(
+            RectD(x: pt.x, y: pt.y, width: w, height: h),
+            preferredPageIndex: targetPage
+        )
         pushUndoSnapshot()
         hideNewNoteQuickBar = true
         let emb = MediaEmbedObject(
@@ -6674,8 +9457,8 @@ public struct NoteEditorView: View {
             urlString: urlString,
             assetFilename: assetFilename,
             thumbnailFilename: thumbFilename,
-            rect: RectD(x: pt.x, y: pt.y, width: w, height: h),
-            pageIndex: pageIndex(at: pt)
+            rect: bounded.rect,
+            pageIndex: bounded.pageIndex
         )
         document.mediaEmbeds.append(emb)
         appendPageIfTouchedLastPage(pageIndex: emb.pageIndex)
@@ -6732,19 +9515,137 @@ public struct NoteEditorView: View {
         if document.layoutMode == .whiteboard {
             return Vec2(visibleCenter.x - width * 0.5, visibleCenter.y - height * 0.5)
         }
-        return Vec2(max(16.0, visibleCenter.x - width * 0.5), max(16.0, visibleCenter.y - height * 0.5))
+        let targetPage = max(0, min(currentPageIndex, max(0, document.pages.count - 1)))
+        let bounds = pageBoundsRect(forPageIndex: targetPage)
+        let raw = RectD(
+            x: visibleCenter.x - width * 0.5,
+            y: visibleCenter.y - height * 0.5,
+            width: width,
+            height: height
+        )
+        let bounded = clampedEmbedRect(raw, preferredPageIndex: targetPage, margin: 16.0).rect
+        return Vec2(
+            min(max(bounds.x + 16.0, bounded.x), max(bounds.x + 16.0, bounds.maxX - 16.0 - bounded.width)),
+            min(max(bounds.y + 16.0, bounded.y), max(bounds.y + 16.0, bounds.maxY - 16.0 - bounded.height))
+        )
     }
 
-    private func jumpToCanvasRect(_ rect: RectD) {
-        let cx = containerSize.width * 0.5 - CGFloat(rect.midX) * viewport.zoom
-        let cy = containerSize.height * 0.45 - CGFloat(rect.midY) * viewport.zoom
-        withAnimation(.easeOut(duration: 0.25)) {
-            viewport = clampedViewport(CanvasViewportTransform(offset: CGPoint(x: cx, y: cy), zoom: viewport.zoom), containerWidth: containerSize.width)
+    private func jumpToCanvasRect(
+        _ rect: RectD,
+        containerSize overrideSize: CGSize? = nil,
+        minimumZoom: CGFloat? = nil,
+        animated: Bool = true
+    ) {
+        let size = overrideSize ?? containerSize
+        let targetZoom = minimumZoom.map { min(10.0, max(viewport.zoom, $0)) } ?? viewport.zoom
+        let cx = size.width * 0.5 - CGFloat(rect.midX) * targetZoom
+        let cy = size.height * 0.45 - CGFloat(rect.midY) * targetZoom
+        let targetVP = clampedViewport(
+            CanvasViewportTransform(offset: CGPoint(x: cx, y: cy), zoom: targetZoom),
+            containerWidth: size.width
+        )
+        if animated {
+            withAnimation(.easeOut(duration: 0.25)) {
+                viewport = targetVP
+            }
+        } else {
+            viewport = targetVP
         }
     }
 
     private func whiteboardPDFRect(for page: VeritasPage) -> RectD {
         RectD(x: page.originX ?? 0.0, y: page.originY ?? 0.0, width: page.width, height: page.height)
+    }
+
+    private func canvasRect(forPageAt index: Int) -> RectD {
+        guard document.pages.indices.contains(index) else { return .zero }
+        let page = document.pages[index]
+        if document.layoutMode == .whiteboard {
+            return whiteboardPDFRect(for: page)
+        }
+        var cumY = 0.0
+        for i in 0..<index {
+            cumY += document.pages[i].height + 16.0
+        }
+        return RectD(x: 0.0, y: cumY, width: page.width, height: page.height)
+    }
+
+    private func handlePDFAnnotationTapIfNeeded(at canvasPt: Vec2) -> Bool {
+        for index in document.pages.indices.reversed() {
+            let page = document.pages[index]
+            guard let filename = page.pdfAssetFilename,
+                  let pdfPageIdx = page.pdfPageIndex else { continue }
+            let pageRect = canvasRect(forPageAt: index)
+            guard pageRect.width > 1, pageRect.height > 1, pageRect.contains(canvasPt) else { continue }
+
+            let pdfURL = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
+            guard let pdfDoc = PDFDocument(url: pdfURL),
+                  let pdfPage = pdfDoc.page(at: pdfPageIdx) else { continue }
+
+            let crop = pdfPage.bounds(for: .cropBox)
+            let isRotated = (pdfPage.rotation % 180 != 0)
+            let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
+            let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
+
+            let relX = (canvasPt.x - pageRect.x) / pageRect.width
+            let relY = (canvasPt.y - pageRect.y) / pageRect.height
+            let uprightPt = CGPoint(x: relX * uprightW, y: (1.0 - relY) * uprightH)
+            let displayTransform = pdfPage.transform(for: .cropBox)
+            let pdfPt = uprightPt.applying(displayTransform.inverted())
+
+            let annotations = pdfPage.annotations
+            for ann in annotations.reversed() {
+                let annType = (ann.type ?? "").lowercased()
+                let isLink = (annType == "link") || (ann.action != nil) || (ann.url != nil) || (ann.destination != nil)
+                guard isLink else { continue }
+                guard ann.bounds.insetBy(dx: -8, dy: -8).contains(pdfPt) else { continue }
+
+                if let dest = (ann.action as? PDFActionGoTo)?.destination ?? ann.destination,
+                   let targetPDFPage = dest.page {
+                    let targetPDFIdx = pdfDoc.index(for: targetPDFPage)
+                    if targetPDFIdx != NSNotFound,
+                       let targetVeritasIdx = document.pages.firstIndex(where: {
+                           $0.pdfAssetFilename == filename && $0.pdfPageIndex == targetPDFIdx
+                       }) {
+                        let destRect = canvasRect(forPageAt: targetVeritasIdx)
+                        var targetY = destRect.y
+                        let destPt = dest.point
+                        if destPt.x.isFinite && destPt.y.isFinite && abs(destPt.y) < 50_000 {
+                            let dCrop = targetPDFPage.bounds(for: .cropBox)
+                            let dRot = (targetPDFPage.rotation % 180 != 0)
+                            let dUprightH = max(1.0, Double(dRot ? dCrop.width : dCrop.height))
+                            let dTransformed = destPt.applying(targetPDFPage.transform(for: .cropBox))
+                            let relDestY = min(0.92, max(0.0, 1.0 - Double(dTransformed.y) / dUprightH))
+                            targetY = destRect.y + relDestY * destRect.height
+                        }
+
+                        if document.layoutMode == .whiteboard {
+                            let targetFocusRect = RectD(x: destRect.x, y: targetY, width: destRect.width, height: min(destRect.height, 260))
+                            jumpToCanvasRect(targetFocusRect)
+                        } else {
+                            currentPageIndex = targetVeritasIdx
+                            let cx = centeredOffsetX(for: containerSize.width)
+                            let targetOffsetY = max(76.0, containerSize.height * 0.16) - CGFloat(targetY) * viewport.zoom
+                            let targetVP = clampedViewport(
+                                CanvasViewportTransform(offset: CGPoint(x: cx, y: targetOffsetY), zoom: viewport.zoom),
+                                containerWidth: containerSize.width
+                            )
+                            withAnimation(.easeOut(duration: 0.26)) {
+                                viewport = targetVP
+                            }
+                        }
+                        showToast("Jumped to Page \(targetVeritasIdx + 1)")
+                        return true
+                    }
+                }
+
+                if let url = (ann.action as? PDFActionURL)?.url ?? ann.url {
+                    UIApplication.shared.open(url)
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     @ViewBuilder
@@ -6915,6 +9816,7 @@ public struct NoteEditorView: View {
                 document.pages.removeAll { $0.id == pageID }
                 for i in document.pages.indices { document.pages[i].index = i }
                 selectedWhiteboardPDFPageID = nil
+                ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: document.pages.count)
                 document.modifiedAt = Date()
                 onSaveDocument(document)
             }
@@ -7214,9 +10116,362 @@ public struct NoteEditorView: View {
         .padding(.bottom, 6)
     }
 
-    private func exportVectorPDFToShareSheet() {
-        let data = PDFAndExportManager.exportVectorPDF(document: document, assetDirectory: assetDirectory)
-        let safeTitle = document.title.replacingOccurrences(of: "/", with: "-")
+    private func dismissPrimaryEditor() {
+        if audioManager.isRecording, let track = audioManager.stopRecording() {
+            document.audioTracks.append(track)
+            document.modifiedAt = Date()
+        }
+        syncLastViewportToDocument(size: containerSize)
+        didExplicitlyDismiss = true
+        onSaveDocument(document)
+        onDismissWithDocument(document)
+    }
+
+    private var noteSwitcherDrawerOverlay: some View {
+        let liveSummaries = (store.loadManifestOrBootstrap().summaries.isEmpty ? allSummaries : store.loadManifestOrBootstrap().summaries)
+            .sorted { $0.modifiedAt > $1.modifiedAt }
+        return HStack {
+            MultiNoteSwitcherDrawer(
+                summaries: liveSummaries,
+                currentPrimaryID: document.id,
+                secondaryNoteID: secondaryDocument?.id,
+                palette: palette,
+                onOpenPrimary: { chosenID in
+                    if chosenID == document.id {
+                        showNoteSwitcher = false
+                        return
+                    }
+                    if let sec = secondaryDocument, sec.id == chosenID {
+                        let oldPri = document
+                        onSaveDocument(oldPri)
+                        try? store.saveDocument(sec)
+                        undoStack.removeAll()
+                        redoStack.removeAll()
+                        canSplitUndo = false
+                        canSplitRedo = false
+                        clearLassoSelection()
+                        document = sec
+                        secondaryDocument = oldPri
+                        focusedSplitPaneIsSecondary = false
+                        spatialIndex.rebuild(from: document.strokes)
+                        ocrIndexer.indexEntireDocument(document)
+                        showNoteSwitcher = false
+                        return
+                    }
+                    if let loaded = try? store.loadDocument(id: chosenID) {
+                        onSaveDocument(document)
+                        undoStack.removeAll()
+                        redoStack.removeAll()
+                        clearLassoSelection()
+                        selectedShapeID = nil
+                        selectedTextBoxID = nil
+                        selectedImageID = nil
+                        selectedStickerID = nil
+                        selectedMediaEmbedID = nil
+                        selectedWhiteboardPDFPageID = nil
+                        document = loaded
+                        focusedSplitPaneIsSecondary = false
+                        spatialIndex.rebuild(from: document.strokes)
+                        ocrIndexer.indexEntireDocument(document)
+                        showNoteSwitcher = false
+                    }
+                },
+                onOpenSecondary: { chosenID in
+                    if chosenID == document.id {
+                        showToast("Note is already open on the left side")
+                        return
+                    }
+                    if let loaded = try? store.loadDocument(id: chosenID) {
+                        canSplitUndo = false
+                        canSplitRedo = false
+                        secondaryDocument = loaded
+                        focusedSplitPaneIsSecondary = true
+                        showNoteSwitcher = false
+                    }
+                },
+                onCloseSecondary: {
+                    if let sec = secondaryDocument {
+                        try? store.saveDocument(sec)
+                    }
+                    secondaryDocument = nil
+                },
+                onDismiss: { showNoteSwitcher = false }
+            )
+            Spacer()
+        }
+        .background(Color.black.opacity(0.24).ignoresSafeArea().onTapGesture { showNoteSwitcher = false })
+        .transition(.move(edge: .leading))
+        .zIndex(40)
+    }
+
+    private func insertTableAtViewportCenter(at optionalCanvasPoint: Vec2? = nil) {
+        let center = optionalCanvasPoint ?? viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
+        let rawRect = RectD(x: center.x - 160, y: center.y - 60, width: 320, height: 120)
+        let clamped = clampedEmbedRect(rawRect)
+        pushUndoSnapshot()
+        hideNewNoteQuickBar = true
+        let tbl = VeritasTableObject(
+            rect: clamped.rect,
+            rows: 3,
+            columns: 3,
+            pageIndex: clamped.pageIndex
+        )
+        document.tables.append(tbl)
+        selectedTableID = tbl.id
+        editingTableCell = VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private var activeCompassStrokeTool: InkToolKind {
+        switch activeTool {
+        case .pencil: return .pencil
+        case .highlighter: return .highlighter
+        case .fountain: return .fountain
+        case .calligraphy: return .calligraphy
+        default: return .pen
+        }
+    }
+
+    private var compassOverlayLayer: some View {
+        CompassOverlayView(
+            isPresented: $showCompassOverlay,
+            centerCanvas: $compassCenterCanvas,
+            radiusCanvas: $compassRadiusCanvas,
+            viewport: viewport,
+            strokeTool: activeCompassStrokeTool,
+            strokeColor: activeStrokeColor,
+            strokeWidth: activeStrokeWidth,
+            dashPattern: styleState.dashPattern,
+            isDarkPaper: document.paperColor.isDarkPaper,
+            contentMatchesTheme: settings.contentMatchesTheme,
+            pageIndex: pageIndex(at: compassCenterCanvas),
+            palette: palette,
+            onCommitArcStroke: { stroke in
+                pushUndoSnapshot()
+                hideNewNoteQuickBar = true
+                document.strokes.append(stroke)
+                spatialIndex.insert(stroke)
+                document.modifiedAt = Date()
+                scheduleOCRAndSave(pageIndex: stroke.pageIndex)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func auxiliaryOverlaysLayer(containerSize: CGSize) -> some View {
+        if let lpPt = longPressCanvasMenuPoint {
+            longPressCanvasActionBar(at: lpPt, containerSize: containerSize)
+        }
+
+        if showPinsPanel {
+            VStack {
+                HStack {
+                    Spacer()
+                    PinsFloatingPanel(
+                        isPresented: $showPinsPanel,
+                        pins: document.pins,
+                        palette: palette,
+                        onAddPinAtCenter: {
+                            let center = viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
+                            createAndEditPin(at: center)
+                        },
+                        onJumpToPin: { pin in
+                            jumpToCanvasPin(pin, containerSize: containerSize)
+                        },
+                        onEditPin: { id in
+                            if let pin = document.pins.first(where: { $0.id == id }) {
+                                jumpToCanvasPin(pin, containerSize: containerSize)
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                                editingPinID = id
+                            }
+                        }
+                    )
+                    .padding(.top, 58)
+                    .padding(.trailing, 18)
+                }
+                Spacer()
+            }
+            .zIndex(47)
+        }
+
+        if showCalculator {
+            FloatingCalculatorView(
+                isPresented: $showCalculator,
+                palette: palette
+            )
+            .zIndex(48)
+        }
+    }
+
+    private func insertMindMapAtViewportCenter(at optionalCanvasPoint: Vec2? = nil) {
+        let center = optionalCanvasPoint ?? viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
+        let pIdx = pageIndex(at: center)
+        pushUndoSnapshot()
+        hideNewNoteQuickBar = true
+        let map = VeritasMindMapObject.starterMap(centeredAt: center, pageIndex: pIdx)
+        document.mindMaps.append(map)
+        if let root = map.nodes.first(where: { $0.parentId == nil }) {
+            selectedMindMapNodeRef = VeritasMindMapNodeSelection(mapID: map.id, nodeID: root.id)
+        }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func createAndEditPin(at canvasPoint: Vec2) {
+        let pIdx = pageIndex(at: canvasPoint)
+        pushUndoSnapshot()
+        let nextNum = document.pins.count + 1
+        let pin = VeritasPinObject(
+            title: "Pin \(nextNum)",
+            showTitle: false,
+            iconName: "pin.fill",
+            color: ColorRGBA(hex: "#F59E0B"),
+            position: canvasPoint,
+            zoomLock: false,
+            savedZoom: Double(viewport.zoom),
+            pageIndex: pIdx
+        )
+        document.pins.append(pin)
+        editingPinID = pin.id
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func jumpToCanvasPin(_ pin: VeritasPinObject, containerSize: CGSize) {
+        let targetZoom = pin.zoomLock ? CGFloat(min(max(pin.savedZoom, 0.25), 5.0)) : viewport.zoom
+        let anchorXFrac: CGFloat
+        let anchorYFrac: CGFloat
+        switch pin.jumpAnchorRaw {
+        case 0: // Top Left
+            anchorXFrac = 0.20
+            anchorYFrac = 0.22
+        case 2: // Top Center
+            anchorXFrac = 0.50
+            anchorYFrac = 0.22
+        default: // Center
+            anchorXFrac = 0.50
+            anchorYFrac = 0.45
+        }
+        let ox = containerSize.width * anchorXFrac - CGFloat(pin.position.x) * targetZoom
+        let oy = containerSize.height * anchorYFrac - CGFloat(pin.position.y) * targetZoom
+        withAnimation(.easeInOut(duration: 0.28)) {
+            viewport = clampedViewport(
+                CanvasViewportTransform(offset: CGPoint(x: ox, y: oy), zoom: targetZoom),
+                containerWidth: containerSize.width
+            )
+        }
+        if document.layoutMode != .whiteboard {
+            currentPageIndex = pageIndex(at: pin.position)
+        }
+    }
+
+    private func longPressCanvasActionBar(at canvasPt: Vec2, containerSize: CGSize) -> some View {
+        let pt = viewport.canvasToView(canvasPt)
+        let clampedX = min(max(130, pt.x), max(130, containerSize.width - 130))
+        let clampedY = max(72, pt.y - 46)
+        return HStack(spacing: 12) {
+            if copiedLassoPayload != nil || copiedTextBoxPayload != nil {
+                Button {
+                    longPressCanvasMenuPoint = nil
+                    pasteClipboardAtCanvasPoint(canvasPt)
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "doc.on.clipboard")
+                        Text("Paste").font(.system(size: 10, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                createAndEditPin(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "pin.fill")
+                    Text("Pin").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                insertTableAtViewportCenter(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "tablecells")
+                    Text("Table").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                insertMindMapAtViewportCenter(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                    Text("Mind Map").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                handleTapTextCanvas(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "textformat")
+                    Text("Text").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                // This menu lives on the primary pane: never let a stale
+                // secondary-targeting flag route these inserts to the other pane.
+                splitActionTargetsSecondary = false
+                showInsertActionDialog = true
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "photo.on.rectangle")
+                    Text("Media").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .padding(4)
+            }
+            .buttonStyle(.plain)
+        }
+        .font(.system(size: 14, weight: .semibold))
+        .foregroundStyle(palette.primaryText)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(palette.pillBackground, in: Capsule())
+        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
+        .position(x: clampedX, y: clampedY)
+    }
+
+    private func exportVectorPDFToShareSheet(fromSecondary: Bool = false) {
+        let targetDoc = (fromSecondary ? secondaryDocument : nil) ?? document
+        let targetDir = (fromSecondary && secondaryDocument != nil) ? store.assetDirectory(for: targetDoc.id) : assetDirectory
+        let data = PDFAndExportManager.exportVectorPDF(
+            document: targetDoc,
+            assetDirectory: targetDir,
+            contentMatchesTheme: settings.contentMatchesTheme
+        )
+        let safeTitle = targetDoc.title.replacingOccurrences(of: "/", with: "-")
         let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).pdf")
         do {
             try data.write(to: outURL, options: .atomic)
@@ -7226,10 +10481,12 @@ public struct NoteEditorView: View {
         }
     }
 
-    private func exportVeritasNoteToShareSheet() {
+    private func exportVeritasNoteToShareSheet(fromSecondary: Bool = false) {
+        let targetDoc = (fromSecondary ? secondaryDocument : nil) ?? document
+        let targetDir = (fromSecondary && secondaryDocument != nil) ? store.assetDirectory(for: targetDoc.id) : assetDirectory
         do {
-            let data = try PDFAndExportManager.exportVeritasArchive(document: document, assetDirectory: assetDirectory)
-            let safeTitle = document.title.replacingOccurrences(of: "/", with: "-")
+            let data = try PDFAndExportManager.exportVeritasArchive(document: targetDoc, assetDirectory: targetDir)
+            let safeTitle = targetDoc.title.replacingOccurrences(of: "/", with: "-")
             let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).veritas")
             try data.write(to: outURL, options: .atomic)
             sharePDFURL = outURL
@@ -7570,6 +10827,7 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
     let layoutMode: CanvasLayoutMode
     let basePageWidth: Double
     let activeRulerGeometry: ActiveRulerGeometry?
+    let activeCompassGeometry: ActiveCompassGeometry?
     let calibrationPreset: InkCalibrationPreset
     let settings: VeritasSettings
     let palette: VeritasThemePalette
@@ -7577,6 +10835,11 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
     let activeAudioTimeProvider: () -> Double?
     let pageIndexForPoint: (Vec2) -> Int
     let pageBoundsForPoint: ((Vec2) -> RectD?)?
+    var isActiveSplitPane: Bool = true
+    var shouldResignFirstResponderOnTouch: Bool = false
+    /// Incremented by the host after structural page edits (reorder/delete) so
+    /// `applyConfig` can force an immediate Metal redraw of the rebuilt stroke set.
+    var structureNonce: Int = 0
 
     let onViewportChange: (CanvasViewportTransform) -> Void
     let onCommitStroke: (InkStroke) -> Void
@@ -7587,8 +10850,10 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
     let onBeginEraseGesture: () -> Void
     let onEraseWhole: ([UUID]) -> Void
     let onPartialErase: ([UUID], [InkStroke]) -> Void
+    let onFlushEraseBatch: ([UUID], [InkStroke]) -> Void
     let onEraseShapesAndTapes: (Vec2, Vec2, Double, EraserMode) -> Void
     let onEndEraseGesture: () -> Void
+    let onCancelEraseGesture: () -> Void
     let onCompleteLasso: ([Vec2], [UUID]) -> Void
     let onUpdateLassoDrag: (Vec2, Bool) -> Void
     let onClearLassoSelection: () -> Void
@@ -7603,6 +10868,7 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
     let onPencilDoubleTap: () -> Void
     let onPencilSqueezePalette: (CGPoint?) -> Void
     let onMultiNoteSwitcher: () -> Void
+    let onLongPressBlankCanvas: (Vec2) -> Void
     let viewportExternal: CanvasViewportTransform
 
     func makeCoordinator() -> Coordinator {
@@ -7610,6 +10876,7 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> InkCanvasView {
+        AppLogManager.shared.logSync(.info, category: "CANVAS", "Creating InkCanvasView")
         let canvas = InkCanvasView(frame: .zero)
         canvas.interactionDelegate = context.coordinator
         canvas.spatialIndex = spatialIndex
@@ -7648,16 +10915,21 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.layoutMode = layoutMode
         canvas.basePageWidth = basePageWidth
         canvas.activeRulerGeometry = activeRulerGeometry
+        canvas.activeCompassGeometry = activeCompassGeometry
         canvas.calibrationPreset = calibrationPreset
         canvas.settings = settings
         canvas.spatialIndex = spatialIndex
         canvas.activeAudioOffsetProvider = activeAudioTimeProvider
         canvas.pageHeightProvider = pageIndexForPoint
         canvas.pageBoundsForPoint = pageBoundsForPoint
+        canvas.isActiveSplitPane = isActiveSplitPane
+        canvas.shouldResignFirstResponderOnTouch = shouldResignFirstResponderOnTouch
+        canvas.hasErasableShapesOrTapes = !document.shapes.isEmpty || !document.tapes.isEmpty
         canvas.setPanOneFingerEnabled(activeTool == .pan || settings.fingerPansOnly)
 
         if let renderer = canvas.renderer {
             let isPaperDark = document.paperColor.isDarkPaper
+            let structureChanged = coordinator.lastStructureNonce != structureNonce
             let needsRedraw = (
                 coordinator.lastDocID != document.id ||
                 coordinator.lastDocModifiedAt != document.modifiedAt ||
@@ -7668,10 +10940,13 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
                 coordinator.lastSelectedIDs != selectedStrokeIDs ||
                 coordinator.lastTranslation != selectedStrokeTranslation ||
                 coordinator.lastViewport != viewportExternal ||
-                coordinator.lastAudioHighlight != audioPlaybackHighlightTime
+                coordinator.lastAudioHighlight != audioPlaybackHighlightTime ||
+                structureChanged
             )
+            coordinator.lastStructureNonce = structureNonce
             coordinator.lastDocID = document.id
             coordinator.lastDocModifiedAt = document.modifiedAt
+            let strokeCountChanged = (coordinator.lastStrokeCount != document.strokes.count)
             coordinator.lastStrokeCount = document.strokes.count
             coordinator.lastDarkPaper = isPaperDark
             coordinator.lastContentMatchesTheme = settings.contentMatchesTheme
@@ -7689,10 +10964,14 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
                 renderer.selectedStrokeTranslation = selectedStrokeTranslation
             }
             renderer.audioPlaybackHighlightTime = audioPlaybackHighlightTime
-            if renderer.viewport != viewportExternal {
-                renderer.viewport = canvas.clampedViewport(viewportExternal)
-            }
-            if needsRedraw || audioPlaybackHighlightTime != nil {
+            if !canvas.isActivelyNavigating {
+                if renderer.viewport != viewportExternal {
+                    renderer.viewport = canvas.clampedViewport(viewportExternal)
+                }
+                if needsRedraw || audioPlaybackHighlightTime != nil {
+                    canvas.mtkView.setNeedsDisplay()
+                }
+            } else if needsRedraw && strokeCountChanged {
                 canvas.mtkView.setNeedsDisplay()
             }
         }
@@ -7711,6 +10990,7 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
         var lastTranslation: Vec2 = .zero
         var lastViewport: CanvasViewportTransform = CanvasViewportTransform()
         var lastAudioHighlight: Double? = nil
+        var lastStructureNonce: Int = 0
 
         init(parent: InkCanvasViewRepresentable) {
             self.parent = parent
@@ -7751,12 +11031,20 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
             parent.onBeginEraseGesture()
         }
 
+        func canvasDidCancelEraseGesture() {
+            parent.onCancelEraseGesture()
+        }
+
         func canvasDidEraseWholeStrokes(_ ids: [UUID]) {
             parent.onEraseWhole(ids)
         }
 
         func canvasDidPartialErase(removed: [UUID], replacements: [InkStroke]) {
             parent.onPartialErase(removed, replacements)
+        }
+
+        func canvasDidFlushStrokeEraseBatch(removedIDs: [UUID], addedStrokes: [InkStroke]) {
+            parent.onFlushEraseBatch(removedIDs, addedStrokes)
         }
 
         func canvasDidEraseShapesAndTapes(from a: Vec2, to b: Vec2, radius: Double, mode: EraserMode) {
@@ -7823,6 +11111,10 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
             parent.onMultiNoteSwitcher()
         }
 
+        func canvasDidLongPressBlankCanvas(at canvasPoint: Vec2) {
+            parent.onLongPressBlankCanvas(canvasPoint)
+        }
+
         func canvasDidUpdateViewport(_ viewport: CanvasViewportTransform) {
             parent.onViewportChange(viewport)
         }
@@ -7857,6 +11149,11 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
         let pageSig = document.pages.map {
             "\($0.id.uuidString)|\($0.pdfAssetFilename ?? "")|\($0.pdfPageIndex ?? -1)|\($0.originX ?? 0)|\($0.originY ?? 0)|\($0.width)|\($0.height)"
         }
+        // The live drag translation only affects the PDF layer when a page is
+        // actually part of the lasso selection. Ignoring it otherwise prevents
+        // every drag tick (e.g. dragging an image) from forcing a full PDF
+        // re-render on the Infinite Canvas.
+        let effectiveLassoTranslation = lassoShiftedPDFPageIDs.isEmpty ? Vec2.zero : lassoDragTranslation
         let c = context.coordinator
         let dirty =
             c.lastDocID != document.id ||
@@ -7868,7 +11165,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
             c.lastLiveRect != liveWhiteboardPDFTransform?.rect ||
             c.lastCommittedOverrides != committedWhiteboardPDFOverrides ||
             c.lastLassoIDs != lassoShiftedPDFPageIDs ||
-            c.lastLassoTranslation != lassoDragTranslation
+            c.lastLassoTranslation != effectiveLassoTranslation
 
         uiView.document = document
         uiView.viewport = viewport
@@ -7876,7 +11173,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
         uiView.liveWhiteboardPDFTransform = liveWhiteboardPDFTransform
         uiView.committedWhiteboardPDFOverrides = committedWhiteboardPDFOverrides
         uiView.lassoShiftedPDFPageIDs = lassoShiftedPDFPageIDs
-        uiView.lassoDragTranslation = lassoDragTranslation
+        uiView.lassoDragTranslation = effectiveLassoTranslation
 
         if dirty {
             c.lastDocID = document.id
@@ -7888,7 +11185,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
             c.lastLiveRect = liveWhiteboardPDFTransform?.rect
             c.lastCommittedOverrides = committedWhiteboardPDFOverrides
             c.lastLassoIDs = lassoShiftedPDFPageIDs
-            c.lastLassoTranslation = lassoDragTranslation
+            c.lastLassoTranslation = effectiveLassoTranslation
             uiView.setNeedsDisplay()
         }
     }
@@ -7972,7 +11269,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                     if let cached = cachedPDFDocs[filename] {
                         pdfDoc = cached
                     } else {
-                        let pdfURL = assetDirectory.appendingPathComponent(filename)
+                        let pdfURL = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
                         let loaded = PDFDocument(url: pdfURL)
                         if loaded == nil {
                             AppLogManager.shared.log(.error, category: "PDF", "Failed loading PDFDocument at \(pdfURL.path)")
@@ -7994,7 +11291,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                         let latestKey = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|latest" as NSString
 
                         let isActivelyTransforming = (liveWhiteboardPDFTransform?.id == page.id) ||
-                            (lassoShiftedPDFPageIDs.contains(page.id) && (abs(lassoDragTranslation.x) > 0.1 || abs(lassoDragTranslation.y) > 0.1))
+                            lassoShiftedPDFPageIDs.contains(page.id)
 
                         let bitmap: UIImage?
                         if let exact = Self.renderedPageCache.object(forKey: exactKey) {
@@ -8451,9 +11748,16 @@ private struct SecondarySplitPaneView: View {
         case image(UUID)
         case sticker(UUID)
         case media(UUID)
+        /// An imported PDF page on the Infinite Canvas (selected from the
+        /// Page & Media Drawer).
+        case pdf(UUID)
     }
 
     @Binding var document: VeritasDocument
+    @Binding var settingsBinding: VeritasSettings
+    let store: VeritasLibraryStore
+    let ocrIndexer: VisionOCRIndexer
+    let audioManager: AudioSyncManager
     let palette: VeritasThemePalette
     let contentMatchesTheme: Bool
     let assetDirectory: URL
@@ -8475,26 +11779,54 @@ private struct SecondarySplitPaneView: View {
     let lassoBoxMode: Bool
     let calibrationPreset: InkCalibrationPreset
     let settings: VeritasSettings
+    let isPrimaryTextDoc: Bool
+    let isDualCanvasSplit: Bool
+    @Binding var activeToolBinding: ActiveEditorTool
+    @Binding var isRulerVisibleBinding: Bool
+    @Binding var isCompassVisibleBinding: Bool
+    @Binding var eraserModeBinding: EraserMode
+    @Binding var eraserRadiusBinding: Double
+    @Binding var styleStateBinding: ToolbarToolStyleState
+    @Binding var calibrationPresetBinding: InkCalibrationPreset
     let isFocusedPane: Bool
     @Binding var canUndoExternal: Bool
     @Binding var canRedoExternal: Bool
+    @Binding var isPageDrawerPresented: Bool
     let externalUndoTrigger: Int
     let externalRedoTrigger: Int
     let onFocusPane: () -> Void
     let onSaveDebounced: (VeritasDocument) -> Void
+    let onOpenSettings: () -> Void
+    let onOpenTemplates: () -> Void
+    let onOpenAudioSheet: () -> Void
+    let onInsertPhotoLibrary: () -> Void
+    let onInsertImageFile: () -> Void
+    let onScanDocument: (() -> Void)?
+    let onExportPDF: () -> Void
+    let onExportVeritas: () -> Void
+    let onPencilDoubleTap: () -> Void
+    let onPencilSqueezePalette: (CGPoint?, CGSize) -> Void
     let onSwapWithPrimary: () -> Void
     let onClose: () -> Void
     var onTapSyncedAudio: (Double) -> Void = { _ in }
     var onToast: (String) -> Void = { _ in }
+    /// Opens the shared "Insert into Note" dialog in the parent, targeted at this pane.
+    var onOpenInsertActionDialog: () -> Void = {}
 
     @State private var viewport = CanvasViewportTransform(offset: CGPoint(x: 40, y: 70), zoom: 0.72)
     @State private var spatialIndex = SpatialStrokeIndex()
+    /// See `NoteEditorView.canvasStructureNonce` — forces an immediate Metal
+    /// redraw after Page Drawer structural edits in this pane.
+    @State private var canvasStructureNonce = 0
     @State private var undoStack: [VeritasDocument] = []
     @State private var redoStack: [VeritasDocument] = []
 
     @State private var hasPushedEraseUndo = false
     @State private var didEraseMutate = false
     @State private var activeShapeMasks: [UUID: Int] = [:]
+    @State private var showSplitSqueezeArchMenu = false
+    @State private var splitSqueezeArchAnchor: CGPoint = .zero
+    @State private var lastSplitPencilSqueezeAt: Date = .distantPast
 
     @State private var lassoSelectedStrokeIDs: [UUID] = []
     @State private var lassoSelectedShapeIDs: [UUID] = []
@@ -8503,12 +11835,23 @@ private struct SecondarySplitPaneView: View {
     @State private var lassoSelectedStickerIDs: [UUID] = []
     @State private var lassoSelectedMediaIDs: [UUID] = []
     @State private var lassoSelectedTapeIDs: [UUID] = []
+    @State private var lassoSelectedMindMapIDs: [UUID] = []
+    @State private var lassoSelectedPinIDs: [UUID] = []
+    @State private var lassoSelectedTableIDs: [UUID] = []
+    @State private var lassoSelectedPDFPageIDs: [UUID] = []
     @State private var lassoSelectionPolygon: [Vec2] = []
     @State private var lassoSelectionRect: RectD = .zero
     @State private var lassoDragTranslationCanvas: Vec2 = .zero
 
     @State private var tappedSelection: TappedSelection?
     @State private var editingTextBoxID: UUID?
+    @State private var selectedTableID: UUID?
+    @State private var editingTableCell: VeritasTableCellSelection?
+    @State private var selectedMindMapNodeRef: VeritasMindMapNodeSelection?
+    @State private var editingPinID: UUID?
+    /// Long-press (press-and-hold) menu anchor in canvas coordinates — mirrors the
+    /// primary pane's `longPressCanvasMenuPoint`.
+    @State private var longPressCanvasMenuPoint: Vec2?
 
     private var hasLassoSelection: Bool {
         !lassoSelectedStrokeIDs.isEmpty ||
@@ -8517,7 +11860,11 @@ private struct SecondarySplitPaneView: View {
         !lassoSelectedImageIDs.isEmpty ||
         !lassoSelectedStickerIDs.isEmpty ||
         !lassoSelectedMediaIDs.isEmpty ||
-        !lassoSelectedTapeIDs.isEmpty
+        !lassoSelectedTapeIDs.isEmpty ||
+        !lassoSelectedMindMapIDs.isEmpty ||
+        !lassoSelectedPinIDs.isEmpty ||
+        !lassoSelectedTableIDs.isEmpty ||
+        !lassoSelectedPDFPageIDs.isEmpty
     }
 
     private var shiftedLassoRect: RectD? {
@@ -8536,45 +11883,142 @@ private struct SecondarySplitPaneView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            splitCanvasLayers
-            splitHeaderPill
-            VStack {
-                Spacer()
-                splitBottomActionPill
+        Group {
+            if document.layoutMode == .textDocument {
+                TextDocumentEditorView(
+                    document: $document,
+                    settings: $settingsBinding,
+                    store: store,
+                    ocrIndexer: ocrIndexer,
+                    audioManager: audioManager,
+                    palette: palette,
+                    assetDirectory: assetDirectory,
+                    hasNoteSwitcherTarget: false,
+                    onBack: { onClose() },
+                    onToggleSwitcher: {},
+                    onSaveDocument: { updated in onSaveDebounced(updated) },
+                    onOpenSettings: { onOpenSettings() },
+                    onOpenTemplates: { onOpenTemplates() },
+                    onOpenAudioSheet: { onOpenAudioSheet() },
+                    onInsertPhotoLibrary: { onInsertPhotoLibrary() },
+                    onInsertImageFile: { onInsertImageFile() },
+                    onScanDocument: onScanDocument,
+                    onExportPDF: { onExportPDF() },
+                    onExportVeritas: { onExportVeritas() },
+                    isSplitSecondary: true,
+                    onSwapSplit: onSwapWithPrimary,
+                    onCloseSplit: onClose
+                )
+            } else {
+                GeometryReader { sGeo in
+                    ZStack(alignment: .topTrailing) {
+                        splitCanvasLayers(paneSize: sGeo.size)
+                            .frame(width: sGeo.size.width, height: sGeo.size.height)
+                            .ignoresSafeArea(.all, edges: .bottom)
+                        if let menuPt = longPressCanvasMenuPoint {
+                            splitLongPressCanvasActionBar(at: menuPt, containerSize: sGeo.size)
+                        }
+                        if !isDualCanvasSplit {
+                            splitHeaderPill
+                        }
+                        if isPageDrawerPresented {
+                            HStack {
+                                Spacer()
+                                splitPageManagerDrawer(paneSize: sGeo.size)
+                            }
+                            .frame(width: sGeo.size.width, height: sGeo.size.height)
+                            .transition(.move(edge: .trailing))
+                            .zIndex(44)
+                        }
+                        VStack(spacing: 8) {
+                            Spacer()
+                            splitBottomActionPill
+                            if isPrimaryTextDoc {
+                                splitFloatingToolbar(containerSize: sGeo.size)
+                                    .padding(.horizontal, 8)
+                                    .padding(.bottom, 12)
+                            }
+                        }
+                        .frame(width: sGeo.size.width, height: sGeo.size.height)
+
+                        if isPrimaryTextDoc && showSplitSqueezeArchMenu {
+                            PencilSqueezeArchMenu(
+                                activeTool: $activeToolBinding,
+                                styleState: $styleStateBinding,
+                                eraserMode: $eraserModeBinding,
+                                eraserRadius: $eraserRadiusBinding,
+                                palette: palette,
+                                isDarkPaper: document.paperColor.isDarkPaper,
+                                contentMatchesTheme: contentMatchesTheme,
+                                anchorPoint: splitSqueezeArchAnchor,
+                                containerSize: sGeo.size,
+                                canUndo: !undoStack.isEmpty,
+                                onUndo: { performSplitUndo() },
+                                onColorPickCustom: { swiftUIColor in
+                                    let uiColor = UIColor(swiftUIColor)
+                                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+                                    uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+                                    let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
+                                    switch activeToolBinding {
+                                    case .pencil: styleStateBinding.pencilColor = picked
+                                    case .highlighter: styleStateBinding.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 0.42)
+                                    default: styleStateBinding.penColor = picked
+                                    }
+                                },
+                                onSqueezeToggle: {
+                                    toggleSplitSqueezeArchMenu(at: nil, containerSize: sGeo.size)
+                                },
+                                onDismiss: {
+                                    withAnimation(.spring(response: 0.20, dampingFraction: 0.86)) {
+                                        showSplitSqueezeArchMenu = false
+                                    }
+                                }
+                            )
+                            .zIndex(46)
+                        }
+                    }
+                    .frame(width: sGeo.size.width, height: sGeo.size.height)
+                    .clipped()
+                    .coordinateSpace(name: "EditorCanvasSpace")
+                }
+                .ignoresSafeArea(.all, edges: .bottom)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 2)
+                        .stroke(isFocusedPane ? palette.accentBlue.opacity(0.45) : Color.clear, lineWidth: 2)
+                        .allowsHitTesting(false)
+                )
+                .onAppear {
+                    spatialIndex.rebuild(from: document.strokes)
+                    syncExternalUndoState()
+                }
+                .onChange(of: document.id) { _, _ in
+                    undoStack.removeAll()
+                    redoStack.removeAll()
+                    clearLassoSelection()
+                    tappedSelection = nil
+                    editingTextBoxID = nil
+                    selectedTableID = nil
+                    editingTableCell = nil
+                    selectedMindMapNodeRef = nil
+                    editingPinID = nil
+                    spatialIndex.rebuild(from: document.strokes)
+                    syncExternalUndoState()
+                }
+                .onChange(of: externalUndoTrigger) { _, _ in
+                    performSplitUndo()
+                }
+                .onChange(of: externalRedoTrigger) { _, _ in
+                    performSplitRedo()
+                }
             }
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 2)
-                .stroke(isFocusedPane ? palette.accentBlue.opacity(0.45) : Color.clear, lineWidth: 2)
-                .allowsHitTesting(false)
-        )
-        .onAppear {
-            spatialIndex.rebuild(from: document.strokes)
-            syncExternalUndoState()
-        }
-        .onChange(of: document.id) { _, _ in
-            undoStack.removeAll()
-            redoStack.removeAll()
-            clearLassoSelection()
-            tappedSelection = nil
-            editingTextBoxID = nil
-            spatialIndex.rebuild(from: document.strokes)
-            syncExternalUndoState()
-        }
-        .onChange(of: externalUndoTrigger) { _, _ in
-            performSplitUndo()
-        }
-        .onChange(of: externalRedoTrigger) { _, _ in
-            performSplitRedo()
         }
     }
 
-    private var splitCanvasLayers: some View {
+    private func splitCanvasLayers(paneSize: CGSize) -> some View {
         ZStack {
             splitBaseUnderlayView
-            splitInkCanvasRepresentable
-            splitAboveInkOverlaysView
+            splitInkCanvasRepresentable(paneSize: paneSize)
+            splitAboveInkOverlaysView(paneSize: paneSize)
         }
     }
 
@@ -8588,7 +12032,9 @@ private struct SecondarySplitPaneView: View {
             PDFBackgroundCanvasLayer(
                 document: document,
                 viewport: viewport,
-                assetDirectory: assetDirectory
+                assetDirectory: assetDirectory,
+                lassoShiftedPDFPageIDs: Set(lassoSelectedPDFPageIDs),
+                lassoDragTranslation: lassoDragTranslationCanvas
             )
             PaperCanvasUnderlayView(
                 document: document,
@@ -8607,7 +12053,7 @@ private struct SecondarySplitPaneView: View {
         }
     }
 
-    private var splitAboveInkOverlaysView: some View {
+    private func splitAboveInkOverlaysView(paneSize: CGSize) -> some View {
         ZStack {
             PaperCanvasUnderlayView(
                 document: document,
@@ -8631,6 +12077,44 @@ private struct SecondarySplitPaneView: View {
             splitLassoAndSelectionOverlay
                 .allowsHitTesting(false)
 
+            CanvasRichObjectsOverlayLayer(
+                document: $document,
+                viewport: viewport,
+                palette: palette,
+                isDarkPaper: document.paperColor.isDarkPaper,
+                contentMatchesTheme: contentMatchesTheme,
+                selectedTableID: $selectedTableID,
+                editingCell: $editingTableCell,
+                selectedNodeRef: $selectedMindMapNodeRef,
+                editingPinID: $editingPinID,
+                containerSize: paneSize,
+                lassoShiftedMindMapIDs: Set(lassoSelectedMindMapIDs),
+                lassoShiftedPinIDs: Set(lassoSelectedPinIDs),
+                lassoShiftedTableIDs: Set(lassoSelectedTableIDs),
+                lassoDragTranslation: lassoDragTranslationCanvas,
+                clampTableRect: { rect in splitClampedEmbedRect(rect).rect },
+                onDuplicatePin: { pinID in
+                    guard let src = document.pins.first(where: { $0.id == pinID }) else { return }
+                    pushSplitUndo()
+                    var updated = document
+                    var copy = src
+                    copy.id = UUID()
+                    copy.title = src.title.isEmpty ? "Pin" : "\(src.title) Copy"
+                    copy.position = Vec2(src.position.x + 28, src.position.y + 28)
+                    updated.pins.append(copy)
+                    updated.modifiedAt = Date()
+                    document = updated
+                    editingPinID = copy.id
+                    onSaveDebounced(updated)
+                },
+                onPushUndo: { pushSplitUndo() },
+                onSave: {
+                    document.modifiedAt = Date()
+                    onSaveDebounced(document)
+                }
+            )
+            .frame(width: paneSize.width, height: paneSize.height)
+
             TapeCanvasOverlayView(
                 document: document,
                 viewport: viewport,
@@ -8641,7 +12125,7 @@ private struct SecondarySplitPaneView: View {
         }
     }
 
-    private var splitInkCanvasRepresentable: some View {
+    private func splitInkCanvasRepresentable(paneSize: CGSize) -> some View {
         InkCanvasViewRepresentable(
                 document: $document,
                 spatialIndex: spatialIndex,
@@ -8669,6 +12153,7 @@ private struct SecondarySplitPaneView: View {
                 layoutMode: document.layoutMode,
                 basePageWidth: document.pages.first?.width ?? document.paperSize.pointSize.width,
                 activeRulerGeometry: nil,
+                activeCompassGeometry: nil,
                 calibrationPreset: calibrationPreset,
                 settings: settings,
                 palette: palette,
@@ -8684,9 +12169,13 @@ private struct SecondarySplitPaneView: View {
                     }
                     return nil
                 },
+                isActiveSplitPane: isFocusedPane,
+                shouldResignFirstResponderOnTouch: editingTextBoxID != nil || editingPinID != nil || editingTableCell != nil,
+                structureNonce: canvasStructureNonce,
                 onViewportChange: { viewport = $0 },
                 onCommitStroke: { stroke in
                     onFocusPane()
+                    guard stroke.isRenderableInk else { return }
                     pushSplitUndo()
                     var updated = document
                     var committed = stroke
@@ -8836,6 +12325,10 @@ private struct SecondarySplitPaneView: View {
                     onFocusPane()
                     tappedSelection = nil
                     editingTextBoxID = nil
+                    selectedTableID = nil
+                    editingTableCell = nil
+                    selectedMindMapNodeRef = nil
+                    editingPinID = nil
                 },
                 onCreateInteractiveShape: { kind, rect, ls, le in
                     onFocusPane()
@@ -8900,6 +12393,20 @@ private struct SecondarySplitPaneView: View {
                     document = updated
                     didEraseMutate = true
                 },
+                onFlushEraseBatch: { removedIDs, addedStrokes in
+                    guard !removedIDs.isEmpty || !addedStrokes.isEmpty else { return }
+                    if !hasPushedEraseUndo {
+                        pushSplitUndo()
+                        hasPushedEraseUndo = true
+                    }
+                    let s = Set(removedIDs)
+                    var updated = document
+                    updated.strokes.removeAll { s.contains($0.id) }
+                    updated.strokes.append(contentsOf: addedStrokes)
+                    updated.modifiedAt = Date()
+                    document = updated
+                    didEraseMutate = true
+                },
                 onEraseShapesAndTapes: { a, b, radius, mode in
                     var updated = document
                     let hit = CanvasShapeEraserHelper.eraseShapesAndTapes(
@@ -8929,6 +12436,9 @@ private struct SecondarySplitPaneView: View {
                         onSaveDebounced(document)
                         didEraseMutate = false
                     }
+                },
+                onCancelEraseGesture: {
+                    revertSplitEraseGesture()
                 },
                 onCompleteLasso: { polygon, strokeIDs in
                     onFocusPane()
@@ -8965,16 +12475,51 @@ private struct SecondarySplitPaneView: View {
                     lassoSelectedStickerIDs = newStickers
                     lassoSelectedMediaIDs = document.mediaEmbeds.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
                     lassoSelectedTapeIDs = document.tapes.filter { CanvasShapeEraserHelper.tapeIntersectsPolygon($0, polygon: polygon, spatialIndex: spatialIndex) }.map(\.id)
+                    lassoSelectedMindMapIDs = document.mindMaps.filter { map in
+                        guard !map.isLocked else { return false }
+                        return map.nodes.contains { node in
+                            let nodeRect = RectD(x: node.position.x - 62, y: node.position.y - 22, width: 124, height: 44)
+                            return spatialIndex.rectIntersectsPolygon(nodeRect, polygon: polygon)
+                        }
+                    }.map(\.id)
+                    lassoSelectedPinIDs = document.pins.filter { pin in
+                        spatialIndex.rectIntersectsPolygon(CanvasSelectionTransforms.pinBoundingRect(pin), polygon: polygon)
+                    }.map(\.id)
+                    lassoSelectedTableIDs = document.tables.filter { table in
+                        !table.isLocked && spatialIndex.rectIntersectsPolygon(table.rect, polygon: polygon)
+                    }.map(\.id)
+                    let polyBounds = RectD.bounding(points: polygon)
+                    lassoSelectedPDFPageIDs = document.layoutMode == .whiteboard
+                        ? document.pages.filter { page in
+                            guard page.pdfAssetFilename != nil else { return false }
+                            let r = RectD(x: page.originX ?? 0.0, y: page.originY ?? 0.0, width: page.width, height: page.height)
+                            let band = 28.0
+                            let edges = [
+                                RectD(x: r.minX - band * 0.5, y: r.minY - band * 0.5, width: r.width + band, height: band),
+                                RectD(x: r.minX - band * 0.5, y: r.maxY - band * 0.5, width: r.width + band, height: band),
+                                RectD(x: r.minX - band * 0.5, y: r.minY, width: band, height: r.height),
+                                RectD(x: r.maxX - band * 0.5, y: r.minY, width: band, height: r.height)
+                            ]
+                            let crossesBorder = edges.contains { spatialIndex.rectIntersectsPolygon($0, polygon: polygon) }
+                            let coversMajor = polyBounds.intersects(r) && (polyBounds.width >= r.width * 0.55 || polyBounds.height >= r.height * 0.55)
+                            return crossesBorder || coversMajor
+                        }.map(\.id)
+                        : []
+                    selectedTableID = nil
+                    editingTableCell = nil
+                    selectedMindMapNodeRef = nil
+                    editingPinID = nil
                     lassoSelectionPolygon = lassoBoxMode ? [] : polygon
                     lassoDragTranslationCanvas = .zero
                     recomputeSplitLassoBounds()
                 },
                 onUpdateLassoDrag: { translation, ended in
+                    let clamped = clampedSplitLassoDragTranslation(translation)
                     if ended {
-                        lassoDragTranslationCanvas = translation
+                        lassoDragTranslationCanvas = clamped
                         commitSplitLassoTranslation()
                     } else {
-                        lassoDragTranslationCanvas = translation
+                        lassoDragTranslationCanvas = clamped
                     }
                 },
                 onClearLassoSelection: {
@@ -9037,11 +12582,44 @@ private struct SecondarySplitPaneView: View {
                     onFocusPane()
                     performSplitRedo()
                 },
-                onPencilDoubleTap: {},
-                onPencilSqueezePalette: { _ in },
+                onPencilDoubleTap: {
+                    onFocusPane()
+                    onPencilDoubleTap()
+                },
+                onPencilSqueezePalette: { viewPt in
+                    onFocusPane()
+                    if isPrimaryTextDoc {
+                        toggleSplitSqueezeArchMenu(at: viewPt, containerSize: paneSize)
+                    } else {
+                        onPencilSqueezePalette(viewPt, paneSize)
+                    }
+                },
                 onMultiNoteSwitcher: {},
+                onLongPressBlankCanvas: { canvasPt in
+                    onFocusPane()
+                    // Long-press is the only way to summon the press-and-hold menu
+                    // (Paste / Pin / Table / Mind Map / Text / Media), mirroring the
+                    // primary pane's longPressCanvasActionBar.
+                    longPressCanvasMenuPoint = canvasPt
+                },
                 viewportExternal: viewport
             )
+    }
+
+    private func toggleSplitSqueezeArchMenu(at viewPoint: CGPoint?, containerSize: CGSize) {
+        let now = Date()
+        guard now.timeIntervalSince(lastSplitPencilSqueezeAt) > 0.18 else { return }
+        lastSplitPencilSqueezeAt = now
+        if showSplitSqueezeArchMenu {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.86)) {
+                showSplitSqueezeArchMenu = false
+            }
+        } else {
+            splitSqueezeArchAnchor = viewPoint ?? CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45)
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.80)) {
+                showSplitSqueezeArchMenu = true
+            }
+        }
     }
 
     @ViewBuilder
@@ -9151,6 +12729,27 @@ private struct SecondarySplitPaneView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.primaryText)
                 .lineLimit(1)
+            Divider().frame(height: 14).overlay(palette.pillBorder)
+            Button {
+                onFocusPane()
+                performSplitUndo()
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(undoStack.isEmpty ? palette.secondaryText.opacity(0.4) : palette.pillIcon)
+            }
+            .disabled(undoStack.isEmpty)
+            .help("Undo")
+            Button {
+                onFocusPane()
+                performSplitRedo()
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(redoStack.isEmpty ? palette.secondaryText.opacity(0.4) : palette.pillIcon)
+            }
+            .disabled(redoStack.isEmpty)
+            .help("Redo")
             Button { onSwapWithPrimary() } label: {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.caption.weight(.semibold))
@@ -9169,6 +12768,674 @@ private struct SecondarySplitPaneView: View {
         .padding(12)
     }
 
+    private func splitFloatingToolbar(containerSize: CGSize) -> some View {
+        FloatingToolbarView(
+            activeTool: $activeToolBinding,
+            isRulerVisible: $isRulerVisibleBinding,
+            isCompassVisible: $isCompassVisibleBinding,
+            eraserMode: $eraserModeBinding,
+            eraserRadius: $eraserRadiusBinding,
+            styleState: $styleStateBinding,
+            calibrationPreset: $calibrationPresetBinding,
+            dockEdge: .constant(.bottom),
+            palette: palette,
+            isDarkPaper: document.paperColor.isDarkPaper,
+            contentMatchesTheme: contentMatchesTheme,
+            containerSize: containerSize,
+            isRecordingAudio: audioManager.isRecording,
+            onTogglePageManager: {},
+            onInsertAction: {},
+            onToggleAudioRecording: {},
+            onOpenEditorSettings: { onOpenSettings() },
+            onOpenCalibrationHUD: {},
+            onColorPickCustom: { swiftUIColor in
+                let uiColor = UIColor(swiftUIColor)
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+                uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+                let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
+                switch activeToolBinding {
+                case .pencil: styleStateBinding.pencilColor = picked
+                case .highlighter: styleStateBinding.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 0.42)
+                default: styleStateBinding.penColor = picked
+                }
+            },
+            onClearAllTapes: {
+                guard !document.tapes.isEmpty else { return }
+                pushSplitUndo()
+                document.tapes.removeAll()
+                document.modifiedAt = Date()
+                onSaveDebounced(document)
+                onToast("Cleared all tapes")
+            },
+            onDragDockStateChanged: nil,
+            isInfiniteCanvas: document.layoutMode == .whiteboard,
+            selectedElementCount: splitSelectionElementCount,
+            onAlignSelection: { command in
+                applySplitSelectionAlignment(command)
+            },
+            onDistributeSelection: { horizontal, spacingPoints in
+                applySplitSelectionAlignment(
+                    horizontal ? .distributeHorizontally : .distributeVertically,
+                    spacing: spacingPoints
+                )
+            }
+        )
+    }
+
+    /// Elements covered by this pane's lasso selection (drives the Alignment tool).
+    private var splitSelectionElementCount: Int {
+        CanvasSelectionSets(
+            strokes: Set(lassoSelectedStrokeIDs),
+            shapes: Set(lassoSelectedShapeIDs),
+            textBoxes: Set(lassoSelectedTextBoxIDs),
+            images: Set(lassoSelectedImageIDs),
+            stickers: Set(lassoSelectedStickerIDs),
+            mediaEmbeds: Set(lassoSelectedMediaIDs),
+            tapes: Set(lassoSelectedTapeIDs),
+            mindMaps: Set(lassoSelectedMindMapIDs),
+            pins: Set(lassoSelectedPinIDs),
+            tables: Set(lassoSelectedTableIDs),
+            whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
+        ).count
+    }
+
+    /// Runs an Alignment tool command against this pane's lasso selection.
+    private func applySplitSelectionAlignment(_ command: SelectionAlignmentCommand, spacing: Double? = nil) {
+        let selection = CanvasSelectionSets(
+            strokes: Set(lassoSelectedStrokeIDs),
+            shapes: Set(lassoSelectedShapeIDs),
+            textBoxes: Set(lassoSelectedTextBoxIDs),
+            images: Set(lassoSelectedImageIDs),
+            stickers: Set(lassoSelectedStickerIDs),
+            mediaEmbeds: Set(lassoSelectedMediaIDs),
+            tapes: Set(lassoSelectedTapeIDs),
+            mindMaps: Set(lassoSelectedMindMapIDs),
+            pins: Set(lassoSelectedPinIDs),
+            tables: Set(lassoSelectedTableIDs),
+            whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
+        )
+        guard !selection.isEmpty else { return }
+        if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
+        if command.needsMultipleElements && selection.count < 2 { return }
+
+        pushSplitUndo()
+        var doc = document
+        // Anchor the alignment against the page that holds the selection center.
+        let selBounds = CanvasSelectionTransforms.selectionBounds(of: document, selection: selection)
+        let anchorIdx = selBounds.map { splitPageIndex(at: Vec2($0.midX, $0.midY)) } ?? 0
+        let pageRect: RectD? = {
+            guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return nil }
+            let safeIdx = max(0, min(anchorIdx, document.pages.count - 1))
+            var cumulativeY = 0.0
+            for i in 0..<safeIdx {
+                cumulativeY += document.pages[i].height + 16.0
+            }
+            let page = document.pages[safeIdx]
+            return RectD(x: 0, y: cumulativeY, width: page.width, height: page.height)
+        }()
+        let applied = CanvasSelectionTransforms.align(
+            command,
+            to: &doc,
+            selection: selection,
+            pageRect: pageRect,
+            fixedSpacing: spacing,
+            pageIndexForPoint: { splitPageIndex(at: $0) }
+        )
+        guard applied else { return }
+
+        document = doc
+        spatialIndex.rebuild(from: document.strokes)
+        canvasStructureNonce += 1
+        if let bounds = CanvasSelectionTransforms.selectionBounds(of: document, selection: selection) {
+            lassoSelectionRect = bounds
+        }
+        onSaveDebounced(document)
+    }
+
+    private var hasSplitClipboardContent: Bool {
+        VeritasEditorClipboard.shared.lassoPayload != nil
+            || VeritasEditorClipboard.shared.textBoxPayload != nil
+    }
+
+    /// Full press-and-hold action bar for the right split pane — mirrors the primary
+    /// pane's `longPressCanvasActionBar` exactly (same buttons, layout and styling),
+    /// with every action targeting this pane's document.
+    private func splitLongPressCanvasActionBar(at canvasPt: Vec2, containerSize: CGSize) -> some View {
+        let pt = viewport.canvasToView(canvasPt)
+        let clampedX = min(max(130, pt.x), max(130, containerSize.width - 130))
+        let clampedY = max(72, pt.y - 46)
+        return HStack(spacing: 12) {
+            if hasSplitClipboardContent {
+                Button {
+                    longPressCanvasMenuPoint = nil
+                    pasteSplitClipboardAtCanvasPoint(canvasPt)
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "doc.on.clipboard")
+                        Text("Paste").font(.system(size: 10, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                createSplitPin(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "pin.fill")
+                    Text("Pin").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                insertSplitTable(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "tablecells")
+                    Text("Table").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                insertSplitMindMap(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                    Text("Mind Map").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                handleSplitTapTextCanvas(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "textformat")
+                    Text("Text").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                onOpenInsertActionDialog()
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "photo.on.rectangle")
+                    Text("Media").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .padding(4)
+            }
+            .buttonStyle(.plain)
+        }
+        .font(.system(size: 14, weight: .semibold))
+        .foregroundStyle(palette.primaryText)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(palette.pillBackground, in: Capsule())
+        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
+        .position(x: clampedX, y: clampedY)
+        .zIndex(34)
+    }
+
+    // MARK: - Split Press-and-Hold Menu Actions (target this pane's document)
+
+    private func createSplitPin(at canvasPoint: Vec2) {
+        let pIdx = splitPageIndex(at: canvasPoint)
+        pushSplitUndo()
+        var updated = document
+        let nextNum = updated.pins.count + 1
+        let pin = VeritasPinObject(
+            title: "Pin \(nextNum)",
+            showTitle: false,
+            iconName: "pin.fill",
+            color: ColorRGBA(hex: "#F59E0B"),
+            position: canvasPoint,
+            zoomLock: false,
+            savedZoom: Double(viewport.zoom),
+            pageIndex: pIdx
+        )
+        updated.pins.append(pin)
+        updated.modifiedAt = Date()
+        document = updated
+        clearLassoSelection()
+        tappedSelection = nil
+        editingTextBoxID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = pin.id
+        onSaveDebounced(updated)
+        onToast("Pin added")
+    }
+
+    private func insertSplitTable(at center: Vec2) {
+        let rawRect = RectD(x: center.x - 160, y: center.y - 60, width: 320, height: 120)
+        let clamped = splitClampedEmbedRect(rawRect)
+        pushSplitUndo()
+        var updated = document
+        let tbl = VeritasTableObject(
+            rect: clamped.rect,
+            rows: 3,
+            columns: 3,
+            pageIndex: clamped.pageIndex
+        )
+        updated.tables.append(tbl)
+        updated.modifiedAt = Date()
+        document = updated
+        clearLassoSelection()
+        tappedSelection = nil
+        editingTextBoxID = nil
+        editingPinID = nil
+        selectedMindMapNodeRef = nil
+        selectedTableID = tbl.id
+        editingTableCell = VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
+        onSaveDebounced(updated)
+        onToast("Table added")
+    }
+
+    private func insertSplitMindMap(at center: Vec2) {
+        let pIdx = splitPageIndex(at: center)
+        pushSplitUndo()
+        var updated = document
+        let map = VeritasMindMapObject.starterMap(centeredAt: center, pageIndex: pIdx)
+        updated.mindMaps.append(map)
+        updated.modifiedAt = Date()
+        document = updated
+        clearLassoSelection()
+        tappedSelection = nil
+        editingTextBoxID = nil
+        editingPinID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        if let root = map.nodes.first(where: { $0.parentId == nil }) {
+            selectedMindMapNodeRef = VeritasMindMapNodeSelection(mapID: map.id, nodeID: root.id)
+        }
+        onSaveDebounced(updated)
+        onToast("Mind Map added")
+    }
+
+    /// Keeps freshly inserted embeds (tables) inside this pane's page bounds —
+    /// mirrors the primary pane's `clampedEmbedRect`.
+    private func splitClampedEmbedRect(_ rect: RectD) -> (rect: RectD, pageIndex: Int) {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return (rect, 0) }
+        let pIdx = splitPageIndex(at: Vec2(rect.midX, rect.midY))
+        var cumulativeY = 0.0
+        var bounds = RectD(x: 0, y: 0, width: 612, height: 792)
+        for (idx, page) in document.pages.enumerated() {
+            if idx == pIdx {
+                bounds = RectD(x: 0, y: cumulativeY, width: page.width, height: page.height)
+                break
+            }
+            cumulativeY += page.height + 16.0
+        }
+        let margin = 8.0
+        let w = min(rect.width, max(36.0, bounds.width - margin * 2.0))
+        let h = min(rect.height, max(36.0, bounds.height - margin * 2.0))
+        let minX = bounds.x + margin
+        let maxX = max(minX, bounds.maxX - margin - w)
+        let minY = bounds.y + margin
+        let maxY = max(minY, bounds.maxY - margin - h)
+        let cx = min(max(minX, rect.x), maxX)
+        let cy = min(max(minY, rect.y), maxY)
+        return (RectD(x: cx, y: cy, width: w, height: h), pIdx)
+    }
+
+    // MARK: - Split Page & Media Drawer (right pane)
+
+    private var splitSelectedCanvasItemKey: String? {
+        switch tappedSelection {
+        case .image(let id): return "image:\(id.uuidString)"
+        case .sticker(let id): return "sticker:\(id.uuidString)"
+        case .media(let id): return "media:\(id.uuidString)"
+        case .pdf(let id): return "pdf:\(id.uuidString)"
+        default: return nil
+        }
+    }
+
+    /// Right-edge Page & Media Manager drawer for this pane, presented when the
+    /// shared toolbar's Page Drawer button is tapped while this pane is focused.
+    private func splitPageManagerDrawer(paneSize: CGSize) -> some View {
+        PageManagerDrawer(
+            document: $document,
+            currentPageIndex: Binding(
+                get: {
+                    splitPageIndex(at: viewport.viewToCanvas(CGPoint(x: paneSize.width * 0.5, y: paneSize.height * 0.4)))
+                },
+                set: { idx in
+                    splitJumpToPage(index: idx, paneSize: paneSize)
+                }
+            ),
+            isPresented: $isPageDrawerPresented,
+            palette: palette,
+            assetDirectory: assetDirectory,
+            stickersDirectory: stickersDirectory,
+            onSelectPage: { idx in
+                splitJumpToPage(index: idx, paneSize: paneSize)
+            },
+            onJumpToCanvasRect: { rect in
+                splitJumpToCanvasRect(rect, paneSize: paneSize)
+            },
+            onSelectItemID: { itemID, kind in
+                // Mirror a canvas tap: clear any lasso selection so the
+                // drawer-picked item is the one highlighted.
+                clearLassoSelection()
+                editingTextBoxID = nil
+                selectedTableID = nil
+                editingTableCell = nil
+                selectedMindMapNodeRef = nil
+                editingPinID = nil
+                switch kind {
+                case "image": tappedSelection = .image(itemID)
+                case "sticker": tappedSelection = .sticker(itemID)
+                case "media": tappedSelection = .media(itemID)
+                case "pdf": tappedSelection = .pdf(itemID)
+                default: break
+                }
+            },
+            onSelectMediaItems: { imageIDs, stickerIDs, mediaEmbedIDs, pdfPageIDs in
+                clearLassoSelection()
+                tappedSelection = nil
+                editingTextBoxID = nil
+                selectedTableID = nil
+                editingTableCell = nil
+                selectedMindMapNodeRef = nil
+                editingPinID = nil
+                lassoSelectedImageIDs = imageIDs
+                lassoSelectedStickerIDs = stickerIDs
+                lassoSelectedMediaIDs = mediaEmbedIDs
+                lassoSelectedPDFPageIDs = pdfPageIDs
+                recomputeSplitLassoBounds()
+            },
+            onClearItemSelection: {
+                clearLassoSelection()
+                tappedSelection = nil
+            },
+            selectedCanvasItemKey: splitSelectedCanvasItemKey,
+            onSaveDocument: {
+                onSaveDebounced(document)
+            },
+            onPushUndo: {
+                pushSplitUndo()
+            },
+            onPagesRemovedFrom: { fromIdx in
+                ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
+            },
+            onStructureChanged: {
+                spatialIndex.rebuild(from: document.strokes)
+                canvasStructureNonce += 1
+            }
+        )
+    }
+
+    private func splitJumpToPage(index: Int, paneSize: CGSize) {
+        guard index >= 0, index < document.pages.count else { return }
+        var yOffset = 0.0
+        for i in 0..<index {
+            yOffset += document.pages[i].height + 16.0
+        }
+        let pageW = CGFloat(document.pages[index].width) * viewport.zoom
+        let cx = max(0, (paneSize.width - pageW) * 0.5)
+        viewport.offset = CGPoint(x: cx, y: 70 - CGFloat(yOffset) * viewport.zoom)
+    }
+
+    private func splitJumpToCanvasRect(_ rect: RectD, paneSize: CGSize) {
+        let center = Vec2(rect.midX, rect.midY)
+        viewport.offset = CGPoint(
+            x: paneSize.width * 0.5 - CGFloat(center.x) * viewport.zoom,
+            y: paneSize.height * 0.5 - CGFloat(center.y) * viewport.zoom
+        )
+    }
+
+    private func copySplitLassoSelection() {
+        let sSet = Set(lassoSelectedStrokeIDs)
+        let shSet = Set(lassoSelectedShapeIDs)
+        let tbSet = Set(lassoSelectedTextBoxIDs)
+        let imSet = Set(lassoSelectedImageIDs)
+        let stSet = Set(lassoSelectedStickerIDs)
+        let mSet = Set(lassoSelectedMediaIDs)
+        let tpSet = Set(lassoSelectedTapeIDs)
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        let pinSet = Set(lassoSelectedPinIDs)
+        VeritasEditorClipboard.shared.lassoPayload = VeritasEditorClipboard.LassoBundle(
+            strokes: document.strokes.filter { sSet.contains($0.id) },
+            shapes: document.shapes.filter { shSet.contains($0.id) },
+            textBoxes: document.textBoxes.filter { tbSet.contains($0.id) },
+            images: document.images.filter { imSet.contains($0.id) },
+            stickers: document.stickers.filter { stSet.contains($0.id) },
+            mediaEmbeds: document.mediaEmbeds.filter { mSet.contains($0.id) },
+            tapes: document.tapes.filter { tpSet.contains($0.id) },
+            mindMaps: document.mindMaps.filter { mmSet.contains($0.id) },
+            pins: document.pins.filter { pinSet.contains($0.id) }
+        )
+        onToast("Copied")
+    }
+
+    private func cutSplitLassoSelection() {
+        copySplitLassoSelection()
+        deleteSplitLassoSelection()
+        onToast("Cut (tap to Paste)")
+    }
+
+    private func pasteSplitLassoSelection() {
+        pasteSplitLassoPayload(offset: Vec2(32, 32))
+    }
+
+    private func pasteSplitClipboardAtCanvasPoint(_ targetPt: Vec2) {
+        longPressCanvasMenuPoint = nil
+        if let payload = VeritasEditorClipboard.shared.lassoPayload {
+            var rects: [RectD] = payload.strokes.map(\.bounds)
+            rects.append(contentsOf: payload.shapes.map(\.rect))
+            rects.append(contentsOf: payload.textBoxes.map(\.rect))
+            rects.append(contentsOf: payload.images.map(\.rect))
+            rects.append(contentsOf: payload.stickers.map(\.rect))
+            rects.append(contentsOf: payload.mediaEmbeds.map(\.rect))
+            rects.append(contentsOf: payload.tapes.map(Self.tapeBoundsForSplitPaste))
+            for map in payload.mindMaps {
+                for node in map.nodes {
+                    rects.append(RectD(x: node.position.x, y: node.position.y, width: 1, height: 1))
+                }
+            }
+            rects.append(contentsOf: payload.pins.map { RectD(x: $0.position.x, y: $0.position.y, width: 1, height: 1) })
+            if let first = rects.first {
+                let union = rects.dropFirst().reduce(first) { $0.union($1) }
+                pasteSplitLassoPayload(offset: Vec2(targetPt.x - union.midX, targetPt.y - union.midY))
+                return
+            }
+        }
+        if var box = VeritasEditorClipboard.shared.textBoxPayload {
+            pushSplitUndo()
+            box.id = UUID()
+            box.rect.x = max(16.0, targetPt.x - box.rect.width * 0.25)
+            box.rect.y = max(16.0, targetPt.y - box.rect.height * 0.5)
+            box.pageIndex = splitPageIndex(at: targetPt)
+            box.isLocked = false
+            box.parentStickerID = nil
+            StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
+                &box,
+                in: document.stickers,
+                inkZOrder: document.inkZOrder,
+                layoutMode: document.layoutMode
+            )
+            document.textBoxes.append(box)
+            document.modifiedAt = Date()
+            onSaveDebounced(document)
+            onToast("Pasted text box")
+        }
+    }
+
+    private static func tapeBoundsForSplitPaste(_ tape: TapeStrip) -> RectD {
+        let pts = tape.pathPoints
+        let x0 = pts.map(\.x).min() ?? tape.start.x
+        let x1 = pts.map(\.x).max() ?? tape.end.x
+        let y0 = pts.map(\.y).min() ?? tape.start.y
+        let y1 = pts.map(\.y).max() ?? tape.end.y
+        return RectD(x: x0, y: y0, width: max(1, x1 - x0), height: max(1, y1 - y0))
+    }
+
+    private func pasteSplitLassoPayload(offset off: Vec2) {
+        guard let payload = VeritasEditorClipboard.shared.lassoPayload else { return }
+        pushSplitUndo()
+        var stickerIDMap: [UUID: UUID] = [:]
+        var newStickerIDs: [UUID] = []
+        for var sticker in payload.stickers {
+            let oldID = sticker.id
+            sticker.id = UUID()
+            stickerIDMap[oldID] = sticker.id
+            sticker.rect.x += off.x
+            sticker.rect.y += off.y
+            sticker.pageIndex = splitPageIndex(at: Vec2(sticker.rect.midX, sticker.rect.midY))
+            document.stickers.append(sticker)
+            newStickerIDs.append(sticker.id)
+        }
+        var newStrokeIDs: [UUID] = []
+        for var stroke in payload.strokes {
+            stroke.id = UUID()
+            stroke.parentStickerID = stroke.parentStickerID.flatMap { stickerIDMap[$0] }
+            for j in stroke.segments.indices {
+                stroke.segments[j].p0 = stroke.segments[j].p0 + off
+                stroke.segments[j].cp1 = stroke.segments[j].cp1 + off
+                stroke.segments[j].cp2 = stroke.segments[j].cp2 + off
+                stroke.segments[j].p1 = stroke.segments[j].p1 + off
+            }
+            stroke.recomputeBounds()
+            stroke.pageIndex = splitPageIndex(at: Vec2(stroke.bounds.midX, stroke.bounds.midY))
+            StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
+                &stroke,
+                in: document.stickers,
+                layoutMode: document.layoutMode,
+                excluding: Set(newStickerIDs)
+            )
+            document.strokes.append(stroke)
+            newStrokeIDs.append(stroke.id)
+        }
+        var newShapeIDs: [UUID] = []
+        for var shape in payload.shapes {
+            shape.id = UUID()
+            shape.parentStickerID = shape.parentStickerID.flatMap { stickerIDMap[$0] }
+            shape.rect.x += off.x
+            shape.rect.y += off.y
+            if let ls = shape.lineStart, let le = shape.lineEnd {
+                shape.lineStart = ls + off
+                shape.lineEnd = le + off
+            }
+            if let cp = shape.controlPoint { shape.controlPoint = cp + off }
+            for idx in shape.erasedPaths.indices {
+                shape.erasedPaths[idx].points = shape.erasedPaths[idx].points.map { $0 + off }
+            }
+            shape.pageIndex = splitPageIndex(at: Vec2(shape.rect.midX, shape.rect.midY))
+            StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
+                &shape,
+                in: document.stickers,
+                layoutMode: document.layoutMode,
+                excluding: Set(newStickerIDs)
+            )
+            document.shapes.append(shape)
+            newShapeIDs.append(shape.id)
+        }
+        var newBoxIDs: [UUID] = []
+        for var box in payload.textBoxes {
+            box.id = UUID()
+            box.parentStickerID = box.parentStickerID.flatMap { stickerIDMap[$0] }
+            box.rect.x += off.x
+            box.rect.y += off.y
+            box.pageIndex = splitPageIndex(at: Vec2(box.rect.midX, box.rect.midY))
+            StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
+                &box,
+                in: document.stickers,
+                inkZOrder: document.inkZOrder,
+                layoutMode: document.layoutMode,
+                excluding: Set(newStickerIDs)
+            )
+            document.textBoxes.append(box)
+            newBoxIDs.append(box.id)
+        }
+        var newImageIDs: [UUID] = []
+        for var image in payload.images {
+            image.id = UUID()
+            image.rect.x += off.x
+            image.rect.y += off.y
+            image.pageIndex = splitPageIndex(at: Vec2(image.rect.midX, image.rect.midY))
+            document.images.append(image)
+            newImageIDs.append(image.id)
+        }
+        var newMediaIDs: [UUID] = []
+        for var embed in payload.mediaEmbeds {
+            embed.id = UUID()
+            embed.rect.x += off.x
+            embed.rect.y += off.y
+            embed.pageIndex = splitPageIndex(at: Vec2(embed.rect.midX, embed.rect.midY))
+            document.mediaEmbeds.append(embed)
+            newMediaIDs.append(embed.id)
+        }
+        var newTapeIDs: [UUID] = []
+        for var tape in payload.tapes {
+            tape.id = UUID()
+            tape.start = tape.start + off
+            tape.end = tape.end + off
+            tape.points = tape.points.map { $0 + off }
+            let mid = (tape.start + tape.end) * 0.5
+            tape.pageIndex = splitPageIndex(at: mid)
+            document.tapes.append(tape)
+            newTapeIDs.append(tape.id)
+        }
+        var newMapIDs: [UUID] = []
+        for var map in payload.mindMaps {
+            map.id = UUID()
+            var nodeIDMap: [UUID: UUID] = [:]
+            for node in map.nodes { nodeIDMap[node.id] = UUID() }
+            for i in map.nodes.indices {
+                map.nodes[i].id = nodeIDMap[map.nodes[i].id] ?? UUID()
+                map.nodes[i].parentId = map.nodes[i].parentId.flatMap { nodeIDMap[$0] }
+                map.nodes[i].position = map.nodes[i].position + off
+            }
+            map.isLocked = false
+            document.mindMaps.append(map)
+            newMapIDs.append(map.id)
+        }
+        var newPinIDs: [UUID] = []
+        for var pin in payload.pins {
+            pin.id = UUID()
+            pin.position = pin.position + off
+            pin.pageIndex = splitPageIndex(at: pin.position)
+            document.pins.append(pin)
+            newPinIDs.append(pin.id)
+        }
+        lassoSelectedStrokeIDs = newStrokeIDs
+        lassoSelectedShapeIDs = newShapeIDs
+        lassoSelectedTextBoxIDs = newBoxIDs
+        lassoSelectedImageIDs = newImageIDs
+        lassoSelectedStickerIDs = newStickerIDs
+        lassoSelectedMediaIDs = newMediaIDs
+        lassoSelectedTapeIDs = newTapeIDs
+        lassoSelectedMindMapIDs = newMapIDs
+        lassoSelectedPinIDs = newPinIDs
+        lassoSelectedTableIDs = []
+        lassoSelectedPDFPageIDs = []
+        lassoSelectionPolygon = []
+        recomputeSplitLassoBounds()
+        document.modifiedAt = Date()
+        spatialIndex.rebuild(from: document.strokes)
+        onSaveDebounced(document)
+        onToast("Pasted")
+    }
+
     @ViewBuilder
     private var splitBottomActionPill: some View {
         if hasLassoSelection {
@@ -9176,6 +13443,23 @@ private struct SecondarySplitPaneView: View {
                 Text("Selected")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.primaryText)
+                Button { copySplitLassoSelection() } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                Button { cutSplitLassoSelection() } label: {
+                    Label("Cut", systemImage: "scissors")
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                if hasSplitClipboardContent {
+                    Button { pasteSplitLassoSelection() } label: {
+                        Label("Paste", systemImage: "doc.on.clipboard")
+                            .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.plain)
+                }
                 Button { duplicateSplitLassoSelection() } label: {
                     Label("Duplicate", systemImage: "plus.square.on.square")
                         .font(.caption.weight(.medium))
@@ -9235,6 +13519,42 @@ private struct SecondarySplitPaneView: View {
         return 0
     }
 
+    private func splitPageBoundsRect(forPageIndex idx: Int) -> RectD {
+        guard !document.pages.isEmpty else { return RectD(x: 0, y: 0, width: 612, height: 792) }
+        let safeIdx = max(0, min(idx, document.pages.count - 1))
+        var cumY = 0.0
+        for i in 0..<safeIdx {
+            cumY += document.pages[i].height + 16.0
+        }
+        let page = document.pages[safeIdx]
+        return RectD(x: 0, y: cumY, width: page.width, height: page.height)
+    }
+
+    /// Pages-mode clamp mirrored from the primary editor so a split-pane lasso
+    /// drag cannot push the whole selection past the current page boundary.
+    private func clampedSplitLassoDragTranslation(_ translation: Vec2) -> Vec2 {
+        guard document.layoutMode != .whiteboard,
+              !document.pages.isEmpty,
+              lassoSelectionRect.width > 0,
+              lassoSelectionRect.height > 0 else { return translation }
+        let base = lassoSelectionRect
+        let pIdx = splitPageIndex(at: Vec2(base.midX, base.midY))
+        let bounds = splitPageBoundsRect(forPageIndex: pIdx)
+        let margin = 8.0
+        var d = translation
+        if base.width <= bounds.width - margin * 2.0 {
+            let minDX = (bounds.x + margin) - base.x
+            let maxDX = (bounds.maxX - margin) - base.maxX
+            d.x = min(max(d.x, minDX), maxDX)
+        }
+        if base.height <= bounds.height - margin * 2.0 {
+            let minDY = (bounds.y + margin) - base.y
+            let maxDY = (bounds.maxY - margin) - base.maxY
+            d.y = min(max(d.y, minDY), maxDY)
+        }
+        return d
+    }
+
     private func rectForSplitSelection(_ sel: TappedSelection) -> RectD? {
         switch sel {
         case .shape(let id): return document.shapes.first(where: { $0.id == id })?.rect
@@ -9242,10 +13562,15 @@ private struct SecondarySplitPaneView: View {
         case .image(let id): return document.images.first(where: { $0.id == id })?.rect
         case .sticker(let id): return document.stickers.first(where: { $0.id == id })?.rect
         case .media(let id): return document.mediaEmbeds.first(where: { $0.id == id })?.rect
+        case .pdf(let id):
+            return document.pages.first(where: { $0.id == id }).map { page in
+                RectD(x: page.originX ?? 0.0, y: page.originY ?? 0.0, width: page.width, height: page.height)
+            }
         }
     }
 
     private func handleSplitSingleTap(at pt: Vec2) {
+        longPressCanvasMenuPoint = nil
         if let hitImg = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) })?.id {
             clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .image(hitImg); return
         }
@@ -9263,7 +13588,13 @@ private struct SecondarySplitPaneView: View {
         }
         editingTextBoxID = nil
         tappedSelection = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = nil
         clearLassoSelection()
+        // Single tap only clears: the press-and-hold menu is long-press-only.
+        longPressCanvasMenuPoint = nil
     }
 
     private func handleSplitTapTextCanvas(at pt: Vec2) {
@@ -9338,6 +13669,36 @@ private struct SecondarySplitPaneView: View {
         case .media(let id):
             NotificationCenter.default.post(name: .veritasStopMediaEmbed, object: Set([id]))
             updated.mediaEmbeds.removeAll { $0.id == id }
+        case .pdf(let id):
+            // Remove the imported PDF page, its annotations, and renumber the
+            // remaining pages/content so pageIndex stays contiguous.
+            if let removedIndex = updated.pages.firstIndex(where: { $0.id == id }) {
+                updated.strokes.removeAll { $0.pageIndex == removedIndex }
+                updated.shapes.removeAll { $0.pageIndex == removedIndex }
+                updated.textBoxes.removeAll { $0.pageIndex == removedIndex }
+                updated.images.removeAll { $0.pageIndex == removedIndex }
+                updated.stickers.removeAll { $0.pageIndex == removedIndex }
+                updated.mediaEmbeds.removeAll { $0.pageIndex == removedIndex }
+                updated.tapes.removeAll { $0.pageIndex == removedIndex }
+                updated.tables.removeAll { $0.pageIndex == removedIndex }
+                updated.mindMaps.removeAll { $0.pageIndex == removedIndex }
+                updated.pins.removeAll { $0.pageIndex == removedIndex }
+                updated.pages.remove(at: removedIndex)
+                func remapped(_ index: Int) -> Int { index > removedIndex ? index - 1 : index }
+                for i in updated.pages.indices { updated.pages[i].index = i }
+                for i in updated.strokes.indices { updated.strokes[i].pageIndex = remapped(updated.strokes[i].pageIndex) }
+                for i in updated.shapes.indices { updated.shapes[i].pageIndex = remapped(updated.shapes[i].pageIndex) }
+                for i in updated.textBoxes.indices { updated.textBoxes[i].pageIndex = remapped(updated.textBoxes[i].pageIndex) }
+                for i in updated.images.indices { updated.images[i].pageIndex = remapped(updated.images[i].pageIndex) }
+                for i in updated.stickers.indices { updated.stickers[i].pageIndex = remapped(updated.stickers[i].pageIndex) }
+                for i in updated.mediaEmbeds.indices { updated.mediaEmbeds[i].pageIndex = remapped(updated.mediaEmbeds[i].pageIndex) }
+                for i in updated.tapes.indices { updated.tapes[i].pageIndex = remapped(updated.tapes[i].pageIndex) }
+                for i in updated.tables.indices { updated.tables[i].pageIndex = remapped(updated.tables[i].pageIndex) }
+                for i in updated.mindMaps.indices { updated.mindMaps[i].pageIndex = remapped(updated.mindMaps[i].pageIndex) }
+                for i in updated.pins.indices { updated.pins[i].pageIndex = remapped(updated.pins[i].pageIndex) }
+                spatialIndex.rebuild(from: updated.strokes)
+                canvasStructureNonce += 1
+            }
         }
         tappedSelection = nil
         editingTextBoxID = nil
@@ -9355,6 +13716,10 @@ private struct SecondarySplitPaneView: View {
         let stSet = Set(lassoSelectedStickerIDs)
         let mSet = Set(lassoSelectedMediaIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        let pinSet = Set(lassoSelectedPinIDs)
+        let tableSet = Set(lassoSelectedTableIDs)
+        let pdfSet = Set(lassoSelectedPDFPageIDs)
         rects.append(contentsOf: document.strokes.filter { sSet.contains($0.id) }.map(\.bounds))
         rects.append(contentsOf: document.shapes.filter { shSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.textBoxes.filter { tbSet.contains($0.id) }.map(\.rect))
@@ -9362,6 +13727,14 @@ private struct SecondarySplitPaneView: View {
         rects.append(contentsOf: document.stickers.filter { stSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.mediaEmbeds.filter { mSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.tapes.filter { tpSet.contains($0.id) }.map { CanvasShapeEraserHelper.tapeBoundingRect($0) })
+        rects.append(contentsOf: document.mindMaps.filter { mmSet.contains($0.id) }.map { CanvasSelectionTransforms.mindMapBoundingRect($0) })
+        rects.append(contentsOf: document.pins.filter { pinSet.contains($0.id) }.map { CanvasSelectionTransforms.pinBoundingRect($0) })
+        rects.append(contentsOf: document.tables.filter { tableSet.contains($0.id) }.map(\.rect))
+        if document.layoutMode == .whiteboard {
+            rects.append(contentsOf: document.pages.filter { pdfSet.contains($0.id) }.map {
+                RectD(x: $0.originX ?? 0.0, y: $0.originY ?? 0.0, width: $0.width, height: $0.height)
+            })
+        }
         if let first = rects.first {
             lassoSelectionRect = rects.dropFirst().reduce(first) { $0.union($1) }
         } else {
@@ -9371,7 +13744,10 @@ private struct SecondarySplitPaneView: View {
     }
 
     private func commitSplitLassoTranslation() {
-        let d = lassoDragTranslationCanvas
+        var d = lassoDragTranslationCanvas
+        if document.layoutMode != .whiteboard {
+            d = clampedSplitLassoDragTranslation(d)
+        }
         guard abs(d.x) > 0.5 || abs(d.y) > 0.5 else {
             lassoDragTranslationCanvas = .zero
             return
@@ -9388,6 +13764,8 @@ private struct SecondarySplitPaneView: View {
                 updated.strokes[i].segments[j].p1 = updated.strokes[i].segments[j].p1 + d
             }
             updated.strokes[i].recomputeBounds()
+            let strokeBounds = updated.strokes[i].bounds
+            updated.strokes[i].pageIndex = splitPageIndex(at: Vec2(strokeBounds.midX, strokeBounds.midY))
             StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                 &updated.strokes[i],
                 in: updated.stickers,
@@ -9405,6 +13783,7 @@ private struct SecondarySplitPaneView: View {
             for eIdx in updated.shapes[i].erasedPaths.indices {
                 updated.shapes[i].erasedPaths[eIdx].points = updated.shapes[i].erasedPaths[eIdx].points.map { $0 + d }
             }
+            updated.shapes[i].pageIndex = splitPageIndex(at: Vec2(updated.shapes[i].rect.midX, updated.shapes[i].rect.midY))
             StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                 &updated.shapes[i],
                 in: updated.stickers,
@@ -9415,6 +13794,7 @@ private struct SecondarySplitPaneView: View {
         let tbSet = Set(lassoSelectedTextBoxIDs)
         for i in updated.textBoxes.indices where tbSet.contains(updated.textBoxes[i].id) && !updated.textBoxes[i].isLocked {
             updated.textBoxes[i].rect.x += d.x; updated.textBoxes[i].rect.y += d.y
+            updated.textBoxes[i].pageIndex = splitPageIndex(at: Vec2(updated.textBoxes[i].rect.midX, updated.textBoxes[i].rect.midY))
             StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
                 &updated.textBoxes[i],
                 in: updated.stickers,
@@ -9426,20 +13806,52 @@ private struct SecondarySplitPaneView: View {
         let imSet = Set(lassoSelectedImageIDs)
         for i in updated.images.indices where imSet.contains(updated.images[i].id) {
             updated.images[i].rect.x += d.x; updated.images[i].rect.y += d.y
+            updated.images[i].pageIndex = splitPageIndex(at: Vec2(updated.images[i].rect.midX, updated.images[i].rect.midY))
         }
         let stSet = Set(lassoSelectedStickerIDs)
         for i in updated.stickers.indices where stSet.contains(updated.stickers[i].id) && !updated.stickers[i].isLocked {
             updated.stickers[i].rect.x += d.x; updated.stickers[i].rect.y += d.y
+            updated.stickers[i].pageIndex = splitPageIndex(at: Vec2(updated.stickers[i].rect.midX, updated.stickers[i].rect.midY))
         }
         let mSet = Set(lassoSelectedMediaIDs)
         for i in updated.mediaEmbeds.indices where mSet.contains(updated.mediaEmbeds[i].id) && !updated.mediaEmbeds[i].isLocked {
             updated.mediaEmbeds[i].rect.x += d.x; updated.mediaEmbeds[i].rect.y += d.y
+            updated.mediaEmbeds[i].pageIndex = splitPageIndex(at: Vec2(updated.mediaEmbeds[i].rect.midX, updated.mediaEmbeds[i].rect.midY))
         }
         let tpSet = Set(lassoSelectedTapeIDs)
         for i in updated.tapes.indices where tpSet.contains(updated.tapes[i].id) {
             updated.tapes[i].start = updated.tapes[i].start + d
             updated.tapes[i].end = updated.tapes[i].end + d
             updated.tapes[i].points = updated.tapes[i].points.map { $0 + d }
+            let tapeMid = (updated.tapes[i].start + updated.tapes[i].end) * 0.5
+            updated.tapes[i].pageIndex = splitPageIndex(at: tapeMid)
+        }
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        for i in updated.mindMaps.indices where mmSet.contains(updated.mindMaps[i].id) && !updated.mindMaps[i].isLocked {
+            for j in updated.mindMaps[i].nodes.indices {
+                updated.mindMaps[i].nodes[j].position = updated.mindMaps[i].nodes[j].position + d
+            }
+            if let firstNode = updated.mindMaps[i].nodes.first {
+                updated.mindMaps[i].pageIndex = splitPageIndex(at: firstNode.position)
+            }
+        }
+        let pinSet = Set(lassoSelectedPinIDs)
+        for i in updated.pins.indices where pinSet.contains(updated.pins[i].id) {
+            updated.pins[i].position = updated.pins[i].position + d
+            updated.pins[i].pageIndex = splitPageIndex(at: updated.pins[i].position)
+        }
+        let tableSet = Set(lassoSelectedTableIDs)
+        for i in updated.tables.indices where tableSet.contains(updated.tables[i].id) && !updated.tables[i].isLocked {
+            updated.tables[i].rect.x += d.x
+            updated.tables[i].rect.y += d.y
+            updated.tables[i].pageIndex = splitPageIndex(at: Vec2(updated.tables[i].rect.midX, updated.tables[i].rect.midY))
+        }
+        if updated.layoutMode == .whiteboard && !lassoSelectedPDFPageIDs.isEmpty {
+            let pdfSet = Set(lassoSelectedPDFPageIDs)
+            for i in updated.pages.indices where pdfSet.contains(updated.pages[i].id) && updated.pages[i].pdfAssetFilename != nil {
+                updated.pages[i].originX = (updated.pages[i].originX ?? 0.0) + d.x
+                updated.pages[i].originY = (updated.pages[i].originY ?? 0.0) + d.y
+            }
         }
         updated.modifiedAt = Date()
         document = updated
@@ -9499,6 +13911,10 @@ private struct SecondarySplitPaneView: View {
         let stSet = Set(lassoSelectedStickerIDs)
         let mSet = Set(lassoSelectedMediaIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        let pinSet = Set(lassoSelectedPinIDs)
+        let tableSet = Set(lassoSelectedTableIDs)
+        let pdfSet = Set(lassoSelectedPDFPageIDs)
         updated.strokes.removeAll { sSet.contains($0.id) }
         updated.shapes.removeAll { shSet.contains($0.id) }
         updated.textBoxes.removeAll { tbSet.contains($0.id) }
@@ -9509,6 +13925,21 @@ private struct SecondarySplitPaneView: View {
         }
         updated.mediaEmbeds.removeAll { mSet.contains($0.id) }
         updated.tapes.removeAll { tpSet.contains($0.id) }
+        updated.mindMaps.removeAll { mmSet.contains($0.id) }
+        updated.pins.removeAll { pinSet.contains($0.id) }
+        updated.tables.removeAll { tableSet.contains($0.id) }
+        if let eid = editingPinID, pinSet.contains(eid) {
+            editingPinID = nil
+        }
+        if let tid = selectedTableID, tableSet.contains(tid) {
+            selectedTableID = nil
+            editingTableCell = nil
+        }
+        if updated.layoutMode == .whiteboard && !pdfSet.isEmpty {
+            updated.pages.removeAll { pdfSet.contains($0.id) && $0.pdfAssetFilename != nil }
+            for i in updated.pages.indices { updated.pages[i].index = i }
+            ocrIndexer.removeNotePagesFrom(noteID: updated.id, startingAt: updated.pages.count)
+        }
         clearLassoSelection()
         updated.modifiedAt = Date()
         document = updated
@@ -9524,6 +13955,10 @@ private struct SecondarySplitPaneView: View {
         lassoSelectedStickerIDs.removeAll()
         lassoSelectedMediaIDs.removeAll()
         lassoSelectedTapeIDs.removeAll()
+        lassoSelectedMindMapIDs.removeAll()
+        lassoSelectedPinIDs.removeAll()
+        lassoSelectedTableIDs.removeAll()
+        lassoSelectedPDFPageIDs.removeAll()
         lassoSelectionPolygon.removeAll()
         lassoSelectionRect = .zero
         lassoDragTranslationCanvas = .zero
@@ -9532,10 +13967,15 @@ private struct SecondarySplitPaneView: View {
     private func performSplitUndo() {
         guard let prev = undoStack.popLast() else { return }
         redoStack.append(document)
+        trimUndoHistory(&redoStack, estimatedBytes: veritasEstimatedUndoBytes)
         document = prev
         clearLassoSelection()
         tappedSelection = nil
         editingTextBoxID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = nil
         spatialIndex.rebuild(from: prev.strokes)
         syncExternalUndoState()
         onSaveDebounced(prev)
@@ -9545,10 +13985,15 @@ private struct SecondarySplitPaneView: View {
     private func performSplitRedo() {
         guard let next = redoStack.popLast() else { return }
         undoStack.append(document)
+        trimUndoHistory(&undoStack, estimatedBytes: veritasEstimatedUndoBytes)
         document = next
         clearLassoSelection()
         tappedSelection = nil
         editingTextBoxID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = nil
         spatialIndex.rebuild(from: next.strokes)
         syncExternalUndoState()
         onSaveDebounced(next)
@@ -9562,9 +14007,28 @@ private struct SecondarySplitPaneView: View {
 
     private func pushSplitUndo() {
         undoStack.append(document)
-        if undoStack.count > 25 { undoStack.removeFirst() }
+        trimUndoHistory(&undoStack, estimatedBytes: veritasEstimatedUndoBytes)
         redoStack.removeAll()
         syncExternalUndoState()
+    }
+
+    /// Rolls this pane's document back to the snapshot captured when the (finger)
+    /// erase gesture began, discarding that gesture's undo entry. Used when a
+    /// long-press interrupts a stationary erase hold to summon the menu.
+    private func revertSplitEraseGesture() {
+        activeShapeMasks.removeAll()
+        guard hasPushedEraseUndo, didEraseMutate, let previous = undoStack.last else {
+            hasPushedEraseUndo = false
+            didEraseMutate = false
+            return
+        }
+        undoStack.removeLast()
+        document = previous
+        spatialIndex.rebuild(from: previous.strokes)
+        syncExternalUndoState()
+        onSaveDebounced(previous)
+        hasPushedEraseUndo = false
+        didEraseMutate = false
     }
 }
 

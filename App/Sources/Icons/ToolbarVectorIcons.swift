@@ -13,9 +13,12 @@ public enum ToolbarVectorIcon: View {
     case textBox
     case insertMedia
     case ruler
+    case compass
     case pointer
     case tape
     case panHand
+    case addSpace
+    case alignment
     case audioMic
     case settingsGear
 
@@ -128,6 +131,29 @@ public enum ToolbarVectorIcon: View {
             }
             .frame(width: 24, height: 24)
 
+        case .compass:
+            // Drafting compass matching 24x24 / 1.32pt outline weight
+            Canvas { ctx, size in
+                let topX = size.width * 0.5
+                var p = Path()
+                // Top handle
+                p.move(to: CGPoint(x: topX, y: 2.2))
+                p.addLine(to: CGPoint(x: topX, y: 4.6))
+                // Pivot ring
+                p.addEllipse(in: CGRect(x: topX - 2.3, y: 4.6, width: 4.6, height: 4.6))
+                // Left leg to needle tip
+                p.move(to: CGPoint(x: topX - 1.5, y: 8.8))
+                p.addLine(to: CGPoint(x: 6.0, y: 20.8))
+                // Right leg to pencil tip
+                p.move(to: CGPoint(x: topX + 1.5, y: 8.8))
+                p.addLine(to: CGPoint(x: 18.0, y: 20.8))
+                // Cross-brace arc
+                p.move(to: CGPoint(x: 8.4, y: 14.8))
+                p.addQuadCurve(to: CGPoint(x: 15.6, y: 14.8), control: CGPoint(x: topX, y: 16.4))
+                ctx.stroke(p, with: .foreground, style: StrokeStyle(lineWidth: 1.32, lineCap: .round, lineJoin: .round))
+            }
+            .frame(width: 24, height: 24)
+
         case .pointer:
             // Clean 8-ray starburst laser icon (~20.5pt diameter)
             Canvas { ctx, size in
@@ -168,6 +194,32 @@ public enum ToolbarVectorIcon: View {
         case .panHand:
             Image(systemName: "hand.raised")
                 .font(.system(size: 19.5, weight: .light))
+
+        case .addSpace:
+            Image(systemName: "arrow.up.and.down.text.horizontal")
+                .font(.system(size: 19.5, weight: .light))
+
+        case .alignment:
+            // Center alignment axis with two differently sized elements flanking it.
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+                var axis = Path()
+                axis.move(to: CGPoint(x: w * 0.5, y: h * 0.08))
+                axis.addLine(to: CGPoint(x: w * 0.5, y: h * 0.92))
+                ctx.stroke(axis, with: .foreground, style: StrokeStyle(lineWidth: 1.32, lineCap: .round))
+                ctx.stroke(
+                    Path(roundedRect: CGRect(x: w * 0.12, y: h * 0.32, width: w * 0.26, height: h * 0.36), cornerRadius: 2),
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: 1.32)
+                )
+                ctx.stroke(
+                    Path(roundedRect: CGRect(x: w * 0.62, y: h * 0.14, width: w * 0.26, height: h * 0.72), cornerRadius: 2),
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: 1.32)
+                )
+            }
+            .frame(width: 24, height: 24)
 
         case .audioMic:
             Image(systemName: "mic")

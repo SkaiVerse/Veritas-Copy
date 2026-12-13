@@ -1,7 +1,247 @@
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
+import Combine
 import MetalKit
 import DocumentModel
 import InkEngineMath
+
+@MainActor
+public final class VeritasFingerModifierTracker: ObservableObject {
+    public static let shared = VeritasFingerModifierTracker()
+
+    @Published public private(set) var isShiftHeldPublished = false
+
+    private let activeDirectTouches = NSHashTable<UITouch>.weakObjects()
+    private let activePencilTouches = NSHashTable<UITouch>.weakObjects()
+    private let listeners = NSHashTable<InkCanvasView>.weakObjects()
+    private weak var attachedWindow: UIWindow?
+    private var modifierRecognizer: WindowModifierRecognizer?
+    private var lastReportedShift = false
+    private var lastShiftHeldAt: Date = .distantPast
+    /// Timestamp of the last Shift-constrained interaction (shape drawn with
+    /// perfect proportions, 45°-snapped line, or aspect-locked resize). The
+    /// two-finger lift that follows such an interaction is "release the
+    /// modifier" — never a two-finger-tap Undo.
+    private var lastConstrainedInteractionAt: Date = .distantPast
+
+    public var isShiftHeld: Bool {
+        pruneEndedTouches()
+        let directCount = activeDirectTouches.allObjects.count
+        let pencilCount = activePencilTouches.allObjects.count
+        let active = (pencilCount > 0 && directCount >= 1) || directCount >= 2
+        if active {
+            lastShiftHeldAt = Date()
+        }
+        return active
+    }
+
+    /// Evaluates Shift lock at stroke/drag lift-off so releasing the Pencil (with or without
+    /// simultaneously lifting the holding finger) never snaps the shape back to unconstrained geometry.
+    public func isShiftHeldForCommit(endingTouch: UITouch? = nil, graceSeconds: TimeInterval = 0.14) -> Bool {
+        if isShiftHeld { return true }
+        pruneEndedTouches()
+        let activeDirect = activeDirectTouches.allObjects
+        if let ending = endingTouch {
+            if ending.type == .pencil && !activeDirect.isEmpty {
+                return true
+            }
+            if ending.type == .direct && activeDirect.contains(where: { $0 !== ending }) {
+                return true
+            }
+        }
+        return Date().timeIntervalSince(lastShiftHeldAt) <= graceSeconds
+    }
+
+    /// Records that a Shift-constrained interaction just committed, so the
+    /// two-finger hold that drove it can lift without the two-finger-tap
+    /// recognizer firing an Undo right after (which used to erase/revert the
+    /// shape or resize the moment the modifier fingers came up).
+    public func noteConstrainedInteraction() {
+        lastConstrainedInteractionAt = Date()
+    }
+
+    /// True within `graceSeconds` of the last Shift-constrained interaction.
+    public func shouldSuppressTwoFingerTapUndo(graceSeconds: TimeInterval = 0.75) -> Bool {
+        Date().timeIntervalSince(lastConstrainedInteractionAt) <= graceSeconds
+    }
+
+    private init() {}
+
+    func attach(to window: UIWindow?, listener: InkCanvasView) {
+        if !listeners.contains(listener) {
+            listeners.add(listener)
+        }
+        guard let window else { return }
+        if attachedWindow !== window {
+            if let oldWin = attachedWindow, let oldRec = modifierRecognizer {
+                oldWin.removeGestureRecognizer(oldRec)
+            }
+            let rec = WindowModifierRecognizer(tracker: self)
+            window.addGestureRecognizer(rec)
+            attachedWindow = window
+            modifierRecognizer = rec
+            activeDirectTouches.removeAllObjects()
+            activePencilTouches.removeAllObjects()
+            lastReportedShift = false
+            isShiftHeldPublished = false
+        }
+    }
+
+    func syncFromEvent(_ event: UIEvent?) {
+        guard let all = event?.allTouches else { return }
+        for t in all {
+            if t.phase == .ended || t.phase == .cancelled {
+                activePencilTouches.remove(t)
+                activeDirectTouches.remove(t)
+            } else {
+                if t.type == .pencil {
+                    if !activePencilTouches.contains(t) { activePencilTouches.add(t) }
+                } else if t.type == .direct, t.majorRadius <= 36.0 {
+                    if !activeDirectTouches.contains(t) { activeDirectTouches.add(t) }
+                }
+            }
+        }
+        notifyIfNeeded()
+    }
+
+    fileprivate func handleTouchesBegan(_ touches: Set<UITouch>, event: UIEvent?) {
+        for t in touches where t.phase != .ended && t.phase != .cancelled {
+            if t.type == .pencil {
+                if !activePencilTouches.contains(t) { activePencilTouches.add(t) }
+            } else if t.type == .direct, t.majorRadius <= 36.0 {
+                if !activeDirectTouches.contains(t) { activeDirectTouches.add(t) }
+            }
+        }
+        syncFromEvent(event)
+    }
+
+    fileprivate func handleTouchesEnded(_ touches: Set<UITouch>, event: UIEvent?) {
+        _ = isShiftHeld
+        for t in touches {
+            activePencilTouches.remove(t)
+            activeDirectTouches.remove(t)
+        }
+        syncFromEvent(event)
+    }
+
+    private func pruneEndedTouches() {
+        for t in activeDirectTouches.allObjects where t.phase == .ended || t.phase == .cancelled {
+            activeDirectTouches.remove(t)
+        }
+        for t in activePencilTouches.allObjects where t.phase == .ended || t.phase == .cancelled {
+            activePencilTouches.remove(t)
+        }
+    }
+
+    private func notifyIfNeeded() {
+        let now = isShiftHeld
+        guard now != lastReportedShift else { return }
+        lastReportedShift = now
+        isShiftHeldPublished = now
+        for canvas in listeners.allObjects {
+            canvas.modifierStateDidChange()
+        }
+    }
+
+    private final class WindowModifierRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
+        weak var tracker: VeritasFingerModifierTracker?
+
+        init(tracker: VeritasFingerModifierTracker) {
+            self.tracker = tracker
+            super.init(target: nil, action: nil)
+            allowedTouchTypes = [
+                NSNumber(value: UITouch.TouchType.direct.rawValue),
+                NSNumber(value: UITouch.TouchType.pencil.rawValue)
+            ]
+            // Crucial: UIKit defaults requiresExclusiveTouchType to true, which blocks simultaneous Pencil + Finger!
+            requiresExclusiveTouchType = false
+            cancelsTouchesInView = false
+            delaysTouchesBegan = false
+            delaysTouchesEnded = false
+            delegate = self
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            tracker?.handleTouchesBegan(touches, event: event)
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+            tracker?.syncFromEvent(event)
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            tracker?.handleTouchesEnded(touches, event: event)
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+            tracker?.handleTouchesEnded(touches, event: event)
+        }
+
+        override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+        override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+        override func shouldRequireFailure(of otherGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+        override func shouldBeRequiredToFail(by otherGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+    }
+}
+
+public enum VeritasShapeConstraintHelper {
+    public static func snapEndpoint45(from start: Vec2, to end: Vec2, bounds: RectD? = nil) -> Vec2 {
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let len = hypot(dx, dy)
+        guard len > 1e-3 else { return end }
+        let angle = atan2(dy, dx)
+        let step = Double.pi / 4.0
+        let snapped = (angle / step).rounded() * step
+        var out = Vec2(start.x + len * cos(snapped), start.y + len * sin(snapped))
+        if let bounds {
+            out = Vec2(min(max(out.x, bounds.minX), bounds.maxX), min(max(out.y, bounds.minY), bounds.maxY))
+        }
+        return out
+    }
+
+    public static func constrainedBoxEnd(
+        kind: GeometricShapeKind,
+        start: Vec2,
+        end: Vec2,
+        bounds: RectD? = nil
+    ) -> Vec2 {
+        if kind == .connector || kind == .arrow {
+            return snapEndpoint45(from: start, to: end, bounds: bounds)
+        }
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let signX = dx >= 0 ? 1.0 : -1.0
+        let signY = dy >= 0 ? 1.0 : -1.0
+        let aspect: Double = (kind == .triangle) ? (sqrt(3.0) * 0.5) : 1.0
+        var w = max(12.0, max(abs(dx), abs(dy) / aspect))
+        var h = w * aspect
+        if let bounds {
+            let maxAvailW = signX > 0 ? max(12.0, bounds.maxX - start.x) : max(12.0, start.x - bounds.minX)
+            let maxAvailH = signY > 0 ? max(12.0, bounds.maxY - start.y) : max(12.0, start.y - bounds.minY)
+            if w > maxAvailW {
+                w = maxAvailW
+                h = w * aspect
+            }
+            if h > maxAvailH {
+                h = maxAvailH
+                w = h / aspect
+            }
+        }
+        return Vec2(start.x + signX * w, start.y + signY * h)
+    }
+}
 
 public enum ActiveEditorTool: String, CaseIterable {
     case pen
@@ -17,6 +257,7 @@ public enum ActiveEditorTool: String, CaseIterable {
     case pointer
     case tape
     case pan
+    case addSpace
 }
 
 public enum EraserMode: String, CaseIterable {
@@ -33,7 +274,11 @@ public protocol InkCanvasInteractionDelegate: AnyObject {
     func canvasDidCreateInteractiveShape(kind: GeometricShapeKind, rect: RectD, lineStart: Vec2?, lineEnd: Vec2?)
     func canvasDidEraseWholeStrokes(_ ids: [UUID])
     func canvasDidPartialErase(removed: [UUID], replacements: [InkStroke])
+    func canvasDidFlushStrokeEraseBatch(removedIDs: [UUID], addedStrokes: [InkStroke])
     func canvasDidBeginEraseGesture()
+    /// The long-press gesture interrupted an in-flight erase hold: the host must
+    /// roll the document back to the snapshot taken at gesture start.
+    func canvasDidCancelEraseGesture()
     func canvasDidEraseShapesAndTapes(from a: Vec2, to b: Vec2, radius: Double, mode: EraserMode)
     func canvasDidEndEraseGesture()
     func canvasDidCompleteLasso(polygon: [Vec2], selectedIDs: [UUID])
@@ -51,6 +296,7 @@ public protocol InkCanvasInteractionDelegate: AnyObject {
     func canvasDidRequestPencilSqueezePalette(at viewPoint: CGPoint?)
     func canvasDidRequestMultiNoteSwitcher()
     func canvasDidUpdateViewport(_ viewport: CanvasViewportTransform)
+    func canvasDidLongPressBlankCanvas(at canvasPoint: Vec2)
 }
 
 /// Custom UIKit 240Hz touch + Metal host enforcing strict palm rejection, coalesced + predicted touches,
@@ -80,18 +326,30 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public var currentLassoSelectionRect: RectD?
     public var currentLassoPolygon: [Vec2] = []
     public var activeRulerGeometry: ActiveRulerGeometry?
+    public var activeCompassGeometry: ActiveCompassGeometry?
     public var existingTapes: [TapeStrip] = []
     public var layoutMode: CanvasLayoutMode = .seamless
     public var basePageWidth: Double = 612.0
 
-    public var calibrationPreset: InkCalibrationPreset = .notabilityDefault
+    public var calibrationPreset: InkCalibrationPreset = .veritasDefault
     public var settings: VeritasSettings = VeritasSettings()
     public var spatialIndex: SpatialStrokeIndex?
     public var activeAudioOffsetProvider: (() -> Double?)?
     public var pageHeightProvider: ((Vec2) -> Int)?
     public var pageBoundsForPoint: ((Vec2) -> RectD?)?
+    public var isActiveSplitPane: Bool = true {
+        didSet {
+            pencilInteraction?.isEnabled = isActiveSplitPane
+        }
+    }
+    public var shouldResignFirstResponderOnTouch: Bool = false
+    public var hasErasableShapesOrTapes: Bool = true
 
     public var isActivelyDraggingLasso: Bool { isDraggingLassoSelection }
+    public var isActivelyNavigating: Bool {
+        panGesture.state == .began || panGesture.state == .changed ||
+        pinchGesture.state == .began || pinchGesture.state == .changed
+    }
 
     // Live state
     private weak var activePencilTouch: UITouch?
@@ -99,8 +357,13 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private var liveBuilder: LiveInkStrokeBuilder?
     private var activeDrawingPageBounds: RectD?
     private var snappedRulerEdge: (start: Vec2, dir: Vec2)?
+    private var snappedCompassArc: ActiveCompassGeometry?
     private var lastErasePoint: Vec2?
+    private var lastShapeErasePoint: Vec2?
     private var isErasingActive = false
+    private var eraseSessionRemovedIDs: Set<UUID> = []
+    private var eraseSessionAddedByID: [UUID: InkStroke] = [:]
+    private weak var pencilInteraction: UIPencilInteraction?
     private var lassoPoints: [Vec2] = []
     private var isDraggingLassoSelection = false
     private var lassoDragAnchor: Vec2?
@@ -141,6 +404,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private var singleFingerTap: UITapGestureRecognizer!
     private var twoFingerTap: UITapGestureRecognizer!
     private var threeFingerTap: UITapGestureRecognizer!
+    private var longPressGesture: UILongPressGestureRecognizer!
     private var leftEdgePanGesture: UIScreenEdgePanGestureRecognizer!
     private var hoverRecognizer: UIHoverGestureRecognizer!
 
@@ -274,18 +538,43 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         leftEdgePanGesture.delegate = self
         addGestureRecognizer(leftEdgePanGesture)
 
+        // Long-press on blank canvas to drop Pin / Quick Insert capsule (direct finger only)
+        longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+        longPressGesture.minimumPressDuration = 0.48
+        longPressGesture.allowableMovement = 14
+        longPressGesture.allowedTouchTypes = fingerOnly
+        longPressGesture.delaysTouchesBegan = false
+        longPressGesture.cancelsTouchesInView = false
+        longPressGesture.delegate = self
+        addGestureRecognizer(longPressGesture)
+
         // Apple Pencil hover nib preview
         hoverRecognizer = UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:)))
         addGestureRecognizer(hoverRecognizer)
 
         // Apple Pencil barrel double-tap interaction
-        let pencilInteraction = UIPencilInteraction()
-        pencilInteraction.delegate = self
-        addInteraction(pencilInteraction)
+        let interaction = UIPencilInteraction()
+        interaction.delegate = self
+        interaction.isEnabled = isActiveSplitPane
+        addInteraction(interaction)
+        self.pencilInteraction = interaction
 
         // Prevent iPadOS Scribble from hijacking Apple Pencil strokes on the canvas
         let scribble = UIScribbleInteraction(delegate: self)
         addInteraction(scribble)
+    }
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        VeritasFingerModifierTracker.shared.attach(to: window, listener: self)
+    }
+
+    func modifierStateDidChange() {
+        if activeTool == .shapes && shapeStartPoint != nil {
+            updateShapePreviewOverlay()
+        } else if activeHoldLine != nil {
+            updateHoldLinePreviewOverlay()
+        }
     }
 
     public override func layoutSubviews() {
@@ -312,9 +601,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     // MARK: - 240Hz Raw Touch Pipeline (Coalesced + Predicted + Strict Palm Rejection)
 
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        VeritasFingerModifierTracker.shared.handleTouchesBegan(touches, event: event)
         let pencilTouches = touches.filter { $0.type == .pencil }
         if !pencilTouches.isEmpty {
-            if activeTool != .textBox {
+            if shouldResignFirstResponderOnTouch && activeTool != .textBox {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
             activeFingerDrawTouch = nil
@@ -355,6 +645,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        VeritasFingerModifierTracker.shared.syncFromEvent(event)
         holdFillWorkItem?.cancel()
 
         if let pencil = activePencilTouch, touches.contains(pencil) {
@@ -369,22 +660,31 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         holdSnapWorkItem?.cancel()
+        holdSnapWorkItem = nil
         holdFillWorkItem?.cancel()
+        holdFillWorkItem = nil
 
         if let pencil = activePencilTouch, touches.contains(pencil) {
             endDrawingTouch(pencil, event: event)
             activePencilTouch = nil
+            VeritasFingerModifierTracker.shared.handleTouchesEnded(touches, event: event)
             return
         }
         if let direct = activeFingerDrawTouch, touches.contains(direct) {
             endDrawingTouch(direct, event: event)
             activeFingerDrawTouch = nil
+            VeritasFingerModifierTracker.shared.handleTouchesEnded(touches, event: event)
+            return
         }
+        VeritasFingerModifierTracker.shared.handleTouchesEnded(touches, event: event)
     }
 
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        VeritasFingerModifierTracker.shared.handleTouchesEnded(touches, event: event)
         holdSnapWorkItem?.cancel()
+        holdSnapWorkItem = nil
         holdFillWorkItem?.cancel()
+        holdFillWorkItem = nil
 
         if let pencil = activePencilTouch, touches.contains(pencil) {
             commitPartialOnCancelOrClear()
@@ -433,6 +733,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     private func beginDrawingTouch(_ touch: UITouch, event: UIEvent?) {
         guard let renderer else { return }
+        holdSnapWorkItem?.cancel()
+        holdSnapWorkItem = nil
+        activeHoldLine = nil
         let coalesced = event?.coalescedTouches(for: touch) ?? [touch]
         var samples = makeSamples(from: coalesced, viewport: renderer.viewport, isPredicted: false)
         guard let first = samples.first else { return }
@@ -452,8 +755,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             guard let boundedFirst = samples.first else { return }
 
             snappedRulerEdge = matchingRulerEdge(near: boundedFirst.position)
+            snappedCompassArc = nil
             if let edge = snappedRulerEdge {
                 samples = samples.map { clampSample(projectSample($0, onto: edge), to: activeDrawingPageBounds) }
+            } else if let compass = matchingCompassRing(near: boundedFirst.position) {
+                snappedCompassArc = compass
+                samples = samples.map { clampSample(projectSample($0, ontoCompass: compass), to: activeDrawingPageBounds) }
             }
             lastHoldMotionAnchor = samples.first?.position
 
@@ -494,12 +801,18 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
         case .eraser:
             activeDrawingPageBounds = nil
+            snappedRulerEdge = matchingRulerEdge(near: first.position)
+            snappedCompassArc = nil
+            let startPt = snappedRulerEdge.map { projectSample(first, onto: $0).position } ?? first.position
             if !isErasingActive {
                 isErasingActive = true
+                eraseSessionRemovedIDs.removeAll(keepingCapacity: true)
+                eraseSessionAddedByID.removeAll(keepingCapacity: true)
+                lastShapeErasePoint = nil
                 interactionDelegate?.canvasDidBeginEraseGesture()
             }
-            lastErasePoint = first.position
-            performErase(from: first.position, to: first.position)
+            lastErasePoint = startPt
+            performErase(from: startPt, to: startPt)
 
         case .lasso:
             activeDrawingPageBounds = nil
@@ -550,7 +863,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
             interactionDelegate?.canvasDidTapTextCanvas(at: first.position)
 
-        case .ruler, .pan:
+        case .ruler, .pan, .addSpace:
             activeDrawingPageBounds = nil
         }
     }
@@ -563,8 +876,15 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         var predictedSamples = makeSamples(from: predictedRaw, viewport: renderer.viewport, isPredicted: true)
 
         if var holdLine = activeHoldLine, let last = samples.last {
-            let clamped = holdLine.sheetBounds.map { clampPoint(last.position, to: $0) } ?? last.position
-            holdLine.end = clamped
+            var targetEnd = holdLine.sheetBounds.map { clampPoint(last.position, to: $0) } ?? last.position
+            if VeritasFingerModifierTracker.shared.isShiftHeld {
+                targetEnd = VeritasShapeConstraintHelper.snapEndpoint45(
+                    from: holdLine.start,
+                    to: targetEnd,
+                    bounds: holdLine.sheetBounds
+                )
+            }
+            holdLine.end = targetEnd
             activeHoldLine = holdLine
             updateHoldLinePreviewOverlay()
             return
@@ -580,6 +900,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             if let edge = snappedRulerEdge {
                 samples = samples.map { clampSample(projectSample($0, onto: edge), to: activeDrawingPageBounds) }
                 predictedSamples = predictedSamples.map { clampSample(projectSample($0, onto: edge), to: activeDrawingPageBounds) }
+            } else if let compass = snappedCompassArc {
+                samples = samples.map { clampSample(projectSample($0, ontoCompass: compass), to: activeDrawingPageBounds) }
+                predictedSamples = predictedSamples.map { clampSample(projectSample($0, ontoCompass: compass), to: activeDrawingPageBounds) }
             }
             if let lastPos = samples.last?.position,
                let anchor = lastHoldMotionAnchor,
@@ -587,7 +910,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 lastHoldMotionAnchor = lastPos
                 holdSnapWorkItem?.cancel()
                 scheduleHoldToSnap()
-            } else if holdSnapWorkItem == nil && snappedRulerEdge == nil {
+            } else if holdSnapWorkItem == nil && snappedRulerEdge == nil && snappedCompassArc == nil {
                 scheduleHoldToSnap()
             }
 
@@ -605,10 +928,14 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
 
         case .eraser:
-            for s in samples {
-                let prev = lastErasePoint ?? s.position
-                performErase(from: prev, to: s.position)
-                lastErasePoint = s.position
+            for (idx, s) in samples.enumerated() {
+                let pt = snappedRulerEdge.map { projectSample(s, onto: $0).position } ?? s.position
+                let prev = lastErasePoint ?? pt
+                if idx < samples.count - 1 && prev.distance(to: pt) < 1.5 {
+                    continue
+                }
+                performErase(from: prev, to: pt)
+                lastErasePoint = pt
             }
 
         case .lasso:
@@ -670,11 +997,22 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
         if let holdLine = activeHoldLine {
             let rawEnd = samples.last?.position ?? holdLine.end
-            let finalEnd = holdLine.sheetBounds.map { clampPoint(rawEnd, to: $0) } ?? rawEnd
+            var finalEnd = holdLine.sheetBounds.map { clampPoint(rawEnd, to: $0) } ?? rawEnd
+            if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(endingTouch: touch) {
+                finalEnd = VeritasShapeConstraintHelper.snapEndpoint45(
+                    from: holdLine.start,
+                    to: finalEnd,
+                    bounds: holdLine.sheetBounds
+                )
+                // The modifier fingers lift right after this commit — mark it
+                // so their lift is never read as a two-finger-tap Undo.
+                VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+            }
             activeHoldLine = nil
             activeDrawingPageBounds = nil
             liveBuilder = nil
             snappedRulerEdge = nil
+            snappedCompassArc = nil
             lastHoldMotionAnchor = nil
             renderer.activeStrokeSnapshot = nil
             mtkView.setNeedsDisplay()
@@ -701,11 +1039,14 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
             if let edge = snappedRulerEdge {
                 samples = samples.map { clampSample(projectSample($0, onto: edge), to: sheetBounds) }
+            } else if let compass = snappedCompassArc {
+                samples = samples.map { clampSample(projectSample($0, ontoCompass: compass), to: sheetBounds) }
             }
             builder.appendCoalesced(samples)
             let finished = builder.finalizeStroke()
             self.liveBuilder = nil
             self.snappedRulerEdge = nil
+            self.snappedCompassArc = nil
             self.lastHoldMotionAnchor = nil
             renderer.activeStrokeSnapshot = nil
 
@@ -756,7 +1097,22 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         case .shapes:
             shapePreviewLayer.path = nil
             if let start = shapeStartPoint, let rawEnd = samples.last?.position ?? shapeCurrentPoint {
-                let end = sheetBounds.map { clampPoint(rawEnd, to: $0) } ?? rawEnd
+                let clampedEnd = sheetBounds.map { clampPoint(rawEnd, to: $0) } ?? rawEnd
+                let shiftForCommit = VeritasFingerModifierTracker.shared.isShiftHeldForCommit(endingTouch: touch)
+                let end = shiftForCommit
+                    ? VeritasShapeConstraintHelper.constrainedBoxEnd(
+                        kind: activeShapeKind,
+                        start: start,
+                        end: clampedEnd,
+                        bounds: sheetBounds
+                    )
+                    : clampedEnd
+                if shiftForCommit {
+                    // Pencil-up-then-fingers-up must keep the snapped shape:
+                    // flag the commit so the modifier pair's lift can't be read
+                    // as a two-finger-tap Undo (which erased the fresh shape).
+                    VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+                }
                 let minX = min(start.x, end.x)
                 let minY = min(start.y, end.y)
                 let w = abs(end.x - start.x)
@@ -784,7 +1140,19 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             shapeCurrentPoint = nil
 
         case .eraser:
+            for (idx, s) in samples.enumerated() {
+                let pt = snappedRulerEdge.map { projectSample(s, onto: $0).position } ?? s.position
+                let prev = lastErasePoint ?? pt
+                if idx < samples.count - 1 && prev.distance(to: pt) < 1.5 {
+                    continue
+                }
+                performErase(from: prev, to: pt)
+                lastErasePoint = pt
+            }
+            snappedRulerEdge = nil
             lastErasePoint = nil
+            lastShapeErasePoint = nil
+            flushPendingEraseBatch()
             if isErasingActive {
                 isErasingActive = false
                 interactionDelegate?.canvasDidEndEraseGesture()
@@ -870,10 +1238,21 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     private func commitPartialOnCancelOrClear() {
+        // Critical Shift-modifier rule: if a system cancellation lands while a
+        // shape is mid-draw under a held two-finger modifier (e.g. the Pencil
+        // lifting first), the shape must COMMIT with its constraint applied —
+        // never be silently discarded ("reset") or committed unconstrained.
+        if activeTool == .shapes,
+           shapeStartPoint != nil,
+           VeritasFingerModifierTracker.shared.isShiftHeldForCommit() {
+            commitInFlightShapeOnCancel()
+            return
+        }
         if let builder = liveBuilder {
             let committedSegs = builder.currentCommittedSegments()
             self.liveBuilder = nil
             self.snappedRulerEdge = nil
+            self.snappedCompassArc = nil
             self.lastHoldMotionAnchor = nil
             renderer?.activeStrokeSnapshot = nil
 
@@ -893,11 +1272,57 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         cancelActiveDrawing()
     }
 
+    /// Commits an in-flight shape during a cancellation while the Shift
+    /// modifier is held — mirroring the constraint path of a normal lift so
+    /// the perfect square/circle/snapped line survives untouched.
+    private func commitInFlightShapeOnCancel() {
+        guard let start = shapeStartPoint else {
+            cancelActiveDrawing()
+            return
+        }
+        let rawEnd = shapeCurrentPoint ?? start
+        let clampedEnd = activeDrawingPageBounds.map { clampPoint(rawEnd, to: $0) } ?? rawEnd
+        let end = VeritasShapeConstraintHelper.constrainedBoxEnd(
+            kind: activeShapeKind,
+            start: start,
+            end: clampedEnd,
+            bounds: activeDrawingPageBounds
+        )
+        shapeStartPoint = nil
+        shapeCurrentPoint = nil
+        activeDrawingPageBounds = nil
+        shapePreviewLayer.path = nil
+        shapePreviewLayer.lineDashPattern = nil
+        let w = abs(end.x - start.x)
+        let h = abs(end.y - start.y)
+        if w > 8 || h > 8 {
+            let rect = RectD(x: min(start.x, end.x), y: min(start.y, end.y), width: max(12, w), height: max(12, h))
+            if activeShapeKind == .connector || activeShapeKind == .arrow {
+                interactionDelegate?.canvasDidCreateInteractiveShape(
+                    kind: activeShapeKind,
+                    rect: rect,
+                    lineStart: start,
+                    lineEnd: end
+                )
+            } else {
+                interactionDelegate?.canvasDidCreateInteractiveShape(
+                    kind: activeShapeKind,
+                    rect: rect,
+                    lineStart: nil,
+                    lineEnd: nil
+                )
+            }
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
+        mtkView.setNeedsDisplay()
+    }
+
     private func cancelActiveDrawing() {
         liveBuilder = nil
         activeHoldLine = nil
         activeDrawingPageBounds = nil
         snappedRulerEdge = nil
+        snappedCompassArc = nil
         lastHoldMotionAnchor = nil
         renderer?.activeStrokeSnapshot = nil
         renderer?.selectedStrokeTranslation = .zero
@@ -912,8 +1337,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         tapePoints.removeAll()
         tapePreviewLayer.path = nil
         lastErasePoint = nil
+        lastShapeErasePoint = nil
         if isErasingActive {
             isErasingActive = false
+            flushPendingEraseBatch()
             interactionDelegate?.canvasDidEndEraseGesture()
         }
         mtkView.setNeedsDisplay()
@@ -974,6 +1401,36 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         )
     }
 
+    // MARK: - Compass Ring Arc Snap
+
+    private func matchingCompassRing(near pt: Vec2) -> ActiveCompassGeometry? {
+        guard let compass = activeCompassGeometry, compass.radius > 10 else { return nil }
+        let dist = pt.distance(to: compass.center)
+        if abs(dist - compass.radius) <= compass.snapThresholdCanvas {
+            return compass
+        }
+        return nil
+    }
+
+    private func projectSample(_ sample: StrokeInputSample, ontoCompass compass: ActiveCompassGeometry) -> StrokeInputSample {
+        let dx = sample.position.x - compass.center.x
+        let dy = sample.position.y - compass.center.y
+        let angle = atan2(dy, dx)
+        let projected = Vec2(
+            compass.center.x + cos(angle) * compass.radius,
+            compass.center.y + sin(angle) * compass.radius
+        )
+        return StrokeInputSample(
+            position: projected,
+            timestamp: sample.timestamp,
+            force: sample.force,
+            altitude: sample.altitude,
+            azimuth: sample.azimuth,
+            isPredicted: sample.isPredicted,
+            estimationIndex: sample.estimationIndex
+        )
+    }
+
     // MARK: - Hold-to-Snap & Erase
 
     private func scheduleHoldToSnap() {
@@ -981,10 +1438,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard snappedRulerEdge == nil, activeHoldLine == nil, activeTool != .shapes, let builder = liveBuilder else { return }
         let item = DispatchWorkItem { [weak self] in
             guard let self, let activeBuilder = self.liveBuilder, activeBuilder === builder else { return }
-            let previewStroke = activeBuilder.finalizeStroke()
-            let totalArc = previewStroke.segments.reduce(0.0) { $0 + $1.p0.distance(to: $1.p1) }
+            let candidateStroke = activeBuilder.previewStrokeSnapshot()
+            let totalArc = candidateStroke.segments.reduce(0.0) { $0 + $1.p0.distance(to: $1.p1) }
             guard totalArc >= 30.0 else { return }
-            if let recognized = HoldToSnapRecognizer.recognize(stroke: previewStroke) {
+            if let recognized = HoldToSnapRecognizer.recognize(stroke: candidateStroke) {
+                self.holdSnapWorkItem = nil
+                let previewStroke = activeBuilder.finalizeStroke()
                 self.liveBuilder = nil
                 self.renderer?.activeStrokeSnapshot = nil
                 self.mtkView.setNeedsDisplay()
@@ -1033,20 +1492,48 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             case .whole:
                 let hit = spatialIndex.strokesIntersecting(point: b, radius: effectiveRadius, pageIndex: queryPage)
                 if !hit.isEmpty {
-                    for s in hit { renderer?.invalidateCache(for: s.id) }
-                    interactionDelegate?.canvasDidEraseWholeStrokes(hit.map { $0.id })
+                    for s in hit {
+                        spatialIndex.remove(id: s.id)
+                        renderer?.invalidateCache(for: s.id)
+                        if eraseSessionAddedByID.removeValue(forKey: s.id) == nil {
+                            eraseSessionRemovedIDs.insert(s.id)
+                        }
+                    }
                     mtkView.setNeedsDisplay()
                 }
             case .partial:
                 let res = spatialIndex.erasePartial(from: a, to: b, radius: effectiveRadius, pageIndex: queryPage)
                 if !res.removedStrokeIDs.isEmpty {
-                    for id in res.removedStrokeIDs { renderer?.invalidateCache(for: id) }
-                    interactionDelegate?.canvasDidPartialErase(removed: res.removedStrokeIDs, replacements: res.replacementStrokes)
+                    for id in res.removedStrokeIDs {
+                        spatialIndex.remove(id: id)
+                        renderer?.invalidateCache(for: id)
+                        if eraseSessionAddedByID.removeValue(forKey: id) == nil {
+                            eraseSessionRemovedIDs.insert(id)
+                        }
+                    }
+                    for rep in res.replacementStrokes {
+                        spatialIndex.insert(rep)
+                        eraseSessionAddedByID[rep.id] = rep
+                    }
                     mtkView.setNeedsDisplay()
                 }
             }
         }
-        interactionDelegate?.canvasDidEraseShapesAndTapes(from: a, to: b, radius: effectiveRadius, mode: eraserMode)
+        if hasErasableShapesOrTapes {
+            if lastShapeErasePoint == nil || lastShapeErasePoint!.distance(to: b) >= 2.0 {
+                lastShapeErasePoint = b
+                interactionDelegate?.canvasDidEraseShapesAndTapes(from: a, to: b, radius: effectiveRadius, mode: eraserMode)
+            }
+        }
+    }
+
+    private func flushPendingEraseBatch() {
+        guard !eraseSessionRemovedIDs.isEmpty || !eraseSessionAddedByID.isEmpty else { return }
+        let removed = Array(eraseSessionRemovedIDs)
+        let added = Array(eraseSessionAddedByID.values)
+        eraseSessionRemovedIDs.removeAll(keepingCapacity: true)
+        eraseSessionAddedByID.removeAll(keepingCapacity: true)
+        interactionDelegate?.canvasDidFlushStrokeEraseBatch(removedIDs: removed, addedStrokes: added)
     }
 
     private func findTappedAudioOffset(near point: Vec2?, radius: Double = 22.0) -> Double? {
@@ -1131,10 +1618,18 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     private func updateShapePreviewOverlay() {
-        guard let renderer, let start = shapeStartPoint, let end = shapeCurrentPoint else {
+        guard let renderer, let start = shapeStartPoint, let rawEnd = shapeCurrentPoint else {
             shapePreviewLayer.path = nil
             return
         }
+        let end = VeritasFingerModifierTracker.shared.isShiftHeld
+            ? VeritasShapeConstraintHelper.constrainedBoxEnd(
+                kind: activeShapeKind,
+                start: start,
+                end: rawEnd,
+                bounds: activeDrawingPageBounds
+            )
+            : rawEnd
         let pStart = renderer.viewport.canvasToView(start)
         let pEnd = renderer.viewport.canvasToView(end)
         let rect = CGRect(
@@ -1364,6 +1859,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
         guard let renderer else { return }
+        // While a Pencil stroke is in flight the finger pair is a Shift
+        // modifier hold — never navigate the viewport mid-shape.
+        guard activePencilTouch == nil else { return }
         let trans = gesture.translation(in: self)
         var next = renderer.viewport
         next.offset.x += trans.x
@@ -1376,6 +1874,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
         guard let renderer else { return }
+        // Same Shift-modifier rule as panning: freeze zooming while the Pencil
+        // is drawing so a held finger pair cannot distort the canvas.
+        guard activePencilTouch == nil else { return }
         let loc = gesture.location(in: self)
         switch gesture.state {
         case .began:
@@ -1399,7 +1900,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     @objc private func handleSingleFingerTap(_ gesture: UITapGestureRecognizer) {
         guard gesture.state == .ended, let renderer else { return }
-        if activeTool != .textBox {
+        if shouldResignFirstResponderOnTouch && activeTool != .textBox {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
         let loc = gesture.location(in: self)
@@ -1431,6 +1932,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     @objc private func handleTwoFingerTap(_ gesture: UITapGestureRecognizer) {
         guard settings.twoFingerTapUndoEnabled, gesture.state == .ended else { return }
+        // Two fingers held as the Shift modifier while a shape/line/resize was
+        // committed must lift cleanly: right after a constrained interaction
+        // this stationary pair is "release the modifier", NOT an Undo tap.
+        guard !VeritasFingerModifierTracker.shared.shouldSuppressTwoFingerTapUndo() else { return }
         interactionDelegate?.canvasDidRequestTwoFingerUndo()
     }
 
@@ -1445,6 +1950,91 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
     }
 
+    @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began,
+              let renderer,
+              activePencilTouch == nil,
+              !isPencilHovering else { return }
+        // A held two-finger pair is the Shift modifier (perfect shapes /
+        // aspect-locked resize) — never summon the press-and-hold menu over it.
+        guard !VeritasFingerModifierTracker.shared.isShiftHeld else { return }
+        let loc = gesture.location(in: self)
+        guard loc.y >= 84.0 else { return }
+        // A recognized long-press means the finger wants the press-and-hold menu,
+        // not the tool. A stationary hold may have already started a finger-driven
+        // Lasso / Eraser / Laser action, so cancel it before summoning the menu.
+        cancelInFlightFingerToolActionForLongPress()
+        let canvasPt = renderer.viewport.viewToCanvas(loc)
+        interactionDelegate?.canvasDidLongPressBlankCanvas(at: canvasPt)
+    }
+
+    /// Cancels a finger-driven Lasso / Eraser / Laser action that is still in
+    /// flight when the long-press recognizes, so the press-and-hold menu wins
+    /// over the tool's micro-action (dot erase, degenerate lasso, pointer blip).
+    /// Pencil-driven actions never reach here (guarded upstream).
+    private func cancelInFlightFingerToolActionForLongPress() {
+        switch activeTool {
+        case .eraser:
+            if isErasingActive {
+                isErasingActive = false
+                // Drop the session batch without flushing: the host rolls the
+                // document back via canvasDidCancelEraseGesture below.
+                eraseSessionRemovedIDs.removeAll(keepingCapacity: true)
+                eraseSessionAddedByID.removeAll(keepingCapacity: true)
+                lastErasePoint = nil
+                lastShapeErasePoint = nil
+                activeFingerDrawTouch = nil
+                interactionDelegate?.canvasDidCancelEraseGesture()
+            }
+        case .lasso:
+            if isDraggingLassoSelection {
+                isDraggingLassoSelection = false
+                lassoDragAnchor = nil
+                renderer?.selectedStrokeTranslation = .zero
+                mtkView.setNeedsDisplay()
+                interactionDelegate?.canvasDidUpdateLassoDrag(translation: .zero, ended: true)
+            }
+            lassoPoints.removeAll()
+            lassoOverlayLayer.path = nil
+            activeFingerDrawTouch = nil
+        case .pointer:
+            pointerFadeWorkItem?.cancel()
+            pointerFadeWorkItem = nil
+            pointerTrail.removeAll()
+            updatePointerOverlay()
+            activeFingerDrawTouch = nil
+        default:
+            break
+        }
+    }
+
+    public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer == longPressGesture {
+            // Long-press summons the press-and-hold menu for EVERY tool, including
+            // Lasso / Eraser / Laser Pointer. In-flight finger tool actions are
+            // cancelled in handleLongPress once the gesture recognizes.
+            if activePencilTouch != nil || isPencilHovering {
+                return false
+            }
+            // A held two-finger pair is the Shift modifier, not a menu request.
+            if VeritasFingerModifierTracker.shared.isShiftHeld {
+                return false
+            }
+            if gestureRecognizer.location(in: self).y < 84.0 {
+                return false
+            }
+        }
+        if gestureRecognizer == panGesture || gestureRecognizer == pinchGesture || gestureRecognizer == twoFingerTap {
+            if activePencilTouch != nil || (activeFingerDrawTouch != nil && activeTool == .shapes) {
+                return false
+            }
+            if activeTool == .shapes && isPencilHovering {
+                return false
+            }
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
     public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if gestureRecognizer == hoverRecognizer {
             return true
@@ -1453,8 +2043,13 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         if touch.type == .pencil {
             return false
         }
-        // Prevent palm rest from triggering pan while holding/writing with Pencil
-        if activePencilTouch != nil {
+        let loc = touch.location(in: self)
+        // Exclude top chrome bar zone so Back / Switcher / Undo / Menu buttons never lose touches
+        if (gestureRecognizer == leftEdgePanGesture || gestureRecognizer == longPressGesture) && loc.y < 88.0 {
+            return false
+        }
+        // Prevent palm rest or holding a Shift modifier finger while drawing a shape from panning/zooming
+        if activePencilTouch != nil || (activeFingerDrawTouch != nil && activeTool == .shapes) {
             return false
         }
         if gestureRecognizer == panGesture && touch.majorRadius > 30.0 {
@@ -1475,7 +2070,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     // MARK: - UIPencilInteractionDelegate
 
     public func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
-        guard settings.pencilDoubleTapTogglesEraser else { return }
+        guard isActiveSplitPane, settings.pencilDoubleTapTogglesEraser else { return }
         interactionDelegate?.canvasDidRequestPencilDoubleTapToggle()
     }
 
@@ -1484,6 +2079,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         _ interaction: UIPencilInteraction,
         didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze
     ) {
+        guard isActiveSplitPane else { return }
         guard squeeze.phase == .ended else { return }
         guard UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
         let hoverPoint = squeeze.hoverPose?.location ?? lastHoverLocation

@@ -11,8 +11,9 @@ import InkEngineMath
 public final class VisionOCRIndexer: @unchecked Sendable {
     private let ftsIndex: SQLiteFTS5Index?
     private let assetsRootDirectory: URL
-    private let queue = DispatchQueue(label: "com.veritas.ocr.background", qos: .utility)
+    private let queue = DispatchQueue(label: "com.veritas.ocr.background", qos: .background)
     private var pendingDebounceWorkByPage: [Int: DispatchWorkItem] = [:]
+    private var fullIndexGenerationByNote: [UUID: UUID] = [:]
 
     public init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -27,13 +28,13 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
-    public func scheduleIncrementalIndex(document: VeritasDocument, pageIndex: Int, delay: TimeInterval = 1.4) {
+    public func scheduleIncrementalIndex(document: VeritasDocument, pageIndex: Int, delay: TimeInterval = 1.6) {
         let adaptiveDelay = document.strokes.count > 1200 ? max(delay, 3.5) : delay
         queue.async { [weak self] in
             guard let self else { return }
             self.pendingDebounceWorkByPage[pageIndex]?.cancel()
             let work = DispatchWorkItem { [weak self] in
-                self?.indexPageNow(document: document, pageIndex: pageIndex)
+                self?.indexPageNow(document: document, pageIndex: pageIndex, forcePDFReindex: false)
             }
             self.pendingDebounceWorkByPage[pageIndex] = work
             self.queue.asyncAfter(deadline: .now() + adaptiveDelay, execute: work)
@@ -41,24 +42,44 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     }
 
     public func indexEntireDocument(_ document: VeritasDocument) {
+        let token = UUID()
         queue.async { [weak self] in
-            for idx in 0..<document.pages.count {
-                self?.indexPageNow(document: document, pageIndex: idx)
+            guard let self else { return }
+            self.fullIndexGenerationByNote[document.id] = token
+            // Wipe the note's previous rows first so pages that no longer exist
+            // (deleted PDF pages, truncated page stacks) never linger in search.
+            try? self.ftsIndex?.removeNote(noteID: document.id)
+            let totalPages = document.pages.count
+            for idx in 0..<totalPages {
+                if self.fullIndexGenerationByNote[document.id] != token { return }
+                self.indexPageNow(document: document, pageIndex: idx, forcePDFReindex: false)
+                if totalPages > 12 {
+                    Thread.sleep(forTimeInterval: 0.015)
+                }
             }
         }
     }
 
-    public func search(query: String, noteID: UUID? = nil) -> [HandwritingSearchHit] {
-        (try? ftsIndex?.search(query: query, noteIDFilter: noteID, limit: 60)) ?? []
+    public func search(query: String, noteID: UUID? = nil, sourceTypes: Set<String>? = nil) -> [HandwritingSearchHit] {
+        (try? ftsIndex?.search(query: query, noteIDFilter: noteID, sourceTypes: sourceTypes, limit: 60)) ?? []
     }
 
     public func removeNoteIndex(noteID: UUID) {
         queue.async { [weak self] in
+            self?.fullIndexGenerationByNote.removeValue(forKey: noteID)
             try? self?.ftsIndex?.removeNote(noteID: noteID)
         }
     }
 
-    private func indexPageNow(document: VeritasDocument, pageIndex: Int) {
+    /// Drops indexed rows for a note's pages at `startingAt` and above — used
+    /// when pages are deleted so search stops matching removed PDF pages.
+    public func removeNotePagesFrom(noteID: UUID, startingAt pageIndex: Int) {
+        queue.async { [weak self] in
+            try? self?.ftsIndex?.removePages(from: noteID, startingAt: pageIndex)
+        }
+    }
+
+    private func indexPageNow(document: VeritasDocument, pageIndex: Int, forcePDFReindex: Bool) {
         guard let ftsIndex, pageIndex >= 0, pageIndex < document.pages.count else { return }
         let page = document.pages[pageIndex]
         let pageOriginY: Double = {
@@ -84,12 +105,45 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             snippets.append(RecognizedPageSnippet(text: box.text, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "typed"))
         }
 
-        // 2. Index embedded PDF text layer OR run Vision OCR on scanned PDF pages (handles page rotation + cropBox!)
-        if let pdfName = page.pdfAssetFilename,
+        // 1b. Index Text Document rich body, Tables, Mind Maps & Pins
+        if pageIndex == 0 && document.layoutMode == .textDocument {
+            let richBody = document.richBodyPlainText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !richBody.isEmpty {
+                snippets.append(RecognizedPageSnippet(text: richBody, normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84), sourceType: "typed"))
+            }
+        }
+        for table in document.tables where table.pageIndex == pageIndex {
+            let joined = table.cells.map { $0.text }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
+            if !joined.isEmpty {
+                let nx = max(0.0, min(0.98, table.rect.x / max(page.width, 1)))
+                let ny = max(0.0, min(0.98, (table.rect.y - pageOriginY) / max(page.height, 1)))
+                let nw = max(0.05, min(1.0 - nx, table.rect.width / max(page.width, 1)))
+                let nh = max(0.05, min(1.0 - ny, table.rect.height / max(page.height, 1)))
+                snippets.append(RecognizedPageSnippet(text: joined, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "typed"))
+            }
+        }
+        for map in document.mindMaps where map.pageIndex == pageIndex {
+            let joined = map.nodes.map { $0.text }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
+            if !joined.isEmpty {
+                snippets.append(RecognizedPageSnippet(text: joined, normalizedRect: RectD(x: 0.1, y: 0.1, width: 0.8, height: 0.8), sourceType: "typed"))
+            }
+        }
+
+        // 2. Index embedded PDF text layer OR run Vision OCR on scanned PDF pages (only when not yet indexed!)
+        let shouldIndexPDF: Bool = {
+            guard page.pdfAssetFilename != nil, page.pdfPageIndex != nil else { return false }
+            if forcePDFReindex { return true }
+            return !ftsIndex.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "pdf")
+        }()
+
+        if shouldIndexPDF,
+           let pdfName = page.pdfAssetFilename,
            let pdfIdx = page.pdfPageIndex {
-            let pdfURL = assetsRootDirectory
+            let legacyURL = assetsRootDirectory
                 .appendingPathComponent(document.id.uuidString, isDirectory: true)
                 .appendingPathComponent(pdfName)
+            let globalURL = assetsRootDirectory.appendingPathComponent(pdfName)
+            let pdfURL = FileManager.default.fileExists(atPath: legacyURL.path) ? legacyURL : globalURL
             if let pdfDoc = PDFDocument(url: pdfURL),
                let pdfPage = pdfDoc.page(at: pdfIdx) {
                 let crop = pdfPage.bounds(for: .cropBox)
@@ -204,6 +258,30 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             }
         }
 
+        // 2b. Index text inside embedded Images / Photos
+        let pageImages = document.images.filter { $0.pageIndex == pageIndex }
+        for imgObj in pageImages {
+            let imgURL = assetsRootDirectory
+                .appendingPathComponent(document.id.uuidString, isDirectory: true)
+                .appendingPathComponent(imgObj.assetFilename)
+            if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
+                let localImgRect = CGRect(
+                    x: imgObj.rect.x,
+                    y: imgObj.rect.y - pageOriginY,
+                    width: max(20.0, imgObj.rect.width),
+                    height: max(20.0, imgObj.rect.height)
+                )
+                let imgOCR = performVisionOCR(
+                    on: cgImg,
+                    languageCode: document.handwritingLanguage,
+                    sourceType: "image",
+                    drawRect: localImgRect,
+                    pageSize: CGSize(width: page.width, height: page.height)
+                )
+                snippets.append(contentsOf: imgOCR)
+            }
+        }
+
         // 3. Render handwritten ink relative to this page's origin (fixes Page 2+ blank OCR images!)
         if !pageStrokes.isEmpty,
            let rendered = renderStrokesForOCR(pageStrokes, pageSize: CGSize(width: page.width, height: page.height), pageOriginY: pageOriginY) {
@@ -217,11 +295,13 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             snippets.append(contentsOf: inkOCR)
         }
 
+        let deleteFilter: Set<String>? = shouldIndexPDF ? nil : ["handwriting", "typed", "image"]
         try? ftsIndex.replacePageIndex(
             noteID: document.id,
             noteTitle: document.title,
             pageIndex: pageIndex,
-            snippets: snippets
+            snippets: snippets,
+            deletingOnlySourceTypes: deleteFilter
         )
     }
 

@@ -40,7 +40,7 @@ public struct ActiveRulerGeometry: Equatable {
     }
 }
 
-/// Full-screen draggable & compass-rotatable Notability-matched ruler (`Tools.mp4` 0:29–1:05).
+/// Full-screen draggable & compass-rotatable precision ruler.
 /// Touches outside the rotated ruler bar pass straight through to the canvas for uninterrupted pan/zoom/drawing,
 /// and bringing a pen/pencil/highlighter within threshold of either straight edge snaps into a clean line.
 public struct RulerOverlayView: View {
@@ -54,6 +54,8 @@ public struct RulerOverlayView: View {
 
     @State private var dragStartCenter: CGPoint?
     @State private var compassBaseAngle: Double?
+    @State private var showAngleEditor = false
+    @State private var angleInputText = ""
 
     public init(
         isPresented: Binding<Bool>,
@@ -162,6 +164,35 @@ public struct RulerOverlayView: View {
                 .rotationEffect(.degrees(angleDegrees))
                 .position(center)
         }
+        .alert("Set Ruler Angle", isPresented: $showAngleEditor) {
+            TextField("Angle in degrees (e.g. 45)", text: $angleInputText)
+                .keyboardType(.numbersAndPunctuation)
+            Button("Apply") {
+                let cleaned = angleInputText
+                    .replacingOccurrences(of: "°", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if let val = Double(cleaned), val.isFinite {
+                    var deg = val.truncatingRemainder(dividingBy: 360)
+                    if deg < 0 { deg += 360 }
+                    if deg > 180 { deg -= 360 }
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        angleDegrees = deg
+                    }
+                }
+            }
+            Button("0°") {
+                withAnimation(.easeOut(duration: 0.16)) { angleDegrees = 0 }
+            }
+            Button("45°") {
+                withAnimation(.easeOut(duration: 0.16)) { angleDegrees = 45 }
+            }
+            Button("90°") {
+                withAnimation(.easeOut(duration: 0.16)) { angleDegrees = 90 }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Enter a custom ruler angle in degrees.")
+        }
     }
 
     private var rulerBar: some View {
@@ -243,8 +274,12 @@ public struct RulerOverlayView: View {
                     .foregroundStyle(.white)
             }
             .contentShape(Circle())
+            .onTapGesture {
+                angleInputText = "\(normalizedDeg)"
+                showAngleEditor = true
+            }
             .gesture(
-                DragGesture(coordinateSpace: .global)
+                DragGesture(minimumDistance: 6, coordinateSpace: .global)
                     .onChanged { value in
                         let vStart = CGPoint(x: value.startLocation.x - center.x, y: value.startLocation.y - center.y)
                         let vCur = CGPoint(x: value.location.x - center.x, y: value.location.y - center.y)

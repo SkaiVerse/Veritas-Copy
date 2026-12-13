@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import DocumentModel
 import InkEngineMath
-import NotabilityParser
+import SearchCore
 
 @main
 public struct VeritasApp: App {
@@ -14,6 +14,8 @@ public struct VeritasApp: App {
     @State private var editorDocument: VeritasDocument = VeritasDocument()
     @State private var isEditingNote: Bool = false
     @State private var pendingSearchJump: (pageIndex: Int, normRect: RectD)?
+    @State private var globalSearchQuery: String = ""
+    @State private var globalSearchHits: [HandwritingSearchHit] = []
     @State private var showEditorSettingsSheet = false
 
     @StateObject private var audioManager = AudioSyncManager()
@@ -23,6 +25,7 @@ public struct VeritasApp: App {
 
     public init() {
         AppLogManager.shared.installCrashHandlersAndLogLaunch()
+        PDFAndExportManager.cleanupAllInboxDuplicates()
         let store = VeritasLibraryStore()
         self.store = store
         self.ocrIndexer = VisionOCRIndexer()
@@ -32,7 +35,7 @@ public struct VeritasApp: App {
            let decoded = try? JSONDecoder().decode(InkCalibrationPreset.self, from: data) {
             self._calibrationPreset = State(initialValue: decoded)
         } else {
-            self._calibrationPreset = State(initialValue: .notabilityDefault)
+            self._calibrationPreset = State(initialValue: .veritasDefault)
         }
     }
 
@@ -76,6 +79,11 @@ public struct VeritasApp: App {
                             get: { isEditingNote ? editorDocument : nil },
                             set: { newDoc in
                                 if let newDoc {
+                                    AppLogManager.shared.logSync(
+                                        .info,
+                                        category: "NAV",
+                                        "Opening note '\(newDoc.title)' (mode=\(newDoc.layoutMode.rawValue), pages=\(newDoc.pages.count), strokes=\(newDoc.strokes.count))"
+                                    )
                                     editorDocument = newDoc
                                     isEditingNote = true
                                 } else {
@@ -83,7 +91,9 @@ public struct VeritasApp: App {
                                 }
                             }
                         ),
-                        pendingSearchJump: $pendingSearchJump
+                        pendingSearchJump: $pendingSearchJump,
+                        globalSearchQuery: $globalSearchQuery,
+                        globalSearchHits: $globalSearchHits
                     )
                     .transition(.opacity)
                 }
@@ -113,9 +123,36 @@ public struct VeritasApp: App {
                     backupManager: backupManager,
                     palette: currentPalette,
                     onSaveManifest: { try? store.saveManifest(manifest) },
-                    onRestoreCompleted: { _ in },
-                    onRecoverDeleted: { _ in },
-                    onPermanentDelete: { _ in }
+                    onRestoreCompleted: { _ in
+                        manifest = store.loadManifestOrBootstrap()
+                    },
+                    onRecoverDeleted: { ids in
+                        let idSet = Set(ids)
+                        for i in manifest.summaries.indices where idSet.contains(manifest.summaries[i].id) {
+                            manifest.summaries[i].deletedAt = nil
+                        }
+                        if idSet.contains(editorDocument.id) {
+                            editorDocument.deletedAt = nil
+                        }
+                        for id in idSet {
+                            if var doc = try? store.loadDocument(id: id) {
+                                doc.deletedAt = nil
+                                try? store.saveDocument(doc)
+                                ocrIndexer.indexEntireDocument(doc)
+                            }
+                            ThumbnailMemoryCache.shared.invalidate(noteID: id)
+                        }
+                        try? store.saveManifest(manifest)
+                    },
+                    onPermanentDelete: { ids in
+                        let idSet = Set(ids)
+                        for id in idSet {
+                            try? store.deleteDocumentPermanently(id: id)
+                            ocrIndexer.removeNoteIndex(noteID: id)
+                        }
+                        manifest.summaries.removeAll { idSet.contains($0.id) }
+                        try? store.saveManifest(manifest)
+                    }
                 )
                 .frame(minWidth: 700, minHeight: 520)
             }
@@ -131,12 +168,14 @@ public struct VeritasApp: App {
             try? store.saveDocument(doc)
             store.removeThumbnails(for: doc.id)
             try? store.saveManifest(manifest)
+            backupManager.scheduleAutoSync(store: store, delay: 1.5)
         } else {
             store.scheduleSaveDocument(doc, debounce: 0.25)
             DispatchQueue.global(qos: .utility).async { [store, id = doc.id] in
                 store.removeThumbnails(for: id)
             }
-            store.scheduleSaveManifest(manifest, debounce: 0.45)
+            store.scheduleSaveManifest(manifest, debounce: 0.65)
+            backupManager.scheduleAutoSync(store: store, delay: 6.0)
         }
     }
 
@@ -149,30 +188,16 @@ public struct VeritasApp: App {
         }
     }
 
-    // MARK: - Open in Veritas (.ntb / .note / .pdf / .veritas)
+    // MARK: - Open in Veritas (.veritas / .pdf)
 
     private func handleIncomingExternalFile(url: URL) {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
         let ext = url.pathExtension.lowercased()
-        let importer = NotabilityArchiveImporter()
 
         do {
-            if ext == "ntb" || ext == "note" {
-                let out = try importer.importArchive(from: url)
-                let assetDir = store.assetDirectory(for: out.document.id)
-                try FileManager.default.createDirectory(at: assetDir, withIntermediateDirectories: true)
-                for (filename, data) in out.extractedAssets {
-                    try? data.write(to: assetDir.appendingPathComponent(filename))
-                }
-                saveUpdatedDocument(out.document)
-                ocrIndexer.indexEntireDocument(out.document)
-                pendingSearchJump = nil
-                editorDocument = out.document
-                isEditingNote = true
-                AppLogManager.shared.log(.info, category: "IMPORT", "Opened external archive \(url.lastPathComponent): \(out.document.strokes.count) strokes")
-            } else if ext == "pdf" {
+            if ext == "pdf" {
                 var doc = VeritasDocument(
                     title: url.deletingPathExtension().lastPathComponent,
                     layoutMode: .seamless,
@@ -184,7 +209,8 @@ public struct VeritasApp: App {
                 try PDFAndExportManager.appendPDFPages(
                     pdfURL: url,
                     to: &doc,
-                    assetDirectory: store.assetDirectory(for: doc.id)
+                    assetDirectory: store.assetDirectory(for: doc.id),
+                    deduplicationStore: store
                 )
                 if doc.pages.isEmpty { doc.pages = [VeritasPage(index: 0)] }
                 saveUpdatedDocument(doc)
@@ -203,12 +229,12 @@ public struct VeritasApp: App {
                     doc.subjectId = manifest.subjects.first(where: { $0.name == "Welcome" })?.id ?? manifest.subjects.first?.id
                 }
                 let assetDir = store.assetDirectory(for: doc.id)
-                if !imported.assets.isEmpty {
-                    try FileManager.default.createDirectory(at: assetDir, withIntermediateDirectories: true)
-                    for (filename, bytes) in imported.assets {
-                        try? bytes.write(to: assetDir.appendingPathComponent(filename))
-                    }
-                }
+                PDFAndExportManager.installRestoredAssets(
+                    imported.assets,
+                    into: &doc,
+                    assetDirectory: assetDir,
+                    store: store
+                )
                 saveUpdatedDocument(doc, immediate: true)
                 ocrIndexer.indexEntireDocument(doc)
                 pendingSearchJump = nil

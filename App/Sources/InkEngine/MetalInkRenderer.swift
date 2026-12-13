@@ -800,31 +800,34 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         float alpha = uniforms.color.a * coverage;
 
         if (uniforms.toolKind > 1.5f && uniforms.toolKind < 2.5f) {
-            // High-frequency salt-and-pepper graphite tooth stipple + organic powdery edge matching Notability Pencil
+            // Fine realistic graphite grain: crisp concentrated tip upright -> soft feathery charcoal shading tilted
             float2 wp = in.worldPos;
-            float2 wpRot = float2(wp.x * 0.866f - wp.y * 0.5f, wp.x * 0.5f + wp.y * 0.866f);
-            float pxScale = clamp(uniforms.zoomScale * 0.85f, 0.75f, 3.0f);
-            float fineCellA = hash21(floor(wp * (2.6f * pxScale) + float2(3.1f, 7.3f)));
-            float fineCellB = hash21(floor(wpRot * (4.1f * pxScale) + float2(19.7f, 11.4f)));
-            float gCoarse   = valueNoise(wp * 5.2f);
-            float gTooth    = valueNoise(wp * 21.0f + float2(5.1f, 9.7f));
-            float gMicro    = valueNoise(wpRot * 58.0f + float2(14.3f, 22.9f));
-            float speckle   = fineCellA * 0.55f + fineCellB * 0.45f;
-            float rawGrain  = gTooth * 0.30f + gMicro * 0.30f + speckle * 0.30f + gCoarse * 0.10f;
-            float paperGrain = clamp((rawGrain - 0.18f) / 0.54f, 0.0f, 1.0f);
+            float2 wpR1 = float2(wp.x * 0.866025f - wp.y * 0.5f, wp.x * 0.5f + wp.y * 0.866025f);
+            float2 wpR2 = float2(wp.x * 0.642788f + wp.y * 0.766044f, -wp.x * 0.766044f + wp.y * 0.642788f);
+            float gMacro = valueNoise(wp * 0.95f);
+            float gTooth = valueNoise(wpR1 * 2.15f + float2(5.1f, 9.7f));
+            float gMicro = valueNoise(wpR2 * 4.10f + float2(14.3f, 22.9f));
+            float speckA = hash21(floor(wp * 2.60f + float2(3.1f, 7.3f)));
+            float speckB = hash21(floor(wpR1 * 3.80f + float2(19.7f, 11.4f)));
+            float speckle = speckA * 0.55f + speckB * 0.45f;
+            float rawGrain = gTooth * 0.36f + gMicro * 0.32f + speckle * 0.22f + gMacro * 0.10f;
+            float paperGrain = clamp((rawGrain - 0.20f) / 0.56f, 0.0f, 1.0f);
 
             float tiltFactor = clamp((0.92f - in.altitude) / 0.68f, 0.0f, 1.0f);
-            float forceDensity = clamp(in.force * 0.68f + 0.32f, 0.18f, 1.0f);
+            float forceDensity = clamp(in.force * 0.68f + 0.32f, 0.22f, 1.0f);
 
-            // Dense granular graphite core transitioning smoothly into scattered stipple powder toward outer edges
-            float radialEdge = smoothstep(mix(0.28f, 0.0f, tiltFactor), 0.98f, edgeDist);
-            float baseThreshold = mix(0.14f, 0.40f, tiltFactor);
-            float threshold = mix(baseThreshold, 0.64f, radialEdge) - (forceDensity - 0.5f) * 0.28f;
-            float toothMask = smoothstep(threshold - 0.11f, threshold + 0.11f, paperGrain);
-            float coreVelvet = mix(mix(0.68f, 0.18f, tiltFactor), 0.98f, toothMask);
-            float edgeDisintegrate = mix(coreVelvet, toothMask * mix(0.88f, 0.60f, tiltFactor), radialEdge);
-            float uprightVsShaded = mix(0.95f, 0.28f, tiltFactor) * mix(0.54f, 1.0f, forceDensity);
-            alpha *= edgeDisintegrate * uprightVsShaded;
+            // Upright: crisp textured core fading smoothly to dusty edges
+            float uprightEdge = smoothstep(0.42f, 0.98f, edgeDist);
+            float uprightCore = mix(0.52f, 1.0f, paperGrain);
+            float uprightRim = smoothstep(mix(0.22f, 0.72f, uprightEdge) - 0.10f, mix(0.22f, 0.72f, uprightEdge) + 0.10f, paperGrain);
+            float uprightAlpha = mix(uprightCore, uprightRim * 0.92f, uprightEdge) * 0.88f * mix(0.66f, 1.0f, forceDensity);
+
+            // Tilted: broad velvety charcoal shading across fine paper tooth with soft feathered borders
+            float shadedEdge = pow(max(0.0f, 1.0f - edgeDist), 0.72f);
+            float shadedTooth = smoothstep(0.16f, 0.86f, paperGrain * 0.82f + speckA * 0.18f);
+            float shadedAlpha = shadedEdge * mix(0.24f, 0.95f, shadedTooth) * 0.56f * mix(0.52f, 1.0f, forceDensity);
+
+            alpha *= mix(uprightAlpha, shadedAlpha, tiltFactor);
         }
 
         return float4(uniforms.color.rgb * alpha, alpha);

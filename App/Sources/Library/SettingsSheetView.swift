@@ -25,7 +25,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable {
     }
 }
 
-/// Split-modal Settings sheet matching Notability 16.15 (`IMG_0241`, `0244`–`0247`)
+/// Split-modal Settings sheet
 /// including Sideloadly-safe Files/iCloud Drive/Google Drive folder backup, themes, gestures & 30-day Trash recovery.
 public struct SettingsSheetView: View {
     @Binding public var manifest: VeritasLibraryStore.LibraryManifest
@@ -42,8 +42,9 @@ public struct SettingsSheetView: View {
     @State private var logPreviewText: String = AppLogManager.shared.recentLogText()
     @State private var exportedLogURL: URL?
     @State private var copiedLogsBanner = false
-    @State private var showConnectFolderSheet = false
     @State private var pendingBackupExport: (url: URL, count: Int)?
+    @State private var pendingCloudBackupShareURL: URL?
+    @State private var showRestoreBackupFileSheet = false
     @State private var showPermanentDeleteConfirm = false
     @Environment(\.dismiss) private var dismiss
 
@@ -153,20 +154,20 @@ public struct SettingsSheetView: View {
         }
     }
 
-    // MARK: - Connected Services (Sideloadly-Safe Files Folder Backup)
+    // MARK: - Cloud & Backup (Simple iCloud / Google Drive Backup + Auto-Sync)
 
     private var connectedServicesPane: some View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Image(systemName: "folder.badge.person.crop")
+                        Image(systemName: "icloud.and.arrow.up")
                             .font(.title2)
                             .foregroundStyle(palette.accentBlue)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Files / iCloud Drive / Google Drive")
+                            Text("Save & Restore Cloud Backup")
                                 .font(.headline)
-                            Text(backupManager.destinationName.map { "Selected Folder: \($0)" } ?? "Choose any folder in the iPadOS Files app")
+                            Text("Save a single portable backup file directly to iCloud Drive or Google Drive so your notes stay safe outside LiveContainer.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -185,9 +186,17 @@ public struct SettingsSheetView: View {
                 .padding(.vertical, 4)
 
                 Button {
-                    backupManager.backupToAppDocumentsFolder(store: store)
+                    if let prepared = backupManager.prepareSingleFileCloudBackup(store: store) {
+                        pendingCloudBackupShareURL = prepared.url
+                    }
                 } label: {
-                    Label("Back Up to Files App (On My iPad -> Veritas)", systemImage: "internaldrive")
+                    Label("Back Up All Notes to iCloud / Google Drive...", systemImage: "arrow.up.doc.fill")
+                }
+
+                Button {
+                    showRestoreBackupFileSheet = true
+                } label: {
+                    Label("Restore Notes from iCloud / Google Drive...", systemImage: "arrow.down.doc")
                 }
 
                 Button {
@@ -195,45 +204,110 @@ public struct SettingsSheetView: View {
                         pendingBackupExport = prepared
                     }
                 } label: {
-                    Label("Save Backup Copy to iCloud / Drive / Files...", systemImage: "square.and.arrow.up.on.square")
+                    Label("Export Folder (PDFs + Notes) to Files / Drive...", systemImage: "folder.badge.gearshape")
+                }
+            } header: {
+                Text("iCloud Drive & Google Drive Backup")
+            } footer: {
+                Text("Tap \"Back Up All Notes\" -> choose \"Save to Files\" (iCloud Drive or Google Drive) or tap Google Drive directly. Everything restores cleanly on any iPad.")
+            }
+
+            Section {
+                HStack {
+                    Image(systemName: "externaldrive.badge.icloud")
+                        .foregroundStyle(palette.accentBlue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Auto-Sync Folder")
+                            .font(.subheadline.weight(.semibold))
+                        Text(backupManager.destinationName ?? "Off (Notes stored inside app folder)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Button {
-                    showConnectFolderSheet = true
+                    backupManager.presentNativeFolderPicker(store: store)
                 } label: {
                     Label(
-                        backupManager.destinationName == nil ? "Connect Auto-Sync Backup Folder..." : "Change Backup Folder...",
+                        backupManager.destinationName == nil ? "Choose Auto-Sync Folder (iCloud / On My iPad)..." : "Change Auto-Sync Folder...",
                         systemImage: "folder.badge.plus"
                     )
+                }
+
+                Button {
+                    backupManager.connectBuiltInDocumentsFolder(store: store)
+                } label: {
+                    Label("Use On My iPad -> Veritas Folder (1-Tap)", systemImage: "ipad.and.arrow.forward")
                 }
 
                 if backupManager.destinationName != nil {
                     Button {
                         backupManager.backupLibrary(store: store)
                     } label: {
-                        Label("Sync Notes, Assets & PDFs Now", systemImage: "arrow.clockwise.icloud")
+                        Label("Sync Now", systemImage: "arrow.clockwise")
                     }
 
                     Button {
                         let count = backupManager.restoreFromBackup(into: store)
                         onRestoreCompleted(count)
                     } label: {
-                        Label("Restore Notes & Assets from Folder", systemImage: "square.and.arrow.down")
+                        Label("Restore Notes from Synced Folder", systemImage: "square.and.arrow.down")
                     }
 
-                    Button("Disconnect Folder", role: .destructive) {
+                    Button("Turn Off Auto-Sync", role: .destructive) {
                         backupManager.clearBookmark()
                     }
                 }
+
+                if backupManager.hasLegacyAppDocumentsBackup {
+                    Button(role: .destructive) {
+                        backupManager.removeLegacyAppDocumentsBackup()
+                    } label: {
+                        Label("Delete Old App-Folder Backup Copies", systemImage: "trash")
+                    }
+                }
+
+                Toggle(isOn: $manifest.settings.autoExportReadablePDFsOnBackup) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Auto-export readable PDFs to Subjects/ during backup")
+                            .font(.subheadline)
+                        Text("Off by default to keep backups lean. When on, each synced note also gets a human-readable PDF.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Button {
+                    _ = backupManager.cleanUpUnusedAssetsAndMirrors(store: store)
+                } label: {
+                    Label("Clean Up Unused Assets & Mirrors", systemImage: "trash.slash")
+                }
+
+                if let report = backupManager.lastCleanupReport {
+                    Text(report)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             } header: {
-                Text("Offline & Sideload-Safe Backup (Notes + Assets + Subject PDFs)")
+                Text("Automatic Background Folder Sync")
             } footer: {
-                Text("Tip: 'Save Backup Copy' opens Files so you can export inside iCloud Drive or Google Drive. 'Connect Folder' links a folder once for 1-tap Sync & Restore.")
+                Text("Using LiveContainer? If tapping Open inside Files doesn't select a folder, open LiveContainer -> long-press Veritas -> Settings -> turn ON \"Fix File Picker\". (Note: iPadOS blocks continuous auto-sync into third-party Google Drive folders, so use \"Back Up All Notes\" above for Google Drive.)")
             }
         }
-        .sheet(isPresented: $showConnectFolderSheet) {
-            FolderPickerView { url in
-                backupManager.savePickedFolderBookmark(url: url)
+        .sheet(item: Binding(
+            get: { pendingCloudBackupShareURL.map { ExportedLogItem(url: $0) } },
+            set: { item in
+                if item == nil { pendingCloudBackupShareURL = nil }
+            }
+        )) { item in
+            SettingsLogShareSheet(activityItems: [item.url])
+        }
+        .sheet(isPresented: $showRestoreBackupFileSheet) {
+            BackupArchiveImportPickerView { pickedURL in
+                let count = backupManager.restoreSingleFileCloudBackup(from: pickedURL, into: store)
+                if count > 0 {
+                    onRestoreCompleted(count)
+                }
             }
         }
         .sheet(isPresented: Binding(
@@ -316,6 +390,7 @@ public struct SettingsSheetView: View {
                     Text("Seamless").tag(CanvasLayoutMode.seamless)
                     Text("Single Page").tag(CanvasLayoutMode.singlePage)
                     Text("Whiteboard").tag(CanvasLayoutMode.whiteboard)
+                    Text("Text Document").tag(CanvasLayoutMode.textDocument)
                 }
 
                 Picker("Toolbar dock position", selection: $manifest.settings.toolbarDock) {
@@ -553,8 +628,8 @@ public struct SettingsSheetView: View {
 }
 
 private struct ExportedLogItem: Identifiable {
-    let id = UUID()
     let url: URL
+    var id: String { url.standardizedFileURL.path }
 }
 
 private struct SettingsLogShareSheet: UIViewControllerRepresentable {
