@@ -76,26 +76,42 @@ private enum EditorOpenBreadcrumbs {
 /// Each opened note instantiates a fresh `NoteEditorView`, so the payload is kept here (and
 /// mirrored to `UIPasteboard.general` via custom UTIs) to survive note switches.
 @MainActor
-final class VeritasEditorClipboard {
-    static let shared = VeritasEditorClipboard()
+public final class VeritasEditorClipboard {
+    public static let shared = VeritasEditorClipboard()
 
     static let lassoBundlePasteboardType = "com.skaiverse.veritas.lasso-bundle"
     static let textBoxPasteboardType = "com.skaiverse.veritas.textbox"
     static let linkedExcerptPasteboardType = "com.skaiverse.veritas.linked-excerpt"
 
-    enum LinkedExcerptKind: String, Codable, Sendable {
+    public enum LinkedExcerptKind: String, Codable, Sendable {
         case visualSnapshot
         case extractedText
         case image
     }
 
-    struct LinkedExcerptPayload: Codable, Sendable {
-        var kind: LinkedExcerptKind
-        var source: VeritasDeepLinkSource
-        var text: String?
-        var imageAssetFilename: String?
-        var imageData: Data?
-        var preferredSize: Vec2
+    public struct LinkedExcerptPayload: Codable, Sendable {
+        public var kind: LinkedExcerptKind
+        public var source: VeritasDeepLinkSource
+        public var text: String?
+        public var imageAssetFilename: String?
+        public var imageData: Data?
+        public var preferredSize: Vec2
+
+        public init(
+            kind: LinkedExcerptKind,
+            source: VeritasDeepLinkSource,
+            text: String? = nil,
+            imageAssetFilename: String? = nil,
+            imageData: Data? = nil,
+            preferredSize: Vec2
+        ) {
+            self.kind = kind
+            self.source = source
+            self.text = text
+            self.imageAssetFilename = imageAssetFilename
+            self.imageData = imageData
+            self.preferredSize = preferredSize
+        }
     }
 
     struct LassoBundle: Codable {
@@ -439,7 +455,7 @@ public struct NoteEditorView: View {
     }
     @State private var longPressTagTarget: LongPressTagTarget? = nil
     @State private var longPressCustomTagDraft = ""
-    @State private var splitSecondaryVisibleCenter: Vec2 = Vec2(x: 300, y: 200)
+    @State private var splitSecondaryVisibleCenter: Vec2 = Vec2(300, 200)
     @State private var splitSecondaryPaneSize: CGSize = .zero
     @State private var splitSecondaryViewport: CanvasViewportTransform = CanvasViewportTransform(offset: CGPoint(x: 40, y: 70), zoom: 0.72)
     @State private var crossPaneDragActiveTargetIsSecondary: Bool? = nil
@@ -3156,15 +3172,11 @@ public struct NoteEditorView: View {
                     if crossPaneDragActiveTargetIsSecondary != nil {
                         crossPaneDragActiveTargetIsSecondary = nil
                     }
-                    let originOffset = CGPoint(
-                        x: val.translation.width,
-                        y: val.translation.height
-                    )
                     handleTextBoxDragChanged(
                         box: box,
                         isSelectedBox: isSelectedBox,
                         isEditing: isEditing,
-                        translation: originOffset
+                        translation: val.translation
                     )
                 }
                 .onEnded { val in
