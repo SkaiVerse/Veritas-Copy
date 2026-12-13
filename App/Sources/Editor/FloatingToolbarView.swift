@@ -211,6 +211,7 @@ public struct FloatingToolbarView: View {
     public var onDistributeSelection: ((_ horizontal: Bool, _ spacingPoints: Double?) -> Void)? = nil
     @Binding public var keyObjectAnchorID: UUID?
     @Binding public var isKeyObjectAnchorActive: Bool
+    public var onAlignmentBarVisibilityChanged: ((Bool) -> Void)? = nil
 
     @State private var showPenPopover = false
     @State private var showStyleStabilizationPopover = false
@@ -274,7 +275,8 @@ public struct FloatingToolbarView: View {
         keyObjectAnchorID: Binding<UUID?> = .constant(nil),
         isKeyObjectAnchorActive: Binding<Bool> = .constant(false),
         onAlignSelection: ((SelectionAlignmentCommand) -> Void)? = nil,
-        onDistributeSelection: ((_ horizontal: Bool, _ spacingPoints: Double?) -> Void)? = nil
+        onDistributeSelection: ((_ horizontal: Bool, _ spacingPoints: Double?) -> Void)? = nil,
+        onAlignmentBarVisibilityChanged: ((Bool) -> Void)? = nil
     ) {
         self._activeTool = activeTool
         self._isRulerVisible = isRulerVisible
@@ -303,6 +305,7 @@ public struct FloatingToolbarView: View {
         self._isKeyObjectAnchorActive = isKeyObjectAnchorActive
         self.onAlignSelection = onAlignSelection
         self.onDistributeSelection = onDistributeSelection
+        self.onAlignmentBarVisibilityChanged = onAlignmentBarVisibilityChanged
     }
 
     private var isVerticalDock: Bool {
@@ -384,6 +387,9 @@ public struct FloatingToolbarView: View {
             if showAlignmentBar {
                 showAlignmentBar = false
             }
+        }
+        .onChange(of: showAlignmentBar) { _, isOpen in
+            onAlignmentBarVisibilityChanged?(isOpen)
         }
         .overlay(alignment: .topLeading) {
             if let hint = hoverHint {

@@ -1,0 +1,394 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+import InkEngineMath
+
+// MARK: - Split View Coordination & Command Routing
+
+/// Identifies which side of the Split View hosts an editor pane.
+public enum SplitPaneRole: String, Hashable, CaseIterable, Sendable {
+    case primary
+    case secondary
+
+    public var opposite: SplitPaneRole {
+        self == .primary ? .secondary : .primary
+    }
+
+    public var coordinateSpaceName: String {
+        "EditorCanvasSpace_\(rawValue)"
+    }
+}
+
+/// Edge clearances injected by shared unified Split View chrome so per-pane
+/// drawers, search bars, audio bars, and scrubbers never slide under toolbars.
+public struct PaneChromeInsets: Equatable, Sendable {
+    public var top: CGFloat
+    public var bottom: CGFloat
+    public var leading: CGFloat
+    public var trailing: CGFloat
+
+    public init(top: CGFloat = 0, bottom: CGFloat = 0, leading: CGFloat = 0, trailing: CGFloat = 0) {
+        self.top = top
+        self.bottom = bottom
+        self.leading = leading
+        self.trailing = trailing
+    }
+
+    public static let zero = PaneChromeInsets()
+}
+
+/// Published snapshot of per-pane UI/toolbar state observed by shared Split chrome.
+public struct PaneToolbarState: Equatable {
+    public var docID: UUID = UUID()
+    public var canUndo: Bool = false
+    public var canRedo: Bool = false
+    public var selectedElementCount: Int = 0
+    public var alignmentKeyObjectID: UUID? = nil
+    public var isKeyObjectAlignmentMode: Bool = false
+    public var hasSelectedShape: Bool = false
+    public var currentPageIndex: Int = 0
+    public var showPageManager: Bool = false
+    public var showInNoteSearch: Bool = false
+    public var showPinsPanel: Bool = false
+    public var backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:]
+    public var viewport: CanvasViewportTransform = CanvasViewportTransform()
+    public var paneSize: CGSize = .zero
+    public var visibleCanvasCenter: Vec2 = Vec2(306, 396)
+
+    public init() {}
+}
+
+/// Live action closures registered by each `VeritasCanvasPaneView` instance so
+/// unified Split View chrome routes 100% of commands to the focused pane.
+@MainActor
+public struct PaneCommandHandlers {
+    public var performUndo: (() -> Void)?
+    public var performRedo: (() -> Void)?
+    public var toggleInNoteSearch: (() -> Void)?
+    public var togglePinsPanel: (() -> Void)?
+    public var togglePageManager: (() -> Void)?
+    public var closePageManager: (() -> Void)?
+    public var insertTableAtCenter: (() -> Void)?
+    public var insertMindMapAtCenter: (() -> Void)?
+    public var clearAllTapes: (() -> Void)?
+    public var applyAlignment: ((SelectionAlignmentCommand) -> Void)?
+    public var applyDistribute: ((_ horizontal: Bool, _ spacingPoints: Double?) -> Void)?
+    public var setAlignmentKeyObject: ((UUID?) -> Void)?
+    public var setKeyObjectAlignmentMode: ((Bool) -> Void)?
+    public var jumpToPage: ((Int) -> Void)?
+    public var jumpToCanvasRect: ((RectD) -> Void)?
+    public var jumpToSearchTarget: ((Int, RectD) -> Void)?
+    public var jumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)?
+    public var insertBuiltInSticker: ((VeritasBuiltInSticker) -> Void)?
+    public var insertCustomSticker: ((VeritasCustomSticker) -> Void)?
+    public var insertMediaEmbed: ((_ kind: MediaEmbedKind, _ title: String, _ urlString: String?, _ assetFilename: String?, _ thumbFilename: String?) -> Void)?
+    public var importLocalVideo: ((URL, String) -> Void)?
+    public var insertImage: ((UIImage) -> Void)?
+    public var importPDF: ((URL) -> Void)?
+    public var sanitizeForReaderOrExport: (() -> VeritasDocument)?
+    public var syncAndFlushSave: (() -> Void)?
+    public var rebuildSpatialAndSync: (() -> Void)?
+    public var centerViewport: ((CGSize) -> Void)?
+    public var receiveLinkedExcerptDrop: ((VeritasEditorClipboard.LinkedExcerptPayload, Vec2?) -> Void)?
+
+    public init() {}
+}
+
+/// Shared root coordinator bridging focused-pane state, per-pane command handlers,
+/// root coordinate frames (for Squeeze Arch Menu & cross-pane drag-and-drop),
+/// and live cross-pane excerpt drag banners.
+@MainActor
+public final class SplitPaneCommandBus: ObservableObject {
+    @Published public var stateByRole: [SplitPaneRole: PaneToolbarState] = [:]
+    @Published public var crossPaneDragTarget: SplitPaneRole? = nil
+    @Published public var crossPaneDragKindLabel: String? = nil
+
+    public var handlersByRole: [SplitPaneRole: PaneCommandHandlers] = [:]
+    public var paneFramesInRoot: [SplitPaneRole: CGRect] = [:]
+
+    public static let rootCoordinateSpaceName = "SplitRootCoordinateSpace"
+
+    public init() {}
+
+    public func state(for role: SplitPaneRole) -> PaneToolbarState {
+        stateByRole[role] ?? PaneToolbarState()
+    }
+
+    public func updateState(for role: SplitPaneRole, _ newState: PaneToolbarState) {
+        if stateByRole[role] != newState {
+            stateByRole[role] = newState
+        }
+    }
+
+    public func handlers(for role: SplitPaneRole) -> PaneCommandHandlers? {
+        handlersByRole[role]
+    }
+
+    public func setHandlers(for role: SplitPaneRole, _ handlers: PaneCommandHandlers) {
+        handlersByRole[role] = handlers
+    }
+
+    public func setPaneFrame(_ frame: CGRect, for role: SplitPaneRole) {
+        guard frame.width > 1, frame.height > 1 else { return }
+        if paneFramesInRoot[role] != frame {
+            paneFramesInRoot[role] = frame
+        }
+    }
+
+    public func clearPane(_ role: SplitPaneRole, ifDocID docID: UUID? = nil) {
+        if let docID, let currentID = stateByRole[role]?.docID, currentID != docID {
+            return
+        }
+        stateByRole.removeValue(forKey: role)
+        handlersByRole.removeValue(forKey: role)
+        paneFramesInRoot.removeValue(forKey: role)
+        if crossPaneDragTarget == role {
+            crossPaneDragTarget = nil
+            crossPaneDragKindLabel = nil
+        }
+    }
+}
+
+// MARK: - Undo Budget & Stack Limits
+
+// Apple Notes / Notability-class history depth. Snapshots are copy-on-write
+// value types, so keeping 200 steps mostly retains element pointer tables
+// rather than duplicating stroke/PDF payloads. A byte budget trims the oldest
+// entries on very large documents so iPad RAM stays bounded.
+let veritasUndoHistoryLimit = 200
+let veritasUndoMemoryBudgetBytes = 128 * 1024 * 1024
+
+func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
+    let elementCount = document.pages.count
+        + document.strokes.count
+        + document.shapes.count
+        + document.tapes.count
+        + document.textBoxes.count
+        + document.images.count
+        + document.stickers.count
+        + document.mediaEmbeds.count
+        + document.tables.count
+        + document.mindMaps.count
+        + document.pins.count
+    return 8_192 + elementCount * 8 + (document.richBodyRTFData?.count ?? 0)
+}
+
+func trimUndoHistory<T>(_ stack: inout [T], estimatedBytes: (T) -> Int) {
+    while stack.count > veritasUndoHistoryLimit {
+        stack.removeFirst()
+    }
+    guard stack.count > 1 else { return }
+    var total = stack.reduce(0) { $0 + estimatedBytes($1) }
+    while stack.count > 1 && total > veritasUndoMemoryBudgetBytes {
+        total -= estimatedBytes(stack.removeFirst())
+    }
+}
+
+// MARK: - SwiftUI Release Stack-Overflow Isolation & Breadcrumbs
+
+/// Isolates each editor layer into its own tiny SwiftUI view body so Release `-O`
+/// builds never overflow the 1 MB main-thread stack constructing `VeritasCanvasPaneView`.
+struct IsolatedEditorNode<Content: View>: View {
+    let build: () -> Content
+    init(@ViewBuilder _ build: @escaping () -> Content) {
+        self.build = build
+    }
+    var body: some View { build() }
+}
+
+struct LazyTypeErasedNode: View {
+    let build: () -> AnyView
+    init<V: View>(@ViewBuilder _ build: @escaping () -> V) {
+        self.build = { AnyView(build()) }
+    }
+    var body: some View { build() }
+}
+
+@MainActor
+enum EditorOpenBreadcrumbs {
+    private static var lastKey: String?
+    static func recordCanvasEntry(docID: UUID, mode: CanvasLayoutMode, paneRole: SplitPaneRole) {
+        let key = "\(paneRole.rawValue):\(docID.uuidString):\(mode.rawValue)"
+        guard lastKey != key else { return }
+        lastKey = key
+        AppLogManager.shared.logSync(.info, category: "CANVAS", "Entered VeritasCanvasPaneView (pane=\(paneRole.rawValue), mode=\(mode.rawValue))")
+    }
+}
+
+// MARK: - Cross-Note Clipboard
+
+/// Cross-note clipboard for Lasso, Text Box, and Linked Excerpt payloads.
+/// Each opened note instantiates a fresh `NoteEditorView`, so the payload is kept here (and
+/// mirrored to `UIPasteboard.general` via custom UTIs) to survive note switches.
+@MainActor
+public final class VeritasEditorClipboard {
+    public static let shared = VeritasEditorClipboard()
+
+    static let lassoBundlePasteboardType = "com.skaiverse.veritas.lasso-bundle"
+    static let textBoxPasteboardType = "com.skaiverse.veritas.textbox"
+    static let linkedExcerptPasteboardType = "com.skaiverse.veritas.linked-excerpt"
+
+    public enum LinkedExcerptKind: String, Codable, Sendable {
+        case visualSnapshot
+        case extractedText
+        case image
+    }
+
+    public struct LinkedExcerptPayload: Codable, Sendable {
+        public var kind: LinkedExcerptKind
+        public var source: VeritasDeepLinkSource
+        public var text: String?
+        public var imageAssetFilename: String?
+        public var imageData: Data?
+        public var preferredSize: Vec2
+
+        public init(
+            kind: LinkedExcerptKind,
+            source: VeritasDeepLinkSource,
+            text: String? = nil,
+            imageAssetFilename: String? = nil,
+            imageData: Data? = nil,
+            preferredSize: Vec2
+        ) {
+            self.kind = kind
+            self.source = source
+            self.text = text
+            self.imageAssetFilename = imageAssetFilename
+            self.imageData = imageData
+            self.preferredSize = preferredSize
+        }
+    }
+
+    struct LassoBundle: Codable {
+        var strokes: [InkStroke]
+        var shapes: [ShapeObject]
+        var textBoxes: [NoteTextBox]
+        var images: [VeritasImageObject]
+        var stickers: [StickerObject]
+        var mediaEmbeds: [MediaEmbedObject]
+        var tapes: [TapeStrip]
+        var mindMaps: [VeritasMindMapObject]
+        var pins: [VeritasPinObject]
+    }
+
+    private var cachedLasso: LassoBundle?
+    private var cachedTextBox: NoteTextBox?
+    private var cachedLinkedExcerpt: LinkedExcerptPayload?
+    private var didAttemptLassoRestore = false
+    private var didAttemptTextBoxRestore = false
+    private var didAttemptExcerptRestore = false
+    var lastTextDocCursorYByDocID: [UUID: Double] = [:]
+
+    var linkedExcerptPayload: LinkedExcerptPayload? {
+        get {
+            if let cachedLinkedExcerpt { return cachedLinkedExcerpt }
+            guard !didAttemptExcerptRestore else { return nil }
+            didAttemptExcerptRestore = true
+            guard UIPasteboard.general.contains(pasteboardTypes: [Self.linkedExcerptPasteboardType]),
+                  let data = UIPasteboard.general.data(forPasteboardType: Self.linkedExcerptPasteboardType),
+                  let decoded = try? JSONDecoder().decode(LinkedExcerptPayload.self, from: data) else {
+                return nil
+            }
+            cachedLinkedExcerpt = decoded
+            return decoded
+        }
+        set {
+            cachedLinkedExcerpt = newValue
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                UIPasteboard.general.setData(data, forPasteboardType: Self.linkedExcerptPasteboardType)
+            } else if newValue == nil {
+                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                    var item = item
+                    item.removeValue(forKey: Self.linkedExcerptPasteboardType)
+                    return item
+                }
+            }
+        }
+    }
+
+    var lassoPayload: LassoBundle? {
+        get {
+            if let cachedLasso { return cachedLasso }
+            guard !didAttemptLassoRestore else { return nil }
+            didAttemptLassoRestore = true
+            guard UIPasteboard.general.contains(pasteboardTypes: [Self.lassoBundlePasteboardType]),
+                  let data = UIPasteboard.general.data(forPasteboardType: Self.lassoBundlePasteboardType),
+                  let decoded = try? JSONDecoder().decode(LassoBundle.self, from: data) else {
+                return nil
+            }
+            cachedLasso = decoded
+            return decoded
+        }
+        set {
+            cachedLasso = newValue
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                UIPasteboard.general.setData(data, forPasteboardType: Self.lassoBundlePasteboardType)
+            } else if newValue == nil {
+                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                    var item = item
+                    item.removeValue(forKey: Self.lassoBundlePasteboardType)
+                    return item
+                }
+            }
+        }
+    }
+
+    var textBoxPayload: NoteTextBox? {
+        get {
+            if let cachedTextBox { return cachedTextBox }
+            guard !didAttemptTextBoxRestore else { return nil }
+            didAttemptTextBoxRestore = true
+            guard UIPasteboard.general.contains(pasteboardTypes: [Self.textBoxPasteboardType]),
+                  let data = UIPasteboard.general.data(forPasteboardType: Self.textBoxPasteboardType),
+                  let decoded = try? JSONDecoder().decode(NoteTextBox.self, from: data) else {
+                return nil
+            }
+            cachedTextBox = decoded
+            return decoded
+        }
+        set {
+            cachedTextBox = newValue
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                UIPasteboard.general.setData(data, forPasteboardType: Self.textBoxPasteboardType)
+            } else if newValue == nil {
+                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                    var item = item
+                    item.removeValue(forKey: Self.textBoxPasteboardType)
+                    return item
+                }
+            }
+        }
+    }
+}
+
+/// Insert-space divider direction shown by the Add Space tool.
+enum SpaceDividerDirection: String, CaseIterable, Identifiable {
+    case down = "Down"
+    case up = "Up"
+    case right = "Right"
+    case left = "Left"
+
+    var id: String { rawValue }
+    var isHorizontal: Bool { self == .down || self == .up }
+    var systemImage: String {
+        switch self {
+        case .down: return "arrow.down.to.line"
+        case .up: return "arrow.up.to.line"
+        case .right: return "arrow.right.to.line"
+        case .left: return "arrow.left.to.line"
+        }
+    }
+}
+
+enum LayerOrderAction {
+    case bringForward, bringToFront, sendBackward, sendToBack
+}
+
+enum UnifiedLayerSlotKind {
+    case shape(Int)
+    case image(Int)
+    case sticker(Int)
+    case ink
+    case media(Int)
+    case textBox(Int)
+}

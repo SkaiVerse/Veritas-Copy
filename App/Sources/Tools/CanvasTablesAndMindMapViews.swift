@@ -38,6 +38,8 @@ public struct CanvasRichObjectsOverlayLayer: View {
     public var lassoShiftedTableIDs: Set<UUID> = []
     public var lassoDragTranslation: Vec2 = .zero
     public let clampTableRect: (RectD) -> RectD
+    public var coordinateSpaceName: String = "EditorCanvasSpace"
+    public var onInteraction: (() -> Void)? = nil
     public var onDuplicatePin: ((UUID) -> Void)? = nil
     public let onPushUndo: () -> Void
     public let onSave: () -> Void
@@ -58,6 +60,8 @@ public struct CanvasRichObjectsOverlayLayer: View {
         lassoShiftedTableIDs: Set<UUID> = [],
         lassoDragTranslation: Vec2 = .zero,
         clampTableRect: @escaping (RectD) -> RectD = { $0 },
+        coordinateSpaceName: String = "EditorCanvasSpace",
+        onInteraction: (() -> Void)? = nil,
         onDuplicatePin: ((UUID) -> Void)? = nil,
         onPushUndo: @escaping () -> Void,
         onSave: @escaping () -> Void
@@ -77,6 +81,8 @@ public struct CanvasRichObjectsOverlayLayer: View {
         self.lassoShiftedTableIDs = lassoShiftedTableIDs
         self.lassoDragTranslation = lassoDragTranslation
         self.clampTableRect = clampTableRect
+        self.coordinateSpaceName = coordinateSpaceName
+        self.onInteraction = onInteraction
         self.onDuplicatePin = onDuplicatePin
         self.onPushUndo = onPushUndo
         self.onSave = onSave
@@ -96,6 +102,8 @@ public struct CanvasRichObjectsOverlayLayer: View {
                     lassoShiftedTableIDs: lassoShiftedTableIDs,
                     lassoDragTranslation: lassoDragTranslation,
                     clampTableRect: clampTableRect,
+                    coordinateSpaceName: coordinateSpaceName,
+                    onInteraction: onInteraction,
                     onPushUndo: onPushUndo,
                     onSave: onSave
                 )
@@ -109,6 +117,8 @@ public struct CanvasRichObjectsOverlayLayer: View {
                     selectedNodeRef: $selectedNodeRef,
                     lassoShiftedMindMapIDs: lassoShiftedMindMapIDs,
                     lassoDragTranslation: lassoDragTranslation,
+                    coordinateSpaceName: coordinateSpaceName,
+                    onInteraction: onInteraction,
                     onPushUndo: onPushUndo,
                     onSave: onSave
                 )
@@ -122,6 +132,8 @@ public struct CanvasRichObjectsOverlayLayer: View {
                     containerSize: containerSize,
                     lassoShiftedPinIDs: lassoShiftedPinIDs,
                     lassoDragTranslation: lassoDragTranslation,
+                    coordinateSpaceName: coordinateSpaceName,
+                    onInteraction: onInteraction,
                     onDuplicate: onDuplicatePin,
                     onPushUndo: onPushUndo,
                     onSave: onSave
@@ -143,6 +155,8 @@ public struct VeritasTableOverlayLayer: View {
     public var lassoShiftedTableIDs: Set<UUID> = []
     public var lassoDragTranslation: Vec2 = .zero
     public let clampTableRect: (RectD) -> RectD
+    public var coordinateSpaceName: String = "EditorCanvasSpace"
+    public var onInteraction: (() -> Void)? = nil
     public let onPushUndo: () -> Void
     public let onSave: () -> Void
 
@@ -161,6 +175,8 @@ public struct VeritasTableOverlayLayer: View {
         lassoShiftedTableIDs: Set<UUID> = [],
         lassoDragTranslation: Vec2 = .zero,
         clampTableRect: @escaping (RectD) -> RectD = { $0 },
+        coordinateSpaceName: String = "EditorCanvasSpace",
+        onInteraction: (() -> Void)? = nil,
         onPushUndo: @escaping () -> Void,
         onSave: @escaping () -> Void
     ) {
@@ -174,6 +190,8 @@ public struct VeritasTableOverlayLayer: View {
         self.lassoShiftedTableIDs = lassoShiftedTableIDs
         self.lassoDragTranslation = lassoDragTranslation
         self.clampTableRect = clampTableRect
+        self.coordinateSpaceName = coordinateSpaceName
+        self.onInteraction = onInteraction
         self.onPushUndo = onPushUndo
         self.onSave = onSave
     }
@@ -217,11 +235,13 @@ public struct VeritasTableOverlayLayer: View {
             )
             .contentShape(Rectangle())
             .onTapGesture {
+                onInteraction?()
                 selectedTableID = table.id
             }
             .gesture(
-                DragGesture(minimumDistance: 5, coordinateSpace: .named("EditorCanvasSpace"))
+                DragGesture(minimumDistance: 5, coordinateSpace: .named(coordinateSpaceName))
                     .onChanged { val in
+                        onInteraction?()
                         guard isSel, !table.isLocked, editingCell == nil else { return }
                         if dragStartRect == nil {
                             onPushUndo()
@@ -296,8 +316,10 @@ public struct VeritasTableOverlayLayer: View {
                 }
                 .position(x: w, y: h)
                 .highPriorityGesture(
-                    DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
+                    DragGesture(minimumDistance: 1, coordinateSpace: .named(coordinateSpaceName))
                         .onChanged { val in
+                            onInteraction?()
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                             guard let idx = document.tables.firstIndex(where: { $0.id == table.id }) else { return }
                             if dragStartRect == nil {
                                 onPushUndo()
@@ -310,6 +332,7 @@ public struct VeritasTableOverlayLayer: View {
                             }
                         }
                         .onEnded { _ in
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
                             dragStartRect = nil
                             document.modifiedAt = Date()
                             onSave()
@@ -716,6 +739,8 @@ public struct VeritasMindMapOverlayLayer: View {
     @Binding public var selectedNodeRef: VeritasMindMapNodeSelection?
     public var lassoShiftedMindMapIDs: Set<UUID> = []
     public var lassoDragTranslation: Vec2 = .zero
+    public var coordinateSpaceName: String = "EditorCanvasSpace"
+    public var onInteraction: (() -> Void)? = nil
     public let onPushUndo: () -> Void
     public let onSave: () -> Void
 
@@ -733,6 +758,8 @@ public struct VeritasMindMapOverlayLayer: View {
         selectedNodeRef: Binding<VeritasMindMapNodeSelection?>,
         lassoShiftedMindMapIDs: Set<UUID> = [],
         lassoDragTranslation: Vec2 = .zero,
+        coordinateSpaceName: String = "EditorCanvasSpace",
+        onInteraction: (() -> Void)? = nil,
         onPushUndo: @escaping () -> Void,
         onSave: @escaping () -> Void
     ) {
@@ -743,6 +770,8 @@ public struct VeritasMindMapOverlayLayer: View {
         self._selectedNodeRef = selectedNodeRef
         self.lassoShiftedMindMapIDs = lassoShiftedMindMapIDs
         self.lassoDragTranslation = lassoDragTranslation
+        self.coordinateSpaceName = coordinateSpaceName
+        self.onInteraction = onInteraction
         self.onPushUndo = onPushUndo
         self.onSave = onSave
     }
@@ -863,16 +892,19 @@ public struct VeritasMindMapOverlayLayer: View {
             )
             .shadow(color: nodeColor.opacity(0.32), radius: isSel ? 8 : 4, y: 2)
             .onTapGesture(count: 2) {
+                onInteraction?()
                 selectedNodeRef = VeritasMindMapNodeSelection(mapID: map.id, nodeID: node.id)
                 editingNodeTitle = node.text
                 showEditNodeAlert = true
             }
             .onTapGesture(count: 1) {
+                onInteraction?()
                 selectedNodeRef = VeritasMindMapNodeSelection(mapID: map.id, nodeID: node.id)
             }
             .gesture(
-                DragGesture(minimumDistance: 3, coordinateSpace: .named("EditorCanvasSpace"))
+                DragGesture(minimumDistance: 3, coordinateSpace: .named(coordinateSpaceName))
                     .onChanged { val in
+                        onInteraction?()
                         selectedNodeRef = VeritasMindMapNodeSelection(mapID: map.id, nodeID: node.id)
                         guard !map.isLocked else { return }
                         if dragStartPositions[node.id] == nil {

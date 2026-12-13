@@ -10,6 +10,8 @@ public struct CanvasPinsOverlayLayer: View {
     public var containerSize: CGSize = CGSize(width: 1024, height: 768)
     public var lassoShiftedPinIDs: Set<UUID> = []
     public var lassoDragTranslation: Vec2 = .zero
+    public var coordinateSpaceName: String = "EditorCanvasSpace"
+    public var onInteraction: (() -> Void)? = nil
     public var onDuplicate: ((UUID) -> Void)? = nil
     public let onPushUndo: () -> Void
     public let onSave: () -> Void
@@ -24,6 +26,8 @@ public struct CanvasPinsOverlayLayer: View {
         containerSize: CGSize = CGSize(width: 1024, height: 768),
         lassoShiftedPinIDs: Set<UUID> = [],
         lassoDragTranslation: Vec2 = .zero,
+        coordinateSpaceName: String = "EditorCanvasSpace",
+        onInteraction: (() -> Void)? = nil,
         onDuplicate: ((UUID) -> Void)? = nil,
         onPushUndo: @escaping () -> Void,
         onSave: @escaping () -> Void
@@ -35,6 +39,8 @@ public struct CanvasPinsOverlayLayer: View {
         self.containerSize = containerSize
         self.lassoShiftedPinIDs = lassoShiftedPinIDs
         self.lassoDragTranslation = lassoDragTranslation
+        self.coordinateSpaceName = coordinateSpaceName
+        self.onInteraction = onInteraction
         self.onDuplicate = onDuplicate
         self.onPushUndo = onPushUndo
         self.onSave = onSave
@@ -77,11 +83,13 @@ public struct CanvasPinsOverlayLayer: View {
                 .position(screenPos)
                 .contentShape(Rectangle().size(width: 60, height: 52))
                 .onTapGesture {
+                    onInteraction?()
                     editingPinID = (editingPinID == pin.id) ? nil : pin.id
                 }
                 .gesture(
-                    DragGesture(minimumDistance: 4, coordinateSpace: .named("EditorCanvasSpace"))
+                    DragGesture(minimumDistance: 4, coordinateSpace: .named(coordinateSpaceName))
                         .onChanged { val in
+                            onInteraction?()
                             if dragStartPos[pin.id] == nil {
                                 onPushUndo()
                                 dragStartPos[pin.id] = pin.position

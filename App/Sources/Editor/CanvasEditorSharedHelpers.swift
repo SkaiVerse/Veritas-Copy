@@ -1,0 +1,1295 @@
+import SwiftUI
+import UIKit
+import PDFKit
+import DocumentModel
+import InkEngineMath
+
+// MARK: - Deep-Link Excerpt Helpers
+
+enum VeritasExcerptPullKind {
+    case visualSnapshot
+    case extractedText
+}
+
+enum VeritasDeepLinkExcerptHelper {
+    static func makePayload(
+        kind: VeritasExcerptPullKind,
+        from sourceDoc: VeritasDocument,
+        sourceAssetDir: URL,
+        pageIndex: Int,
+        canvasRect: RectD,
+        contentMatchesTheme: Bool,
+        selectedTextBoxIDs: Set<UUID>,
+        explicitText: String? = nil,
+        explicitImageFilename: String? = nil,
+        store: VeritasLibraryStore
+    ) -> VeritasEditorClipboard.LinkedExcerptPayload? {
+        let extracted = PDFAndExportManager.extractRegionExcerpt(
+            document: sourceDoc,
+            assetDirectory: sourceAssetDir,
+            stickersDirectory: store.stickersDirectory,
+            pageIndex: pageIndex,
+            canvasRect: canvasRect,
+            contentMatchesTheme: contentMatchesTheme
+        )
+
+        var text = PDFAndExportManager.cleanExtractedExcerptText(explicitText ?? extracted.extractedText)
+        if text.isEmpty {
+            let matchingBoxes = sourceDoc.textBoxes
+                .filter { box in selectedTextBoxIDs.contains(box.id) || box.rect.intersects(canvasRect) }
+                .sorted { ($0.rect.y, $0.rect.x) < ($1.rect.y, $1.rect.x) }
+            text = PDFAndExportManager.cleanExtractedExcerptText(
+                matchingBoxes.map(\.text).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: "\n\n")
+            )
+        }
+
+        let previewSource = text.isEmpty ? "Visual Excerpt" : text
+        let preview = String(previewSource.prefix(120))
+        let link = VeritasDeepLinkSource(
+            sourceNoteID: sourceDoc.id,
+            sourceNoteTitle: sourceDoc.title,
+            sourcePageID: extracted.pageID,
+            sourcePageIndex: extracted.pageIndex,
+            normalizedRect: extracted.normalizedRect,
+            sourceCanvasRect: extracted.sourceCanvasRect,
+            excerptPreviewText: preview
+        )
+
+        switch kind {
+        case .visualSnapshot:
+            if let explicitImageFilename {
+                let resolved = PDFAndExportManager.resolveAssetURL(filename: explicitImageFilename, assetDirectory: sourceAssetDir)
+                let rawData = try? Data(contentsOf: resolved)
+                let dedup = rawData.map { store.importDeduplicatedAssetData($0, fileExtension: (explicitImageFilename as NSString).pathExtension.isEmpty ? "jpg" : (explicitImageFilename as NSString).pathExtension) } ?? explicitImageFilename
+                return VeritasEditorClipboard.LinkedExcerptPayload(
+                    kind: .image,
+                    source: link,
+                    text: text.isEmpty ? nil : text,
+                    imageAssetFilename: dedup,
+                    imageData: rawData,
+                    preferredSize: Vec2(max(120.0, canvasRect.width), max(60.0, canvasRect.height))
+                )
+            }
+            if let imgData = extracted.imageData {
+                let dedup = store.importDeduplicatedAssetData(imgData, fileExtension: "jpg")
+                return VeritasEditorClipboard.LinkedExcerptPayload(
+                    kind: .visualSnapshot,
+                    source: link,
+                    text: text.isEmpty ? nil : text,
+                    imageAssetFilename: dedup,
+                    imageData: imgData,
+                    preferredSize: Vec2(max(140.0, canvasRect.width), max(60.0, canvasRect.height))
+                )
+            }
+            let finalText = text.isEmpty ? "Linked excerpt from \(sourceDoc.title) (p.\(extracted.pageIndex + 1))" : text
+            return VeritasEditorClipboard.LinkedExcerptPayload(
+                kind: .extractedText,
+                source: link,
+                text: finalText,
+                imageAssetFilename: nil,
+                imageData: nil,
+                preferredSize: Vec2(320.0, 96.0)
+            )
+
+        case .extractedText:
+            let finalText = text.isEmpty ? "Linked excerpt from \(sourceDoc.title) (p.\(extracted.pageIndex + 1))" : text
+            return VeritasEditorClipboard.LinkedExcerptPayload(
+                kind: .extractedText,
+                source: link,
+                text: finalText,
+                imageAssetFilename: nil,
+                imageData: nil,
+                preferredSize: Vec2(320.0, 96.0)
+            )
+        }
+    }
+
+    static func insertExcerpt(
+        kind: VeritasExcerptPullKind,
+        from sourceDoc: VeritasDocument,
+        sourceAssetDir: URL,
+        pageIndex: Int,
+        canvasRect: RectD,
+        contentMatchesTheme: Bool,
+        selectedTextBoxIDs: Set<UUID>,
+        explicitText: String? = nil,
+        explicitImageFilename: String? = nil,
+        into targetDoc: inout VeritasDocument,
+        targetStore: VeritasLibraryStore,
+        targetAssetDir: URL,
+        preferredTargetPageIndex: Int? = nil,
+        preferredVisibleCenter: Vec2? = nil,
+        preferredCanvasDropPoint: Vec2? = nil,
+        preferredCursorY: Double? = nil
+    ) -> Bool {
+        guard let payload = makePayload(
+            kind: kind,
+            from: sourceDoc,
+            sourceAssetDir: sourceAssetDir,
+            pageIndex: pageIndex,
+            canvasRect: canvasRect,
+            contentMatchesTheme: contentMatchesTheme,
+            selectedTextBoxIDs: selectedTextBoxIDs,
+            explicitText: explicitText,
+            explicitImageFilename: explicitImageFilename,
+            store: targetStore
+        ) else {
+            return false
+        }
+        return insertPayload(
+            payload,
+            into: &targetDoc,
+            targetStore: targetStore,
+            preferredTargetPageIndex: preferredTargetPageIndex,
+            preferredVisibleCenter: preferredVisibleCenter,
+            preferredCanvasDropPoint: preferredCanvasDropPoint,
+            preferredCursorY: preferredCursorY
+        )
+    }
+
+    static func insertPayload(
+        _ payload: VeritasEditorClipboard.LinkedExcerptPayload,
+        into targetDoc: inout VeritasDocument,
+        targetStore: VeritasLibraryStore,
+        preferredTargetPageIndex: Int? = nil,
+        preferredVisibleCenter: Vec2? = nil,
+        preferredCanvasDropPoint: Vec2? = nil,
+        preferredCursorY: Double? = nil
+    ) -> Bool {
+        let targetPageIndex: Int = {
+            if targetDoc.layoutMode == .textDocument || targetDoc.layoutMode == .whiteboard || targetDoc.pages.isEmpty {
+                return 0
+            }
+            if let explicit = preferredTargetPageIndex {
+                return max(0, min(explicit, targetDoc.pages.count - 1))
+            }
+            if let dropPt = preferredCanvasDropPoint {
+                return pageIndex(in: targetDoc, at: dropPt)
+            }
+            if let visCenter = preferredVisibleCenter {
+                return pageIndex(in: targetDoc, at: visCenter)
+            }
+            return 0
+        }()
+
+        let targetBounds: RectD = {
+            if targetDoc.layoutMode == .whiteboard {
+                let first = targetDoc.pages.first
+                return RectD(
+                    x: first?.originX ?? 0.0,
+                    y: first?.originY ?? 0.0,
+                    width: first?.width ?? targetDoc.paperSize.pointSize.width,
+                    height: first?.height ?? targetDoc.paperSize.pointSize.height
+                )
+            } else if targetDoc.layoutMode == .textDocument {
+                return RectD(x: 0, y: 0, width: 612, height: 10000)
+            } else {
+                return PDFAndExportManager.pageCanvasRect(in: targetDoc, pageIndex: targetPageIndex)
+            }
+        }()
+
+        let samePageDeepCount =
+            targetDoc.images.filter { $0.pageIndex == targetPageIndex && $0.deepLinkSource != nil }.count +
+            targetDoc.textBoxes.filter { $0.pageIndex == targetPageIndex && $0.deepLinkSource != nil }.count
+        let nudgeX = Double((samePageDeepCount % 3) * 14 - 14)
+        let nudgeY = Double((samePageDeepCount % 3) * 16 - 16)
+        let margin = 8.0
+
+        switch payload.kind {
+        case .visualSnapshot, .image:
+            let savedFilename: String
+            if let existingName = payload.imageAssetFilename {
+                if let imgData = payload.imageData {
+                    let ext = (existingName as NSString).pathExtension.isEmpty ? "jpg" : (existingName as NSString).pathExtension
+                    savedFilename = targetStore.importDeduplicatedAssetData(imgData, fileExtension: ext)
+                } else {
+                    savedFilename = existingName
+                }
+            } else if let imgData = payload.imageData {
+                savedFilename = targetStore.importDeduplicatedAssetData(imgData, fileExtension: "jpg")
+            } else {
+                return false
+            }
+
+            let aspect = max(0.15, payload.preferredSize.y / max(payload.preferredSize.x, 1.0))
+            let boxW: Double
+            let boxH: Double
+            let dropX: Double
+            let dropY: Double
+            if targetDoc.layoutMode == .textDocument {
+                boxW = min(max(180.0, payload.preferredSize.x), 360.0)
+                boxH = max(48.0, min(360.0, boxW * aspect))
+                dropX = 0.0
+                let fallbackY = max(
+                    targetDoc.images.map(\.rect.maxY).max() ?? 40.0,
+                    60.0
+                ) + 16.0
+                dropY = preferredCursorY ?? fallbackY
+            } else if targetDoc.layoutMode == .whiteboard {
+                boxW = min(max(180.0, payload.preferredSize.x), 420.0)
+                boxH = max(48.0, min(420.0, boxW * aspect))
+                let anchor = preferredCanvasDropPoint ?? preferredVisibleCenter ?? Vec2(targetBounds.midX, targetBounds.midY)
+                dropX = anchor.x - boxW * 0.5 + (preferredCanvasDropPoint == nil ? nudgeX : 0)
+                dropY = anchor.y - boxH * 0.5 + (preferredCanvasDropPoint == nil ? nudgeY : 0)
+            } else {
+                let maxPageW = max(60.0, targetBounds.width - margin * 2.0)
+                let maxPageH = max(60.0, targetBounds.height - margin * 2.0)
+                boxW = min(max(160.0, payload.preferredSize.x), min(380.0, maxPageW))
+                boxH = min(max(48.0, boxW * aspect), min(380.0, maxPageH))
+                let anchor = preferredCanvasDropPoint ?? preferredVisibleCenter ?? Vec2(targetBounds.midX, targetBounds.midY)
+                let rawX = anchor.x - boxW * 0.5 + (preferredCanvasDropPoint == nil ? nudgeX : 0)
+                let rawY = anchor.y - boxH * 0.5 + (preferredCanvasDropPoint == nil ? nudgeY : 0)
+                let minX = targetBounds.x + margin
+                let maxX = max(minX, targetBounds.maxX - margin - boxW)
+                let minY = targetBounds.y + margin
+                let maxY = max(minY, targetBounds.maxY - margin - boxH)
+                dropX = min(max(minX, rawX), maxX)
+                dropY = min(max(minY, rawY), maxY)
+            }
+
+            let z = max(
+                targetDoc.inkZOrder + 2.0,
+                (targetDoc.images.map(\.zOrder).max() ?? targetDoc.inkZOrder) + 1.0
+            )
+            let img = VeritasImageObject(
+                assetFilename: savedFilename,
+                rect: RectD(x: dropX, y: dropY, width: boxW, height: boxH),
+                pageIndex: targetPageIndex,
+                zOrder: z,
+                textWrapMode: .breakText,
+                deepLinkSource: payload.source
+            )
+            targetDoc.images.append(img)
+            targetDoc.modifiedAt = Date()
+            return true
+
+        case .extractedText:
+            let cleaned = PDFAndExportManager.cleanExtractedExcerptText(payload.text ?? "")
+            let finalText = cleaned.isEmpty
+                ? "Linked excerpt from \(payload.source.sourceNoteTitle) (p.\(payload.source.sourcePageIndex + 1))"
+                : cleaned
+
+            let boxW: Double = {
+                if targetDoc.layoutMode == .whiteboard || targetDoc.layoutMode == .textDocument {
+                    return 340.0
+                }
+                return min(340.0, max(200.0, targetBounds.width - 64.0))
+            }()
+
+            let measuredTextRect = (finalText as NSString).boundingRect(
+                with: CGSize(width: max(120.0, boxW - 22.0), height: 2200.0),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: UIFont.systemFont(ofSize: 13.5)],
+                context: nil
+            )
+            let desiredH = max(66.0, ceil(Double(measuredTextRect.height)) + 32.0)
+            let boxH: Double = (targetDoc.layoutMode == .whiteboard || targetDoc.layoutMode == .textDocument)
+                ? desiredH
+                : min(desiredH, max(66.0, targetBounds.height - margin * 2.0))
+
+            let dropX: Double
+            let dropY: Double
+            if targetDoc.layoutMode == .textDocument {
+                dropX = 24.0
+                dropY = preferredCursorY ?? ((targetDoc.textBoxes.map(\.rect.maxY).max() ?? 40.0) + 16.0)
+            } else if targetDoc.layoutMode == .whiteboard {
+                let anchor = preferredCanvasDropPoint ?? preferredVisibleCenter ?? Vec2(targetBounds.midX, targetBounds.midY)
+                dropX = anchor.x - boxW * 0.5 + (preferredCanvasDropPoint == nil ? nudgeX : 0)
+                dropY = anchor.y - boxH * 0.5 + (preferredCanvasDropPoint == nil ? nudgeY : 0)
+            } else {
+                let anchor = preferredCanvasDropPoint ?? preferredVisibleCenter ?? Vec2(targetBounds.midX, targetBounds.midY)
+                let rawX = anchor.x - boxW * 0.5 + (preferredCanvasDropPoint == nil ? nudgeX : 0)
+                let rawY = anchor.y - boxH * 0.5 + (preferredCanvasDropPoint == nil ? nudgeY : 0)
+                let minX = targetBounds.x + margin
+                let maxX = max(minX, targetBounds.maxX - margin - boxW)
+                let minY = targetBounds.y + margin
+                let maxY = max(minY, targetBounds.maxY - margin - boxH)
+                dropX = min(max(minX, rawX), maxX)
+                dropY = min(max(minY, rawY), maxY)
+            }
+
+            let targetPageHasPDF = targetDoc.pages.indices.contains(targetPageIndex) && targetDoc.pages[targetPageIndex].pdfAssetFilename != nil
+            let isEffectiveDark = !targetPageHasPDF && targetDoc.paperColor.isDarkPaper
+            let boxColor: ColorRGBA = isEffectiveDark ? .white : .black
+            let z = max(
+                targetDoc.inkZOrder + 2.0,
+                (targetDoc.textBoxes.map(\.zOrder).max() ?? targetDoc.inkZOrder) + 1.0
+            )
+            let box = NoteTextBox(
+                rect: RectD(x: dropX, y: dropY, width: boxW, height: boxH),
+                text: finalText,
+                fontSize: 13.5,
+                color: boxColor,
+                pageIndex: targetPageIndex,
+                cornerRadius: 10.0,
+                zOrder: z,
+                deepLinkSource: payload.source
+            )
+            targetDoc.textBoxes.append(box)
+            targetDoc.modifiedAt = Date()
+            return true
+        }
+    }
+
+    private static func pageIndex(in doc: VeritasDocument, at pt: Vec2) -> Int {
+        guard doc.layoutMode != .whiteboard, !doc.pages.isEmpty else { return 0 }
+        var cumulativeY = 0.0
+        for (idx, page) in doc.pages.enumerated() {
+            let nextY = cumulativeY + page.height + 16.0
+            if pt.y < nextY || idx == doc.pages.count - 1 {
+                return idx
+            }
+            cumulativeY = nextY
+        }
+        return 0
+    }
+}
+
+// MARK: - UIViewRepresentable Bridge to InkCanvasView
+
+struct InkCanvasViewRepresentable: UIViewRepresentable {
+    @Binding var document: VeritasDocument
+    let spatialIndex: SpatialStrokeIndex
+    let activeTool: ActiveEditorTool
+    let eraserMode: EraserMode
+    let eraserRadius: Double
+    let activeColor: ColorRGBA
+    let activeBaseWidth: Double
+    let activeDashPattern: InkDashPattern
+    let activeNibAngle: Double
+    let activeShapeKind: GeometricShapeKind
+    let activeShapeHasStroke: Bool
+    let activeShapeFillColor: ColorRGBA?
+    let activeTapeColor: ColorRGBA
+    let activeTapeThickness: Double
+    let activePointerColor: ColorRGBA
+    let activePointerHasTail: Bool
+    let lassoBoxMode: Bool
+    let lassoCombineModeIsReplace: Bool
+    let lassoSelectionRect: RectD?
+    let lassoSelectionPolygon: [Vec2]
+    let selectedStrokeIDs: Set<UUID>
+    let selectedStrokeTranslation: Vec2
+    let existingTapes: [TapeStrip]
+    let layoutMode: CanvasLayoutMode
+    let basePageWidth: Double
+    let activeRulerGeometry: ActiveRulerGeometry?
+    let activeCompassGeometry: ActiveCompassGeometry?
+    let calibrationPreset: InkCalibrationPreset
+    let settings: VeritasSettings
+    let palette: VeritasThemePalette
+    let audioPlaybackHighlightTime: Double?
+    let activeAudioTimeProvider: () -> Double?
+    let pageIndexForPoint: (Vec2) -> Int
+    let pageBoundsForPoint: ((Vec2) -> RectD?)?
+    var isActiveSplitPane: Bool = true
+    var shouldResignFirstResponderOnTouch: Bool = false
+    /// Incremented by the host after structural page edits (reorder/delete) so
+    /// `applyConfig` can force an immediate Metal redraw of the rebuilt stroke set.
+    var structureNonce: Int = 0
+
+    let onViewportChange: (CanvasViewportTransform) -> Void
+    let onCommitStroke: (InkStroke) -> Void
+    let onHoldShapeSnap: (InkStroke) -> Void
+    let onCommitHoldSnappedLine: (Vec2, Vec2, ColorRGBA, Double, InkDashPattern, Int) -> Void
+    let onStartDrawingInteraction: () -> Void
+    let onCreateInteractiveShape: (GeometricShapeKind, RectD, Vec2?, Vec2?) -> Void
+    let onBeginEraseGesture: () -> Void
+    let onEraseWhole: ([UUID]) -> Void
+    let onPartialErase: ([UUID], [InkStroke]) -> Void
+    let onFlushEraseBatch: ([UUID], [InkStroke]) -> Void
+    let onEraseShapesAndTapes: (Vec2, Vec2, Double, EraserMode) -> Void
+    let onEndEraseGesture: () -> Void
+    let onCancelEraseGesture: () -> Void
+    let onCompleteLasso: ([Vec2], [UUID]) -> Void
+    let onUpdateLassoDrag: (Vec2, Bool) -> Void
+    let onClearLassoSelection: () -> Void
+    let onTapStrokeAudio: (Double) -> Void
+    let onCreateTapeStrip: ([Vec2]) -> Void
+    let onTapTapeStrip: (UUID) -> Void
+    let onTapTextCanvas: (Vec2) -> Void
+    let onSingleFingerTapCanvas: (Vec2) -> Void
+    let onTapFillShape: (Vec2) -> Void
+    let onTwoFingerUndo: () -> Void
+    let onThreeFingerRedo: () -> Void
+    let onPencilDoubleTap: () -> Void
+    let onPencilSqueezePalette: (CGPoint?) -> Void
+    let onMultiNoteSwitcher: () -> Void
+    let onLongPressBlankCanvas: (Vec2) -> Void
+    var onDoubleTapCanvas: ((Vec2) -> Void)? = nil
+    let viewportExternal: CanvasViewportTransform
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> InkCanvasView {
+        AppLogManager.shared.logSync(.info, category: "CANVAS", "Creating InkCanvasView")
+        let canvas = InkCanvasView(frame: .zero)
+        canvas.interactionDelegate = context.coordinator
+        canvas.spatialIndex = spatialIndex
+        canvas.renderer?.committedStrokesProvider = { [weak coordinator = context.coordinator] visibleRect in
+            coordinator?.strokes(in: visibleRect) ?? []
+        }
+        applyConfig(to: canvas, coordinator: context.coordinator)
+        return canvas
+    }
+
+    func updateUIView(_ uiView: InkCanvasView, context: Context) {
+        context.coordinator.parent = self
+        applyConfig(to: uiView, coordinator: context.coordinator)
+    }
+
+    private func applyConfig(to canvas: InkCanvasView, coordinator: Coordinator) {
+        canvas.activeTool = activeTool
+        canvas.eraserMode = eraserMode
+        canvas.eraserRadius = eraserRadius
+        canvas.activeColor = activeColor
+        canvas.activeBaseWidth = activeBaseWidth
+        canvas.activeDashPattern = activeDashPattern
+        canvas.activeNibAngle = activeNibAngle
+        canvas.activeShapeKind = activeShapeKind
+        canvas.activeShapeHasStroke = activeShapeHasStroke
+        canvas.activeShapeFillColor = activeShapeFillColor
+        canvas.activeTapeColor = activeTapeColor
+        canvas.activeTapeThickness = activeTapeThickness
+        canvas.activePointerColor = activePointerColor
+        canvas.activePointerHasTail = activePointerHasTail
+        canvas.lassoBoxMode = lassoBoxMode
+        canvas.lassoCombineModeIsReplace = lassoCombineModeIsReplace
+        canvas.currentLassoSelectionRect = lassoSelectionRect
+        canvas.currentLassoPolygon = lassoSelectionPolygon
+        canvas.existingTapes = existingTapes
+        canvas.layoutMode = layoutMode
+        canvas.basePageWidth = basePageWidth
+        canvas.activeRulerGeometry = activeRulerGeometry
+        canvas.activeCompassGeometry = activeCompassGeometry
+        canvas.calibrationPreset = calibrationPreset
+        canvas.settings = settings
+        canvas.spatialIndex = spatialIndex
+        canvas.activeAudioOffsetProvider = activeAudioTimeProvider
+        canvas.pageHeightProvider = pageIndexForPoint
+        canvas.pageBoundsForPoint = pageBoundsForPoint
+        canvas.isActiveSplitPane = isActiveSplitPane
+        canvas.shouldResignFirstResponderOnTouch = shouldResignFirstResponderOnTouch
+        canvas.hasErasableShapesOrTapes = !document.shapes.isEmpty || !document.tapes.isEmpty
+        canvas.setPanOneFingerEnabled(activeTool == .pan || settings.fingerPansOnly)
+
+        if let renderer = canvas.renderer {
+            let isPaperDark = document.paperColor.isDarkPaper
+            let structureChanged = coordinator.lastStructureNonce != structureNonce
+            let needsRedraw = (
+                coordinator.lastDocID != document.id ||
+                coordinator.lastDocModifiedAt != document.modifiedAt ||
+                coordinator.lastStrokeCount != document.strokes.count ||
+                coordinator.lastDarkPaper != isPaperDark ||
+                coordinator.lastContentMatchesTheme != settings.contentMatchesTheme ||
+                coordinator.lastHighlighterBehind != document.isHighlighterBehindText ||
+                coordinator.lastSelectedIDs != selectedStrokeIDs ||
+                coordinator.lastTranslation != selectedStrokeTranslation ||
+                coordinator.lastViewport != viewportExternal ||
+                coordinator.lastAudioHighlight != audioPlaybackHighlightTime ||
+                structureChanged
+            )
+            coordinator.lastStructureNonce = structureNonce
+            coordinator.lastDocID = document.id
+            coordinator.lastDocModifiedAt = document.modifiedAt
+            let strokeCountChanged = (coordinator.lastStrokeCount != document.strokes.count)
+            coordinator.lastStrokeCount = document.strokes.count
+            coordinator.lastDarkPaper = isPaperDark
+            coordinator.lastContentMatchesTheme = settings.contentMatchesTheme
+            coordinator.lastHighlighterBehind = document.isHighlighterBehindText
+            coordinator.lastSelectedIDs = selectedStrokeIDs
+            coordinator.lastTranslation = selectedStrokeTranslation
+            coordinator.lastViewport = viewportExternal
+            coordinator.lastAudioHighlight = audioPlaybackHighlightTime
+
+            renderer.isDarkPaper = isPaperDark
+            renderer.isNativeDarkPaper = isPaperDark
+            renderer.contentMatchesTheme = settings.contentMatchesTheme
+            renderer.isHighlighterBehindText = document.isHighlighterBehindText
+            renderer.selectedStrokeIDs = selectedStrokeIDs
+            if !canvas.isActivelyDraggingLasso {
+                renderer.selectedStrokeTranslation = selectedStrokeTranslation
+            }
+            renderer.audioPlaybackHighlightTime = audioPlaybackHighlightTime
+            if !canvas.isActivelyNavigating {
+                if renderer.viewport != viewportExternal {
+                    renderer.viewport = canvas.clampedViewport(viewportExternal)
+                }
+                if needsRedraw || audioPlaybackHighlightTime != nil {
+                    canvas.mtkView.setNeedsDisplay()
+                }
+            } else if needsRedraw && strokeCountChanged {
+                canvas.mtkView.setNeedsDisplay()
+            }
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, InkCanvasInteractionDelegate {
+        var parent: InkCanvasViewRepresentable
+        var lastDocID: UUID?
+        var lastDocModifiedAt: Date?
+        var lastStrokeCount: Int = -1
+        var lastDarkPaper: Bool = false
+        var lastContentMatchesTheme: Bool = true
+        var lastHighlighterBehind: Bool = true
+        var lastSelectedIDs: Set<UUID> = []
+        var lastTranslation: Vec2 = .zero
+        var lastViewport: CanvasViewportTransform = CanvasViewportTransform()
+        var lastAudioHighlight: Double? = nil
+        var lastStructureNonce: Int = 0
+
+        init(parent: InkCanvasViewRepresentable) {
+            self.parent = parent
+        }
+
+        func strokes(in visibleRect: RectD) -> [InkStroke] {
+            parent.spatialIndex.queryStrokes(in: visibleRect)
+        }
+
+        func canvasDidCommitStroke(_ stroke: InkStroke) {
+            parent.onCommitStroke(stroke)
+        }
+
+        func canvasDidRequestHoldShapeSnap(for stroke: InkStroke) {
+            parent.onHoldShapeSnap(stroke)
+        }
+
+        func canvasDidCommitHoldSnappedLine(
+            start: Vec2,
+            end: Vec2,
+            color: ColorRGBA,
+            width: Double,
+            dashPattern: InkDashPattern,
+            pageIndex: Int
+        ) {
+            parent.onCommitHoldSnappedLine(start, end, color, width, dashPattern, pageIndex)
+        }
+
+        func canvasDidStartDrawingInteraction() {
+            parent.onStartDrawingInteraction()
+        }
+
+        func canvasDidCreateInteractiveShape(kind: GeometricShapeKind, rect: RectD, lineStart: Vec2?, lineEnd: Vec2?) {
+            parent.onCreateInteractiveShape(kind, rect, lineStart, lineEnd)
+        }
+
+        func canvasDidBeginEraseGesture() {
+            parent.onBeginEraseGesture()
+        }
+
+        func canvasDidCancelEraseGesture() {
+            parent.onCancelEraseGesture()
+        }
+
+        func canvasDidEraseWholeStrokes(_ ids: [UUID]) {
+            parent.onEraseWhole(ids)
+        }
+
+        func canvasDidPartialErase(removed: [UUID], replacements: [InkStroke]) {
+            parent.onPartialErase(removed, replacements)
+        }
+
+        func canvasDidFlushStrokeEraseBatch(removedIDs: [UUID], addedStrokes: [InkStroke]) {
+            parent.onFlushEraseBatch(removedIDs, addedStrokes)
+        }
+
+        func canvasDidEraseShapesAndTapes(from a: Vec2, to b: Vec2, radius: Double, mode: EraserMode) {
+            parent.onEraseShapesAndTapes(a, b, radius, mode)
+        }
+
+        func canvasDidEndEraseGesture() {
+            parent.onEndEraseGesture()
+        }
+
+        func canvasDidCompleteLasso(polygon: [Vec2], selectedIDs: [UUID]) {
+            parent.onCompleteLasso(polygon, selectedIDs)
+        }
+
+        func canvasDidUpdateLassoDrag(translation: Vec2, ended: Bool) {
+            parent.onUpdateLassoDrag(translation, ended)
+        }
+
+        func canvasDidClearLassoSelection() {
+            parent.onClearLassoSelection()
+        }
+
+        func canvasDidTapStrokeWithAudio(offsetSeconds: Double) {
+            parent.onTapStrokeAudio(offsetSeconds)
+        }
+
+        func canvasDidCreateTapeStrip(points: [Vec2]) {
+            parent.onCreateTapeStrip(points)
+        }
+
+        func canvasDidTapTapeStrip(id: UUID) {
+            parent.onTapTapeStrip(id)
+        }
+
+        func canvasDidTapTextCanvas(at point: Vec2) {
+            parent.onTapTextCanvas(point)
+        }
+
+        func canvasDidSingleFingerTapCanvas(at point: Vec2) {
+            parent.onSingleFingerTapCanvas(point)
+        }
+
+        func canvasDidDoubleTapCanvas(at point: Vec2) {
+            parent.onDoubleTapCanvas?(point)
+        }
+
+        func canvasDidTapFillShape(at point: Vec2) {
+            parent.onTapFillShape(point)
+        }
+
+        func canvasDidRequestTwoFingerUndo() {
+            parent.onTwoFingerUndo()
+        }
+
+        func canvasDidRequestThreeFingerRedo() {
+            parent.onThreeFingerRedo()
+        }
+
+        func canvasDidRequestPencilDoubleTapToggle() {
+            parent.onPencilDoubleTap()
+        }
+
+        func canvasDidRequestPencilSqueezePalette(at viewPoint: CGPoint?) {
+            parent.onPencilSqueezePalette(viewPoint)
+        }
+
+        func canvasDidRequestMultiNoteSwitcher() {
+            parent.onMultiNoteSwitcher()
+        }
+
+        func canvasDidLongPressBlankCanvas(at canvasPoint: Vec2) {
+            parent.onLongPressBlankCanvas(canvasPoint)
+        }
+
+        func canvasDidUpdateViewport(_ viewport: CanvasViewportTransform) {
+            parent.onViewportChange(viewport)
+        }
+    }
+}
+
+// MARK: - PDF Page Underlay View (UIView subclass for crisp vector PDF pages)
+
+struct PDFBackgroundCanvasLayer: UIViewRepresentable {
+    let document: VeritasDocument
+    let viewport: CanvasViewportTransform
+    let assetDirectory: URL
+    var liveWhiteboardPDFTransform: (id: UUID, rect: RectD)? = nil
+    var committedWhiteboardPDFOverrides: [UUID: RectD] = [:]
+    var lassoShiftedPDFPageIDs: Set<UUID> = []
+    var lassoDragTranslation: Vec2 = .zero
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIView(context: Context) -> PDFCanvasHostView {
+        let v = PDFCanvasHostView()
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        v.isOpaque = false
+        v.contentMode = .redraw
+        return v
+    }
+
+    func updateUIView(_ uiView: PDFCanvasHostView, context: Context) {
+        let pageSig = document.pages.map {
+            "\($0.id.uuidString)|\($0.pdfAssetFilename ?? "")|\($0.pdfPageIndex ?? -1)|\($0.originX ?? 0)|\($0.originY ?? 0)|\($0.width)|\($0.height)"
+        }
+        let effectiveLassoTranslation = lassoShiftedPDFPageIDs.isEmpty ? Vec2.zero : lassoDragTranslation
+        let c = context.coordinator
+        let dirty =
+            c.lastDocID != document.id ||
+            c.lastLayoutMode != document.layoutMode ||
+            c.lastPagesSignature != pageSig ||
+            c.lastViewport != viewport ||
+            c.lastAssetDir != assetDirectory ||
+            c.lastLiveID != liveWhiteboardPDFTransform?.id ||
+            c.lastLiveRect != liveWhiteboardPDFTransform?.rect ||
+            c.lastCommittedOverrides != committedWhiteboardPDFOverrides ||
+            c.lastLassoIDs != lassoShiftedPDFPageIDs ||
+            c.lastLassoTranslation != effectiveLassoTranslation
+
+        uiView.document = document
+        uiView.viewport = viewport
+        uiView.assetDirectory = assetDirectory
+        uiView.liveWhiteboardPDFTransform = liveWhiteboardPDFTransform
+        uiView.committedWhiteboardPDFOverrides = committedWhiteboardPDFOverrides
+        uiView.lassoShiftedPDFPageIDs = lassoShiftedPDFPageIDs
+        uiView.lassoDragTranslation = effectiveLassoTranslation
+
+        if dirty {
+            c.lastDocID = document.id
+            c.lastLayoutMode = document.layoutMode
+            c.lastPagesSignature = pageSig
+            c.lastViewport = viewport
+            c.lastAssetDir = assetDirectory
+            c.lastLiveID = liveWhiteboardPDFTransform?.id
+            c.lastLiveRect = liveWhiteboardPDFTransform?.rect
+            c.lastCommittedOverrides = committedWhiteboardPDFOverrides
+            c.lastLassoIDs = lassoShiftedPDFPageIDs
+            c.lastLassoTranslation = effectiveLassoTranslation
+            uiView.setNeedsDisplay()
+        }
+    }
+
+    final class Coordinator {
+        var lastDocID: UUID?
+        var lastLayoutMode: CanvasLayoutMode?
+        var lastPagesSignature: [String] = []
+        var lastViewport = CanvasViewportTransform()
+        var lastAssetDir: URL?
+        var lastLiveID: UUID?
+        var lastLiveRect: RectD?
+        var lastCommittedOverrides: [UUID: RectD] = [:]
+        var lastLassoIDs: Set<UUID> = []
+        var lastLassoTranslation: Vec2 = .zero
+    }
+
+    final class PDFCanvasHostView: UIView {
+        var document: VeritasDocument?
+        var viewport = CanvasViewportTransform()
+        var assetDirectory: URL?
+        var liveWhiteboardPDFTransform: (id: UUID, rect: RectD)?
+        var committedWhiteboardPDFOverrides: [UUID: RectD] = [:]
+        var lassoShiftedPDFPageIDs: Set<UUID> = []
+        var lassoDragTranslation: Vec2 = .zero
+        private var cachedPDFDocs: [String: PDFDocument] = [:]
+
+        private static let renderedPageCache: NSCache<NSString, UIImage> = {
+            let c = NSCache<NSString, UIImage>()
+            c.countLimit = 48
+            return c
+        }()
+
+        private static let latestPageCache: NSCache<NSString, UIImage> = {
+            let c = NSCache<NSString, UIImage>()
+            c.countLimit = 48
+            return c
+        }()
+
+        override func draw(_ rect: CGRect) {
+            guard let document, let assetDirectory, let cg = UIGraphicsGetCurrentContext() else { return }
+
+            var cumulativeY = 0.0
+            for page in document.pages {
+                let pageOrigin: Vec2
+                let pageW: Double
+                let pageH: Double
+                if document.layoutMode == .whiteboard {
+                    let committed = committedWhiteboardPDFOverrides[page.id]
+                    if let ov = liveWhiteboardPDFTransform, ov.id == page.id {
+                        pageOrigin = Vec2(ov.rect.x, ov.rect.y)
+                        pageW = ov.rect.width
+                        pageH = ov.rect.height
+                    } else if let committed {
+                        pageOrigin = Vec2(committed.x, committed.y)
+                        pageW = committed.width
+                        pageH = committed.height
+                    } else if lassoShiftedPDFPageIDs.contains(page.id) {
+                        pageOrigin = Vec2((page.originX ?? 0.0) + lassoDragTranslation.x, (page.originY ?? 0.0) + lassoDragTranslation.y)
+                        pageW = page.width
+                        pageH = page.height
+                    } else {
+                        pageOrigin = Vec2(page.originX ?? 0.0, page.originY ?? 0.0)
+                        pageW = page.width
+                        pageH = page.height
+                    }
+                } else {
+                    pageOrigin = Vec2(0.0, cumulativeY)
+                    pageW = page.width
+                    pageH = page.height
+                }
+                let origin = viewport.canvasToView(pageOrigin)
+                let w = CGFloat(pageW) * viewport.zoom
+                let h = CGFloat(pageH) * viewport.zoom
+                let pageRect = CGRect(x: origin.x, y: origin.y, width: w, height: h)
+
+                if pageRect.intersects(bounds),
+                   let filename = page.pdfAssetFilename,
+                   let pdfIdx = page.pdfPageIndex {
+                    let pdfDoc: PDFDocument?
+                    if let cached = cachedPDFDocs[filename] {
+                        pdfDoc = cached
+                    } else {
+                        let pdfURL = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
+                        let loaded = PDFDocument(url: pdfURL)
+                        if loaded == nil {
+                            AppLogManager.shared.log(.error, category: "PDF", "Failed loading PDFDocument at \(pdfURL.path)")
+                        }
+                        cachedPDFDocs[filename] = loaded
+                        pdfDoc = loaded
+                    }
+
+                    if let pdfPage = pdfDoc?.page(at: pdfIdx) {
+                        let crop = pdfPage.bounds(for: .cropBox)
+                        let isRotated = (pdfPage.rotation % 180 != 0)
+                        let uprightW = max(1, isRotated ? crop.height : crop.width)
+                        let uprightH = max(1, isRotated ? crop.width : crop.height)
+
+                        let scale = max(contentScaleFactor, window?.screen.scale ?? 2.0)
+                        let maxPxDim = max(max(64.0, pageRect.width * scale), max(64.0, pageRect.height * scale))
+                        let bucketPx = min(1800, max(512, Int(ceil(maxPxDim / 256.0)) * 256))
+                        let exactKey = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|\(bucketPx)" as NSString
+                        let latestKey = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|latest" as NSString
+
+                        let isActivelyTransforming = (liveWhiteboardPDFTransform?.id == page.id) ||
+                            lassoShiftedPDFPageIDs.contains(page.id)
+
+                        let bitmap: UIImage?
+                        if let exact = Self.renderedPageCache.object(forKey: exactKey) {
+                            bitmap = exact
+                        } else if isActivelyTransforming, let fastReuse = Self.latestPageCache.object(forKey: latestKey) {
+                            bitmap = fastReuse
+                        } else {
+                            let aspect = uprightH / uprightW
+                            let renderW = uprightW >= uprightH ? CGFloat(bucketPx) : max(64, CGFloat(bucketPx) / aspect)
+                            let renderH = uprightW >= uprightH ? max(64, CGFloat(bucketPx) * aspect) : CGFloat(bucketPx)
+                            let renderSize = CGSize(width: renderW, height: renderH)
+                            let format = UIGraphicsImageRendererFormat()
+                            format.scale = 1.0
+                            format.opaque = true
+                            let renderer = UIGraphicsImageRenderer(size: renderSize, format: format)
+                            let rendered = renderer.image { ctx in
+                                let rcg = ctx.cgContext
+                                rcg.setFillColor(UIColor.white.cgColor)
+                                rcg.fill(CGRect(origin: .zero, size: renderSize))
+                                rcg.translateBy(x: 0, y: renderH)
+                                rcg.scaleBy(x: renderW / uprightW, y: -(renderH / uprightH))
+                                pdfPage.draw(with: .cropBox, to: rcg)
+                            }
+                            Self.renderedPageCache.setObject(rendered, forKey: exactKey)
+                            Self.latestPageCache.setObject(rendered, forKey: latestKey)
+                            bitmap = rendered
+                        }
+
+                        if let bitmap {
+                            cg.saveGState()
+                            cg.setBlendMode(.normal)
+                            cg.setAlpha(1.0)
+                            cg.clip(to: pageRect)
+                            UIColor.white.setFill()
+                            cg.fill(pageRect)
+                            bitmap.draw(in: pageRect)
+                            cg.restoreGState()
+                        }
+                    }
+                }
+                cumulativeY += page.height + 16.0
+            }
+        }
+    }
+}
+
+// MARK: - Shared Shape & Tape Eraser / Hit-Test Helper
+
+enum CanvasShapeEraserHelper {
+    static func tapeBoundingRect(_ tape: TapeStrip) -> RectD {
+        let pts = tape.pathPoints
+        guard let first = pts.first else { return .zero }
+        var minX = first.x, maxX = first.x, minY = first.y, maxY = first.y
+        for p in pts.dropFirst() {
+            minX = min(minX, p.x); maxX = max(maxX, p.x)
+            minY = min(minY, p.y); maxY = max(maxY, p.y)
+        }
+        let pad = max(8.0, tape.thickness * 0.5)
+        return RectD(x: minX - pad, y: minY - pad, width: (maxX - minX) + pad * 2.0, height: (maxY - minY) + pad * 2.0)
+    }
+
+    static func tapeIntersectsPolygon(_ tape: TapeStrip, polygon: [Vec2], spatialIndex: SpatialStrokeIndex) -> Bool {
+        let pts = tape.pathPoints
+        guard pts.count >= 2 else { return false }
+        let pad = max(8.0, tape.thickness * 0.5)
+        for k in 0..<(pts.count - 1) {
+            let a = pts[k], b = pts[k + 1]
+            let segRect = RectD(
+                x: min(a.x, b.x) - pad,
+                y: min(a.y, b.y) - pad,
+                width: abs(b.x - a.x) + pad * 2.0,
+                height: abs(b.y - a.y) + pad * 2.0
+            )
+            if spatialIndex.rectIntersectsPolygon(segRect, polygon: polygon) {
+                return true
+            }
+        }
+        return false
+    }
+
+    @discardableResult
+    static func eraseShapesAndTapes(
+        in doc: inout VeritasDocument,
+        from a: Vec2,
+        to b: Vec2,
+        radius: Double,
+        mode: EraserMode,
+        activeMasks: inout [UUID: Int],
+        beforeFirstMutation: () -> Void
+    ) -> Bool {
+        var didMutate = false
+
+        // 1. Tapes: .whole deletes entire strip; .partial splits touched segment cleanly
+        if mode == .whole {
+            var erasedAny = false
+            let remainingTapes = doc.tapes.filter { tape in
+                let pts = tape.pathPoints
+                let hitR = radius + tape.thickness * 0.45
+                for idx in 0..<max(0, pts.count - 1) {
+                    let d0 = HoldToSnapRecognizer.pointToSegmentDistance(pts[idx], a, b)
+                    let d1 = HoldToSnapRecognizer.pointToSegmentDistance(pts[idx + 1], a, b)
+                    let d2 = HoldToSnapRecognizer.pointToSegmentDistance(a, pts[idx], pts[idx + 1])
+                    let d3 = HoldToSnapRecognizer.pointToSegmentDistance(b, pts[idx], pts[idx + 1])
+                    if min(min(d0, d1), min(d2, d3)) <= hitR {
+                        erasedAny = true
+                        return false
+                    }
+                }
+                return true
+            }
+            if erasedAny {
+                beforeFirstMutation()
+                doc.tapes = remainingTapes
+                didMutate = true
+            }
+        } else {
+            var updatedTapes: [TapeStrip] = []
+            var tapeMutated = false
+            for tape in doc.tapes {
+                let hitR = radius + tape.thickness * 0.30
+                let split = splitTapeStrip(tape, erasingFrom: a, to: b, hitRadius: hitR)
+                if split.changed {
+                    tapeMutated = true
+                    updatedTapes.append(contentsOf: split.pieces)
+                } else {
+                    updatedTapes.append(tape)
+                }
+            }
+            if tapeMutated {
+                beforeFirstMutation()
+                doc.tapes = updatedTapes
+                didMutate = true
+            }
+        }
+
+        // 2. Shapes: .whole deletes entire shape; .partial carves clean vector cutout mask
+        if mode == .whole {
+            var shapeHit = false
+            let remainingShapes = doc.shapes.filter { shape in
+                guard !shape.isLocked else { return true }
+                if shapeIntersectsEraseSegment(shape, a: a, b: b, radius: radius) {
+                    shapeHit = true
+                    return false
+                }
+                return true
+            }
+            if shapeHit {
+                beforeFirstMutation()
+                doc.shapes = remainingShapes
+                didMutate = true
+            }
+        } else {
+            var shapeMasked = false
+            for i in doc.shapes.indices {
+                let shape = doc.shapes[i]
+                guard !shape.isLocked else { continue }
+                if shapeIntersectsEraseSegment(shape, a: a, b: b, radius: radius) {
+                    beforeFirstMutation()
+                    if let activeMaskIdx = activeMasks[shape.id],
+                       doc.shapes[i].erasedPaths.indices.contains(activeMaskIdx) {
+                        if let lastPt = doc.shapes[i].erasedPaths[activeMaskIdx].points.last {
+                            if lastPt.distance(to: a) > 1.0 {
+                                doc.shapes[i].erasedPaths[activeMaskIdx].points.append(a)
+                            }
+                            if b.distance(to: a) > 0.5 {
+                                doc.shapes[i].erasedPaths[activeMaskIdx].points.append(b)
+                            }
+                        }
+                    } else {
+                        let newMask = ErasedMaskPath(points: [a, b], radius: radius)
+                        doc.shapes[i].erasedPaths.append(newMask)
+                        activeMasks[shape.id] = doc.shapes[i].erasedPaths.count - 1
+                    }
+                    shapeMasked = true
+                } else {
+                    activeMasks.removeValue(forKey: shape.id)
+                }
+            }
+            if shapeMasked {
+                didMutate = true
+            }
+        }
+        return didMutate
+    }
+
+    static func shapeIntersectsEraseSegment(_ shape: ShapeObject, a: Vec2, b: Vec2, radius: Double) -> Bool {
+        let hitR = radius + max(shape.strokeWidth * 0.5, 4.0)
+        if shape.kind == .connector || shape.kind == .arrow {
+            let p1 = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+            let p2 = shape.lineEnd ?? Vec2(shape.rect.x + shape.rect.width, shape.rect.y + shape.rect.height)
+            let samples = max(2, Int(ceil(a.distance(to: b) / max(2.0, hitR * 0.5))))
+            for s in 0...samples {
+                let tSeg = Double(s) / Double(samples)
+                let q = Vec2(a.x + (b.x - a.x) * tSeg, a.y + (b.y - a.y) * tSeg)
+                if let cp = shape.controlPoint {
+                    let steps = 12
+                    var prev = p1
+                    for k in 1...steps {
+                        let t = Double(k) / Double(steps)
+                        let u = 1.0 - t
+                        let cur = Vec2(
+                            u * u * p1.x + 2.0 * u * t * cp.x + t * t * p2.x,
+                            u * u * p1.y + 2.0 * u * t * cp.y + t * t * p2.y
+                        )
+                        if HoldToSnapRecognizer.pointToSegmentDistance(q, prev, cur) <= hitR {
+                            return true
+                        }
+                        prev = cur
+                    }
+                } else if HoldToSnapRecognizer.pointToSegmentDistance(q, p1, p2) <= hitR {
+                    return true
+                }
+            }
+            return false
+        }
+
+        let r = shape.rect
+        let pad = hitR + max(r.width, r.height) * 0.42
+        let broad = r.insetBy(dx: -pad, dy: -pad)
+        guard broad.contains(a) || broad.contains(b) || broad.contains(Vec2((a.x + b.x) * 0.5, (a.y + b.y) * 0.5)) else {
+            return false
+        }
+
+        let localRect = CGRect(x: 0, y: 0, width: max(1, r.width), height: max(1, r.height))
+        let swiftPath = PaperCanvasUnderlayView.shapePath(for: shape, in: localRect, zoom: 1.0)
+        var xf = CGAffineTransform(translationX: r.midX, y: r.midY)
+        if abs(shape.rotation) > 1e-4 {
+            xf = xf.rotated(by: CGFloat(shape.rotation))
+        }
+        xf = xf.translatedBy(x: -CGFloat(r.width) * 0.5, y: -CGFloat(r.height) * 0.5)
+        guard let worldPath = swiftPath.cgPath.copy(using: &xf) else { return false }
+
+        let strokedPath = worldPath.copy(
+            strokingWithWidth: CGFloat(hitR * 2.0),
+            lineCap: .round,
+            lineJoin: .round,
+            miterLimit: 4.0
+        )
+        let samples = max(2, Int(ceil(a.distance(to: b) / max(2.0, hitR * 0.5))))
+        for s in 0...samples {
+            let t = Double(s) / Double(samples)
+            let p = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+            if shape.fillColor != nil && worldPath.contains(p) {
+                return true
+            }
+            if strokedPath.contains(p) {
+                return true
+            }
+        }
+        return false
+    }
+
+    static func splitTapeStrip(_ tape: TapeStrip, erasingFrom a: Vec2, to b: Vec2, hitRadius: Double) -> (changed: Bool, pieces: [TapeStrip]) {
+        let raw = tape.pathPoints
+        guard raw.count >= 2 else { return (false, [tape]) }
+        var dense: [Vec2] = [raw[0]]
+        for i in 0..<(raw.count - 1) {
+            let p0 = raw[i], p1 = raw[i + 1]
+            let dist = p0.distance(to: p1)
+            let steps = max(1, Int(ceil(dist / 3.0)))
+            for s in 1...steps {
+                let t = Double(s) / Double(steps)
+                dense.append(Vec2(p0.x + (p1.x - p0.x) * t, p0.y + (p1.y - p0.y) * t))
+            }
+        }
+        var didHitAny = false
+        var runs: [[Vec2]] = []
+        var cur: [Vec2] = []
+        for pt in dense {
+            let hit = HoldToSnapRecognizer.pointToSegmentDistance(pt, a, b) <= hitRadius
+            if hit {
+                didHitAny = true
+                if cur.count >= 2 { runs.append(cur) }
+                cur.removeAll(keepingCapacity: true)
+            } else {
+                cur.append(pt)
+            }
+        }
+        if cur.count >= 2 { runs.append(cur) }
+        guard didHitAny else { return (false, [tape]) }
+
+        let pieces: [TapeStrip] = runs.compactMap { pts in
+            guard pts.count >= 2, (pts.first?.distance(to: pts.last!) ?? 0) >= 3.0 || pts.count >= 3 else { return nil }
+            return TapeStrip(
+                id: UUID(),
+                start: pts.first!,
+                end: pts.last!,
+                points: pts,
+                thickness: tape.thickness,
+                color: tape.color,
+                pattern: tape.pattern,
+                isRevealed: tape.isRevealed,
+                pageIndex: tape.pageIndex
+            )
+        }
+        return (true, pieces)
+    }
+
+    static func hitTestShape(in document: VeritasDocument, at pt: Vec2, zoom: CGFloat) -> UUID? {
+        let zoomScale = max(Double(zoom), 0.25)
+        let cgPt = CGPoint(x: pt.x, y: pt.y)
+
+        for shape in document.shapes.reversed() {
+            let hitWidth = max(28.0 / zoomScale, shape.strokeWidth + 14.0)
+            if shape.kind == .connector || shape.kind == .arrow {
+                let p1 = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+                let p2 = shape.lineEnd ?? Vec2(shape.rect.x + shape.rect.width, shape.rect.y + shape.rect.height)
+                let cgPath = CGMutablePath()
+                cgPath.move(to: CGPoint(x: p1.x, y: p1.y))
+                if let cp = shape.controlPoint {
+                    cgPath.addQuadCurve(to: CGPoint(x: p2.x, y: p2.y), control: CGPoint(x: cp.x, y: cp.y))
+                } else {
+                    cgPath.addLine(to: CGPoint(x: p2.x, y: p2.y))
+                }
+                let stroked = cgPath.copy(strokingWithWidth: CGFloat(hitWidth), lineCap: .round, lineJoin: .round, miterLimit: 4.0)
+                if stroked.contains(cgPt) {
+                    return shape.id
+                }
+                continue
+            }
+
+            let r = shape.rect
+            let broadPad = hitWidth + max(r.width, r.height) * 0.42
+            guard r.insetBy(dx: -broadPad, dy: -broadPad).contains(pt) else { continue }
+
+            let localRect = CGRect(x: 0, y: 0, width: max(1, r.width), height: max(1, r.height))
+            let swiftPath = PaperCanvasUnderlayView.shapePath(for: shape, in: localRect, zoom: 1.0)
+            var xf = CGAffineTransform(translationX: r.midX, y: r.midY)
+            if abs(shape.rotation) > 1e-4 {
+                xf = xf.rotated(by: CGFloat(shape.rotation))
+            }
+            xf = xf.translatedBy(x: -CGFloat(r.width) * 0.5, y: -CGFloat(r.height) * 0.5)
+            guard let worldPath = swiftPath.cgPath.copy(using: &xf) else { continue }
+
+            if shape.fillColor != nil && worldPath.contains(cgPt) {
+                return shape.id
+            }
+            let stroked = worldPath.copy(strokingWithWidth: CGFloat(hitWidth), lineCap: .round, lineJoin: .round, miterLimit: 4.0)
+            if stroked.contains(cgPt) {
+                return shape.id
+            }
+            if let label = shape.labelText, !label.isEmpty, worldPath.contains(cgPt) {
+                return shape.id
+            }
+        }
+        return nil
+    }
+}
+
+// MARK: - Sticker Mini-Canvas Auto-Attachment Helper
+
+enum StickerMiniCanvasAttachmentHelper {
+    static func isPaperCanvasSticker(_ sticker: StickerObject) -> Bool {
+        VeritasBuiltInSticker(rawValue: sticker.stickerKind)?.family == .paper
+    }
+
+    static func hasActiveSticker(_ pid: UUID?, in stickers: [StickerObject]) -> Bool {
+        guard let pid else { return false }
+        return stickers.contains { $0.id == pid }
+    }
+
+    static func owningPaperSticker(
+        for point: Vec2,
+        pageIndex: Int,
+        in stickers: [StickerObject],
+        layoutMode: CanvasLayoutMode,
+        excluding: Set<UUID> = []
+    ) -> StickerObject? {
+        stickers.reversed().first { st in
+            guard !excluding.contains(st.id), isPaperCanvasSticker(st) else { return false }
+            if layoutMode != .whiteboard && st.pageIndex != pageIndex { return false }
+            return st.rect.contains(point)
+        }
+    }
+
+    static func owningPaperSticker(
+        forRect rect: RectD,
+        pageIndex: Int,
+        in stickers: [StickerObject],
+        layoutMode: CanvasLayoutMode,
+        excluding: Set<UUID> = []
+    ) -> StickerObject? {
+        let mid = Vec2(rect.midX, rect.midY)
+        let area = max(rect.width * rect.height, 1.0)
+        return stickers.reversed().first { st in
+            guard !excluding.contains(st.id), isPaperCanvasSticker(st) else { return false }
+            if layoutMode != .whiteboard && st.pageIndex != pageIndex { return false }
+            if st.rect.contains(mid) { return true }
+            let ix = max(0.0, min(st.rect.maxX, rect.maxX) - max(st.rect.x, rect.x))
+            let iy = max(0.0, min(st.rect.maxY, rect.maxY) - max(st.rect.y, rect.y))
+            return (ix * iy) >= area * 0.35
+        }
+    }
+
+    static func attachStrokeIfEligible(
+        _ stroke: inout InkStroke,
+        in stickers: [StickerObject],
+        layoutMode: CanvasLayoutMode,
+        excluding: Set<UUID> = []
+    ) {
+        if hasActiveSticker(stroke.parentStickerID, in: stickers) { return }
+        let startPt = stroke.segments.first?.p0 ?? Vec2(stroke.bounds.midX, stroke.bounds.midY)
+        if let owner = owningPaperSticker(for: startPt, pageIndex: stroke.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
+            ?? owningPaperSticker(forRect: stroke.bounds, pageIndex: stroke.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding) {
+            stroke.parentStickerID = owner.id
+        } else if stroke.parentStickerID != nil {
+            stroke.parentStickerID = nil
+        }
+    }
+
+    static func attachShapeIfEligible(
+        _ shape: inout ShapeObject,
+        in stickers: [StickerObject],
+        layoutMode: CanvasLayoutMode,
+        excluding: Set<UUID> = []
+    ) {
+        if hasActiveSticker(shape.parentStickerID, in: stickers) { return }
+        let owner: StickerObject?
+        if shape.kind == .connector || shape.kind == .arrow,
+           let ls = shape.lineStart,
+           let le = shape.lineEnd {
+            let mid = (ls + le) * 0.5
+            owner = owningPaperSticker(for: mid, pageIndex: shape.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
+                ?? owningPaperSticker(for: ls, pageIndex: shape.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
+                ?? owningPaperSticker(for: le, pageIndex: shape.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
+        } else {
+            owner = owningPaperSticker(forRect: shape.rect, pageIndex: shape.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
+        }
+        if let owner {
+            shape.parentStickerID = owner.id
+            shape.zOrder = max(shape.zOrder, owner.zOrder + 0.25)
+        } else if shape.parentStickerID != nil {
+            shape.parentStickerID = nil
+        }
+    }
+
+    static func attachTextBoxIfEligible(
+        _ box: inout NoteTextBox,
+        in stickers: [StickerObject],
+        inkZOrder: Double,
+        layoutMode: CanvasLayoutMode,
+        excluding: Set<UUID> = []
+    ) {
+        if hasActiveSticker(box.parentStickerID, in: stickers) { return }
+        if let owner = owningPaperSticker(forRect: box.rect, pageIndex: box.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding) {
+            box.parentStickerID = owner.id
+            box.zOrder = max(box.zOrder, max(inkZOrder + 0.5, owner.zOrder + 0.5))
+        } else if box.parentStickerID != nil {
+            box.parentStickerID = nil
+        }
+    }
+}

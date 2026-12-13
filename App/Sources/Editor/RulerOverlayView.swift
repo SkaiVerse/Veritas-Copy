@@ -51,6 +51,8 @@ public struct RulerOverlayView: View {
     public let viewport: CanvasViewportTransform
     public let containerSize: CGSize
     public let palette: VeritasThemePalette
+    public var coordinateSpaceName: String = "EditorCanvasSpace"
+    public var onInteraction: (() -> Void)? = nil
 
     @State private var dragStartCenter: CGPoint?
     @State private var compassBaseAngle: Double?
@@ -64,7 +66,9 @@ public struct RulerOverlayView: View {
         unit: Binding<RulerUnit>,
         viewport: CanvasViewportTransform,
         containerSize: CGSize,
-        palette: VeritasThemePalette
+        palette: VeritasThemePalette,
+        coordinateSpaceName: String = "EditorCanvasSpace",
+        onInteraction: (() -> Void)? = nil
     ) {
         self._isPresented = isPresented
         self._center = center
@@ -73,6 +77,8 @@ public struct RulerOverlayView: View {
         self.viewport = viewport
         self.containerSize = containerSize
         self.palette = palette
+        self.coordinateSpaceName = coordinateSpaceName
+        self.onInteraction = onInteraction
     }
 
     /// Shrinks thickness slightly as you zoom in and expands when zooming out (`Tools.mp4` + user spec).
@@ -249,8 +255,9 @@ public struct RulerOverlayView: View {
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(
-                    DragGesture(coordinateSpace: .global)
+                    DragGesture(coordinateSpace: .named(coordinateSpaceName))
                         .onChanged { value in
+                            onInteraction?()
                             if dragStartCenter == nil { dragStartCenter = center }
                             if let start = dragStartCenter {
                                 center = CGPoint(x: start.x + value.translation.width, y: start.y + value.translation.height)
@@ -275,12 +282,14 @@ public struct RulerOverlayView: View {
             }
             .contentShape(Circle())
             .onTapGesture {
+                onInteraction?()
                 angleInputText = "\(normalizedDeg)"
                 showAngleEditor = true
             }
             .gesture(
-                DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                DragGesture(minimumDistance: 6, coordinateSpace: .named(coordinateSpaceName))
                     .onChanged { value in
+                        onInteraction?()
                         let vStart = CGPoint(x: value.startLocation.x - center.x, y: value.startLocation.y - center.y)
                         let vCur = CGPoint(x: value.location.x - center.x, y: value.location.y - center.y)
                         if hypot(vCur.x, vCur.y) > 8 && hypot(vStart.x, vStart.y) > 8 {

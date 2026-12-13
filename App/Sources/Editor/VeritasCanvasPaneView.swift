@@ -1,0 +1,4483 @@
+import SwiftUI
+import UIKit
+import Vision
+import PDFKit
+#if canImport(VisionKit)
+import VisionKit
+#endif
+import DocumentModel
+import InkEngineMath
+import SearchCore
+
+/// Unified, reusable Canvas Editor Pane used identically for Single-Pane,
+/// Left Split (`.primary`), and Right Split (`.secondary`) canvas editing.
+struct VeritasCanvasPaneView: View {
+    @Binding var document: VeritasDocument
+    @Binding var settings: VeritasSettings
+    @Binding var calibrationPreset: InkCalibrationPreset
+    @Binding var activeTool: ActiveEditorTool
+    @Binding var previousInkTool: ActiveEditorTool
+    @Binding var eraserMode: EraserMode
+    @Binding var eraserRadius: Double
+    @Binding var styleState: ToolbarToolStyleState
+    @Binding var showRulerPersistent: Bool
+    @Binding var rulerCenter: CGPoint
+    @Binding var rulerAngleDegrees: Double
+    @Binding var rulerUnit: RulerUnit
+    @Binding var showCompassOverlay: Bool
+    @Binding var compassCenterCanvas: Vec2
+    @Binding var compassRadiusCanvas: Double
+
+    let store: VeritasLibraryStore
+    let ocrIndexer: VisionOCRIndexer
+    @ObservedObject var audioManager: AudioSyncManager
+    @ObservedObject var commandBus: SplitPaneCommandBus
+    @ObservedObject var modifierTracker = VeritasFingerModifierTracker.shared
+    let palette: VeritasThemePalette
+
+    let paneRole: SplitPaneRole
+    let isSplitOpen: Bool
+    let isDualCanvasSplit: Bool
+    let isFocusedPane: Bool
+    let hostsOwnChrome: Bool
+    let chromeInsets: PaneChromeInsets
+    let initialSearchJump: (pageIndex: Int, normRect: RectD)?
+    let splitHighlightJump: (nonce: UUID, noteID: UUID, pageIndex: Int, normRect: RectD)?
+
+    let onFocusPane: () -> Void
+    let onSaveDocument: (VeritasDocument) -> Void
+    let onDismissPrimary: () -> Void
+    let onToggleSwitcher: () -> Void
+    let onOpenSettings: () -> Void
+    let onOpenTemplates: () -> Void
+    let onOpenPDFImport: () -> Void
+    let onOpenInsertDialog: () -> Void
+    let onOpenAudioSheet: () -> Void
+    let onOpenCalibrationHUD: () -> Void
+    let onToggleCalculator: () -> Void
+    let onOpenWebArticle: (MediaEmbedObject) -> Void
+    let onOpenVideoEmbed: (MediaEmbedObject, URL) -> Void
+    let onOpenDeepLink: (VeritasDeepLinkSource) -> Void
+    let onJumpToBacklink: (VeritasLibraryStore.VeritasBacklinkReference) -> Void
+    let onSendExcerptToOtherPane: ((VeritasEditorClipboard.LinkedExcerptPayload, Vec2?) -> Bool)?
+    let onOpenSendExcerptToPageSheet: (
+        _ kind: VeritasExcerptPullKind,
+        _ pageIndex: Int,
+        _ canvasRect: RectD,
+        _ selectedBoxes: Set<UUID>,
+        _ explicitText: String?,
+        _ explicitImageFilename: String?
+    ) -> Void
+    let onRequestPagesViewMode: (PagesViewMode) -> Void
+    let onExportPDF: () -> Void
+    let onExportVeritas: () -> Void
+    let onPencilDoubleTap: () -> Void
+    let onPencilSqueezePalette: (CGPoint?, CGSize) -> Void
+    let onDismissSqueezeArchMenu: () -> Void
+    let onOpenBacklinksPopover: () -> Void
+    let onShowToast: (String) -> Void
+    let onSwapSplit: (() -> Void)?
+    let onCloseSplit: (() -> Void)?
+
+    // MARK: - Per-Pane Isolated Canvas State
+
+    @State var spaceDividerDirection: SpaceDividerDirection = .down
+    @State var spaceDividerCanvasPoint: Vec2?
+    @State var spaceDividerDragDelta: Double = 0
+    @State var isDraggingSpaceDivider = false
+
+    @State var viewport = CanvasViewportTransform(offset: CGPoint(x: 80, y: 92), zoom: 1.0)
+    @State var currentPageIndex: Int = 0
+    @State var spatialIndex = SpatialStrokeIndex()
+    @State var canvasStructureNonce = 0
+    @State var containerSize: CGSize = CGSize(width: 768, height: 768)
+
+    struct EditorUndoSnapshot {
+        let document: VeritasDocument
+        let lassoStrokeIDs: [UUID]
+        let lassoShapeIDs: [UUID]
+        let lassoTextBoxIDs: [UUID]
+        let lassoImageIDs: [UUID]
+        let lassoStickerIDs: [UUID]
+        let lassoMediaIDs: [UUID]
+        let lassoTapeIDs: [UUID]
+        let lassoPolygon: [Vec2]
+        let lassoRect: RectD
+        let estimatedBytes: Int
+    }
+
+    @State var undoStack: [EditorUndoSnapshot] = []
+    @State var redoStack: [EditorUndoSnapshot] = []
+
+    @State var showPageManager = false
+    @State var isScrubbingPages = false
+    @State var showJumpToPage = false
+    @State var jumpToPageText = ""
+    @FocusState var jumpToPageFieldFocused: Bool
+
+    @State var selectedImageID: UUID?
+    @State var selectedStickerID: UUID?
+    @State var selectedMediaEmbedID: UUID?
+    @State var selectedWhiteboardPDFPageID: UUID?
+    @State var liveWhiteboardPDFRect: (id: UUID, rect: RectD)?
+    @State var committedWhiteboardPDFOverrides: [UUID: RectD] = [:]
+    @State var pdfDragStartRect: RectD?
+    @State var liveStickerTransform: (id: UUID, rect: RectD)?
+    @State var committedStickerOverrides: [UUID: RectD] = [:]
+    @State var committedTextBoxOverrides: [UUID: RectD] = [:]
+    @State var directDraggedStickerID: UUID?
+    @State var directStickerDragDelta: Vec2 = .zero
+    @State var imageDragStartRect: RectD?
+    @State var hasPushedImageMoveUndo = false
+
+    @State var showInNoteSearch = false
+    @State var searchQuery = ""
+    @State var searchHits: [HandwritingSearchHit] = []
+    @State var selectedSearchHitIndex: Int = 0
+    @State var highlightedHitRect: (pageIndex: Int, normRect: RectD)?
+    @State var lassoPDFRegion: (pageIndex: Int, canvasRect: RectD)? = nil
+    @State var pendingTextBoxWordSelect: (boxID: UUID, trigger: RichTextWordSelectionTrigger)? = nil
+    @State var pdfWordSelection: PDFAndExportManager.PDFWordSelectionMatch? = nil
+    @State var pdfWordExpandedToLine: Bool = false
+    @State var backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:]
+    @State var hideNewNoteQuickBar = false
+
+    @State var selectedShapeID: UUID?
+    @State var editingShapeLabelID: UUID?
+    @State var shapeDragStartRect: RectD?
+    @State var shapeDragStartVertices: [Vec2]?
+    @State var shapeRotateStartAngle: Double?
+    @State var liveShapeTransform: (id: UUID, rect: RectD, rotation: Double)?
+    @State var liveArrowTransform: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)?
+    @State var arrowDragStart: (start: Vec2, end: Vec2, control: Vec2?)?
+
+    @State var hasPushedUndoInEraseGesture = false
+    @State var didEraseMutateDocument = false
+    @State var activePartialEraseMaskIndexByShape: [UUID: Int] = [:]
+
+    enum LassoCombineMode {
+        case replace, add, subtract
+    }
+    @State var lassoCombineMode: LassoCombineMode = .replace
+    @State var lassoSelectedStrokeIDs: [UUID] = []
+    @State var lassoSelectedShapeIDs: [UUID] = []
+    @State var lassoSelectedTextBoxIDs: [UUID] = []
+    @State var lassoSelectedImageIDs: [UUID] = []
+    @State var lassoSelectedStickerIDs: [UUID] = []
+    @State var lassoSelectedMediaIDs: [UUID] = []
+    @State var lassoSelectedTapeIDs: [UUID] = []
+    @State var lassoSelectedPDFPageIDs: [UUID] = []
+    @State var lassoSelectedMindMapIDs: [UUID] = []
+    @State var lassoSelectedPinIDs: [UUID] = []
+    @State var lassoSelectedTableIDs: [UUID] = []
+    @State var lassoSelectionPolygon: [Vec2] = []
+    @State var lassoSelectionRect: RectD = .zero
+    @State var lassoDragTranslationCanvas: Vec2 = .zero
+    @State var alignmentKeyObjectID: UUID? = nil
+    @State var isKeyObjectAlignmentMode: Bool = false
+    @State var lassoResizeStartRect: RectD?
+    @State var lassoResizeBasePolygon: [Vec2] = []
+    @State var lassoResizeSnapshot: CanvasSelectionTransforms.ScaleSnapshot?
+    @State var lassoResizeCorner: (CGFloat, CGFloat)?
+    var copiedLassoPayload: VeritasEditorClipboard.LassoBundle? {
+        get { VeritasEditorClipboard.shared.lassoPayload }
+        nonmutating set { VeritasEditorClipboard.shared.lassoPayload = newValue }
+    }
+    @State var pendingPasteCanvasPoint: Vec2? = nil
+    @State var showLassoStylePopover = false
+    @State var lassoStrokeWidthSlider: Double = 3.1875
+    @State var lassoCustomColor: Color = .blue
+    @State var hasPushedLassoStyleUndo = false
+    @State var lassoFillOpacity: Double = 1.0
+    @State var lassoCustomFillColor: Color = .blue
+    @State var hasPushedLassoFillUndo = false
+    @State var lassoTapeWidthSlider: Double = 24.0
+    @State var hasPushedLassoTapeWidthUndo = false
+    @State var lassoCommittedShapeOverrides: [UUID: ShapeObject] = [:]
+
+    @State var showShapeActionFillPopover = false
+    @State var showShapeActionStrokePopover = false
+    @State var hasPushedShapeStrokeUndo = false
+    @State var actionCustomFillColor: Color = .blue
+    @State var actionShapeFillOpacity: Double = 1.0
+    @State var hasPushedShapeFillUndo = false
+    @State var actionCustomStrokeColor: Color = .black
+    @State var actionShapeStrokeOpacity: Double = 1.0
+    @State var hasPushedShapeStrokeOpacityUndo = false
+    @State var showTextActionColorPopover = false
+    @State var actionCustomTextColor: Color = .black
+    @State var actionTextOpacity: Double = 1.0
+    @State var hasPushedTextOpacityUndo = false
+    @State var lassoStrokeOpacitySlider: Double = 1.0
+    @State var hasPushedLassoOpacityUndo = false
+
+    enum LongPressTagTarget: Equatable {
+        case page(UUID)
+        case image(UUID)
+        case sticker(UUID)
+        case media(UUID)
+    }
+    @State var longPressTagTarget: LongPressTagTarget? = nil
+    @State var longPressCustomTagDraft = ""
+    @State var isConvertingHandwriting = false
+    @State var hasAppliedInitialCentering = false
+    @State var hasAppliedInitialSearchJump = false
+    @State var userHasManuallyNavigated = false
+    @State var viewportSyncTick: Int = 0
+    @State var isLocalAlignmentBarOpen = false
+    @State var localToolbarDockDropTarget: ToolbarDockEdge? = nil
+
+    static let allSystemFontFamilies: [String] = {
+        var fams = UIFont.familyNames
+        if !fams.contains("Inter") { fams.append("Inter") }
+        return fams.sorted()
+    }()
+
+    @State var selectedTextBoxID: UUID?
+    @State var editingTextBoxID: UUID?
+    var copiedTextBoxPayload: NoteTextBox? {
+        get { VeritasEditorClipboard.shared.textBoxPayload }
+        nonmutating set { VeritasEditorClipboard.shared.textBoxPayload = newValue }
+    }
+    @State var showTextFontPopover = false
+    @State var fontSearchQuery = ""
+    @State var textBoxWidthDragStart: (id: UUID, width: Double)?
+
+    @State var showPinsPanel = false
+    @State var editingPinID: UUID?
+    @State var selectedTableID: UUID?
+    @State var editingTableCell: VeritasTableCellSelection?
+    @State var selectedMindMapNodeRef: VeritasMindMapNodeSelection?
+    @State var longPressCanvasMenuPoint: Vec2?
+
+    @Environment(\.scenePhase) var scenePhase
+
+    var assetDirectory: URL {
+        store.assetDirectory(for: document.id)
+    }
+
+    var isPagedCanvas: Bool {
+        document.layoutMode != .whiteboard && document.layoutMode != .textDocument
+    }
+
+    var activeInkColor: ColorRGBA {
+        switch activeTool {
+        case .pencil: return styleState.pencilColor
+        case .highlighter: return styleState.highlighterColor
+        case .eraser, .shapes, .lasso, .textBox, .tape, .pointer, .pan, .ruler, .addSpace:
+            return styleState.penColor
+        case .pen, .fountain, .calligraphy:
+            return styleState.penColor
+        }
+    }
+
+    var activeInkWidth: Double {
+        switch activeTool {
+        case .highlighter: return styleState.highlighterWidth
+        case .pencil: return styleState.pencilWidth
+        default: return styleState.penWidth
+        }
+    }
+
+    var currentRulerGeometry: ActiveRulerGeometry? {
+        guard showRulerAlongsideTools, (!isSplitOpen || isFocusedPane) else { return nil }
+        return RulerOverlayView.edgeGeometry(
+            center: rulerCenter,
+            angleDegrees: rulerAngleDegrees,
+            viewport: viewport,
+            containerSize: containerSize
+        )
+    }
+
+    var currentCompassGeometry: ActiveCompassGeometry? {
+        guard showCompassOverlay, (!isSplitOpen || isFocusedPane) else { return nil }
+        return ActiveCompassGeometry(
+            center: compassCenterCanvas,
+            radius: compassRadiusCanvas,
+            snapThresholdCanvas: 24.0 / max(Double(viewport.zoom), 0.25)
+        )
+    }
+
+    var showRulerAlongsideTools: Bool { showRulerPersistent }
+
+    var shiftedLassoRect: RectD? {
+        guard hasLassoSelection, lassoSelectionRect.width > 0, lassoSelectionRect.height > 0 else { return nil }
+        return RectD(
+            x: lassoSelectionRect.x + lassoDragTranslationCanvas.x,
+            y: lassoSelectionRect.y + lassoDragTranslationCanvas.y,
+            width: lassoSelectionRect.width,
+            height: lassoSelectionRect.height
+        )
+    }
+
+    var shiftedLassoPolygon: [Vec2] {
+        guard hasLassoSelection, lassoSelectionPolygon.count >= 3 else { return [] }
+        return lassoSelectionPolygon.map { $0 + lassoDragTranslationCanvas }
+    }
+
+    var hasActiveToolbarSubTray: Bool {
+        switch activeTool {
+        case .pen, .fountain, .calligraphy, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Computes final edge clearances for drawers/search/scrubber:
+    /// - In unified mode (`hostsOwnChrome == false`), honors `chromeInsets` computed by `NoteEditorView`.
+    /// - In mixed Split mode (`hostsOwnChrome == true`), clears the pane's own top header + docked toolbar.
+    var effectiveChromeInsets: PaneChromeInsets {
+        guard hostsOwnChrome else { return chromeInsets }
+        let subTrayVisible = hasActiveToolbarSubTray || isLocalAlignmentBarOpen
+        let topTwoRow = (settings.toolbarDock == .top && containerSize.width < 680)
+        let topClearance: CGFloat = {
+            if settings.toolbarDock == .top {
+                return topTwoRow ? (subTrayVisible ? 174 : 124) : (subTrayVisible ? 124 : 72)
+            }
+            return 66
+        }()
+        let bottomClearance: CGFloat = settings.toolbarDock == .bottom ? (subTrayVisible ? 116 : 68) : 0
+        let leadingClearance: CGFloat = settings.toolbarDock == .left ? (subTrayVisible ? 132 : 76) : 0
+        let trailingClearance: CGFloat = settings.toolbarDock == .right ? (subTrayVisible ? 132 : 76) : 0
+        return PaneChromeInsets(
+            top: max(chromeInsets.top, topClearance),
+            bottom: max(chromeInsets.bottom, bottomClearance),
+            leading: max(chromeInsets.leading, leadingClearance),
+            trailing: max(chromeInsets.trailing, trailingClearance)
+        )
+    }
+
+    private struct PaneToolbarSyncSignature: Equatable {
+        let docID: UUID
+        let undoCount: Int
+        let redoCount: Int
+        let selCount: Int
+        let keyID: UUID?
+        let isKeyMode: Bool
+        let shapeID: UUID?
+        let pageIndex: Int
+        let showDrawer: Bool
+        let showSearch: Bool
+        let showPins: Bool
+        let backlinkCount: Int
+        let viewport: CanvasViewportTransform
+        let paneSize: CGSize
+    }
+
+    private var toolbarSyncSignature: PaneToolbarSyncSignature {
+        PaneToolbarSyncSignature(
+            docID: document.id,
+            undoCount: undoStack.count,
+            redoCount: redoStack.count,
+            selCount: lassoSelectionElementCount,
+            keyID: alignmentKeyObjectID,
+            isKeyMode: isKeyObjectAlignmentMode,
+            shapeID: selectedShapeID,
+            pageIndex: currentPageIndex,
+            showDrawer: showPageManager,
+            showSearch: showInNoteSearch,
+            showPins: showPinsPanel,
+            backlinkCount: backlinksByPage.values.reduce(0) { $0 + $1.count },
+            viewport: viewport,
+            paneSize: containerSize
+        )
+    }
+
+    var body: some View {
+        let _ = EditorOpenBreadcrumbs.recordCanvasEntry(docID: document.id, mode: document.layoutMode, paneRole: paneRole)
+        return GeometryReader { geo in
+            ZStack {
+                // 1. Opaque Paper Sheet Backing
+                LazyTypeErasedNode {
+                    PaperBackgroundFillLayer(
+                        document: document,
+                        palette: palette,
+                        viewport: viewport
+                    )
+                }
+
+                // 2. Paper dots/lines/grid pattern
+                LazyTypeErasedNode {
+                    PaperCanvasUnderlayView(
+                        document: document,
+                        palette: palette,
+                        viewport: viewport,
+                        contentMatchesTheme: settings.contentMatchesTheme,
+                        highlightedHitRect: nil,
+                        assetDirectory: assetDirectory,
+                        stickersDirectory: store.stickersDirectory,
+                        filterElementsAboveInk: false,
+                        includePattern: true,
+                        includeElements: false,
+                        includeSearchHighlight: false
+                    )
+                }
+
+                // 3. Imported PDF Vector Pages
+                LazyTypeErasedNode {
+                    PDFBackgroundCanvasLayer(
+                        document: document,
+                        viewport: viewport,
+                        assetDirectory: assetDirectory,
+                        liveWhiteboardPDFTransform: liveWhiteboardPDFRect,
+                        committedWhiteboardPDFOverrides: committedWhiteboardPDFOverrides,
+                        lassoShiftedPDFPageIDs: Set(lassoSelectedPDFPageIDs),
+                        lassoDragTranslation: lassoDragTranslationCanvas
+                    )
+                }
+
+                // 3a. Search / Excerpt Highlights
+                if highlightedHitRect != nil {
+                    LazyTypeErasedNode {
+                        PaperCanvasUnderlayView(
+                            document: document,
+                            palette: palette,
+                            viewport: viewport,
+                            contentMatchesTheme: settings.contentMatchesTheme,
+                            highlightedHitRect: highlightedHitRect,
+                            assetDirectory: assetDirectory,
+                            stickersDirectory: store.stickersDirectory,
+                            filterElementsAboveInk: false,
+                            includePattern: false,
+                            includeElements: false,
+                            includeSearchHighlight: true
+                        )
+                    }
+                }
+
+                // 3b. Elements ordered BELOW Ink
+                LazyTypeErasedNode {
+                    belowInkElementsLayer
+                }
+
+                // 4. 240Hz Raw UIKit Touch + Metal Vector Ink Layer
+                IsolatedEditorNode {
+                    inkCanvasLayerView(containerWidth: geo.size.width)
+                }
+
+                // Double-tap PDF word/line selection highlight
+                if let pdfSel = pdfWordSelection {
+                    pdfWordHighlightOverlay(selection: pdfSel, expandedToLine: pdfWordExpandedToLine)
+                        .allowsHitTesting(false)
+                }
+
+                // Floating 1-finger Tap-to-Paste menu pill at canvas tap location
+                if let pastePt = pendingPasteCanvasPoint,
+                   (copiedLassoPayload != nil || copiedTextBoxPayload != nil) {
+                    LazyTypeErasedNode {
+                        floatingPastePillView(pastePt: pastePt, containerSize: geo.size)
+                    }
+                }
+
+                // 5. Above-Ink Elements + Selection Handles
+                LazyTypeErasedNode {
+                    interactiveOverlaysLayer
+                }
+
+                // 5a. Tables, Mind Maps & Pins
+                LazyTypeErasedNode {
+                    CanvasRichObjectsOverlayLayer(
+                        document: $document,
+                        viewport: viewport,
+                        palette: palette,
+                        isDarkPaper: document.paperColor.isDarkPaper,
+                        contentMatchesTheme: settings.contentMatchesTheme,
+                        selectedTableID: $selectedTableID,
+                        editingCell: $editingTableCell,
+                        selectedNodeRef: $selectedMindMapNodeRef,
+                        editingPinID: $editingPinID,
+                        containerSize: geo.size,
+                        lassoShiftedMindMapIDs: Set(lassoSelectedMindMapIDs),
+                        lassoShiftedPinIDs: Set(lassoSelectedPinIDs),
+                        lassoShiftedTableIDs: Set(lassoSelectedTableIDs),
+                        lassoDragTranslation: lassoDragTranslationCanvas,
+                        clampTableRect: { rect in clampedEmbedRect(rect).rect },
+                        coordinateSpaceName: paneRole.coordinateSpaceName,
+                        onInteraction: { focusPane() },
+                        onDuplicatePin: { pinID in
+                            focusPane()
+                            guard let src = document.pins.first(where: { $0.id == pinID }) else { return }
+                            pushUndoSnapshot()
+                            var copy = src
+                            copy.id = UUID()
+                            copy.title = src.title.isEmpty ? "Pin" : "\(src.title) Copy"
+                            copy.position = Vec2(src.position.x + 28, src.position.y + 28)
+                            document.pins.append(copy)
+                            editingPinID = copy.id
+                            document.modifiedAt = Date()
+                            onSaveDocument(document)
+                        },
+                        onPushUndo: {
+                            focusPane()
+                            pushUndoSnapshot()
+                        },
+                        onSave: {
+                            document.modifiedAt = Date()
+                            onSaveDocument(document)
+                        }
+                    )
+                }
+
+                // 5b. Masking Tape
+                LazyTypeErasedNode {
+                    TapeCanvasOverlayView(
+                        document: document,
+                        viewport: viewport,
+                        lassoShiftedTapeIDs: Set(lassoSelectedTapeIDs),
+                        lassoDragTranslation: lassoDragTranslationCanvas
+                    )
+                    .allowsHitTesting(false)
+                }
+
+                // 6. Full-Viewport Compass Ruler Overlay (focused pane only)
+                if showRulerAlongsideTools && (!isSplitOpen || isFocusedPane) {
+                    LazyTypeErasedNode {
+                        RulerOverlayView(
+                            isPresented: Binding(
+                                get: { showRulerAlongsideTools },
+                                set: { show in
+                                    showRulerPersistent = show
+                                    if !show && activeTool == .ruler {
+                                        activeTool = previousInkTool
+                                    }
+                                }
+                            ),
+                            center: $rulerCenter,
+                            angleDegrees: $rulerAngleDegrees,
+                            unit: $rulerUnit,
+                            viewport: viewport,
+                            containerSize: geo.size,
+                            palette: palette,
+                            coordinateSpaceName: paneRole.coordinateSpaceName,
+                            onInteraction: { focusPane() }
+                        )
+                    }
+                }
+
+                // 6b. Interactive Drafting Compass (focused pane only)
+                if showCompassOverlay && (!isSplitOpen || isFocusedPane) {
+                    LazyTypeErasedNode {
+                        compassOverlayLayer
+                    }
+                    .zIndex(39)
+                }
+
+                if showPinsPanel || longPressCanvasMenuPoint != nil {
+                    LazyTypeErasedNode {
+                        ZStack {
+                            auxiliaryOverlaysLayer(containerSize: geo.size)
+                        }
+                    }
+                    .zIndex(48)
+                }
+
+                // 6c. Add Space Divider Overlay (enabled in BOTH Single & Split View on focused pane)
+                if activeTool == .addSpace && (!isSplitOpen || isFocusedPane) {
+                    spaceDividerOverlay(containerSize: geo.size)
+                }
+
+                // 7. Per-Pane Chrome, Action Pills, Search, Audio Bar, Zoom Pill, Scrubber, Jump & Page Drawer
+                LazyTypeErasedNode {
+                    paneChromeLayer(containerSize: geo.size)
+                }
+                .zIndex(42)
+            }
+            .coordinateSpace(name: paneRole.coordinateSpaceName)
+            .clipped()
+            .onAppear {
+                containerSize = geo.size
+                let rootFrame = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+                commandBus.setPaneFrame(rootFrame, for: paneRole)
+                if !isSplitOpen || isFocusedPane {
+                    rulerCenter = CGPoint(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
+                }
+                handlePaneAppear(size: geo.size)
+            }
+            .onDisappear {
+                handlePaneDisappear()
+            }
+            .onChange(of: geo.size) { _, newSize in
+                containerSize = newSize
+                let rootFrame = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+                commandBus.setPaneFrame(rootFrame, for: paneRole)
+                handlePaneSizeChanged(newSize)
+            }
+            .onChange(of: isSplitOpen) { _, _ in
+                let rootFrame = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+                commandBus.setPaneFrame(rootFrame, for: paneRole)
+                registerCommandBusHandlers()
+                publishToolbarState(paneSize: geo.size)
+            }
+            .onChange(of: paneRole) { _, _ in
+                let rootFrame = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+                commandBus.setPaneFrame(rootFrame, for: paneRole)
+                registerCommandBusHandlers()
+                publishToolbarState(paneSize: geo.size)
+            }
+            .onChange(of: toolbarSyncSignature) { _, _ in
+                publishToolbarState(paneSize: geo.size)
+            }
+            .onChange(of: activeTool) { _, newTool in
+                handleActiveToolChanged(newTool)
+            }
+            .onChange(of: selectedShapeID) { _, _ in
+                showShapeActionFillPopover = false
+                showShapeActionStrokePopover = false
+                shapeDragStartRect = nil
+                shapeRotateStartAngle = nil
+                arrowDragStart = nil
+            }
+            .onChange(of: settings.contentMatchesTheme) { _, _ in
+                syncDefaultColorsToThemeIfNeeded()
+            }
+            .onChange(of: splitHighlightJump?.nonce) { _, _ in
+                guard let jump = splitHighlightJump,
+                      jump.noteID == document.id,
+                      geo.size.width > 120,
+                      geo.size.height > 120 else { return }
+                focusPane()
+                highlightedHitRect = (pageIndex: jump.pageIndex, normRect: jump.normRect)
+                jumpToSearchTarget(
+                    pageIndex: jump.pageIndex,
+                    normRect: jump.normRect,
+                    containerSize: geo.size,
+                    animated: true
+                )
+            }
+            .onChange(of: document.shapes) { _, latestShapes in
+                guard !lassoCommittedShapeOverrides.isEmpty else { return }
+                let shapeByID = Dictionary(uniqueKeysWithValues: latestShapes.map { ($0.id, $0) })
+                for (id, ov) in lassoCommittedShapeOverrides {
+                    if let cur = shapeByID[id] {
+                        if abs(cur.rect.x - ov.rect.x) < 1e-4 && abs(cur.rect.y - ov.rect.y) < 1e-4 {
+                            lassoCommittedShapeOverrides.removeValue(forKey: id)
+                        }
+                    } else {
+                        lassoCommittedShapeOverrides.removeValue(forKey: id)
+                    }
+                }
+            }
+            .onChange(of: document.stickers) { _, latestStickers in
+                guard !committedStickerOverrides.isEmpty else { return }
+                let byID = Dictionary(uniqueKeysWithValues: latestStickers.map { ($0.id, $0) })
+                for (id, ov) in committedStickerOverrides {
+                    if let cur = byID[id] {
+                        if abs(cur.rect.x - ov.x) < 1e-4 && abs(cur.rect.y - ov.y) < 1e-4 && abs(cur.rect.width - ov.width) < 1e-4 {
+                            committedStickerOverrides.removeValue(forKey: id)
+                        }
+                    } else {
+                        committedStickerOverrides.removeValue(forKey: id)
+                    }
+                }
+            }
+            .onChange(of: document.textBoxes) { _, latestBoxes in
+                guard !committedTextBoxOverrides.isEmpty else { return }
+                let byID = Dictionary(uniqueKeysWithValues: latestBoxes.map { ($0.id, $0) })
+                for (id, ov) in committedTextBoxOverrides {
+                    if let cur = byID[id] {
+                        if abs(cur.rect.x - ov.x) < 1e-4 && abs(cur.rect.y - ov.y) < 1e-4 {
+                            committedTextBoxOverrides.removeValue(forKey: id)
+                        }
+                    } else {
+                        committedTextBoxOverrides.removeValue(forKey: id)
+                    }
+                }
+            }
+            .onChange(of: document.pages) { _, latestPages in
+                guard !committedWhiteboardPDFOverrides.isEmpty else { return }
+                let byID = Dictionary(uniqueKeysWithValues: latestPages.map { ($0.id, $0) })
+                for (id, ov) in committedWhiteboardPDFOverrides {
+                    if let cur = byID[id] {
+                        if abs((cur.originX ?? 0.0) - ov.x) < 1e-4 && abs((cur.originY ?? 0.0) - ov.y) < 1e-4 && abs(cur.width - ov.width) < 1e-4 {
+                            committedWhiteboardPDFOverrides.removeValue(forKey: id)
+                        }
+                    } else {
+                        committedWhiteboardPDFOverrides.removeValue(forKey: id)
+                    }
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active {
+                    syncAndFlushSave()
+                }
+            }
+            .task(id: viewportSyncTick) {
+                guard viewportSyncTick > 0 else { return }
+                try? await Task.sleep(nanoseconds: 850_000_000)
+                guard !Task.isCancelled else { return }
+                syncLastViewportToDocument(size: containerSize)
+                store.scheduleSaveDocument(document, debounce: 0.15)
+            }
+        }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    // MARK: - Pane Chrome & Overlays (Drawer, Search, Scrubber, Mixed-Mode Own Chrome)
+
+    @ViewBuilder
+    private func paneChromeLayer(containerSize: CGSize) -> some View {
+        let isEditingRichText = (editingTextBoxID != nil || editingShapeLabelID != nil)
+        let insets = effectiveChromeInsets
+        let isBottomOverlapZoom = (
+            settings.toolbarDock == .bottom &&
+            (hostsOwnChrome || isSplitOpen || containerSize.width < 1040 || (document.layoutMode == .singlePage && containerSize.width < 1120))
+        )
+        let pillLeading: CGFloat = max(14, insets.leading + (insets.leading > 0 ? 8 : 0))
+        let pillTrailing: CGFloat = max(14, insets.trailing + (insets.trailing > 0 ? 8 : 0))
+        let topDockNeedsSecondRow = (hostsOwnChrome && settings.toolbarDock == .top && containerSize.width < 680)
+
+        ZStack {
+            if hostsOwnChrome, let dropTarget = localToolbarDockDropTarget {
+                paneOwnDockDropZonesOverlay(highlighted: dropTarget)
+                    .allowsHitTesting(false)
+                    .zIndex(5)
+            }
+
+            VStack(spacing: 8) {
+                if hostsOwnChrome {
+                    HStack(alignment: .top, spacing: 8) {
+                        paneOwnTopLeftCluster
+                        Spacer(minLength: 4)
+                        if settings.toolbarDock == .top && !topDockNeedsSecondRow {
+                            paneOwnFloatingToolbar(containerSize: containerSize)
+                        }
+                        Spacer(minLength: 4)
+                        paneOwnTopRightCluster
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 12)
+
+                    if topDockNeedsSecondRow {
+                        paneOwnFloatingToolbar(containerSize: containerSize)
+                            .padding(.horizontal, 12)
+                    }
+                } else {
+                    Color.clear
+                        .frame(height: max(12, insets.top))
+                        .allowsHitTesting(false)
+                }
+
+                if showInNoteSearch {
+                    inNoteSearchPanel
+                        .padding(.leading, pillLeading)
+                        .padding(.trailing, pillTrailing)
+                }
+
+                if audioManager.isRecording || !document.audioTracks.isEmpty {
+                    if !isSplitOpen || isFocusedPane || !document.audioTracks.isEmpty {
+                        audioBarPill
+                            .padding(.leading, pillLeading)
+                            .padding(.trailing, pillTrailing)
+                    }
+                }
+
+                Spacer()
+
+                if let imgSelID = selectedImageID, document.images.contains(where: { $0.id == imgSelID }) {
+                    imageSelectedActionPill(imageID: imgSelID)
+                } else if let stSelID = selectedStickerID, document.stickers.contains(where: { $0.id == stSelID }) {
+                    stickerSelectedActionPill(stickerID: stSelID)
+                } else if let embSelID = selectedMediaEmbedID, document.mediaEmbeds.contains(where: { $0.id == embSelID }) {
+                    mediaEmbedSelectedActionPill(embedID: embSelID)
+                } else if let pdfSelID = selectedWhiteboardPDFPageID,
+                          document.layoutMode == .whiteboard,
+                          document.pages.contains(where: { $0.id == pdfSelID && $0.pdfAssetFilename != nil }) {
+                    whiteboardPDFSelectedActionPill(pageID: pdfSelID)
+                } else if let selID = selectedShapeID, document.shapes.contains(where: { $0.id == selID }), editingShapeLabelID == nil {
+                    shapeSelectedActionPill(shapeID: selID)
+                } else if let boxSelID = selectedTextBoxID, document.textBoxes.contains(where: { $0.id == boxSelID }), editingTextBoxID == nil {
+                    textBoxSelectedActionPill(boxID: boxSelID)
+                } else if let pdfWord = pdfWordSelection {
+                    pdfWordSelectionActionPill(selection: pdfWord)
+                } else if hasLassoSelection {
+                    lassoActionPill
+                } else if shouldShowNewNoteQuickBar && (!isSplitOpen || isFocusedPane) {
+                    newNoteQuickBar
+                }
+
+                ZStack(alignment: .bottom) {
+                    let bottomShift: CGFloat = {
+                        if !hostsOwnChrome && insets.bottom > 0 {
+                            return insets.bottom + 4
+                        }
+                        if isBottomOverlapZoom {
+                            return (hasActiveToolbarSubTray || isLocalAlignmentBarOpen) ? 108 : 60
+                        }
+                        return 0
+                    }()
+
+                    HStack {
+                        if document.layoutMode == .singlePage {
+                            HStack(spacing: 8) {
+                                Button {
+                                    focusPane()
+                                    jumpToPage(index: max(0, currentPageIndex - 1))
+                                } label: {
+                                    Image(systemName: "chevron.left").frame(width: 28, height: 28)
+                                }
+                                .disabled(currentPageIndex <= 0)
+
+                                Text("Page \(currentPageIndex + 1) of \(document.pages.count)")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(palette.primaryText)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        focusPane()
+                                        openJumpToPageInput()
+                                    }
+                                    .accessibilityLabel("Jump to page")
+
+                                Button {
+                                    focusPane()
+                                    jumpToPage(index: min(document.pages.count - 1, currentPageIndex + 1))
+                                } label: {
+                                    Image(systemName: "chevron.right").frame(width: 28, height: 28)
+                                }
+                                .disabled(currentPageIndex >= document.pages.count - 1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(palette.pillBackground, in: Capsule())
+                            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+                            .padding(.bottom, bottomShift)
+                        }
+
+                        Spacer()
+                        zoomPillControl
+                            .padding(.bottom, bottomShift)
+                    }
+                    .padding(.horizontal, 16)
+
+                    if hostsOwnChrome && settings.toolbarDock == .bottom {
+                        paneOwnFloatingToolbar(containerSize: containerSize)
+                    }
+                }
+                .padding(.bottom, isEditingRichText ? 6 : 8)
+
+                if let editID = editingTextBoxID, document.textBoxes.contains(where: { $0.id == editID }) {
+                    fullWidthTextFormattingBar(boxID: editID)
+                        .padding(.bottom, (!hostsOwnChrome && insets.bottom > 0) ? insets.bottom + 4 : 0)
+                } else if let shapeEditID = editingShapeLabelID, document.shapes.contains(where: { $0.id == shapeEditID }) {
+                    shapeTextFormattingBar(shapeID: shapeEditID)
+                        .padding(.bottom, (!hostsOwnChrome && insets.bottom > 0) ? insets.bottom + 4 : 0)
+                }
+            }
+
+            if hostsOwnChrome {
+                if settings.toolbarDock == .left {
+                    HStack {
+                        paneOwnFloatingToolbar(containerSize: containerSize)
+                            .padding(.leading, 12)
+                            .padding(.top, 64)
+                            .padding(.bottom, 58)
+                        Spacer()
+                    }
+                } else if settings.toolbarDock == .right {
+                    HStack {
+                        Spacer()
+                        paneOwnFloatingToolbar(containerSize: containerSize)
+                            .padding(.trailing, 12)
+                            .padding(.top, 64)
+                            .padding(.bottom, 58)
+                    }
+                }
+            }
+
+            // Prodrafts-style fast page scrubber (enabled in BOTH Single & Split View for any paged note!)
+            if isPagedCanvas,
+               document.pages.count > 1,
+               !showPageManager,
+               !showInNoteSearch {
+                HStack {
+                    Spacer()
+                    pageScrubberOverlay
+                }
+                .padding(.top, max(84, insets.top + 12))
+                .padding(.bottom, max(84, insets.bottom + 12))
+                .padding(.trailing, insets.trailing > 0 ? insets.trailing + 4 : 2)
+                .transition(.opacity)
+                .zIndex(4)
+            }
+
+            if showJumpToPage {
+                jumpToPagePopover
+                    .zIndex(60)
+            }
+
+            // Right-edge Slide-out Page & Media Manager Drawer (respects top/bottom/side toolbar clearance!)
+            if showPageManager {
+                HStack {
+                    Spacer()
+                    PageManagerDrawer(
+                        document: $document,
+                        currentPageIndex: $currentPageIndex,
+                        isPresented: $showPageManager,
+                        palette: palette,
+                        assetDirectory: assetDirectory,
+                        stickersDirectory: store.stickersDirectory,
+                        onSelectPage: { idx in
+                            focusPane()
+                            jumpToPage(index: idx)
+                        },
+                        onJumpToCanvasRect: { rect in
+                            focusPane()
+                            if document.layoutMode != .whiteboard {
+                                currentPageIndex = pageIndex(at: Vec2(rect.midX, rect.midY))
+                            }
+                            jumpToCanvasRect(rect)
+                        },
+                        onSelectItemID: { itemID, kind in
+                            focusPane()
+                            clearLassoSelection()
+                            selectedShapeID = nil
+                            editingShapeLabelID = nil
+                            selectedTextBoxID = nil
+                            editingTextBoxID = nil
+                            selectedImageID = nil
+                            selectedStickerID = nil
+                            selectedMediaEmbedID = nil
+                            selectedWhiteboardPDFPageID = nil
+                            selectedTableID = nil
+                            editingTableCell = nil
+                            selectedMindMapNodeRef = nil
+                            editingPinID = nil
+                            switch kind {
+                            case "image": selectedImageID = itemID
+                            case "sticker": selectedStickerID = itemID
+                            case "media": selectedMediaEmbedID = itemID
+                            case "pdf": selectedWhiteboardPDFPageID = itemID
+                            default: break
+                            }
+                        },
+                        onSelectMediaItems: { imageIDs, stickerIDs, mediaEmbedIDs, pdfPageIDs in
+                            focusPane()
+                            clearLassoSelection()
+                            selectedShapeID = nil
+                            editingShapeLabelID = nil
+                            selectedTextBoxID = nil
+                            editingTextBoxID = nil
+                            selectedImageID = nil
+                            selectedStickerID = nil
+                            selectedMediaEmbedID = nil
+                            selectedWhiteboardPDFPageID = nil
+                            selectedTableID = nil
+                            editingTableCell = nil
+                            selectedMindMapNodeRef = nil
+                            editingPinID = nil
+                            lassoSelectedImageIDs = imageIDs
+                            lassoSelectedStickerIDs = stickerIDs
+                            lassoSelectedMediaIDs = mediaEmbedIDs
+                            lassoSelectedPDFPageIDs = pdfPageIDs
+                            recomputeLassoSelectionBounds()
+                        },
+                        onClearItemSelection: {
+                            focusPane()
+                            clearLassoSelection()
+                            selectedImageID = nil
+                            selectedStickerID = nil
+                            selectedMediaEmbedID = nil
+                            selectedWhiteboardPDFPageID = nil
+                        },
+                        selectedCanvasItemKey: selectedCanvasItemKey,
+                        selectedCanvasMediaKeys: selectedCanvasMediaKeys,
+                        onSaveDocument: {
+                            onSaveDocument(document)
+                        },
+                        onPushUndo: {
+                            focusPane()
+                            pushUndoSnapshot()
+                        },
+                        onPagesRemovedFrom: { fromIdx in
+                            ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
+                        },
+                        onStructureChanged: {
+                            spatialIndex.rebuild(from: document.strokes)
+                            canvasStructureNonce += 1
+                        },
+                        backlinksByPage: backlinksByPage,
+                        onJumpToBacklink: { ref in
+                            focusPane()
+                            onJumpToBacklink(ref)
+                        },
+                        drawerWidth: min(260, max(195, containerSize.width - 20 - insets.leading - insets.trailing)),
+                        showTopHairline: insets.top > 0,
+                        showBottomHairline: insets.bottom > 0,
+                        onInteraction: { focusPane() }
+                    )
+                }
+                .padding(.top, insets.top)
+                .padding(.bottom, insets.bottom)
+                .padding(.leading, insets.leading)
+                .padding(.trailing, insets.trailing)
+                .transition(.move(edge: .trailing))
+                .zIndex(40)
+            }
+        }
+        .zIndex(60)
+    }
+
+    // MARK: - Mixed-Mode Own Chrome (Canvas <-> TextDocument Split Only)
+
+    @ViewBuilder
+    private var paneOwnTopLeftCluster: some View {
+        HStack(spacing: 6) {
+            if paneRole == .primary {
+                Button(action: onDismissPrimary) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(palette.pillIcon)
+                        .frame(width: 44, height: 44)
+                        .background(palette.pillBackground, in: Circle())
+                        .overlay(Circle().stroke(palette.pillBorder, lineWidth: 1))
+                        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    focusPane()
+                    onToggleSwitcher()
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(palette.pillIcon)
+                        .frame(width: 40, height: 40)
+                        .background(palette.pillBackground, in: Circle())
+                        .overlay(Circle().stroke(palette.pillBorder, lineWidth: 1))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    focusPane()
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showPageManager.toggle()
+                    }
+                } label: {
+                    Image(systemName: showPageManager ? "sidebar.right" : "rectangle.stack")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(showPageManager ? palette.accentBlue : palette.pillIcon)
+                        .frame(width: 40, height: 40)
+                        .background(palette.pillBackground, in: Circle())
+                        .overlay(Circle().stroke(palette.pillBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+
+            let badgeLinks = currentPageBacklinks
+            if !badgeLinks.isEmpty {
+                Button {
+                    focusPane()
+                    onOpenBacklinksPopover()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.uturn.backward.circle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("\(badgeLinks.count)")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private var paneOwnTopRightCluster: some View {
+        HStack(spacing: 4) {
+            Button {
+                focusPane()
+                performUndo()
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(undoStack.isEmpty ? palette.secondaryText.opacity(0.45) : palette.pillIcon)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(undoStack.isEmpty)
+
+            Button {
+                focusPane()
+                performRedo()
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(redoStack.isEmpty ? palette.secondaryText.opacity(0.45) : palette.pillIcon)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(redoStack.isEmpty)
+
+            Divider().frame(height: 18).overlay(palette.pillBorder)
+
+            if isPagedCanvas {
+                Menu {
+                    Button {
+                        focusPane()
+                        onRequestPagesViewMode(.editing)
+                    } label: {
+                        Label("Editing", systemImage: "pencil.and.outline")
+                    }
+                    Button {
+                        focusPane()
+                        onRequestPagesViewMode(.presentation)
+                    } label: {
+                        Label("Presentation", systemImage: "play.rectangle")
+                    }
+                    Button {
+                        focusPane()
+                        onRequestPagesViewMode(.reading)
+                    } label: {
+                        Label("Reading Mode", systemImage: "book")
+                    }
+                } label: {
+                    Image(systemName: "rectangle.on.rectangle.angled")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(palette.pillIcon)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+            }
+
+            Menu {
+                Button {
+                    focusPane()
+                    onExportPDF()
+                } label: {
+                    Label("Export Vector PDF", systemImage: "doc.richtext")
+                }
+                Button {
+                    focusPane()
+                    onExportVeritas()
+                } label: {
+                    Label("Export Veritas Note (.veritas)", systemImage: "archivebox")
+                }
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(palette.pillIcon)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+
+            Menu {
+                Button {
+                    focusPane()
+                    withAnimation(.easeInOut(duration: 0.2)) { showInNoteSearch.toggle() }
+                } label: {
+                    Label("Search in Note", systemImage: "magnifyingglass")
+                }
+                Button {
+                    focusPane()
+                    onToggleCalculator()
+                } label: {
+                    Label("Calculator", systemImage: "plus.forwardslash.minus")
+                }
+                Divider()
+                Button {
+                    focusPane()
+                    insertTableAtViewportCenter()
+                } label: {
+                    Label("Insert Table", systemImage: "tablecells")
+                }
+                Button {
+                    focusPane()
+                    insertMindMapAtViewportCenter()
+                } label: {
+                    Label("Insert Mind Map", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+                Button {
+                    focusPane()
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                        showPinsPanel.toggle()
+                    }
+                } label: {
+                    Label("Pins (\(document.pins.count))", systemImage: "pin")
+                }
+                Divider()
+                Button {
+                    focusPane()
+                    onOpenTemplates()
+                } label: {
+                    Label("Templates & Paper", systemImage: "doc.richtext")
+                }
+                Button {
+                    focusPane()
+                    onOpenCalibrationHUD()
+                } label: {
+                    Label("Ink Calibration HUD", systemImage: "slider.horizontal.3")
+                }
+                if paneRole == .primary {
+                    Button {
+                        focusPane()
+                        onToggleSwitcher()
+                    } label: {
+                        Label("Multi-Note Split View", systemImage: "rectangle.split.2x1")
+                    }
+                }
+                Divider()
+                Menu("View Mode") {
+                    if document.layoutMode == .whiteboard {
+                        Label("Infinite Whiteboard (Locked)", systemImage: "lock.fill")
+                    } else {
+                        Button {
+                            focusPane()
+                            document.layoutMode = .seamless
+                            onSaveDocument(document)
+                        } label: {
+                            Label("Seamless Vertical Scroll", systemImage: document.layoutMode == .seamless ? "checkmark" : "arrow.up.and.down")
+                        }
+                        Button {
+                            focusPane()
+                            document.layoutMode = .singlePage
+                            onSaveDocument(document)
+                        } label: {
+                            Label("Single Page Swipe", systemImage: document.layoutMode == .singlePage ? "checkmark" : "arrow.left.and.right")
+                        }
+                    }
+                }
+                Button {
+                    focusPane()
+                    document.isHighlighterBehindText.toggle()
+                    onSaveDocument(document)
+                } label: {
+                    Label(
+                        document.isHighlighterBehindText ? "Highlighter: Behind Ink" : "Highlighter: Over Ink",
+                        systemImage: "highlighter"
+                    )
+                }
+                Divider()
+                Button { onOpenSettings() } label: {
+                    Label("App Settings", systemImage: "gearshape")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(palette.pillIcon)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+
+            if paneRole == .secondary {
+                if let onSwapSplit {
+                    Divider().frame(height: 18).overlay(palette.pillBorder)
+                    Button { onSwapSplit() } label: {
+                        Image(systemName: "arrow.left.arrow.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(palette.accentBlue)
+                            .frame(width: 34, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Swap split panes")
+                }
+                if let onCloseSplit {
+                    Button { onCloseSplit() } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(palette.secondaryText)
+                            .frame(width: 34, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Close split pane")
+                }
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 40)
+        .background(palette.pillBackground, in: Capsule())
+        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+        .fixedSize()
+    }
+
+    private func paneOwnFloatingToolbar(containerSize: CGSize) -> some View {
+        FloatingToolbarView(
+            activeTool: $activeTool,
+            isRulerVisible: $showRulerPersistent,
+            isCompassVisible: $showCompassOverlay,
+            eraserMode: $eraserMode,
+            eraserRadius: $eraserRadius,
+            styleState: $styleState,
+            calibrationPreset: $calibrationPreset,
+            dockEdge: $settings.toolbarDock,
+            palette: palette,
+            isDarkPaper: document.paperColor.isDarkPaper,
+            contentMatchesTheme: settings.contentMatchesTheme,
+            containerSize: containerSize,
+            isRecordingAudio: audioManager.isRecording,
+            onTogglePageManager: {
+                focusPane()
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showPageManager.toggle()
+                }
+            },
+            onInsertAction: {
+                focusPane()
+                onOpenInsertDialog()
+            },
+            onToggleAudioRecording: {
+                focusPane()
+                if let newTrack = audioManager.toggleRecording(in: assetDirectory) {
+                    pushUndoSnapshot()
+                    document.audioTracks.append(newTrack)
+                    onSaveDocument(document)
+                    onShowToast("Audio saved (\(Int(newTrack.durationSeconds))s)")
+                } else if audioManager.isRecording {
+                    onShowToast("Recording audio synced to ink...")
+                }
+            },
+            onOpenEditorSettings: { onOpenSettings() },
+            onOpenCalibrationHUD: { onOpenCalibrationHUD() },
+            onColorPickCustom: { pickedColor in
+                let uiColor = UIColor(pickedColor)
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+                uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+                let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
+                switch activeTool {
+                case .pencil: styleState.pencilColor = picked
+                case .highlighter:
+                    let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleState.highlighterColor.a)
+                    styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
+                case .shapes: styleState.shapeStrokeColor = picked
+                default: styleState.penColor = picked
+                }
+            },
+            onClearAllTapes: {
+                focusPane()
+                clearAllTapes()
+            },
+            onDragDockStateChanged: { hovered in
+                if localToolbarDockDropTarget != hovered {
+                    localToolbarDockDropTarget = hovered
+                }
+            },
+            isInfiniteCanvas: document.layoutMode == .whiteboard,
+            selectedElementCount: lassoSelectionElementCount,
+            keyObjectAnchorID: $alignmentKeyObjectID,
+            isKeyObjectAnchorActive: $isKeyObjectAlignmentMode,
+            onAlignSelection: { cmd in
+                focusPane()
+                applySelectionAlignment(cmd)
+            },
+            onDistributeSelection: { horiz, spacingPts in
+                focusPane()
+                applySelectionAlignment(horiz ? .distributeHorizontally : .distributeVertically, spacing: spacingPts)
+            },
+            onAlignmentBarVisibilityChanged: { isOpen in
+                isLocalAlignmentBarOpen = isOpen
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func paneOwnDockDropZonesOverlay(highlighted: ToolbarDockEdge) -> some View {
+        ZStack {
+            VStack {
+                paneOwnDockDropZoneCapsule(edge: .top, highlighted: highlighted == .top)
+                    .frame(width: 240, height: 38)
+                    .padding(.top, 14)
+                Spacer()
+                paneOwnDockDropZoneCapsule(edge: .bottom, highlighted: highlighted == .bottom)
+                    .frame(width: 240, height: 38)
+                    .padding(.bottom, 14)
+            }
+            HStack {
+                paneOwnDockDropZoneCapsule(edge: .left, highlighted: highlighted == .left)
+                    .frame(width: 42, height: 260)
+                    .padding(.leading, 12)
+                Spacer()
+                paneOwnDockDropZoneCapsule(edge: .right, highlighted: highlighted == .right)
+                    .frame(width: 42, height: 260)
+                    .padding(.trailing, 12)
+            }
+        }
+    }
+
+    private func paneOwnDockDropZoneCapsule(edge: ToolbarDockEdge, highlighted: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(highlighted ? palette.accentBlue.opacity(0.28) : Color.secondary.opacity(0.14))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(
+                        highlighted ? palette.accentBlue : Color.secondary.opacity(0.45),
+                        style: StrokeStyle(lineWidth: highlighted ? 2.5 : 1.5, dash: [6, 5])
+                    )
+            )
+    }
+
+
+    @ViewBuilder
+    func spaceDividerOverlay(containerSize: CGSize) -> some View {
+        if activeTool == .addSpace, let base = spaceDividerCanvasPoint {
+            let horizontal = spaceDividerDirection.isHorizontal
+            let pageRect = pageBoundsRect(forPageIndex: currentPageIndex)
+            let liveY = base.y + (horizontal ? spaceDividerDragDelta : 0)
+            let liveX = base.x + (horizontal ? 0 : spaceDividerDragDelta)
+            let isWhiteboard = document.layoutMode == .whiteboard
+            let viewCenter = viewport.viewToCanvas(
+                CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)
+            )
+            let centerCanvas = Vec2(
+                horizontal ? (isWhiteboard ? viewCenter.x : pageRect.x + pageRect.width * 0.5) : liveX,
+                horizontal ? liveY : (isWhiteboard ? viewCenter.y : pageRect.y + pageRect.height * 0.5)
+            )
+            let centerView = viewport.canvasToView(centerCanvas)
+            let lineLength = isWhiteboard
+                ? (horizontal ? containerSize.width : containerSize.height)
+                : CGFloat(horizontal ? pageRect.width : pageRect.height) * viewport.zoom
+
+            ZStack {
+                Capsule()
+                    .fill(palette.accentBlue.opacity(isDraggingSpaceDivider ? 0.95 : 0.72))
+                    .frame(width: horizontal ? max(60, lineLength) : 3, height: horizontal ? 3 : max(60, lineLength))
+                    .shadow(color: palette.accentBlue.opacity(0.35), radius: 4, y: horizontal ? 2 : 0)
+                Circle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 2))
+            }
+            .frame(width: horizontal ? max(60, lineLength) : 44, height: horizontal ? 44 : max(60, lineLength))
+            .contentShape(Rectangle())
+            .position(centerView)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .onChanged { value in
+                        focusPane()
+                        isDraggingSpaceDivider = true
+                        let raw = horizontal ? Double(value.translation.height) : Double(value.translation.width)
+                        spaceDividerDragDelta = raw / Double(max(viewport.zoom, 0.05))
+                    }
+                    .onEnded { _ in
+                        commitSpaceDividerDrag()
+                    }
+            )
+            .zIndex(36)
+
+            HStack(spacing: 2) {
+                ForEach(SpaceDividerDirection.allCases) { dir in
+                    Button {
+                        focusPane()
+                        spaceDividerDirection = dir
+                        resetSpaceDividerPosition()
+                    } label: {
+                        Image(systemName: dir.systemImage)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(spaceDividerDirection == dir ? .white : palette.primaryText)
+                            .frame(width: 26, height: 24)
+                            .background(
+                                spaceDividerDirection == dir ? palette.accentBlue : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background(.ultraThickMaterial, in: Capsule())
+            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+            .position(
+                x: centerView.x,
+                y: centerView.y - (horizontal ? 38 : 0) + (horizontal ? 0 : 48)
+            )
+            .zIndex(37)
+        }
+    }
+
+    func inkCanvasLayerView(containerWidth: CGFloat) -> some View {
+        InkCanvasViewRepresentable(
+            document: $document,
+            spatialIndex: spatialIndex,
+            activeTool: activeTool,
+            eraserMode: eraserMode,
+            eraserRadius: eraserRadius,
+            activeColor: activeInkColor,
+            activeBaseWidth: activeInkWidth,
+            activeDashPattern: styleState.dashPattern,
+            activeNibAngle: styleState.calligraphyAngleDegrees * .pi / 180.0,
+            activeShapeKind: styleState.activeShapeKind,
+            activeShapeHasStroke: styleState.shapeHasStroke,
+            activeShapeFillColor: styleState.shapeFillColor,
+            activeTapeColor: styleState.tapeColor,
+            activeTapeThickness: styleState.tapeThickness,
+            activePointerColor: styleState.pointerColor,
+            activePointerHasTail: styleState.pointerHasTail,
+            lassoBoxMode: styleState.lassoBoxMode,
+            lassoCombineModeIsReplace: lassoCombineMode == .replace,
+            lassoSelectionRect: shiftedLassoRect,
+            lassoSelectionPolygon: shiftedLassoPolygon,
+            selectedStrokeIDs: {
+                var ids = Set(lassoSelectedStrokeIDs)
+                if let dragStID = directDraggedStickerID {
+                    ids.formUnion(attachedStrokeIDs(for: [dragStID]))
+                }
+                return ids
+            }(),
+            selectedStrokeTranslation: directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas,
+            existingTapes: document.tapes,
+            layoutMode: document.layoutMode,
+            basePageWidth: document.pages.first?.width ?? document.paperSize.pointSize.width,
+            activeRulerGeometry: currentRulerGeometry,
+            activeCompassGeometry: currentCompassGeometry,
+            calibrationPreset: calibrationPreset,
+            settings: settings,
+            palette: palette,
+            audioPlaybackHighlightTime: audioManager.isPlaying ? audioManager.currentTimeSeconds : nil,
+            activeAudioTimeProvider: { audioManager.activeSyncTimestamp },
+            pageIndexForPoint: { pageIndex(at: $0) },
+            pageBoundsForPoint: document.layoutMode == .whiteboard ? nil : { pageBounds(at: $0) },
+            isActiveSplitPane: !isSplitOpen || isFocusedPane,
+            shouldResignFirstResponderOnTouch: (
+                editingTextBoxID != nil ||
+                editingShapeLabelID != nil ||
+                showInNoteSearch ||
+                editingPinID != nil ||
+                editingTableCell != nil
+            ),
+            structureNonce: canvasStructureNonce,
+            onViewportChange: { newViewport in
+                pendingPasteCanvasPoint = nil
+                userHasManuallyNavigated = true
+                viewport = clampedViewport(newViewport, containerWidth: containerWidth)
+                if document.layoutMode != .whiteboard {
+                    let midCanvas = viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
+                    let visibleIdx = pageIndex(at: midCanvas)
+                    if visibleIdx != currentPageIndex {
+                        currentPageIndex = visibleIdx
+                    }
+                }
+                viewportSyncTick &+= 1
+            },
+            onCommitStroke: { stroke in
+                focusPane()
+                var committedStroke = stroke
+                StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
+                    &committedStroke,
+                    in: document.stickers,
+                    layoutMode: document.layoutMode
+                )
+                guard committedStroke.isRenderableInk else { return }
+                pendingPasteCanvasPoint = nil
+                selectedShapeID = nil
+                liveArrowTransform = nil
+                pushUndoSnapshot()
+                hideNewNoteQuickBar = true
+                document.strokes.append(committedStroke)
+                appendPageIfTouchedLastPage(pageIndex: committedStroke.pageIndex)
+                document.modifiedAt = Date()
+                spatialIndex.insert(committedStroke)
+                scheduleOCRAndSave(pageIndex: committedStroke.pageIndex)
+            },
+            onHoldShapeSnap: { rawStroke in
+                focusPane()
+                pendingPasteCanvasPoint = nil
+                handleHoldShapeSnap(rawStroke: rawStroke)
+            },
+            onCommitHoldSnappedLine: { start, end, color, width, dashPattern, pageIdx in
+                commitHoldSnappedLine(
+                    start: start,
+                    end: end,
+                    color: color,
+                    width: width,
+                    dashPattern: dashPattern,
+                    pageIndex: pageIdx
+                )
+            },
+            onStartDrawingInteraction: {
+                focusPane()
+                pendingPasteCanvasPoint = nil
+                selectedShapeID = nil
+                selectedWhiteboardPDFPageID = nil
+                editingShapeLabelID = nil
+                liveShapeTransform = nil
+                liveArrowTransform = nil
+                arrowDragStart = nil
+                onDismissSqueezeArchMenu()
+            },
+            onCreateInteractiveShape: { kind, rect, lineStart, lineEnd in
+                focusPane()
+                pendingPasteCanvasPoint = nil
+                pushUndoSnapshot()
+                hideNewNoteQuickBar = true
+                let pIdx = pageIndex(at: Vec2(rect.x, rect.y))
+                var shape = ShapeObject(
+                    kind: kind,
+                    rect: rect,
+                    strokeColor: canonicalColorForStorage(styleState.shapeStrokeColor),
+                    fillColor: styleState.shapeFillColor,
+                    strokeWidth: styleState.shapeHasStroke ? styleState.shapeStrokeWidth : 0.0,
+                    dashPattern: styleState.dashPattern,
+                    pageIndex: pIdx,
+                    polygonSides: kind == .hexagon ? 6 : nil,
+                    lineStart: lineStart,
+                    lineEnd: lineEnd,
+                    toolKind: .pen,
+                    zOrder: -10.0
+                )
+                StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
+                    &shape,
+                    in: document.stickers,
+                    layoutMode: document.layoutMode
+                )
+                guard shape.isRenderableShape else { return }
+                document.shapes.append(shape)
+                appendPageIfTouchedLastPage(pageIndex: pIdx)
+                document.modifiedAt = Date()
+                selectedTextBoxID = nil
+                selectedImageID = nil
+                selectedStickerID = nil
+                selectedMediaEmbedID = nil
+                clearLassoSelection()
+                showShapeActionFillPopover = false
+                showShapeActionStrokePopover = false
+                shapeDragStartRect = nil
+                shapeRotateStartAngle = nil
+                arrowDragStart = nil
+                selectedShapeID = shape.id
+                AppLogManager.shared.logSync(.info, category: "SHAPE", "Created interactive shape \(kind.rawValue) on page \(shape.pageIndex + 1)")
+                onSaveDocument(document)
+            },
+            onBeginEraseGesture: {
+                focusPane()
+                pendingPasteCanvasPoint = nil
+                selectedShapeID = nil
+                liveArrowTransform = nil
+                hasPushedUndoInEraseGesture = false
+                didEraseMutateDocument = false
+                activePartialEraseMaskIndexByShape.removeAll()
+            },
+            onEraseWhole: { ids in
+                if !hasPushedUndoInEraseGesture {
+                    pushUndoSnapshot()
+                    hasPushedUndoInEraseGesture = true
+                }
+                let idSet = Set(ids)
+                document.strokes.removeAll { idSet.contains($0.id) }
+                for id in ids { spatialIndex.remove(id: id) }
+                didEraseMutateDocument = true
+            },
+            onPartialErase: { removedIDs, replacements in
+                if !hasPushedUndoInEraseGesture {
+                    pushUndoSnapshot()
+                    hasPushedUndoInEraseGesture = true
+                }
+                let removedSet = Set(removedIDs)
+                document.strokes.removeAll { removedSet.contains($0.id) }
+                for id in removedIDs { spatialIndex.remove(id: id) }
+                for rep in replacements {
+                    document.strokes.append(rep)
+                    spatialIndex.insert(rep)
+                }
+                didEraseMutateDocument = true
+            },
+            onFlushEraseBatch: { removedIDs, addedStrokes in
+                guard !removedIDs.isEmpty || !addedStrokes.isEmpty else { return }
+                if !hasPushedUndoInEraseGesture {
+                    pushUndoSnapshot()
+                    hasPushedUndoInEraseGesture = true
+                }
+                let removedSet = Set(removedIDs)
+                document.strokes.removeAll { removedSet.contains($0.id) }
+                let syncedAdded: [InkStroke] = addedStrokes.compactMap { rep in
+                    guard rep.isRenderableInk else { return nil }
+                    var copy = rep
+                    copy.pageIndex = pageIndex(at: Vec2(copy.bounds.midX, copy.bounds.midY))
+                    return copy
+                }
+                document.strokes.append(contentsOf: syncedAdded)
+                document.modifiedAt = Date()
+                didEraseMutateDocument = true
+            },
+            onEraseShapesAndTapes: { a, b, radius, mode in
+                eraseShapesAndTapes(from: a, to: b, radius: radius, mode: mode)
+            },
+            onEndEraseGesture: {
+                activePartialEraseMaskIndexByShape.removeAll()
+                if didEraseMutateDocument {
+                    document.modifiedAt = Date()
+                    let activePage = document.layoutMode == .whiteboard
+                        ? 0
+                        : pageIndex(at: viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45)))
+                    scheduleOCRAndSave(pageIndex: activePage)
+                    if activePage + 1 < document.pages.count {
+                        ocrIndexer.scheduleIncrementalIndex(document: document, pageIndex: activePage + 1)
+                    }
+                    didEraseMutateDocument = false
+                }
+                hasPushedUndoInEraseGesture = false
+            },
+            onCancelEraseGesture: {
+                revertInFlightEraseGesture()
+            },
+            onCompleteLasso: { polygon, selectedStrokeIDs in
+                focusPane()
+                pendingPasteCanvasPoint = nil
+                handleLassoCompleted(polygon: polygon, strokeIDs: selectedStrokeIDs)
+            },
+            onUpdateLassoDrag: { translation, ended in
+                pendingPasteCanvasPoint = nil
+                let clamped = clampedLassoDragTranslation(translation)
+                if ended {
+                    lassoDragTranslationCanvas = clamped
+                    commitLassoTranslation()
+                } else {
+                    lassoDragTranslationCanvas = clamped
+                }
+            },
+            onClearLassoSelection: {
+                clearLassoSelection()
+            },
+            onTapStrokeAudio: { offsetSeconds in
+                focusPane()
+                playFirstAudioTrack(seekTo: offsetSeconds)
+            },
+            onCreateTapeStrip: { points in
+                focusPane()
+                pendingPasteCanvasPoint = nil
+                guard let first = points.first, let last = points.last, points.count >= 2 else { return }
+                pushUndoSnapshot()
+                hideNewNoteQuickBar = true
+                let pIdx = pageIndex(at: first)
+                let tape = TapeStrip(
+                    start: first,
+                    end: last,
+                    points: points,
+                    thickness: styleState.tapeThickness,
+                    color: styleState.tapeColor,
+                    pattern: styleState.tapePattern,
+                    isRevealed: false,
+                    pageIndex: pIdx
+                )
+                document.tapes.append(tape)
+                appendPageIfTouchedLastPage(pageIndex: pIdx)
+                document.modifiedAt = Date()
+                onSaveDocument(document)
+            },
+            onTapTapeStrip: { tapeID in
+                focusPane()
+                if let idx = document.tapes.firstIndex(where: { $0.id == tapeID }) {
+                    document.tapes[idx].isRevealed.toggle()
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                }
+            },
+            onTapTextCanvas: { canvasPt in
+                focusPane()
+                pendingPasteCanvasPoint = nil
+                handleTapTextCanvas(at: canvasPt)
+            },
+            onSingleFingerTapCanvas: { canvasPt in
+                focusPane()
+                handleFingerSingleTapOnCanvas(at: canvasPt)
+            },
+            onTapFillShape: { canvasPoint in
+                focusPane()
+                fillClosedShapeOrStroke(at: canvasPoint)
+            },
+            onTwoFingerUndo: {
+                focusPane()
+                performUndo()
+            },
+            onThreeFingerRedo: {
+                focusPane()
+                performRedo()
+            },
+            onPencilDoubleTap: {
+                focusPane()
+                onPencilDoubleTap()
+            },
+            onPencilSqueezePalette: { viewPt in
+                focusPane()
+                onPencilSqueezePalette(viewPt, containerSize)
+            },
+            onMultiNoteSwitcher: {
+                focusPane()
+                onToggleSwitcher()
+            },
+            onLongPressBlankCanvas: { canvasPt in
+                focusPane()
+                pendingPasteCanvasPoint = nil
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                    longPressCanvasMenuPoint = canvasPt
+                }
+            },
+            onDoubleTapCanvas: { canvasPt in
+                focusPane()
+                handleFingerDoubleTapOnCanvas(at: canvasPt)
+            },
+            viewportExternal: viewport
+        )
+    }
+
+    func floatingPastePillView(pastePt: Vec2, containerSize: CGSize) -> some View {
+        let screenPt = viewport.canvasToView(pastePt)
+        return HStack(spacing: 8) {
+            Button {
+                pasteClipboardAtCanvasPoint(pastePt)
+            } label: {
+                Label("Paste", systemImage: "doc.on.clipboard")
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                pendingPasteCanvasPoint = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.bold())
+                    .padding(6)
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(.white)
+        .background(palette.accentBlue, in: Capsule())
+        .shadow(radius: 8)
+        .position(
+            x: min(max(70, screenPt.x), max(70, containerSize.width - 70)),
+            y: max(54, screenPt.y - 24)
+        )
+        .zIndex(45)
+    }
+
+    // MARK: - Interactive Overlays: Shapes (No-Vibration), Lasso Move, Word-Style Type Tool
+
+    var belowInkElementsLayer: some View {
+        let inkZ = document.inkZOrder
+        let directChildShapes = directDraggedStickerID.map { attachedShapeIDs(for: [$0]) } ?? []
+        let lassoShiftedShapes = directDraggedStickerID != nil ? directChildShapes : Set(lassoSelectedShapeIDs)
+        let lassoShiftedBoxes = Set(lassoSelectedTextBoxIDs)
+        let shiftedStickers = Set(lassoSelectedStickerIDs)
+        let shiftedTapes = Set(lassoSelectedTapeIDs)
+        let shiftedImages = Set(lassoSelectedImageIDs)
+        let activeElementDelta = directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas
+        return ZStack(alignment: .topLeading) {
+            ForEach(document.shapes.filter { $0.zOrder < inkZ }, id: \.id) { sh in
+                PaperCanvasUnderlayView(
+                    document: document,
+                    palette: palette,
+                    viewport: viewport,
+                    contentMatchesTheme: settings.contentMatchesTheme,
+                    highlightedHitRect: nil,
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: store.stickersDirectory,
+                    liveShapeOverride: liveShapeTransform,
+                    liveArrowOverride: liveArrowTransform,
+                    lassoShiftedShapeIDs: lassoShiftedShapes,
+                    lassoShiftedStickerIDs: shiftedStickers,
+                    lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
+                    lassoDragTranslation: activeElementDelta,
+                    committedShapeOverrides: lassoCommittedShapeOverrides,
+                    filterElementsAboveInk: nil,
+                    includePattern: false,
+                    includeElements: true,
+                    onlyItemID: sh.id,
+                    editingShapeLabelID: editingShapeLabelID
+                )
+                .zIndex(sh.zOrder)
+            }
+
+            ForEach(document.images.filter { $0.zOrder < inkZ }, id: \.id) { img in
+                PaperCanvasUnderlayView(
+                    document: document,
+                    palette: palette,
+                    viewport: viewport,
+                    contentMatchesTheme: settings.contentMatchesTheme,
+                    highlightedHitRect: nil,
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: store.stickersDirectory,
+                    lassoShiftedShapeIDs: lassoShiftedShapes,
+                    lassoShiftedStickerIDs: shiftedStickers,
+                    lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
+                    lassoDragTranslation: activeElementDelta,
+                    filterElementsAboveInk: nil,
+                    includePattern: false,
+                    includeElements: true,
+                    onlyItemID: img.id
+                )
+                .zIndex(img.zOrder)
+            }
+
+            ForEach(document.stickers.filter { $0.zOrder < inkZ }, id: \.id) { st in
+                PaperCanvasUnderlayView(
+                    document: document,
+                    palette: palette,
+                    viewport: viewport,
+                    contentMatchesTheme: settings.contentMatchesTheme,
+                    highlightedHitRect: nil,
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: store.stickersDirectory,
+                    liveStickerOverride: liveStickerTransform,
+                    lassoShiftedShapeIDs: lassoShiftedShapes,
+                    lassoShiftedStickerIDs: shiftedStickers,
+                    lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
+                    lassoDragTranslation: activeElementDelta,
+                    committedStickerOverrides: committedStickerOverrides,
+                    filterElementsAboveInk: nil,
+                    includePattern: false,
+                    includeElements: true,
+                    onlyItemID: st.id
+                )
+                .zIndex(st.zOrder)
+            }
+
+            PaperCanvasUnderlayView(
+                document: document,
+                palette: palette,
+                viewport: viewport,
+                contentMatchesTheme: settings.contentMatchesTheme,
+                highlightedHitRect: nil,
+                assetDirectory: assetDirectory,
+                stickersDirectory: store.stickersDirectory,
+                liveShapeOverride: liveShapeTransform,
+                liveArrowOverride: liveArrowTransform,
+                liveStickerOverride: liveStickerTransform,
+                lassoShiftedShapeIDs: lassoShiftedShapes,
+                lassoShiftedStickerIDs: shiftedStickers,
+                lassoShiftedTapeIDs: shiftedTapes,
+                lassoShiftedImageIDs: shiftedImages,
+                lassoDragTranslation: activeElementDelta,
+                committedShapeOverrides: lassoCommittedShapeOverrides,
+                committedStickerOverrides: committedStickerOverrides,
+                filterElementsAboveInk: false,
+                includePattern: false,
+                includeElements: true,
+                filterExactZOrder: inkZ,
+                editingShapeLabelID: editingShapeLabelID
+            )
+            .zIndex(inkZ)
+
+            textBoxOverlaysLayer(lassoShiftedBoxes: lassoShiftedBoxes, zFilterBelowInk: true)
+            mediaEmbedOverlaysLayer(zFilterBelowInk: true)
+        }
+        .transaction { $0.animation = nil }
+    }
+
+    var interactiveOverlaysLayer: some View {
+        let inkZ = document.inkZOrder
+        let directChildShapes = directDraggedStickerID.map { attachedShapeIDs(for: [$0]) } ?? []
+        let lassoShiftedShapes = directDraggedStickerID != nil ? directChildShapes : Set(lassoSelectedShapeIDs)
+        let lassoShiftedBoxes = Set(lassoSelectedTextBoxIDs)
+        let shiftedStickers = Set(lassoSelectedStickerIDs)
+        let shiftedTapes = Set(lassoSelectedTapeIDs)
+        let shiftedImages = Set(lassoSelectedImageIDs)
+        let activeElementDelta = directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas
+
+        return ZStack(alignment: .topLeading) {
+            ForEach(document.shapes.filter { $0.zOrder > inkZ }, id: \.id) { sh in
+                PaperCanvasUnderlayView(
+                    document: document,
+                    palette: palette,
+                    viewport: viewport,
+                    contentMatchesTheme: settings.contentMatchesTheme,
+                    highlightedHitRect: nil,
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: store.stickersDirectory,
+                    liveShapeOverride: liveShapeTransform,
+                    liveArrowOverride: liveArrowTransform,
+                    lassoShiftedShapeIDs: lassoShiftedShapes,
+                    lassoShiftedStickerIDs: shiftedStickers,
+                    lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
+                    lassoDragTranslation: activeElementDelta,
+                    committedShapeOverrides: lassoCommittedShapeOverrides,
+                    filterElementsAboveInk: true,
+                    includePattern: false,
+                    includeElements: true,
+                    onlyItemID: sh.id,
+                    editingShapeLabelID: editingShapeLabelID
+                )
+                .zIndex(sh.zOrder)
+            }
+
+            ForEach(document.images.filter { $0.zOrder > inkZ }, id: \.id) { img in
+                PaperCanvasUnderlayView(
+                    document: document,
+                    palette: palette,
+                    viewport: viewport,
+                    contentMatchesTheme: settings.contentMatchesTheme,
+                    highlightedHitRect: nil,
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: store.stickersDirectory,
+                    lassoShiftedShapeIDs: lassoShiftedShapes,
+                    lassoShiftedStickerIDs: shiftedStickers,
+                    lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
+                    lassoDragTranslation: activeElementDelta,
+                    filterElementsAboveInk: true,
+                    includePattern: false,
+                    includeElements: true,
+                    onlyItemID: img.id
+                )
+                .zIndex(img.zOrder)
+            }
+
+            ForEach(document.stickers.filter { $0.zOrder > inkZ }, id: \.id) { st in
+                PaperCanvasUnderlayView(
+                    document: document,
+                    palette: palette,
+                    viewport: viewport,
+                    contentMatchesTheme: settings.contentMatchesTheme,
+                    highlightedHitRect: nil,
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: store.stickersDirectory,
+                    liveStickerOverride: liveStickerTransform,
+                    lassoShiftedShapeIDs: lassoShiftedShapes,
+                    lassoShiftedStickerIDs: shiftedStickers,
+                    lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
+                    lassoDragTranslation: activeElementDelta,
+                    committedStickerOverrides: committedStickerOverrides,
+                    filterElementsAboveInk: true,
+                    includePattern: false,
+                    includeElements: true,
+                    onlyItemID: st.id
+                )
+                .zIndex(st.zOrder)
+            }
+
+            mediaEmbedOverlaysLayer(zFilterBelowInk: false)
+            textBoxOverlaysLayer(lassoShiftedBoxes: lassoShiftedBoxes, zFilterBelowInk: false)
+            whiteboardPDFOverlaysLayer.zIndex(99_999)
+            stickerOverlaysLayer.zIndex(100_000)
+            shapeOverlaysLayer(lassoShiftedShapes: lassoShiftedShapes).zIndex(100_001)
+            lassoSelectionOverlay.zIndex(100_002)
+            embeddedImageOverlaysLayer.zIndex(100_003)
+            deepLinkJumpBadgesOverlay(
+                shiftedImages: shiftedImages,
+                shiftedBoxes: lassoShiftedBoxes,
+                dragDelta: activeElementDelta
+            )
+            .zIndex(100_004)
+        }
+        .transaction { $0.animation = nil }
+    }
+
+    @ViewBuilder
+    var stickerOverlaysLayer: some View {
+        ForEach(document.stickers, id: \.id) { st in
+            let committed = committedStickerOverrides[st.id]
+            let baseRect = (liveStickerTransform?.id == st.id) ? liveStickerTransform!.rect : (committed ?? st.rect)
+            let isLassoMoving = committed == nil && Set(lassoSelectedStickerIDs).contains(st.id) && !st.isLocked
+            let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
+            let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
+            let tl = viewport.canvasToView(Vec2(baseRect.x + dxCanvas, baseRect.y + dyCanvas))
+            let w = max(28, CGFloat(baseRect.width) * viewport.zoom)
+            let h = max(28, CGFloat(baseRect.height) * viewport.zoom)
+            let isSel = (selectedStickerID == st.id)
+
+            if isSel {
+                ZStack {
+                    Color.white.opacity(0.001)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 4, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                                .onChanged { val in
+                                    focusPane()
+                                    guard !st.isLocked else { return }
+                                    selectedStickerID = st.id
+                                    selectedMediaEmbedID = nil
+                                    selectedImageID = nil
+                                    if imageDragStartRect == nil {
+                                        pushUndoSnapshot()
+                                        imageDragStartRect = st.rect
+                                    }
+                                    if let base = imageDragStartRect {
+                                        let delta = Vec2(
+                                            Double(val.translation.width / viewport.zoom),
+                                            Double(val.translation.height / viewport.zoom)
+                                        )
+                                        let candidate = RectD(x: base.x + delta.x, y: base.y + delta.y, width: base.width, height: base.height)
+                                        let clamped = clampedLiveCrossPageRect(candidate)
+                                        let effectiveDelta = Vec2(clamped.x - base.x, clamped.y - base.y)
+                                        liveStickerTransform = (id: st.id, rect: clamped)
+                                        if isPaperCanvasSticker(st) {
+                                            directDraggedStickerID = st.id
+                                            directStickerDragDelta = effectiveDelta
+                                        }
+                                    }
+                                }
+                                .onEnded { _ in
+                                    var tx = Transaction()
+                                    tx.disablesAnimations = true
+                                    withTransaction(tx) {
+                                        if let fin = liveStickerTransform, fin.id == st.id,
+                                           let idx = document.stickers.firstIndex(where: { $0.id == st.id }) {
+                                            let finClamped = clampedEmbedRect(fin.rect)
+                                            committedStickerOverrides[st.id] = finClamped.rect
+                                            document.stickers[idx].rect = finClamped.rect
+                                            document.stickers[idx].pageIndex = finClamped.pageIndex
+                                            if let base = imageDragStartRect, directDraggedStickerID == st.id {
+                                                directStickerDragDelta = Vec2(finClamped.rect.x - base.x, finClamped.rect.y - base.y)
+                                            }
+                                        }
+                                        if let draggedID = directDraggedStickerID {
+                                            commitDirectStickerChildDrag(stickerID: draggedID, delta: directStickerDragDelta)
+                                        }
+                                        directDraggedStickerID = nil
+                                        directStickerDragDelta = .zero
+                                        imageDragStartRect = nil
+                                        liveStickerTransform = nil
+                                        document.modifiedAt = Date()
+                                    }
+                                    onSaveDocument(document)
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                                        committedStickerOverrides.removeValue(forKey: st.id)
+                                    }
+                                }
+                        )
+                        .simultaneousGesture(
+                            LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                                .onEnded { _ in
+                                    selectedStickerID = st.id
+                                    longPressCanvasMenuPoint = Vec2(
+                                        baseRect.midX,
+                                        max(baseRect.y + 32, baseRect.midY - min(baseRect.height * 0.2, 60))
+                                    )
+                                }
+                        )
+                        .onTapGesture {
+                            focusPane()
+                            selectedImageID = nil
+                            selectedMediaEmbedID = nil
+                            selectedShapeID = nil
+                            selectedStickerID = isSel ? nil : st.id
+                        }
+
+                    if isSel {
+                        Rectangle()
+                            .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                            .allowsHitTesting(false)
+                        stickerResizeHandles(sticker: st, width: w, height: h)
+                    }
+                }
+                .frame(width: w, height: h)
+                .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+            }
+        }
+    }
+
+    @ViewBuilder
+    func stickerResizeHandles(sticker: StickerObject, width: CGFloat, height: CGFloat) -> some View {
+        let corners: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        ForEach(0..<corners.count, id: \.self) { i in
+            let corner = corners[i]
+            ZStack {
+                Color.clear
+                    .frame(width: 48, height: 48)
+                    .contentShape(Rectangle())
+                Circle()
+                    .fill(Color.white)
+                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2.2))
+                    .frame(width: 18, height: 18)
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            }
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .onChanged { val in
+                        focusPane()
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                        if imageDragStartRect == nil {
+                            pushUndoSnapshot()
+                            imageDragStartRect = sticker.rect
+                        }
+                        guard let base = imageDragStartRect else { return }
+                        let dx = Double(val.translation.width / viewport.zoom)
+                        let aspect = base.height / max(base.width, 1.0)
+                        let signedDx = corner.0 == 0 ? -dx : dx
+                        let newW = max(28.0, base.width + signedDx)
+                        let newH = max(28.0, newW * aspect)
+                        let newX = corner.0 == 0 ? (base.maxX - newW) : base.x
+                        let newY = corner.1 == 0 ? (base.maxY - newH) : base.y
+                        let candidate = RectD(x: newX, y: newY, width: newW, height: newH)
+                        let bounded = clampedEmbedResizeRect(candidate, pageIndex: pageIndex(at: Vec2(base.midX, base.midY)))
+                        liveStickerTransform = (id: sticker.id, rect: bounded)
+                    }
+                    .onEnded { _ in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
+                            if let fin = liveStickerTransform, fin.id == sticker.id,
+                               let idx = document.stickers.firstIndex(where: { $0.id == sticker.id }) {
+                                committedStickerOverrides[sticker.id] = fin.rect
+                                document.stickers[idx].rect = fin.rect
+                            }
+                            imageDragStartRect = nil
+                            liveStickerTransform = nil
+                            document.modifiedAt = Date()
+                        }
+                        onSaveDocument(document)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            committedStickerOverrides.removeValue(forKey: sticker.id)
+                        }
+                    }
+            )
+            .position(x: corner.0 * width, y: corner.1 * height)
+        }
+    }
+
+    @ViewBuilder
+    func mediaEmbedOverlaysLayer(zFilterBelowInk: Bool) -> some View {
+        let inkZ = document.inkZOrder
+        ForEach(document.mediaEmbeds.filter { zFilterBelowInk ? ($0.zOrder < inkZ) : ($0.zOrder >= inkZ) }, id: \.id) { embed in
+            let isLassoMoving = Set(lassoSelectedMediaIDs).contains(embed.id)
+            let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
+            let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
+            let tl = viewport.canvasToView(Vec2(embed.rect.x + dxCanvas, embed.rect.y + dyCanvas))
+            let w = max(140, CGFloat(embed.rect.width) * viewport.zoom)
+            let h = max(92, CGFloat(embed.rect.height) * viewport.zoom)
+            let isSel = (selectedMediaEmbedID == embed.id)
+            let handlePad: CGFloat = 18
+
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    // Dedicated header drag bar — padded clear of corner resize handles so dragging never conflicts
+                    HStack(spacing: 6) {
+                        Image(systemName: embed.kind == .webArticle ? "globe" : "play.rectangle.fill")
+                            .font(.system(size: max(11, 13 * min(1.2, viewport.zoom))))
+                            .foregroundStyle(palette.accentBlue)
+                        Text(embed.title)
+                            .font(.system(size: max(10, 12 * min(1.2, viewport.zoom)), weight: .semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if !embed.isLocked {
+                            Capsule()
+                                .fill(palette.secondaryText.opacity(0.35))
+                                .frame(width: 26, height: 4)
+                        }
+                        if isSel {
+                            Button {
+                                openMediaEmbed(embed)
+                            } label: {
+                                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(palette.accentBlue)
+                                    .frame(width: 26, height: 24)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.leading, isSel ? 20 : 10)
+                    .padding(.trailing, isSel ? 20 : 10)
+                    .padding(.vertical, 9)
+                    .frame(minHeight: 34)
+                    .background(palette.cardBackground)
+                    .contentShape(Rectangle())
+                    .highPriorityGesture(
+                        DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                            .onChanged { val in
+                                focusPane()
+                                guard isSel, !embed.isLocked else { return }
+                                if imageDragStartRect == nil {
+                                    pushUndoSnapshot()
+                                    imageDragStartRect = embed.rect
+                                }
+                                if let base = imageDragStartRect,
+                                   let idx = document.mediaEmbeds.firstIndex(where: { $0.id == embed.id }) {
+                                    let candidate = RectD(
+                                        x: base.x + Double(val.translation.width / viewport.zoom),
+                                        y: base.y + Double(val.translation.height / viewport.zoom),
+                                        width: base.width,
+                                        height: base.height
+                                    )
+                                    let bounded = clampedLiveCrossPageRect(candidate)
+                                    document.mediaEmbeds[idx].rect = bounded
+                                    document.mediaEmbeds[idx].pageIndex = pageIndex(at: Vec2(bounded.midX, bounded.midY))
+                                }
+                            }
+                            .onEnded { _ in
+                                if let idx = document.mediaEmbeds.firstIndex(where: { $0.id == embed.id }) {
+                                    let snapped = clampedEmbedRect(document.mediaEmbeds[idx].rect)
+                                    document.mediaEmbeds[idx].rect = snapped.rect
+                                    document.mediaEmbeds[idx].pageIndex = snapped.pageIndex
+                                }
+                                imageDragStartRect = nil
+                                document.modifiedAt = Date()
+                                onSaveDocument(document)
+                            }
+                    )
+
+                    Divider().overlay(palette.cardBorder)
+
+                    // Inline Web Reader OR Inline Video Player with auto-hiding media controls
+                    Group {
+                        if embed.kind == .webArticle {
+                            if let urlStr = embed.urlString, let url = URL(string: urlStr), h >= 120 {
+                                VeritasInlineWebView(
+                                    url: url,
+                                    embedID: embed.id,
+                                    pageZoom: max(0.35, min(3.0, viewport.zoom))
+                                )
+                            } else {
+                                HStack {
+                                    Text(embed.urlString ?? "Web Article")
+                                        .font(.caption)
+                                        .foregroundStyle(palette.secondaryText)
+                                        .lineLimit(2)
+                                    Spacer()
+                                }
+                                .padding(10)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                .background(palette.cardBackground)
+                            }
+                        } else if embed.kind == .videoFile, let assetName = embed.assetFilename {
+                            let vURL = PDFAndExportManager.resolveAssetURL(filename: assetName, assetDirectory: assetDirectory)
+                            VeritasInlineVideoView(videoURL: vURL, embedID: embed.id, onRequestFullscreen: { openMediaEmbed(embed) })
+                        } else if let urlStr = embed.urlString, let url = URL(string: urlStr) {
+                            VeritasInlineWebView(
+                                url: url,
+                                embedID: embed.id,
+                                enableInlineVideoControls: true,
+                                onRequestFullscreen: { openMediaEmbed(embed) }
+                            )
+                        } else {
+                            Color.black.opacity(0.85)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                }
+                .frame(width: w, height: h)
+                .clipShape(RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous))
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                        .onEnded { _ in
+                            guard isSel else { return }
+                            longPressCanvasMenuPoint = Vec2(
+                                embed.rect.midX,
+                                max(embed.rect.y + 32, embed.rect.midY - min(embed.rect.height * 0.2, 60))
+                            )
+                        }
+                )
+                .background(
+                    RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous)
+                        .fill(palette.cardBackground)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous)
+                        .stroke(
+                            isSel ? (embed.isLocked ? Color.orange : palette.accentBlue) : palette.cardBorder,
+                            lineWidth: isSel ? 2.2 : 1
+                        )
+                )
+                .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+                .position(x: handlePad + w * 0.5, y: handlePad + h * 0.5)
+
+                if isSel && !embed.isLocked {
+                    mediaEmbedResizeHandles(embedID: embed.id, width: w, height: h, insetPad: handlePad)
+                        .zIndex(30)
+                }
+            }
+            .frame(width: w + handlePad * 2, height: h + handlePad * 2)
+            .allowsHitTesting(isSel)
+            .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+            .zIndex(embed.zOrder)
+        }
+    }
+
+    @ViewBuilder
+    func mediaEmbedResizeHandles(embedID: UUID, width: CGFloat, height: CGFloat, insetPad: CGFloat) -> some View {
+        let corners: [(CGFloat, CGFloat, Bool, Bool)] = [
+            (0, 0, true, true),
+            (1, 0, false, true),
+            (0, 1, true, false),
+            (1, 1, false, false)
+        ]
+        ForEach(0..<corners.count, id: \.self) { i in
+            let spec = corners[i]
+            ZStack {
+                Color.clear
+                    .frame(width: 48, height: 48)
+                    .contentShape(Rectangle())
+                Circle()
+                    .fill(Color.white)
+                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2.5))
+                    .frame(width: 22, height: 22)
+                    .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+            }
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .onChanged { val in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                        guard let idx = document.mediaEmbeds.firstIndex(where: { $0.id == embedID }) else { return }
+                        if imageDragStartRect == nil {
+                            pushUndoSnapshot()
+                            imageDragStartRect = document.mediaEmbeds[idx].rect
+                        }
+                        guard let base = imageDragStartRect else { return }
+                        let dx = Double(val.translation.width / viewport.zoom)
+                        let dy = Double(val.translation.height / viewport.zoom)
+                        var nx = base.x
+                        var ny = base.y
+                        var nw = base.width
+                        var nh = base.height
+                        if spec.2 {
+                            let shift = min(dx, base.width - 140)
+                            nx += shift
+                            nw -= shift
+                        } else {
+                            nw = max(140, base.width + dx)
+                        }
+                        if spec.3 {
+                            let shift = min(dy, base.height - 96)
+                            ny += shift
+                            nh -= shift
+                        } else {
+                            nh = max(96, base.height + dy)
+                        }
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                            let aspect = base.height / max(base.width, 1.0)
+                            let drivenW = max(140.0, max(nw, nh / max(aspect, 0.1)))
+                            let drivenH = max(96.0, drivenW * aspect)
+                            nx = spec.2 ? (base.maxX - drivenW) : base.x
+                            ny = spec.3 ? (base.maxY - drivenH) : base.y
+                            nw = drivenW
+                            nh = drivenH
+                        }
+                        let candidate = RectD(x: nx, y: ny, width: nw, height: nh)
+                        let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
+                        document.mediaEmbeds[idx].rect = clampedEmbedResizeRect(
+                            candidate,
+                            pageIndex: pIdx,
+                            minWidth: 140,
+                            minHeight: 96
+                        )
+                    }
+                    .onEnded { _ in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                        imageDragStartRect = nil
+                        document.modifiedAt = Date()
+                        onSaveDocument(document)
+                    }
+            )
+            .position(x: insetPad + spec.0 * width, y: insetPad + spec.1 * height)
+        }
+    }
+
+    @ViewBuilder
+    func shapeOverlaysLayer(lassoShiftedShapes: Set<UUID>) -> some View {
+        // A. Interactive Shapes (UUID-safe single-shape lookup: avoids ForEach($document.shapes) index bindings!)
+        let activeIDs: [UUID] = {
+            var ids: [UUID] = []
+            if let selID = selectedShapeID { ids.append(selID) }
+            if let editID = editingShapeLabelID, editID != selectedShapeID { ids.append(editID) }
+            return ids
+        }()
+        if !activeIDs.isEmpty {
+            ForEach(activeIDs, id: \.self) { shapeID in
+                if let shape = document.shapes.first(where: { $0.id == shapeID }) {
+                    let isLassoMoving = lassoShiftedShapes.contains(shape.id) && !shape.isLocked
+                    let isSel = (selectedShapeID == shape.id)
+                    let isEditingLabel = (editingShapeLabelID == shape.id)
+                    if shape.kind != .connector && shape.kind != .arrow {
+                        let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
+                        let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
+                        let liveOv = (liveShapeTransform?.id == shape.id) ? liveShapeTransform : nil
+                        let activeRect = liveOv?.rect ?? shape.rect
+                        let activeRot = liveOv?.rotation ?? shape.rotation
+                        let tl = viewport.canvasToView(Vec2(activeRect.x + dxCanvas, activeRect.y + dyCanvas))
+                        let w = max(24, CGFloat(activeRect.width) * viewport.zoom)
+                        let h = max(24, CGFloat(activeRect.height) * viewport.zoom)
+
+                        ZStack {
+                            Color.white.opacity(0.001)
+                                .contentShape(Rectangle())
+                                .gesture(
+                                    DragGesture(minimumDistance: 4, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                                        .onChanged { value in
+                                            focusPane()
+                                            guard let latest = document.shapes.first(where: { $0.id == shapeID }),
+                                                  (activeTool == .shapes || selectedShapeID == shapeID),
+                                                  !latest.isLocked else { return }
+                                            selectedShapeID = shapeID
+                                            selectedTextBoxID = nil
+                                            if shapeDragStartRect == nil {
+                                                pushUndoSnapshot()
+                                                shapeDragStartRect = latest.rect
+                                            }
+                                            if let base = shapeDragStartRect {
+                                                var moved = RectD(
+                                                    x: base.x + Double(value.translation.width / viewport.zoom),
+                                                    y: base.y + Double(value.translation.height / viewport.zoom),
+                                                    width: base.width,
+                                                    height: base.height
+                                                )
+                                                if document.layoutMode != .whiteboard {
+                                                    moved = clampedLiveCrossPageRect(moved)
+                                                }
+                                                liveShapeTransform = (shapeID, moved, latest.rotation)
+                                            }
+                                        }
+                                        .onEnded { _ in
+                                            commitDirectShapeTransform(shapeID: shapeID)
+                                        }
+                                )
+                                .onTapGesture(count: 2) {
+                                    focusPane()
+                                    selectedShapeID = shapeID
+                                    selectedTextBoxID = nil
+                                    editingShapeLabelID = shapeID
+                                }
+                                .onTapGesture {
+                                    focusPane()
+                                    if editingShapeLabelID != nil && editingShapeLabelID != shapeID {
+                                        editingShapeLabelID = nil
+                                        onSaveDocument(document)
+                                    }
+                                    selectedTextBoxID = nil
+                                    selectedShapeID = shapeID
+                                }
+
+                            if isEditingLabel {
+                                let fillContrast: ColorRGBA = {
+                                    if let fill = shape.fillColor {
+                                        let lum = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b
+                                        return lum > 0.52 ? .black : .white
+                                    }
+                                    return (isPageBackgroundDark(atPageIndex: shape.pageIndex) && settings.contentMatchesTheme) ? .white : .black
+                                }()
+                                RichTextBoxHostView(
+                                    text: Binding(
+                                        get: { document.shapes.first(where: { $0.id == shapeID })?.labelText ?? "" },
+                                        set: { newVal in
+                                            if let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) {
+                                                document.shapes[idx].labelText = newVal
+                                            }
+                                        }
+                                    ),
+                                    fontFamily: $document.defaultFontFamily,
+                                    fontSize: .constant(14.0),
+                                    isBold: .constant(false),
+                                    isItalic: .constant(false),
+                                    isUnderline: .constant(false),
+                                    textAlignmentRaw: .constant(1),
+                                    isRTL: .constant(false),
+                                    narrowMargins: .constant(true),
+                                    color: .constant(fillContrast),
+                                    isEditing: true,
+                                    isCentered: true,
+                                    zoom: viewport.zoom,
+                                    canvasWidth: max(60, activeRect.width - 12),
+                                    displayTextColor: fillContrast,
+                                    onCommit: {
+                                        document.modifiedAt = Date()
+                                        onSaveDocument(document)
+                                    },
+                                    onEndEditing: {
+                                        if editingShapeLabelID == shapeID {
+                                            editingShapeLabelID = nil
+                                        }
+                                        document.modifiedAt = Date()
+                                        onSaveDocument(document)
+                                    }
+                                )
+                                .frame(width: max(36, w - 16))
+                                .clipped()
+                            } else if isSel && (shape.labelText ?? "").isEmpty {
+                                Text("Add text")
+                                    .font(.system(size: max(10, 13 * viewport.zoom)))
+                                    .foregroundStyle(palette.secondaryText)
+                                    .onTapGesture {
+                                        editingShapeLabelID = shapeID
+                                    }
+                            }
+
+                            if isSel {
+                                Rectangle()
+                                    .stroke(shape.isLocked ? Color.orange : palette.accentBlue, lineWidth: 1.6)
+                                    .allowsHitTesting(false)
+
+                                if shape.isLocked {
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(5)
+                                        .background(Color.orange, in: Circle())
+                                        .position(x: w - 6, y: 6)
+                                        .allowsHitTesting(false)
+                                } else {
+                                    shapeResizeHandles(shape: shape, width: w, height: h)
+                                    if editingShapeLabelID != shapeID {
+                                        shapeChainDirectionalHandles(shape: shape, width: w, height: h)
+                                    }
+                                    shapeRotateKnob(shape: shape, width: w, height: h, centerScreen: CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5))
+                                }
+                            }
+                        }
+                        .rotationEffect(.radians(activeRot))
+                        .frame(width: w, height: h)
+                        .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+                    } else {
+                        arrowShapeOverlay(shape: shape, lassoShifted: isLassoMoving)
+                    }
+                }
+            }
+        }
+    }
+
+    func textBoxBinding<Value>(id: UUID, keyPath: WritableKeyPath<NoteTextBox, Value>, fallback: Value) -> Binding<Value> {
+        Binding(
+            get: {
+                document.textBoxes.first(where: { $0.id == id })?[keyPath: keyPath] ?? fallback
+            },
+            set: { newValue in
+                guard let idx = document.textBoxes.firstIndex(where: { $0.id == id }) else { return }
+                document.textBoxes[idx][keyPath: keyPath] = newValue
+            }
+        )
+    }
+
+    @ViewBuilder
+    func textBoxOverlaysLayer(lassoShiftedBoxes: Set<UUID>, zFilterBelowInk: Bool) -> some View {
+        let inkZ = document.inkZOrder
+        let attachedDragBoxes = directDraggedStickerID.map { attachedTextBoxIDs(for: [$0]) } ?? []
+        let boxes = document.textBoxes.filter { zFilterBelowInk ? ($0.zOrder < inkZ) : ($0.zOrder >= inkZ) }
+        ForEach(boxes, id: \.id) { box in
+            textBoxOverlayItem(
+                box: box,
+                attachedDragBoxes: attachedDragBoxes,
+                lassoShiftedBoxes: lassoShiftedBoxes
+            )
+        }
+    }
+
+    @ViewBuilder
+    func textBoxOverlayItem(
+        box: NoteTextBox,
+        attachedDragBoxes: Set<UUID>,
+        lassoShiftedBoxes: Set<UUID>
+    ) -> some View {
+        let committedBoxRect = committedTextBoxOverrides[box.id]
+        let baseBoxRect = committedBoxRect ?? box.rect
+        let isDirectStickerChildMoving = committedBoxRect == nil && attachedDragBoxes.contains(box.id)
+        let isLassoMoving = committedBoxRect == nil && lassoShiftedBoxes.contains(box.id) && !box.isLocked
+        let dxCanvas = isDirectStickerChildMoving ? directStickerDragDelta.x : (isLassoMoving ? lassoDragTranslationCanvas.x : 0)
+        let dyCanvas = isDirectStickerChildMoving ? directStickerDragDelta.y : (isLassoMoving ? lassoDragTranslationCanvas.y : 0)
+        let tl = viewport.canvasToView(Vec2(baseBoxRect.x + dxCanvas, baseBoxRect.y + dyCanvas))
+        let canonicalW = max(48.0, CGFloat(baseBoxRect.width))
+        let canonicalH = max(32.0, CGFloat(baseBoxRect.height))
+        let w = canonicalW * viewport.zoom
+        let h = canonicalH * viewport.zoom
+        let isEditing = (editingTextBoxID == box.id)
+        let isSelectedBox = (selectedTextBoxID == box.id)
+        let displayCol = displayTextColor(for: box)
+        let activeWordTrigger = (isEditing && pendingTextBoxWordSelect?.boxID == box.id) ? pendingTextBoxWordSelect?.trigger : nil
+
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                if box.deepLinkSource != nil {
+                    let isDarkCard = isPageBackgroundDark(atPageIndex: box.pageIndex)
+                    let cardFill = isDarkCard ? Color(hex: "#162033").opacity(0.95) : Color(hex: "#F4F7FC").opacity(0.97)
+                    let cardStroke = isDarkCard ? Color.white.opacity(0.24) : palette.accentBadgeBackground.opacity(0.35)
+                    let cardRadius = max(6.0, CGFloat(box.cornerRadius))
+                    RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+                        .fill(cardFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+                                .stroke(cardStroke, lineWidth: 1)
+                        )
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(palette.accentBadgeBackground)
+                                .frame(width: 3.0)
+                                .padding(.vertical, 4)
+                                .padding(.leading, 2)
+                        }
+                        .allowsHitTesting(false)
+                } else if box.cornerRadius > 0.5 {
+                    RoundedRectangle(cornerRadius: CGFloat(box.cornerRadius), style: .continuous)
+                        .fill(isPageBackgroundDark(atPageIndex: box.pageIndex) ? Color.white.opacity(0.06) : Color.black.opacity(0.035))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CGFloat(box.cornerRadius), style: .continuous)
+                                .stroke(palette.cardBorder, lineWidth: 1)
+                        )
+                        .allowsHitTesting(false)
+                }
+
+                RichTextBoxHostView(
+                    text: textBoxBinding(id: box.id, keyPath: \.text, fallback: ""),
+                    fontFamily: textBoxBinding(id: box.id, keyPath: \.fontFamily, fallback: "Inter"),
+                    fontSize: textBoxBinding(id: box.id, keyPath: \.fontSize, fallback: 14.0),
+                    isBold: textBoxBinding(id: box.id, keyPath: \.isBold, fallback: false),
+                    isItalic: textBoxBinding(id: box.id, keyPath: \.isItalic, fallback: false),
+                    isUnderline: textBoxBinding(id: box.id, keyPath: \.isUnderline, fallback: false),
+                    textAlignmentRaw: textBoxBinding(id: box.id, keyPath: \.textAlignmentRaw, fallback: 0),
+                    isRTL: textBoxBinding(id: box.id, keyPath: \.isRTL, fallback: false),
+                    narrowMargins: textBoxBinding(id: box.id, keyPath: \.narrowMargins, fallback: true),
+                    color: textBoxBinding(id: box.id, keyPath: \.color, fallback: .black),
+                    isEditing: isEditing,
+                    isCentered: false,
+                    zoom: 1.0,
+                    canvasWidth: baseBoxRect.width,
+                    displayTextColor: displayCol,
+                    showInputAccessoryToolbar: false,
+                    wordSelectionTrigger: activeWordTrigger,
+                    onMeasuredCanvasHeight: { measuredH in
+                        guard editingTextBoxID == box.id,
+                              let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }),
+                              abs(document.textBoxes[idx].rect.height - measuredH) > 4.0 else { return }
+                        document.textBoxes[idx].rect.height = measuredH
+                    },
+                    onCommit: {
+                        guard document.textBoxes.contains(where: { $0.id == box.id }) else { return }
+                        document.modifiedAt = Date()
+                        onSaveDocument(document)
+                    },
+                    onEndEditing: {
+                        let closedID = box.id
+                        DispatchQueue.main.async {
+                            if editingTextBoxID == closedID {
+                                editingTextBoxID = nil
+                            }
+                            if pendingTextBoxWordSelect?.boxID == closedID {
+                                pendingTextBoxWordSelect = nil
+                            }
+                            let latestText = document.textBoxes.first(where: { $0.id == closedID })?.text ?? ""
+                            let isEmptyText = latestText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            if isEmptyText {
+                                document.textBoxes.removeAll { $0.id == closedID }
+                                if selectedTextBoxID == closedID { selectedTextBoxID = nil }
+                                highlightedHitRect = nil
+                            } else if let idx = document.textBoxes.firstIndex(where: { $0.id == closedID }) {
+                                scheduleOCRAndSave(pageIndex: document.textBoxes[idx].pageIndex)
+                            }
+                        }
+                    }
+                )
+                .frame(width: canonicalW, height: canonicalH, alignment: .topLeading)
+                .allowsHitTesting(isEditing)
+
+                if !isEditing {
+                    Color.white.opacity(0.001)
+                        .contentShape(Rectangle())
+                }
+            }
+            .frame(width: canonicalW, height: canonicalH, alignment: .topLeading)
+            .scaleEffect(viewport.zoom, anchor: .topLeading)
+
+            if isSelectedBox && !isEditing {
+                RoundedRectangle(cornerRadius: max(4, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
+                    .stroke(box.isLocked ? Color.orange : palette.accentBlue, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+                    .allowsHitTesting(false)
+
+                if box.isLocked {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(4)
+                        .background(Color.orange, in: Circle())
+                        .position(x: w - 6, y: 6)
+                        .allowsHitTesting(false)
+                } else {
+                    Circle()
+                        .fill(Color.white)
+                        .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
+                        .frame(width: 14, height: 14)
+                        .contentShape(Circle().inset(by: -12))
+                        .gesture(
+                            DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                                .onChanged { val in
+                                    focusPane()
+                                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                                    handleTextBoxWidthDragChanged(box: box, translationWidth: val.translation.width)
+                                }
+                                .onEnded { _ in
+                                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                                    textBoxWidthDragStart = nil
+                                    document.modifiedAt = Date()
+                                    onSaveDocument(document)
+                                }
+                        )
+                        .position(x: w, y: h * 0.5)
+                }
+            }
+        }
+        .frame(width: w, height: h, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 5, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+                .onChanged { val in
+                    focusPane()
+                    if oppositePaneFrameForRootPoint(val.location) != nil, isSelectedBox, !isEditing, !box.isLocked {
+                        if imageDragStartRect == nil {
+                            imageDragStartRect = box.rect
+                        }
+                        if let base = imageDragStartRect,
+                           let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                            document.textBoxes[idx].rect = base
+                        }
+                        commandBus.crossPaneDragTarget = paneRole.opposite
+                        commandBus.crossPaneDragKindLabel = "Drop to Pull Linked Text"
+                        return
+                    }
+                    if commandBus.crossPaneDragTarget == paneRole.opposite {
+                        commandBus.crossPaneDragTarget = nil
+                    }
+                    handleTextBoxDragChanged(
+                        box: box,
+                        isSelectedBox: isSelectedBox,
+                        isEditing: isEditing,
+                        translation: val.translation
+                    )
+                }
+                .onEnded { val in
+                    if let oppFrame = oppositePaneFrameForRootPoint(val.location),
+                       commandBus.crossPaneDragTarget == paneRole.opposite {
+                        commandBus.crossPaneDragTarget = nil
+                        if let base = imageDragStartRect,
+                           let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                            document.textBoxes[idx].rect = base
+                        }
+                        imageDragStartRect = nil
+                        let localOpp = CGPoint(x: val.location.x - oppFrame.minX, y: val.location.y - oppFrame.minY)
+                        let dropCanvasPt = commandBus.state(for: paneRole.opposite).viewport.viewToCanvas(localOpp)
+                        pullExcerptToOppositePane(
+                            kind: .extractedText,
+                            explicitRect: box.rect,
+                            explicitPageIndex: box.pageIndex,
+                            explicitText: box.text,
+                            explicitDropPoint: dropCanvasPt
+                        )
+                        return
+                    }
+                    if commandBus.crossPaneDragTarget == paneRole.opposite {
+                        commandBus.crossPaneDragTarget = nil
+                    }
+                    handleTextBoxDragEnded(boxID: box.id)
+                }
+        )
+        .simultaneousGesture(
+            SpatialTapGesture(count: 2, coordinateSpace: .local)
+                .onEnded { val in
+                    focusPane()
+                    if activeTool == .textBox || isSelectedBox || isEditing {
+                        let localCanvasPt = CGPoint(
+                            x: max(0, min(canonicalW, val.location.x / max(0.1, viewport.zoom))),
+                            y: max(0, min(canonicalH, val.location.y / max(0.1, viewport.zoom)))
+                        )
+                        pendingTextBoxWordSelect = (box.id, RichTextWordSelectionTrigger(localPoint: localCanvasPt))
+                        selectedShapeID = nil
+                        selectedTextBoxID = box.id
+                        editingTextBoxID = box.id
+                    }
+                }
+        )
+        .onTapGesture {
+            if activeTool == .textBox || isEditing {
+                selectedShapeID = nil
+                if isSelectedBox {
+                    editingTextBoxID = box.id
+                } else {
+                    selectedTextBoxID = box.id
+                }
+            }
+        }
+        .allowsHitTesting(isEditing || isSelectedBox)
+        .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+        .zIndex(box.zOrder)
+    }
+
+    func handleTextBoxWidthDragChanged(box: NoteTextBox, translationWidth: CGFloat) {
+        if textBoxWidthDragStart == nil {
+            pushUndoSnapshot()
+            textBoxWidthDragStart = (box.id, box.rect.width)
+        }
+        guard let start = textBoxWidthDragStart,
+              start.id == box.id,
+              let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) else { return }
+        let dx = Double(translationWidth) / Double(viewport.zoom)
+        document.textBoxes[idx].rect.width = max(90.0, start.width + dx)
+    }
+
+    func handleTextBoxDragChanged(
+        box: NoteTextBox,
+        isSelectedBox: Bool,
+        isEditing: Bool,
+        translation: CGSize
+    ) {
+        guard isSelectedBox, !isEditing, !box.isLocked else { return }
+        if imageDragStartRect == nil {
+            pushUndoSnapshot()
+            imageDragStartRect = box.rect
+        }
+        guard let base = imageDragStartRect,
+              let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) else { return }
+        let zoom = Double(viewport.zoom)
+        let dx = Double(translation.width) / zoom
+        let dy = Double(translation.height) / zoom
+        let candidate = RectD(x: base.x + dx, y: base.y + dy, width: base.width, height: base.height)
+        let bounded = clampedLiveCrossPageRect(candidate)
+        document.textBoxes[idx].rect.x = bounded.x
+        document.textBoxes[idx].rect.y = bounded.y
+        document.textBoxes[idx].pageIndex = pageIndex(at: Vec2(bounded.midX, bounded.midY))
+    }
+
+    func handleTextBoxDragEnded(boxID: UUID) {
+        guard imageDragStartRect != nil else { return }
+        if let idx = document.textBoxes.firstIndex(where: { $0.id == boxID }) {
+            let snapped = clampedEmbedRect(document.textBoxes[idx].rect)
+            document.textBoxes[idx].rect = snapped.rect
+            document.textBoxes[idx].pageIndex = snapped.pageIndex
+            StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
+                &document.textBoxes[idx],
+                in: document.stickers,
+                inkZOrder: document.inkZOrder,
+                layoutMode: document.layoutMode
+            )
+        }
+        imageDragStartRect = nil
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    @ViewBuilder
+    var lassoSelectionOverlay: some View {
+        // C. Lasso Visual Selection Outline (Freeform keeps true freeform contour; Box keeps clean rect)
+        if let sRect = shiftedLassoRect {
+            let tl = viewport.canvasToView(Vec2(sRect.x, sRect.y))
+            let w = max(44, CGFloat(sRect.width) * viewport.zoom)
+            let h = max(44, CGFloat(sRect.height) * viewport.zoom)
+
+            if !styleState.lassoBoxMode && shiftedLassoPolygon.count >= 3 {
+                Path { p in
+                    let vPts = shiftedLassoPolygon.map { viewport.canvasToView($0) }
+                    p.move(to: vPts[0])
+                    for pt in vPts.dropFirst() {
+                        p.addLine(to: pt)
+                    }
+                    p.closeSubpath()
+                }
+                .fill(palette.accentBlue.opacity(0.06))
+                .overlay(
+                    Path { p in
+                        let vPts = shiftedLassoPolygon.map { viewport.canvasToView($0) }
+                        p.move(to: vPts[0])
+                        for pt in vPts.dropFirst() {
+                            p.addLine(to: pt)
+                        }
+                        p.closeSubpath()
+                    }
+                    .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                )
+                .allowsHitTesting(false)
+            } else {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(palette.accentBlue.opacity(0.06))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    )
+                    .frame(width: w, height: h)
+                    .allowsHitTesting(false)
+                    .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+            }
+
+            // Compact bounded grab handle at top-left edge so touch OR Pencil can also drag cleanly
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                    .font(.system(size: 11, weight: .bold))
+                Text("Move")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(palette.accentBadgeForeground)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(palette.accentBadgeBackground, in: Capsule())
+            .shadow(radius: 4)
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+                    .onChanged { val in
+                        focusPane()
+                        if oppositePaneFrameForRootPoint(val.location) != nil {
+                            lassoDragTranslationCanvas = .zero
+                            commandBus.crossPaneDragTarget = paneRole.opposite
+                            commandBus.crossPaneDragKindLabel = "Drop to Pull Linked Excerpt"
+                            return
+                        }
+                        if commandBus.crossPaneDragTarget == paneRole.opposite {
+                            commandBus.crossPaneDragTarget = nil
+                        }
+                        lassoDragTranslationCanvas = clampedLassoDragTranslation(Vec2(
+                            Double(val.translation.width / viewport.zoom),
+                            Double(val.translation.height / viewport.zoom)
+                        ))
+                    }
+                    .onEnded { val in
+                        if let oppFrame = oppositePaneFrameForRootPoint(val.location),
+                           commandBus.crossPaneDragTarget == paneRole.opposite {
+                            commandBus.crossPaneDragTarget = nil
+                            lassoDragTranslationCanvas = .zero
+                            let localOpp = CGPoint(x: val.location.x - oppFrame.minX, y: val.location.y - oppFrame.minY)
+                            let dropCanvasPt = commandBus.state(for: paneRole.opposite).viewport.viewToCanvas(localOpp)
+                            pullExcerptToOppositePane(
+                                kind: .visualSnapshot,
+                                explicitDropPoint: dropCanvasPt
+                            )
+                            return
+                        }
+                        if commandBus.crossPaneDragTarget == paneRole.opposite {
+                            commandBus.crossPaneDragTarget = nil
+                        }
+                        commitLassoTranslation()
+                    }
+            )
+            .position(x: tl.x + 36, y: max(26, tl.y - 16))
+
+            // Corner resize anchors (same handle visuals as element transforms):
+            // drag a corner to scale the whole selection about the opposite corner.
+            ForEach(0..<4, id: \.self) { cornerIdx in
+                lassoResizeCornerHandle(
+                    cornerIndex: cornerIdx,
+                    tl: tl,
+                    w: w,
+                    h: h
+                )
+            }
+
+            if isKeyObjectAlignmentMode {
+                let selSets = currentLassoSelectionSets
+                if selSets.count >= 2 {
+                    keyObjectSelectionOverlay(
+                        selection: selSets,
+                        lassoTopLeft: tl,
+                        lassoWidth: w,
+                        selectionRect: sRect
+                    )
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    func keyObjectSelectionOverlay(
+        selection: CanvasSelectionSets,
+        lassoTopLeft tl: CGPoint,
+        lassoWidth w: CGFloat,
+        selectionRect: RectD
+    ) -> some View {
+        let elementsByAreaDesc = CanvasSelectionTransforms
+            .selectedElementRects(of: document, selection: selection)
+            .sorted { ($0.rect.width * $0.rect.height) > ($1.rect.width * $1.rect.height) }
+
+        // Transparent tap targets over each selected object (smaller nested items sit above larger containers).
+        ForEach(elementsByAreaDesc, id: \.id) { item in
+            let shifted = RectD(
+                x: item.rect.x + lassoDragTranslationCanvas.x,
+                y: item.rect.y + lassoDragTranslationCanvas.y,
+                width: item.rect.width,
+                height: item.rect.height
+            )
+            let itemTL = viewport.canvasToView(Vec2(shifted.x, shifted.y))
+            let itemW = max(24, CGFloat(shifted.width) * viewport.zoom)
+            let itemH = max(24, CGFloat(shifted.height) * viewport.zoom)
+            Color.white.opacity(0.001)
+                .frame(width: itemW, height: itemH)
+                .contentShape(Rectangle())
+                .position(x: itemTL.x + itemW * 0.5, y: itemTL.y + itemH * 0.5)
+                .onTapGesture {
+                    focusPane()
+                    alignmentKeyObjectID = item.id
+                    onShowToast("Key Object locked — choose an Align option")
+                }
+        }
+
+        if let keyID = alignmentKeyObjectID,
+           let rawKeyRect = CanvasSelectionTransforms.rectForSelectedElement(id: keyID, in: document, selection: selection) {
+            let kTL = viewport.canvasToView(Vec2(rawKeyRect.x + lassoDragTranslationCanvas.x, rawKeyRect.y + lassoDragTranslationCanvas.y))
+            let kW = max(18, CGFloat(rawKeyRect.width) * viewport.zoom)
+            let kH = max(18, CGFloat(rawKeyRect.height) * viewport.zoom)
+
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.orange.opacity(0.09))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color.white.opacity(0.9), lineWidth: 5)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color.orange, lineWidth: 3)
+                )
+                .frame(width: kW, height: kH)
+                .allowsHitTesting(false)
+                .position(x: kTL.x + kW * 0.5, y: kTL.y + kH * 0.5)
+
+            HStack(spacing: 3) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 9, weight: .bold))
+                Text("Key")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Color.orange, in: Capsule())
+            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+            .allowsHitTesting(false)
+            .position(x: kTL.x + kW * 0.5, y: max(18, kTL.y - 14))
+        } else {
+            Text("Tap any selected object to lock as Key Object")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.orange, in: Capsule())
+                .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+                .allowsHitTesting(false)
+                .position(x: tl.x + w * 0.5, y: max(20, tl.y - 36))
+        }
+    }
+
+    /// One corner resize anchor for the lasso selection. Mirrors the white
+    /// circle + accent ring look of the shape/image/text transform handles.
+    @ViewBuilder
+    func lassoResizeCornerHandle(
+        cornerIndex: Int,
+        tl: CGPoint,
+        w: CGFloat,
+        h: CGFloat
+    ) -> some View {
+        // (nx, ny) selects which corner of the selection rect this is.
+        let specs: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        let spec = specs[cornerIndex]
+        Circle()
+            .fill(Color.white)
+            .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
+            .frame(width: 14, height: 14)
+            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            .overlay(
+                Circle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 4, height: 4)
+                    .allowsHitTesting(false)
+            )
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .position(x: tl.x + spec.0 * w, y: tl.y + spec.1 * h)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .onChanged { val in
+                        startOrContinueLassoResize(corner: spec, translation: val.translation)
+                    }
+                    .onEnded { _ in
+                        finishLassoResize()
+                    }
+            )
+    }
+
+    func startOrContinueLassoResize(
+        corner spec: (CGFloat, CGFloat),
+        translation: CGSize
+    ) {
+        focusPane()
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+        if lassoResizeStartRect == nil {
+            // Ignore the zero-translation first tick so a bare tap on a handle
+            // never pushes an undo entry.
+            guard translation.width != 0 || translation.height != 0 else { return }
+            let selection = currentLassoSelectionSets
+            guard !selection.isEmpty else { return }
+            let snapshot = CanvasSelectionTransforms.captureScaleSnapshot(of: document, selection: selection)
+            guard !snapshot.isEmpty else { return }
+            pushUndoSnapshot()
+            lassoResizeStartRect = lassoSelectionRect
+            lassoResizeBasePolygon = lassoSelectionPolygon
+            lassoResizeSnapshot = snapshot
+            lassoResizeCorner = spec
+        }
+        guard let base = lassoResizeStartRect,
+              let snapshot = lassoResizeSnapshot,
+              let corner = lassoResizeCorner else { return }
+
+        let dx = Double(translation.width / viewport.zoom)
+        let dy = Double(translation.height / viewport.zoom)
+        // Anchor = the corner opposite the dragged one.
+        let anchor = Vec2(
+            corner.0 == 0 ? base.maxX : base.x,
+            corner.1 == 0 ? base.maxY : base.y
+        )
+        let minSide = 24.0
+        var newW = max(minSide, corner.0 == 0 ? base.width - dx : base.width + dx)
+        var newH = max(minSide, corner.1 == 0 ? base.height - dy : base.height + dy)
+        // Two-finger Shift hold: lock the resize to the selection's existing
+        // aspect ratio so strokes/images scale uniformly in their own shape.
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+            if abs(dx) >= abs(dy) {
+                newH = max(minSide, newW * base.height / max(base.width, 1.0))
+            } else {
+                newW = max(minSide, newH * base.width / max(base.height, 1.0))
+            }
+        }
+        // Pages mode: keep the scaled selection inside the current page so the
+        // lasso resize can never push elements past the page boundary.
+        if document.layoutMode != .whiteboard, !document.pages.isEmpty {
+            let bounds = pageBoundsRect(forPageIndex: pageIndex(at: Vec2(base.midX, base.midY)))
+            let margin = 8.0
+            if corner.0 == 0 {
+                newW = min(newW, max(minSide, anchor.x - (bounds.x + margin)))
+            } else {
+                newW = min(newW, max(minSide, (bounds.maxX - margin) - anchor.x))
+            }
+            if corner.1 == 0 {
+                newH = min(newH, max(minSide, anchor.y - (bounds.y + margin)))
+            } else {
+                newH = min(newH, max(minSide, (bounds.maxY - margin) - anchor.y))
+            }
+        }
+        let sx = newW / max(base.width, 1.0)
+        let sy = newH / max(base.height, 1.0)
+        guard sx > 0.02, sy > 0.02, (sx != 1.0 || sy != 1.0) else { return }
+
+        var doc = document
+        CanvasSelectionTransforms.applyScale(
+            snapshot,
+            scaleX: sx,
+            scaleY: sy,
+            anchor: anchor,
+            into: &doc,
+            pageIndexForPoint: { pageIndex(at: $0) }
+        )
+        doc.modifiedAt = Date()
+        document = doc
+
+        // Track the selection outline live so the handles stay under the finger.
+        let newRect = RectD(
+            x: corner.0 == 1 ? anchor.x : anchor.x - newW,
+            y: corner.1 == 1 ? anchor.y : anchor.y - newH,
+            width: newW,
+            height: newH
+        )
+        lassoSelectionRect = newRect
+        if !lassoResizeBasePolygon.isEmpty {
+            lassoSelectionPolygon = lassoResizeBasePolygon.map { p in
+                Vec2(anchor.x + (p.x - anchor.x) * sx, anchor.y + (p.y - anchor.y) * sy)
+            }
+        }
+        // Keep the Metal ink layer live: selected strokes move in the spatial
+        // index as they scale (same incremental pattern as the eraser gesture).
+        let sSet = Set(lassoSelectedStrokeIDs)
+        if !sSet.isEmpty {
+            for stroke in doc.strokes where sSet.contains(stroke.id) {
+                spatialIndex.remove(id: stroke.id)
+                spatialIndex.insert(stroke)
+            }
+            canvasStructureNonce += 1
+        }
+    }
+
+    func finishLassoResize() {
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        guard lassoResizeStartRect != nil else { return }
+        // A Shift-locked resize just committed: the modifier fingers will lift
+        // next, and that lift must not fire a two-finger-tap Undo.
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
+        lassoResizeStartRect = nil
+        lassoResizeSnapshot = nil
+        lassoResizeCorner = nil
+        lassoResizeBasePolygon = []
+        spatialIndex.rebuild(from: document.strokes)
+        recomputeLassoSelectionBounds()
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    var currentLassoSelectionSets: CanvasSelectionSets {
+        CanvasSelectionSets(
+            strokes: Set(lassoSelectedStrokeIDs),
+            shapes: Set(lassoSelectedShapeIDs),
+            textBoxes: Set(lassoSelectedTextBoxIDs),
+            images: Set(lassoSelectedImageIDs),
+            stickers: Set(lassoSelectedStickerIDs),
+            mediaEmbeds: Set(lassoSelectedMediaIDs),
+            tapes: Set(lassoSelectedTapeIDs),
+            mindMaps: Set(lassoSelectedMindMapIDs),
+            pins: Set(lassoSelectedPinIDs),
+            tables: Set(lassoSelectedTableIDs),
+            whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
+        )
+    }
+
+    @ViewBuilder
+    var embeddedImageOverlaysLayer: some View {
+        // D. Embedded Photos & Scanned Document Images (UUID-safe direct lookup: avoids ForEach($document.images) index bindings!)
+        if let imgID = selectedImageID,
+           let imgObj = document.images.first(where: { $0.id == imgID }) {
+            let isLassoMoving = Set(lassoSelectedImageIDs).contains(imgObj.id)
+            let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
+            let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
+            let tl = viewport.canvasToView(Vec2(imgObj.rect.x + dxCanvas, imgObj.rect.y + dyCanvas))
+            let w = max(32, CGFloat(imgObj.rect.width) * viewport.zoom)
+            let h = max(32, CGFloat(imgObj.rect.height) * viewport.zoom)
+
+            ZStack {
+                Color.white.opacity(0.001)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 4, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+                            .onChanged { val in
+                                focusPane()
+                                selectedImageID = imgID
+                                if imageDragStartRect == nil {
+                                    imageDragStartRect = document.images.first(where: { $0.id == imgID })?.rect
+                                }
+                                if oppositePaneFrameForRootPoint(val.location) != nil,
+                                   let base = imageDragStartRect,
+                                   let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                    document.images[idx].rect = base
+                                    commandBus.crossPaneDragTarget = paneRole.opposite
+                                    commandBus.crossPaneDragKindLabel = "Drop to Pull Linked Image"
+                                    return
+                                }
+                                if commandBus.crossPaneDragTarget == paneRole.opposite {
+                                    commandBus.crossPaneDragTarget = nil
+                                }
+                                if !hasPushedImageMoveUndo {
+                                    pushUndoSnapshot()
+                                    hasPushedImageMoveUndo = true
+                                }
+                                if let base = imageDragStartRect,
+                                   let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                    let candidate = RectD(
+                                        x: base.x + Double(val.translation.width / viewport.zoom),
+                                        y: base.y + Double(val.translation.height / viewport.zoom),
+                                        width: base.width,
+                                        height: base.height
+                                    )
+                                    let bounded = clampedLiveCrossPageRect(candidate)
+                                    document.images[idx].rect = bounded
+                                    document.images[idx].pageIndex = pageIndex(at: Vec2(bounded.midX, bounded.midY))
+                                }
+                            }
+                            .onEnded { val in
+                                if let oppFrame = oppositePaneFrameForRootPoint(val.location),
+                                   commandBus.crossPaneDragTarget == paneRole.opposite,
+                                   let base = imageDragStartRect {
+                                    commandBus.crossPaneDragTarget = nil
+                                    if let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                        document.images[idx].rect = base
+                                    }
+                                    imageDragStartRect = nil
+                                    hasPushedImageMoveUndo = false
+                                    let localOpp = CGPoint(x: val.location.x - oppFrame.minX, y: val.location.y - oppFrame.minY)
+                                    let dropCanvasPt = commandBus.state(for: paneRole.opposite).viewport.viewToCanvas(localOpp)
+                                    pullExcerptToOppositePane(
+                                        kind: .visualSnapshot,
+                                        explicitRect: imgObj.rect,
+                                        explicitPageIndex: imgObj.pageIndex,
+                                        explicitImageFilename: imgObj.assetFilename,
+                                        explicitDropPoint: dropCanvasPt
+                                    )
+                                    return
+                                }
+                                if let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                    let snapped = clampedEmbedRect(document.images[idx].rect)
+                                    document.images[idx].rect = snapped.rect
+                                    document.images[idx].pageIndex = snapped.pageIndex
+                                }
+                                if commandBus.crossPaneDragTarget == paneRole.opposite {
+                                    commandBus.crossPaneDragTarget = nil
+                                }
+                                imageDragStartRect = nil
+                                hasPushedImageMoveUndo = false
+                                document.modifiedAt = Date()
+                                onSaveDocument(document)
+                            }
+                    )
+                    .simultaneousGesture(
+                        LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                            .onEnded { _ in
+                                focusPane()
+                                selectedImageID = imgID
+                                longPressCanvasMenuPoint = Vec2(
+                                    imgObj.rect.midX,
+                                    max(imgObj.rect.y + 32, imgObj.rect.midY - min(imgObj.rect.height * 0.2, 60))
+                                )
+                            }
+                    )
+                    .onTapGesture {
+                        focusPane()
+                        selectedImageID = nil
+                    }
+
+                Rectangle()
+                    .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                    .allowsHitTesting(false)
+                imageResizeHandles(imageID: imgID, width: w, height: h)
+            }
+            .frame(width: w, height: h)
+            .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+        }
+    }
+
+    @ViewBuilder
+    func imageResizeHandles(imageID: UUID, width: CGFloat, height: CGFloat) -> some View {
+        let corners: [(CGFloat, CGFloat, Bool, Bool)] = [
+            (0, 0, true, true),
+            (1, 0, false, true),
+            (0, 1, true, false),
+            (1, 1, false, false)
+        ]
+        ForEach(0..<corners.count, id: \.self) { i in
+            let spec = corners[i]
+            ZStack {
+                Color.clear
+                    .frame(width: 48, height: 48)
+                    .contentShape(Rectangle())
+                Circle()
+                    .fill(Color.white)
+                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2.2))
+                    .frame(width: 18, height: 18)
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            }
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .onChanged { val in
+                        focusPane()
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                        if imageDragStartRect == nil {
+                            pushUndoSnapshot()
+                            imageDragStartRect = document.images.first(where: { $0.id == imageID })?.rect
+                        }
+                        guard let base = imageDragStartRect,
+                              let idx = document.images.firstIndex(where: { $0.id == imageID }) else { return }
+                        let dx = Double(val.translation.width / viewport.zoom)
+                        let dy = Double(val.translation.height / viewport.zoom)
+                        var nx = base.x
+                        var ny = base.y
+                        var nw = base.width
+                        var nh = base.height
+                        if spec.2 {
+                            let shift = min(dx, base.width - 36)
+                            nx += shift
+                            nw -= shift
+                        } else {
+                            nw = max(36, base.width + dx)
+                        }
+                        if spec.3 {
+                            let shift = min(dy, base.height - 36)
+                            ny += shift
+                            nh -= shift
+                        } else {
+                            nh = max(36, base.height + dy)
+                        }
+                        // Two-finger Shift hold: lock to the image's existing
+                        // aspect ratio so it scales uniformly.
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                            if abs(dx) >= abs(dy) {
+                                nh = max(36, nw * base.height / max(base.width, 1.0))
+                                if spec.3 { ny = base.maxY - nh } // top edge dragged: keep bottom anchored
+                            } else {
+                                nw = max(36, nh * base.width / max(base.height, 1.0))
+                                if spec.2 { nx = base.maxX - nw } // left edge dragged: keep right anchored
+                            }
+                        }
+                        let candidate = RectD(x: nx, y: ny, width: nw, height: nh)
+                        let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
+                        document.images[idx].rect = clampedEmbedResizeRect(
+                            candidate,
+                            pageIndex: pIdx,
+                            minWidth: 36,
+                            minHeight: 36
+                        )
+                    }
+                    .onEnded { _ in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                        // A Shift-locked image resize just committed: the
+                        // modifier fingers lift next — never read as Undo.
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+                            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+                        }
+                        imageDragStartRect = nil
+                        document.modifiedAt = Date()
+                        onSaveDocument(document)
+                    }
+            )
+            .position(x: spec.0 * width, y: spec.1 * height)
+        }
+    }
+
+    static func constrainedShapeAspectAndVertices(
+        for shape: ShapeObject,
+        base: RectD
+    ) -> (aspect: Double, snappedVertices: [Vec2]?) {
+        guard shape.kind == .triangle else {
+            return (1.0, nil)
+        }
+        let eqAspect = sqrt(3.0) * 0.5
+        guard let verts = shape.customVertices, verts.count == 3 else {
+            return (eqAspect, nil)
+        }
+        let pts = verts.map { Vec2($0.x * max(base.width, 1.0), $0.y * max(base.height, 1.0)) }
+        var bestIdx = 0
+        var bestAngle = 0.0
+        for i in 0..<3 {
+            let prev = pts[(i + 2) % 3]
+            let cur = pts[i]
+            let next = pts[(i + 1) % 3]
+            let u = prev - cur
+            let v = next - cur
+            let lu = hypot(u.x, u.y)
+            let lv = hypot(v.x, v.y)
+            if lu > 1e-4 && lv > 1e-4 {
+                let cosA = min(max((u.x * v.x + u.y * v.y) / (lu * lv), -1.0), 1.0)
+                let ang = acos(cosA)
+                if ang > bestAngle {
+                    bestAngle = ang
+                    bestIdx = i
+                }
+            }
+        }
+        // >= 75 deg -> snap to perfect 45-45-90 right-angled triangle
+        if bestAngle >= (75.0 * .pi / 180.0) {
+            let rx = verts[bestIdx].x < 0.5 ? 0.0 : 1.0
+            let ry = verts[bestIdx].y < 0.5 ? 0.0 : 1.0
+            let iA = (bestIdx + 1) % 3
+            let iB = (bestIdx + 2) % 3
+            var out = verts
+            out[bestIdx] = Vec2(rx, ry)
+            let dAx = abs(verts[iA].x - rx)
+            let dBx = abs(verts[iB].x - rx)
+            if dAx >= dBx {
+                out[iA] = Vec2(1.0 - rx, ry)
+                out[iB] = Vec2(rx, 1.0 - ry)
+            } else {
+                out[iA] = Vec2(rx, 1.0 - ry)
+                out[iB] = Vec2(1.0 - rx, ry)
+            }
+            return (1.0, out)
+        }
+        // Otherwise snap to upright or inverted equilateral triangle
+        let sortedY = verts.sorted { $0.y < $1.y }
+        let pointsUp = (sortedY[1].y - sortedY[0].y) >= (sortedY[2].y - sortedY[1].y)
+        let eqVerts = pointsUp
+            ? [Vec2(0.5, 0.0), Vec2(1.0, 1.0), Vec2(0.0, 1.0)]
+            : [Vec2(0.0, 0.0), Vec2(1.0, 0.0), Vec2(0.5, 1.0)]
+        return (eqAspect, eqVerts)
+    }
+
+    @ViewBuilder
+    func shapeResizeHandles(shape: ShapeObject, width: CGFloat, height: CGFloat) -> some View {
+        let shapeID = shape.id
+        let handleOffsets: [(CGFloat, CGFloat, Bool, Bool, Bool, Bool)] = [
+            // (nx, ny, movesMinX, movesMinY, movesMaxX, movesMaxY)
+            (0, 0, true, true, false, false),
+            (0.5, 0, false, true, false, false),
+            (1, 0, false, true, true, false),
+            (0, 0.5, true, false, false, false),
+            (1, 0.5, false, false, true, false),
+            (0, 1, true, false, false, true),
+            (0.5, 1, false, false, false, true),
+            (1, 1, false, false, true, true)
+        ]
+
+        ForEach(0..<handleOffsets.count, id: \.self) { i in
+            let spec = handleOffsets[i]
+            ZStack {
+                Color.clear
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+                Circle()
+                    .fill(Color.white)
+                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
+                    .frame(width: 14, height: 14)
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            }
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .onChanged { val in
+                            focusPane()
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                            let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
+                            if shapeDragStartRect == nil {
+                                pushUndoSnapshot()
+                                shapeDragStartRect = currentShape.rect
+                                shapeDragStartVertices = currentShape.customVertices
+                            }
+                            guard let base = shapeDragStartRect else { return }
+                            let dx = Double(val.translation.width / viewport.zoom)
+                            let dy = Double(val.translation.height / viewport.zoom)
+                            var newX = base.x
+                            var newY = base.y
+                            var newW = base.width
+                            var newH = base.height
+                            if spec.2 { let d = min(dx, base.width - 20); newX += d; newW -= d }
+                            if spec.3 { let d = min(dy, base.height - 20); newY += d; newH -= d }
+                            if spec.4 { newW = max(20, base.width + dx) }
+                            if spec.5 { newH = max(20, base.height + dy) }
+
+                            if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                                let specResult = Self.constrainedShapeAspectAndVertices(for: currentShape, base: base)
+                                let aspect = specResult.aspect
+                                let movesX = spec.2 || spec.4
+                                let movesY = spec.3 || spec.5
+                                if movesX && movesY {
+                                    let drivenW = max(20.0, max(newW, newH / aspect))
+                                    let drivenH = drivenW * aspect
+                                    newX = spec.2 ? (base.maxX - drivenW) : base.x
+                                    newY = spec.3 ? (base.maxY - drivenH) : base.y
+                                    newW = drivenW
+                                    newH = drivenH
+                                } else if movesY {
+                                    let drivenH = max(20.0, newH)
+                                    let drivenW = max(20.0, drivenH / aspect)
+                                    newX = base.midX - drivenW * 0.5
+                                    newY = spec.3 ? (base.maxY - drivenH) : base.y
+                                    newW = drivenW
+                                    newH = drivenH
+                                } else {
+                                    let drivenW = max(20.0, newW)
+                                    let drivenH = max(20.0, drivenW * aspect)
+                                    newX = spec.2 ? (base.maxX - drivenW) : base.x
+                                    newY = base.midY - drivenH * 0.5
+                                    newW = drivenW
+                                    newH = drivenH
+                                }
+                                if let snappedVerts = specResult.snappedVertices,
+                                   let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) {
+                                    document.shapes[idx].customVertices = snappedVerts
+                                }
+                            } else if let idx = document.shapes.firstIndex(where: { $0.id == shapeID }),
+                                      document.shapes[idx].customVertices != shapeDragStartVertices {
+                                document.shapes[idx].customVertices = shapeDragStartVertices
+                            }
+
+                            var nextRect = RectD(x: newX, y: newY, width: newW, height: newH)
+                            if document.layoutMode != .whiteboard {
+                                nextRect = clampedShapeRect(nextRect, within: pageBoundsRect(forPageIndex: currentShape.pageIndex))
+                            }
+                            liveShapeTransform = (shapeID, nextRect, currentShape.rotation)
+                        }
+                        .onEnded { _ in
+                            commitDirectShapeTransform(shapeID: shapeID)
+                        }
+                )
+                .position(x: spec.0 * width, y: spec.1 * height)
+        }
+    }
+
+    @ViewBuilder
+    func shapeChainDirectionalHandles(shape: ShapeObject, width: CGFloat, height: CGFloat) -> some View {
+        let shapeID = shape.id
+        let isRotatableClosed = shape.kind != .arrow && shape.kind != .connector
+        if isRotatableClosed {
+            let specs: [(ShapeChainDirection, String, CGFloat, CGFloat)] = [
+                (.up, "arrow.up", width * 0.5, -20),
+                (.right, "arrow.right", width + 20, height * 0.5),
+                (.down, "arrow.down", width * 0.5, height + 20),
+                (.left, "arrow.left", -20, height * 0.5)
+            ]
+            ForEach(Array(specs.enumerated()), id: \.offset) { _, spec in
+                if chainDirectionFits(shape: shape, direction: spec.0) {
+                    Button {
+                        chainNewShapeFrom(shapeID: shapeID, direction: spec.0)
+                    } label: {
+                        Image(systemName: spec.1)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(palette.accentBlue, in: Circle())
+                            .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                            .shadow(color: .black.opacity(0.24), radius: 3, y: 1)
+                    }
+                    .buttonStyle(.plain)
+                    .contentShape(Circle().inset(by: -8))
+                    .position(x: spec.2, y: spec.3)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    func shapeRotateKnob(shape: ShapeObject, width: CGFloat, height: CGFloat, centerScreen: CGPoint) -> some View {
+        let shapeID = shape.id
+        ZStack {
+            Rectangle()
+                .fill(palette.accentBlue.opacity(0.65))
+                .frame(width: 1.5, height: 14)
+                .position(x: width * 0.5, y: height + 36)
+                .allowsHitTesting(false)
+
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(palette.accentBlue)
+                .frame(width: 24, height: 24)
+                .background(Color.white, in: Circle())
+                .overlay(Circle().stroke(palette.accentBlue, lineWidth: 1.8))
+                .shadow(radius: 3)
+                .contentShape(Circle().inset(by: -10))
+                .gesture(
+                    DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .onChanged { val in
+                            focusPane()
+                            let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
+                            if shapeRotateStartAngle == nil {
+                                pushUndoSnapshot()
+                                shapeRotateStartAngle = currentShape.rotation
+                            }
+                            let dx = Double(val.location.x - centerScreen.x)
+                            let dy = Double(val.location.y - centerScreen.y)
+                            var rawAngle = atan2(dy, dx) - (.pi * 0.5)
+                            // Snap strictly to 45 deg when Shift finger held, or lightly near 45 deg otherwise
+                            let step = Double.pi / 4.0
+                            let snapped = (rawAngle / step).rounded() * step
+                            if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) || abs(rawAngle - snapped) < 0.055 {
+                                rawAngle = snapped
+                            }
+                            let baseRect = (liveShapeTransform?.id == shapeID) ? liveShapeTransform!.rect : currentShape.rect
+                            liveShapeTransform = (shapeID, baseRect, rawAngle)
+                        }
+                        .onEnded { _ in
+                            commitDirectShapeTransform(shapeID: shapeID)
+                        }
+                )
+                .position(x: width * 0.5, y: height + 49)
+        }
+    }
+
+    enum ShapeChainDirection {
+        case up, right, down, left
+    }
+
+    /// Pages mode only: a chain handle is shown only when the chained shape
+    /// would land fully inside the current page. Chaining in a direction that
+    /// would overflow the page boundary is hidden/disabled.
+    func chainDirectionFits(shape: ShapeObject, direction: ShapeChainDirection) -> Bool {
+        guard document.layoutMode != .whiteboard else { return true }
+        let localDir: Vec2
+        let halfExtent: Double
+        switch direction {
+        case .up:
+            localDir = Vec2(0, -1)
+            halfExtent = shape.rect.height * 0.5
+        case .right:
+            localDir = Vec2(1, 0)
+            halfExtent = shape.rect.width * 0.5
+        case .down:
+            localDir = Vec2(0, 1)
+            halfExtent = shape.rect.height * 0.5
+        case .left:
+            localDir = Vec2(-1, 0)
+            halfExtent = shape.rect.width * 0.5
+        }
+        let cosR = cos(shape.rotation)
+        let sinR = sin(shape.rotation)
+        let dir = Vec2(
+            localDir.x * cosR - localDir.y * sinR,
+            localDir.x * sinR + localDir.y * cosR
+        )
+        let center = Vec2(
+            shape.rect.x + shape.rect.width * 0.5,
+            shape.rect.y + shape.rect.height * 0.5
+        )
+        let gap = 64.0
+        let nextCenter = center + Vec2(
+            dir.x * (halfExtent * 2.0 + gap),
+            dir.y * (halfExtent * 2.0 + gap)
+        )
+        // Rotation-invariant bounding radius of the would-be shape.
+        let radius = 0.5 * (shape.rect.width * shape.rect.width
+            + shape.rect.height * shape.rect.height).squareRoot() + 2.0
+        let bounds = pageBoundsRect(forPageIndex: shape.pageIndex)
+        let inset = bounds.insetBy(dx: radius, dy: radius)
+        guard inset.width > 0, inset.height > 0 else { return false }
+        return nextCenter.x >= inset.minX && nextCenter.x <= inset.maxX
+            && nextCenter.y >= inset.minY && nextCenter.y <= inset.maxY
+    }
+
+    func chainNewShapeFrom(shapeID: UUID, direction: ShapeChainDirection) {
+        guard let source = document.shapes.first(where: { $0.id == shapeID }),
+              source.kind != .arrow && source.kind != .connector,
+              chainDirectionFits(shape: source, direction: direction) else { return }
+        pushUndoSnapshot()
+
+        let localDir: Vec2
+        let halfExtent: Double
+        switch direction {
+        case .up:
+            localDir = Vec2(0, -1)
+            halfExtent = source.rect.height * 0.5
+        case .right:
+            localDir = Vec2(1, 0)
+            halfExtent = source.rect.width * 0.5
+        case .down:
+            localDir = Vec2(0, 1)
+            halfExtent = source.rect.height * 0.5
+        case .left:
+            localDir = Vec2(-1, 0)
+            halfExtent = source.rect.width * 0.5
+        }
+
+        let cosR = cos(source.rotation)
+        let sinR = sin(source.rotation)
+        let dir = Vec2(
+            localDir.x * cosR - localDir.y * sinR,
+            localDir.x * sinR + localDir.y * cosR
+        )
+        let gap = 64.0
+        let sourceCenter = Vec2(
+            source.rect.x + source.rect.width * 0.5,
+            source.rect.y + source.rect.height * 0.5
+        )
+        let arrowStart = sourceCenter + Vec2(dir.x * halfExtent, dir.y * halfExtent)
+        let arrowEnd = arrowStart + Vec2(dir.x * gap, dir.y * gap)
+        let newCenter = arrowEnd + Vec2(dir.x * halfExtent, dir.y * halfExtent)
+
+        let connector = ShapeObject(
+            kind: .arrow,
+            rect: arrowBoundingRect(start: arrowStart, end: arrowEnd, control: nil),
+            strokeColor: source.strokeColor,
+            fillColor: nil,
+            strokeWidth: max(2.0, source.strokeWidth),
+            dashPattern: source.dashPattern,
+            pageIndex: source.pageIndex,
+            lineStart: arrowStart,
+            lineEnd: arrowEnd,
+            toolKind: source.toolKind,
+            zOrder: source.zOrder - 0.1
+        )
+        let newRect = RectD(
+            x: newCenter.x - source.rect.width * 0.5,
+            y: newCenter.y - source.rect.height * 0.5,
+            width: source.rect.width,
+            height: source.rect.height
+        )
+        var nextShape = ShapeObject(
+            kind: source.kind,
+            rect: newRect,
+            rotation: source.rotation,
+            strokeColor: source.strokeColor,
+            fillColor: source.fillColor,
+            strokeWidth: source.strokeWidth,
+            dashPattern: source.dashPattern,
+            pageIndex: source.pageIndex,
+            labelText: nil,
+            customVertices: source.customVertices,
+            polygonSides: source.polygonSides,
+            cornerRadius: source.cornerRadius,
+            isLocked: false,
+            toolKind: source.toolKind,
+            zOrder: source.zOrder,
+            parentStickerID: source.parentStickerID
+        )
+        StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
+            &nextShape,
+            in: document.stickers,
+            layoutMode: document.layoutMode
+        )
+
+        document.shapes.append(connector)
+        document.shapes.append(nextShape)
+        selectedShapeID = nextShape.id
+        editingShapeLabelID = nil
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    func arrowBoundingRect(start: Vec2, end: Vec2, control: Vec2?) -> RectD {
+        let pts = control.map { [start, end, $0] } ?? [start, end]
+        let b = RectD.bounding(points: pts, padding: 6.0)
+        return RectD(x: b.x, y: b.y, width: max(16.0, b.width), height: max(16.0, b.height))
+    }
+
+    func arrowCurveHitPath(p1: CGPoint, p2: CGPoint, pCtrl: CGPoint?) -> Path {
+        var path = Path()
+        path.move(to: p1)
+        if let cp = pCtrl {
+            path.addQuadCurve(to: p2, control: cp)
+        } else {
+            path.addLine(to: p2)
+        }
+        return path
+    }
+
+    @ViewBuilder
+    func arrowShapeOverlay(shape: ShapeObject, lassoShifted: Bool) -> some View {
+        let shapeID = shape.id
+        let shift = (lassoShifted && !shape.isLocked) ? lassoDragTranslationCanvas : .zero
+        let liveOv = (liveArrowTransform?.id == shapeID) ? liveArrowTransform : nil
+        let baseStart = liveOv?.start ?? shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+        let baseEnd = liveOv?.end ?? shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+        let baseCtrl = (liveOv != nil) ? liveOv?.control : shape.controlPoint
+        let sPt = baseStart + shift
+        let ePt = baseEnd + shift
+        let cPt = baseCtrl.map { $0 + shift }
+        let midCanvas = cPt.map { ($0 * 2.0 + sPt + ePt) * 0.25 } ?? (sPt + ePt) * 0.5
+
+        let p1 = viewport.canvasToView(sPt)
+        let p2 = viewport.canvasToView(ePt)
+        let pCtrl = cPt.map { viewport.canvasToView($0) }
+        let pMid = viewport.canvasToView(midCanvas)
+        let isSel = (selectedShapeID == shapeID)
+        let hitEnabled = isSel
+        let hitPath = arrowCurveHitPath(p1: p1, p2: p2, pCtrl: pCtrl)
+            .strokedPath(StrokeStyle(lineWidth: 28, lineCap: .round, lineJoin: .round))
+
+        ZStack(alignment: .topLeading) {
+            hitPath
+                .fill(Color.white.opacity(0.001))
+                .contentShape(hitPath)
+                .allowsHitTesting(hitEnabled)
+                .onTapGesture {
+                    focusPane()
+                    selectedTextBoxID = nil
+                    editingShapeLabelID = nil
+                    selectedShapeID = shapeID
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 4, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .onChanged { value in
+                            focusPane()
+                            let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
+                            guard (activeTool == .shapes || isSel), !currentShape.isLocked else { return }
+                            selectedShapeID = shapeID
+                            selectedTextBoxID = nil
+                            if arrowDragStart == nil {
+                                pushUndoSnapshot()
+                                arrowDragStart = (baseStart, baseEnd, baseCtrl)
+                            }
+                            if let base = arrowDragStart {
+                                let delta = Vec2(Double(value.translation.width / viewport.zoom), Double(value.translation.height / viewport.zoom))
+                                var nextStart = base.start + delta
+                                var nextEnd = base.end + delta
+                                var nextControl = base.control.map { $0 + delta }
+                                if document.layoutMode != .whiteboard {
+                                    let bounds = pageBoundsRect(forPageIndex: currentShape.pageIndex)
+                                    nextStart = clampedShapePoint(nextStart, within: bounds)
+                                    nextEnd = clampedShapePoint(nextEnd, within: bounds)
+                                    nextControl = nextControl.map { clampedShapePoint($0, within: bounds) }
+                                }
+                                liveArrowTransform = (shapeID, nextStart, nextEnd, nextControl)
+                            }
+                        }
+                        .onEnded { _ in
+                            commitDirectArrowTransform(shapeID: shapeID)
+                        }
+                )
+
+            if isSel {
+                if shape.isLocked {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(5)
+                        .background(Color.orange, in: Circle())
+                        .position(x: pMid.x, y: pMid.y)
+                        .allowsHitTesting(false)
+                } else {
+                    Path { guide in
+                        guide.move(to: p1)
+                        guide.addLine(to: pMid)
+                        guide.addLine(to: p2)
+                    }
+                    .stroke(palette.accentBlue.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
+                    .allowsHitTesting(false)
+
+                    arrowEndpointKnob(shapeID: shapeID, isStart: true, position: p1, curStart: baseStart, curEnd: baseEnd, curCtrl: baseCtrl)
+                    arrowEndpointKnob(shapeID: shapeID, isStart: false, position: p2, curStart: baseStart, curEnd: baseEnd, curCtrl: baseCtrl)
+                    arrowBendKnob(shapeID: shapeID, position: pMid, curStart: baseStart, curEnd: baseEnd, curCtrl: baseCtrl)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    func arrowEndpointKnob(
+        shapeID: UUID,
+        isStart: Bool,
+        position: CGPoint,
+        curStart: Vec2,
+        curEnd: Vec2,
+        curCtrl: Vec2?
+    ) -> some View {
+        Circle()
+            .fill(Color.white)
+            .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2.2))
+            .shadow(radius: 2)
+            .frame(width: 14, height: 14)
+            .contentShape(Circle().inset(by: -12))
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .onChanged { val in
+                        focusPane()
+                        if arrowDragStart == nil {
+                            pushUndoSnapshot()
+                            arrowDragStart = (curStart, curEnd, curCtrl)
+                        }
+                        guard let base = arrowDragStart else { return }
+                        let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
+                        var nextS = isStart ? (base.start + delta) : base.start
+                        var nextE = isStart ? base.end : (base.end + delta)
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                            if isStart {
+                                nextS = VeritasShapeConstraintHelper.snapEndpoint45(from: nextE, to: nextS)
+                            } else {
+                                nextE = VeritasShapeConstraintHelper.snapEndpoint45(from: nextS, to: nextE)
+                            }
+                        }
+                        var nextCtrl = base.control
+                        if document.layoutMode != .whiteboard,
+                           let pageIdx = document.shapes.first(where: { $0.id == shapeID })?.pageIndex {
+                            let bounds = pageBoundsRect(forPageIndex: pageIdx)
+                            nextS = clampedShapePoint(nextS, within: bounds)
+                            nextE = clampedShapePoint(nextE, within: bounds)
+                            nextCtrl = nextCtrl.map { clampedShapePoint($0, within: bounds) }
+                        }
+                        liveArrowTransform = (shapeID, nextS, nextE, nextCtrl)
+                    }
+                    .onEnded { _ in
+                        commitDirectArrowTransform(shapeID: shapeID)
+                    }
+            )
+            .position(x: position.x, y: position.y)
+    }
+
+    @ViewBuilder
+    func arrowBendKnob(
+        shapeID: UUID,
+        position: CGPoint,
+        curStart: Vec2,
+        curEnd: Vec2,
+        curCtrl: Vec2?
+    ) -> some View {
+        ZStack {
+            Circle()
+                .fill(palette.accentBlue)
+                .frame(width: 16, height: 16)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 6, height: 6)
+        }
+        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+        .shadow(color: Color.black.opacity(0.22), radius: 3, y: 1)
+        .contentShape(Circle().inset(by: -14))
+        .onTapGesture(count: 2) {
+            guard let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) else { return }
+            pushUndoSnapshot()
+            document.shapes[idx].controlPoint = nil
+            let s = document.shapes[idx].lineStart ?? curStart
+            let e = document.shapes[idx].lineEnd ?? curEnd
+            document.shapes[idx].rect = arrowBoundingRect(start: s, end: e, control: nil)
+            document.modifiedAt = Date()
+            onSaveDocument(document)
+        }
+        .gesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                .onChanged { val in
+                    focusPane()
+                    if arrowDragStart == nil {
+                        pushUndoSnapshot()
+                        arrowDragStart = (curStart, curEnd, curCtrl)
+                    }
+                    guard let base = arrowDragStart else { return }
+                    let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
+                    let chordMid = (base.start + base.end) * 0.5
+                    let baseMid = base.control.map { ($0 * 2.0 + base.start + base.end) * 0.25 } ?? chordMid
+                    let targetMid = baseMid + delta
+                    let snapTol = 6.0 / max(Double(viewport.zoom), 0.25)
+                    var nextCtrl: Vec2? = targetMid.distance(to: chordMid) <= snapTol
+                        ? nil
+                        : Vec2(targetMid.x * 2.0 - chordMid.x, targetMid.y * 2.0 - chordMid.y)
+                    if document.layoutMode != .whiteboard,
+                       let pageIdx = document.shapes.first(where: { $0.id == shapeID })?.pageIndex {
+                        nextCtrl = nextCtrl.map { clampedShapePoint($0, within: pageBoundsRect(forPageIndex: pageIdx)) }
+                    }
+                    liveArrowTransform = (shapeID, base.start, base.end, nextCtrl)
+                }
+                .onEnded { _ in
+                    commitDirectArrowTransform(shapeID: shapeID)
+                }
+        )
+        .position(x: position.x, y: position.y)
+    }
+
+    var pageScrubberOverlay: some View {
+        let count = document.pages.count
+        let railHeight: CGFloat = min(320, max(170, containerSize.height * 0.44))
+        let knobHeight: CGFloat = 24
+        let trackHeight = max(1, railHeight - knobHeight)
+        let safeIndex = count > 1 ? max(0, min(currentPageIndex, count - 1)) : 0
+        let progress = count > 1 ? CGFloat(safeIndex) / CGFloat(count - 1) : 0
+
+        return VStack {
+            Spacer(minLength: 0)
+            ZStack(alignment: .top) {
+                Capsule()
+                    .fill(palette.pillBorder.opacity(0.65))
+                    .frame(width: 5, height: trackHeight)
+                    .padding(.top, knobHeight / 2)
+
+                Capsule()
+                    .fill(palette.accentBlue.opacity(0.55))
+                    .frame(width: 5, height: max(2, progress * trackHeight))
+                    .padding(.top, knobHeight / 2)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+
+                if count <= 40 {
+                    ForEach(0..<count, id: \.self) { tick in
+                        let p = count > 1 ? CGFloat(tick) / CGFloat(count - 1) : 0
+                        Capsule()
+                            .fill(palette.secondaryText.opacity(tick == safeIndex ? 0.7 : 0.32))
+                            .frame(width: tick == safeIndex ? 12 : 7, height: 1)
+                            .offset(
+                                x: tick == safeIndex ? 0 : 4,
+                                y: knobHeight / 2 + p * trackHeight
+                            )
+                            .allowsHitTesting(false)
+                    }
+                }
+
+                Text("\(safeIndex + 1)")
+                    .font(.system(size: 10, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: knobHeight)
+                    .background(palette.accentBlue, in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+                    .offset(y: progress * trackHeight)
+                    .allowsHitTesting(false)
+            }
+            .frame(width: 30, height: railHeight)
+            .contentShape(Rectangle())
+            // Double-tap the rail (or the floating page badge on it) to type a
+            // page number and jump straight to it.
+            .onTapGesture(count: 2) {
+                focusPane()
+                openJumpToPageInput()
+            }
+            .gesture(
+                // A small movement threshold keeps stray Pencil taps near the
+                // right edge from jumping pages; a deliberate scrub still
+                // tracks live.
+                DragGesture(minimumDistance: 6)
+                    .onChanged { value in
+                        focusPane()
+                        guard count > 1 else { return }
+                        isScrubbingPages = true
+                        let raw = (value.location.y - knobHeight / 2) / trackHeight
+                        let idx = Int((min(max(raw, 0), 1) * CGFloat(count - 1)).rounded())
+                        if idx != currentPageIndex {
+                            jumpToPage(index: idx, animated: false)
+                        }
+                    }
+                    .onEnded { _ in
+                        isScrubbingPages = false
+                        jumpToPage(index: currentPageIndex, animated: true)
+                    }
+            )
+            .overlay(alignment: .leading) {
+                if isScrubbingPages {
+                    Text("\(safeIndex + 1) / \(count)")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(palette.accentBlue, in: Capsule())
+                        .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
+                        .fixedSize()
+                        .offset(x: -56)
+                        .transition(.opacity)
+                }
+            }
+            .opacity(isScrubbingPages ? 1.0 : 0.88)
+            Spacer(minLength: 0)
+        }
+        .animation(.easeOut(duration: 0.12), value: isScrubbingPages)
+    }
+
+    // MARK: - Jump to Page (typed)
+
+    /// Opens the typed page-number input (from the "Page X of Y" pill or a
+    /// double-tap on the scrollbar page badge) and focuses the field.
+    func openJumpToPageInput() {
+        jumpToPageText = ""
+        showJumpToPage = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            jumpToPageFieldFocused = true
+        }
+    }
+
+    func submitJumpToPage() {
+        let trimmed = jumpToPageText.trimmingCharacters(in: .whitespaces)
+        guard let page = Int(trimmed), page >= 1, !document.pages.isEmpty else {
+            showJumpToPage = false
+            return
+        }
+        let target = min(page, document.pages.count) - 1
+        showJumpToPage = false
+        jumpToPage(index: target)
+    }
+
+    /// Compact centered popover for typing a page number and jumping to it.
+    var jumpToPagePopover: some View {
+        let pageCount = max(document.pages.count, 1)
+        return ZStack {
+            Color.black.opacity(0.001)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { showJumpToPage = false }
+
+            VStack(spacing: 12) {
+                Text("Jump to Page")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryText)
+
+                TextField("Page #", text: $jumpToPageText)
+                    .keyboardType(.numberPad)
+                    .submitLabel(.go)
+                    .onSubmit(submitJumpToPage)
+                    .focused($jumpToPageFieldFocused)
+                    .multilineTextAlignment(.center)
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .frame(width: 128, height: 40)
+                    .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(jumpToPageFieldFocused ? palette.accentBlue : palette.pillBorder, lineWidth: 1.2)
+                    )
+
+                Text("1 – \(pageCount)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(palette.secondaryText)
+
+                HStack(spacing: 10) {
+                    Button {
+                        showJumpToPage = false
+                    } label: {
+                        Text("Cancel")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(palette.cardBackground, in: Capsule())
+                            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        submitJumpToPage()
+                    } label: {
+                        Text("Go")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 8)
+                            .background(palette.accentBlue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(18)
+            .frame(width: 248)
+            .background(palette.pillBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(palette.pillBorder, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.2), radius: 12, y: 5)
+        }
+    }
+
+
+    var selectedCanvasItemKey: String? {
+        if let id = selectedImageID { return "image:\(id.uuidString)" }
+        if let id = selectedStickerID { return "sticker:\(id.uuidString)" }
+        if let id = selectedMediaEmbedID { return "media:\(id.uuidString)" }
+        if let id = selectedWhiteboardPDFPageID { return "pdf:\(id.uuidString)" }
+        return nil
+    }
+
+    var selectedCanvasMediaKeys: Set<String> {
+        var keys = Set<String>()
+        if let single = selectedCanvasItemKey { keys.insert(single) }
+        keys.formUnion(lassoSelectedImageIDs.map { "image:\($0.uuidString)" })
+        keys.formUnion(lassoSelectedStickerIDs.map { "sticker:\($0.uuidString)" })
+        keys.formUnion(lassoSelectedMediaIDs.map { "media:\($0.uuidString)" })
+        if document.layoutMode == .whiteboard {
+            keys.formUnion(lassoSelectedPDFPageIDs.map { "pdf:\($0.uuidString)" })
+        }
+        return keys
+    }
+
+    func insertTableAtViewportCenter(at optionalCanvasPoint: Vec2? = nil) {
+        let center = optionalCanvasPoint ?? viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
+        let rawRect = RectD(x: center.x - 160, y: center.y - 60, width: 320, height: 120)
+        let clamped = clampedEmbedRect(rawRect)
+        pushUndoSnapshot()
+        hideNewNoteQuickBar = true
+        let tbl = VeritasTableObject(
+            rect: clamped.rect,
+            rows: 3,
+            columns: 3,
+            pageIndex: clamped.pageIndex
+        )
+        document.tables.append(tbl)
+        selectedTableID = tbl.id
+        editingTableCell = VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    var activeCompassStrokeTool: InkToolKind {
+        switch activeTool {
+        case .pencil: return .pencil
+        case .highlighter: return .highlighter
+        case .fountain: return .fountain
+        case .calligraphy: return .calligraphy
+        default: return .pen
+        }
+    }
+
+    var compassOverlayLayer: some View {
+        CompassOverlayView(
+            isPresented: $showCompassOverlay,
+            centerCanvas: $compassCenterCanvas,
+            radiusCanvas: $compassRadiusCanvas,
+            viewport: viewport,
+            strokeTool: activeCompassStrokeTool,
+            strokeColor: activeInkColor,
+            strokeWidth: activeInkWidth,
+            dashPattern: styleState.dashPattern,
+            isDarkPaper: document.paperColor.isDarkPaper,
+            contentMatchesTheme: settings.contentMatchesTheme,
+            pageIndex: pageIndex(at: compassCenterCanvas),
+            palette: palette,
+            coordinateSpaceName: paneRole.coordinateSpaceName,
+            onInteraction: { focusPane() },
+            onCommitArcStroke: { stroke in
+                pushUndoSnapshot()
+                hideNewNoteQuickBar = true
+                document.strokes.append(stroke)
+                spatialIndex.insert(stroke)
+                document.modifiedAt = Date()
+                scheduleOCRAndSave(pageIndex: stroke.pageIndex)
+            }
+        )
+    }
+
+    @ViewBuilder
+    func auxiliaryOverlaysLayer(containerSize: CGSize) -> some View {
+        if let lpPt = longPressCanvasMenuPoint {
+            longPressCanvasActionBar(at: lpPt, containerSize: containerSize)
+        }
+
+        if showPinsPanel {
+            VStack {
+                HStack {
+                    Spacer()
+                    PinsFloatingPanel(
+                        isPresented: $showPinsPanel,
+                        pins: document.pins,
+                        palette: palette,
+                        onAddPinAtCenter: {
+                            let center = viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
+                            createAndEditPin(at: center)
+                        },
+                        onJumpToPin: { pin in
+                            jumpToCanvasPin(pin, containerSize: containerSize)
+                        },
+                        onEditPin: { id in
+                            if let pin = document.pins.first(where: { $0.id == id }) {
+                                jumpToCanvasPin(pin, containerSize: containerSize)
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                                editingPinID = id
+                            }
+                        }
+                    )
+                    .padding(.top, max(58, effectiveChromeInsets.top))
+                    .padding(.trailing, max(18, effectiveChromeInsets.trailing))
+                }
+                Spacer()
+            }
+            .zIndex(47)
+        }
+
+
+    }
+
+    func deepLinkJumpBadgesOverlay(
+        shiftedImages: Set<UUID>,
+        shiftedBoxes: Set<UUID>,
+        dragDelta: Vec2
+    ) -> some View {
+        ForEach(document.images.filter { $0.deepLinkSource != nil }, id: \.id) { img in
+            if let link = img.deepLinkSource {
+                let moving = shiftedImages.contains(img.id)
+                let dx = moving ? dragDelta.x : 0
+                let dy = moving ? dragDelta.y : 0
+                let tl = viewport.canvasToView(Vec2(img.rect.x + dx, img.rect.y + dy))
+                let w = max(24, CGFloat(img.rect.width) * viewport.zoom)
+                Button {
+                    onOpenDeepLink(link)
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.up.right.square.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("p.\(link.sourcePageIndex + 1)")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                    .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+                }
+                .buttonStyle(.plain)
+                .position(x: tl.x + max(18, w - 26), y: tl.y + 14)
+                .zIndex(img.zOrder + 0.2)
+            }
+        }
+        ForEach(document.textBoxes.filter { $0.deepLinkSource != nil }, id: \.id) { box in
+            if let link = box.deepLinkSource {
+                let moving = shiftedBoxes.contains(box.id)
+                let dx = moving ? dragDelta.x : 0
+                let dy = moving ? dragDelta.y : 0
+                let r = effectiveTextHitRect(for: box)
+                let tl = viewport.canvasToView(Vec2(r.x + dx, r.y + dy))
+                let w = max(32, CGFloat(r.width) * viewport.zoom)
+                Button {
+                    onOpenDeepLink(link)
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.up.right.square.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("p.\(link.sourcePageIndex + 1)")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                    .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+                }
+                .buttonStyle(.plain)
+                .position(x: tl.x + max(18, w - 26), y: tl.y - 10)
+                .zIndex(box.zOrder + 0.2)
+            }
+        }
+    }
+
+
+}

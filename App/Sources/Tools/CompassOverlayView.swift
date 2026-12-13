@@ -31,6 +31,8 @@ public struct CompassOverlayView: View {
     public let contentMatchesTheme: Bool
     public let pageIndex: Int
     public let palette: VeritasThemePalette
+    public var coordinateSpaceName: String = "EditorCanvasSpace"
+    public var onInteraction: (() -> Void)? = nil
     public let onCommitArcStroke: (InkStroke) -> Void
 
     @State private var isPivotLockedForSweep = false
@@ -56,6 +58,8 @@ public struct CompassOverlayView: View {
         contentMatchesTheme: Bool,
         pageIndex: Int,
         palette: VeritasThemePalette,
+        coordinateSpaceName: String = "EditorCanvasSpace",
+        onInteraction: (() -> Void)? = nil,
         onCommitArcStroke: @escaping (InkStroke) -> Void
     ) {
         self._isPresented = isPresented
@@ -70,6 +74,8 @@ public struct CompassOverlayView: View {
         self.contentMatchesTheme = contentMatchesTheme
         self.pageIndex = pageIndex
         self.palette = palette
+        self.coordinateSpaceName = coordinateSpaceName
+        self.onInteraction = onInteraction
         self.onCommitArcStroke = onCommitArcStroke
     }
 
@@ -204,13 +210,15 @@ public struct CompassOverlayView: View {
             }
             .position(centerScreen)
             .onTapGesture {
+                onInteraction?()
                 withAnimation(.easeInOut(duration: 0.14)) {
                     isPivotLockedForSweep.toggle()
                 }
             }
             .highPriorityGesture(
-                DragGesture(minimumDistance: 3, coordinateSpace: .named("EditorCanvasSpace"))
+                DragGesture(minimumDistance: 3, coordinateSpace: .named(coordinateSpaceName))
                     .onChanged { val in
+                        onInteraction?()
                         if dragStartCenter == nil {
                             dragStartCenter = centerCanvas
                         }
@@ -247,13 +255,15 @@ public struct CompassOverlayView: View {
             }
             .position(handleScreen)
             .onTapGesture {
+                onInteraction?()
                 withAnimation(.easeInOut(duration: 0.14)) {
                     isPivotLockedForSweep.toggle()
                 }
             }
             .highPriorityGesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
+                DragGesture(minimumDistance: 1, coordinateSpace: .named(coordinateSpaceName))
                     .onChanged { val in
+                        onInteraction?()
                         let locCanvas = viewport.viewToCanvas(val.location)
                         let dx = locCanvas.x - centerCanvas.x
                         let dy = locCanvas.y - centerCanvas.y

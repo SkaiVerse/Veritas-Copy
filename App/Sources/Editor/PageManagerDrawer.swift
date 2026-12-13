@@ -34,6 +34,10 @@ public struct PageManagerDrawer: View {
     public let onStructureChanged: (() -> Void)?
     public let backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]]
     public let onJumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)?
+    public var drawerWidth: CGFloat = 260
+    public var showTopHairline: Bool = false
+    public var showBottomHairline: Bool = false
+    public var onInteraction: (() -> Void)? = nil
 
     @State private var showBookmarksOnly = false
     @State private var isSelecting = false
@@ -123,7 +127,11 @@ public struct PageManagerDrawer: View {
         onPagesRemovedFrom: ((Int) -> Void)? = nil,
         onStructureChanged: (() -> Void)? = nil,
         backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:],
-        onJumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)? = nil
+        onJumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)? = nil,
+        drawerWidth: CGFloat = 260,
+        showTopHairline: Bool = false,
+        showBottomHairline: Bool = false,
+        onInteraction: (() -> Void)? = nil
     ) {
         self._document = document
         self._currentPageIndex = currentPageIndex
@@ -144,6 +152,10 @@ public struct PageManagerDrawer: View {
         self.onStructureChanged = onStructureChanged
         self.backlinksByPage = backlinksByPage
         self.onJumpToBacklink = onJumpToBacklink
+        self.drawerWidth = drawerWidth
+        self.showTopHairline = showTopHairline
+        self.showBottomHairline = showBottomHairline
+        self.onInteraction = onInteraction
     }
 
     private var effectiveCanvasMediaKeys: Set<String> {
@@ -528,10 +540,23 @@ public struct PageManagerDrawer: View {
             }
             }
         }
-        .frame(width: 260)
+        .frame(width: drawerWidth)
         .background(palette.sidebarBackground)
         .overlay(Rectangle().fill(palette.cardBorder).frame(width: 1), alignment: .leading)
+        .overlay(
+            showTopHairline ? Rectangle().fill(palette.cardBorder).frame(height: 1) : nil,
+            alignment: .top
+        )
+        .overlay(
+            showBottomHairline ? Rectangle().fill(palette.cardBorder).frame(height: 1) : nil,
+            alignment: .bottom
+        )
         .shadow(color: .black.opacity(0.28), radius: 14, x: -6)
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                onInteraction?()
+            }
+        )
         .confirmationDialog(
             pendingPDFDialogTitle,
             isPresented: $showPDFScopeDialog,
