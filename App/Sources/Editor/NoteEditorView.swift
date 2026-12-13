@@ -4797,6 +4797,9 @@ public struct NoteEditorView: View {
                         stickersDirectory: store.stickersDirectory,
                         onSelectPage: { idx in jumpToPage(index: idx) },
                         onJumpToCanvasRect: { rect in
+                            if document.layoutMode != .whiteboard {
+                                currentPageIndex = pageIndex(at: Vec2(rect.midX, rect.midY))
+                            }
                             jumpToCanvasRect(rect)
                         },
                         onSelectItemID: { itemID, kind in
@@ -4804,11 +4807,17 @@ public struct NoteEditorView: View {
                             // the drawer-picked item is the one highlighted.
                             clearLassoSelection()
                             selectedShapeID = nil
+                            editingShapeLabelID = nil
                             selectedTextBoxID = nil
+                            editingTextBoxID = nil
                             selectedImageID = nil
                             selectedStickerID = nil
                             selectedMediaEmbedID = nil
                             selectedWhiteboardPDFPageID = nil
+                            selectedTableID = nil
+                            editingTableCell = nil
+                            selectedMindMapNodeRef = nil
+                            editingPinID = nil
                             switch kind {
                             case "image": selectedImageID = itemID
                             case "sticker": selectedStickerID = itemID
@@ -4817,6 +4826,34 @@ public struct NoteEditorView: View {
                             default: break
                             }
                         },
+                        onSelectMediaItems: { imageIDs, stickerIDs, mediaEmbedIDs, pdfPageIDs in
+                            clearLassoSelection()
+                            selectedShapeID = nil
+                            editingShapeLabelID = nil
+                            selectedTextBoxID = nil
+                            editingTextBoxID = nil
+                            selectedImageID = nil
+                            selectedStickerID = nil
+                            selectedMediaEmbedID = nil
+                            selectedWhiteboardPDFPageID = nil
+                            selectedTableID = nil
+                            editingTableCell = nil
+                            selectedMindMapNodeRef = nil
+                            editingPinID = nil
+                            lassoSelectedImageIDs = imageIDs
+                            lassoSelectedStickerIDs = stickerIDs
+                            lassoSelectedMediaIDs = mediaEmbedIDs
+                            lassoSelectedPDFPageIDs = pdfPageIDs
+                            recomputeLassoSelectionBounds()
+                        },
+                        onClearItemSelection: {
+                            clearLassoSelection()
+                            selectedImageID = nil
+                            selectedStickerID = nil
+                            selectedMediaEmbedID = nil
+                            selectedWhiteboardPDFPageID = nil
+                        },
+                        selectedCanvasItemKey: primarySelectedCanvasItemKey,
                         onSaveDocument: {
                             onSaveDocument(document)
                         },
@@ -4840,6 +4877,14 @@ public struct NoteEditorView: View {
                 .zIndex(40)
             }
         }
+    }
+
+    private var primarySelectedCanvasItemKey: String? {
+        if let id = selectedImageID { return "image:\(id.uuidString)" }
+        if let id = selectedStickerID { return "sticker:\(id.uuidString)" }
+        if let id = selectedMediaEmbedID { return "media:\(id.uuidString)" }
+        if let id = selectedWhiteboardPDFPageID { return "pdf:\(id.uuidString)" }
+        return nil
     }
 
     @ViewBuilder
@@ -11790,12 +11835,20 @@ private struct SecondarySplitPaneView: View {
     @State private var lassoSelectedStickerIDs: [UUID] = []
     @State private var lassoSelectedMediaIDs: [UUID] = []
     @State private var lassoSelectedTapeIDs: [UUID] = []
+    @State private var lassoSelectedMindMapIDs: [UUID] = []
+    @State private var lassoSelectedPinIDs: [UUID] = []
+    @State private var lassoSelectedTableIDs: [UUID] = []
+    @State private var lassoSelectedPDFPageIDs: [UUID] = []
     @State private var lassoSelectionPolygon: [Vec2] = []
     @State private var lassoSelectionRect: RectD = .zero
     @State private var lassoDragTranslationCanvas: Vec2 = .zero
 
     @State private var tappedSelection: TappedSelection?
     @State private var editingTextBoxID: UUID?
+    @State private var selectedTableID: UUID?
+    @State private var editingTableCell: VeritasTableCellSelection?
+    @State private var selectedMindMapNodeRef: VeritasMindMapNodeSelection?
+    @State private var editingPinID: UUID?
     /// Long-press (press-and-hold) menu anchor in canvas coordinates — mirrors the
     /// primary pane's `longPressCanvasMenuPoint`.
     @State private var longPressCanvasMenuPoint: Vec2?
@@ -11807,7 +11860,11 @@ private struct SecondarySplitPaneView: View {
         !lassoSelectedImageIDs.isEmpty ||
         !lassoSelectedStickerIDs.isEmpty ||
         !lassoSelectedMediaIDs.isEmpty ||
-        !lassoSelectedTapeIDs.isEmpty
+        !lassoSelectedTapeIDs.isEmpty ||
+        !lassoSelectedMindMapIDs.isEmpty ||
+        !lassoSelectedPinIDs.isEmpty ||
+        !lassoSelectedTableIDs.isEmpty ||
+        !lassoSelectedPDFPageIDs.isEmpty
     }
 
     private var shiftedLassoRect: RectD? {
@@ -11922,6 +11979,7 @@ private struct SecondarySplitPaneView: View {
                     }
                     .frame(width: sGeo.size.width, height: sGeo.size.height)
                     .clipped()
+                    .coordinateSpace(name: "EditorCanvasSpace")
                 }
                 .ignoresSafeArea(.all, edges: .bottom)
                 .overlay(
@@ -11939,6 +11997,10 @@ private struct SecondarySplitPaneView: View {
                     clearLassoSelection()
                     tappedSelection = nil
                     editingTextBoxID = nil
+                    selectedTableID = nil
+                    editingTableCell = nil
+                    selectedMindMapNodeRef = nil
+                    editingPinID = nil
                     spatialIndex.rebuild(from: document.strokes)
                     syncExternalUndoState()
                 }
@@ -11956,7 +12018,7 @@ private struct SecondarySplitPaneView: View {
         ZStack {
             splitBaseUnderlayView
             splitInkCanvasRepresentable(paneSize: paneSize)
-            splitAboveInkOverlaysView
+            splitAboveInkOverlaysView(paneSize: paneSize)
         }
     }
 
@@ -11970,7 +12032,9 @@ private struct SecondarySplitPaneView: View {
             PDFBackgroundCanvasLayer(
                 document: document,
                 viewport: viewport,
-                assetDirectory: assetDirectory
+                assetDirectory: assetDirectory,
+                lassoShiftedPDFPageIDs: Set(lassoSelectedPDFPageIDs),
+                lassoDragTranslation: lassoDragTranslationCanvas
             )
             PaperCanvasUnderlayView(
                 document: document,
@@ -11989,7 +12053,7 @@ private struct SecondarySplitPaneView: View {
         }
     }
 
-    private var splitAboveInkOverlaysView: some View {
+    private func splitAboveInkOverlaysView(paneSize: CGSize) -> some View {
         ZStack {
             PaperCanvasUnderlayView(
                 document: document,
@@ -12012,6 +12076,44 @@ private struct SecondarySplitPaneView: View {
 
             splitLassoAndSelectionOverlay
                 .allowsHitTesting(false)
+
+            CanvasRichObjectsOverlayLayer(
+                document: $document,
+                viewport: viewport,
+                palette: palette,
+                isDarkPaper: document.paperColor.isDarkPaper,
+                contentMatchesTheme: contentMatchesTheme,
+                selectedTableID: $selectedTableID,
+                editingCell: $editingTableCell,
+                selectedNodeRef: $selectedMindMapNodeRef,
+                editingPinID: $editingPinID,
+                containerSize: paneSize,
+                lassoShiftedMindMapIDs: Set(lassoSelectedMindMapIDs),
+                lassoShiftedPinIDs: Set(lassoSelectedPinIDs),
+                lassoShiftedTableIDs: Set(lassoSelectedTableIDs),
+                lassoDragTranslation: lassoDragTranslationCanvas,
+                clampTableRect: { rect in splitClampedEmbedRect(rect).rect },
+                onDuplicatePin: { pinID in
+                    guard let src = document.pins.first(where: { $0.id == pinID }) else { return }
+                    pushSplitUndo()
+                    var updated = document
+                    var copy = src
+                    copy.id = UUID()
+                    copy.title = src.title.isEmpty ? "Pin" : "\(src.title) Copy"
+                    copy.position = Vec2(src.position.x + 28, src.position.y + 28)
+                    updated.pins.append(copy)
+                    updated.modifiedAt = Date()
+                    document = updated
+                    editingPinID = copy.id
+                    onSaveDebounced(updated)
+                },
+                onPushUndo: { pushSplitUndo() },
+                onSave: {
+                    document.modifiedAt = Date()
+                    onSaveDebounced(document)
+                }
+            )
+            .frame(width: paneSize.width, height: paneSize.height)
 
             TapeCanvasOverlayView(
                 document: document,
@@ -12068,7 +12170,7 @@ private struct SecondarySplitPaneView: View {
                     return nil
                 },
                 isActiveSplitPane: isFocusedPane,
-                shouldResignFirstResponderOnTouch: editingTextBoxID != nil,
+                shouldResignFirstResponderOnTouch: editingTextBoxID != nil || editingPinID != nil || editingTableCell != nil,
                 structureNonce: canvasStructureNonce,
                 onViewportChange: { viewport = $0 },
                 onCommitStroke: { stroke in
@@ -12223,6 +12325,10 @@ private struct SecondarySplitPaneView: View {
                     onFocusPane()
                     tappedSelection = nil
                     editingTextBoxID = nil
+                    selectedTableID = nil
+                    editingTableCell = nil
+                    selectedMindMapNodeRef = nil
+                    editingPinID = nil
                 },
                 onCreateInteractiveShape: { kind, rect, ls, le in
                     onFocusPane()
@@ -12369,6 +12475,40 @@ private struct SecondarySplitPaneView: View {
                     lassoSelectedStickerIDs = newStickers
                     lassoSelectedMediaIDs = document.mediaEmbeds.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
                     lassoSelectedTapeIDs = document.tapes.filter { CanvasShapeEraserHelper.tapeIntersectsPolygon($0, polygon: polygon, spatialIndex: spatialIndex) }.map(\.id)
+                    lassoSelectedMindMapIDs = document.mindMaps.filter { map in
+                        guard !map.isLocked else { return false }
+                        return map.nodes.contains { node in
+                            let nodeRect = RectD(x: node.position.x - 62, y: node.position.y - 22, width: 124, height: 44)
+                            return spatialIndex.rectIntersectsPolygon(nodeRect, polygon: polygon)
+                        }
+                    }.map(\.id)
+                    lassoSelectedPinIDs = document.pins.filter { pin in
+                        spatialIndex.rectIntersectsPolygon(CanvasSelectionTransforms.pinBoundingRect(pin), polygon: polygon)
+                    }.map(\.id)
+                    lassoSelectedTableIDs = document.tables.filter { table in
+                        !table.isLocked && spatialIndex.rectIntersectsPolygon(table.rect, polygon: polygon)
+                    }.map(\.id)
+                    let polyBounds = RectD.bounding(points: polygon)
+                    lassoSelectedPDFPageIDs = document.layoutMode == .whiteboard
+                        ? document.pages.filter { page in
+                            guard page.pdfAssetFilename != nil else { return false }
+                            let r = RectD(x: page.originX ?? 0.0, y: page.originY ?? 0.0, width: page.width, height: page.height)
+                            let band = 28.0
+                            let edges = [
+                                RectD(x: r.minX - band * 0.5, y: r.minY - band * 0.5, width: r.width + band, height: band),
+                                RectD(x: r.minX - band * 0.5, y: r.maxY - band * 0.5, width: r.width + band, height: band),
+                                RectD(x: r.minX - band * 0.5, y: r.minY, width: band, height: r.height),
+                                RectD(x: r.maxX - band * 0.5, y: r.minY, width: band, height: r.height)
+                            ]
+                            let crossesBorder = edges.contains { spatialIndex.rectIntersectsPolygon($0, polygon: polygon) }
+                            let coversMajor = polyBounds.intersects(r) && (polyBounds.width >= r.width * 0.55 || polyBounds.height >= r.height * 0.55)
+                            return crossesBorder || coversMajor
+                        }.map(\.id)
+                        : []
+                    selectedTableID = nil
+                    editingTableCell = nil
+                    selectedMindMapNodeRef = nil
+                    editingPinID = nil
                     lassoSelectionPolygon = lassoBoxMode ? [] : polygon
                     lassoDragTranslationCanvas = .zero
                     recomputeSplitLassoBounds()
@@ -12691,7 +12831,11 @@ private struct SecondarySplitPaneView: View {
             images: Set(lassoSelectedImageIDs),
             stickers: Set(lassoSelectedStickerIDs),
             mediaEmbeds: Set(lassoSelectedMediaIDs),
-            tapes: Set(lassoSelectedTapeIDs)
+            tapes: Set(lassoSelectedTapeIDs),
+            mindMaps: Set(lassoSelectedMindMapIDs),
+            pins: Set(lassoSelectedPinIDs),
+            tables: Set(lassoSelectedTableIDs),
+            whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
         ).count
     }
 
@@ -12704,7 +12848,11 @@ private struct SecondarySplitPaneView: View {
             images: Set(lassoSelectedImageIDs),
             stickers: Set(lassoSelectedStickerIDs),
             mediaEmbeds: Set(lassoSelectedMediaIDs),
-            tapes: Set(lassoSelectedTapeIDs)
+            tapes: Set(lassoSelectedTapeIDs),
+            mindMaps: Set(lassoSelectedMindMapIDs),
+            pins: Set(lassoSelectedPinIDs),
+            tables: Set(lassoSelectedTableIDs),
+            whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
         )
         guard !selection.isEmpty else { return }
         if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
@@ -12851,7 +12999,8 @@ private struct SecondarySplitPaneView: View {
     private func createSplitPin(at canvasPoint: Vec2) {
         let pIdx = splitPageIndex(at: canvasPoint)
         pushSplitUndo()
-        let nextNum = document.pins.count + 1
+        var updated = document
+        let nextNum = updated.pins.count + 1
         let pin = VeritasPinObject(
             title: "Pin \(nextNum)",
             showTitle: false,
@@ -12862,9 +13011,17 @@ private struct SecondarySplitPaneView: View {
             savedZoom: Double(viewport.zoom),
             pageIndex: pIdx
         )
-        document.pins.append(pin)
-        document.modifiedAt = Date()
-        onSaveDebounced(document)
+        updated.pins.append(pin)
+        updated.modifiedAt = Date()
+        document = updated
+        clearLassoSelection()
+        tappedSelection = nil
+        editingTextBoxID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = pin.id
+        onSaveDebounced(updated)
         onToast("Pin added")
     }
 
@@ -12872,25 +13029,45 @@ private struct SecondarySplitPaneView: View {
         let rawRect = RectD(x: center.x - 160, y: center.y - 60, width: 320, height: 120)
         let clamped = splitClampedEmbedRect(rawRect)
         pushSplitUndo()
+        var updated = document
         let tbl = VeritasTableObject(
             rect: clamped.rect,
             rows: 3,
             columns: 3,
             pageIndex: clamped.pageIndex
         )
-        document.tables.append(tbl)
-        document.modifiedAt = Date()
-        onSaveDebounced(document)
+        updated.tables.append(tbl)
+        updated.modifiedAt = Date()
+        document = updated
+        clearLassoSelection()
+        tappedSelection = nil
+        editingTextBoxID = nil
+        editingPinID = nil
+        selectedMindMapNodeRef = nil
+        selectedTableID = tbl.id
+        editingTableCell = VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
+        onSaveDebounced(updated)
         onToast("Table added")
     }
 
     private func insertSplitMindMap(at center: Vec2) {
         let pIdx = splitPageIndex(at: center)
         pushSplitUndo()
+        var updated = document
         let map = VeritasMindMapObject.starterMap(centeredAt: center, pageIndex: pIdx)
-        document.mindMaps.append(map)
-        document.modifiedAt = Date()
-        onSaveDebounced(document)
+        updated.mindMaps.append(map)
+        updated.modifiedAt = Date()
+        document = updated
+        clearLassoSelection()
+        tappedSelection = nil
+        editingTextBoxID = nil
+        editingPinID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        if let root = map.nodes.first(where: { $0.parentId == nil }) {
+            selectedMindMapNodeRef = VeritasMindMapNodeSelection(mapID: map.id, nodeID: root.id)
+        }
+        onSaveDebounced(updated)
         onToast("Mind Map added")
     }
 
@@ -12922,6 +13099,16 @@ private struct SecondarySplitPaneView: View {
 
     // MARK: - Split Page & Media Drawer (right pane)
 
+    private var splitSelectedCanvasItemKey: String? {
+        switch tappedSelection {
+        case .image(let id): return "image:\(id.uuidString)"
+        case .sticker(let id): return "sticker:\(id.uuidString)"
+        case .media(let id): return "media:\(id.uuidString)"
+        case .pdf(let id): return "pdf:\(id.uuidString)"
+        default: return nil
+        }
+    }
+
     /// Right-edge Page & Media Manager drawer for this pane, presented when the
     /// shared toolbar's Page Drawer button is tapped while this pane is focused.
     private func splitPageManagerDrawer(paneSize: CGSize) -> some View {
@@ -12950,6 +13137,10 @@ private struct SecondarySplitPaneView: View {
                 // drawer-picked item is the one highlighted.
                 clearLassoSelection()
                 editingTextBoxID = nil
+                selectedTableID = nil
+                editingTableCell = nil
+                selectedMindMapNodeRef = nil
+                editingPinID = nil
                 switch kind {
                 case "image": tappedSelection = .image(itemID)
                 case "sticker": tappedSelection = .sticker(itemID)
@@ -12958,6 +13149,25 @@ private struct SecondarySplitPaneView: View {
                 default: break
                 }
             },
+            onSelectMediaItems: { imageIDs, stickerIDs, mediaEmbedIDs, pdfPageIDs in
+                clearLassoSelection()
+                tappedSelection = nil
+                editingTextBoxID = nil
+                selectedTableID = nil
+                editingTableCell = nil
+                selectedMindMapNodeRef = nil
+                editingPinID = nil
+                lassoSelectedImageIDs = imageIDs
+                lassoSelectedStickerIDs = stickerIDs
+                lassoSelectedMediaIDs = mediaEmbedIDs
+                lassoSelectedPDFPageIDs = pdfPageIDs
+                recomputeSplitLassoBounds()
+            },
+            onClearItemSelection: {
+                clearLassoSelection()
+                tappedSelection = nil
+            },
+            selectedCanvasItemKey: splitSelectedCanvasItemKey,
             onSaveDocument: {
                 onSaveDebounced(document)
             },
@@ -13001,6 +13211,8 @@ private struct SecondarySplitPaneView: View {
         let stSet = Set(lassoSelectedStickerIDs)
         let mSet = Set(lassoSelectedMediaIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        let pinSet = Set(lassoSelectedPinIDs)
         VeritasEditorClipboard.shared.lassoPayload = VeritasEditorClipboard.LassoBundle(
             strokes: document.strokes.filter { sSet.contains($0.id) },
             shapes: document.shapes.filter { shSet.contains($0.id) },
@@ -13009,8 +13221,8 @@ private struct SecondarySplitPaneView: View {
             stickers: document.stickers.filter { stSet.contains($0.id) },
             mediaEmbeds: document.mediaEmbeds.filter { mSet.contains($0.id) },
             tapes: document.tapes.filter { tpSet.contains($0.id) },
-            mindMaps: [],
-            pins: []
+            mindMaps: document.mindMaps.filter { mmSet.contains($0.id) },
+            pins: document.pins.filter { pinSet.contains($0.id) }
         )
         onToast("Copied")
     }
@@ -13183,6 +13395,7 @@ private struct SecondarySplitPaneView: View {
             document.tapes.append(tape)
             newTapeIDs.append(tape.id)
         }
+        var newMapIDs: [UUID] = []
         for var map in payload.mindMaps {
             map.id = UUID()
             var nodeIDMap: [UUID: UUID] = [:]
@@ -13194,12 +13407,15 @@ private struct SecondarySplitPaneView: View {
             }
             map.isLocked = false
             document.mindMaps.append(map)
+            newMapIDs.append(map.id)
         }
+        var newPinIDs: [UUID] = []
         for var pin in payload.pins {
             pin.id = UUID()
             pin.position = pin.position + off
             pin.pageIndex = splitPageIndex(at: pin.position)
             document.pins.append(pin)
+            newPinIDs.append(pin.id)
         }
         lassoSelectedStrokeIDs = newStrokeIDs
         lassoSelectedShapeIDs = newShapeIDs
@@ -13208,6 +13424,10 @@ private struct SecondarySplitPaneView: View {
         lassoSelectedStickerIDs = newStickerIDs
         lassoSelectedMediaIDs = newMediaIDs
         lassoSelectedTapeIDs = newTapeIDs
+        lassoSelectedMindMapIDs = newMapIDs
+        lassoSelectedPinIDs = newPinIDs
+        lassoSelectedTableIDs = []
+        lassoSelectedPDFPageIDs = []
         lassoSelectionPolygon = []
         recomputeSplitLassoBounds()
         document.modifiedAt = Date()
@@ -13368,6 +13588,10 @@ private struct SecondarySplitPaneView: View {
         }
         editingTextBoxID = nil
         tappedSelection = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = nil
         clearLassoSelection()
         // Single tap only clears: the press-and-hold menu is long-press-only.
         longPressCanvasMenuPoint = nil
@@ -13492,6 +13716,10 @@ private struct SecondarySplitPaneView: View {
         let stSet = Set(lassoSelectedStickerIDs)
         let mSet = Set(lassoSelectedMediaIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        let pinSet = Set(lassoSelectedPinIDs)
+        let tableSet = Set(lassoSelectedTableIDs)
+        let pdfSet = Set(lassoSelectedPDFPageIDs)
         rects.append(contentsOf: document.strokes.filter { sSet.contains($0.id) }.map(\.bounds))
         rects.append(contentsOf: document.shapes.filter { shSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.textBoxes.filter { tbSet.contains($0.id) }.map(\.rect))
@@ -13499,6 +13727,14 @@ private struct SecondarySplitPaneView: View {
         rects.append(contentsOf: document.stickers.filter { stSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.mediaEmbeds.filter { mSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.tapes.filter { tpSet.contains($0.id) }.map { CanvasShapeEraserHelper.tapeBoundingRect($0) })
+        rects.append(contentsOf: document.mindMaps.filter { mmSet.contains($0.id) }.map { CanvasSelectionTransforms.mindMapBoundingRect($0) })
+        rects.append(contentsOf: document.pins.filter { pinSet.contains($0.id) }.map { CanvasSelectionTransforms.pinBoundingRect($0) })
+        rects.append(contentsOf: document.tables.filter { tableSet.contains($0.id) }.map(\.rect))
+        if document.layoutMode == .whiteboard {
+            rects.append(contentsOf: document.pages.filter { pdfSet.contains($0.id) }.map {
+                RectD(x: $0.originX ?? 0.0, y: $0.originY ?? 0.0, width: $0.width, height: $0.height)
+            })
+        }
         if let first = rects.first {
             lassoSelectionRect = rects.dropFirst().reduce(first) { $0.union($1) }
         } else {
@@ -13590,6 +13826,33 @@ private struct SecondarySplitPaneView: View {
             let tapeMid = (updated.tapes[i].start + updated.tapes[i].end) * 0.5
             updated.tapes[i].pageIndex = splitPageIndex(at: tapeMid)
         }
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        for i in updated.mindMaps.indices where mmSet.contains(updated.mindMaps[i].id) && !updated.mindMaps[i].isLocked {
+            for j in updated.mindMaps[i].nodes.indices {
+                updated.mindMaps[i].nodes[j].position = updated.mindMaps[i].nodes[j].position + d
+            }
+            if let firstNode = updated.mindMaps[i].nodes.first {
+                updated.mindMaps[i].pageIndex = splitPageIndex(at: firstNode.position)
+            }
+        }
+        let pinSet = Set(lassoSelectedPinIDs)
+        for i in updated.pins.indices where pinSet.contains(updated.pins[i].id) {
+            updated.pins[i].position = updated.pins[i].position + d
+            updated.pins[i].pageIndex = splitPageIndex(at: updated.pins[i].position)
+        }
+        let tableSet = Set(lassoSelectedTableIDs)
+        for i in updated.tables.indices where tableSet.contains(updated.tables[i].id) && !updated.tables[i].isLocked {
+            updated.tables[i].rect.x += d.x
+            updated.tables[i].rect.y += d.y
+            updated.tables[i].pageIndex = splitPageIndex(at: Vec2(updated.tables[i].rect.midX, updated.tables[i].rect.midY))
+        }
+        if updated.layoutMode == .whiteboard && !lassoSelectedPDFPageIDs.isEmpty {
+            let pdfSet = Set(lassoSelectedPDFPageIDs)
+            for i in updated.pages.indices where pdfSet.contains(updated.pages[i].id) && updated.pages[i].pdfAssetFilename != nil {
+                updated.pages[i].originX = (updated.pages[i].originX ?? 0.0) + d.x
+                updated.pages[i].originY = (updated.pages[i].originY ?? 0.0) + d.y
+            }
+        }
         updated.modifiedAt = Date()
         document = updated
         lassoSelectionRect.x += d.x
@@ -13648,6 +13911,10 @@ private struct SecondarySplitPaneView: View {
         let stSet = Set(lassoSelectedStickerIDs)
         let mSet = Set(lassoSelectedMediaIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
+        let mmSet = Set(lassoSelectedMindMapIDs)
+        let pinSet = Set(lassoSelectedPinIDs)
+        let tableSet = Set(lassoSelectedTableIDs)
+        let pdfSet = Set(lassoSelectedPDFPageIDs)
         updated.strokes.removeAll { sSet.contains($0.id) }
         updated.shapes.removeAll { shSet.contains($0.id) }
         updated.textBoxes.removeAll { tbSet.contains($0.id) }
@@ -13658,6 +13925,21 @@ private struct SecondarySplitPaneView: View {
         }
         updated.mediaEmbeds.removeAll { mSet.contains($0.id) }
         updated.tapes.removeAll { tpSet.contains($0.id) }
+        updated.mindMaps.removeAll { mmSet.contains($0.id) }
+        updated.pins.removeAll { pinSet.contains($0.id) }
+        updated.tables.removeAll { tableSet.contains($0.id) }
+        if let eid = editingPinID, pinSet.contains(eid) {
+            editingPinID = nil
+        }
+        if let tid = selectedTableID, tableSet.contains(tid) {
+            selectedTableID = nil
+            editingTableCell = nil
+        }
+        if updated.layoutMode == .whiteboard && !pdfSet.isEmpty {
+            updated.pages.removeAll { pdfSet.contains($0.id) && $0.pdfAssetFilename != nil }
+            for i in updated.pages.indices { updated.pages[i].index = i }
+            ocrIndexer.removeNotePagesFrom(noteID: updated.id, startingAt: updated.pages.count)
+        }
         clearLassoSelection()
         updated.modifiedAt = Date()
         document = updated
@@ -13673,6 +13955,10 @@ private struct SecondarySplitPaneView: View {
         lassoSelectedStickerIDs.removeAll()
         lassoSelectedMediaIDs.removeAll()
         lassoSelectedTapeIDs.removeAll()
+        lassoSelectedMindMapIDs.removeAll()
+        lassoSelectedPinIDs.removeAll()
+        lassoSelectedTableIDs.removeAll()
+        lassoSelectedPDFPageIDs.removeAll()
         lassoSelectionPolygon.removeAll()
         lassoSelectionRect = .zero
         lassoDragTranslationCanvas = .zero
@@ -13686,6 +13972,10 @@ private struct SecondarySplitPaneView: View {
         clearLassoSelection()
         tappedSelection = nil
         editingTextBoxID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = nil
         spatialIndex.rebuild(from: prev.strokes)
         syncExternalUndoState()
         onSaveDebounced(prev)
@@ -13700,6 +13990,10 @@ private struct SecondarySplitPaneView: View {
         clearLassoSelection()
         tappedSelection = nil
         editingTextBoxID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = nil
         spatialIndex.rebuild(from: next.strokes)
         syncExternalUndoState()
         onSaveDebounced(next)

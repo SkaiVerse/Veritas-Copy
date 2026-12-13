@@ -105,7 +105,8 @@ struct PagesReaderOverlay: View {
 
             if !pointerMode {
                 // Tap surface for both Presentation and Reading Mode: the PDFView
-                // is non-interactive in both, so every tap toggles the chrome.
+                // is non-interactive in both, so taps toggle the chrome and
+                // horizontal swipes in Reading Mode turn spreads like a book.
                 Color.clear
                     .contentShape(Rectangle())
                     .ignoresSafeArea()
@@ -115,6 +116,22 @@ struct PagesReaderOverlay: View {
                         }
                         scheduleAutoHide()
                     }
+                    .gesture(
+                        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+                            .onEnded { value in
+                                guard mode == .reading else { return }
+                                let dx = value.translation.width
+                                let dy = value.translation.height
+                                guard abs(dx) > abs(dy) * 1.15 else { return }
+                                let predicted = abs(value.predictedEndTranslation.width)
+                                guard abs(dx) >= 44 || predicted >= 90 else { return }
+                                if dx < 0 {
+                                    goToNextPageOrSpread()
+                                } else {
+                                    goToPreviousPageOrSpread()
+                                }
+                            }
+                    )
             }
 
             if pointerMode {
@@ -173,7 +190,9 @@ struct PagesReaderOverlay: View {
             scheduleAutoHide()
         }
         .onChange(of: currentPage) { _, _ in
-            scheduleAutoHide()
+            if showChrome {
+                scheduleAutoHide()
+            }
         }
         .onDisappear {
             hideWorkItem?.cancel()
@@ -203,13 +222,16 @@ struct PagesReaderOverlay: View {
 
                 // Reading Mode mirrors Presentation chrome exactly; the only
                 // difference is the two-page spread surface underneath.
-                // Toggling the hand icon on keeps the chrome pinned (no auto
+                // Toggling the Laser Pointer on keeps the chrome pinned (no auto
                 // hide) so the same button always stays tappable to toggle
                 // back out — pointer mode used to strand the user once the
                 // chrome faded away and taps only moved the laser dot.
-                chromeButton("hand.point.up.left.fill", active: pointerMode, help: "Laser Pointer") {
+                chromeIconButton(active: pointerMode, help: "Laser Pointer") {
                     pointerMode.toggle()
                     if !pointerMode { pointerLocation = nil }
+                } icon: {
+                    ToolbarVectorIcon.pointer
+                        .scaleEffect(0.85)
                 }
                 // Page Overview in both modes: Reading Mode needs the same jump
                 // navigation as slides on long documents.
@@ -224,8 +246,8 @@ struct PagesReaderOverlay: View {
 
             HStack(spacing: 14) {
                 chromeButton("backward.end.fill", help: "First Page") { goTo(0) }
-                chromeButton("chevron.left", help: mode == .reading ? "Previous Spread" : "Previous Page") { goTo(safePage - navigationStep) }
-                chromeButton("chevron.right", help: mode == .reading ? "Next Spread" : "Next Page") { goTo(safePage + navigationStep) }
+                chromeButton("chevron.left", help: mode == .reading ? "Previous Spread" : "Previous Page") { goToPreviousPageOrSpread() }
+                chromeButton("chevron.right", help: mode == .reading ? "Next Spread" : "Next Page") { goToNextPageOrSpread() }
                 chromeButton("forward.end.fill", help: "Last Page") { goTo(pageCount - 1) }
             }
             .padding(.horizontal, 20)
@@ -243,12 +265,23 @@ struct PagesReaderOverlay: View {
         help: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
+        chromeIconButton(active: active, help: help ?? symbol, action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+        }
+    }
+
+    private func chromeIconButton<Icon: View>(
+        active: Bool = false,
+        help: String,
+        action: @escaping () -> Void,
+        @ViewBuilder icon: () -> Icon
+    ) -> some View {
         Button {
             action()
             scheduleAutoHide()
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
+            icon()
                 .foregroundStyle(active ? Color.white : palette.pillIcon)
                 .frame(width: 36, height: 36)
                 .background(active ? palette.accentBlue : palette.pillBackground, in: Circle())
@@ -256,8 +289,8 @@ struct PagesReaderOverlay: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(help ?? symbol)
-        .accessibilityLabel(help ?? symbol)
+        .help(help)
+        .accessibilityLabel(help)
     }
 
     // MARK: - Overview
@@ -328,6 +361,30 @@ struct PagesReaderOverlay: View {
 
     private func goTo(_ index: Int) {
         currentPage = max(0, min(index, pageCount - 1))
+    }
+
+    private func goToNextPageOrSpread() {
+        if mode == .reading {
+            let spreadStart = safePage - (safePage % 2)
+            let nextSpread = spreadStart + 2
+            guard nextSpread < pageCount else { return }
+            goTo(nextSpread)
+        } else {
+            goTo(safePage + 1)
+        }
+    }
+
+    private func goToPreviousPageOrSpread() {
+        if mode == .reading {
+            let spreadStart = safePage - (safePage % 2)
+            if spreadStart - 2 >= 0 {
+                goTo(spreadStart - 2)
+            } else if safePage > 0 {
+                goTo(0)
+            }
+        } else {
+            goTo(safePage - 1)
+        }
     }
 
     private func scheduleAutoHide() {

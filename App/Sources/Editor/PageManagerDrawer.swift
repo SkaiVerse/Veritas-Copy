@@ -15,6 +15,9 @@ public struct PageManagerDrawer: View {
     public let onSelectPage: (Int) -> Void
     public let onJumpToCanvasRect: ((RectD) -> Void)?
     public let onSelectItemID: ((UUID, String) -> Void)?
+    public let onSelectMediaItems: (([UUID], [UUID], [UUID], [UUID]) -> Void)?
+    public let onClearItemSelection: (() -> Void)?
+    public let selectedCanvasItemKey: String?
     public let onSaveDocument: (() -> Void)?
     /// Called with the first page index that fell away whenever pages were
     /// removed, so the host can purge stale OCR/search rows for those pages.
@@ -34,17 +37,21 @@ public struct PageManagerDrawer: View {
 
     private enum PendingPDFAction {
         case copyPages([VeritasPage])
-        case cutPages([VeritasPage])
-        case deletePages([VeritasPage])
+        case cutPages([VeritasPage], clearSelectionAfter: Bool)
+        case deletePages([VeritasPage], clearSelectionAfter: Bool)
+        case duplicatePages([VeritasPage])
+        case clearPages([VeritasPage], clearSelectionAfter: Bool)
         case copyMedia(String)
         case cutMedia(String)
         case movePages(from: IndexSet, to: Int)
+        case selectPages(pages: [VeritasPage], replaceExisting: Bool)
+        case selectWhiteboardPDF(pages: [VeritasPage], clickedKey: String, replaceExisting: Bool)
         /// Infinite Canvas variants: pages of a shared imported PDF plus any
         /// other media keys from the same gesture (executed after the user
         /// picks This Page Only vs. Whole PDF Document).
         case copyWhiteboardPDF([VeritasPage], Set<String>)
-        case cutWhiteboardPDF([VeritasPage], Set<String>)
-        case deleteWhiteboardPDF([VeritasPage], Set<String>)
+        case cutWhiteboardPDF([VeritasPage], Set<String>, clearSelectionAfter: Bool)
+        case deleteWhiteboardPDF([VeritasPage], Set<String>, clearSelectionAfter: Bool)
         case duplicateWhiteboardPDF([VeritasPage], Set<String>)
     }
 
@@ -58,6 +65,9 @@ public struct PageManagerDrawer: View {
         onSelectPage: @escaping (Int) -> Void,
         onJumpToCanvasRect: ((RectD) -> Void)? = nil,
         onSelectItemID: ((UUID, String) -> Void)? = nil,
+        onSelectMediaItems: (([UUID], [UUID], [UUID], [UUID]) -> Void)? = nil,
+        onClearItemSelection: (() -> Void)? = nil,
+        selectedCanvasItemKey: String? = nil,
         onSaveDocument: (() -> Void)? = nil,
         onPushUndo: (() -> Void)? = nil,
         onPagesRemovedFrom: ((Int) -> Void)? = nil,
@@ -72,6 +82,9 @@ public struct PageManagerDrawer: View {
         self.onSelectPage = onSelectPage
         self.onJumpToCanvasRect = onJumpToCanvasRect
         self.onSelectItemID = onSelectItemID
+        self.onSelectMediaItems = onSelectMediaItems
+        self.onClearItemSelection = onClearItemSelection
+        self.selectedCanvasItemKey = selectedCanvasItemKey
         self.onSaveDocument = onSaveDocument
         self.onPushUndo = onPushUndo
         self.onPagesRemovedFrom = onPagesRemovedFrom
@@ -213,7 +226,7 @@ public struct PageManagerDrawer: View {
                             HStack(spacing: 10) {
                                 Button {
                                     if isSelecting {
-                                        togglePageSelection(page.id)
+                                        handleSelectingTapPage(page)
                                     } else {
                                         currentPageIndex = page.index
                                         onSelectPage(page.index)
@@ -270,18 +283,17 @@ public struct PageManagerDrawer: View {
                             .listRowBackground(isSelected ? palette.sidebarSelectedRow : palette.cardBackground)
                             .contextMenu {
                                 Button {
-                                    isSelecting = true
-                                    togglePageSelection(page.id)
+                                    selectPageWithPDFScope(page, replaceExisting: true, fromContextMenu: true)
                                 } label: {
                                     Label("Select", systemImage: "checkmark.circle")
                                 }
                                 Button {
-                                    copyPages([page])
+                                    copyPages([page], fromContextMenu: true)
                                 } label: {
                                     Label("Copy Page", systemImage: "doc.on.doc")
                                 }
                                 Button {
-                                    cutPages([page])
+                                    cutPages([page], fromContextMenu: true)
                                 } label: {
                                     Label("Cut Page", systemImage: "scissors")
                                 }
@@ -292,18 +304,18 @@ public struct PageManagerDrawer: View {
                                 }
                                 .disabled(!PageManagerClipboard.shared.hasContent)
                                 Button {
-                                    duplicatePages([page])
+                                    duplicatePages([page], fromContextMenu: true)
                                 } label: {
                                     Label("Duplicate Page", systemImage: "plus.square.on.square")
                                 }
                                 Button(role: .destructive) {
-                                    clearPages([page])
+                                    clearPages([page], fromContextMenu: true)
                                 } label: {
                                     Label("Clear Page", systemImage: "eraser")
                                 }
                                 if document.pages.count > 1 {
                                     Button(role: .destructive) {
-                                        deletePages([page])
+                                        deletePages([page], fromContextMenu: true)
                                     } label: {
                                         Label("Delete Page", systemImage: "trash")
                                     }
@@ -436,21 +448,21 @@ public struct PageManagerDrawer: View {
         .overlay(Rectangle().fill(palette.cardBorder).frame(width: 1), alignment: .leading)
         .shadow(color: .black.opacity(0.28), radius: 14, x: -6)
         .confirmationDialog(
-            "This page is part of a PDF with \(pendingPDFPageCount) pages.",
+            pendingPDFDialogTitle,
             isPresented: $showPDFScopeDialog,
             titleVisibility: .visible
         ) {
-            Button("This Page Only") {
+            Button(pendingPDFSingleScopeLabel) {
                 executePendingPDFAction(entirePDF: false)
             }
-            Button("Entire PDF (\(pendingPDFPageCount) Pages)") {
+            Button("Whole PDF Document (\(pendingPDFPageCount) Pages)") {
                 executePendingPDFAction(entirePDF: true)
             }
             Button("Cancel", role: .cancel) {
                 pendingPDFAction = nil
             }
         } message: {
-            Text("Choose whether to affect only this page or every page sharing the same PDF file.")
+            Text(pendingPDFDialogMessage)
         }
     }
 
@@ -465,10 +477,11 @@ public struct PageManagerDrawer: View {
         onDelete: @escaping () -> Void
     ) -> some View {
         let isSelected = selectedMediaKeys.contains(selectionKey)
+        let isHighlighted = isSelected || (!isSelecting && selectedCanvasItemKey == selectionKey)
         return HStack(spacing: 8) {
             Button {
                 if isSelecting {
-                    toggleMediaSelection(selectionKey)
+                    handleSelectingTapMedia(selectionKey)
                 } else {
                     onTap()
                 }
@@ -529,21 +542,20 @@ public struct PageManagerDrawer: View {
                 .buttonStyle(.plain)
             }
         }
-        .listRowBackground(isSelected ? palette.sidebarSelectedRow : palette.cardBackground)
+        .listRowBackground(isHighlighted ? palette.sidebarSelectedRow : palette.cardBackground)
         .contextMenu {
             Button {
-                isSelecting = true
-                selectedMediaKeys.insert(selectionKey)
+                selectMediaWithPDFScope(key: selectionKey, replaceExisting: true, fromContextMenu: true)
             } label: {
                 Label("Select", systemImage: "checkmark.circle")
             }
             Button {
-                copyMediaWithPDFScope(keys: [selectionKey])
+                copyMediaWithPDFScope(keys: [selectionKey], fromContextMenu: true)
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
             }
             Button {
-                cutMediaWithPDFScope(keys: [selectionKey])
+                cutMediaWithPDFScope(keys: [selectionKey], fromContextMenu: true)
             } label: {
                 Label("Cut", systemImage: "scissors")
             }
@@ -554,13 +566,17 @@ public struct PageManagerDrawer: View {
             }
             .disabled(!PageManagerClipboard.shared.hasContent)
             Button {
-                duplicateMediaWithPDFScope(keys: [selectionKey])
+                duplicateMediaWithPDFScope(keys: [selectionKey], fromContextMenu: true)
             } label: {
                 Label("Duplicate", systemImage: "plus.square.on.square")
             }
             Button(role: .destructive) {
-                onDelete()
-                selectedMediaKeys.remove(selectionKey)
+                if selectionKey.hasPrefix("pdf:") {
+                    deleteMediaWithPDFScope(keys: [selectionKey], fromContextMenu: true)
+                } else {
+                    onDelete()
+                    selectedMediaKeys.remove(selectionKey)
+                }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
@@ -597,6 +613,35 @@ public struct PageManagerDrawer: View {
 
     // MARK: Infinite Canvas PDF scope-aware media actions
 
+    private func presentPDFScopeDialog(_ action: PendingPDFAction, fromContextMenu: Bool = false) {
+        pendingPDFAction = action
+        if fromContextMenu {
+            // Allow UIContextMenuInteraction dismissal to finish so iOS never
+            // drops the confirmation dialog presentation.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                guard pendingPDFAction != nil else { return }
+                showPDFScopeDialog = true
+            }
+        } else {
+            showPDFScopeDialog = true
+        }
+    }
+
+    private func areAllSharedPDFPagesIncluded(_ pages: [VeritasPage]) -> Bool {
+        let includedIDs = Set(pages.map(\.id))
+        let sharedNames = Set(pages.compactMap { page -> String? in
+            guard sharedPDFPageCount(page) > 1 else { return nil }
+            return page.pdfAssetFilename
+        })
+        guard !sharedNames.isEmpty else { return false }
+        for page in document.pages {
+            if let name = page.pdfAssetFilename, sharedNames.contains(name), !includedIDs.contains(page.id) {
+                return false
+            }
+        }
+        return true
+    }
+
     /// PDF pages referenced by `pdf:` media keys (Infinite Canvas media rows).
     private func whiteboardPDFPages(forMediaKeys keys: Set<String>) -> [VeritasPage] {
         let ids = Set(keys.compactMap { uuid(from: $0, prefix: "pdf:") })
@@ -607,66 +652,84 @@ public struct PageManagerDrawer: View {
     /// Copy media keys, raising the This-Page-Only / Whole-PDF prompt when the
     /// selection includes pages of a shared multi-page imported PDF. Non-PDF
     /// media keys fall straight through to the regular media copy.
-    private func copyMediaWithPDFScope(keys: Set<String>) {
+    private func copyMediaWithPDFScope(keys: Set<String>, fromContextMenu: Bool = false) {
         let pdfPages = whiteboardPDFPages(forMediaKeys: keys)
         guard !pdfPages.isEmpty else {
             copyMedia(keys: keys)
             return
         }
         reindexPages()
-        if pdfPages.contains(where: { sharedPDFPageCount($0) > 1 }) {
-            pendingPDFAction = .copyWhiteboardPDF(pdfPages, keys)
-            showPDFScopeDialog = true
+        if pdfPages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(pdfPages) {
+            presentPDFScopeDialog(.copyWhiteboardPDF(pdfPages, keys), fromContextMenu: fromContextMenu)
             return
         }
-        copyMedia(keys: keys)
+        performWhiteboardPDFMediaCopy(
+            expandedPages: pdfPages,
+            nonPDFKeys: keys.filter { uuid(from: $0, prefix: "pdf:") == nil }
+        )
     }
 
-    private func cutMediaWithPDFScope(keys: Set<String>) {
+    private func cutMediaWithPDFScope(keys: Set<String>, fromContextMenu: Bool = false, clearSelectionAfter: Bool = false) {
         let pdfPages = whiteboardPDFPages(forMediaKeys: keys)
         guard !pdfPages.isEmpty else {
             cutMedia(keys: keys)
+            if clearSelectionAfter { selectedMediaKeys.subtract(keys) }
             return
         }
         reindexPages()
-        if pdfPages.contains(where: { sharedPDFPageCount($0) > 1 }) {
-            pendingPDFAction = .cutWhiteboardPDF(pdfPages, keys)
-            showPDFScopeDialog = true
+        if pdfPages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(pdfPages) {
+            presentPDFScopeDialog(.cutWhiteboardPDF(pdfPages, keys, clearSelectionAfter: clearSelectionAfter), fromContextMenu: fromContextMenu)
             return
         }
-        cutMedia(keys: keys)
+        let nonPDFKeys = keys.filter { uuid(from: $0, prefix: "pdf:") == nil }
+        onPushUndo?()
+        performWhiteboardPDFMediaCopy(expandedPages: pdfPages, nonPDFKeys: nonPDFKeys)
+        if !nonPDFKeys.isEmpty {
+            deleteMedia(keys: nonPDFKeys)
+        }
+        deleteWhiteboardPDFPages(ids: Set(pdfPages.map(\.id)))
+        if clearSelectionAfter { selectedMediaKeys.subtract(keys) }
     }
 
-    private func duplicateMediaWithPDFScope(keys: Set<String>) {
+    private func duplicateMediaWithPDFScope(keys: Set<String>, fromContextMenu: Bool = false) {
         let pdfPages = whiteboardPDFPages(forMediaKeys: keys)
         guard !pdfPages.isEmpty else {
             duplicateMedia(keys: keys)
             return
         }
         reindexPages()
-        if pdfPages.contains(where: { sharedPDFPageCount($0) > 1 }) {
-            pendingPDFAction = .duplicateWhiteboardPDF(pdfPages, keys)
-            showPDFScopeDialog = true
+        if pdfPages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(pdfPages) {
+            presentPDFScopeDialog(.duplicateWhiteboardPDF(pdfPages, keys), fromContextMenu: fromContextMenu)
             return
         }
-        duplicateMedia(keys: keys)
+        let nonPDFKeys = keys.filter { uuid(from: $0, prefix: "pdf:") == nil }
+        onPushUndo?()
+        performWhiteboardPDFMediaCopy(expandedPages: pdfPages, nonPDFKeys: nonPDFKeys)
+        pasteClipboard(pushUndo: false)
     }
 
-    private func deleteMediaWithPDFScope(keys: Set<String>) {
+    private func deleteMediaWithPDFScope(keys: Set<String>, fromContextMenu: Bool = false, clearSelectionAfter: Bool = false) {
         let pdfPages = whiteboardPDFPages(forMediaKeys: keys)
         guard !pdfPages.isEmpty else {
             onPushUndo?()
             deleteMedia(keys: keys)
+            if clearSelectionAfter {
+                selectedMediaKeys.subtract(keys)
+                syncSelectedMediaToCanvas()
+            }
             return
         }
         reindexPages()
-        if pdfPages.contains(where: { sharedPDFPageCount($0) > 1 }) {
-            pendingPDFAction = .deleteWhiteboardPDF(pdfPages, keys)
-            showPDFScopeDialog = true
+        if pdfPages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(pdfPages) {
+            presentPDFScopeDialog(.deleteWhiteboardPDF(pdfPages, keys, clearSelectionAfter: clearSelectionAfter), fromContextMenu: fromContextMenu)
             return
         }
         onPushUndo?()
         deleteMedia(keys: keys)
+        if clearSelectionAfter {
+            selectedMediaKeys.subtract(keys)
+            syncSelectedMediaToCanvas()
+        }
     }
 
     /// Clips whiteboard media for Copy/Cut/Duplicate: every page of the
@@ -674,12 +737,37 @@ public struct PageManagerDrawer: View {
     /// Uses the MEDIA snapshot clipboard so "Paste" keeps working on the
     /// Infinite Canvas (the page-snapshot clipboard is paged-mode only).
     private func performWhiteboardPDFMediaCopy(expandedPages: [VeritasPage], nonPDFKeys: Set<String>) {
-        copyMedia(keys: nonPDFKeys)
-        var snap = PageManagerClipboard.shared.mediaSnapshot ?? PageManagerMediaSnapshot()
+        var snap = PageManagerMediaSnapshot()
         let offsets = computePageYOffsets()
         snap.pageYOffsets = offsets
+        for key in nonPDFKeys {
+            if let id = uuid(from: key, prefix: "image:"), let obj = document.images.first(where: { $0.id == id }) {
+                snap.images.append(obj); snap.sourcePageIndex = obj.pageIndex
+            } else if let id = uuid(from: key, prefix: "sticker:"), let obj = document.stickers.first(where: { $0.id == id }) {
+                snap.stickers.append(obj); snap.sourcePageIndex = obj.pageIndex
+            } else if let id = uuid(from: key, prefix: "media:"), let obj = document.mediaEmbeds.first(where: { $0.id == id }) {
+                snap.mediaEmbeds.append(obj); snap.sourcePageIndex = obj.pageIndex
+            }
+        }
         for page in expandedPages {
-            snap.pdfSnapshots.append(snapshot(for: page, yOffsets: offsets))
+            // In Infinite Canvas mode, all canvas strokes/items share pageIndex == 0,
+            // so snapshot only the PDF page itself without cloning unrelated canvas content.
+            snap.pdfSnapshots.append(
+                PageManagerPageSnapshot(
+                    page: page,
+                    yOffset: offsets[page.index] ?? (Double(page.index) * (page.height + 16.0)),
+                    strokes: [],
+                    shapes: [],
+                    textBoxes: [],
+                    images: [],
+                    stickers: [],
+                    mediaEmbeds: [],
+                    tapes: [],
+                    tables: [],
+                    mindMaps: [],
+                    pins: []
+                )
+            )
         }
         if let first = expandedPages.first {
             snap.sourcePageIndex = first.index
@@ -705,40 +793,39 @@ public struct PageManagerDrawer: View {
         )
     }
 
-    private func copyPages(_ pages: [VeritasPage]) {
+    private func copyPages(_ pages: [VeritasPage], fromContextMenu: Bool = false) {
         guard !isWhiteboard, !pages.isEmpty else { return }
         reindexPages()
-        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) {
-            pendingPDFAction = .copyPages(pages)
-            showPDFScopeDialog = true
+        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(pages) {
+            presentPDFScopeDialog(.copyPages(pages), fromContextMenu: fromContextMenu)
             return
         }
         performCopyPages(pages)
     }
 
-    private func cutPages(_ pages: [VeritasPage]) {
+    private func cutPages(_ pages: [VeritasPage], fromContextMenu: Bool = false, clearSelectionAfter: Bool = false) {
         guard !isWhiteboard, !pages.isEmpty else { return }
         reindexPages()
-        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) {
-            pendingPDFAction = .cutPages(pages)
-            showPDFScopeDialog = true
+        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(pages) {
+            presentPDFScopeDialog(.cutPages(pages, clearSelectionAfter: clearSelectionAfter), fromContextMenu: fromContextMenu)
             return
         }
         onPushUndo?()
         performCopyPages(pages)
         performDeletePages(pages)
+        if clearSelectionAfter { selectedPageIDs.removeAll() }
     }
 
-    private func deletePages(_ pages: [VeritasPage]) {
+    private func deletePages(_ pages: [VeritasPage], fromContextMenu: Bool = false, clearSelectionAfter: Bool = false) {
         guard !isWhiteboard, !pages.isEmpty else { return }
         reindexPages()
-        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) {
-            pendingPDFAction = .deletePages(pages)
-            showPDFScopeDialog = true
+        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(pages) {
+            presentPDFScopeDialog(.deletePages(pages, clearSelectionAfter: clearSelectionAfter), fromContextMenu: fromContextMenu)
             return
         }
         onPushUndo?()
         performDeletePages(pages)
+        if clearSelectionAfter { selectedPageIDs.removeAll() }
     }
 
     private func performCopyPages(_ pages: [VeritasPage]) {
@@ -786,6 +873,10 @@ public struct PageManagerDrawer: View {
         }
         remapContent(oldToNewPageIndex: oldToNew, oldYOffsets: oldOffsets, newYOffsets: newYOffsets, into: &doc)
 
+        if cleanPages.isEmpty {
+            let sz = doc.paperSize.pointSize
+            cleanPages = [VeritasPage(index: 0, width: sz.width, height: sz.height)]
+        }
         for i in cleanPages.indices { cleanPages[i].index = i }
         doc.pages = cleanPages
         document = doc
@@ -797,10 +888,20 @@ public struct PageManagerDrawer: View {
         finishMutation(newCurrentPage: currentPageIndex)
     }
 
-    private func clearPages(_ pages: [VeritasPage]) {
-        guard !pages.isEmpty else { return }
+    private func clearPages(_ pages: [VeritasPage], fromContextMenu: Bool = false, clearSelectionAfter: Bool = false) {
+        guard !isWhiteboard, !pages.isEmpty else { return }
         reindexPages()
+        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(pages) {
+            presentPDFScopeDialog(.clearPages(pages, clearSelectionAfter: clearSelectionAfter), fromContextMenu: fromContextMenu)
+            return
+        }
         onPushUndo?()
+        performClearPages(pages)
+        if clearSelectionAfter { selectedPageIDs.removeAll() }
+    }
+
+    private func performClearPages(_ pages: [VeritasPage]) {
+        guard !pages.isEmpty else { return }
         let indices = Set(pages.map { $0.index })
         var doc = document
         doc.strokes.removeAll { indices.contains($0.pageIndex) }
@@ -817,10 +918,18 @@ public struct PageManagerDrawer: View {
         finishMutation()
     }
 
-    private func duplicatePages(_ pages: [VeritasPage]) {
+    private func duplicatePages(_ pages: [VeritasPage], fromContextMenu: Bool = false) {
         guard !isWhiteboard, !pages.isEmpty else { return }
         reindexPages()
+        if pages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(pages) {
+            presentPDFScopeDialog(.duplicatePages(pages), fromContextMenu: fromContextMenu)
+            return
+        }
         onPushUndo?()
+        performDuplicatePages(pages)
+    }
+
+    private func performDuplicatePages(_ pages: [VeritasPage]) {
         let offsets = computePageYOffsets()
         let snaps = pages.map { snapshot(for: $0, yOffsets: offsets) }
         let insertion = (pages.map { $0.index }.max() ?? currentPageIndex) + 1
@@ -849,8 +958,7 @@ public struct PageManagerDrawer: View {
         let movingPages = from.compactMap { document.pages.indices.contains($0) ? document.pages[$0] : nil }
         guard !movingPages.isEmpty else { return }
         if movingPages.contains(where: { sharedPDFPageCount($0) > 1 }) {
-            pendingPDFAction = .movePages(from: from, to: to)
-            showPDFScopeDialog = true
+            presentPDFScopeDialog(.movePages(from: from, to: to))
             return
         }
         onPushUndo?()
@@ -1154,8 +1262,135 @@ public struct PageManagerDrawer: View {
         if selectedPageIDs.contains(id) { selectedPageIDs.remove(id) } else { selectedPageIDs.insert(id) }
     }
 
+    private func handleSelectingTapPage(_ page: VeritasPage) {
+        if selectedPageIDs.contains(page.id) {
+            selectedPageIDs.remove(page.id)
+            return
+        }
+        if sharedPDFPageCount(page) > 1 {
+            presentPDFScopeDialog(.selectPages(pages: [page], replaceExisting: false))
+            return
+        }
+        selectedPageIDs.insert(page.id)
+    }
+
+    private func selectPageWithPDFScope(_ page: VeritasPage, replaceExisting: Bool, fromContextMenu: Bool) {
+        if sharedPDFPageCount(page) > 1 {
+            presentPDFScopeDialog(.selectPages(pages: [page], replaceExisting: replaceExisting), fromContextMenu: fromContextMenu)
+            return
+        }
+        isSelecting = true
+        if replaceExisting {
+            selectedPageIDs = [page.id]
+            selectedMediaKeys.removeAll()
+        } else {
+            selectedPageIDs.insert(page.id)
+        }
+    }
+
     private func toggleMediaSelection(_ key: String) {
         if selectedMediaKeys.contains(key) { selectedMediaKeys.remove(key) } else { selectedMediaKeys.insert(key) }
+    }
+
+    private func handleSelectingTapMedia(_ key: String) {
+        if selectedMediaKeys.contains(key) {
+            selectedMediaKeys.remove(key)
+            syncSelectedMediaToCanvas()
+            return
+        }
+        if let pdfID = uuid(from: key, prefix: "pdf:"),
+           let pdfPage = document.pages.first(where: { $0.id == pdfID }),
+           sharedPDFPageCount(pdfPage) > 1 {
+            presentPDFScopeDialog(.selectWhiteboardPDF(pages: [pdfPage], clickedKey: key, replaceExisting: false))
+            return
+        }
+        selectedMediaKeys.insert(key)
+        syncSelectedMediaToCanvas(preferredFocusKey: key)
+    }
+
+    private func selectMediaWithPDFScope(key: String, replaceExisting: Bool, fromContextMenu: Bool) {
+        if let pdfID = uuid(from: key, prefix: "pdf:"),
+           let pdfPage = document.pages.first(where: { $0.id == pdfID }),
+           sharedPDFPageCount(pdfPage) > 1 {
+            presentPDFScopeDialog(
+                .selectWhiteboardPDF(pages: [pdfPage], clickedKey: key, replaceExisting: replaceExisting),
+                fromContextMenu: fromContextMenu
+            )
+            return
+        }
+        isSelecting = true
+        if replaceExisting {
+            selectedMediaKeys = [key]
+            selectedPageIDs.removeAll()
+        } else {
+            selectedMediaKeys.insert(key)
+        }
+        syncSelectedMediaToCanvas(preferredFocusKey: key)
+    }
+
+    private func resolveMediaItem(forKey key: String) -> (id: UUID, kind: String, rect: RectD)? {
+        if let id = uuid(from: key, prefix: "image:"), let obj = document.images.first(where: { $0.id == id }) {
+            return (id, "image", obj.rect)
+        }
+        if let id = uuid(from: key, prefix: "sticker:"), let obj = document.stickers.first(where: { $0.id == id }) {
+            return (id, "sticker", obj.rect)
+        }
+        if let id = uuid(from: key, prefix: "media:"), let obj = document.mediaEmbeds.first(where: { $0.id == id }) {
+            return (id, "media", obj.rect)
+        }
+        if let id = uuid(from: key, prefix: "pdf:"), let page = document.pages.first(where: { $0.id == id }) {
+            return (id, "pdf", whiteboardPDFRect(for: page))
+        }
+        return nil
+    }
+
+    private func syncSelectedMediaToCanvas(preferredFocusKey: String? = nil) {
+        var imageIDs: [UUID] = []
+        var stickerIDs: [UUID] = []
+        var mediaEmbedIDs: [UUID] = []
+        var pdfPageIDs: [UUID] = []
+        var rects: [RectD] = []
+
+        for key in selectedMediaKeys {
+            guard let item = resolveMediaItem(forKey: key) else { continue }
+            rects.append(item.rect)
+            switch item.kind {
+            case "image": imageIDs.append(item.id)
+            case "sticker": stickerIDs.append(item.id)
+            case "media": mediaEmbedIDs.append(item.id)
+            case "pdf": pdfPageIDs.append(item.id)
+            default: break
+            }
+        }
+
+        let totalCount = imageIDs.count + stickerIDs.count + mediaEmbedIDs.count + pdfPageIDs.count
+        guard totalCount > 0 else {
+            onClearItemSelection?()
+            return
+        }
+
+        if totalCount == 1 {
+            let singleKey = selectedMediaKeys.first(where: { resolveMediaItem(forKey: $0) != nil })
+            if let singleKey, let item = resolveMediaItem(forKey: singleKey) {
+                onSelectItemID?(item.id, item.kind)
+                onJumpToCanvasRect?(item.rect)
+            }
+            return
+        }
+
+        if let onSelectMediaItems {
+            onSelectMediaItems(imageIDs, stickerIDs, mediaEmbedIDs, pdfPageIDs)
+        } else if let focusKey = preferredFocusKey ?? selectedMediaKeys.first,
+                  let item = resolveMediaItem(forKey: focusKey) {
+            onSelectItemID?(item.id, item.kind)
+        }
+
+        if let focusKey = preferredFocusKey, let item = resolveMediaItem(forKey: focusKey) {
+            onJumpToCanvasRect?(item.rect)
+        } else if let firstRect = rects.first {
+            let unionRect = rects.dropFirst().reduce(firstRect) { $0.union($1) }
+            onJumpToCanvasRect?(unionRect)
+        }
     }
 
     private func selectAllItems() {
@@ -1171,6 +1406,7 @@ public struct PageManagerDrawer: View {
         keys.formUnion(document.mediaEmbeds.map { "media:\($0.id.uuidString)" })
         keys.formUnion(document.pages.filter { $0.pdfAssetFilename != nil }.map { "pdf:\($0.id.uuidString)" })
         selectedMediaKeys = keys
+        syncSelectedMediaToCanvas()
     }
 
     private func copySelection() {
@@ -1185,9 +1421,9 @@ public struct PageManagerDrawer: View {
     private func cutSelection() {
         if !selectedPageIDs.isEmpty {
             let pages = document.pages.filter { selectedPageIDs.contains($0.id) }
-            cutPages(pages)
+            cutPages(pages, clearSelectionAfter: true)
         } else if !selectedMediaKeys.isEmpty {
-            cutMediaWithPDFScope(keys: selectedMediaKeys)
+            cutMediaWithPDFScope(keys: selectedMediaKeys, clearSelectionAfter: true)
         }
     }
 
@@ -1202,22 +1438,17 @@ public struct PageManagerDrawer: View {
 
     private func clearSelection() {
         if !selectedPageIDs.isEmpty {
-            clearPages(document.pages.filter { selectedPageIDs.contains($0.id) })
+            clearPages(document.pages.filter { selectedPageIDs.contains($0.id) }, clearSelectionAfter: true)
         } else if !selectedMediaKeys.isEmpty {
-            deleteMediaWithPDFScope(keys: selectedMediaKeys)
+            deleteMediaWithPDFScope(keys: selectedMediaKeys, clearSelectionAfter: true)
         }
-        selectedPageIDs.removeAll()
-        selectedMediaKeys.removeAll()
     }
 
     private func deleteSelection() {
         if !selectedPageIDs.isEmpty {
-            deletePages(document.pages.filter { selectedPageIDs.contains($0.id) })
-            selectedPageIDs.removeAll()
-            selectedMediaKeys.removeAll()
+            deletePages(document.pages.filter { selectedPageIDs.contains($0.id) }, clearSelectionAfter: true)
         } else if !selectedMediaKeys.isEmpty {
-            deleteMediaWithPDFScope(keys: selectedMediaKeys)
-            selectedMediaKeys.removeAll()
+            deleteMediaWithPDFScope(keys: selectedMediaKeys, clearSelectionAfter: true)
         }
     }
 
@@ -1233,7 +1464,18 @@ public struct PageManagerDrawer: View {
             } else if let id = uuid(from: key, prefix: "media:"), let obj = document.mediaEmbeds.first(where: { $0.id == id }) {
                 snap.mediaEmbeds.append(obj); snap.sourcePageIndex = obj.pageIndex
             } else if let id = uuid(from: key, prefix: "pdf:"), let page = document.pages.first(where: { $0.id == id }) {
-                snap.pdfSnapshots.append(snapshot(for: page, yOffsets: snap.pageYOffsets))
+                if isWhiteboard {
+                    snap.pdfSnapshots.append(
+                        PageManagerPageSnapshot(
+                            page: page,
+                            yOffset: snap.pageYOffsets[page.index] ?? (Double(page.index) * (page.height + 16.0)),
+                            strokes: [], shapes: [], textBoxes: [], images: [], stickers: [],
+                            mediaEmbeds: [], tapes: [], tables: [], mindMaps: [], pins: []
+                        )
+                    )
+                } else {
+                    snap.pdfSnapshots.append(snapshot(for: page, yOffsets: snap.pageYOffsets))
+                }
                 snap.sourcePageIndex = page.index
             }
         }
@@ -1273,46 +1515,19 @@ public struct PageManagerDrawer: View {
         }
     }
 
-    /// Removes whiteboard PDF pages and their annotations, then renumbers the
-    /// remaining pages and content so `pageIndex` stays contiguous.
+    /// Removes whiteboard PDF pages without wiping unrelated `pageIndex == 0`
+    /// Infinite Canvas strokes or items, then renumbers remaining pages.
     private func deleteWhiteboardPDFPages(ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
         reindexPages()
         var doc = document
-        let removedIndices = Set(doc.pages.filter { ids.contains($0.id) }.map { $0.index })
-        guard !removedIndices.isEmpty else {
+        let beforeCount = doc.pages.count
+        doc.pages.removeAll { ids.contains($0.id) && $0.pdfAssetFilename != nil }
+        guard doc.pages.count != beforeCount else {
             finishMutation()
             return
         }
-        func remappedIndex(_ index: Int) -> Int {
-            let removedBefore = removedIndices.reduce(0) { $0 + ($1 < index ? 1 : 0) }
-            return index - removedBefore
-        }
-        doc.strokes.removeAll { removedIndices.contains($0.pageIndex) }
-        doc.shapes.removeAll { removedIndices.contains($0.pageIndex) }
-        doc.textBoxes.removeAll { removedIndices.contains($0.pageIndex) }
-        doc.images.removeAll { removedIndices.contains($0.pageIndex) }
-        doc.stickers.removeAll { removedIndices.contains($0.pageIndex) }
-        doc.mediaEmbeds.removeAll { removedIndices.contains($0.pageIndex) }
-        doc.tapes.removeAll { removedIndices.contains($0.pageIndex) }
-        doc.tables.removeAll { removedIndices.contains($0.pageIndex) }
-        doc.mindMaps.removeAll { removedIndices.contains($0.pageIndex) }
-        doc.pins.removeAll { removedIndices.contains($0.pageIndex) }
-
-        doc.pages.removeAll { ids.contains($0.id) }
         for i in doc.pages.indices { doc.pages[i].index = i }
-
-        for i in doc.strokes.indices { doc.strokes[i].pageIndex = remappedIndex(doc.strokes[i].pageIndex) }
-        for i in doc.shapes.indices { doc.shapes[i].pageIndex = remappedIndex(doc.shapes[i].pageIndex) }
-        for i in doc.textBoxes.indices { doc.textBoxes[i].pageIndex = remappedIndex(doc.textBoxes[i].pageIndex) }
-        for i in doc.images.indices { doc.images[i].pageIndex = remappedIndex(doc.images[i].pageIndex) }
-        for i in doc.stickers.indices { doc.stickers[i].pageIndex = remappedIndex(doc.stickers[i].pageIndex) }
-        for i in doc.mediaEmbeds.indices { doc.mediaEmbeds[i].pageIndex = remappedIndex(doc.mediaEmbeds[i].pageIndex) }
-        for i in doc.tapes.indices { doc.tapes[i].pageIndex = remappedIndex(doc.tapes[i].pageIndex) }
-        for i in doc.tables.indices { doc.tables[i].pageIndex = remappedIndex(doc.tables[i].pageIndex) }
-        for i in doc.mindMaps.indices { doc.mindMaps[i].pageIndex = remappedIndex(doc.mindMaps[i].pageIndex) }
-        for i in doc.pins.indices { doc.pins[i].pageIndex = remappedIndex(doc.pins[i].pageIndex) }
-
         document = doc
         onPagesRemovedFrom?(doc.pages.count)
         finishMutation()
@@ -1377,7 +1592,8 @@ public struct PageManagerDrawer: View {
 
     private var pendingPDFPageCount: Int {
         switch pendingPDFAction {
-        case .copyPages(let pages), .cutPages(let pages), .deletePages(let pages):
+        case .copyPages(let pages), .cutPages(let pages, _), .deletePages(let pages, _),
+             .duplicatePages(let pages), .clearPages(let pages, _), .selectPages(let pages, _):
             return pages.compactMap { $0.pdfAssetFilename }.first.map { name in
                 document.pages.filter { $0.pdfAssetFilename == name }.count
             } ?? 1
@@ -1386,13 +1602,47 @@ public struct PageManagerDrawer: View {
                 document.pages.indices.contains(idx) ? document.pages[idx].pdfAssetFilename : nil
             }).first else { return 1 }
             return document.pages.filter { $0.pdfAssetFilename == name }.count
-        case .copyWhiteboardPDF(let pages, _), .cutWhiteboardPDF(let pages, _),
-             .deleteWhiteboardPDF(let pages, _), .duplicateWhiteboardPDF(let pages, _):
+        case .copyWhiteboardPDF(let pages, _), .cutWhiteboardPDF(let pages, _, _),
+             .deleteWhiteboardPDF(let pages, _, _), .duplicateWhiteboardPDF(let pages, _),
+             .selectWhiteboardPDF(let pages, _, _):
             return pages.compactMap { $0.pdfAssetFilename }.first.map { name in
                 document.pages.filter { $0.pdfAssetFilename == name }.count
             } ?? 1
         case .copyMedia, .cutMedia, .none:
             return 1
+        }
+    }
+
+    private var pendingPDFDialogTitle: String {
+        switch pendingPDFAction {
+        case .selectPages, .selectWhiteboardPDF:
+            return "Select just this page or the whole PDF document (\(pendingPDFPageCount) pages)?"
+        default:
+            return "This page is part of a PDF with \(pendingPDFPageCount) pages."
+        }
+    }
+
+    private var pendingPDFSingleScopeLabel: String {
+        let count: Int
+        switch pendingPDFAction {
+        case .copyPages(let pages), .cutPages(let pages, _), .deletePages(let pages, _),
+             .duplicatePages(let pages), .clearPages(let pages, _):
+            count = pages.count
+        case .copyWhiteboardPDF(let pages, _), .cutWhiteboardPDF(let pages, _, _),
+             .deleteWhiteboardPDF(let pages, _, _), .duplicateWhiteboardPDF(let pages, _):
+            count = pages.count
+        default:
+            count = 1
+        }
+        return count > 1 ? "Selected Pages Only (\(count))" : "This Page Only"
+    }
+
+    private var pendingPDFDialogMessage: String {
+        switch pendingPDFAction {
+        case .selectPages, .selectWhiteboardPDF:
+            return "Choose whether to select only this page or every page sharing the same PDF file."
+        default:
+            return "Choose whether to affect only this page or every page sharing the same PDF file."
         }
     }
 
@@ -1402,48 +1652,94 @@ public struct PageManagerDrawer: View {
         switch action {
         case .copyPages(let pages):
             performCopyPages(entirePDF ? expandedPDFPages(pages) : pages)
-        case .cutPages(let pages):
+        case .cutPages(let pages, let clearSelectionAfter):
             let targets = entirePDF ? expandedPDFPages(pages) : pages
             onPushUndo?()
             performCopyPages(targets)
             performDeletePages(targets)
-        case .deletePages(let pages):
+            if clearSelectionAfter { selectedPageIDs.removeAll() }
+        case .deletePages(let pages, let clearSelectionAfter):
             onPushUndo?()
             performDeletePages(entirePDF ? expandedPDFPages(pages) : pages)
+            if clearSelectionAfter { selectedPageIDs.removeAll() }
+        case .duplicatePages(let pages):
+            onPushUndo?()
+            performDuplicatePages(entirePDF ? expandedPDFPages(pages) : pages)
+        case .clearPages(let pages, let clearSelectionAfter):
+            onPushUndo?()
+            performClearPages(entirePDF ? expandedPDFPages(pages) : pages)
+            if clearSelectionAfter { selectedPageIDs.removeAll() }
         case .movePages(let from, let to):
             onPushUndo?()
             performMovePages(from: from, to: to, expandSharedPDF: entirePDF)
+        case .selectPages(let pages, let replaceExisting):
+            let targets = entirePDF ? expandedPDFPages(pages) : pages
+            isSelecting = true
+            if replaceExisting {
+                selectedPageIDs = Set(targets.map(\.id))
+                selectedMediaKeys.removeAll()
+            } else {
+                selectedPageIDs.formUnion(targets.map(\.id))
+            }
+        case .selectWhiteboardPDF(let pages, let clickedKey, let replaceExisting):
+            let targets = entirePDF ? expandedPDFPages(pages) : pages
+            let targetKeys = Set(targets.map { "pdf:\($0.id.uuidString)" })
+            isSelecting = true
+            if replaceExisting {
+                selectedMediaKeys = targetKeys
+                selectedPageIDs.removeAll()
+            } else {
+                selectedMediaKeys.formUnion(targetKeys)
+            }
+            syncSelectedMediaToCanvas(preferredFocusKey: clickedKey)
         case .copyMedia(let key):
             copyMedia(keys: [key])
         case .cutMedia(let key):
             cutMedia(keys: [key])
         case .copyWhiteboardPDF(let pages, let keys):
+            let targets = entirePDF ? expandedPDFPages(pages) : pages
             performWhiteboardPDFMediaCopy(
-                expandedPages: expandedPDFPages(pages),
+                expandedPages: targets,
                 nonPDFKeys: keys.filter { uuid(from: $0, prefix: "pdf:") == nil }
             )
-        case .cutWhiteboardPDF(let pages, let keys):
-            let targets = expandedPDFPages(pages)
+        case .cutWhiteboardPDF(let pages, let keys, let clearSelectionAfter):
+            let targets = entirePDF ? expandedPDFPages(pages) : pages
             let nonPDFKeys = keys.filter { uuid(from: $0, prefix: "pdf:") == nil }
             onPushUndo?()
             performWhiteboardPDFMediaCopy(expandedPages: targets, nonPDFKeys: nonPDFKeys)
             if !nonPDFKeys.isEmpty {
                 deleteMedia(keys: nonPDFKeys)
             }
-            deleteWhiteboardPDFPages(ids: Set(targets.map { $0.id }))
-        case .deleteWhiteboardPDF(let pages, let keys):
-            let targets = expandedPDFPages(pages)
+            deleteWhiteboardPDFPages(ids: Set(targets.map(\.id)))
+            if clearSelectionAfter {
+                selectedMediaKeys.subtract(keys)
+                selectedMediaKeys.subtract(targets.map { "pdf:\($0.id.uuidString)" })
+                syncSelectedMediaToCanvas()
+            }
+        case .deleteWhiteboardPDF(let pages, let keys, let clearSelectionAfter):
+            let targets = entirePDF ? expandedPDFPages(pages) : pages
             let nonPDFKeys = keys.filter { uuid(from: $0, prefix: "pdf:") == nil }
             onPushUndo?()
             if !nonPDFKeys.isEmpty {
                 deleteMedia(keys: nonPDFKeys)
             }
-            deleteWhiteboardPDFPages(ids: Set(targets.map { $0.id }))
+            deleteWhiteboardPDFPages(ids: Set(targets.map(\.id)))
+            if clearSelectionAfter {
+                selectedMediaKeys.subtract(keys)
+                selectedMediaKeys.subtract(targets.map { "pdf:\($0.id.uuidString)" })
+                syncSelectedMediaToCanvas()
+            } else {
+                selectedMediaKeys.subtract(targets.map { "pdf:\($0.id.uuidString)" })
+                if !selectedMediaKeys.isEmpty {
+                    syncSelectedMediaToCanvas()
+                }
+            }
         case .duplicateWhiteboardPDF(let pages, let keys):
+            let targets = entirePDF ? expandedPDFPages(pages) : pages
             let nonPDFKeys = keys.filter { uuid(from: $0, prefix: "pdf:") == nil }
             onPushUndo?()
             performWhiteboardPDFMediaCopy(
-                expandedPages: expandedPDFPages(pages),
+                expandedPages: targets,
                 nonPDFKeys: nonPDFKeys
             )
             pasteClipboard(pushUndo: false)
