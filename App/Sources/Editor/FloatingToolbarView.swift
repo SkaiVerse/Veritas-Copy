@@ -241,6 +241,7 @@ public struct FloatingToolbarView: View {
     /// Which anchor the six align buttons use: each other (selection), the
     /// locked key object, or the page/artboard bounds.
     @State private var alignmentAnchor: AlignmentAnchorMode = .selection
+    @State private var wasAutoSwitchedToPageAnchor = false
     /// Fixed gap (points) applied by the distribute-spacing buttons. `0` means
     /// "equalize the existing gaps"; a positive value places an exact gap.
     @State private var distributeSpacingPoints: Double = 0
@@ -2053,6 +2054,7 @@ public struct FloatingToolbarView: View {
                 label: "Align to Selection",
                 isSelected: anchor == .selection
             ) {
+                wasAutoSwitchedToPageAnchor = false
                 alignmentAnchor = .selection
                 isKeyObjectAnchorActive = false
             }
@@ -2064,6 +2066,7 @@ public struct FloatingToolbarView: View {
                 isSelected: anchor == .keyObject,
                 accentOverride: (anchor == .keyObject) ? Color.orange : nil
             ) {
+                wasAutoSwitchedToPageAnchor = false
                 alignmentAnchor = .keyObject
                 isKeyObjectAnchorActive = true
             }
@@ -2073,6 +2076,7 @@ public struct FloatingToolbarView: View {
                     label: "Align to Page",
                     isSelected: anchor == .page
                 ) {
+                    wasAutoSwitchedToPageAnchor = false
                     alignmentAnchor = .page
                     isKeyObjectAnchorActive = false
                 }
@@ -2131,11 +2135,26 @@ public struct FloatingToolbarView: View {
         .foregroundStyle(palette.pillIcon)
         .onChange(of: isInfiniteCanvas) { _, infinite in
             if infinite, alignmentAnchor == .page {
+                wasAutoSwitchedToPageAnchor = false
                 alignmentAnchor = .selection
                 isKeyObjectAnchorActive = false
             }
         }
+        .onChange(of: selectedElementCount) { oldCount, newCount in
+            if newCount == 1 && !isInfiniteCanvas && alignmentAnchor != .page {
+                alignmentAnchor = .page
+                isKeyObjectAnchorActive = false
+                wasAutoSwitchedToPageAnchor = true
+            } else if newCount >= 2 && oldCount <= 1 && wasAutoSwitchedToPageAnchor && alignmentAnchor == .page {
+                alignmentAnchor = .selection
+                wasAutoSwitchedToPageAnchor = false
+            }
+        }
         .onChange(of: showAlignmentBar) { _, shown in
+            if shown && selectedElementCount == 1 && !isInfiniteCanvas && alignmentAnchor != .page {
+                alignmentAnchor = .page
+                wasAutoSwitchedToPageAnchor = true
+            }
             isKeyObjectAnchorActive = shown && (alignmentAnchor == .keyObject)
         }
         .onChange(of: alignmentAnchor) { _, newAnchor in

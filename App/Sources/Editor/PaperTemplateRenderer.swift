@@ -30,6 +30,7 @@ public struct PaperCanvasUnderlayView: View {
     public let onlyItemID: UUID?
     public let filterExactZOrder: Double?
     public let editingShapeLabelID: UUID?
+    public let connectorOverrides: CanvasConnectorLiveOverrides?
 
     public init(
         document: VeritasDocument,
@@ -55,7 +56,8 @@ public struct PaperCanvasUnderlayView: View {
         includeSearchHighlight: Bool = true,
         onlyItemID: UUID? = nil,
         filterExactZOrder: Double? = nil,
-        editingShapeLabelID: UUID? = nil
+        editingShapeLabelID: UUID? = nil,
+        connectorOverrides: CanvasConnectorLiveOverrides? = nil
     ) {
         self.document = document
         self.palette = palette
@@ -81,6 +83,7 @@ public struct PaperCanvasUnderlayView: View {
         self.onlyItemID = onlyItemID
         self.filterExactZOrder = filterExactZOrder
         self.editingShapeLabelID = editingShapeLabelID
+        self.connectorOverrides = connectorOverrides
     }
 
     private var isPaperDark: Bool {
@@ -706,6 +709,31 @@ public struct PaperCanvasUnderlayView: View {
             shape.lineStart = aov.start
             shape.lineEnd = aov.end
             shape.controlPoint = aov.control
+        } else if (shape.kind == .connector || shape.kind == .arrow),
+                  (shape.startAttachment != nil || shape.endAttachment != nil) {
+            let effOverrides = connectorOverrides ?? CanvasConnectorLiveOverrides(
+                shapeOverride: liveShapeOverride,
+                committedShapeOverrides: committedShapeOverrides,
+                liveStickerOverride: liveStickerOverride,
+                committedStickerOverrides: committedStickerOverrides,
+                lassoSelection: CanvasSelectionSets(
+                    shapes: lassoShiftedShapeIDs,
+                    images: lassoShiftedImageIDs,
+                    stickers: lassoShiftedStickerIDs
+                ),
+                lassoTranslation: lassoDragTranslation
+            )
+            let resolved = UniversalConnectorHelper.resolvedEndpoints(for: rawShape, in: document, overrides: effOverrides)
+            let oldStart = rawShape.lineStart ?? Vec2(rawShape.rect.x, rawShape.rect.y)
+            let delta = resolved.start - oldStart
+            if !shape.erasedPaths.isEmpty && (resolved.end - (rawShape.lineEnd ?? oldStart)).distance(to: delta) < 1e-3 {
+                for idx in shape.erasedPaths.indices {
+                    shape.erasedPaths[idx].points = shape.erasedPaths[idx].points.map { $0 + delta }
+                }
+            }
+            shape.lineStart = resolved.start
+            shape.lineEnd = resolved.end
+            shape.controlPoint = resolved.control
         } else if lassoShiftedShapeIDs.contains(shape.id) && !shape.isLocked && committedShapeOverrides[inputShape.id] == nil {
             shape.rect.x += lassoDragTranslation.x
             shape.rect.y += lassoDragTranslation.y

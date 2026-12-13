@@ -53,6 +53,14 @@ public struct NoteEditorView: View {
     @State private var splitActionTargetRole: SplitPaneRole = .primary
     @StateObject private var commandBus = SplitPaneCommandBus()
     @State private var isAlignmentBarOpen = false
+    @State private var splitRatio: CGFloat = {
+        let saved = UserDefaults.standard.double(forKey: "veritas.splitPaneRatio")
+        if saved >= 0.25 && saved <= 0.75 { return CGFloat(saved) }
+        return 0.5
+    }()
+    @State private var splitDragStartRatio: CGFloat? = nil
+    @State private var isDraggingSplitDivider = false
+    @State private var isClosingSecondaryPane = false
 
     // Navigation & Mode Overlays
     @State private var showNoteSwitcher = false
@@ -173,10 +181,15 @@ public struct NoteEditorView: View {
     }
 
     private var secondaryDocumentBinding: Binding<VeritasDocument>? {
-        guard secondaryDocument != nil else { return nil }
+        guard !isClosingSecondaryPane, let currentSec = secondaryDocument else { return nil }
         return Binding(
-            get: { secondaryDocument ?? document },
+            get: { secondaryDocument ?? currentSec },
             set: { updated in
+                guard !isClosingSecondaryPane,
+                      let activeSec = secondaryDocument,
+                      updated.id == activeSec.id else {
+                    return
+                }
                 secondaryDocument = updated
                 store.scheduleSaveDocument(updated, debounce: 0.35)
             }
@@ -288,37 +301,120 @@ public struct NoteEditorView: View {
 
     @ViewBuilder
     private func splitPaneContainerView(rootSize: CGSize) -> some View {
-        HStack(spacing: 2) {
-            paneContentView(
-                for: .primary,
-                documentBinding: $document,
-                rootSize: rootSize
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: 2)
-                    .stroke(
-                        secondaryDocument != nil && focusedPane == .primary ? palette.accentBlue.opacity(0.45) : Color.clear,
-                        lineWidth: 2
-                    )
-                    .allowsHitTesting(false)
-            )
+        if let secondaryBinding = secondaryDocumentBinding {
+            let dividerWidth: CGFloat = 10
+            let usableWidth = max(1, rootSize.width - dividerWidth)
+            let minPaneW = min(280.0, usableWidth * 0.42)
+            let minRatio = min(0.45, max(0.25, minPaneW / usableWidth))
+            let maxRatio = 1.0 - minRatio
+            let clampedRatio = min(max(splitRatio, minRatio), maxRatio)
+            let leftWidth = floor(usableWidth * clampedRatio)
+            let rightWidth = max(1, usableWidth - leftWidth)
 
-            if let secondaryBinding = secondaryDocumentBinding {
-                Divider().overlay(palette.accentBlue)
+            HStack(spacing: 0) {
+                paneContentView(
+                    for: .primary,
+                    documentBinding: $document,
+                    rootSize: CGSize(width: leftWidth, height: rootSize.height)
+                )
+                .frame(width: leftWidth, height: rootSize.height)
+                .clipped()
+                .overlay(
+                    RoundedRectangle(cornerRadius: 2)
+                        .stroke(
+                            focusedPane == .primary ? palette.accentBlue.opacity(0.45) : Color.clear,
+                            lineWidth: 2
+                        )
+                        .allowsHitTesting(false)
+                )
+
+                resizableSplitDivider(
+                    dividerWidth: dividerWidth,
+                    usableWidth: usableWidth,
+                    minRatio: minRatio,
+                    maxRatio: maxRatio,
+                    currentRatio: clampedRatio,
+                    height: rootSize.height
+                )
+
                 paneContentView(
                     for: .secondary,
                     documentBinding: secondaryBinding,
-                    rootSize: rootSize
+                    rootSize: CGSize(width: rightWidth, height: rootSize.height)
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: rightWidth, height: rootSize.height)
+                .clipped()
                 .overlay(
                     RoundedRectangle(cornerRadius: 2)
                         .stroke(focusedPane == .secondary ? palette.accentBlue.opacity(0.45) : Color.clear, lineWidth: 2)
                         .allowsHitTesting(false)
                 )
             }
+        } else {
+            paneContentView(
+                for: .primary,
+                documentBinding: $document,
+                rootSize: rootSize
+            )
+            .frame(width: rootSize.width, height: rootSize.height)
+            .clipped()
         }
+    }
+
+    @ViewBuilder
+    private func resizableSplitDivider(
+        dividerWidth: CGFloat,
+        usableWidth: CGFloat,
+        minRatio: CGFloat,
+        maxRatio: CGFloat,
+        currentRatio: CGFloat,
+        height: CGFloat
+    ) -> some View {
+        ZStack {
+            Rectangle()
+                .fill(isDraggingSplitDivider ? palette.accentBlue : palette.cardBorder)
+                .frame(width: isDraggingSplitDivider ? 2.5 : 1.5, height: height)
+
+            Capsule()
+                .fill(isDraggingSplitDivider ? palette.accentBlue : palette.secondaryText.opacity(0.75))
+                .frame(width: 4, height: 36)
+                .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+        }
+        .frame(width: dividerWidth, height: height)
+        .overlay(
+            Color.clear
+                .frame(width: 24, height: height)
+                .contentShape(Rectangle())
+        )
+        .zIndex(50)
+        .onTapGesture(count: 2) {
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                splitRatio = 0.5
+            }
+            UserDefaults.standard.set(0.5, forKey: "veritas.splitPaneRatio")
+        }
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+                .onChanged { val in
+                    isDraggingSplitDivider = true
+                    if splitDragStartRatio == nil {
+                        splitDragStartRatio = currentRatio
+                    }
+                    guard let base = splitDragStartRatio else { return }
+                    let deltaRatio = val.translation.width / max(usableWidth, 1)
+                    let next = min(max(base + deltaRatio, minRatio), maxRatio)
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        splitRatio = next
+                    }
+                }
+                .onEnded { _ in
+                    isDraggingSplitDivider = false
+                    splitDragStartRatio = nil
+                    UserDefaults.standard.set(Double(splitRatio), forKey: "veritas.splitPaneRatio")
+                }
+        )
     }
 
     @ViewBuilder
@@ -1458,18 +1554,31 @@ public struct NoteEditorView: View {
     }
 
     private func closeSecondaryDocument() {
+        guard !isClosingSecondaryPane, secondaryDocument != nil else {
+            showNoteSwitcher = false
+            return
+        }
+        isClosingSecondaryPane = true
         if let sec = secondaryDocument {
             commandBus.handlers(for: .secondary)?.syncAndFlushSave?()
             let updatedSec = secondaryDocument ?? sec
             try? store.saveDocument(updatedSec)
         }
+        showNoteSwitcher = false
+        splitDragStartRatio = nil
+        isDraggingSplitDivider = false
+        commandBus.crossPaneDragTarget = nil
         commandBus.clearPane(.secondary)
         focusedPane = .primary
         secondaryDocument = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            isClosingSecondaryPane = false
+        }
     }
 
     private func mutateDocument(for role: SplitPaneRole, _ mutate: (inout VeritasDocument) -> Void) {
-        if role == .secondary, var sec = secondaryDocument {
+        if role == .secondary {
+            guard !isClosingSecondaryPane, var sec = secondaryDocument else { return }
             mutate(&sec)
             sec.modifiedAt = Date()
             secondaryDocument = sec
@@ -1536,10 +1645,11 @@ public struct NoteEditorView: View {
         let now = Date()
         guard now.timeIntervalSince(lastPencilSqueezeAt) > 0.35 else { return }
         lastPencilSqueezeAt = now
+        let ratio = secondaryDocument == nil ? 1.0 : (role == .primary ? splitRatio : (1.0 - splitRatio))
         let frame = commandBus.paneFramesInRoot[role] ?? CGRect(
-            x: role == .secondary ? (paneSize.width + 2) : 0,
+            x: role == .secondary ? (containerSize.width * splitRatio + 5) : 0,
             y: 0,
-            width: max(containerSize.width * (secondaryDocument == nil ? 1.0 : 0.5), paneSize.width),
+            width: max(containerSize.width * ratio, paneSize.width),
             height: max(containerSize.height, paneSize.height)
         )
         let localPt = localViewPoint ?? CGPoint(x: frame.width * 0.5, y: frame.height * 0.45)
@@ -1652,6 +1762,7 @@ public struct NoteEditorView: View {
                         try? store.saveDocument(secondaryDocument ?? curSec)
                     }
                     if let loaded = try? store.loadDocument(id: chosenID) {
+                        isClosingSecondaryPane = false
                         secondaryDocument = loaded
                         focusedPane = .secondary
                         ocrIndexer.indexEntireDocument(loaded)

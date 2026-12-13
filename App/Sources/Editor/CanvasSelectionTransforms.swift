@@ -465,6 +465,7 @@ public enum CanvasSelectionTransforms {
                     doc.pages[i].originY = (doc.pages[i].originY ?? 0.0) + d.y
                 }
             }
+            UniversalConnectorHelper.syncAttachedArrows(in: &doc, pageIndexForPoint: pageIndexForPoint)
         }
     }
 
@@ -787,6 +788,473 @@ public enum CanvasSelectionTransforms {
         for i in doc.pins.indices where selection.pins.contains(doc.pins[i].id) { doc.pins[i].groupID = groupID }
         for i in doc.tables.indices where selection.tables.contains(doc.tables[i].id) { doc.tables[i].groupID = groupID }
         for i in doc.pages.indices where selection.whiteboardPDFPages.contains(doc.pages[i].id) { doc.pages[i].groupID = groupID }
+    }
+
+    /// Tight axis-aligned canvas bounding rect for any shape, accounting for
+    /// `.arrow`/`.connector` endpoints (plus quadratic bend extremum) and closed-shape rotation.
+    public static func tightBoundingRect(for shape: ShapeObject) -> RectD {
+        if shape.kind == .arrow || shape.kind == .connector {
+            let s = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+            let e = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+            var pts = [s, e]
+            if let cp = shape.controlPoint {
+                // Evaluate exact quadratic Bezier extrema in x and y so the box hugs the rendered curve tightly.
+                let denomX = s.x - 2.0 * cp.x + e.x
+                if abs(denomX) > 1e-6 {
+                    let tx = (s.x - cp.x) / denomX
+                    if tx > 0 && tx < 1 {
+                        let omt = 1.0 - tx
+                        let x = omt * omt * s.x + 2 * omt * tx * cp.x + tx * tx * e.x
+                        let y = omt * omt * s.y + 2 * omt * tx * cp.y + tx * tx * e.y
+                        pts.append(Vec2(x, y))
+                    }
+                }
+                let denomY = s.y - 2.0 * cp.y + e.y
+                if abs(denomY) > 1e-6 {
+                    let ty = (s.y - cp.y) / denomY
+                    if ty > 0 && ty < 1 {
+                        let omt = 1.0 - ty
+                        let x = omt * omt * s.x + 2 * omt * ty * cp.x + ty * ty * e.x
+                        let y = omt * omt * s.y + 2 * omt * ty * cp.y + ty * ty * e.y
+                        pts.append(Vec2(x, y))
+                    }
+                }
+                // Include midpoint on curve as well
+                let mid = (cp * 2.0 + s + e) * 0.25
+                pts.append(mid)
+            }
+            let pad = max(4.0, shape.strokeWidth * 0.6)
+            return RectD.bounding(points: pts, padding: pad)
+        }
+        guard abs(shape.rotation) > 1e-4 else { return shape.rect }
+        let cx = shape.rect.midX
+        let cy = shape.rect.midY
+        let hw = shape.rect.width * 0.5
+        let hh = shape.rect.height * 0.5
+        let cosR = cos(shape.rotation)
+        let sinR = sin(shape.rotation)
+        let corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)].map { (lx, ly) in
+            Vec2(cx + lx * cosR - ly * sinR, cy + lx * sinR + ly * cosR)
+        }
+        return RectD.bounding(points: corners)
+    }
+}
+
+/// Live (uncommitted) geometry overrides passed into rendering and connector resolution
+/// so arrows attached to moving, resizing, or rotating elements follow at 120Hz.
+public struct CanvasConnectorLiveOverrides {
+    public var shapeOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
+    public var committedShapeOverrides: [UUID: ShapeObject] = [:]
+    public var liveTextBoxOverride: (id: UUID, rect: RectD)? = nil
+    public var committedTextBoxOverrides: [UUID: RectD] = [:]
+    public var liveImageOverride: (id: UUID, rect: RectD)? = nil
+    public var liveStickerOverride: (id: UUID, rect: RectD)? = nil
+    public var committedStickerOverrides: [UUID: RectD] = [:]
+    public var liveMediaOverride: (id: UUID, rect: RectD)? = nil
+    public var liveTableOverride: (id: UUID, rect: RectD)? = nil
+    public var liveWhiteboardPDFOverride: (id: UUID, rect: RectD)? = nil
+    public var committedWhiteboardPDFOverrides: [UUID: RectD] = [:]
+    public var directDraggedStickerID: UUID? = nil
+    public var directStickerDragDelta: Vec2 = .zero
+    public var lassoSelection: CanvasSelectionSets = CanvasSelectionSets()
+    public var lassoTranslation: Vec2 = .zero
+
+    public init(
+        shapeOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
+        committedShapeOverrides: [UUID: ShapeObject] = [:],
+        liveTextBoxOverride: (id: UUID, rect: RectD)? = nil,
+        committedTextBoxOverrides: [UUID: RectD] = [:],
+        liveImageOverride: (id: UUID, rect: RectD)? = nil,
+        liveStickerOverride: (id: UUID, rect: RectD)? = nil,
+        committedStickerOverrides: [UUID: RectD] = [:],
+        liveMediaOverride: (id: UUID, rect: RectD)? = nil,
+        liveTableOverride: (id: UUID, rect: RectD)? = nil,
+        liveWhiteboardPDFOverride: (id: UUID, rect: RectD)? = nil,
+        committedWhiteboardPDFOverrides: [UUID: RectD] = [:],
+        directDraggedStickerID: UUID? = nil,
+        directStickerDragDelta: Vec2 = .zero,
+        lassoSelection: CanvasSelectionSets = CanvasSelectionSets(),
+        lassoTranslation: Vec2 = .zero
+    ) {
+        self.shapeOverride = shapeOverride
+        self.committedShapeOverrides = committedShapeOverrides
+        self.liveTextBoxOverride = liveTextBoxOverride
+        self.committedTextBoxOverrides = committedTextBoxOverrides
+        self.liveImageOverride = liveImageOverride
+        self.liveStickerOverride = liveStickerOverride
+        self.committedStickerOverrides = committedStickerOverrides
+        self.liveMediaOverride = liveMediaOverride
+        self.liveTableOverride = liveTableOverride
+        self.liveWhiteboardPDFOverride = liveWhiteboardPDFOverride
+        self.committedWhiteboardPDFOverrides = committedWhiteboardPDFOverrides
+        self.directDraggedStickerID = directDraggedStickerID
+        self.directStickerDragDelta = directStickerDragDelta
+        self.lassoSelection = lassoSelection
+        self.lassoTranslation = lassoTranslation
+    }
+}
+
+/// Resolves universal arrow/connector endpoint attachments across all 7 canvas element kinds.
+public enum UniversalConnectorHelper {
+    public struct SnapCandidate {
+        public let attachment: ArrowEndpointAttachment
+        public let snappedPoint: Vec2
+        public let targetRect: RectD
+        public let targetRotation: Double
+        public let anchorEdgePoints: [(edge: ConnectorAnchorEdge, point: Vec2)]
+    }
+
+    public static func whiteboardPDFRect(for page: VeritasPage) -> RectD {
+        RectD(
+            x: page.originX ?? 0.0,
+            y: page.originY ?? 0.0,
+            width: max(120.0, page.width),
+            height: max(120.0, page.height)
+        )
+    }
+
+    public static func targetGeometry(
+        id: UUID,
+        kind: ConnectorTargetKind,
+        in doc: VeritasDocument,
+        overrides: CanvasConnectorLiveOverrides? = nil
+    ) -> (rect: RectD, rotation: Double)? {
+        switch kind {
+        case .shape:
+            if let ov = overrides?.shapeOverride, ov.id == id {
+                return (ov.rect, ov.rotation)
+            }
+            guard let sh = overrides?.committedShapeOverrides[id] ?? doc.shapes.first(where: { $0.id == id }) else {
+                return nil
+            }
+            var r = sh.rect
+            if let o = overrides {
+                if sh.parentStickerID != nil, sh.parentStickerID == o.directDraggedStickerID {
+                    r.x += o.directStickerDragDelta.x
+                    r.y += o.directStickerDragDelta.y
+                } else if o.lassoSelection.shapes.contains(id) && !sh.isLocked && o.committedShapeOverrides[id] == nil {
+                    r.x += o.lassoTranslation.x
+                    r.y += o.lassoTranslation.y
+                }
+            }
+            return (r, sh.rotation)
+
+        case .textBox:
+            if let ov = overrides?.liveTextBoxOverride, ov.id == id {
+                return (ov.rect, 0)
+            }
+            guard let box = doc.textBoxes.first(where: { $0.id == id }) else { return nil }
+            var r = overrides?.committedTextBoxOverrides[id] ?? box.rect
+            if let o = overrides {
+                if box.parentStickerID != nil, box.parentStickerID == o.directDraggedStickerID {
+                    r.x += o.directStickerDragDelta.x
+                    r.y += o.directStickerDragDelta.y
+                } else if o.lassoSelection.textBoxes.contains(id) && !box.isLocked && o.committedTextBoxOverrides[id] == nil {
+                    r.x += o.lassoTranslation.x
+                    r.y += o.lassoTranslation.y
+                }
+            }
+            return (r, 0)
+
+        case .image:
+            if let ov = overrides?.liveImageOverride, ov.id == id {
+                return (ov.rect, 0)
+            }
+            guard let img = doc.images.first(where: { $0.id == id }) else { return nil }
+            var r = img.rect
+            if let o = overrides, o.lassoSelection.images.contains(id) {
+                r.x += o.lassoTranslation.x
+                r.y += o.lassoTranslation.y
+            }
+            return (r, 0)
+
+        case .sticker:
+            if let ov = overrides?.liveStickerOverride, ov.id == id {
+                return (ov.rect, 0)
+            }
+            guard let st = doc.stickers.first(where: { $0.id == id }) else { return nil }
+            var r = overrides?.committedStickerOverrides[id] ?? st.rect
+            if let o = overrides {
+                if o.directDraggedStickerID == id {
+                    r.x += o.directStickerDragDelta.x
+                    r.y += o.directStickerDragDelta.y
+                } else if o.lassoSelection.stickers.contains(id) && !st.isLocked && o.committedStickerOverrides[id] == nil {
+                    r.x += o.lassoTranslation.x
+                    r.y += o.lassoTranslation.y
+                }
+            }
+            return (r, 0)
+
+        case .mediaEmbed:
+            if let ov = overrides?.liveMediaOverride, ov.id == id {
+                return (ov.rect, 0)
+            }
+            guard let media = doc.mediaEmbeds.first(where: { $0.id == id }) else { return nil }
+            var r = media.rect
+            if let o = overrides, o.lassoSelection.mediaEmbeds.contains(id) && !media.isLocked {
+                r.x += o.lassoTranslation.x
+                r.y += o.lassoTranslation.y
+            }
+            return (r, 0)
+
+        case .table:
+            if let ov = overrides?.liveTableOverride, ov.id == id {
+                return (ov.rect, 0)
+            }
+            guard let tbl = doc.tables.first(where: { $0.id == id }) else { return nil }
+            var r = tbl.rect
+            if let o = overrides, o.lassoSelection.tables.contains(id) && !tbl.isLocked {
+                r.x += o.lassoTranslation.x
+                r.y += o.lassoTranslation.y
+            }
+            return (r, 0)
+
+        case .whiteboardPDF:
+            guard doc.layoutMode == .whiteboard else { return nil }
+            if let ov = overrides?.liveWhiteboardPDFOverride, ov.id == id {
+                return (ov.rect, 0)
+            }
+            guard let page = doc.pages.first(where: { $0.id == id && $0.pdfAssetFilename != nil }) else { return nil }
+            var r = overrides?.committedWhiteboardPDFOverrides[id] ?? whiteboardPDFRect(for: page)
+            if let o = overrides, o.lassoSelection.whiteboardPDFPages.contains(id) && o.committedWhiteboardPDFOverrides[id] == nil {
+                r.x += o.lassoTranslation.x
+                r.y += o.lassoTranslation.y
+            }
+            return (r, 0)
+        }
+    }
+
+    public static func edgeAnchorPoints(for rect: RectD, rotation: Double = 0) -> [(edge: ConnectorAnchorEdge, point: Vec2)] {
+        let cx = rect.midX
+        let cy = rect.midY
+        let hw = rect.width * 0.5
+        let hh = rect.height * 0.5
+        let localOffsets: [(ConnectorAnchorEdge, Double, Double)] = [
+            (.top, 0, -hh),
+            (.right, hw, 0),
+            (.bottom, 0, hh),
+            (.left, -hw, 0)
+        ]
+        if abs(rotation) < 1e-4 {
+            return localOffsets.map { ($0.0, Vec2(cx + $0.1, cy + $0.2)) }
+        }
+        let cosR = cos(rotation)
+        let sinR = sin(rotation)
+        return localOffsets.map { (edge, lx, ly) in
+            (edge, Vec2(cx + lx * cosR - ly * sinR, cy + lx * sinR + ly * cosR))
+        }
+    }
+
+    public static func anchorPoint(
+        on rect: RectD,
+        rotation: Double = 0,
+        anchor: ConnectorAnchorEdge,
+        towards oppositePoint: Vec2? = nil
+    ) -> Vec2 {
+        let anchors = edgeAnchorPoints(for: rect, rotation: rotation)
+        switch anchor {
+        case .top, .right, .bottom, .left:
+            return anchors.first(where: { $0.edge == anchor })?.point ?? Vec2(rect.midX, rect.midY)
+        case .auto:
+            guard let target = oppositePoint else { return Vec2(rect.midX, rect.midY) }
+            return anchors.min(by: { $0.point.distance(to: target) < $1.point.distance(to: target) })?.point ?? Vec2(rect.midX, rect.midY)
+        }
+    }
+
+    public static func resolveEndpoint(
+        _ attachment: ArrowEndpointAttachment,
+        towards oppositePoint: Vec2?,
+        in doc: VeritasDocument,
+        overrides: CanvasConnectorLiveOverrides? = nil
+    ) -> Vec2? {
+        guard let geom = targetGeometry(id: attachment.targetID, kind: attachment.targetKind, in: doc, overrides: overrides) else {
+            return nil
+        }
+        return anchorPoint(on: geom.rect, rotation: geom.rotation, anchor: attachment.anchor, towards: oppositePoint)
+    }
+
+    public static func resolvedEndpoints(
+        for shape: ShapeObject,
+        in doc: VeritasDocument,
+        overrides: CanvasConnectorLiveOverrides? = nil
+    ) -> (start: Vec2, end: Vec2, control: Vec2?) {
+        let rawStart = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+        let rawEnd = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+        let rawCtrl = shape.controlPoint
+
+        let isLassoMoved: Bool = {
+            guard let o = overrides else { return false }
+            if shape.parentStickerID != nil, shape.parentStickerID == o.directDraggedStickerID {
+                return true
+            }
+            return o.lassoSelection.shapes.contains(shape.id) && !shape.isLocked && o.committedShapeOverrides[shape.id] == nil
+        }()
+        let selfShift: Vec2 = {
+            guard isLassoMoved, let o = overrides else { return .zero }
+            if shape.parentStickerID != nil, shape.parentStickerID == o.directDraggedStickerID {
+                return o.directStickerDragDelta
+            }
+            return o.lassoTranslation
+        }()
+
+        let unattachedStart = rawStart + selfShift
+        let unattachedEnd = rawEnd + selfShift
+
+        var outStart = shape.startAttachment.flatMap {
+            resolveEndpoint($0, towards: unattachedEnd, in: doc, overrides: overrides)
+        } ?? unattachedStart
+        let outEnd = shape.endAttachment.flatMap {
+            resolveEndpoint($0, towards: outStart, in: doc, overrides: overrides)
+        } ?? unattachedEnd
+        if let startAtt = shape.startAttachment,
+           let resolvedAutoStart = resolveEndpoint(startAtt, towards: outEnd, in: doc, overrides: overrides) {
+            outStart = resolvedAutoStart
+        }
+
+        let outCtrl: Vec2? = rawCtrl.map { cp in
+            if isLassoMoved {
+                return cp + selfShift
+            }
+            let dStart = outStart - rawStart
+            let dEnd = outEnd - rawEnd
+            return cp + (dStart + dEnd) * 0.5
+        }
+        return (outStart, outEnd, outCtrl)
+    }
+
+    /// Finds the highest-priority canvas element under or near `point` to snap an arrow endpoint to.
+    public static func findSnapCandidate(
+        at point: Vec2,
+        in doc: VeritasDocument,
+        excludingShapeID: UUID? = nil,
+        oppositeEndpoint: Vec2? = nil,
+        edgeSnapRadius: Double = 14.0,
+        bodyMargin: Double = 12.0
+    ) -> SnapCandidate? {
+        func unrotate(_ p: Vec2, rect: RectD, rotation: Double) -> Vec2 {
+            guard abs(rotation) > 1e-4 else { return p }
+            let cx = rect.midX
+            let cy = rect.midY
+            let dx = p.x - cx
+            let dy = p.y - cy
+            let cosR = cos(-rotation)
+            let sinR = sin(-rotation)
+            return Vec2(cx + dx * cosR - dy * sinR, cy + dx * sinR + dy * cosR)
+        }
+
+        var items: [(id: UUID, kind: ConnectorTargetKind, rect: RectD, rotation: Double, z: Double)] = []
+        for tbl in doc.tables {
+            items.append((tbl.id, .table, tbl.rect, 0, tbl.zOrder))
+        }
+        for med in doc.mediaEmbeds {
+            items.append((med.id, .mediaEmbed, med.rect, 0, med.zOrder))
+        }
+        for st in doc.stickers {
+            items.append((st.id, .sticker, st.rect, 0, st.zOrder))
+        }
+        for box in doc.textBoxes {
+            items.append((box.id, .textBox, box.rect, 0, box.zOrder))
+        }
+        for img in doc.images {
+            items.append((img.id, .image, img.rect, 0, img.zOrder))
+        }
+        for sh in doc.shapes where sh.id != excludingShapeID && sh.kind != .arrow && sh.kind != .connector {
+            items.append((sh.id, .shape, sh.rect, sh.rotation, sh.zOrder))
+        }
+        if doc.layoutMode == .whiteboard {
+            for pg in doc.pages where pg.pdfAssetFilename != nil {
+                items.append((pg.id, .whiteboardPDF, whiteboardPDFRect(for: pg), 0, -50.0))
+            }
+        }
+
+        // Check foreground elements first, breaking ties by smaller area so nested items win over containers.
+        let ordered = items.sorted { a, b in
+            if abs(a.z - b.z) > 1e-3 { return a.z > b.z }
+            return (a.rect.width * a.rect.height) < (b.rect.width * b.rect.height)
+        }
+
+        for item in ordered {
+            let localPt = unrotate(point, rect: item.rect, rotation: item.rotation)
+            let hitRect = item.rect.insetBy(dx: -bodyMargin, dy: -bodyMargin)
+            guard hitRect.contains(localPt) else { continue }
+
+            let anchors = edgeAnchorPoints(for: item.rect, rotation: item.rotation)
+            if let nearestEdge = anchors.min(by: { $0.point.distance(to: point) < $1.point.distance(to: point) }),
+               nearestEdge.point.distance(to: point) <= edgeSnapRadius {
+                let att = ArrowEndpointAttachment(targetID: item.id, targetKind: item.kind, anchor: nearestEdge.edge)
+                return SnapCandidate(
+                    attachment: att,
+                    snappedPoint: nearestEdge.point,
+                    targetRect: item.rect,
+                    targetRotation: item.rotation,
+                    anchorEdgePoints: anchors
+                )
+            }
+
+            let autoPt = anchorPoint(on: item.rect, rotation: item.rotation, anchor: .auto, towards: oppositeEndpoint ?? point)
+            let att = ArrowEndpointAttachment(targetID: item.id, targetKind: item.kind, anchor: .auto)
+            return SnapCandidate(
+                attachment: att,
+                snappedPoint: autoPt,
+                targetRect: item.rect,
+                targetRotation: item.rotation,
+                anchorEdgePoints: anchors
+            )
+        }
+        return nil
+    }
+
+    public static func arrowBoundingRect(start: Vec2, end: Vec2, control: Vec2?) -> RectD {
+        let pts = control.map { [start, end, $0] } ?? [start, end]
+        let b = RectD.bounding(points: pts, padding: 6.0)
+        return RectD(x: b.x, y: b.y, width: max(16.0, b.width), height: max(16.0, b.height))
+    }
+
+    /// Recomputes coordinates & bounding rects for all attached arrows in `doc`,
+    /// preserving attachment links while detaching if the referenced target was removed.
+    public static func syncAttachedArrows(
+        in doc: inout VeritasDocument,
+        pageIndexForPoint: ((Vec2) -> Int)? = nil
+    ) {
+        for i in doc.shapes.indices {
+            guard doc.shapes[i].kind == .arrow || doc.shapes[i].kind == .connector else { continue }
+            var shape = doc.shapes[i]
+            var didChangeAttachment = false
+
+            if let sAtt = shape.startAttachment,
+               targetGeometry(id: sAtt.targetID, kind: sAtt.targetKind, in: doc) == nil {
+                shape.startAttachment = nil
+                didChangeAttachment = true
+            }
+            if let eAtt = shape.endAttachment,
+               targetGeometry(id: eAtt.targetID, kind: eAtt.targetKind, in: doc) == nil {
+                shape.endAttachment = nil
+                didChangeAttachment = true
+            }
+            guard shape.startAttachment != nil || shape.endAttachment != nil || didChangeAttachment else { continue }
+
+            let oldStart = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+            let oldEnd = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+            let resolved = resolvedEndpoints(for: shape, in: doc, overrides: nil)
+
+            shape.lineStart = resolved.start
+            shape.lineEnd = resolved.end
+            shape.controlPoint = resolved.control
+            shape.rect = arrowBoundingRect(start: resolved.start, end: resolved.end, control: resolved.control)
+            if let pIdxFn = pageIndexForPoint {
+                let mid = (resolved.start + resolved.end) * 0.5
+                shape.pageIndex = pIdxFn(mid)
+            }
+            if !shape.erasedPaths.isEmpty {
+                let d = ((resolved.start - oldStart) + (resolved.end - oldEnd)) * 0.5
+                if abs(d.x) > 1e-4 || abs(d.y) > 1e-4 {
+                    for eIdx in shape.erasedPaths.indices {
+                        shape.erasedPaths[eIdx].points = shape.erasedPaths[eIdx].points.map { $0 + d }
+                    }
+                }
+            }
+            doc.shapes[i] = shape
+        }
     }
 }
 

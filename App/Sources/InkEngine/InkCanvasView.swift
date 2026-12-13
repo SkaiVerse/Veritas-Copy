@@ -749,12 +749,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     private func pointHitsCurrentLassoSelection(_ pt: Vec2, pad: Double) -> Bool {
         if let selRect = currentLassoSelectionRect, selRect.width > 0, selRect.height > 0 {
-            if selRect.insetBy(dx: -pad * 0.5, dy: -pad * 0.5).contains(pt) {
-                return true
-            }
-        }
-        if !lassoBoxMode && currentLassoPolygon.count >= 3, let spatialIndex {
-            return spatialIndex.polygonContains(pt, in: currentLassoPolygon, padding: pad)
+            return selRect.insetBy(dx: -pad * 0.5, dy: -pad * 0.5).contains(pt)
         }
         return false
     }
@@ -1215,10 +1210,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             let bounds = RectD.bounding(points: lassoPoints)
             let span = hypot(bounds.width, bounds.height)
             if span < 8.0 {
-                // Tap cleanly outside selection clears selection and resets
+                // Tap cleanly outside selection clears selection in replace mode; keep selection in +/− modes
                 if let pt = lassoPoints.first, let hitTape = hitTestTapeStrip(at: pt) {
                     interactionDelegate?.canvasDidTapTapeStrip(id: hitTape.id)
-                } else {
+                } else if lassoCombineModeIsReplace {
                     interactionDelegate?.canvasDidClearLassoSelection()
                 }
             } else if lassoPoints.count >= 3 {
@@ -1957,7 +1952,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         if activeTool == .lasso {
             let pad = 16.0 / max(Double(renderer.viewport.zoom), 0.25)
             let hasActiveSel = (currentLassoSelectionRect?.width ?? 0) > 0 || currentLassoPolygon.count >= 3
-            if hasActiveSel && !pointHitsCurrentLassoSelection(pt, pad: pad) {
+            if hasActiveSel && lassoCombineModeIsReplace && !pointHitsCurrentLassoSelection(pt, pad: pad) {
                 interactionDelegate?.canvasDidClearLassoSelection()
                 return
             }

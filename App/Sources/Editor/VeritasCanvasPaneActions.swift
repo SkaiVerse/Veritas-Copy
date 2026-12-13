@@ -41,7 +41,7 @@ extension VeritasCanvasPaneView {
         st.docID = document.id
         st.canUndo = !undoStack.isEmpty
         st.canRedo = !redoStack.isEmpty
-        st.selectedElementCount = lassoSelectionElementCount
+        st.selectedElementCount = effectiveAlignmentSelectionSets.count
         st.alignmentKeyObjectID = alignmentKeyObjectID
         st.isKeyObjectAlignmentMode = isKeyObjectAlignmentMode
         st.hasSelectedShape = (selectedShapeID != nil)
@@ -414,14 +414,14 @@ extension VeritasCanvasPaneView {
     func commitSpaceDividerDrag() {
         guard activeTool == .addSpace,
               let base = spaceDividerCanvasPoint else { return }
-        let delta = spaceDividerDragDelta
+        let rawDelta = spaceDividerDragDelta
         spaceDividerDragDelta = 0
         isDraggingSpaceDivider = false
-        guard abs(delta) >= 2.0 else { return }
+        guard abs(rawDelta) >= 2.0 else { return }
 
-        pushUndoSnapshot()
         var updated = document
-        let targetPage: Int? = updated.layoutMode == .whiteboard ? nil : currentPageIndex
+        let isWhiteboard = (updated.layoutMode == .whiteboard)
+        let targetPage: Int? = isWhiteboard ? nil : currentPageIndex
         let horizontal = spaceDividerDirection.isHorizontal
         let dividerCoord = horizontal ? base.y : base.x
 
@@ -434,6 +434,95 @@ extension VeritasCanvasPaneView {
             case .left: return rect.maxX <= dividerCoord
             }
         }
+
+        // Compute rigid group slack on Pages canvases so elements never crush into margins
+        // or slide backward over stationary content on the opposite side of the divider.
+        var delta = rawDelta
+        if !isWhiteboard, !updated.pages.isEmpty {
+            let pRect = pageBoundsRect(forPageIndex: currentPageIndex)
+            let margin = 8.0
+            var shiftedMinX = Double.infinity, shiftedMaxX = -Double.infinity
+            var shiftedMinY = Double.infinity, shiftedMaxY = -Double.infinity
+            var statMaxBefore = -Double.infinity
+            var statMinAfter = Double.infinity
+
+            func scanRect(_ r: RectD, pageIdx: Int) {
+                guard pageIdx == currentPageIndex else { return }
+                if shouldShift(r, pageIndex: pageIdx) {
+                    shiftedMinX = min(shiftedMinX, r.minX)
+                    shiftedMaxX = max(shiftedMaxX, r.maxX)
+                    shiftedMinY = min(shiftedMinY, r.minY)
+                    shiftedMaxY = max(shiftedMaxY, r.maxY)
+                } else {
+                    if horizontal {
+                        if r.maxY <= dividerCoord { statMaxBefore = max(statMaxBefore, r.maxY) }
+                        if r.minY >= dividerCoord { statMinAfter = min(statMinAfter, r.minY) }
+                    } else {
+                        if r.maxX <= dividerCoord { statMaxBefore = max(statMaxBefore, r.maxX) }
+                        if r.minX >= dividerCoord { statMinAfter = min(statMinAfter, r.minX) }
+                    }
+                }
+            }
+
+            for s in updated.strokes { scanRect(s.bounds, pageIdx: s.pageIndex) }
+            for sh in updated.shapes { scanRect(CanvasSelectionTransforms.tightBoundingRect(for: sh), pageIdx: sh.pageIndex) }
+            for tb in updated.textBoxes { scanRect(tb.rect, pageIdx: tb.pageIndex) }
+            for im in updated.images { scanRect(im.rect, pageIdx: im.pageIndex) }
+            for st in updated.stickers { scanRect(st.rect, pageIdx: st.pageIndex) }
+            for me in updated.mediaEmbeds { scanRect(me.rect, pageIdx: me.pageIndex) }
+            for tb in updated.tables { scanRect(tb.rect, pageIdx: tb.pageIndex) }
+            for tp in updated.tapes { scanRect(tapeBounds(tp), pageIdx: tp.pageIndex) }
+            for mm in updated.mindMaps {
+                let xs = mm.nodes.map(\.position.x)
+                let ys = mm.nodes.map(\.position.y)
+                if let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() {
+                    scanRect(RectD(x: x0 - 58, y: y0 - 18, width: max(1, x1 - x0 + 116), height: max(1, y1 - y0 + 36)), pageIdx: mm.pageIndex)
+                }
+            }
+            for pn in updated.pins { scanRect(pinBoundingRect(pn), pageIdx: pn.pageIndex) }
+
+            switch spaceDividerDirection {
+            case .down:
+                if delta < 0, shiftedMinY.isFinite {
+                    let floorY = statMaxBefore.isFinite ? (statMaxBefore + 6.0) : (pRect.y + margin)
+                    let minAllowed = min(0.0, floorY - shiftedMinY)
+                    delta = max(delta, minAllowed)
+                }
+            case .up:
+                if delta < 0, shiftedMinY.isFinite {
+                    let minAllowed = min(0.0, (pRect.y + margin) - shiftedMinY)
+                    delta = max(delta, minAllowed)
+                } else if delta > 0, shiftedMaxY.isFinite {
+                    let ceilY = statMinAfter.isFinite ? (statMinAfter - 6.0) : (pRect.maxY - margin)
+                    let maxAllowed = max(0.0, ceilY - shiftedMaxY)
+                    delta = min(delta, maxAllowed)
+                }
+            case .right:
+                if delta > 0, shiftedMaxX.isFinite {
+                    let maxAllowed = max(0.0, (pRect.maxX - margin) - shiftedMaxX)
+                    delta = min(delta, maxAllowed)
+                } else if delta < 0, shiftedMinX.isFinite {
+                    let floorX = statMaxBefore.isFinite ? (statMaxBefore + 6.0) : (pRect.x + margin)
+                    let minAllowed = min(0.0, floorX - shiftedMinX)
+                    delta = max(delta, minAllowed)
+                }
+            case .left:
+                if delta < 0, shiftedMinX.isFinite {
+                    let minAllowed = min(0.0, (pRect.x + margin) - shiftedMinX)
+                    delta = max(delta, minAllowed)
+                } else if delta > 0, shiftedMaxX.isFinite {
+                    let ceilX = statMinAfter.isFinite ? (statMinAfter - 6.0) : (pRect.maxX - margin)
+                    let maxAllowed = max(0.0, ceilX - shiftedMaxX)
+                    delta = min(delta, maxAllowed)
+                }
+            }
+            guard abs(delta) >= 1.0 else {
+                onShowToast("Space limit reached")
+                return
+            }
+        }
+
+        pushUndoSnapshot()
 
         for i in updated.strokes.indices where shouldShift(updated.strokes[i].bounds, pageIndex: updated.strokes[i].pageIndex) {
             for s in updated.strokes[i].segments.indices {
@@ -451,7 +540,7 @@ extension VeritasCanvasPaneView {
             }
             updated.strokes[i].recomputeBounds()
         }
-        for i in updated.shapes.indices where shouldShift(updated.shapes[i].rect, pageIndex: updated.shapes[i].pageIndex) {
+        for i in updated.shapes.indices where shouldShift(CanvasSelectionTransforms.tightBoundingRect(for: updated.shapes[i]), pageIndex: updated.shapes[i].pageIndex) {
             if horizontal {
                 updated.shapes[i].rect.y += delta
                 if let p = updated.shapes[i].lineStart { updated.shapes[i].lineStart = Vec2(p.x, p.y + delta) }
@@ -537,6 +626,17 @@ extension VeritasCanvasPaneView {
         if updated.layoutMode != .whiteboard, !updated.pages.isEmpty {
             cascadePagesSpaceOverflow(in: &updated, startPage: currentPageIndex, horizontal: horizontal, delta: delta)
         }
+        UniversalConnectorHelper.syncAttachedArrows(in: &updated) { pt in
+            guard updated.layoutMode != .whiteboard, !updated.pages.isEmpty else { return 0 }
+            var y = 0.0
+            for (idx, pg) in updated.pages.enumerated() {
+                if pt.y <= y + pg.height + 8.0 || idx == updated.pages.count - 1 {
+                    return idx
+                }
+                y += pg.height + 16.0
+            }
+            return 0
+        }
 
         updated.modifiedAt = Date()
         document = updated
@@ -546,7 +646,11 @@ extension VeritasCanvasPaneView {
             horizontal ? base.x : base.x + delta,
             horizontal ? base.y + delta : base.y
         )
-        onShowToast("Added \(spaceDividerDirection.rawValue.lowercased()) space")
+        onShowToast(
+            (horizontal && delta < 0) || (!horizontal && delta < 0 && spaceDividerDirection == .right) || (!horizontal && delta > 0 && spaceDividerDirection == .left)
+                ? "Adjusted space"
+                : "Added \(spaceDividerDirection.rawValue.lowercased()) space"
+        )
     }
 
     /// Ensures space-divider shifts on Pages canvases never leave strokes,
@@ -622,48 +726,8 @@ extension VeritasCanvasPaneView {
             doc.tapes[idx].pageIndex = newPage
         }
 
-        // If upward or horizontal drag clamped past top/side margin, clamp back onto current page cleanly.
-        if !horizontal || delta < 0 {
-            let b = boundsForPage(startPage)
-            for i in doc.strokes.indices where doc.strokes[i].pageIndex == startPage {
-                let r = doc.strokes[i].bounds
-                var dx = 0.0, dy = 0.0
-                if r.x < b.x + margin { dx = (b.x + margin) - r.x }
-                else if r.maxX > b.maxX - margin && r.width <= b.width - margin * 2 { dx = (b.maxX - margin) - r.maxX }
-                if r.y < b.y + margin { dy = (b.y + margin) - r.y }
-                if dx != 0 || dy != 0 { shiftStroke(i, dx: dx, dy: dy, newPage: startPage) }
-            }
-            for i in doc.shapes.indices where doc.shapes[i].pageIndex == startPage {
-                let c = clampedShapeRect(doc.shapes[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
-                shiftShape(i, dx: c.x - doc.shapes[i].rect.x, dy: c.y - doc.shapes[i].rect.y, newPage: startPage)
-            }
-            for i in doc.textBoxes.indices where doc.textBoxes[i].pageIndex == startPage {
-                let c = clampedEmbedResizeRect(doc.textBoxes[i].rect, pageIndex: startPage, minWidth: 24, minHeight: 20, margin: margin)
-                doc.textBoxes[i].rect.x = c.x
-                doc.textBoxes[i].rect.y = min(max(b.y + margin, doc.textBoxes[i].rect.y), max(b.y + margin, b.maxY - margin - doc.textBoxes[i].rect.height))
-            }
-            for i in doc.images.indices where doc.images[i].pageIndex == startPage {
-                let c = clampedShapeRect(doc.images[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
-                doc.images[i].rect = c
-            }
-            for i in doc.stickers.indices where doc.stickers[i].pageIndex == startPage {
-                let c = clampedShapeRect(doc.stickers[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
-                doc.stickers[i].rect = c
-            }
-            for i in doc.mediaEmbeds.indices where doc.mediaEmbeds[i].pageIndex == startPage {
-                let c = clampedShapeRect(doc.mediaEmbeds[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
-                doc.mediaEmbeds[i].rect = c
-            }
-            for i in doc.tables.indices where doc.tables[i].pageIndex == startPage {
-                let c = clampedShapeRect(doc.tables[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
-                doc.tables[i].rect = c
-            }
-            for i in doc.pins.indices where doc.pins[i].pageIndex == startPage {
-                doc.pins[i].position.x = min(max(b.x + margin, doc.pins[i].position.x), b.maxX - margin)
-                doc.pins[i].position.y = min(max(b.y + margin, doc.pins[i].position.y), b.maxY - margin)
-            }
-        }
-
+        // Rigid slack clamping already prevents overflowing left/top/right on startPage;
+        // only cascade positive vertical overflow into subsequent pages.
         guard horizontal && delta > 0 else { return }
 
         var p = max(0, startPage)
@@ -681,7 +745,7 @@ extension VeritasCanvasPaneView {
             }
 
             for s in doc.strokes where s.pageIndex == p { consider(s.bounds) }
-            for sh in doc.shapes where sh.pageIndex == p { consider(sh.rect) }
+            for sh in doc.shapes where sh.pageIndex == p { consider(CanvasSelectionTransforms.tightBoundingRect(for: sh)) }
             for tb in doc.textBoxes where tb.pageIndex == p { consider(tb.rect) }
             for im in doc.images where im.pageIndex == p { consider(im.rect) }
             for st in doc.stickers where st.pageIndex == p { consider(st.rect) }
@@ -697,7 +761,12 @@ extension VeritasCanvasPaneView {
             // descender on that baseline crosses the bottom page limit.
             let lineGroupMinY = anchorMinY - 12.0
             func shouldMoveToNextPage(_ r: RectD) -> Bool {
-                r.maxY > limitY || (r.minY >= lineGroupMinY && r.maxY > limitY - 16.0)
+                // Skip oversized elements spanning more than half a page vertically if their top is high on the page,
+                // unless the element actually starts near the bottom overflow band.
+                if r.height > pBounds.height * 0.65 && r.minY < pBounds.midY {
+                    return false
+                }
+                return r.maxY > limitY || (r.minY >= lineGroupMinY && r.maxY > limitY - 16.0)
             }
 
             var sMove: [Int] = [], shMove: [Int] = [], tbMove: [Int] = []
@@ -714,8 +783,8 @@ extension VeritasCanvasPaneView {
             for i in doc.strokes.indices where doc.strokes[i].pageIndex == p && shouldMoveToNextPage(doc.strokes[i].bounds) {
                 sMove.append(i); collect(doc.strokes[i].bounds)
             }
-            for i in doc.shapes.indices where doc.shapes[i].pageIndex == p && shouldMoveToNextPage(doc.shapes[i].rect) {
-                shMove.append(i); collect(doc.shapes[i].rect)
+            for i in doc.shapes.indices where doc.shapes[i].pageIndex == p && shouldMoveToNextPage(CanvasSelectionTransforms.tightBoundingRect(for: doc.shapes[i])) {
+                shMove.append(i); collect(CanvasSelectionTransforms.tightBoundingRect(for: doc.shapes[i]))
             }
             for i in doc.textBoxes.indices where doc.textBoxes[i].pageIndex == p && shouldMoveToNextPage(doc.textBoxes[i].rect) {
                 tbMove.append(i); collect(doc.textBoxes[i].rect)
@@ -751,6 +820,50 @@ extension VeritasCanvasPaneView {
             if nextPage >= doc.pages.count {
                 let basePage = doc.pages[p]
                 doc.pages.append(VeritasPage(index: doc.pages.count, width: basePage.width, height: basePage.height))
+            } else if doc.pages[nextPage].pdfAssetFilename != nil {
+                // Insert a blank overflow sheet before a PDF page so overflow never shifts annotations onto PDF text.
+                let basePage = doc.pages[p]
+                let insertedH = basePage.height
+                let shiftDown = insertedH + 16.0
+                doc.pages.insert(VeritasPage(index: nextPage, width: basePage.width, height: insertedH), at: nextPage)
+                for idx in doc.pages.indices { doc.pages[idx].index = idx }
+                for i in doc.strokes.indices where doc.strokes[i].pageIndex >= nextPage {
+                    shiftStroke(i, dx: 0, dy: shiftDown, newPage: doc.strokes[i].pageIndex + 1)
+                }
+                for i in doc.shapes.indices where doc.shapes[i].pageIndex >= nextPage {
+                    shiftShape(i, dx: 0, dy: shiftDown, newPage: doc.shapes[i].pageIndex + 1)
+                }
+                for i in doc.textBoxes.indices where doc.textBoxes[i].pageIndex >= nextPage {
+                    doc.textBoxes[i].rect.y += shiftDown
+                    doc.textBoxes[i].pageIndex += 1
+                }
+                for i in doc.images.indices where doc.images[i].pageIndex >= nextPage {
+                    doc.images[i].rect.y += shiftDown
+                    doc.images[i].pageIndex += 1
+                }
+                for i in doc.stickers.indices where doc.stickers[i].pageIndex >= nextPage {
+                    doc.stickers[i].rect.y += shiftDown
+                    doc.stickers[i].pageIndex += 1
+                }
+                for i in doc.mediaEmbeds.indices where doc.mediaEmbeds[i].pageIndex >= nextPage {
+                    doc.mediaEmbeds[i].rect.y += shiftDown
+                    doc.mediaEmbeds[i].pageIndex += 1
+                }
+                for i in doc.tables.indices where doc.tables[i].pageIndex >= nextPage {
+                    doc.tables[i].rect.y += shiftDown
+                    doc.tables[i].pageIndex += 1
+                }
+                for i in doc.tapes.indices where doc.tapes[i].pageIndex >= nextPage {
+                    shiftTape(i, dx: 0, dy: shiftDown, newPage: doc.tapes[i].pageIndex + 1)
+                }
+                for i in doc.mindMaps.indices where doc.mindMaps[i].pageIndex >= nextPage {
+                    for n in doc.mindMaps[i].nodes.indices { doc.mindMaps[i].nodes[n].position.y += shiftDown }
+                    doc.mindMaps[i].pageIndex += 1
+                }
+                for i in doc.pins.indices where doc.pins[i].pageIndex >= nextPage {
+                    doc.pins[i].position.y += shiftDown
+                    doc.pins[i].pageIndex += 1
+                }
             }
 
             let nextBounds = boundsForPage(nextPage)
@@ -837,13 +950,29 @@ extension VeritasCanvasPaneView {
     }
 
 
-    var lassoSelectionElementCount: Int {
-        currentLassoSelectionSets.count
+    var effectiveAlignmentSelectionSets: CanvasSelectionSets {
+        let lasso = currentLassoSelectionSets
+        if !lasso.isEmpty { return lasso }
+        var single = CanvasSelectionSets()
+        if let id = selectedShapeID { single.shapes.insert(id) }
+        else if let id = selectedTextBoxID { single.textBoxes.insert(id) }
+        else if let id = selectedImageID { single.images.insert(id) }
+        else if let id = selectedStickerID { single.stickers.insert(id) }
+        else if let id = selectedMediaEmbedID { single.mediaEmbeds.insert(id) }
+        else if let id = selectedTableID { single.tables.insert(id) }
+        else if document.layoutMode == .whiteboard, let id = selectedWhiteboardPDFPageID {
+            single.whiteboardPDFPages.insert(id)
+        }
+        return single
     }
 
-    /// Runs an Alignment tool command against the current lasso selection.
+    var lassoSelectionElementCount: Int {
+        effectiveAlignmentSelectionSets.count
+    }
+
+    /// Runs an Alignment tool command against the current lasso or single tap-selected element.
     func applySelectionAlignment(_ command: SelectionAlignmentCommand, spacing: Double? = nil) {
-        let selection = currentLassoSelectionSets
+        let selection = effectiveAlignmentSelectionSets
         guard !selection.isEmpty else { return }
         if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
         if command.needsMultipleElements && selection.count < 2 { return }
@@ -863,10 +992,20 @@ extension VeritasCanvasPaneView {
         committedStickerOverrides.removeAll()
         committedTextBoxOverrides.removeAll()
         committedWhiteboardPDFOverrides.removeAll()
+        liveShapeTransform = nil
+        liveArrowTransform = nil
+        liveStickerTransform = nil
+        liveWhiteboardPDFRect = nil
         lassoDragTranslationCanvas = .zero
 
         var doc = document
-        let pageRect = document.layoutMode == .whiteboard ? nil : pageBoundsRect(forPageIndex: currentPageIndex)
+        let targetPageIndex: Int = {
+            if let b = CanvasSelectionTransforms.selectionBounds(of: doc, selection: selection) {
+                return pageIndex(at: Vec2(b.midX, b.midY))
+            }
+            return currentPageIndex
+        }()
+        let pageRect = document.layoutMode == .whiteboard ? nil : pageBoundsRect(forPageIndex: targetPageIndex)
         let applied = CanvasSelectionTransforms.align(
             command,
             to: &doc,
@@ -881,7 +1020,9 @@ extension VeritasCanvasPaneView {
         document = doc
         spatialIndex.rebuild(from: document.strokes)
         canvasStructureNonce += 1
-        recomputeLassoSelectionBounds()
+        if !currentLassoSelectionSets.isEmpty {
+            recomputeLassoSelectionBounds()
+        }
         document.modifiedAt = Date()
         onSaveDocument(document)
     }
@@ -1134,6 +1275,18 @@ extension VeritasCanvasPaneView {
                         liveArrowTransform = nil
                         document.modifiedAt = Date()
                         onSaveDocument(document)
+                    }
+                    Divider()
+                }
+                if shape?.startAttachment != nil || shape?.endAttachment != nil {
+                    Button("Detach Connector Links") {
+                        guard let i = document.shapes.firstIndex(where: { $0.id == shapeID }) else { return }
+                        pushUndoSnapshot()
+                        document.shapes[i].startAttachment = nil
+                        document.shapes[i].endAttachment = nil
+                        document.modifiedAt = Date()
+                        onSaveDocument(document)
+                        onShowToast("Detached connector links")
                     }
                     Divider()
                 }
@@ -2306,6 +2459,7 @@ extension VeritasCanvasPaneView {
         HStack(spacing: 8) {
             // 1. Add (+) / Subtract (−) selection modes (works INSIDE or OUTSIDE current selection!)
             Button {
+                focusPane()
                 lassoCombineMode = (lassoCombineMode == .add) ? .replace : .add
             } label: {
                 Image(systemName: "plus.circle\(lassoCombineMode == .add ? ".fill" : "")")
@@ -2315,9 +2469,11 @@ extension VeritasCanvasPaneView {
                     .padding(.vertical, 4)
                     .background(Capsule().fill(lassoCombineMode == .add ? palette.accentBlue : palette.cardBackground))
             }
+            .buttonStyle(.plain)
             .help("Add next lasso to selection")
 
             Button {
+                focusPane()
                 lassoCombineMode = (lassoCombineMode == .subtract) ? .replace : .subtract
             } label: {
                 Image(systemName: "minus.circle\(lassoCombineMode == .subtract ? ".fill" : "")")
@@ -2327,6 +2483,7 @@ extension VeritasCanvasPaneView {
                     .padding(.vertical, 4)
                     .background(Capsule().fill(lassoCombineMode == .subtract ? Color.orange : palette.cardBackground))
             }
+            .buttonStyle(.plain)
             .help("Subtract next lasso from selection")
 
             if lassoPDFRegion != nil || (lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10) {
@@ -3091,6 +3248,8 @@ extension VeritasCanvasPaneView {
         lassoSelectionPolygon = snap.lassoPolygon
         lassoSelectionRect = snap.lassoRect
         lassoDragTranslationCanvas = .zero
+        arrowPendingAttachments = nil
+        arrowSnapIndicator = nil
         recomputeLassoSelectionBounds()
         spatialIndex.rebuild(from: document.strokes)
         onSaveDocument(document)
@@ -3501,6 +3660,36 @@ extension VeritasCanvasPaneView {
         return RectD(x: finalX, y: finalY, width: clampedW, height: clampedH)
     }
 
+    func clampedAspectResizeRect(
+        _ rect: RectD,
+        base: RectD,
+        movesMinX: Bool,
+        movesMinY: Bool,
+        pageIndex pIdx: Int,
+        minWidth: Double = 28.0,
+        minHeight: Double = 28.0,
+        margin: Double = 8.0
+    ) -> RectD {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return rect }
+        let bounds = pageBoundsRect(forPageIndex: pIdx)
+        let minAllowedX = bounds.x + margin
+        let maxAllowedX = bounds.maxX - margin
+        let minAllowedY = bounds.y + margin
+        let maxAllowedY = bounds.maxY - margin
+
+        let anchorX = movesMinX ? base.maxX : base.x
+        let anchorY = movesMinY ? base.maxY : base.y
+        let maxW = max(minWidth, movesMinX ? (anchorX - minAllowedX) : (maxAllowedX - anchorX))
+        let maxH = max(minHeight, movesMinY ? (anchorY - minAllowedY) : (maxAllowedY - anchorY))
+
+        let scale = min(1.0, min(maxW / max(rect.width, 1.0), maxH / max(rect.height, 1.0)))
+        let finalW = max(minWidth, rect.width * scale)
+        let finalH = max(minHeight, rect.height * scale)
+        let finalX = movesMinX ? max(minAllowedX, anchorX - finalW) : anchorX
+        let finalY = movesMinY ? max(minAllowedY, anchorY - finalH) : anchorY
+        return RectD(x: finalX, y: finalY, width: finalW, height: finalH)
+    }
+
     func jumpToPage(index: Int, animated: Bool = true) {
         guard index >= 0, index < document.pages.count else { return }
         currentPageIndex = index
@@ -3778,6 +3967,8 @@ extension VeritasCanvasPaneView {
             selectedWhiteboardPDFPageID = nil
             pdfWordExpandedToLine = false
             pdfWordSelection = match
+            pdfSelectionStartAnchor = match.startAnchorCanvas
+            pdfSelectionEndAnchor = match.endAnchorCanvas
         }
     }
 
@@ -3786,23 +3977,191 @@ extension VeritasCanvasPaneView {
         selection: PDFAndExportManager.PDFWordSelectionMatch,
         expandedToLine: Bool
     ) -> some View {
-        let activeRect = expandedToLine ? (selection.lineCanvasRect ?? selection.canvasRect) : selection.canvasRect
-        let tl = viewport.canvasToView(Vec2(activeRect.x, activeRect.y))
-        let w = max(14.0, CGFloat(activeRect.width) * viewport.zoom)
-        let h = max(12.0, CGFloat(activeRect.height) * viewport.zoom)
-        RoundedRectangle(cornerRadius: 4, style: .continuous)
-            .fill(palette.accentBlue.opacity(0.24))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .stroke(palette.accentBlue, lineWidth: 1.8)
+        let rects: [RectD] = {
+            if expandedToLine, let lr = selection.lineCanvasRect {
+                return [lr]
+            }
+            return selection.lineRects.isEmpty ? [selection.canvasRect] : selection.lineRects
+        }()
+        let firstRect = rects.first ?? selection.canvasRect
+        let lastRect = rects.last ?? selection.canvasRect
+        let startTL = viewport.canvasToView(Vec2(firstRect.x, firstRect.y))
+        let firstH = max(12.0, CGFloat(firstRect.height) * viewport.zoom)
+        let endBR = viewport.canvasToView(Vec2(lastRect.maxX, lastRect.maxY))
+        let lastH = max(12.0, CGFloat(lastRect.height) * viewport.zoom)
+
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(rects.enumerated()), id: \.offset) { _, activeRect in
+                let tl = viewport.canvasToView(Vec2(activeRect.x, activeRect.y))
+                let w = max(10.0, CGFloat(activeRect.width) * viewport.zoom)
+                let h = max(12.0, CGFloat(activeRect.height) * viewport.zoom)
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(palette.accentBlue.opacity(0.24))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .stroke(palette.accentBlue.opacity(0.85), lineWidth: 1.5)
+                    )
+                    .frame(width: w + 2, height: h + 2)
+                    .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+                    .allowsHitTesting(false)
+            }
+
+            // Start selection lollipop handle (vertical bar + circle on top)
+            pdfSelectionLollipopHandle(barHeight: firstH, dotOnTop: true)
+                .position(x: startTL.x, y: startTL.y + firstH * 0.5 - 6)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .onChanged { val in
+                            focusPane()
+                            if pdfHandleDragBaseAnchor == nil {
+                                pdfHandleDragBaseAnchor = pdfSelectionStartAnchor ?? selection.startAnchorCanvas
+                            }
+                            guard let base = pdfHandleDragBaseAnchor else { return }
+                            let endAnchor = pdfSelectionEndAnchor ?? selection.endAnchorCanvas
+                            let nextStart = Vec2(
+                                base.x + Double(val.translation.width / viewport.zoom),
+                                base.y + Double(val.translation.height / viewport.zoom)
+                            )
+                            if let updated = PDFAndExportManager.selectPDFRange(
+                                in: document,
+                                assetDirectory: assetDirectory,
+                                pageIndex: selection.pageIndex,
+                                startCanvasPt: nextStart,
+                                endCanvasPt: endAnchor
+                            ) {
+                                pdfWordExpandedToLine = false
+                                pdfWordSelection = updated
+                                pdfSelectionStartAnchor = nextStart
+                                pdfSelectionEndAnchor = endAnchor
+                            }
+                        }
+                        .onEnded { _ in
+                            pdfHandleDragBaseAnchor = nil
+                        }
+                )
+
+            // End selection lollipop handle (vertical bar + circle on bottom)
+            pdfSelectionLollipopHandle(barHeight: lastH, dotOnTop: false)
+                .position(x: endBR.x, y: endBR.y - lastH * 0.5 + 6)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .onChanged { val in
+                            focusPane()
+                            if pdfHandleDragBaseAnchor == nil {
+                                pdfHandleDragBaseAnchor = pdfSelectionEndAnchor ?? selection.endAnchorCanvas
+                            }
+                            guard let base = pdfHandleDragBaseAnchor else { return }
+                            let startAnchor = pdfSelectionStartAnchor ?? selection.startAnchorCanvas
+                            let nextEnd = Vec2(
+                                base.x + Double(val.translation.width / viewport.zoom),
+                                base.y + Double(val.translation.height / viewport.zoom)
+                            )
+                            if let updated = PDFAndExportManager.selectPDFRange(
+                                in: document,
+                                assetDirectory: assetDirectory,
+                                pageIndex: selection.pageIndex,
+                                startCanvasPt: startAnchor,
+                                endCanvasPt: nextEnd
+                            ) {
+                                pdfWordExpandedToLine = false
+                                pdfWordSelection = updated
+                                pdfSelectionStartAnchor = startAnchor
+                                pdfSelectionEndAnchor = nextEnd
+                            }
+                        }
+                        .onEnded { _ in
+                            pdfHandleDragBaseAnchor = nil
+                        }
+                )
+        }
+    }
+
+    @ViewBuilder
+    private func pdfSelectionLollipopHandle(barHeight: CGFloat, dotOnTop: Bool) -> some View {
+        let stalkH = max(12, barHeight)
+        VStack(spacing: 0) {
+            if dotOnTop {
+                Circle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 11, height: 11)
+                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                Rectangle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 2.2, height: stalkH)
+            } else {
+                Rectangle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 2.2, height: stalkH)
+                Circle()
+                    .fill(palette.accentBlue)
+                    .frame(width: 11, height: 11)
+                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+            }
+        }
+        .frame(width: 40, height: stalkH + 22)
+        .contentShape(Rectangle())
+    }
+
+    func highlightSelectedPDFText(_ selection: PDFAndExportManager.PDFWordSelectionMatch) {
+        let rects: [RectD] = {
+            if pdfWordExpandedToLine, let lr = selection.lineCanvasRect { return [lr] }
+            return selection.lineRects.isEmpty ? [selection.canvasRect] : selection.lineRects
+        }()
+        guard !rects.isEmpty else { return }
+        pushUndoSnapshot()
+        let baseHL = styleState.highlighterColor
+        let hlColor = ColorRGBA(
+            r: baseHL.r,
+            g: baseHL.g,
+            b: baseHL.b,
+            a: max(0.28, min(0.65, baseHL.a > 0.05 ? baseHL.a : 0.42))
+        )
+        for r in rects {
+            let yMid = r.midY
+            let width = max(12.0, r.height * 0.92)
+            let p0 = Vec2(r.x + 2, yMid)
+            let p1 = Vec2(r.maxX - 2, yMid)
+            let mid = (p0 + p1) * 0.5
+            let seg = CubicInkSegment(
+                p0: p0,
+                cp1: (p0 + mid) * 0.5,
+                cp2: (mid + p1) * 0.5,
+                p1: p1,
+                width0: width,
+                width1: width
             )
-            .frame(width: w + 4, height: h + 4)
-            .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+            let stroke = InkStroke(
+                tool: .highlighter,
+                dashPattern: .solid,
+                color: hlColor,
+                baseWidth: width,
+                nibAngle: 0,
+                pageIndex: selection.pageIndex,
+                segments: [seg]
+            )
+            document.strokes.append(stroke)
+            spatialIndex.insert(stroke)
+        }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        pdfWordSelection = nil
+        pdfWordExpandedToLine = false
+        pdfSelectionStartAnchor = nil
+        pdfSelectionEndAnchor = nil
+        onShowToast("Highlighted PDF text")
     }
 
     func pdfWordSelectionActionPill(selection: PDFAndExportManager.PDFWordSelectionMatch) -> some View {
         let activeText = (pdfWordExpandedToLine ? (selection.lineText ?? selection.text) : selection.text)
         let activeRect = (pdfWordExpandedToLine ? (selection.lineCanvasRect ?? selection.canvasRect) : selection.canvasRect)
+        let singleWordLookupTerm = activeText
+            .components(separatedBy: .whitespacesAndNewlines)
+            .first?
+            .trimmingCharacters(in: .punctuationCharacters) ?? ""
+        let canLookUp = !singleWordLookupTerm.isEmpty
+            && activeText.split(whereSeparator: { $0.isWhitespace }).count <= 3
+            && UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: singleWordLookupTerm)
+
         return HStack(spacing: 10) {
             Text(activeText)
                 .font(.caption.weight(.semibold))
@@ -3814,17 +4173,46 @@ extension VeritasCanvasPaneView {
                 UIPasteboard.general.string = activeText
                 onShowToast("Copied text")
                 pdfWordSelection = nil
+                pdfSelectionStartAnchor = nil
+                pdfSelectionEndAnchor = nil
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
                     .font(.caption.weight(.semibold))
             }
             .buttonStyle(.plain)
 
+            Button {
+                highlightSelectedPDFText(selection)
+            } label: {
+                Label("Highlight", systemImage: "highlighter")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.yellow)
+            }
+            .buttonStyle(.plain)
+
             if selection.lineText != nil {
                 Button {
                     pdfWordExpandedToLine.toggle()
+                    if pdfWordExpandedToLine, let lr = selection.lineCanvasRect {
+                        pdfSelectionStartAnchor = Vec2(lr.x + 3, lr.midY)
+                        pdfSelectionEndAnchor = Vec2(lr.maxX - 3, lr.midY)
+                    } else {
+                        pdfSelectionStartAnchor = selection.startAnchorCanvas
+                        pdfSelectionEndAnchor = selection.endAnchorCanvas
+                    }
                 } label: {
                     Text(pdfWordExpandedToLine ? "Word" : "Line")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accentBlue)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if canLookUp {
+                Button {
+                    lookupDictionaryItem = PDFDictionaryLookupItem(term: singleWordLookupTerm)
+                } label: {
+                    Label("Look Up", systemImage: "book")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.accentBlue)
                 }
@@ -3841,6 +4229,8 @@ extension VeritasCanvasPaneView {
                             explicitText: activeText
                         )
                         pdfWordSelection = nil
+                        pdfSelectionStartAnchor = nil
+                        pdfSelectionEndAnchor = nil
                     } label: {
                         Label("Send Excerpt to Split →", systemImage: "text.quote")
                     }
@@ -3855,6 +4245,8 @@ extension VeritasCanvasPaneView {
                             explicitText: activeText
                         )
                         pdfWordSelection = nil
+                        pdfSelectionStartAnchor = nil
+                        pdfSelectionEndAnchor = nil
                     } label: {
                         Label("Send Excerpt to Page…", systemImage: "doc.on.doc")
                     }
@@ -3867,8 +4259,19 @@ extension VeritasCanvasPaneView {
                         explicitText: activeText
                     )
                     pdfWordSelection = nil
+                    pdfSelectionStartAnchor = nil
+                    pdfSelectionEndAnchor = nil
                 } label: {
                     Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
+                }
+                Button {
+                    searchQuery = activeText
+                    showInNoteSearch = true
+                    pdfWordSelection = nil
+                    pdfSelectionStartAnchor = nil
+                    pdfSelectionEndAnchor = nil
+                } label: {
+                    Label("Search in Note", systemImage: "magnifyingglass")
                 }
             } label: {
                 HStack(spacing: 3) {
@@ -3886,6 +4289,8 @@ extension VeritasCanvasPaneView {
             Button {
                 pdfWordSelection = nil
                 pdfWordExpandedToLine = false
+                pdfSelectionStartAnchor = nil
+                pdfSelectionEndAnchor = nil
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .bold))
@@ -3970,6 +4375,7 @@ extension VeritasCanvasPaneView {
                     in: document.stickers,
                     layoutMode: document.layoutMode
                 )
+                UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
                 document.modifiedAt = Date()
             }
             onSaveDocument(document)
@@ -3998,10 +4404,15 @@ extension VeritasCanvasPaneView {
                         document.shapes[idx].erasedPaths[eIdx].points = document.shapes[idx].erasedPaths[eIdx].points.map { $0 + delta }
                     }
                 }
+                if let pending = arrowPendingAttachments, pending.shapeID == shapeID {
+                    document.shapes[idx].startAttachment = pending.start
+                    document.shapes[idx].endAttachment = pending.end
+                }
                 var newStart = fin.start
                 var newEnd = fin.end
                 var newControl: Vec2? = fin.control
-                if document.layoutMode != .whiteboard {
+                if document.shapes[idx].startAttachment == nil && document.shapes[idx].endAttachment == nil,
+                   document.layoutMode != .whiteboard {
                     let bounds = pageBoundsRect(forPageIndex: document.shapes[idx].pageIndex)
                     newStart = clampedShapePoint(fin.start, within: bounds)
                     newEnd = clampedShapePoint(fin.end, within: bounds)
@@ -4010,7 +4421,16 @@ extension VeritasCanvasPaneView {
                 document.shapes[idx].lineStart = newStart
                 document.shapes[idx].lineEnd = newEnd
                 document.shapes[idx].controlPoint = newControl
-                document.shapes[idx].rect = arrowBoundingRect(start: newStart, end: newEnd, control: newControl)
+                if document.shapes[idx].startAttachment != nil || document.shapes[idx].endAttachment != nil {
+                    let resolved = UniversalConnectorHelper.resolvedEndpoints(for: document.shapes[idx], in: document)
+                    document.shapes[idx].lineStart = resolved.start
+                    document.shapes[idx].lineEnd = resolved.end
+                    document.shapes[idx].controlPoint = resolved.control
+                }
+                let finalStart = document.shapes[idx].lineStart ?? newStart
+                let finalEnd = document.shapes[idx].lineEnd ?? newEnd
+                document.shapes[idx].rect = arrowBoundingRect(start: finalStart, end: finalEnd, control: document.shapes[idx].controlPoint)
+                document.shapes[idx].pageIndex = pageIndex(at: (finalStart + finalEnd) * 0.5)
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &document.shapes[idx],
                     in: document.stickers,
@@ -4021,6 +4441,8 @@ extension VeritasCanvasPaneView {
             onSaveDocument(document)
         }
         arrowDragStart = nil
+        arrowPendingAttachments = nil
+        arrowSnapIndicator = nil
         DispatchQueue.main.async {
             if arrowDragStart == nil && liveArrowTransform?.id == shapeID {
                 liveArrowTransform = nil
@@ -4052,7 +4474,7 @@ extension VeritasCanvasPaneView {
         selectedShapeID = nil
         selectedTextBoxID = nil
         editingTextBoxID = nil
-        let newShapeIDs = document.shapes.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
+        let newShapeIDs = document.shapes.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon(CanvasSelectionTransforms.tightBoundingRect(for: $0), polygon: polygon) }.map(\.id)
         let newBoxIDs = document.textBoxes.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon(effectiveTextHitRect(for: $0), polygon: polygon) }.map(\.id)
         let newImageIDs = document.images.filter { spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
         let newStickerIDs = document.stickers.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
@@ -4141,9 +4563,9 @@ extension VeritasCanvasPaneView {
             lassoSelectionPolygon = []
         case .subtract:
             let touched = CanvasSelectionSets(
-                strokes: Set(strokeIDs),
-                shapes: Set(newShapeIDs),
-                textBoxes: Set(newBoxIDs),
+                strokes: Set(mergedStrokeIDs),
+                shapes: Set(mergedShapeIDs),
+                textBoxes: Set(mergedBoxIDs),
                 images: Set(newImageIDs),
                 stickers: Set(newStickerIDs),
                 mediaEmbeds: Set(newMediaIDs),
@@ -4196,7 +4618,7 @@ extension VeritasCanvasPaneView {
         let activePinSet = Set(lassoSelectedPinIDs)
         let activeTableSet = Set(lassoSelectedTableIDs)
         rects.append(contentsOf: document.strokes.filter { activeStrokeSet.contains($0.id) }.map(\.bounds))
-        rects.append(contentsOf: document.shapes.filter { activeShapeSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.shapes.filter { activeShapeSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
         rects.append(contentsOf: document.textBoxes.filter { activeBoxSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
         rects.append(contentsOf: document.images.filter { activeImgSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.stickers.filter { activeStickerSet.contains($0.id) }.map(\.rect))
@@ -4210,7 +4632,7 @@ extension VeritasCanvasPaneView {
         }
 
         lassoPDFRegion = nil
-        if polyBounds.width >= 18 && polyBounds.height >= 14 {
+        if lassoCombineMode != .subtract && rects.isEmpty && polyBounds.width >= 18 && polyBounds.height >= 14 {
             if document.layoutMode == .whiteboard {
                 var matchedPDF: (pageIndex: Int, canvasRect: RectD)? = nil
                 for idx in document.pages.indices where document.pages[idx].pdfAssetFilename != nil {
@@ -4254,10 +4676,12 @@ extension VeritasCanvasPaneView {
             var union = first
             for r in rects.dropFirst() { union = union.union(r) }
             lassoSelectionRect = union
+            lassoSelectionPolygon.removeAll()
         } else if let pdfRegion = lassoPDFRegion {
             lassoSelectionRect = pdfRegion.canvasRect
-            lassoSelectionPolygon = styleState.lassoBoxMode ? [] : polygon
+            lassoSelectionPolygon.removeAll()
         } else {
+            lassoCombineMode = .replace
             lassoSelectionRect = .zero
             lassoSelectionPolygon.removeAll()
         }
@@ -4422,6 +4846,7 @@ extension VeritasCanvasPaneView {
             committedStickerOverrides = committedStickers
             committedTextBoxOverrides = committedBoxes
             committedWhiteboardPDFOverrides = committedPDFs
+            UniversalConnectorHelper.syncAttachedArrows(in: &updatedDoc, pageIndexForPoint: { pageIndex(at: $0) })
             updatedDoc.modifiedAt = Date()
             document = updatedDoc
             lassoSelectionRect.x += d.x
@@ -4477,7 +4902,7 @@ extension VeritasCanvasPaneView {
         let imSet = Set(lassoSelectedImageIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
         rects.append(contentsOf: document.strokes.filter { sSet.contains($0.id) }.map(\.bounds))
-        rects.append(contentsOf: document.shapes.filter { shSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.shapes.filter { shSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
         rects.append(contentsOf: document.textBoxes.filter { tbSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
         rects.append(contentsOf: document.images.filter { imSet.contains($0.id) }.map(\.rect))
         let stSet = Set(lassoSelectedStickerIDs)
@@ -4499,7 +4924,10 @@ extension VeritasCanvasPaneView {
             var u = first
             for r in rects.dropFirst() { u = u.union(r) }
             lassoSelectionRect = u
+        } else {
+            lassoSelectionRect = .zero
         }
+        lassoSelectionPolygon.removeAll()
     }
 
     func mirrorLassoSelection(horizontal: Bool) {
@@ -5222,6 +5650,7 @@ extension VeritasCanvasPaneView {
             ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: document.pages.count)
         }
         spatialIndex.rebuild(from: document.strokes)
+        UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
         clearLassoSelection()
         highlightedHitRect = nil
         pdfWordSelection = nil
@@ -5255,7 +5684,12 @@ extension VeritasCanvasPaneView {
             hideNewNoteQuickBar = true
             let shape: ShapeObject?
             switch recognized {
-            case .line(let start, let end):
+            case .line(let rawStart, let rawEnd):
+                let snapTol = 12.0 / Double(max(viewport.zoom, 0.25))
+                let sCand = UniversalConnectorHelper.findSnapCandidate(at: rawStart, in: document, oppositeEndpoint: rawEnd, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.8)
+                let eCand = UniversalConnectorHelper.findSnapCandidate(at: rawEnd, in: document, oppositeEndpoint: sCand?.snappedPoint ?? rawStart, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.8)
+                let start = sCand?.snappedPoint ?? rawStart
+                let end = eCand?.snappedPoint ?? rawEnd
                 let rect = arrowBoundingRect(start: start, end: end, control: nil)
                 shape = ShapeObject(
                     kind: .connector,
@@ -5267,10 +5701,17 @@ extension VeritasCanvasPaneView {
                     pageIndex: rawStroke.pageIndex,
                     lineStart: start,
                     lineEnd: end,
-                    toolKind: rawStroke.tool
+                    toolKind: rawStroke.tool,
+                    startAttachment: sCand?.attachment,
+                    endAttachment: eCand?.attachment
                 )
 
-            case .arrow(let start, let end, let controlPoint):
+            case .arrow(let rawStart, let rawEnd, let controlPoint):
+                let snapTol = 12.0 / Double(max(viewport.zoom, 0.25))
+                let sCand = UniversalConnectorHelper.findSnapCandidate(at: rawStart, in: document, oppositeEndpoint: rawEnd, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.8)
+                let eCand = UniversalConnectorHelper.findSnapCandidate(at: rawEnd, in: document, oppositeEndpoint: sCand?.snappedPoint ?? rawStart, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.8)
+                let start = sCand?.snappedPoint ?? rawStart
+                let end = eCand?.snappedPoint ?? rawEnd
                 let rect = arrowBoundingRect(start: start, end: end, control: controlPoint)
                 shape = ShapeObject(
                     kind: .arrow,
@@ -5283,7 +5724,9 @@ extension VeritasCanvasPaneView {
                     lineStart: start,
                     lineEnd: end,
                     controlPoint: controlPoint,
-                    toolKind: rawStroke.tool
+                    toolKind: rawStroke.tool,
+                    startAttachment: sCand?.attachment,
+                    endAttachment: eCand?.attachment
                 )
 
             case .circle(let center, let radius):
@@ -6276,6 +6719,7 @@ extension VeritasCanvasPaneView {
                                                 pdfDragStartRect = nil
                                                 liveWhiteboardPDFRect = nil
                                             }
+                                            UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
                                             onSaveDocument(document)
                                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                                                 committedWhiteboardPDFOverrides.removeValue(forKey: page.id)
@@ -6366,6 +6810,7 @@ extension VeritasCanvasPaneView {
                             pdfDragStartRect = nil
                             liveWhiteboardPDFRect = nil
                         }
+                        UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
                         onSaveDocument(document)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                             committedWhiteboardPDFOverrides.removeValue(forKey: page.id)

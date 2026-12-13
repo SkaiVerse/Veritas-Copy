@@ -358,6 +358,30 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+public enum ConnectorTargetKind: String, Codable, Hashable, Sendable {
+    case shape, textBox, image, sticker, mediaEmbed, table, whiteboardPDF
+}
+
+public enum ConnectorAnchorEdge: String, Codable, Hashable, Sendable {
+    case auto, top, right, bottom, left
+}
+
+public struct ArrowEndpointAttachment: Codable, Hashable, Sendable {
+    public var targetID: UUID
+    public var targetKind: ConnectorTargetKind
+    public var anchor: ConnectorAnchorEdge
+
+    public init(
+        targetID: UUID,
+        targetKind: ConnectorTargetKind,
+        anchor: ConnectorAnchorEdge = .auto
+    ) {
+        self.targetID = targetID
+        self.targetKind = targetKind
+        self.anchor = anchor
+    }
+}
+
 // MARK: - Secondary Canvas Items (Shapes, Tape, Text)
 
 public enum GeometricShapeKind: String, Codable, CaseIterable, Sendable {
@@ -411,6 +435,8 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     /// Optional ID of a `Family.paper` ("Notes and Tape") sticker that acts as this shape's mini-canvas parent.
     public var parentStickerID: UUID?
     public var groupID: UUID?
+    public var startAttachment: ArrowEndpointAttachment?
+    public var endAttachment: ArrowEndpointAttachment?
 
     public init(
         id: UUID = UUID(),
@@ -434,7 +460,9 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         toolKind: InkToolKind = .pen,
         zOrder: Double = -10.0,
         parentStickerID: UUID? = nil,
-        groupID: UUID? = nil
+        groupID: UUID? = nil,
+        startAttachment: ArrowEndpointAttachment? = nil,
+        endAttachment: ArrowEndpointAttachment? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -458,12 +486,15 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         self.zOrder = zOrder
         self.parentStickerID = parentStickerID
         self.groupID = groupID
+        self.startAttachment = startAttachment
+        self.endAttachment = endAttachment
     }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, rect, rotation, strokeColor, fillColor, strokeWidth, dashPattern
         case pageIndex, labelText, customVertices, polygonSides, cornerRadius, isLocked
         case lineStart, lineEnd, controlPoint, erasedPaths, toolKind, zOrder, parentStickerID, groupID
+        case startAttachment, endAttachment
     }
 
     public init(from decoder: Decoder) throws {
@@ -490,6 +521,8 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? -10.0
         parentStickerID = try c.decodeIfPresent(UUID.self, forKey: .parentStickerID)
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        startAttachment = try c.decodeIfPresent(ArrowEndpointAttachment.self, forKey: .startAttachment)
+        endAttachment = try c.decodeIfPresent(ArrowEndpointAttachment.self, forKey: .endAttachment)
     }
 }
 

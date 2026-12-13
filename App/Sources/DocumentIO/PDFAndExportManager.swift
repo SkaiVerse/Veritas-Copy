@@ -1650,6 +1650,9 @@ public enum PDFAndExportManager {
         public let lineText: String?
         public let lineCanvasRect: RectD?
         public let lineNormRect: RectD?
+        public let lineRects: [RectD]
+        public let startAnchorCanvas: Vec2
+        public let endAnchorCanvas: Vec2
     }
 
     public static func selectPDFWord(
@@ -1734,6 +1737,13 @@ public enum PDFAndExportManager {
                 }
             }
 
+            let perLineRects = wordSel.selectionsByLine().compactMap { rectsForSelection($0)?.canvas }
+            let resolvedLines = perLineRects.isEmpty ? [wordRects.canvas] : perLineRects
+            let firstR = resolvedLines.first ?? wordRects.canvas
+            let lastR = resolvedLines.last ?? wordRects.canvas
+            let startAnchor = Vec2(firstR.x + min(3.0, firstR.width * 0.2), firstR.midY)
+            let endAnchor = Vec2(lastR.maxX - min(3.0, lastR.width * 0.2), lastR.midY)
+
             return PDFWordSelectionMatch(
                 pageIndex: idx,
                 pageID: page.id,
@@ -1742,9 +1752,95 @@ public enum PDFAndExportManager {
                 text: cleanExtractedExcerptText(chosenText),
                 lineText: lineText,
                 lineCanvasRect: lineCanvasRect,
-                lineNormRect: lineNormRect
+                lineNormRect: lineNormRect,
+                lineRects: resolvedLines,
+                startAnchorCanvas: startAnchor,
+                endAnchorCanvas: endAnchor
             )
         }
         return nil
+    }
+
+    public static func selectPDFRange(
+        in document: VeritasDocument,
+        assetDirectory: URL,
+        pageIndex idx: Int,
+        startCanvasPt: Vec2,
+        endCanvasPt: Vec2
+    ) -> PDFWordSelectionMatch? {
+        guard document.pages.indices.contains(idx) else { return nil }
+        let page = document.pages[idx]
+        guard let pdfName = page.pdfAssetFilename,
+              let pdfPageIdx = page.pdfPageIndex else { return nil }
+        let pRect = pageCanvasRect(in: document, pageIndex: idx)
+        guard pRect.width > 1, pRect.height > 1 else { return nil }
+        guard let pdfDoc = VeritasThumbnailPipeline.shared.pdfDocument(at: resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)),
+              let pdfPage = pdfDoc.page(at: pdfPageIdx) else { return nil }
+
+        let crop = pdfPage.bounds(for: .cropBox)
+        let isRotated = (pdfPage.rotation % 180 != 0)
+        let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
+        let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
+        let cropTransform = pdfPage.transform(for: .cropBox)
+
+        func canvasToPDF(_ pt: Vec2) -> CGPoint {
+            let nx = max(0.0, min(1.0, (pt.x - pRect.x) / pRect.width))
+            let ny = max(0.0, min(1.0, (pt.y - pRect.y) / pRect.height))
+            let uprightPt = CGPoint(x: nx * uprightW, y: (1.0 - ny) * uprightH)
+            return uprightPt.applying(cropTransform.inverted())
+        }
+
+        func rectsForSelection(_ sel: PDFSelection) -> (canvas: RectD, norm: RectD)? {
+            let b = sel.bounds(for: pdfPage)
+            guard !b.isNull, !b.isEmpty, b.width > 0.2, b.height > 0.2 else { return nil }
+            let up = b.applying(cropTransform)
+            let rx = max(0.0, min(1.0, Double(up.minX) / uprightW))
+            let ry = max(0.0, min(1.0, 1.0 - Double(up.maxY) / uprightH))
+            let rw = max(0.008, min(1.0 - rx, Double(up.width) / uprightW))
+            let rh = max(0.008, min(1.0 - ry, Double(up.height) / uprightH))
+            let cRect = RectD(
+                x: pRect.x + rx * pRect.width,
+                y: pRect.y + ry * pRect.height,
+                width: rw * pRect.width,
+                height: rh * pRect.height
+            )
+            let nRect = RectD(x: rx, y: ry, width: rw, height: rh)
+            return (cRect, nRect)
+        }
+
+        let pdfA = canvasToPDF(startCanvasPt)
+        let pdfB = canvasToPDF(endCanvasPt)
+        var chosenSel = pdfPage.selection(from: pdfA, to: pdfB)
+        if chosenSel?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+            if let sA = pdfPage.selectionForWord(at: pdfA),
+               let sB = pdfPage.selectionForWord(at: pdfB) {
+                sA.add(sB)
+                chosenSel = sA
+            } else {
+                chosenSel = pdfPage.selectionForWord(at: pdfA) ?? pdfPage.selectionForWord(at: pdfB)
+            }
+        }
+        guard let sel = chosenSel,
+              let raw = sel.string else { return nil }
+        let cleaned = cleanExtractedExcerptText(raw)
+        guard !cleaned.isEmpty,
+              let overall = rectsForSelection(sel) else { return nil }
+
+        let byLine = sel.selectionsByLine().compactMap { rectsForSelection($0)?.canvas }
+        let resolvedLines = byLine.isEmpty ? [overall.canvas] : byLine
+
+        return PDFWordSelectionMatch(
+            pageIndex: idx,
+            pageID: page.id,
+            canvasRect: overall.canvas,
+            normRect: overall.norm,
+            text: cleaned,
+            lineText: nil,
+            lineCanvasRect: nil,
+            lineNormRect: nil,
+            lineRects: resolvedLines,
+            startAnchorCanvas: startCanvasPt,
+            endAnchorCanvas: endCanvasPt
+        )
     }
 }
