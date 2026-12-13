@@ -147,9 +147,9 @@ public struct NoteEditorView: View {
         if settings.matchSystemAppearance {
             effectiveTheme = (systemColorScheme == .dark) ? .coreDark : .coreLight
         } else {
-            effectiveTheme = settings.themeID
+            effectiveTheme = settings.theme
         }
-        return VeritasThemePalette.forTheme(effectiveTheme)
+        return VeritasThemePalette.palette(for: effectiveTheme)
     }
 
     private var activeSplitRole: SplitPaneRole {
@@ -1584,13 +1584,18 @@ public struct NoteEditorView: View {
             ?? ((role == .secondary ? secondaryDocument : nil) ?? document)
         targetDoc.sanitizeCanvasElements()
         let targetDir = store.assetDirectory(for: targetDoc.id)
-        if let outURL = PDFAndExportManager.exportDocumentAsPDF(
+        let data = PDFAndExportManager.exportVectorPDF(
             document: targetDoc,
             assetDirectory: targetDir,
-            stickersDirectory: store.stickersDirectory,
             contentMatchesTheme: settings.contentMatchesTheme
-        ) {
+        )
+        let safeTitle = targetDoc.title.replacingOccurrences(of: "/", with: "-")
+        let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).pdf")
+        do {
+            try data.write(to: outURL, options: .atomic)
             sharePDFURL = outURL
+        } catch {
+            showToast("Export failed")
         }
     }
 
@@ -1599,22 +1604,35 @@ public struct NoteEditorView: View {
             ?? ((role == .secondary ? secondaryDocument : nil) ?? document)
         targetDoc.sanitizeCanvasElements()
         let targetDir = store.assetDirectory(for: targetDoc.id)
-        if let outURL = PDFAndExportManager.exportVeritasArchive(document: targetDoc, assetDirectory: targetDir) {
+        do {
+            let data = try PDFAndExportManager.exportVeritasArchive(document: targetDoc, assetDirectory: targetDir)
+            let safeTitle = targetDoc.title.replacingOccurrences(of: "/", with: "-")
+            let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).veritas")
+            try data.write(to: outURL, options: .atomic)
             sharePDFURL = outURL
+        } catch {
+            showToast("Veritas export failed")
         }
     }
 
     private var noteSwitcherDrawerOverlay: some View {
-        HStack {
+        let manifestSummaries = store.loadManifestOrBootstrap().summaries
+        let liveSummaries = (manifestSummaries.isEmpty ? allSummaries : manifestSummaries)
+            .sorted { $0.modifiedAt > $1.modifiedAt }
+        return HStack {
             MultiNoteSwitcherDrawer(
-                summaries: store.loadIndex().sorted(by: { $0.modifiedAt > $1.modifiedAt }),
-                currentNoteID: document.id,
+                summaries: liveSummaries,
+                currentPrimaryID: document.id,
                 secondaryNoteID: secondaryDocument?.id,
                 palette: palette,
-                onOpenPrimary: { chosen in
+                onOpenPrimary: { chosenID in
                     showNoteSwitcher = false
-                    guard chosen.id != document.id else { return }
-                    if let loaded = try? store.loadDocument(id: chosen.id) {
+                    guard chosenID != document.id else { return }
+                    if let sec = secondaryDocument, sec.id == chosenID {
+                        swapPrimaryAndSecondaryDocuments()
+                        return
+                    }
+                    if let loaded = try? store.loadDocument(id: chosenID) {
                         commandBus.handlers(for: .primary)?.syncAndFlushSave?()
                         onSaveDocument(document)
                         focusedPane = .primary
@@ -1622,23 +1640,24 @@ public struct NoteEditorView: View {
                         ocrIndexer.indexEntireDocument(loaded)
                     }
                 },
-                onOpenSplit: { chosen in
+                onOpenSecondary: { chosenID in
+                    if chosenID == document.id {
+                        showToast("Note is already open on the left side")
+                        return
+                    }
                     showNoteSwitcher = false
                     if let curSec = secondaryDocument {
-                        if curSec.id == chosen.id { return }
+                        if curSec.id == chosenID { return }
                         commandBus.handlers(for: .secondary)?.syncAndFlushSave?()
                         try? store.saveDocument(secondaryDocument ?? curSec)
                     }
-                    if chosen.id == document.id {
-                        secondaryDocument = document
-                        focusedPane = .primary
-                    } else if let loaded = try? store.loadDocument(id: chosen.id) {
+                    if let loaded = try? store.loadDocument(id: chosenID) {
                         secondaryDocument = loaded
                         focusedPane = .secondary
                         ocrIndexer.indexEntireDocument(loaded)
                     }
                 },
-                onCloseSplit: {
+                onCloseSecondary: {
                     showNoteSwitcher = false
                     closeSecondaryDocument()
                 },

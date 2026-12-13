@@ -4417,12 +4417,14 @@ struct VeritasCanvasPaneView: View {
 
     }
 
+    @ViewBuilder
     func deepLinkJumpBadgesOverlay(
         shiftedImages: Set<UUID>,
         shiftedBoxes: Set<UUID>,
         dragDelta: Vec2
     ) -> some View {
-        ForEach(document.images.filter { $0.deepLinkSource != nil }, id: \.id) { img in
+        ZStack(alignment: .topLeading) {
+            ForEach(document.images.filter { $0.deepLinkSource != nil }, id: \.id) { img in
             if let link = img.deepLinkSource {
                 let moving = shiftedImages.contains(img.id)
                 let dx = moving ? dragDelta.x : 0
@@ -4476,6 +4478,7 @@ struct VeritasCanvasPaneView: View {
                 .position(x: tl.x + max(18, w - 26), y: tl.y - 10)
                 .zIndex(box.zOrder + 0.2)
             }
+        }
         }
     }
 

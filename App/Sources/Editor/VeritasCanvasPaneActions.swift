@@ -361,7 +361,7 @@ extension VeritasCanvasPaneView {
         )
     }
 
-    func formatPaneSeconds(_ t: Double) -> String {
+    func formatSeconds(_ t: Double) -> String {
         let secs = max(0, Int(t.rounded()))
         return String(format: "%02d:%02d", secs / 60, secs % 60)
     }
@@ -7386,7 +7386,7 @@ extension VeritasCanvasPaneView {
         onShowToast("Copied linked excerpt")
     }
 
-    func pasteLinkedExcerptInPrimary(at canvasPt: Vec2) {
+    func pasteLinkedExcerpt(at canvasPt: Vec2) {
         guard let payload = VeritasEditorClipboard.shared.linkedExcerptPayload else { return }
         pushUndoSnapshot()
         var updated = document
