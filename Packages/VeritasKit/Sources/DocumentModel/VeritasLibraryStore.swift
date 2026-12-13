@@ -88,8 +88,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             if !expiredIds.isEmpty {
                 for id in expiredIds {
                     try? FileManager.default.removeItem(at: noteURL(for: id))
+                    removeThumbnails(for: id)
                 }
                 loaded.summaries.removeAll { expiredIds.contains($0.id) }
+                _ = cleanUpUnusedAssets()
                 didMutate = true
             }
             if didMutate {
@@ -172,20 +174,60 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     // MARK: - Deduplicated Global Assets
 
-    /// Chunked SHA-256 so multi-hundred-megabyte PDFs never load fully into memory.
-    public static func sha256Hex(ofFile url: URL, chunkSize: Int = 128 * 1024) throws -> String {
+    /// Snapshot of storage used across local notes, shared assets, legacy per-note folders, and backup Subjects/ mirrors.
+    public struct LibraryStorageBreakdown: Sendable {
+        public let noteCount: Int
+        public let notesBytes: Int64
+        public let sharedAssetCount: Int
+        public let sharedAssetsBytes: Int64
+        public let legacyFolderCount: Int
+        public let legacyFileCount: Int
+        public let legacyPerNoteBytes: Int64
+        public let subjectsMirrorFileCount: Int
+        public let subjectsMirrorsBytes: Int64
+
+        public var totalLocalBytes: Int64 {
+            notesBytes + sharedAssetsBytes + legacyPerNoteBytes
+        }
+
+        public init(
+            noteCount: Int = 0,
+            notesBytes: Int64 = 0,
+            sharedAssetCount: Int = 0,
+            sharedAssetsBytes: Int64 = 0,
+            legacyFolderCount: Int = 0,
+            legacyFileCount: Int = 0,
+            legacyPerNoteBytes: Int64 = 0,
+            subjectsMirrorFileCount: Int = 0,
+            subjectsMirrorsBytes: Int64 = 0
+        ) {
+            self.noteCount = noteCount
+            self.notesBytes = notesBytes
+            self.sharedAssetCount = sharedAssetCount
+            self.sharedAssetsBytes = sharedAssetsBytes
+            self.legacyFolderCount = legacyFolderCount
+            self.legacyFileCount = legacyFileCount
+            self.legacyPerNoteBytes = legacyPerNoteBytes
+            self.subjectsMirrorFileCount = subjectsMirrorFileCount
+            self.subjectsMirrorsBytes = subjectsMirrorsBytes
+        }
+    }
+
+    /// Chunked SHA-256 (1 MB buffer) so multi-hundred-megabyte PDFs and videos never spike memory.
+    public static func sha256Hex(ofFile url: URL, chunkSize: Int = 1024 * 1024) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hasher = SHA256()
+        let readChunkSize = max(64 * 1024, chunkSize)
         while true {
-            let chunk = try handle.read(upToCount: max(16 * 1024, chunkSize)) ?? Data()
+            let chunk = try handle.read(upToCount: readChunkSize) ?? Data()
             if chunk.isEmpty { break }
             hasher.update(data: chunk)
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Global content-addressed location for PDFs and other shared attachments.
+    /// Global content-addressed location for PDFs and shared media attachments (`Assets/<sha256>.<ext>`).
     public func globalAssetURL(for filename: String) -> URL {
         assetsDirectory.appendingPathComponent(filename)
     }
@@ -198,12 +240,16 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return assetDirectory(for: noteID).appendingPathComponent(filename)
     }
 
-    /// Copies a PDF into the shared `Assets/<sha256>.pdf` store. Repeated imports
-    /// of identical bytes reuse the existing file with no second copy.
+    /// Copies any imported file into the shared `Assets/<sha256>.<ext>` store using
+    /// streaming SHA-256 hashing. Repeated imports reuse the existing file with zero duplicates.
     @discardableResult
-    public func importDeduplicatedPDF(from sourceURL: URL) throws -> String {
+    public func importDeduplicatedAsset(from sourceURL: URL, fileExtension: String? = nil) throws -> String {
+        let rawExt = (fileExtension ?? sourceURL.pathExtension)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            .lowercased()
+        let ext = rawExt.isEmpty ? "bin" : rawExt
         let digest = try Self.sha256Hex(ofFile: sourceURL)
-        let filename = "\(digest).pdf"
+        let filename = "\(digest).\(ext)"
         let destination = globalAssetURL(for: filename)
         if FileManager.default.fileExists(atPath: destination.path) {
             return filename
@@ -220,22 +266,37 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return filename
     }
 
-    /// Hex SHA-256 for in-memory PDF bytes (restored archives / backups).
+    /// Copies a PDF into the shared `Assets/<sha256>.pdf` store. Repeated imports
+    /// of identical bytes reuse the existing file with no second copy.
+    @discardableResult
+    public func importDeduplicatedPDF(from sourceURL: URL) throws -> String {
+        try importDeduplicatedAsset(from: sourceURL, fileExtension: "pdf")
+    }
+
+    /// Hex SHA-256 for in-memory asset bytes (restored archives / imported images / backups).
     public static func sha256Hex(of data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// True when `name` already uses the shared `<64 hex chars>.pdf` format.
-    public static func isContentAddressedPDFName(_ name: String) -> Bool {
-        name.count == 68 && name.hasSuffix(".pdf") && name.dropLast(4).allSatisfy { $0.isHexDigit }
+    /// True when `name` already uses the shared `<64 hex chars>.<ext>` content-addressed format.
+    public static func isContentAddressedAssetName(_ name: String) -> Bool {
+        let stem = (name as NSString).deletingPathExtension
+        return stem.count == 64 && stem.allSatisfy { $0.isHexDigit }
     }
 
-    /// Writes restored PDF bytes into the shared `Assets/<sha256>.pdf` store and
-    /// returns the content-addressed filename so callers can rewrite references.
+    /// True when `name` already uses the shared `<64 hex chars>.pdf` format.
+    public static func isContentAddressedPDFName(_ name: String) -> Bool {
+        name.lowercased().hasSuffix(".pdf") && isContentAddressedAssetName(name)
+    }
+
+    /// Writes in-memory asset bytes into shared `Assets/<sha256>.<ext>` if not already present,
+    /// returning the content-addressed filename so callers store only the hash reference.
     @discardableResult
-    public func importDeduplicatedPDFData(_ data: Data) -> String {
+    public func importDeduplicatedAssetData(_ data: Data, fileExtension: String) -> String {
+        let rawExt = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+        let ext = rawExt.isEmpty ? "bin" : rawExt
         let digest = Self.sha256Hex(of: data)
-        let filename = "\(digest).pdf"
+        let filename = "\(digest).\(ext)"
         let destination = globalAssetURL(for: filename)
         if !FileManager.default.fileExists(atPath: destination.path) {
             try? FileManager.default.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
@@ -244,11 +305,18 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return filename
     }
 
-    /// One-time, reference-safe consolidation of legacy per-note PDFs. Identical
-    /// files collapse into a single `Assets/<sha256>.pdf`; page references are
-    /// rewritten before the old copies are pruned. Non-PDF assets are untouched.
+    /// Writes restored PDF bytes into the shared `Assets/<sha256>.pdf` store and
+    /// returns the content-addressed filename so callers can rewrite references.
     @discardableResult
-    public func consolidateLegacyPDFAssets() -> Int {
+    public func importDeduplicatedPDFData(_ data: Data) -> String {
+        importDeduplicatedAssetData(data, fileExtension: "pdf")
+    }
+
+    /// One-time, reference-safe consolidation of legacy per-note PDFs and imported media assets
+    /// into shared `Assets/<sha256>.<ext>`. Updates matching `.veritas.json` references before
+    /// pruning redundant legacy copies and returns exact notes updated + files/bytes freed.
+    @discardableResult
+    public func consolidateLegacyAssets() -> (notesUpdated: Int, filesConsolidated: Int, bytesFreed: Int64) {
         let fm = FileManager.default
         let noteFiles = (try? fm.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
         var changedNotes = 0
@@ -259,32 +327,76 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                   var doc = try? loadDocument(id: noteID) else { continue }
 
             let legacyDir = assetDirectory(for: noteID)
+            guard fm.fileExists(atPath: legacyDir.path) else { continue }
+
             var remap: [String: String] = [:]
             var didChange = false
 
+            func resolvedSharedName(for name: String) -> String {
+                if let cached = remap[name] { return cached }
+                if Self.isContentAddressedAssetName(name) {
+                    remap[name] = name
+                    return name
+                }
+                let legacyURL = legacyDir.appendingPathComponent(name)
+                guard fm.fileExists(atPath: legacyURL.path) else {
+                    remap[name] = name
+                    return name
+                }
+                if let deduped = try? importDeduplicatedAsset(from: legacyURL) {
+                    remap[name] = deduped
+                    return deduped
+                }
+                remap[name] = name
+                return name
+            }
+
             for idx in doc.pages.indices {
                 guard let name = doc.pages[idx].pdfAssetFilename, !name.isEmpty else { continue }
-                if let mapped = remap[name] {
-                    if doc.pages[idx].pdfAssetFilename != mapped {
-                        doc.pages[idx].pdfAssetFilename = mapped
+                let mapped = resolvedSharedName(for: name)
+                if mapped != name {
+                    doc.pages[idx].pdfAssetFilename = mapped
+                    didChange = true
+                }
+            }
+            for idx in doc.images.indices {
+                let name = doc.images[idx].assetFilename
+                guard !name.isEmpty else { continue }
+                let mapped = resolvedSharedName(for: name)
+                if mapped != name {
+                    doc.images[idx].assetFilename = mapped
+                    didChange = true
+                }
+            }
+            for idx in doc.stickers.indices {
+                guard let name = doc.stickers[idx].customAssetFilename, !name.isEmpty else { continue }
+                let mapped = resolvedSharedName(for: name)
+                if mapped != name {
+                    doc.stickers[idx].customAssetFilename = mapped
+                    didChange = true
+                }
+            }
+            for idx in doc.mediaEmbeds.indices {
+                if let name = doc.mediaEmbeds[idx].assetFilename, !name.isEmpty {
+                    let mapped = resolvedSharedName(for: name)
+                    if mapped != name {
+                        doc.mediaEmbeds[idx].assetFilename = mapped
                         didChange = true
                     }
-                    continue
                 }
-                // Already content-addressed? Nothing to migrate.
-                if Self.isContentAddressedPDFName(name) { continue }
-
-                let legacyURL = legacyDir.appendingPathComponent(name)
-                guard fm.fileExists(atPath: legacyURL.path),
-                      let digest = try? Self.sha256Hex(ofFile: legacyURL) else { continue }
-                let deduped = "\(digest).pdf"
-                let destination = globalAssetURL(for: deduped)
-                if !fm.fileExists(atPath: destination.path) {
-                    try? fm.copyItem(at: legacyURL, to: destination)
+                if let thumb = doc.mediaEmbeds[idx].thumbnailFilename, !thumb.isEmpty {
+                    let mapped = resolvedSharedName(for: thumb)
+                    if mapped != thumb {
+                        doc.mediaEmbeds[idx].thumbnailFilename = mapped
+                        didChange = true
+                    }
                 }
-                remap[name] = deduped
-                if name != deduped {
-                    doc.pages[idx].pdfAssetFilename = deduped
+            }
+            if var cover = doc.coverSpec, let coverName = cover.customImageFilename, !coverName.isEmpty {
+                let mapped = resolvedSharedName(for: coverName)
+                if mapped != coverName {
+                    cover.customImageFilename = mapped
+                    doc.coverSpec = cover
                     didChange = true
                 }
             }
@@ -295,40 +407,55 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             }
         }
 
-        if changedNotes > 0 {
-            pruneUnreferencedLegacyPDFs()
-        }
-        return changedNotes
+        let pruned = pruneUnreferencedLegacyAssets()
+        return (changedNotes, pruned.fileCount, pruned.bytesFreed)
     }
 
-    /// Deletes legacy per-note PDFs that no note references any more. Files still
-    /// referenced by another note are kept so older libraries never break.
-    private func pruneUnreferencedLegacyPDFs() {
+    /// Backwards-compatible wrapper that consolidates legacy per-note assets and returns the updated note count.
+    @discardableResult
+    public func consolidateLegacyPDFAssets() -> Int {
+        consolidateLegacyAssets().notesUpdated
+    }
+
+    /// Deletes legacy per-note files that no remaining `.veritas.json` note references.
+    private func pruneUnreferencedLegacyAssets() -> (fileCount: Int, bytesFreed: Int64) {
         let fm = FileManager.default
         let referenced = referencedAssetFilenames()
+        var removedCount = 0
+        var bytesFreed: Int64 = 0
         let entries = (try? fm.contentsOfDirectory(at: assetsDirectory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
         for entry in entries {
             let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             guard isDir, UUID(uuidString: entry.lastPathComponent) != nil else { continue }
-            let files = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil)) ?? []
-            for f in files where f.pathExtension.lowercased() == "pdf" && !referenced.contains(f.lastPathComponent) {
-                try? fm.removeItem(at: f)
+            let files = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+            for f in files where !referenced.contains(f.lastPathComponent) {
+                let sz = (try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+                if (try? fm.removeItem(at: f)) != nil {
+                    removedCount += 1
+                    bytesFreed += sz
+                }
             }
             if let remaining = try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil),
                remaining.isEmpty {
                 try? fm.removeItem(at: entry)
             }
         }
+        return (removedCount, bytesFreed)
     }
 
-    /// Every asset filename referenced by any note currently on disk.
+    /// Every asset filename referenced by any note currently in `Notes/`.
     public func referencedAssetFilenames() -> Set<String> {
+        Self.referencedAssetFilenames(inNotesDirectory: notesDirectory)
+    }
+
+    /// Extracts every referenced asset filename across all `.veritas.json` files inside a given `Notes/` directory.
+    public static func referencedAssetFilenames(inNotesDirectory directory: URL) -> Set<String> {
         var names = Set<String>()
-        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         for file in files where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file),
                   let json = try? JSONSerialization.jsonObject(with: data) else { continue }
-            Self.collectAssetNames(from: json, into: &names)
+            collectAssetNames(from: json, into: &names)
         }
         return names
     }
@@ -350,12 +477,85 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         }
     }
 
-    /// Removes unreferenced shared PDFs and legacy per-note asset folders/files.
+    /// Computes live disk usage across `Notes/`, shared `Assets/`, legacy per-note folders, and optional `Subjects/` mirrors.
+    public func computeStorageBreakdown(backupRootDirectory: URL? = nil) -> LibraryStorageBreakdown {
+        let fm = FileManager.default
+        func fileSize(_ url: URL) -> Int64 {
+            let vals = try? url.resourceValues(forKeys: [.fileSizeKey, .totalFileAllocatedSizeKey])
+            if let size = vals?.fileSize { return Int64(size) }
+            let attrs = try? fm.attributesOfItem(atPath: url.path)
+            return (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+        }
+
+        let noteEntries = (try? fm.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        var noteCount = 0
+        var notesBytes: Int64 = 0
+        for file in noteEntries where file.lastPathComponent.hasSuffix(".veritas.json") {
+            noteCount += 1
+            notesBytes += fileSize(file)
+        }
+
+        let assetEntries = (try? fm.contentsOfDirectory(at: assetsDirectory, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey])) ?? []
+        var sharedCount = 0
+        var sharedBytes: Int64 = 0
+        var legacyFolderCount = 0
+        var legacyFileCount = 0
+        var legacyBytes: Int64 = 0
+
+        for entry in assetEntries {
+            let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            if isDir {
+                if UUID(uuidString: entry.lastPathComponent) != nil {
+                    legacyFolderCount += 1
+                    let files = (try? fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+                    for f in files {
+                        let subIsDir = (try? f.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                        guard !subIsDir else { continue }
+                        legacyFileCount += 1
+                        legacyBytes += fileSize(f)
+                    }
+                }
+            } else if !entry.lastPathComponent.hasPrefix(".") {
+                sharedCount += 1
+                sharedBytes += fileSize(entry)
+            }
+        }
+
+        var mirrorFiles = 0
+        var mirrorBytes: Int64 = 0
+        if let backupRootDirectory {
+            let subjectsDir = backupRootDirectory.appendingPathComponent("Subjects", isDirectory: true)
+            if fm.fileExists(atPath: subjectsDir.path),
+               let enumerator = fm.enumerator(at: subjectsDir, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey]) {
+                for case let item as URL in enumerator {
+                    let isDir = (try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                    guard !isDir else { continue }
+                    mirrorFiles += 1
+                    mirrorBytes += fileSize(item)
+                }
+            }
+        }
+
+        return LibraryStorageBreakdown(
+            noteCount: noteCount,
+            notesBytes: notesBytes,
+            sharedAssetCount: sharedCount,
+            sharedAssetsBytes: sharedBytes,
+            legacyFolderCount: legacyFolderCount,
+            legacyFileCount: legacyFileCount,
+            legacyPerNoteBytes: legacyBytes,
+            subjectsMirrorFileCount: mirrorFiles,
+            subjectsMirrorsBytes: mirrorBytes
+        )
+    }
+
+    /// Removes unreferenced shared assets and legacy per-note asset folders/files.
     /// Returns the number of files removed and bytes reclaimed for the Settings report.
     @discardableResult
-    public func cleanUpUnusedAssets() -> (fileCount: Int, bytesFreed: Int64) {
+    public func cleanUpUnusedAssets(additionalReferencedNames: Set<String> = []) -> (fileCount: Int, bytesFreed: Int64) {
         let fm = FileManager.default
-        let referenced = referencedAssetFilenames()
+        var referenced = referencedAssetFilenames()
+        referenced.formUnion(additionalReferencedNames)
         var removedFiles = 0
         var bytes: Int64 = 0
 

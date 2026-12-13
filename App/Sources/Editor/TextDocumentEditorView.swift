@@ -669,7 +669,7 @@ public struct TextDocumentEditorView: View {
                     .font(.caption.weight(.semibold))
                 Spacer()
                 if let last = document.audioTracks.last {
-                    let trackURL = assetDirectory.appendingPathComponent(last.filename)
+                    let trackURL = PDFAndExportManager.resolveAssetURL(filename: last.filename, assetDirectory: assetDirectory)
                     Button {
                         audioManager.playOrPause(url: trackURL)
                     } label: {
@@ -933,7 +933,7 @@ public struct TextDocumentEditorView: View {
 
     @ViewBuilder
     private func movableImageObjectView(_ imgObj: VeritasImageObject) -> some View {
-        let url = assetDirectory.appendingPathComponent(imgObj.assetFilename)
+        let url = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
         let isSel = (selectedImageID == imgObj.id)
         let w = max(90, min(effectiveColumnWidth, CGFloat(imgObj.rect.width)))
         let h = max(70, CGFloat(imgObj.rect.height))

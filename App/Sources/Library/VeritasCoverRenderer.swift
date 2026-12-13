@@ -285,7 +285,8 @@ public struct NoteCoverPickerSheet: View {
         self._draftSpec = State(initialValue: currentCover ?? VeritasCoverSpec())
         if let dir = assetDirectory,
            let fname = currentCover?.customImageFilename,
-           let data = try? Data(contentsOf: dir.appendingPathComponent(fname)),
+           let data = (try? Data(contentsOf: dir.deletingLastPathComponent().appendingPathComponent(fname)))
+               ?? (try? Data(contentsOf: dir.appendingPathComponent(fname))),
            let loaded = UIImage(data: data) {
             self._customImage = State(initialValue: loaded)
         } else {

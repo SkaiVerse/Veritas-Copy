@@ -878,7 +878,7 @@ public struct NoteEditorView: View {
             }
             .sheet(item: $activeVideoEmbed) { embed in
                 if embed.kind == .videoFile, let assetName = embed.assetFilename {
-                    EmbeddedAVPlayerSheet(title: embed.title, videoURL: assetDirectory.appendingPathComponent(assetName))
+                    EmbeddedAVPlayerSheet(title: embed.title, videoURL: PDFAndExportManager.resolveAssetURL(filename: assetName, assetDirectory: assetDirectory))
                 } else if let urlStr = embed.urlString, let url = URL(string: urlStr) {
                     EmbeddedWebViewerSheet(title: embed.title, url: url)
                 } else {
@@ -2498,7 +2498,7 @@ public struct NoteEditorView: View {
                                 .background(palette.cardBackground)
                             }
                         } else if embed.kind == .videoFile, let assetName = embed.assetFilename {
-                            let vURL = assetDirectory.appendingPathComponent(assetName)
+                            let vURL = PDFAndExportManager.resolveAssetURL(filename: assetName, assetDirectory: assetDirectory)
                             VeritasInlineVideoView(videoURL: vURL, embedID: embed.id, onRequestFullscreen: { openMediaEmbed(embed) })
                         } else if let urlStr = embed.urlString, let url = URL(string: urlStr) {
                             VeritasInlineWebView(
@@ -9184,7 +9184,7 @@ public struct NoteEditorView: View {
             onSaveDocument(document)
         }
         guard let track = document.audioTracks.first else { return }
-        let url = assetDirectory.appendingPathComponent(track.filename)
+        let url = PDFAndExportManager.resolveAssetURL(filename: track.filename, assetDirectory: assetDirectory)
         audioManager.playOrPause(url: url, seekTo: seekTo)
         if let seekTo {
             showToast("Audio synced -> \(formatSeconds(seekTo))")
@@ -9236,105 +9236,90 @@ public struct NoteEditorView: View {
     }
 
     private func insertImageIntoCurrentNote(_ uiImage: UIImage, intoSecondary: Bool = false) {
-        guard let jpegData = uiImage.jpegData(compressionQuality: 0.90) ?? uiImage.pngData() else { return }
+        guard let imageData = uiImage.jpegData(compressionQuality: 0.90) ?? uiImage.pngData() else { return }
+        let ext = uiImage.jpegData(compressionQuality: 0.90) != nil ? "jpg" : "png"
         if intoSecondary, var secDoc = secondaryDocument {
-            let secAssetDir = store.assetDirectory(for: secDoc.id)
-            do {
-                try FileManager.default.createDirectory(at: secAssetDir, withIntermediateDirectories: true)
-                let filename = "Img_\(UUID().uuidString.prefix(8)).jpg"
-                let dest = secAssetDir.appendingPathComponent(filename)
-                try jpegData.write(to: dest, options: .atomic)
-                let aspect = max(0.2, min(4.0, Double(uiImage.size.height / max(uiImage.size.width, 1))))
-                let targetW = secDoc.layoutMode == .textDocument ? 280.0 : 320.0
-                let targetH = min(360.0, targetW * aspect)
-                let imgX = secDoc.layoutMode == .textDocument ? 0.0 : 40.0
-                let imgY = secDoc.layoutMode == .textDocument ? (60.0 + Double(secDoc.images.count) * 44.0) : 60.0
-                let obj = VeritasImageObject(
-                    assetFilename: filename,
-                    rect: RectD(x: imgX, y: imgY, width: targetW, height: targetH),
-                    pageIndex: 0,
-                    textWrapMode: .wrapSquare
-                )
-                secDoc.images.append(obj)
-                secDoc.modifiedAt = Date()
-                secondaryDocument = secDoc
-                store.scheduleSaveDocument(secDoc, debounce: 0.15)
-                showToast("Inserted Image")
-            } catch {
-                showToast("Failed to insert image")
-            }
-            return
-        }
-        do {
-            try FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
-            let filename = "Img_\(UUID().uuidString.prefix(8)).jpg"
-            let dest = assetDirectory.appendingPathComponent(filename)
-            try jpegData.write(to: dest, options: .atomic)
-
+            let filename = store.importDeduplicatedAssetData(imageData, fileExtension: ext)
             let aspect = max(0.2, min(4.0, Double(uiImage.size.height / max(uiImage.size.width, 1))))
-            let visibleCenter = viewport.viewToCanvas(
-                CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
-            )
-            let targetPage: Int
-            let targetW: Double
-            let targetH: Double
-            let imgX: Double
-            let imgY: Double
-
-            if document.layoutMode == .textDocument {
-                targetPage = 0
-                targetW = 280.0
-                targetH = min(360.0, targetW * aspect)
-                imgX = 0.0
-                imgY = 60.0 + Double(document.images.count) * 44.0
-            } else if document.layoutMode == .whiteboard {
-                targetPage = 0
-                targetW = 360.0
-                targetH = targetW * aspect
-                imgX = visibleCenter.x - targetW * 0.5
-                imgY = visibleCenter.y - targetH * 0.5
-            } else {
-                targetPage = max(0, min(currentPageIndex, max(0, document.pages.count - 1)))
-                var cumulativeY = 0.0
-                for i in 0..<targetPage {
-                    cumulativeY += document.pages[i].height + 16.0
-                }
-                let pageW = document.pages.indices.contains(targetPage) ? document.pages[targetPage].width : 612.0
-                let pageH = document.pages.indices.contains(targetPage) ? document.pages[targetPage].height : 792.0
-                var cw = min(360.0, pageW * 0.65)
-                var ch = cw * aspect
-                if ch > pageH * 0.72 {
-                    ch = pageH * 0.72
-                    cw = ch / aspect
-                }
-                targetW = cw
-                targetH = ch
-                imgX = min(max(16.0, visibleCenter.x - targetW * 0.5), max(16.0, pageW - targetW - 16.0))
-                let rawY = visibleCenter.y - targetH * 0.5
-                let minPageY = cumulativeY + 16.0
-                let maxPageY = cumulativeY + max(16.0, pageH - targetH - 16.0)
-                imgY = min(max(minPageY, rawY), maxPageY)
-            }
-
-            pushUndoSnapshot()
-            hideNewNoteQuickBar = true
+            let targetW = secDoc.layoutMode == .textDocument ? 280.0 : 320.0
+            let targetH = min(360.0, targetW * aspect)
+            let imgX = secDoc.layoutMode == .textDocument ? 0.0 : 40.0
+            let imgY = secDoc.layoutMode == .textDocument ? (60.0 + Double(secDoc.images.count) * 44.0) : 60.0
             let obj = VeritasImageObject(
                 assetFilename: filename,
                 rect: RectD(x: imgX, y: imgY, width: targetW, height: targetH),
-                pageIndex: targetPage,
+                pageIndex: 0,
                 textWrapMode: .wrapSquare
             )
-            document.images.append(obj)
-            appendPageIfTouchedLastPage(pageIndex: targetPage)
-            selectedImageID = obj.id
-            document.modifiedAt = Date()
-            onSaveDocument(document)
-            showToast("Inserted Image (Drag or resize corners, then tap Done)")
-            AppLogManager.shared.log(.info, category: "MEDIA", "Inserted image \(filename) on page \(targetPage + 1)")
-        } catch {
-            AppLogManager.shared.log(.error, category: "MEDIA", "Failed saving inserted image: \(error.localizedDescription)")
-            showToast("Failed to insert image")
+            secDoc.images.append(obj)
+            secDoc.modifiedAt = Date()
+            secondaryDocument = secDoc
+            store.scheduleSaveDocument(secDoc, debounce: 0.15)
+            showToast("Inserted Image")
+            return
         }
+        let filename = store.importDeduplicatedAssetData(imageData, fileExtension: ext)
+
+        let aspect = max(0.2, min(4.0, Double(uiImage.size.height / max(uiImage.size.width, 1))))
+        let visibleCenter = viewport.viewToCanvas(
+            CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
+        )
+        let targetPage: Int
+        let targetW: Double
+        let targetH: Double
+        let imgX: Double
+        let imgY: Double
+
+        if document.layoutMode == .textDocument {
+            targetPage = 0
+            targetW = 280.0
+            targetH = min(360.0, targetW * aspect)
+            imgX = 0.0
+            imgY = 60.0 + Double(document.images.count) * 44.0
+        } else if document.layoutMode == .whiteboard {
+            targetPage = 0
+            targetW = 360.0
+            targetH = targetW * aspect
+            imgX = visibleCenter.x - targetW * 0.5
+            imgY = visibleCenter.y - targetH * 0.5
+        } else {
+            targetPage = max(0, min(currentPageIndex, max(0, document.pages.count - 1)))
+            var cumulativeY = 0.0
+            for i in 0..<targetPage {
+                cumulativeY += document.pages[i].height + 16.0
+            }
+            let pageW = document.pages.indices.contains(targetPage) ? document.pages[targetPage].width : 612.0
+            let pageH = document.pages.indices.contains(targetPage) ? document.pages[targetPage].height : 792.0
+            var cw = min(360.0, pageW * 0.65)
+            var ch = cw * aspect
+            if ch > pageH * 0.72 {
+                ch = pageH * 0.72
+                cw = ch / aspect
+            }
+            targetW = cw
+            targetH = ch
+            imgX = min(max(16.0, visibleCenter.x - targetW * 0.5), max(16.0, pageW - targetW - 16.0))
+            let rawY = visibleCenter.y - targetH * 0.5
+            let minPageY = cumulativeY + 16.0
+            let maxPageY = cumulativeY + max(16.0, pageH - targetH - 16.0)
+            imgY = min(max(minPageY, rawY), maxPageY)
+        }
+
+        pushUndoSnapshot()
+        hideNewNoteQuickBar = true
+        let obj = VeritasImageObject(
+            assetFilename: filename,
+            rect: RectD(x: imgX, y: imgY, width: targetW, height: targetH),
+            pageIndex: targetPage,
+            textWrapMode: .wrapSquare
+        )
+        document.images.append(obj)
+        appendPageIfTouchedLastPage(pageIndex: targetPage)
+        selectedImageID = obj.id
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        showToast("Inserted Image (Drag or resize corners, then tap Done)")
+        AppLogManager.shared.log(.info, category: "MEDIA", "Inserted image \(filename) on page \(targetPage + 1)")
     }
 
     private func importPDFIntoCurrentNote(url: URL) {
@@ -9401,35 +9386,29 @@ public struct NoteEditorView: View {
     private func insertCustomSticker(_ custom: VeritasCustomSticker) {
         guard let pngData = try? Data(contentsOf: custom.url),
               let uiImg = UIImage(data: pngData) else { return }
-        do {
-            try FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
-            let assetName = "Sticker_\(UUID().uuidString.prefix(8)).png"
-            try pngData.write(to: assetDirectory.appendingPathComponent(assetName), options: .atomic)
-            let aspect = Double(uiImg.size.height / max(uiImg.size.width, 1))
-            let w = 140.0
-            let h = max(48.0, w * aspect)
-            let pt = defaultCenterInsertionPoint(width: w, height: h)
-            let bounded = clampedEmbedRect(
-                RectD(x: pt.x, y: pt.y, width: w, height: h),
-                preferredPageIndex: pageIndex(at: Vec2(pt.x + w * 0.5, pt.y + h * 0.5))
-            )
-            pushUndoSnapshot()
-            hideNewNoteQuickBar = true
-            let obj = StickerObject(
-                stickerKind: "custom",
-                customAssetFilename: assetName,
-                rect: bounded.rect,
-                pageIndex: bounded.pageIndex
-            )
-            document.stickers.append(obj)
-            appendPageIfTouchedLastPage(pageIndex: obj.pageIndex)
-            selectedStickerID = obj.id
-            document.modifiedAt = Date()
-            onSaveDocument(document)
-            showToast("Inserted Custom Sticker")
-        } catch {
-            showToast("Failed adding custom sticker")
-        }
+        let assetName = store.importDeduplicatedAssetData(pngData, fileExtension: "png")
+        let aspect = Double(uiImg.size.height / max(uiImg.size.width, 1))
+        let w = 140.0
+        let h = max(48.0, w * aspect)
+        let pt = defaultCenterInsertionPoint(width: w, height: h)
+        let bounded = clampedEmbedRect(
+            RectD(x: pt.x, y: pt.y, width: w, height: h),
+            preferredPageIndex: pageIndex(at: Vec2(pt.x + w * 0.5, pt.y + h * 0.5))
+        )
+        pushUndoSnapshot()
+        hideNewNoteQuickBar = true
+        let obj = StickerObject(
+            stickerKind: "custom",
+            customAssetFilename: assetName,
+            rect: bounded.rect,
+            pageIndex: bounded.pageIndex
+        )
+        document.stickers.append(obj)
+        appendPageIfTouchedLastPage(pageIndex: obj.pageIndex)
+        selectedStickerID = obj.id
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        showToast("Inserted Custom Sticker")
     }
 
     private func insertMediaEmbed(
@@ -9472,25 +9451,19 @@ public struct NoteEditorView: View {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
-            try FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
             let ext = url.pathExtension.isEmpty ? "mp4" : url.pathExtension
-            let filename = "Video_\(UUID().uuidString.prefix(8)).\(ext)"
-            let dest = assetDirectory.appendingPathComponent(filename)
-            if FileManager.default.fileExists(atPath: dest.path) {
-                try? FileManager.default.removeItem(at: dest)
-            }
-            try FileManager.default.copyItem(at: url, to: dest)
+            let filename = try store.importDeduplicatedAsset(from: url, fileExtension: ext)
+            let dest = store.globalAssetURL(for: filename)
             PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
 
             var thumbName: String? = nil
             if let jpg = VeritasVideoThumbnailHelper.generateThumbnailJPEG(for: dest) {
-                let tName = "VThumb_\(UUID().uuidString.prefix(8)).jpg"
-                try? jpg.write(to: assetDirectory.appendingPathComponent(tName), options: .atomic)
-                thumbName = tName
+                thumbName = store.importDeduplicatedAssetData(jpg, fileExtension: "jpg")
             }
+            let defaultTitle = url.deletingPathExtension().lastPathComponent
             insertMediaEmbed(
                 kind: .videoFile,
-                title: customTitle.isEmpty ? filename : customTitle,
+                title: customTitle.isEmpty ? (defaultTitle.isEmpty ? filename : defaultTitle) : customTitle,
                 urlString: nil,
                 assetFilename: filename,
                 thumbFilename: thumbName
@@ -14211,7 +14184,7 @@ private struct AudioRecordingsSheet: View {
                                 .controlSize(.small)
 
                                 Button {
-                                    if let url = audioManager.activeTrackURL ?? document.audioTracks.first.map({ assetDirectory.appendingPathComponent($0.filename) }) {
+                                    if let url = audioManager.activeTrackURL ?? document.audioTracks.first.map({ PDFAndExportManager.resolveAssetURL(filename: $0.filename, assetDirectory: assetDirectory) }) {
                                         audioManager.playOrPause(url: url)
                                     }
                                 } label: {
@@ -14270,7 +14243,7 @@ private struct AudioRecordingsSheet: View {
                 Section("Recordings (\(document.audioTracks.count))") {
                     ForEach(document.audioTracks.indices, id: \.self) { idx in
                         let track = document.audioTracks[idx]
-                        let fileURL = assetDirectory.appendingPathComponent(track.filename)
+                        let fileURL = PDFAndExportManager.resolveAssetURL(filename: track.filename, assetDirectory: assetDirectory)
                         let isActiveTrack = audioManager.activeTrackURL == fileURL
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {

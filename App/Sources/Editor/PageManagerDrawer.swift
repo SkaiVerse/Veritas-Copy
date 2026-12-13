@@ -368,7 +368,7 @@ public struct PageManagerDrawer: View {
                         }
                         ForEach(Array(document.images.enumerated()), id: \.element.id) { idx, img in
                             let thumb = assetDirectory.flatMap {
-                                UIImage(contentsOfFile: $0.appendingPathComponent(img.assetFilename).path)
+                                UIImage(contentsOfFile: PDFAndExportManager.resolveAssetURL(filename: img.assetFilename, assetDirectory: $0).path)
                             }
                             mediaRow(
                                 icon: "photo",
@@ -2197,7 +2197,7 @@ private struct PageDrawerThumbnailView: View {
             // 2. Embedded Images on this page
             if let assetDirectory {
                 for im in pageImages {
-                    let url = assetDirectory.appendingPathComponent(im.assetFilename)
+                    let url = PDFAndExportManager.resolveAssetURL(filename: im.assetFilename, assetDirectory: assetDirectory)
                     if let uiImg = UIImage(contentsOfFile: url.path) {
                         let r = CGRect(
                             x: im.rect.x * scale,

@@ -45,6 +45,10 @@ public struct SettingsSheetView: View {
     @State private var pendingBackupExport: (url: URL, count: Int)?
     @State private var pendingCloudBackupShareURL: URL?
     @State private var showRestoreBackupFileSheet = false
+    @State private var showRestoreFolderConflictDialog = false
+    @State private var pendingRestoreConflictPolicy: BackupRestoreConflictPolicy = .keepNewer
+    @State private var showArchiveConflictDialog = false
+    @State private var showSubjectsCleanupConfirm = false
     @State private var showPermanentDeleteConfirm = false
     @Environment(\.dismiss) private var dismiss
 
@@ -154,20 +158,48 @@ public struct SettingsSheetView: View {
         }
     }
 
-    // MARK: - Cloud & Backup (Simple iCloud / Google Drive Backup + Auto-Sync)
+    // MARK: - Cloud & Backup (Cloud-Agnostic Sync, Portable Zip & Storage Dashboard)
 
     private var connectedServicesPane: some View {
-        Form {
+        let breakdown = backupManager.storageBreakdown
+        return Form {
+            if backupManager.needsFolderReconnect {
+                Section {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .font(.title3)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Backup Folder Access Lost")
+                                .font(.subheadline.weight(.semibold))
+                            Text(backupManager.reconnectMessage ?? "Permission expired or cloud provider signed out. Re-select your folder to resume safely (no notes were deleted).")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button {
+                                backupManager.presentNativeFolderPicker(store: store)
+                            } label: {
+                                Label("Reconnect Backup Folder...", systemImage: "folder.badge.plus")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.orange)
+                            .padding(.top, 2)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Image(systemName: "icloud.and.arrow.up")
+                        Image(systemName: "externaldrive.badge.icloud")
                             .font(.title2)
                             .foregroundStyle(palette.accentBlue)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Save & Restore Cloud Backup")
+                            Text("Cloud-Agnostic Folder Sync")
                                 .font(.headline)
-                            Text("Save a single portable backup file directly to iCloud Drive or Google Drive so your notes stay safe outside LiveContainer.")
+                            Text("Works with Google Drive, OneDrive, Dropbox, iCloud Drive, Nextcloud, NAS/SMB, or On My iPad — no iCloud entitlements required.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -185,41 +217,13 @@ public struct SettingsSheetView: View {
                 }
                 .padding(.vertical, 4)
 
-                Button {
-                    if let prepared = backupManager.prepareSingleFileCloudBackup(store: store) {
-                        pendingCloudBackupShareURL = prepared.url
-                    }
-                } label: {
-                    Label("Back Up All Notes to iCloud / Google Drive...", systemImage: "arrow.up.doc.fill")
-                }
-
-                Button {
-                    showRestoreBackupFileSheet = true
-                } label: {
-                    Label("Restore Notes from iCloud / Google Drive...", systemImage: "arrow.down.doc")
-                }
-
-                Button {
-                    if let prepared = backupManager.prepareBackupStagingFolder(store: store) {
-                        pendingBackupExport = prepared
-                    }
-                } label: {
-                    Label("Export Folder (PDFs + Notes) to Files / Drive...", systemImage: "folder.badge.gearshape")
-                }
-            } header: {
-                Text("iCloud Drive & Google Drive Backup")
-            } footer: {
-                Text("Tap \"Back Up All Notes\" -> choose \"Save to Files\" (iCloud Drive or Google Drive) or tap Google Drive directly. Everything restores cleanly on any iPad.")
-            }
-
-            Section {
                 HStack {
-                    Image(systemName: "externaldrive.badge.icloud")
+                    Image(systemName: "folder")
                         .foregroundStyle(palette.accentBlue)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Auto-Sync Folder")
+                        Text("Backup Folder")
                             .font(.subheadline.weight(.semibold))
-                        Text(backupManager.destinationName ?? "Off (Notes stored inside app folder)")
+                        Text(backupManager.destinationName ?? "Not Connected")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -229,7 +233,7 @@ public struct SettingsSheetView: View {
                     backupManager.presentNativeFolderPicker(store: store)
                 } label: {
                     Label(
-                        backupManager.destinationName == nil ? "Choose Auto-Sync Folder (iCloud / On My iPad)..." : "Change Auto-Sync Folder...",
+                        backupManager.destinationName == nil ? "Choose Backup Folder (Drive / Files)..." : "Change Backup Folder...",
                         systemImage: "folder.badge.plus"
                     )
                 }
@@ -244,19 +248,25 @@ public struct SettingsSheetView: View {
                     Button {
                         backupManager.backupLibrary(store: store)
                     } label: {
-                        Label("Sync Now", systemImage: "arrow.clockwise")
+                        Label("Sync Now (Incremental)", systemImage: "arrow.clockwise")
                     }
 
                     Button {
-                        let count = backupManager.restoreFromBackup(into: store)
-                        onRestoreCompleted(count)
+                        let count = backupManager.restoreFromCloudFolder(into: store, conflictPolicy: .keepNewer)
+                        if count > 0 { onRestoreCompleted(count) }
                     } label: {
-                        Label("Restore Notes from Synced Folder", systemImage: "square.and.arrow.down")
+                        Label("Restore Missing / Newer from Connected Folder", systemImage: "square.and.arrow.down")
                     }
 
                     Button("Turn Off Auto-Sync", role: .destructive) {
                         backupManager.clearBookmark()
                     }
+                }
+
+                Button {
+                    showRestoreFolderConflictDialog = true
+                } label: {
+                    Label("Restore from Any Cloud Folder...", systemImage: "folder.badge.questionmark")
                 }
 
                 if backupManager.hasLegacyAppDocumentsBackup {
@@ -271,14 +281,86 @@ public struct SettingsSheetView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Auto-export readable PDFs to Subjects/ during backup")
                             .font(.subheadline)
-                        Text("Off by default to keep backups lean. When on, each synced note also gets a human-readable PDF.")
+                        Text("Off by default. Backups store lean Notes/ + deduplicated Assets/ + manifest.json.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
+            } header: {
+                Text("Universal Cloud Folder Sync")
+            } footer: {
+                Text("Shared assets are named by SHA-256 hash and skipped automatically when unchanged, preventing conflict duplicates on Google Drive, OneDrive, and Dropbox.")
+            }
+
+            Section {
+                Button {
+                    if let prepared = backupManager.preparePortableZipBackup(store: store) {
+                        pendingCloudBackupShareURL = prepared.url
+                    }
+                } label: {
+                    Label("Export Portable Backup (.zip)...", systemImage: "archivebox.fill")
+                }
 
                 Button {
-                    _ = backupManager.cleanUpUnusedAssetsAndMirrors(store: store)
+                    showArchiveConflictDialog = true
+                } label: {
+                    Label("Restore from Portable Backup (.zip / .veritasbackup)...", systemImage: "arrow.down.doc")
+                }
+
+                Button {
+                    if let prepared = backupManager.prepareBackupStagingFolder(store: store) {
+                        pendingBackupExport = prepared
+                    }
+                } label: {
+                    Label("Export Backup Folder (Notes + Assets) to Files...", systemImage: "folder.badge.gearshape")
+                }
+            } header: {
+                Text("Portable Single-File Backup")
+            } footer: {
+                Text("Exports Notes/, deduplicated Assets/, and manifest.json into a standard .zip archive you can upload to Google Drive, Mega, Proton Drive, USB, or PC.")
+            }
+
+            Section {
+                LabeledContent("Notes/ JSON") {
+                    Text("\(breakdown.noteCount) notes • \(Self.formatBytes(breakdown.notesBytes))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                LabeledContent("Shared Assets/") {
+                    Text("\(breakdown.sharedAssetCount) unique files • \(Self.formatBytes(breakdown.sharedAssetsBytes))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                if breakdown.legacyFileCount > 0 {
+                    LabeledContent("Legacy Per-Note Copies") {
+                        Text("\(breakdown.legacyFileCount) files (\(breakdown.legacyFolderCount) folders) • \(Self.formatBytes(breakdown.legacyPerNoteBytes))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.orange)
+                    }
+                }
+                if breakdown.subjectsMirrorFileCount > 0 {
+                    LabeledContent("Subjects/ Mirror PDFs") {
+                        Text("\(breakdown.subjectsMirrorFileCount) files • \(Self.formatBytes(breakdown.subjectsMirrorsBytes))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.orange)
+                    }
+                }
+
+                Button {
+                    _ = backupManager.deduplicateExistingLibrary(store: store)
+                } label: {
+                    Label("Deduplicate Existing Library", systemImage: "square.stack.3d.down.right")
+                }
+
+                Button {
+                    if !manifest.settings.autoExportReadablePDFsOnBackup && breakdown.subjectsMirrorFileCount > 0 {
+                        showSubjectsCleanupConfirm = true
+                    } else {
+                        _ = backupManager.cleanUpUnusedAssetsAndMirrors(
+                            store: store,
+                            deleteSubjectsMirrors: !manifest.settings.autoExportReadablePDFsOnBackup
+                        )
+                    }
                 } label: {
                     Label("Clean Up Unused Assets & Mirrors", systemImage: "trash.slash")
                 }
@@ -289,10 +371,52 @@ public struct SettingsSheetView: View {
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Automatic Background Folder Sync")
+                Text("Storage & Cleanup")
             } footer: {
-                Text("Using LiveContainer? If tapping Open inside Files doesn't select a folder, open LiveContainer -> long-press Veritas -> Settings -> turn ON \"Fix File Picker\". (Note: iPadOS blocks continuous auto-sync into third-party Google Drive folders, so use \"Back Up All Notes\" above for Google Drive.)")
+                Text("Deduplicate Existing Library moves older per-note PDF & media copies into shared Assets/<sha256>, updates notes, and deletes redundant duplicates.")
             }
+        }
+        .onAppear {
+            backupManager.refreshStorageBreakdown(store: store)
+        }
+        .confirmationDialog("Restore from Cloud Folder", isPresented: $showRestoreFolderConflictDialog, titleVisibility: .visible) {
+            Button("Keep Newer Notes (Recommended)") {
+                backupManager.presentRestoreFolderPicker(store: store, conflictPolicy: .keepNewer) { count in
+                    if count > 0 { onRestoreCompleted(count) }
+                }
+            }
+            Button("Overwrite Local Notes") {
+                backupManager.presentRestoreFolderPicker(store: store, conflictPolicy: .overwriteLocal) { count in
+                    if count > 0 { onRestoreCompleted(count) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Choose how to handle notes that already exist locally, then select the VeritasBackup folder in Google Drive, OneDrive, Dropbox, iCloud, or Files.")
+        }
+        .confirmationDialog("Restore from Portable Backup", isPresented: $showArchiveConflictDialog, titleVisibility: .visible) {
+            Button("Keep Newer Notes (Recommended)") {
+                pendingRestoreConflictPolicy = .keepNewer
+                showRestoreBackupFileSheet = true
+            }
+            Button("Overwrite Local Notes") {
+                pendingRestoreConflictPolicy = .overwriteLocal
+                showRestoreBackupFileSheet = true
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Choose conflict behavior before selecting your .zip or .veritasbackup archive.")
+        }
+        .confirmationDialog("Delete Unused Assets & Subjects/ Mirrors?", isPresented: $showSubjectsCleanupConfirm, titleVisibility: .visible) {
+            Button("Delete Unused Assets & Subjects/ Mirrors", role: .destructive) {
+                _ = backupManager.cleanUpUnusedAssetsAndMirrors(store: store, deleteSubjectsMirrors: true)
+            }
+            Button("Delete Unused Assets Only") {
+                _ = backupManager.cleanUpUnusedAssetsAndMirrors(store: store, deleteSubjectsMirrors: false)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Auto-export to Subjects/ is turned off, and \(breakdown.subjectsMirrorFileCount) mirror PDFs (\(Self.formatBytes(breakdown.subjectsMirrorsBytes))) remain in your backup folder.")
         }
         .sheet(item: Binding(
             get: { pendingCloudBackupShareURL.map { ExportedLogItem(url: $0) } },
@@ -304,7 +428,11 @@ public struct SettingsSheetView: View {
         }
         .sheet(isPresented: $showRestoreBackupFileSheet) {
             BackupArchiveImportPickerView { pickedURL in
-                let count = backupManager.restoreSingleFileCloudBackup(from: pickedURL, into: store)
+                let count = backupManager.restoreSingleFileCloudBackup(
+                    from: pickedURL,
+                    into: store,
+                    conflictPolicy: pendingRestoreConflictPolicy
+                )
                 if count > 0 {
                     onRestoreCompleted(count)
                 }
@@ -320,6 +448,13 @@ public struct SettingsSheetView: View {
                 }
             }
         }
+    }
+
+    private static func formatBytes(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useKB, .useMB, .useGB]
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: max(0, bytes))
     }
 
     // MARK: - Appearance (IMG_0244)

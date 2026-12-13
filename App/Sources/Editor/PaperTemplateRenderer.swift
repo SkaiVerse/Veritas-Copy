@@ -502,7 +502,7 @@ public struct PaperCanvasUnderlayView: View {
 
     private func drawSingleEmbeddedImage(_ imgObj: VeritasImageObject, in ctx: inout GraphicsContext) {
         guard let assetDirectory else { return }
-        let fileURL = assetDirectory.appendingPathComponent(imgObj.assetFilename)
+        let fileURL = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
         let cacheKey = fileURL.path as NSString
         let uiImage: UIImage?
         if let cached = Self.imageCache.object(forKey: cacheKey) {
@@ -563,10 +563,10 @@ public struct PaperCanvasUnderlayView: View {
 
         let uiImage: UIImage?
         if let customFile = sticker.customAssetFilename {
-            let candidateDirs = [assetDirectory, stickersDirectory].compactMap { $0 }
+            let resolvedDir = assetDirectory.map { PDFAndExportManager.resolveAssetURL(filename: customFile, assetDirectory: $0) }
+            let candidateURLs = [resolvedDir, stickersDirectory?.appendingPathComponent(customFile)].compactMap { $0 }
             var found: UIImage?
-            for dir in candidateDirs {
-                let url = dir.appendingPathComponent(customFile)
+            for url in candidateURLs {
                 let key = url.path as NSString
                 if let cached = Self.imageCache.object(forKey: key) {
                     found = cached; break

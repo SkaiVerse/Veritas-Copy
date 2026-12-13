@@ -261,9 +261,11 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         // 2b. Index text inside embedded Images / Photos
         let pageImages = document.images.filter { $0.pageIndex == pageIndex }
         for imgObj in pageImages {
-            let imgURL = assetsRootDirectory
+            let globalURL = assetsRootDirectory.appendingPathComponent(imgObj.assetFilename)
+            let legacyURL = assetsRootDirectory
                 .appendingPathComponent(document.id.uuidString, isDirectory: true)
                 .appendingPathComponent(imgObj.assetFilename)
+            let imgURL = FileManager.default.fileExists(atPath: globalURL.path) ? globalURL : legacyURL
             if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
                 let localImgRect = CGRect(
                     x: imgObj.rect.x,

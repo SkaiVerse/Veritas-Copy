@@ -25,15 +25,15 @@ public enum PDFAndExportManager {
         return true
     }
 
-    /// Resolves a shared `Assets/<sha256>.pdf` file first, falling back to the
+    /// Resolves a shared `Assets/<sha256>.<ext>` file first, falling back to the
     /// legacy per-note `Assets/<noteID>/` folder for older libraries.
     public static func resolveAssetURL(filename: String, assetDirectory: URL) -> URL {
         let fm = FileManager.default
-        let legacy = assetDirectory.appendingPathComponent(filename)
-        if fm.fileExists(atPath: legacy.path) { return legacy }
         let global = assetDirectory.deletingLastPathComponent().appendingPathComponent(filename)
         if fm.fileExists(atPath: global.path) { return global }
-        return legacy
+        let legacy = assetDirectory.appendingPathComponent(filename)
+        if fm.fileExists(atPath: legacy.path) { return legacy }
+        return global
     }
 
     @discardableResult
@@ -266,10 +266,9 @@ public enum PDFAndExportManager {
         return (doc, [:])
     }
 
-    /// Installs restored archive/backup assets. PDFs go through the shared
-    /// content-addressed store (so restoring the same file for several notes
-    /// stores it once) and page references are rewritten; other assets stay in
-    /// the note's own folder.
+    /// Installs restored archive/backup assets into shared `Assets/<sha256>.<ext>`
+    /// (so identical PDFs, images, videos, stickers, and covers across restored notes
+    /// are stored once) and rewrites references in `document`.
     public static func installRestoredAssets(
         _ assets: [String: Data],
         into document: inout VeritasDocument,
@@ -277,20 +276,46 @@ public enum PDFAndExportManager {
         store: VeritasLibraryStore
     ) {
         guard !assets.isEmpty else { return }
-        try? FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
 
         var remap: [String: String] = [:]
+        let audioExtensions: Set<String> = ["m4a", "mp3", "wav", "aac", "caf"]
         for (name, bytes) in assets {
-            if name.lowercased().hasSuffix(".pdf") {
-                remap[name] = store.importDeduplicatedPDFData(bytes)
-            } else {
+            let ext = (name as NSString).pathExtension.lowercased()
+            if audioExtensions.contains(ext) && !VeritasLibraryStore.isContentAddressedAssetName(name) {
+                try? FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
                 try? bytes.write(to: assetDirectory.appendingPathComponent(name), options: .atomic)
+            } else {
+                remap[name] = store.importDeduplicatedAssetData(bytes, fileExtension: ext.isEmpty ? "pdf" : ext)
             }
         }
         guard !remap.isEmpty else { return }
         for idx in document.pages.indices {
-            guard let old = document.pages[idx].pdfAssetFilename, let new = remap[old] else { continue }
-            document.pages[idx].pdfAssetFilename = new
+            if let old = document.pages[idx].pdfAssetFilename, let new = remap[old] {
+                document.pages[idx].pdfAssetFilename = new
+            }
+        }
+        for idx in document.images.indices {
+            let old = document.images[idx].assetFilename
+            if let new = remap[old] {
+                document.images[idx].assetFilename = new
+            }
+        }
+        for idx in document.stickers.indices {
+            if let old = document.stickers[idx].customAssetFilename, let new = remap[old] {
+                document.stickers[idx].customAssetFilename = new
+            }
+        }
+        for idx in document.mediaEmbeds.indices {
+            if let old = document.mediaEmbeds[idx].assetFilename, let new = remap[old] {
+                document.mediaEmbeds[idx].assetFilename = new
+            }
+            if let oldThumb = document.mediaEmbeds[idx].thumbnailFilename, let newThumb = remap[oldThumb] {
+                document.mediaEmbeds[idx].thumbnailFilename = newThumb
+            }
+        }
+        if var cover = document.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {
+            cover.customImageFilename = newCover
+            document.coverSpec = cover
         }
     }
 
@@ -389,7 +414,7 @@ public enum PDFAndExportManager {
 
                 // 1b. Embedded Photos & Scanned Document Images
                 for imgObj in document.images where imgObj.pageIndex == idx {
-                    let imgURL = assetDirectory.appendingPathComponent(imgObj.assetFilename)
+                    let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
                     if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
                         let target = CGRect(x: imgObj.rect.x, y: imgObj.rect.y + yShift, width: imgObj.rect.width, height: imgObj.rect.height)
                         cg.saveGState()

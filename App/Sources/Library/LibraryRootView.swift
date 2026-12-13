@@ -1815,24 +1815,15 @@ public struct LibraryRootView: View {
 
     private func applyNoteCover(noteID: UUID, spec: VeritasCoverSpec?, customImageData: Data? = nil) {
         guard var doc = try? store.loadDocument(id: noteID) else { return }
-        let assetDir = store.assetDirectory(for: noteID)
         let oldFilename = doc.coverSpec?.customImageFilename
         var updatedSpec = spec
 
         if var s = updatedSpec, s.style == .customImage {
             if let data = customImageData {
-                try? FileManager.default.createDirectory(at: assetDir, withIntermediateDirectories: true)
-                let newFilename = "cover_\(UUID().uuidString.prefix(8)).jpg"
-                let destURL = assetDir.appendingPathComponent(newFilename)
-                try? data.write(to: destURL, options: .atomic)
-                if let oldFilename, oldFilename != newFilename {
-                    try? FileManager.default.removeItem(at: assetDir.appendingPathComponent(oldFilename))
-                }
-                s.customImageFilename = newFilename
+                s.customImageFilename = store.importDeduplicatedAssetData(data, fileExtension: "jpg")
             }
             updatedSpec = s
-        } else if let oldFilename {
-            try? FileManager.default.removeItem(at: assetDir.appendingPathComponent(oldFilename))
+        } else if oldFilename != nil {
             if var s = updatedSpec {
                 s.customImageFilename = nil
                 updatedSpec = s
@@ -1842,6 +1833,9 @@ public struct LibraryRootView: View {
         doc.coverSpec = updatedSpec
         doc.modifiedAt = Date()
         try? store.saveDocument(doc)
+        if oldFilename != updatedSpec?.customImageFilename {
+            _ = store.cleanUpUnusedAssets()
+        }
         if let idx = manifest.summaries.firstIndex(where: { $0.id == noteID }) {
             manifest.summaries[idx] = NoteCardSummary(from: doc)
         }
@@ -1946,30 +1940,59 @@ public struct LibraryRootView: View {
         doc.createdAt = Date()
         doc.modifiedAt = Date()
 
-        // Carry the note's own (non-PDF) assets into the copy so images, audio,
-        // videos and cover art keep working. Legacy per-note PDFs are promoted
-        // into the shared `Assets/<sha256>.pdf` store instead of being copied,
-        // so duplicates never multiply PDF files on disk.
+        // Carry audio tracks into the copy if present, and promote all PDFs,
+        // images, videos, stickers and cover art into shared `Assets/<sha256>.<ext>`
+        // so duplicating a note never duplicates media files on disk.
         let fm = FileManager.default
         let sourceEntries = (try? fm.contentsOfDirectory(at: sourceAssetDir, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
         if sourceEntries.contains(where: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == false }) {
-            let newAssetDir = store.assetDirectory(for: doc.id)
-            try? fm.createDirectory(at: newAssetDir, withIntermediateDirectories: true)
+            let audioExtensions: Set<String> = ["m4a", "mp3", "wav", "aac", "caf"]
+            var remap: [String: String] = [:]
             for entry in sourceEntries {
                 let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
                 guard !isDir else { continue }
                 let name = entry.lastPathComponent
-                if name.lowercased().hasSuffix(".pdf"), !VeritasLibraryStore.isContentAddressedPDFName(name) {
-                    if let shared = try? store.importDeduplicatedPDF(from: entry) {
-                        for idx in doc.pages.indices where doc.pages[idx].pdfAssetFilename == name {
-                            doc.pages[idx].pdfAssetFilename = shared
-                        }
+                let ext = entry.pathExtension.lowercased()
+                if audioExtensions.contains(ext) && !VeritasLibraryStore.isContentAddressedAssetName(name) {
+                    let newAssetDir = store.assetDirectory(for: doc.id)
+                    try? fm.createDirectory(at: newAssetDir, withIntermediateDirectories: true)
+                    let dst = newAssetDir.appendingPathComponent(name)
+                    if !fm.fileExists(atPath: dst.path) {
+                        try? fm.copyItem(at: entry, to: dst)
                     }
-                    continue
+                } else if !VeritasLibraryStore.isContentAddressedAssetName(name),
+                          let shared = try? store.importDeduplicatedAsset(from: entry) {
+                    remap[name] = shared
                 }
-                let dst = newAssetDir.appendingPathComponent(name)
-                if !fm.fileExists(atPath: dst.path) {
-                    try? fm.copyItem(at: entry, to: dst)
+            }
+            if !remap.isEmpty {
+                for idx in doc.pages.indices {
+                    if let old = doc.pages[idx].pdfAssetFilename, let new = remap[old] {
+                        doc.pages[idx].pdfAssetFilename = new
+                    }
+                }
+                for idx in doc.images.indices {
+                    let old = doc.images[idx].assetFilename
+                    if let new = remap[old] {
+                        doc.images[idx].assetFilename = new
+                    }
+                }
+                for idx in doc.stickers.indices {
+                    if let old = doc.stickers[idx].customAssetFilename, let new = remap[old] {
+                        doc.stickers[idx].customAssetFilename = new
+                    }
+                }
+                for idx in doc.mediaEmbeds.indices {
+                    if let old = doc.mediaEmbeds[idx].assetFilename, let new = remap[old] {
+                        doc.mediaEmbeds[idx].assetFilename = new
+                    }
+                    if let oldT = doc.mediaEmbeds[idx].thumbnailFilename, let newT = remap[oldT] {
+                        doc.mediaEmbeds[idx].thumbnailFilename = newT
+                    }
+                }
+                if var cover = doc.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {
+                    cover.customImageFilename = newCover
+                    doc.coverSpec = cover
                 }
             }
         }
@@ -2253,7 +2276,7 @@ private struct CachedNoteThumbnailView: View {
 
         // 3. Embedded photos & scans.
         for im in doc.images {
-            let imgURL = assetDir.appendingPathComponent(im.assetFilename)
+            let imgURL = PDFAndExportManager.resolveAssetURL(filename: im.assetFilename, assetDirectory: assetDir)
             if let uiImg = UIImage(contentsOfFile: imgURL.path) {
                 uiImg.draw(in: rect(im.rect))
             }
@@ -2348,7 +2371,7 @@ private struct CachedNoteThumbnailView: View {
                 )
             } else if cover.style == .customImage {
                 let customImg: UIImage? = cover.customImageFilename.flatMap {
-                    let url = store.assetDirectory(for: doc.id).appendingPathComponent($0)
+                    let url = store.resolveAssetURL(filename: $0, noteID: doc.id)
                     return UIImage(contentsOfFile: url.path)
                 }
                 return VeritasCoverRenderer.render(
