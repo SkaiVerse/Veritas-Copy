@@ -319,6 +319,7 @@ public struct NoteEditorView: View {
     @State private var lassoSelectedPDFPageIDs: [UUID] = []
     @State private var lassoSelectedMindMapIDs: [UUID] = []
     @State private var lassoSelectedPinIDs: [UUID] = []
+    @State private var lassoSelectedTableIDs: [UUID] = []
     @State private var lassoSelectionPolygon: [Vec2] = []
     @State private var lassoSelectionRect: RectD = .zero
     @State private var lassoDragTranslationCanvas: Vec2 = .zero
@@ -1472,6 +1473,7 @@ public struct NoteEditorView: View {
                         containerSize: geo.size,
                         lassoShiftedMindMapIDs: Set(lassoSelectedMindMapIDs),
                         lassoShiftedPinIDs: Set(lassoSelectedPinIDs),
+                        lassoShiftedTableIDs: Set(lassoSelectedTableIDs),
                         lassoDragTranslation: lassoDragTranslationCanvas,
                         clampTableRect: { rect in clampedEmbedRect(rect).rect },
                         onDuplicatePin: { pinID in
@@ -1920,11 +1922,12 @@ public struct NoteEditorView: View {
             },
             onUpdateLassoDrag: { translation, ended in
                 pendingPasteCanvasPoint = nil
+                let clamped = clampedLassoDragTranslation(translation)
                 if ended {
-                    lassoDragTranslationCanvas = translation
+                    lassoDragTranslationCanvas = clamped
                     commitLassoTranslation()
                 } else {
-                    lassoDragTranslationCanvas = translation
+                    lassoDragTranslationCanvas = clamped
                 }
             },
             onClearLassoSelection: {
@@ -2047,6 +2050,7 @@ public struct NoteEditorView: View {
         let lassoShiftedBoxes = Set(lassoSelectedTextBoxIDs)
         let shiftedStickers = Set(lassoSelectedStickerIDs)
         let shiftedTapes = Set(lassoSelectedTapeIDs)
+        let shiftedImages = Set(lassoSelectedImageIDs)
         let activeElementDelta = directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas
         return ZStack(alignment: .topLeading) {
             ForEach(document.shapes.filter { $0.zOrder < inkZ }, id: \.id) { sh in
@@ -2063,6 +2067,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     committedShapeOverrides: lassoCommittedShapeOverrides,
                     filterElementsAboveInk: nil,
@@ -2086,6 +2091,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     filterElementsAboveInk: nil,
                     includePattern: false,
@@ -2108,6 +2114,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     committedStickerOverrides: committedStickerOverrides,
                     filterElementsAboveInk: nil,
@@ -2132,6 +2139,7 @@ public struct NoteEditorView: View {
                 lassoShiftedShapeIDs: lassoShiftedShapes,
                 lassoShiftedStickerIDs: shiftedStickers,
                 lassoShiftedTapeIDs: shiftedTapes,
+                lassoShiftedImageIDs: shiftedImages,
                 lassoDragTranslation: activeElementDelta,
                 committedShapeOverrides: lassoCommittedShapeOverrides,
                 committedStickerOverrides: committedStickerOverrides,
@@ -2156,6 +2164,7 @@ public struct NoteEditorView: View {
         let lassoShiftedBoxes = Set(lassoSelectedTextBoxIDs)
         let shiftedStickers = Set(lassoSelectedStickerIDs)
         let shiftedTapes = Set(lassoSelectedTapeIDs)
+        let shiftedImages = Set(lassoSelectedImageIDs)
         let activeElementDelta = directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas
 
         return ZStack(alignment: .topLeading) {
@@ -2173,6 +2182,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     committedShapeOverrides: lassoCommittedShapeOverrides,
                     filterElementsAboveInk: true,
@@ -2196,6 +2206,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     filterElementsAboveInk: true,
                     includePattern: false,
@@ -2218,6 +2229,7 @@ public struct NoteEditorView: View {
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
+                    lassoShiftedImageIDs: shiftedImages,
                     lassoDragTranslation: activeElementDelta,
                     committedStickerOverrides: committedStickerOverrides,
                     filterElementsAboveInk: true,
@@ -3043,10 +3055,10 @@ public struct NoteEditorView: View {
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .named("EditorCanvasSpace"))
                     .onChanged { val in
-                        lassoDragTranslationCanvas = Vec2(
+                        lassoDragTranslationCanvas = clampedLassoDragTranslation(Vec2(
                             Double(val.translation.width / viewport.zoom),
                             Double(val.translation.height / viewport.zoom)
-                        )
+                        ))
                     }
                     .onEnded { _ in
                         commitLassoTranslation()
@@ -3145,6 +3157,22 @@ public struct NoteEditorView: View {
                 newW = max(minSide, newH * base.width / max(base.height, 1.0))
             }
         }
+        // Pages mode: keep the scaled selection inside the current page so the
+        // lasso resize can never push elements past the page boundary.
+        if document.layoutMode != .whiteboard, !document.pages.isEmpty {
+            let bounds = pageBoundsRect(forPageIndex: pageIndex(at: Vec2(base.midX, base.midY)))
+            let margin = 8.0
+            if corner.0 == 0 {
+                newW = min(newW, max(minSide, anchor.x - (bounds.x + margin)))
+            } else {
+                newW = min(newW, max(minSide, (bounds.maxX - margin) - anchor.x))
+            }
+            if corner.1 == 0 {
+                newH = min(newH, max(minSide, anchor.y - (bounds.y + margin)))
+            } else {
+                newH = min(newH, max(minSide, (bounds.maxY - margin) - anchor.y))
+            }
+        }
         let sx = newW / max(base.width, 1.0)
         let sy = newH / max(base.height, 1.0)
         guard sx > 0.02, sy > 0.02, (sx != 1.0 || sy != 1.0) else { return }
@@ -3214,6 +3242,7 @@ public struct NoteEditorView: View {
             tapes: Set(lassoSelectedTapeIDs),
             mindMaps: Set(lassoSelectedMindMapIDs),
             pins: Set(lassoSelectedPinIDs),
+            tables: Set(lassoSelectedTableIDs),
             whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
         )
     }
@@ -6161,7 +6190,8 @@ public struct NoteEditorView: View {
         !lassoSelectedTapeIDs.isEmpty ||
         !lassoSelectedPDFPageIDs.isEmpty ||
         !lassoSelectedMindMapIDs.isEmpty ||
-        !lassoSelectedPinIDs.isEmpty
+        !lassoSelectedPinIDs.isEmpty ||
+        !lassoSelectedTableIDs.isEmpty
     }
 
     /// Floating Lasso Capsule Menu with `+` / `−` selection modes
@@ -7116,6 +7146,32 @@ public struct NoteEditorView: View {
         return RectD(x: 0, y: cumulativeY, width: page.width, height: page.height)
     }
 
+    /// Constrains a live lasso drag offset so the whole selection stays within
+    /// the current page in Pages mode. Infinite Canvas (whiteboard) is
+    /// unbounded, so the offset passes straight through there.
+    private func clampedLassoDragTranslation(_ translation: Vec2) -> Vec2 {
+        guard document.layoutMode != .whiteboard,
+              !document.pages.isEmpty,
+              lassoSelectionRect.width > 0,
+              lassoSelectionRect.height > 0 else { return translation }
+        let base = lassoSelectionRect
+        let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
+        let bounds = pageBoundsRect(forPageIndex: pIdx)
+        let margin = 8.0
+        var d = translation
+        if base.width <= bounds.width - margin * 2.0 {
+            let minDX = (bounds.x + margin) - base.x
+            let maxDX = (bounds.maxX - margin) - base.maxX
+            d.x = min(max(d.x, minDX), maxDX)
+        }
+        if base.height <= bounds.height - margin * 2.0 {
+            let minDY = (bounds.y + margin) - base.y
+            let maxDY = (bounds.maxY - margin) - base.maxY
+            d.y = min(max(d.y, minDY), maxDY)
+        }
+        return d
+    }
+
     private func clampedEmbedRect(
         _ rect: RectD,
         preferredPageIndex: Int? = nil,
@@ -7568,6 +7624,9 @@ public struct NoteEditorView: View {
         let newPinIDs = document.pins.filter { pin in
             spatialIndex.rectIntersectsPolygon(pinBoundingRect(pin), polygon: polygon)
         }.map(\.id)
+        let newTableIDs = document.tables.filter { table in
+            !table.isLocked && spatialIndex.rectIntersectsPolygon(table.rect, polygon: polygon)
+        }.map(\.id)
         let polyBounds = RectD.bounding(points: polygon)
         let newPDFIDs: [UUID] = document.layoutMode == .whiteboard
             ? document.pages.filter { page in
@@ -7598,6 +7657,7 @@ public struct NoteEditorView: View {
             lassoSelectedPDFPageIDs = newPDFIDs
             lassoSelectedMindMapIDs = newMindMapIDs
             lassoSelectedPinIDs = newPinIDs
+            lassoSelectedTableIDs = newTableIDs
             lassoSelectionPolygon = styleState.lassoBoxMode ? [] : polygon
         case .add:
             let sMerged = Set(lassoSelectedStrokeIDs).union(mergedStrokeIDs)
@@ -7610,6 +7670,7 @@ public struct NoteEditorView: View {
             let pdfMerged = Set(lassoSelectedPDFPageIDs).union(newPDFIDs)
             let mmMerged = Set(lassoSelectedMindMapIDs).union(newMindMapIDs)
             let pinMerged = Set(lassoSelectedPinIDs).union(newPinIDs)
+            let tableMerged = Set(lassoSelectedTableIDs).union(newTableIDs)
             lassoSelectedStrokeIDs = Array(sMerged)
             lassoSelectedShapeIDs = Array(shMerged)
             lassoSelectedTextBoxIDs = Array(tbMerged)
@@ -7620,6 +7681,7 @@ public struct NoteEditorView: View {
             lassoSelectedPDFPageIDs = Array(pdfMerged)
             lassoSelectedMindMapIDs = Array(mmMerged)
             lassoSelectedPinIDs = Array(pinMerged)
+            lassoSelectedTableIDs = Array(tableMerged)
             lassoSelectionPolygon = []
         case .subtract:
             let sSub = Set(lassoSelectedStrokeIDs).subtracting(strokeIDs)
@@ -7632,6 +7694,7 @@ public struct NoteEditorView: View {
             let pdfSub = Set(lassoSelectedPDFPageIDs).subtracting(newPDFIDs)
             let mmSub = Set(lassoSelectedMindMapIDs).subtracting(newMindMapIDs)
             let pinSub = Set(lassoSelectedPinIDs).subtracting(newPinIDs)
+            let tableSub = Set(lassoSelectedTableIDs).subtracting(newTableIDs)
             lassoSelectedStrokeIDs = Array(sSub)
             lassoSelectedShapeIDs = Array(shSub)
             lassoSelectedTextBoxIDs = Array(tbSub)
@@ -7642,6 +7705,7 @@ public struct NoteEditorView: View {
             lassoSelectedPDFPageIDs = Array(pdfSub)
             lassoSelectedMindMapIDs = Array(mmSub)
             lassoSelectedPinIDs = Array(pinSub)
+            lassoSelectedTableIDs = Array(tableSub)
             lassoSelectionPolygon = []
         }
         lassoDragTranslationCanvas = .zero
@@ -7657,6 +7721,7 @@ public struct NoteEditorView: View {
         let activePDFSet = Set(lassoSelectedPDFPageIDs)
         let activeMMSet = Set(lassoSelectedMindMapIDs)
         let activePinSet = Set(lassoSelectedPinIDs)
+        let activeTableSet = Set(lassoSelectedTableIDs)
         rects.append(contentsOf: document.strokes.filter { activeStrokeSet.contains($0.id) }.map(\.bounds))
         rects.append(contentsOf: document.shapes.filter { activeShapeSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.textBoxes.filter { activeBoxSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
@@ -7666,6 +7731,7 @@ public struct NoteEditorView: View {
         rects.append(contentsOf: document.tapes.filter { activeTapeSet.contains($0.id) }.map { tapeBoundingRect($0) })
         rects.append(contentsOf: document.mindMaps.filter { activeMMSet.contains($0.id) }.map { mindMapBoundingRect($0) })
         rects.append(contentsOf: document.pins.filter { activePinSet.contains($0.id) }.map { pinBoundingRect($0) })
+        rects.append(contentsOf: document.tables.filter { activeTableSet.contains($0.id) }.map(\.rect))
         if document.layoutMode == .whiteboard {
             rects.append(contentsOf: document.pages.filter { activePDFSet.contains($0.id) }.map { whiteboardPDFRect(for: $0) })
         }
@@ -7682,7 +7748,10 @@ public struct NoteEditorView: View {
     }
 
     private func commitLassoTranslation() {
-        let d = lassoDragTranslationCanvas
+        var d = lassoDragTranslationCanvas
+        if document.layoutMode != .whiteboard {
+            d = clampedLassoDragTranslation(d)
+        }
         guard abs(d.x) > 0.5 || abs(d.y) > 0.5 else {
             lassoDragTranslationCanvas = .zero
             return
@@ -7811,6 +7880,14 @@ public struct NoteEditorView: View {
                 updatedDoc.pins[i].pageIndex = pageIndex(at: nextPos)
             }
 
+            let tableSet = Set(lassoSelectedTableIDs)
+            for i in updatedDoc.tables.indices where tableSet.contains(updatedDoc.tables[i].id) && !updatedDoc.tables[i].isLocked {
+                updatedDoc.tables[i].rect.x += d.x
+                updatedDoc.tables[i].rect.y += d.y
+                let tableRect = updatedDoc.tables[i].rect
+                updatedDoc.tables[i].pageIndex = pageIndex(at: Vec2(tableRect.midX, tableRect.midY))
+            }
+
             var committedPDFs: [UUID: RectD] = [:]
             if updatedDoc.layoutMode == .whiteboard, !lassoSelectedPDFPageIDs.isEmpty {
                 let pdfSet = Set(lassoSelectedPDFPageIDs)
@@ -7888,11 +7965,13 @@ public struct NoteEditorView: View {
         let pdfSet = Set(lassoSelectedPDFPageIDs)
         let mmSet = Set(lassoSelectedMindMapIDs)
         let pinSet = Set(lassoSelectedPinIDs)
+        let tableSet = Set(lassoSelectedTableIDs)
         rects.append(contentsOf: document.stickers.filter { stSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.mediaEmbeds.filter { mSet.contains($0.id) }.map(\.rect))
         rects.append(contentsOf: document.tapes.filter { tpSet.contains($0.id) }.map { tapeBoundingRect($0) })
         rects.append(contentsOf: document.mindMaps.filter { mmSet.contains($0.id) }.map { mindMapBoundingRect($0) })
         rects.append(contentsOf: document.pins.filter { pinSet.contains($0.id) }.map { pinBoundingRect($0) })
+        rects.append(contentsOf: document.tables.filter { tableSet.contains($0.id) }.map(\.rect))
         if document.layoutMode == .whiteboard {
             rects.append(contentsOf: document.pages.filter { pdfSet.contains($0.id) }.map { whiteboardPDFRect(for: $0) })
         }
@@ -8036,7 +8115,16 @@ public struct NoteEditorView: View {
 
     private func cutLassoSelection() {
         copyLassoSelection()
+        // Tables are not part of the Codable lasso clipboard payload, so a Cut
+        // must never remove them (they would disappear without being pastable).
+        // Keep them selected and only delete the clipboard-capable elements.
+        let retainedTableIDs = lassoSelectedTableIDs
+        lassoSelectedTableIDs = []
         deleteLassoSelection()
+        if !retainedTableIDs.isEmpty {
+            lassoSelectedTableIDs = retainedTableIDs
+            recomputeLassoSelectionBounds()
+        }
         showToast("Cut (1-finger tap anywhere to Paste)")
     }
 
@@ -8482,6 +8570,7 @@ public struct NoteEditorView: View {
         let pdfSet = Set(lassoSelectedPDFPageIDs)
         let mmSet = Set(lassoSelectedMindMapIDs)
         let pinSet = Set(lassoSelectedPinIDs)
+        let tableSet = Set(lassoSelectedTableIDs)
         document.strokes.removeAll { sSet.contains($0.id) }
         document.shapes.removeAll { shSet.contains($0.id) }
         document.textBoxes.removeAll { tbSet.contains($0.id) }
@@ -8494,8 +8583,13 @@ public struct NoteEditorView: View {
         document.tapes.removeAll { tpSet.contains($0.id) }
         document.mindMaps.removeAll { mmSet.contains($0.id) }
         document.pins.removeAll { pinSet.contains($0.id) }
+        document.tables.removeAll { tableSet.contains($0.id) }
         if !pinSet.isEmpty, let eid = editingPinID, pinSet.contains(eid) {
             editingPinID = nil
+        }
+        if let tid = selectedTableID, tableSet.contains(tid) {
+            selectedTableID = nil
+            editingTableCell = nil
         }
         if document.layoutMode == .whiteboard && !pdfSet.isEmpty {
             document.pages.removeAll { pdfSet.contains($0.id) && $0.pdfAssetFilename != nil }
@@ -8520,6 +8614,7 @@ public struct NoteEditorView: View {
         lassoSelectedPDFPageIDs.removeAll()
         lassoSelectedMindMapIDs.removeAll()
         lassoSelectedPinIDs.removeAll()
+        lassoSelectedTableIDs.removeAll()
         lassoSelectionPolygon.removeAll()
         lassoSelectionRect = .zero
         lassoDragTranslationCanvas = .zero
@@ -11009,6 +11104,11 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
         let pageSig = document.pages.map {
             "\($0.id.uuidString)|\($0.pdfAssetFilename ?? "")|\($0.pdfPageIndex ?? -1)|\($0.originX ?? 0)|\($0.originY ?? 0)|\($0.width)|\($0.height)"
         }
+        // The live drag translation only affects the PDF layer when a page is
+        // actually part of the lasso selection. Ignoring it otherwise prevents
+        // every drag tick (e.g. dragging an image) from forcing a full PDF
+        // re-render on the Infinite Canvas.
+        let effectiveLassoTranslation = lassoShiftedPDFPageIDs.isEmpty ? Vec2.zero : lassoDragTranslation
         let c = context.coordinator
         let dirty =
             c.lastDocID != document.id ||
@@ -11020,7 +11120,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
             c.lastLiveRect != liveWhiteboardPDFTransform?.rect ||
             c.lastCommittedOverrides != committedWhiteboardPDFOverrides ||
             c.lastLassoIDs != lassoShiftedPDFPageIDs ||
-            c.lastLassoTranslation != lassoDragTranslation
+            c.lastLassoTranslation != effectiveLassoTranslation
 
         uiView.document = document
         uiView.viewport = viewport
@@ -11028,7 +11128,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
         uiView.liveWhiteboardPDFTransform = liveWhiteboardPDFTransform
         uiView.committedWhiteboardPDFOverrides = committedWhiteboardPDFOverrides
         uiView.lassoShiftedPDFPageIDs = lassoShiftedPDFPageIDs
-        uiView.lassoDragTranslation = lassoDragTranslation
+        uiView.lassoDragTranslation = effectiveLassoTranslation
 
         if dirty {
             c.lastDocID = document.id
@@ -11040,7 +11140,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
             c.lastLiveRect = liveWhiteboardPDFTransform?.rect
             c.lastCommittedOverrides = committedWhiteboardPDFOverrides
             c.lastLassoIDs = lassoShiftedPDFPageIDs
-            c.lastLassoTranslation = lassoDragTranslation
+            c.lastLassoTranslation = effectiveLassoTranslation
             uiView.setNeedsDisplay()
         }
     }
@@ -11146,7 +11246,7 @@ private struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                         let latestKey = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|latest" as NSString
 
                         let isActivelyTransforming = (liveWhiteboardPDFTransform?.id == page.id) ||
-                            (lassoShiftedPDFPageIDs.contains(page.id) && (abs(lassoDragTranslation.x) > 0.1 || abs(lassoDragTranslation.y) > 0.1))
+                            lassoShiftedPDFPageIDs.contains(page.id)
 
                         let bitmap: UIImage?
                         if let exact = Self.renderedPageCache.object(forKey: exactKey) {
@@ -12274,11 +12374,12 @@ private struct SecondarySplitPaneView: View {
                     recomputeSplitLassoBounds()
                 },
                 onUpdateLassoDrag: { translation, ended in
+                    let clamped = clampedSplitLassoDragTranslation(translation)
                     if ended {
-                        lassoDragTranslationCanvas = translation
+                        lassoDragTranslationCanvas = clamped
                         commitSplitLassoTranslation()
                     } else {
-                        lassoDragTranslationCanvas = translation
+                        lassoDragTranslationCanvas = clamped
                     }
                 },
                 onClearLassoSelection: {
@@ -13198,6 +13299,42 @@ private struct SecondarySplitPaneView: View {
         return 0
     }
 
+    private func splitPageBoundsRect(forPageIndex idx: Int) -> RectD {
+        guard !document.pages.isEmpty else { return RectD(x: 0, y: 0, width: 612, height: 792) }
+        let safeIdx = max(0, min(idx, document.pages.count - 1))
+        var cumY = 0.0
+        for i in 0..<safeIdx {
+            cumY += document.pages[i].height + 16.0
+        }
+        let page = document.pages[safeIdx]
+        return RectD(x: 0, y: cumY, width: page.width, height: page.height)
+    }
+
+    /// Pages-mode clamp mirrored from the primary editor so a split-pane lasso
+    /// drag cannot push the whole selection past the current page boundary.
+    private func clampedSplitLassoDragTranslation(_ translation: Vec2) -> Vec2 {
+        guard document.layoutMode != .whiteboard,
+              !document.pages.isEmpty,
+              lassoSelectionRect.width > 0,
+              lassoSelectionRect.height > 0 else { return translation }
+        let base = lassoSelectionRect
+        let pIdx = splitPageIndex(at: Vec2(base.midX, base.midY))
+        let bounds = splitPageBoundsRect(forPageIndex: pIdx)
+        let margin = 8.0
+        var d = translation
+        if base.width <= bounds.width - margin * 2.0 {
+            let minDX = (bounds.x + margin) - base.x
+            let maxDX = (bounds.maxX - margin) - base.maxX
+            d.x = min(max(d.x, minDX), maxDX)
+        }
+        if base.height <= bounds.height - margin * 2.0 {
+            let minDY = (bounds.y + margin) - base.y
+            let maxDY = (bounds.maxY - margin) - base.maxY
+            d.y = min(max(d.y, minDY), maxDY)
+        }
+        return d
+    }
+
     private func rectForSplitSelection(_ sel: TappedSelection) -> RectD? {
         switch sel {
         case .shape(let id): return document.shapes.first(where: { $0.id == id })?.rect
@@ -13371,7 +13508,10 @@ private struct SecondarySplitPaneView: View {
     }
 
     private func commitSplitLassoTranslation() {
-        let d = lassoDragTranslationCanvas
+        var d = lassoDragTranslationCanvas
+        if document.layoutMode != .whiteboard {
+            d = clampedSplitLassoDragTranslation(d)
+        }
         guard abs(d.x) > 0.5 || abs(d.y) > 0.5 else {
             lassoDragTranslationCanvas = .zero
             return

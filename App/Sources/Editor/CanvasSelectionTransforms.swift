@@ -78,6 +78,7 @@ public struct CanvasSelectionSets {
     public var tapes: Set<UUID> = []
     public var mindMaps: Set<UUID> = []
     public var pins: Set<UUID> = []
+    public var tables: Set<UUID> = []
     public var whiteboardPDFPages: Set<UUID> = []
 
     public init(
@@ -90,6 +91,7 @@ public struct CanvasSelectionSets {
         tapes: Set<UUID> = [],
         mindMaps: Set<UUID> = [],
         pins: Set<UUID> = [],
+        tables: Set<UUID> = [],
         whiteboardPDFPages: Set<UUID> = []
     ) {
         self.strokes = strokes
@@ -101,6 +103,7 @@ public struct CanvasSelectionSets {
         self.tapes = tapes
         self.mindMaps = mindMaps
         self.pins = pins
+        self.tables = tables
         self.whiteboardPDFPages = whiteboardPDFPages
     }
 
@@ -109,13 +112,13 @@ public struct CanvasSelectionSets {
     public var count: Int {
         strokes.count + shapes.count + textBoxes.count + images.count +
         stickers.count + mediaEmbeds.count + tapes.count + mindMaps.count +
-        pins.count + whiteboardPDFPages.count
+        pins.count + tables.count + whiteboardPDFPages.count
     }
 }
 
 /// Element geometry kinds the transforms operate on.
 private enum SelectionElementKind: Int {
-    case stroke, shape, textBox, image, sticker, mediaEmbed, tape, mindMap, pin, pdfPage
+    case stroke, shape, textBox, image, sticker, mediaEmbed, tape, mindMap, pin, table, pdfPage
 }
 
 private struct SelectionElementRef {
@@ -186,6 +189,11 @@ public enum CanvasSelectionTransforms {
         if !selection.pins.isEmpty {
             for p in doc.pins where selection.pins.contains(p.id) {
                 refs.append(SelectionElementRef(kind: .pin, id: p.id, rect: pinBoundingRect(p)))
+            }
+        }
+        if !selection.tables.isEmpty {
+            for t in doc.tables where selection.tables.contains(t.id) {
+                refs.append(SelectionElementRef(kind: .table, id: t.id, rect: t.rect))
             }
         }
         if !selection.whiteboardPDFPages.isEmpty {
@@ -416,6 +424,12 @@ public enum CanvasSelectionTransforms {
                 doc.pins[i].position = doc.pins[i].position + d
                 if let pg = reassignPage(pinBoundingRect(doc.pins[i])) { doc.pins[i].pageIndex = pg }
             }
+            for i in doc.tables.indices {
+                guard let d = deltas[doc.tables[i].id] else { continue }
+                doc.tables[i].rect.x += d.x
+                doc.tables[i].rect.y += d.y
+                if let pg = reassignPage(doc.tables[i].rect) { doc.tables[i].pageIndex = pg }
+            }
             if doc.layoutMode == .whiteboard {
                 for i in doc.pages.indices {
                     guard let d = deltas[doc.pages[i].id] else { continue }
@@ -449,10 +463,13 @@ public enum CanvasSelectionTransforms {
         public var stickers: [StickerObject] = []
         public var mediaEmbeds: [MediaEmbedObject] = []
         public var tapes: [TapeStrip] = []
+        public var tables: [VeritasTableObject] = []
+        public var pages: [VeritasPage] = []
 
         public var isEmpty: Bool {
             strokes.isEmpty && shapes.isEmpty && textBoxes.isEmpty &&
-            images.isEmpty && stickers.isEmpty && mediaEmbeds.isEmpty && tapes.isEmpty
+            images.isEmpty && stickers.isEmpty && mediaEmbeds.isEmpty &&
+            tapes.isEmpty && tables.isEmpty && pages.isEmpty
         }
 
         public init() {}
@@ -481,6 +498,12 @@ public enum CanvasSelectionTransforms {
         }
         if !selection.tapes.isEmpty {
             snap.tapes = doc.tapes.filter { selection.tapes.contains($0.id) }
+        }
+        if !selection.tables.isEmpty {
+            snap.tables = doc.tables.filter { selection.tables.contains($0.id) }
+        }
+        if !selection.whiteboardPDFPages.isEmpty {
+            snap.pages = doc.pages.filter { selection.whiteboardPDFPages.contains($0.id) }
         }
         return snap
     }
@@ -587,6 +610,31 @@ public enum CanvasSelectionTransforms {
                 tape.points = base.points.map { map($0) }
                 doc.tapes[i] = tape
                 if let pg = reassignPage(tapeBoundingRect(tape)) { doc.tapes[i].pageIndex = pg }
+            }
+        }
+        if !snapshot.tables.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.tables.map { ($0.id, $0) })
+            for i in doc.tables.indices {
+                guard let base = byID[doc.tables[i].id] else { continue }
+                doc.tables[i].rect = map(base.rect)
+                if let pg = reassignPage(doc.tables[i].rect) { doc.tables[i].pageIndex = pg }
+            }
+        }
+        if !snapshot.pages.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.pages.map { ($0.id, $0) })
+            for i in doc.pages.indices {
+                guard let base = byID[doc.pages[i].id] else { continue }
+                let baseRect = RectD(
+                    x: base.originX ?? 0.0,
+                    y: base.originY ?? 0.0,
+                    width: base.width,
+                    height: base.height
+                )
+                let scaled = map(baseRect)
+                doc.pages[i].originX = scaled.x
+                doc.pages[i].originY = scaled.y
+                doc.pages[i].width = max(1.0, scaled.width)
+                doc.pages[i].height = max(1.0, scaled.height)
             }
         }
     }

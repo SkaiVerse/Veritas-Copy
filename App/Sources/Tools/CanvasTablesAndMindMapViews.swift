@@ -35,6 +35,7 @@ public struct CanvasRichObjectsOverlayLayer: View {
     public var containerSize: CGSize = CGSize(width: 1024, height: 768)
     public var lassoShiftedMindMapIDs: Set<UUID> = []
     public var lassoShiftedPinIDs: Set<UUID> = []
+    public var lassoShiftedTableIDs: Set<UUID> = []
     public var lassoDragTranslation: Vec2 = .zero
     public let clampTableRect: (RectD) -> RectD
     public var onDuplicatePin: ((UUID) -> Void)? = nil
@@ -54,6 +55,7 @@ public struct CanvasRichObjectsOverlayLayer: View {
         containerSize: CGSize = CGSize(width: 1024, height: 768),
         lassoShiftedMindMapIDs: Set<UUID> = [],
         lassoShiftedPinIDs: Set<UUID> = [],
+        lassoShiftedTableIDs: Set<UUID> = [],
         lassoDragTranslation: Vec2 = .zero,
         clampTableRect: @escaping (RectD) -> RectD = { $0 },
         onDuplicatePin: ((UUID) -> Void)? = nil,
@@ -72,6 +74,7 @@ public struct CanvasRichObjectsOverlayLayer: View {
         self.containerSize = containerSize
         self.lassoShiftedMindMapIDs = lassoShiftedMindMapIDs
         self.lassoShiftedPinIDs = lassoShiftedPinIDs
+        self.lassoShiftedTableIDs = lassoShiftedTableIDs
         self.lassoDragTranslation = lassoDragTranslation
         self.clampTableRect = clampTableRect
         self.onDuplicatePin = onDuplicatePin
@@ -90,6 +93,8 @@ public struct CanvasRichObjectsOverlayLayer: View {
                     contentMatchesTheme: contentMatchesTheme,
                     selectedTableID: $selectedTableID,
                     editingCell: $editingCell,
+                    lassoShiftedTableIDs: lassoShiftedTableIDs,
+                    lassoDragTranslation: lassoDragTranslation,
                     clampTableRect: clampTableRect,
                     onPushUndo: onPushUndo,
                     onSave: onSave
@@ -135,6 +140,8 @@ public struct VeritasTableOverlayLayer: View {
     public let contentMatchesTheme: Bool
     @Binding public var selectedTableID: UUID?
     @Binding public var editingCell: VeritasTableCellSelection?
+    public var lassoShiftedTableIDs: Set<UUID> = []
+    public var lassoDragTranslation: Vec2 = .zero
     public let clampTableRect: (RectD) -> RectD
     public let onPushUndo: () -> Void
     public let onSave: () -> Void
@@ -151,6 +158,8 @@ public struct VeritasTableOverlayLayer: View {
         contentMatchesTheme: Bool,
         selectedTableID: Binding<UUID?>,
         editingCell: Binding<VeritasTableCellSelection?>,
+        lassoShiftedTableIDs: Set<UUID> = [],
+        lassoDragTranslation: Vec2 = .zero,
         clampTableRect: @escaping (RectD) -> RectD = { $0 },
         onPushUndo: @escaping () -> Void,
         onSave: @escaping () -> Void
@@ -162,6 +171,8 @@ public struct VeritasTableOverlayLayer: View {
         self.contentMatchesTheme = contentMatchesTheme
         self._selectedTableID = selectedTableID
         self._editingCell = editingCell
+        self.lassoShiftedTableIDs = lassoShiftedTableIDs
+        self.lassoDragTranslation = lassoDragTranslation
         self.clampTableRect = clampTableRect
         self.onPushUndo = onPushUndo
         self.onSave = onSave
@@ -177,7 +188,10 @@ public struct VeritasTableOverlayLayer: View {
 
     @ViewBuilder
     private func tableCard(for table: VeritasTableObject) -> some View {
-        let tl = viewport.canvasToView(Vec2(table.rect.x, table.rect.y))
+        // Lasso move/resize shifts the rendered card live; the document rect is
+        // only rewritten when the gesture commits, mirroring mind maps & pins.
+        let liveDelta: Vec2 = lassoShiftedTableIDs.contains(table.id) ? lassoDragTranslation : .zero
+        let tl = viewport.canvasToView(Vec2(table.rect.x + liveDelta.x, table.rect.y + liveDelta.y))
         let w = max(90, CGFloat(table.rect.width) * viewport.zoom)
         let h = max(48, CGFloat(table.rect.height) * viewport.zoom)
         let isSel = (selectedTableID == table.id)

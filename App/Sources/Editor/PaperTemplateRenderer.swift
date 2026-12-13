@@ -19,6 +19,7 @@ public struct PaperCanvasUnderlayView: View {
     public let lassoShiftedShapeIDs: Set<UUID>
     public let lassoShiftedStickerIDs: Set<UUID>
     public let lassoShiftedTapeIDs: Set<UUID>
+    public let lassoShiftedImageIDs: Set<UUID>
     public let lassoDragTranslation: Vec2
     public let committedShapeOverrides: [UUID: ShapeObject]
     public let committedStickerOverrides: [UUID: RectD]
@@ -43,6 +44,7 @@ public struct PaperCanvasUnderlayView: View {
         lassoShiftedShapeIDs: Set<UUID> = [],
         lassoShiftedStickerIDs: Set<UUID> = [],
         lassoShiftedTapeIDs: Set<UUID> = [],
+        lassoShiftedImageIDs: Set<UUID> = [],
         lassoDragTranslation: Vec2 = .zero,
         committedShapeOverrides: [UUID: ShapeObject] = [:],
         committedStickerOverrides: [UUID: RectD] = [:],
@@ -66,6 +68,7 @@ public struct PaperCanvasUnderlayView: View {
         self.lassoShiftedShapeIDs = lassoShiftedShapeIDs
         self.lassoShiftedStickerIDs = lassoShiftedStickerIDs
         self.lassoShiftedTapeIDs = lassoShiftedTapeIDs
+        self.lassoShiftedImageIDs = lassoShiftedImageIDs
         self.lassoDragTranslation = lassoDragTranslation
         self.committedShapeOverrides = committedShapeOverrides
         self.committedStickerOverrides = committedStickerOverrides
@@ -512,12 +515,17 @@ public struct PaperCanvasUnderlayView: View {
         }
         guard let uiImage else { return }
 
-        let tl = viewport.canvasToView(Vec2(imgObj.rect.x, imgObj.rect.y))
+        var effRect = imgObj.rect
+        if lassoShiftedImageIDs.contains(imgObj.id) {
+            effRect.x += lassoDragTranslation.x
+            effRect.y += lassoDragTranslation.y
+        }
+        let tl = viewport.canvasToView(Vec2(effRect.x, effRect.y))
         let rect = CGRect(
             x: tl.x,
             y: tl.y,
-            width: CGFloat(imgObj.rect.width) * viewport.zoom,
-            height: CGFloat(imgObj.rect.height) * viewport.zoom
+            width: CGFloat(effRect.width) * viewport.zoom,
+            height: CGFloat(effRect.height) * viewport.zoom
         )
         ctx.drawLayer { layer in
             if abs(imgObj.rotation) > 1e-4 {
