@@ -64,7 +64,9 @@ public struct TextDocumentEditorView: View {
     @State private var linkURLInput = ""
     @State private var selectedTextForLink = ""
     @State private var linkClearSelectionForSlash = false
+    @State private var linkEditingExisting = false
     @State private var activeTappedLinkURL: URL?
+    @State private var activeTappedLinkCharIndex: Int?
     @State private var exportedDocShareURL: URL?
 
     // Drag tracking for free-moving images & tables inside document space
@@ -305,16 +307,21 @@ public struct TextDocumentEditorView: View {
                 onTriggerThreeFingerRedo: { performRedo() },
                 onRequestAddLinkFromMenu: { pickedText in
                     linkTitleInput = pickedText
-                    linkURLInput = ""
+                    linkURLInput = activeStyleSnapshot.activeLinkURLString ?? ""
                     linkClearSelectionForSlash = false
+                    linkEditingExisting = activeStyleSnapshot.isLink
                     showAddLinkSheet = true
                 },
-                onTapLinkURL: { url in activeTappedLinkURL = url },
+                onTapLinkURL: { url, charIdx in
+                    activeTappedLinkURL = url
+                    activeTappedLinkCharIndex = charIdx
+                },
                 onTapBackground: {
                     selectedImageID = nil
                     selectedTableID = nil
                     editingTableCell = nil
                     activeTappedLinkURL = nil
+                    activeTappedLinkCharIndex = nil
                     showHeadingOutlineCard = false
                 },
                 onCommitEdit: {
@@ -727,8 +734,32 @@ public struct TextDocumentEditorView: View {
                 formatToggle(icon: "strikethrough", active: activeStyleSnapshot.isStrikethrough) {
                     dispatchCommand(.toggleStrikethrough)
                 }
-                formatToggle(icon: "link", active: false) {
-                    openAddLinkPrompt()
+                if activeStyleSnapshot.isLink {
+                    Menu {
+                        Button {
+                            openAddLinkPrompt()
+                        } label: {
+                            Label("Edit Link...", systemImage: "link")
+                        }
+                        Button(role: .destructive) {
+                            dispatchCommand(.removeLink(charLocation: nil))
+                            activeTappedLinkURL = nil
+                            activeTappedLinkCharIndex = nil
+                        } label: {
+                            Label("Remove Link", systemImage: "link.badge.minus")
+                        }
+                    } label: {
+                        Image(systemName: "link")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 30, height: 28)
+                            .background(palette.accentBlue, in: RoundedRectangle(cornerRadius: 7))
+                            .contentShape(Rectangle())
+                    }
+                } else {
+                    formatToggle(icon: "link", active: false) {
+                        openAddLinkPrompt()
+                    }
                 }
 
                 Divider().frame(height: 18)
@@ -1458,15 +1489,27 @@ public struct TextDocumentEditorView: View {
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                 }
+                if linkEditingExisting {
+                    Section {
+                        Button(role: .destructive) {
+                            dispatchCommand(.removeLink(charLocation: nil))
+                            activeTappedLinkURL = nil
+                            activeTappedLinkCharIndex = nil
+                            showAddLinkSheet = false
+                        } label: {
+                            Label("Remove Link", systemImage: "link.badge.minus")
+                        }
+                    }
+                }
             }
-            .navigationTitle("Add Link")
+            .navigationTitle(linkEditingExisting ? "Edit Link" : "Add Link")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { showAddLinkSheet = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
+                    Button(linkEditingExisting ? "Save" : "Add") {
                         commitInsertedLink()
                         showAddLinkSheet = false
                     }
@@ -1474,7 +1517,7 @@ public struct TextDocumentEditorView: View {
                 }
             }
         }
-        .presentationDetents([.height(260)])
+        .presentationDetents([.height(linkEditingExisting ? 320 : 260)])
     }
 
     private func tappedLinkBanner(_ url: URL) -> some View {
@@ -1489,11 +1532,19 @@ public struct TextDocumentEditorView: View {
                 Button("Open Link") {
                     UIApplication.shared.open(url)
                     activeTappedLinkURL = nil
+                    activeTappedLinkCharIndex = nil
                 }
                 .font(.caption.weight(.bold))
                 .foregroundStyle(palette.accentBlue)
+                Button("Remove Link", role: .destructive) {
+                    dispatchCommand(.removeLink(charLocation: activeTappedLinkCharIndex))
+                    activeTappedLinkURL = nil
+                    activeTappedLinkCharIndex = nil
+                }
+                .font(.caption.weight(.bold))
                 Button {
                     activeTappedLinkURL = nil
+                    activeTappedLinkCharIndex = nil
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
@@ -1598,7 +1649,8 @@ public struct TextDocumentEditorView: View {
     private func openAddLinkPrompt(clearPrefillForSlash: Bool = false) {
         linkClearSelectionForSlash = clearPrefillForSlash
         linkTitleInput = clearPrefillForSlash ? "" : selectedTextForLink
-        linkURLInput = ""
+        linkEditingExisting = !clearPrefillForSlash && activeStyleSnapshot.isLink
+        linkURLInput = linkEditingExisting ? (activeStyleSnapshot.activeLinkURLString ?? "") : ""
         showAddLinkSheet = true
     }
 
@@ -1768,6 +1820,8 @@ public struct TextDocStyleSnapshot: Equatable {
     public var isItalic: Bool = false
     public var isUnderline: Bool = false
     public var isStrikethrough: Bool = false
+    public var isLink: Bool = false
+    public var activeLinkURLString: String? = nil
     public var alignmentRaw: Int = 0
     public var fontFamily: String = "System"
     public var fontSize: CGFloat = 15.5
@@ -1837,6 +1891,7 @@ public enum TextDocFormatCommand {
     case setTextColor(ColorRGBA)
     case insertText(String)
     case insertLink(text: String, url: URL)
+    case removeLink(charLocation: Int?)
     case removeSlashPrefix(location: Int, length: Int)
     case applySlashAction(kind: TextDocSlashOption.Kind, location: Int, length: Int)
     case scrollToCharLocation(Int)
@@ -2107,7 +2162,34 @@ private struct TextDocActivityShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
-// MARK: - Rich UITextView Wrapper (Native Undo/Redo + Gestures + Line Tap Cursor + Exclusion Wrapping + Slash & Headings)
+// MARK: - Rich UITextView Wrapper (Word-by-Word Undo/Redo + Mouse Double-Click + Line Tap Cursor + Exclusion Wrapping + Slash & Headings)
+
+private final class WordUndoTextView: UITextView {
+    var onHardwareUndo: (() -> Void)?
+    var onHardwareRedo: (() -> Void)?
+
+    // Suppress UIKit's built-in block-coalescing undo manager so Coordinator's
+    // word-boundary snapshot stack is the single source of truth for Undo/Redo.
+    override var undoManager: UndoManager? { nil }
+
+    override var keyCommands: [UIKeyCommand]? {
+        let undoCmd = UIKeyCommand(input: "z", modifierFlags: .command, action: #selector(handleHardwareUndo))
+        undoCmd.wantsPriorityOverSystemBehavior = true
+        let redoCmd = UIKeyCommand(input: "z", modifierFlags: [.command, .shift], action: #selector(handleHardwareRedo))
+        redoCmd.wantsPriorityOverSystemBehavior = true
+        let redoCmdY = UIKeyCommand(input: "y", modifierFlags: .command, action: #selector(handleHardwareRedo))
+        redoCmdY.wantsPriorityOverSystemBehavior = true
+        return [undoCmd, redoCmd, redoCmdY] + (super.keyCommands ?? [])
+    }
+
+    @objc private func handleHardwareUndo() {
+        onHardwareUndo?()
+    }
+
+    @objc private func handleHardwareRedo() {
+        onHardwareRedo?()
+    }
+}
 
 private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var rtfData: Data?
@@ -2131,7 +2213,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let onTriggerTwoFingerUndo: () -> Void
     let onTriggerThreeFingerRedo: () -> Void
     let onRequestAddLinkFromMenu: (String) -> Void
-    let onTapLinkURL: (URL) -> Void
+    let onTapLinkURL: (URL, Int) -> Void
     let onTapBackground: () -> Void
     let onCommitEdit: () -> Void
 
@@ -2144,7 +2226,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UITextView {
-        let tv = UITextView()
+        let tv = WordUndoTextView()
         tv.delegate = context.coordinator
         tv.isScrollEnabled = false
         tv.isEditable = true
@@ -2160,6 +2242,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
             .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tv.onHardwareUndo = { [weak coordinator = context.coordinator, weak tv] in
+            guard let coordinator, let tv else { return }
+            coordinator.performUndo(on: tv)
+        }
+        tv.onHardwareRedo = { [weak coordinator = context.coordinator, weak tv] in
+            guard let coordinator, let tv else { return }
+            coordinator.performRedo(on: tv)
+        }
 
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTextTap(_:)))
         tap.cancelsTouchesInView = false
@@ -2250,6 +2340,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+        private struct TextUndoSnapshot {
+            let attributedText: NSAttributedString
+            let selectedRange: NSRange
+            let typingAttributes: [NSAttributedString.Key: Any]
+        }
+
+        private enum ActiveEditGroup {
+            case none
+            case typingWord
+            case deletingWord
+        }
+
         var parent: TextDocRichTextView
         weak var attachedTextView: UITextView?
         var lastCommandNonce: Int = 0
@@ -2260,6 +2362,21 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var isLocallyEditing = false
         var hasPendingAsyncRTFCommit = false
         var savedSelectionRange: NSRange = NSRange(location: 0, length: 0)
+
+        private var undoStack: [TextUndoSnapshot] = []
+        private var redoStack: [TextUndoSnapshot] = []
+        private let maxUndoDepth = 120
+        private var isApplyingUndoRedo = false
+        private var suppressNextUndoPush = false
+        private var activeEditGroup: ActiveEditGroup = .none
+        private var lastEditEndLocation: Int?
+        private var lastTypedWasWhitespace = false
+        private var lastDeletedWasWhitespace = false
+        private var pendingStripLinkFormatting = false
+
+        private var lastTapTimestamp: TimeInterval = 0
+        private var lastTapLocation: CGPoint = .zero
+        private var consecutiveTapCount = 0
 
         init(parent: TextDocRichTextView) {
             self.parent = parent
@@ -2282,12 +2399,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func textViewDidBeginEditing(_ textView: UITextView) {
             isLocallyEditing = true
             captureSelection(from: textView)
+            sanitizeLinkTypingAttributesIfNeeded(in: textView, forceStripLink: textView.textStorage.length == 0)
             syncStyleSnapshot(from: textView)
             syncUndoRedoState(from: textView)
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
             isLocallyEditing = false
+            activeEditGroup = .none
+            lastEditEndLocation = nil
             saveAttributedText(from: textView)
             syncUndoRedoState(from: textView)
         }
@@ -2304,6 +2424,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         return
                     }
                 }
+            }
+            if !isApplyingUndoRedo {
+                if sel.length > 0 || sel.location != lastEditEndLocation {
+                    activeEditGroup = .none
+                }
+                sanitizeLinkTypingAttributesIfNeeded(
+                    in: textView,
+                    forceStripLink: textView.textStorage.length == 0 || pendingStripLinkFormatting
+                )
             }
             captureSelection(from: textView)
             syncStyleSnapshot(from: textView)
@@ -2343,28 +2472,61 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let ns = (textView.text ?? "") as NSString
             let safeLoc = max(0, min(range.location, ns.length))
             let safeLen = max(0, min(range.length, ns.length - safeLoc))
-            let picked = safeLen > 0 ? ns.substring(with: NSRange(location: safeLoc, length: safeLen)) : ""
-            savedSelectionRange = NSRange(location: safeLoc, length: safeLen)
-            let addLinkAction = UIAction(title: "Add Link...", image: UIImage(systemName: "link")) { [weak self] _ in
+            let safeRange = NSRange(location: safeLoc, length: safeLen)
+            let picked = safeLen > 0 ? ns.substring(with: safeRange) : ""
+            savedSelectionRange = safeRange
+
+            var customActions: [UIMenuElement] = []
+            let linkProbeLoc = linkProbeLocation(in: textView.textStorage, selection: safeRange)
+            let hasLink = (linkProbeLoc != nil) || rangeContainsLink(in: textView.textStorage, range: safeRange)
+
+            let addLinkAction = UIAction(
+                title: hasLink ? "Edit Link..." : "Add Link...",
+                image: UIImage(systemName: "link")
+            ) { [weak self] _ in
                 guard let self else { return }
-                self.savedSelectionRange = NSRange(location: safeLoc, length: safeLen)
+                self.savedSelectionRange = safeRange
                 DispatchQueue.main.async {
                     self.parent.onRequestAddLinkFromMenu(picked)
                 }
             }
-            return UIMenu(children: [addLinkAction] + suggestedActions)
+            customActions.append(addLinkAction)
+
+            if hasLink {
+                let removeLinkAction = UIAction(
+                    title: "Remove Link",
+                    image: UIImage(systemName: "link.badge.minus"),
+                    attributes: .destructive
+                ) { [weak self, weak textView] _ in
+                    guard let self, let textView else { return }
+                    self.removeLink(in: textView, charLocation: linkProbeLoc)
+                }
+                customActions.append(removeLinkAction)
+            }
+
+            return UIMenu(children: customActions + suggestedActions)
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            if !isApplyingUndoRedo {
+                sanitizeLinkTypingAttributesIfNeeded(
+                    in: textView,
+                    forceStripLink: textView.textStorage.length == 0 || pendingStripLinkFormatting
+                )
+                pendingStripLinkFormatting = false
+            }
             saveAttributedText(from: textView)
+            syncStyleSnapshot(from: textView)
             recomputeHeightAndHeadings(for: textView)
             updateCursorAndSlashMenu(in: textView)
             syncUndoRedoState(from: textView)
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            // Prevent typing directly on a divider line (allow backspace/deletion only)
+            guard !isApplyingUndoRedo else { return true }
             let ns = (textView.text ?? "") as NSString
+
+            // Prevent typing directly on a divider line (allow backspace/deletion only)
             if !text.isEmpty, ns.length > 0 {
                 let safeLoc = min(range.location, max(0, ns.length - 1))
                 let lineRng = ns.lineRange(for: NSRange(location: safeLoc, length: 0))
@@ -2383,6 +2545,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     ]
                     let afterLine = min(ns.length, NSMaxRange(lineRng))
                     if text == "\n" {
+                        pushWordBoundaryUndoForInsertion(text: text, range: range, in: textView)
                         textView.selectedRange = NSRange(location: afterLine, length: 0)
                         textView.typingAttributes = cleanAttrs
                         return true
@@ -2403,28 +2566,86 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
             }
 
+            // Strip sticky link attributes before inserting whitespace/newline or when outside a link,
+            // and flag deletions that touch links or clear the document so typingAttributes stays clean.
+            if range.length > 0 && rangeContainsLink(in: textView.textStorage, range: range) {
+                pendingStripLinkFormatting = true
+            }
+            if text.isEmpty && range.location == 0 && range.length >= textView.textStorage.length {
+                pendingStripLinkFormatting = true
+                stripLinkFormatting(from: &textView.typingAttributes)
+            } else if !text.isEmpty {
+                let containsWhitespace = text.rangeOfCharacter(from: .whitespacesAndNewlines) != nil
+                if containsWhitespace || !isCaretStrictlyInsideLink(in: textView, at: range.location) {
+                    stripLinkFormatting(from: &textView.typingAttributes)
+                    if containsWhitespace {
+                        pendingStripLinkFormatting = true
+                    }
+                }
+            }
+
             if text == "\n" {
                 let safeLoc = min(range.location, ns.length)
                 let lineRange = ns.lineRange(for: NSRange(location: safeLoc, length: 0))
                 let line = ns.substring(with: lineRange)
                 let trimmed = line.replacingOccurrences(of: "\n", with: "")
                 if trimmed == "○ " || trimmed == "☑ " || trimmed == "• " || trimmed == "- " {
+                    activeEditGroup = .none
+                    lastEditEndLocation = nil
                     replaceWithUndo(in: textView, range: lineRange, replacement: NSAttributedString(string: "", attributes: textView.typingAttributes))
                     return false
                 }
                 if line.hasPrefix("○ ") || line.hasPrefix("☑ ") {
+                    activeEditGroup = .none
+                    lastEditEndLocation = nil
                     let ins = NSAttributedString(string: "\n○ ", attributes: textView.typingAttributes)
                     replaceWithUndo(in: textView, range: range, replacement: ins)
                     textView.selectedRange = NSRange(location: range.location + 3, length: 0)
                     return false
                 }
                 if line.hasPrefix("• ") {
+                    activeEditGroup = .none
+                    lastEditEndLocation = nil
                     let ins = NSAttributedString(string: "\n• ", attributes: textView.typingAttributes)
                     replaceWithUndo(in: textView, range: range, replacement: ins)
                     textView.selectedRange = NSRange(location: range.location + 3, length: 0)
                     return false
                 }
+
+                // Reset Heading 1-4 lines to normal Body text when pressing Enter/Return at end of line
+                let lineContentEnd = lineRange.location + trimmed.utf16.count
+                let isAtEndOfLine = (range.location + range.length) >= lineContentEnd
+                let lineFont: UIFont? = (lineContentEnd > lineRange.location && lineRange.location < textView.textStorage.length)
+                    ? (textView.textStorage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont)
+                    : (textView.typingAttributes[.font] as? UIFont)
+                if isAtEndOfLine && isHeadingFont(lineFont) {
+                    activeEditGroup = .none
+                    lastEditEndLocation = nil
+                    let bodyAttrs = cleanBodyAttributes(basedOn: lineFont)
+                    let newlineAttr = NSAttributedString(string: "\n", attributes: bodyAttrs)
+                    replaceWithUndo(in: textView, range: range, replacement: newlineAttr)
+                    let nextPos = min(textView.textStorage.length, range.location + 1)
+                    textView.typingAttributes = bodyAttrs
+                    textView.selectedRange = NSRange(location: nextPos, length: 0)
+                    textView.typingAttributes = bodyAttrs
+                    savedSelectionRange = textView.selectedRange
+                    syncStyleSnapshot(from: textView)
+                    updateCursorAndSlashMenu(in: textView)
+                    return false
+                }
             }
+
+            // Record word-boundary undo snapshots for typing, deletion, and replacement
+            if text.isEmpty && range.length > 0 {
+                pushWordBoundaryUndoForDeletion(range: range, ns: ns, in: textView)
+            } else if range.length == 0 && !text.isEmpty {
+                pushWordBoundaryUndoForInsertion(text: text, range: range, in: textView)
+            } else if range.length > 0 && !text.isEmpty {
+                activeEditGroup = .none
+                lastEditEndLocation = nil
+                pushUndoSnapshot(for: textView)
+            }
+
             return true
         }
 
@@ -2432,6 +2653,33 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard recognizer.state == .ended, let tv = attachedTextView else { return }
             parent.onTapBackground()
             let pt = recognizer.location(in: tv)
+
+            let now = ProcessInfo.processInfo.systemUptime
+            if (now - lastTapTimestamp) <= 0.45,
+               hypot(pt.x - lastTapLocation.x, pt.y - lastTapLocation.y) <= 14 {
+                consecutiveTapCount += 1
+            } else {
+                consecutiveTapCount = 1
+            }
+            lastTapTimestamp = now
+            lastTapLocation = pt
+
+            // On double-click / triple-click (including hardware mouse), never collapse
+            // UITextView's native word/paragraph selection and provide a tokenizer fallback
+            // if the indirect pointer multi-click did not populate a range.
+            if consecutiveTapCount >= 2 {
+                let tapCount = consecutiveTapCount
+                DispatchQueue.main.async { [weak self, weak tv] in
+                    guard let self, let tv else { return }
+                    if !tv.isFirstResponder {
+                        tv.becomeFirstResponder()
+                    }
+                    if tv.selectedRange.length == 0 {
+                        self.selectWordOrParagraphFallback(at: pt, tapCount: tapCount, in: tv)
+                    }
+                }
+                return
+            }
 
             let lm = tv.layoutManager
             let tc = tv.textContainer
@@ -2462,8 +2710,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     }
 
                     // Check link tap
-                    if let url = tv.textStorage.attribute(.link, at: charIdx, effectiveRange: nil) as? URL {
-                        parent.onTapLinkURL(url)
+                    if let rawLink = tv.textStorage.attribute(.link, at: charIdx, effectiveRange: nil) {
+                        let resolvedURL = (rawLink as? URL) ?? (rawLink as? String).flatMap(URL.init(string:))
+                        if let resolvedURL {
+                            parent.onTapLinkURL(resolvedURL, charIdx)
+                        }
                     }
 
                     // Toggle checklist if tapped near checkbox symbol
@@ -2486,12 +2737,33 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
             }
 
-            // Guarantee focus & exact cursor placement on any tapped line (including empty Enter lines)
-            if !tv.isFirstResponder {
+            // Guarantee focus & cursor placement on empty lines without clobbering existing drag/multi-click selections
+            let wasFirstResponder = tv.isFirstResponder
+            if !wasFirstResponder {
                 tv.becomeFirstResponder()
             }
-            if let textPos = tv.closestPosition(to: pt) {
+            if (!wasFirstResponder || tv.selectedRange.length == 0),
+               tv.selectedRange.length == 0,
+               let textPos = tv.closestPosition(to: pt) {
                 tv.selectedTextRange = tv.textRange(from: textPos, to: textPos)
+            }
+        }
+
+        private func selectWordOrParagraphFallback(at pt: CGPoint, tapCount: Int, in tv: UITextView) {
+            guard tv.textStorage.length > 0, let pos = tv.closestPosition(to: pt) else { return }
+            let granularity: UITextGranularity = (tapCount >= 3) ? .paragraph : .word
+            let candidate = tv.tokenizer.rangeEnclosingPosition(pos, with: granularity, inDirection: UITextDirection.storage(.forward))
+                ?? tv.tokenizer.rangeEnclosingPosition(pos, with: granularity, inDirection: UITextDirection.storage(.backward))
+            if let candidate, !candidate.isEmpty {
+                tv.selectedTextRange = candidate
+                return
+            }
+            if granularity == .paragraph {
+                let lineRange = tv.tokenizer.rangeEnclosingPosition(pos, with: .line, inDirection: UITextDirection.storage(.forward))
+                    ?? tv.tokenizer.rangeEnclosingPosition(pos, with: .line, inDirection: UITextDirection.storage(.backward))
+                if let lineRange, !lineRange.isEmpty {
+                    tv.selectedTextRange = lineRange
+                }
             }
         }
 
@@ -2514,17 +2786,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
             switch cmd {
             case .undo:
-                tv.undoManager?.undo()
-                saveAttributedText(from: tv)
-                recomputeHeightAndHeadings(for: tv)
-                syncUndoRedoState(from: tv)
+                performUndo(on: tv)
                 return
 
             case .redo:
-                tv.undoManager?.redo()
-                saveAttributedText(from: tv)
-                recomputeHeightAndHeadings(for: tv)
-                syncUndoRedoState(from: tv)
+                performRedo(on: tv)
                 return
 
             case .scrollToCharLocation(let loc):
@@ -2533,6 +2799,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return
 
             case .removeSlashPrefix(let slashLoc, let len):
+                activeEditGroup = .none
+                lastEditEndLocation = nil
                 let fullLen = storage.length
                 if slashLoc >= 0, slashLoc + len <= fullLen {
                     let rng = NSRange(location: slashLoc, length: len)
@@ -2542,6 +2810,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return
 
             case .applySlashAction(let kind, let slashLoc, let len):
+                activeEditGroup = .none
+                lastEditEndLocation = nil
+                pushUndoSnapshot(for: tv)
+                suppressNextUndoPush = true
+                defer { suppressNextUndoPush = false }
                 let fullLen = storage.length
                 var cursorAfterSlash = min(sel.location, fullLen)
                 if slashLoc >= 0, slashLoc + len <= fullLen {
@@ -2581,15 +2854,17 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return
 
             case .applyBlockStyle(let block):
+                activeEditGroup = .none
+                lastEditEndLocation = nil
                 if !tv.isFirstResponder {
                     tv.becomeFirstResponder()
                 }
                 let targetRange = lineScopeRange(in: tv)
-                let family = (block == .monospaced) ? "Menlo" : parent.styleSnapshot.fontFamily
+                let baseFamily = cleanBodyFontFamily(from: tv.typingAttributes[.font] as? UIFont)
+                let family = (block == .monospaced) ? "Menlo" : baseFamily
                 let newFont = resolveUIFont(family: family, size: block.defaultFontSize, bold: block.isDefaultBold, italic: false)
                 if targetRange.length > 0 {
-                    let prev = NSAttributedString(attributedString: tv.attributedText)
-                    registerAttributedSnapshotUndo(tv: tv, previous: prev)
+                    registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: tv.attributedText))
                     storage.beginEditing()
                     storage.addAttribute(.font, value: newFont, range: targetRange)
                     storage.endEditing()
@@ -2750,13 +3025,22 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 tv.selectedRange = NSRange(location: loc + snippet.utf16.count, length: 0)
 
             case .insertLink(let linkText, let url):
-                let useSel: NSRange
+                activeEditGroup = .none
+                lastEditEndLocation = nil
+                var useSel: NSRange
                 if tv.isFirstResponder && sel.location != NSNotFound && sel.location <= storage.length && (sel.length > 0 || savedSelectionRange.length == 0) {
                     useSel = NSRange(location: sel.location, length: min(sel.length, storage.length - sel.location))
                 } else {
                     let sLoc = max(0, min(savedSelectionRange.location, storage.length))
                     let sLen = max(0, min(savedSelectionRange.length, storage.length - sLoc))
                     useSel = NSRange(location: sLoc, length: sLen)
+                }
+                if useSel.length == 0, isCaretStrictlyInsideLink(in: tv, at: useSel.location) {
+                    var eff = NSRange(location: NSNotFound, length: 0)
+                    _ = storage.attribute(.link, at: useSel.location, effectiveRange: &eff)
+                    if eff.location != NSNotFound && eff.length > 0 {
+                        useSel = eff
+                    }
                 }
                 if !tv.isFirstResponder {
                     tv.becomeFirstResponder()
@@ -2773,6 +3057,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     tv.selectedRange = NSRange(location: min(storage.length, NSMaxRange(useSel)), length: 0)
                 } else {
                     var attrs = tv.typingAttributes
+                    stripLinkFormatting(from: &attrs)
                     if attrs[.font] == nil {
                         attrs[.font] = UIFont.systemFont(ofSize: 15.5, weight: .regular)
                     }
@@ -2787,6 +3072,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 tv.typingAttributes.removeValue(forKey: .link)
                 tv.typingAttributes.removeValue(forKey: .underlineStyle)
                 tv.typingAttributes[.foregroundColor] = parent.defaultForeground
+
+            case .removeLink(let charLocation):
+                removeLink(in: tv, charLocation: charLocation)
+                return
             }
 
             saveAttributedText(from: tv)
@@ -2795,32 +3084,309 @@ private struct TextDocRichTextView: UIViewRepresentable {
             syncUndoRedoState(from: tv)
         }
 
+        // MARK: - Word-by-Word Undo / Redo & Link / Heading Helpers
+
+        func performUndo(on tv: UITextView) {
+            guard let prev = undoStack.popLast() else { return }
+            let current = captureUndoSnapshot(for: tv)
+            redoStack.append(current)
+            if redoStack.count > maxUndoDepth { redoStack.removeFirst() }
+            restoreUndoSnapshot(prev, on: tv)
+        }
+
+        func performRedo(on tv: UITextView) {
+            guard let next = redoStack.popLast() else { return }
+            let current = captureUndoSnapshot(for: tv)
+            undoStack.append(current)
+            if undoStack.count > maxUndoDepth { undoStack.removeFirst() }
+            restoreUndoSnapshot(next, on: tv)
+        }
+
+        private func captureUndoSnapshot(for tv: UITextView) -> TextUndoSnapshot {
+            var attrs = tv.typingAttributes
+            if tv.textStorage.length == 0 {
+                stripLinkFormatting(from: &attrs)
+            }
+            return TextUndoSnapshot(
+                attributedText: NSAttributedString(attributedString: tv.attributedText ?? NSAttributedString(string: "")),
+                selectedRange: tv.selectedRange,
+                typingAttributes: attrs
+            )
+        }
+
+        private func restoreUndoSnapshot(_ snap: TextUndoSnapshot, on tv: UITextView) {
+            isApplyingUndoRedo = true
+            activeEditGroup = .none
+            lastEditEndLocation = nil
+            pendingStripLinkFormatting = false
+            tv.attributedText = snap.attributedText
+            let safeLoc = max(0, min(snap.selectedRange.location, snap.attributedText.length))
+            let safeLen = max(0, min(snap.selectedRange.length, snap.attributedText.length - safeLoc))
+            tv.selectedRange = NSRange(location: safeLoc, length: safeLen)
+            tv.typingAttributes = snap.typingAttributes
+            isApplyingUndoRedo = false
+
+            sanitizeLinkTypingAttributesIfNeeded(in: tv, forceStripLink: tv.textStorage.length == 0)
+            savedSelectionRange = tv.selectedRange
+            saveAttributedText(from: tv)
+            syncStyleSnapshot(from: tv)
+            recomputeHeightAndHeadings(for: tv)
+            updateCursorAndSlashMenu(in: tv)
+            syncUndoRedoState(from: tv)
+        }
+
+        private func pushUndoSnapshot(for tv: UITextView, clearRedo: Bool = true) {
+            guard !suppressNextUndoPush else { return }
+            let snap = captureUndoSnapshot(for: tv)
+            undoStack.append(snap)
+            if undoStack.count > maxUndoDepth { undoStack.removeFirst() }
+            if clearRedo { redoStack.removeAll() }
+            syncUndoRedoState(from: tv)
+        }
+
+        private func pushWordBoundaryUndoForInsertion(text: String, range: NSRange, in tv: UITextView) {
+            // Multi-character inserts (paste, dictation, multi-char autocorrect) get their own undo step.
+            guard text.count == 1, let ch = text.first else {
+                activeEditGroup = .none
+                lastEditEndLocation = nil
+                pushUndoSnapshot(for: tv)
+                return
+            }
+            let isSpace = ch.isWhitespace || ch.isNewline
+            let isContiguous = (activeEditGroup == .typingWord) && (lastEditEndLocation == range.location)
+            if !isContiguous || (lastTypedWasWhitespace && !isSpace) {
+                pushUndoSnapshot(for: tv)
+            }
+            activeEditGroup = .typingWord
+            lastTypedWasWhitespace = isSpace
+            lastEditEndLocation = range.location + text.utf16.count
+        }
+
+        private func pushWordBoundaryUndoForDeletion(range: NSRange, ns: NSString, in tv: UITextView) {
+            guard range.length == 1, NSMaxRange(range) <= ns.length else {
+                activeEditGroup = .none
+                lastEditEndLocation = nil
+                pushUndoSnapshot(for: tv)
+                return
+            }
+            let deletedSlice = ns.substring(with: range)
+            let isSpace = deletedSlice.first.map { $0.isWhitespace || $0.isNewline } ?? false
+            let isContiguous = (activeEditGroup == .deletingWord) && (lastEditEndLocation == NSMaxRange(range))
+            if !isContiguous || (lastDeletedWasWhitespace && !isSpace) {
+                pushUndoSnapshot(for: tv)
+            }
+            activeEditGroup = .deletingWord
+            lastDeletedWasWhitespace = isSpace
+            lastEditEndLocation = range.location
+        }
+
         private func replaceWithUndo(in tv: UITextView, range: NSRange, replacement: NSAttributedString) {
+            activeEditGroup = .none
+            lastEditEndLocation = nil
             let safeLoc = max(0, min(range.location, tv.textStorage.length))
             let safeLen = max(0, min(range.length, tv.textStorage.length - safeLoc))
             let safeRange = NSRange(location: safeLoc, length: safeLen)
-            let prev = NSAttributedString(attributedString: tv.attributedText)
-            registerAttributedSnapshotUndo(tv: tv, previous: prev)
+            pushUndoSnapshot(for: tv)
+            isApplyingUndoRedo = true
             tv.textStorage.beginEditing()
             tv.textStorage.replaceCharacters(in: safeRange, with: replacement)
             tv.textStorage.endEditing()
+            isApplyingUndoRedo = false
             saveAttributedText(from: tv)
             recomputeHeightAndHeadings(for: tv)
             syncUndoRedoState(from: tv)
         }
 
         private func registerAttributedSnapshotUndo(tv: UITextView, previous: NSAttributedString) {
-            let prevSel = tv.selectedRange
-            tv.undoManager?.registerUndo(withTarget: self) { target in
-                guard let liveTV = target.attachedTextView else { return }
-                let current = NSAttributedString(attributedString: liveTV.attributedText)
-                target.registerAttributedSnapshotUndo(tv: liveTV, previous: current)
-                liveTV.attributedText = previous
-                let safeLoc = min(prevSel.location, previous.length)
-                liveTV.selectedRange = NSRange(location: safeLoc, length: 0)
-                target.saveAttributedText(from: liveTV)
-                target.recomputeHeightAndHeadings(for: liveTV)
-                target.syncUndoRedoState(from: liveTV)
+            guard !suppressNextUndoPush else { return }
+            activeEditGroup = .none
+            lastEditEndLocation = nil
+            var attrs = tv.typingAttributes
+            if previous.length == 0 {
+                stripLinkFormatting(from: &attrs)
+            }
+            let snap = TextUndoSnapshot(
+                attributedText: previous,
+                selectedRange: tv.selectedRange,
+                typingAttributes: attrs
+            )
+            undoStack.append(snap)
+            if undoStack.count > maxUndoDepth { undoStack.removeFirst() }
+            redoStack.removeAll()
+            syncUndoRedoState(from: tv)
+        }
+
+        private func removeLink(in tv: UITextView, charLocation: Int?) {
+            activeEditGroup = .none
+            lastEditEndLocation = nil
+            let storage = tv.textStorage
+            let sel = tv.selectedRange
+            var removedAny = false
+
+            if charLocation == nil && sel.length > 0 && rangeContainsLink(in: storage, range: sel) {
+                let safeLoc = max(0, min(sel.location, storage.length))
+                let safeLen = max(0, min(sel.length, storage.length - safeLoc))
+                let safeSel = NSRange(location: safeLoc, length: safeLen)
+                var linkRanges: [NSRange] = []
+                storage.enumerateAttribute(.link, in: safeSel, options: []) { val, subRange, _ in
+                    if val != nil { linkRanges.append(subRange) }
+                }
+                if !linkRanges.isEmpty {
+                    pushUndoSnapshot(for: tv)
+                    storage.beginEditing()
+                    for r in linkRanges {
+                        storage.removeAttribute(.link, range: r)
+                        storage.removeAttribute(.underlineStyle, range: r)
+                        storage.addAttribute(.foregroundColor, value: parent.defaultForeground, range: r)
+                    }
+                    storage.endEditing()
+                    removedAny = true
+                }
+            } else if storage.length > 0 {
+                let probe: Int?
+                if let charLocation, charLocation >= 0, charLocation < storage.length,
+                   storage.attribute(.link, at: charLocation, effectiveRange: nil) != nil {
+                    probe = charLocation
+                } else {
+                    probe = linkProbeLocation(in: storage, selection: sel)
+                }
+                if let probe {
+                    var eff = NSRange(location: NSNotFound, length: 0)
+                    if storage.attribute(.link, at: probe, effectiveRange: &eff) != nil,
+                       eff.location != NSNotFound, eff.length > 0 {
+                        pushUndoSnapshot(for: tv)
+                        storage.beginEditing()
+                        storage.removeAttribute(.link, range: eff)
+                        storage.removeAttribute(.underlineStyle, range: eff)
+                        storage.addAttribute(.foregroundColor, value: parent.defaultForeground, range: eff)
+                        storage.endEditing()
+                        removedAny = true
+                    }
+                }
+            }
+
+            tv.typingAttributes.removeValue(forKey: .link)
+            tv.typingAttributes.removeValue(forKey: .underlineStyle)
+            tv.typingAttributes[.foregroundColor] = parent.defaultForeground
+            pendingStripLinkFormatting = false
+
+            if removedAny {
+                saveAttributedText(from: tv)
+                recomputeHeightAndHeadings(for: tv)
+            }
+            syncStyleSnapshot(from: tv)
+            syncUndoRedoState(from: tv)
+        }
+
+        private func isHeadingFont(_ font: UIFont?) -> Bool {
+            guard let font else { return false }
+            if font.fontName.lowercased().contains("menlo") { return false }
+            let isBold = font.fontDescriptor.symbolicTraits.contains(.traitBold)
+            return font.pointSize >= 18 || (font.pointSize >= 16 && isBold)
+        }
+
+        private func cleanBodyFontFamily(from font: UIFont?) -> String {
+            guard let font else { return "System" }
+            let fam = font.familyName
+            if fam.isEmpty || fam.hasPrefix(".") || fam.lowercased().contains("menlo") {
+                return "System"
+            }
+            return fam
+        }
+
+        private func cleanBodyAttributes(basedOn font: UIFont?) -> [NSAttributedString.Key: Any] {
+            let bodyFont = resolveUIFont(
+                family: cleanBodyFontFamily(from: font),
+                size: TextDocBlockStyle.body.defaultFontSize,
+                bold: false,
+                italic: false
+            )
+            let para = NSMutableParagraphStyle()
+            para.alignment = .left
+            return [
+                .font: bodyFont,
+                .foregroundColor: parent.defaultForeground,
+                .paragraphStyle: para
+            ]
+        }
+
+        private func linkProbeLocation(in storage: NSTextStorage, selection: NSRange) -> Int? {
+            guard storage.length > 0 else { return nil }
+            let loc = max(0, min(selection.location, storage.length))
+            if loc < storage.length, storage.attribute(.link, at: loc, effectiveRange: nil) != nil {
+                return loc
+            }
+            if selection.length > 0 {
+                let end = min(storage.length, NSMaxRange(selection))
+                for idx in loc..<end {
+                    if storage.attribute(.link, at: idx, effectiveRange: nil) != nil {
+                        return idx
+                    }
+                }
+            }
+            if loc > 0, storage.attribute(.link, at: loc - 1, effectiveRange: nil) != nil {
+                return loc - 1
+            }
+            return nil
+        }
+
+        private func rangeContainsLink(in storage: NSTextStorage, range: NSRange) -> Bool {
+            guard storage.length > 0, range.length > 0 else { return false }
+            let safeLoc = max(0, min(range.location, storage.length))
+            let safeLen = max(0, min(range.length, storage.length - safeLoc))
+            guard safeLen > 0 else { return false }
+            var found = false
+            storage.enumerateAttribute(.link, in: NSRange(location: safeLoc, length: safeLen), options: []) { val, _, stop in
+                if val != nil {
+                    found = true
+                    stop.pointee = true
+                }
+            }
+            return found
+        }
+
+        private func isCaretStrictlyInsideLink(in tv: UITextView, at location: Int) -> Bool {
+            let storage = tv.textStorage
+            guard location > 0, location < storage.length else { return false }
+            guard let left = storage.attribute(.link, at: location - 1, effectiveRange: nil),
+                  let right = storage.attribute(.link, at: location, effectiveRange: nil) else {
+                return false
+            }
+            let leftStr = (left as? URL)?.absoluteString ?? (left as? String)
+            let rightStr = (right as? URL)?.absoluteString ?? (right as? String)
+            guard let leftStr, let rightStr else { return false }
+            return leftStr == rightStr
+        }
+
+        private func isLinkBlueColor(_ color: UIColor?) -> Bool {
+            guard let color else { return false }
+            if color == UIColor.systemBlue { return true }
+            var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+            var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+            guard color.getRed(&r1, green: &g1, blue: &b1, alpha: &a1),
+                  UIColor.systemBlue.getRed(&r2, green: &g2, blue: &b2, alpha: &a2) else {
+                return false
+            }
+            return abs(r1 - r2) < 0.06 && abs(g1 - g2) < 0.06 && abs(b1 - b2) < 0.06
+        }
+
+        private func stripLinkFormatting(from attrs: inout [NSAttributedString.Key: Any]) {
+            let hadLink = attrs[.link] != nil
+            attrs.removeValue(forKey: .link)
+            if hadLink || isLinkBlueColor(attrs[.foregroundColor] as? UIColor) {
+                attrs.removeValue(forKey: .underlineStyle)
+                attrs[.foregroundColor] = parent.defaultForeground
+            }
+        }
+
+        private func sanitizeLinkTypingAttributesIfNeeded(in tv: UITextView, forceStripLink: Bool) {
+            let sel = tv.selectedRange
+            guard sel.length == 0 else { return }
+            let outsideOrEmpty = tv.textStorage.length == 0 || !isCaretStrictlyInsideLink(in: tv, at: sel.location)
+            guard forceStripLink || outsideOrEmpty else { return }
+            let hadLink = tv.typingAttributes[.link] != nil
+            if hadLink || forceStripLink {
+                stripLinkFormatting(from: &tv.typingAttributes)
             }
         }
 
@@ -2965,8 +3531,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func syncUndoRedoState(from tv: UITextView) {
-            let u = tv.undoManager?.canUndo ?? false
-            let r = tv.undoManager?.canRedo ?? false
+            let u = !undoStack.isEmpty
+            let r = !redoStack.isEmpty
             DispatchQueue.main.async {
                 if self.parent.canUndo != u { self.parent.canUndo = u }
                 if self.parent.canRedo != r { self.parent.canRedo = r }
@@ -3048,12 +3614,28 @@ private struct TextDocRichTextView: UIViewRepresentable {
             } else if font.pointSize >= 16 && traits.contains(.traitBold) {
                 block = .heading4
             }
+            let hasLinkAtCursorOrSel: Bool = {
+                if tv.selectedRange.length > 0 {
+                    return rangeContainsLink(in: tv.textStorage, range: tv.selectedRange)
+                }
+                return isCaretStrictlyInsideLink(in: tv, at: selLoc)
+            }()
+            let activeLinkURL: String? = {
+                guard hasLinkAtCursorOrSel else { return nil }
+                let probe = tv.selectedRange.length > 0
+                    ? linkProbeLocation(in: tv.textStorage, selection: tv.selectedRange)
+                    : (selLoc < tv.textStorage.length ? selLoc : nil)
+                guard let probe, let val = tv.textStorage.attribute(.link, at: probe, effectiveRange: nil) else { return nil }
+                return (val as? URL)?.absoluteString ?? (val as? String)
+            }()
             let snap = TextDocStyleSnapshot(
                 blockStyle: block,
                 isBold: traits.contains(.traitBold),
                 isItalic: traits.contains(.traitItalic),
                 isUnderline: ((attrs[.underlineStyle] as? Int) ?? 0) != 0,
                 isStrikethrough: ((attrs[.strikethroughStyle] as? Int) ?? 0) != 0,
+                isLink: hasLinkAtCursorOrSel,
+                activeLinkURLString: activeLinkURL,
                 alignmentRaw: alignRaw,
                 fontFamily: font.familyName.isEmpty ? "System" : font.familyName,
                 fontSize: font.pointSize
