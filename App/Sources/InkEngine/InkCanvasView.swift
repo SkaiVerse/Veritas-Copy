@@ -1166,8 +1166,18 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 } else {
                     finalDelta = renderer.selectedStrokeTranslation
                 }
+                let anchorPt = lassoDragAnchor ?? samples.last?.position ?? .zero
+                let dragPixels = hypot(finalDelta.x, finalDelta.y) * Double(renderer.viewport.zoom)
                 isDraggingLassoSelection = false
                 lassoDragAnchor = nil
+                if dragPixels < 5.0 {
+                    // Pencil/stylus tap inside an active lasso selection (e.g. picking a Key Object)
+                    interactionDelegate?.canvasDidUpdateLassoDrag(translation: .zero, ended: true)
+                    renderer.selectedStrokeTranslation = .zero
+                    mtkView.setNeedsDisplay()
+                    interactionDelegate?.canvasDidSingleFingerTapCanvas(at: samples.last?.position ?? anchorPt)
+                    return
+                }
                 interactionDelegate?.canvasDidUpdateLassoDrag(translation: finalDelta, ended: true)
                 renderer.selectedStrokeTranslation = .zero
                 mtkView.setNeedsDisplay()

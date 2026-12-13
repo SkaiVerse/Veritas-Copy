@@ -43,6 +43,9 @@ public struct TextDocumentEditorView: View {
     @State private var activeStyleSnapshot = TextDocStyleSnapshot()
     @State private var showFontPicker = false
     @State private var fontSearchQuery = ""
+    @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
+    @State private var editingQuickSwatchIndex: Int?
+    @State private var swatchDraftColor: Color = .blue
     @State private var selectedTableID: UUID?
     @State private var editingTableCell: VeritasTableCellSelection?
     @State private var showCellFillPopover = false
@@ -822,7 +825,8 @@ public struct TextDocumentEditorView: View {
                     fontFamilyPopover
                 }
 
-                ForEach(quickColors, id: \.self) { c in
+                ForEach(Array(quickColors.enumerated()), id: \.offset) { idx, c in
+                    let isEditing = editingQuickSwatchIndex == idx
                     Button {
                         dispatchCommand(.setTextColor(c))
                     } label: {
@@ -832,6 +836,58 @@ public struct TextDocumentEditorView: View {
                             .overlay(Circle().stroke(Color.primary.opacity(0.25), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            swatchDraftColor = Color(rgba: c)
+                            editingQuickSwatchIndex = idx
+                        } label: {
+                            Label("Customize Swatch Color...", systemImage: "paintpalette")
+                        }
+                        Button(role: .destructive) {
+                            customQuickColors = nil
+                            UserDefaults.standard.removeObject(forKey: Self.quickColorsDefaultsKey)
+                        } label: {
+                            Label("Reset Swatches to Defaults", systemImage: "arrow.counterclockwise")
+                        }
+                    }
+                    .popover(isPresented: Binding(
+                        get: { isEditing },
+                        set: { if !$0 && isEditing { editingQuickSwatchIndex = nil } }
+                    )) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("Customize Color")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Done") { editingQuickSwatchIndex = nil }
+                                    .font(.caption.weight(.semibold))
+                            }
+                            ColorPicker("Color", selection: $swatchDraftColor, supportsOpacity: false)
+                                .font(.caption)
+                                .onChange(of: swatchDraftColor) { _, picked in
+                                    let ui = UIColor(picked)
+                                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+                                    ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+                                    let rgba = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 1.0)
+                                    var base = customQuickColors ?? Self.defaultQuickColors(isPaperDark: isPaperDark)
+                                    if base.indices.contains(idx) {
+                                        base[idx] = rgba
+                                        customQuickColors = base
+                                        Self.persistQuickColors(base)
+                                        dispatchCommand(.setTextColor(rgba))
+                                    }
+                                }
+                            Button("Reset All to Defaults", role: .destructive) {
+                                customQuickColors = nil
+                                UserDefaults.standard.removeObject(forKey: Self.quickColorsDefaultsKey)
+                                editingQuickSwatchIndex = nil
+                            }
+                            .font(.caption)
+                        }
+                        .padding(14)
+                        .frame(width: 220)
+                    }
                 }
             }
             .foregroundStyle(palette.primaryText)
@@ -1562,7 +1618,9 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - Actions & Helpers
 
-    private var quickColors: [ColorRGBA] {
+    private static let quickColorsDefaultsKey = "com.veritas.textEditorQuickColors.v1"
+
+    private static func defaultQuickColors(isPaperDark: Bool) -> [ColorRGBA] {
         [
             isPaperDark ? ColorRGBA(r: 0.94, g: 0.94, b: 0.95, a: 1) : ColorRGBA(r: 0.10, g: 0.11, b: 0.13, a: 1),
             ColorRGBA(hex: "#2563EB"),
@@ -1571,6 +1629,25 @@ public struct TextDocumentEditorView: View {
             ColorRGBA(hex: "#CA8A04"),
             ColorRGBA(hex: "#9333EA")
         ]
+    }
+
+    private static func loadPersistedQuickColors() -> [ColorRGBA]? {
+        if let data = UserDefaults.standard.data(forKey: quickColorsDefaultsKey),
+           let decoded = try? JSONDecoder().decode([ColorRGBA].self, from: data),
+           !decoded.isEmpty {
+            return decoded
+        }
+        return nil
+    }
+
+    private static func persistQuickColors(_ colors: [ColorRGBA]) {
+        if let data = try? JSONEncoder().encode(colors) {
+            UserDefaults.standard.set(data, forKey: quickColorsDefaultsKey)
+        }
+    }
+
+    private var quickColors: [ColorRGBA] {
+        customQuickColors ?? Self.defaultQuickColors(isPaperDark: isPaperDark)
     }
 
     private var wordCount: Int {

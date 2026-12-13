@@ -143,6 +143,34 @@ public enum CanvasSelectionTransforms {
         return u
     }
 
+    /// IDs and rects of all selected elements (ordered smallest-area-last so
+    /// overlays / hit-testers can put smaller nested items on top).
+    public static func selectedElementRects(of doc: VeritasDocument, selection: CanvasSelectionSets) -> [(id: UUID, rect: RectD)] {
+        elementRefs(of: doc, selection: selection).map { ($0.id, $0.rect) }
+    }
+
+    /// Bounding rect of a specific selected element (e.g. locked Key Object).
+    public static func rectForSelectedElement(id: UUID, in doc: VeritasDocument, selection: CanvasSelectionSets) -> RectD? {
+        elementRefs(of: doc, selection: selection).first(where: { $0.id == id })?.rect
+    }
+
+    /// Hit-tests all selected elements at `point`, preferring smaller enclosed
+    /// items first (so small objects inside larger containers remain clickable).
+    public static func hitTestSelectedElement(
+        at point: Vec2,
+        in doc: VeritasDocument,
+        selection: CanvasSelectionSets,
+        tolerance: Double = 10.0
+    ) -> UUID? {
+        let refs = elementRefs(of: doc, selection: selection)
+        let matches = refs.reversed().filter {
+            $0.rect.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+        }
+        return matches.min(by: {
+            ($0.rect.width * $0.rect.height) < ($1.rect.width * $1.rect.height)
+        })?.id
+    }
+
     private static func elementRefs(of doc: VeritasDocument, selection: CanvasSelectionSets) -> [SelectionElementRef] {
         var refs: [SelectionElementRef] = []
         refs.reserveCapacity(selection.count)

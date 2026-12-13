@@ -42,21 +42,21 @@ public struct ToolbarToolStyleState: Codable, Equatable {
     public var pointerWidth: Double = 5.0
     public var pointerHasTail: Bool = true
 
-    public var quickPenColors: [ColorRGBA] = [
+    public static let defaultQuickPenColors: [ColorRGBA] = [
         .black,
         .veritasBlue,
         .veritasRed,
         .veritasGreen
     ]
 
-    public var quickHighlighterColors: [ColorRGBA] = [
+    public static let defaultQuickHighlighterColors: [ColorRGBA] = [
         ColorRGBA(hex: "#FFFF00", alpha: 0.42),
         ColorRGBA(hex: "#00FFFF", alpha: 0.42),
         ColorRGBA(hex: "#60BA46", alpha: 0.42),
         ColorRGBA(hex: "#FF6FB5", alpha: 0.42)
     ]
 
-    public var quickTapeColors: [ColorRGBA] = [
+    public static let defaultQuickTapeColors: [ColorRGBA] = [
         ColorRGBA(hex: "#F6C33D"),
         ColorRGBA(hex: "#8E63F4"),
         ColorRGBA(hex: "#3DBCC8"),
@@ -65,12 +65,20 @@ public struct ToolbarToolStyleState: Codable, Equatable {
         ColorRGBA(hex: "#FF6FB5")
     ]
 
-    public var quickPointerColors: [ColorRGBA] = [
+    public static let defaultQuickPointerColors: [ColorRGBA] = [
         .veritasRed,
         ColorRGBA(hex: "#F5A623"),
         .veritasGreen,
         .veritasBlue
     ]
+
+    public var quickPenColors: [ColorRGBA] = ToolbarToolStyleState.defaultQuickPenColors
+
+    public var quickHighlighterColors: [ColorRGBA] = ToolbarToolStyleState.defaultQuickHighlighterColors
+
+    public var quickTapeColors: [ColorRGBA] = ToolbarToolStyleState.defaultQuickTapeColors
+
+    public var quickPointerColors: [ColorRGBA] = ToolbarToolStyleState.defaultQuickPointerColors
 
     public static let palette24Hex: [String] = [
         "#FFD60A", "#FF9F0A", "#FF375F", "#FF2D55", "#AF52DE", "#5E5CE6", "#006FFF", "#32ADE6",
@@ -160,6 +168,8 @@ public struct FloatingToolbarView: View {
     /// Distribute-spacing callback carrying the optional fixed gap in points
     /// (nil = equalize the empty gaps between the objects).
     public var onDistributeSelection: ((_ horizontal: Bool, _ spacingPoints: Double?) -> Void)? = nil
+    @Binding public var keyObjectAnchorID: UUID?
+    @Binding public var isKeyObjectAnchorActive: Bool
 
     @State private var showPenPopover = false
     @State private var showStyleStabilizationPopover = false
@@ -176,6 +186,8 @@ public struct FloatingToolbarView: View {
     @State private var tapeCustomColor: Color = .yellow
     @State private var shapeFillCustomColor: Color = .blue
     @State private var shapeStrokeCustomColor: Color = .black
+    @State private var editingSwatchTarget: SwatchEditTarget?
+    @State private var swatchEditorDraftColor: Color = .blue
     @State private var dockDragTranslation: CGSize = .zero
     /// Hovered tool name + frame (in `floatingToolbarSpace`) shown as a pill
     /// above the toolbar — rendered outside the tools ScrollView so it is never
@@ -218,6 +230,8 @@ public struct FloatingToolbarView: View {
         onDragDockStateChanged: ((ToolbarDockEdge?) -> Void)? = nil,
         isInfiniteCanvas: Bool = false,
         selectedElementCount: Int = 0,
+        keyObjectAnchorID: Binding<UUID?> = .constant(nil),
+        isKeyObjectAnchorActive: Binding<Bool> = .constant(false),
         onAlignSelection: ((SelectionAlignmentCommand) -> Void)? = nil,
         onDistributeSelection: ((_ horizontal: Bool, _ spacingPoints: Double?) -> Void)? = nil
     ) {
@@ -244,6 +258,8 @@ public struct FloatingToolbarView: View {
         self.onDragDockStateChanged = onDragDockStateChanged
         self.isInfiniteCanvas = isInfiniteCanvas
         self.selectedElementCount = selectedElementCount
+        self._keyObjectAnchorID = keyObjectAnchorID
+        self._isKeyObjectAnchorActive = isKeyObjectAnchorActive
         self.onAlignSelection = onAlignSelection
         self.onDistributeSelection = onDistributeSelection
     }
@@ -569,6 +585,7 @@ public struct FloatingToolbarView: View {
             switch activeTool {
             case .pen, .fountain, .calligraphy:
                 inkSubTray(
+                    paletteKind: .ink,
                     colors: styleState.quickPenColors,
                     selectedColor: $styleState.penColor,
                     selectedWidth: $styleState.penWidth,
@@ -577,6 +594,7 @@ public struct FloatingToolbarView: View {
                 )
             case .pencil:
                 inkSubTray(
+                    paletteKind: .ink,
                     colors: styleState.quickPenColors,
                     selectedColor: $styleState.pencilColor,
                     selectedWidth: $styleState.pencilWidth,
@@ -585,6 +603,7 @@ public struct FloatingToolbarView: View {
                 )
             case .highlighter:
                 inkSubTray(
+                    paletteKind: .highlighter,
                     colors: styleState.quickHighlighterColors,
                     selectedColor: $styleState.highlighterColor,
                     selectedWidth: $styleState.highlighterWidth,
@@ -706,13 +725,246 @@ public struct FloatingToolbarView: View {
                     .onChange(of: selection.wrappedValue) { _, newColor in
                         onPickCustom(newColor)
                     }
+
+                if activeTool == .pen || activeTool == .fountain || activeTool == .calligraphy || activeTool == .pencil || activeTool == .highlighter || activeTool == .tape {
+                    let kind: SwatchPaletteKind = activeTool == .highlighter ? .highlighter : (activeTool == .tape ? .tape : .ink)
+                    let currentSwatches = swatches(for: kind)
+                    Divider()
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Save to Quick Swatch")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Reset") {
+                                resetAllSwatches(for: kind)
+                            }
+                            .font(.caption2.weight(.semibold))
+                        }
+                        HStack(spacing: 8) {
+                            ForEach(Array(currentSwatches.enumerated()), id: \.offset) { idx, c in
+                                let disp = displaySwatchColor(c)
+                                Button {
+                                    replaceSwatch(activeColor, at: idx, for: kind)
+                                } label: {
+                                    ZStack {
+                                        Circle()
+                                            .fill(Color(rgba: disp))
+                                            .frame(width: 22, height: 22)
+                                            .overlay(Circle().stroke(Color.primary.opacity(0.28), lineWidth: 1))
+                                        Image(systemName: "arrow.down.circle.fill")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundStyle(.white, palette.accentBlue)
+                                            .offset(x: 8, y: 8)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .help("Replace swatch \(idx + 1) with current color")
+                            }
+                        }
+                    }
+                }
             }
             .padding(14)
             .frame(width: 248)
         }
     }
 
+    private func customizableSwatchButton(
+        color: ColorRGBA,
+        index: Int,
+        kind: SwatchPaletteKind,
+        selectedColor: Binding<ColorRGBA>,
+        applyDarkInversion: Bool
+    ) -> some View {
+        let isSelected = colorsMatch(color, selectedColor.wrappedValue)
+        let display = applyDarkInversion ? displaySwatchColor(color) : color
+        let isEditingThis = editingSwatchTarget == SwatchEditTarget(kind: kind, index: index)
+        let alphaOverride = (kind == .highlighter) ? 0.42 : 1.0
+
+        return Button {
+            selectedColor.wrappedValue = color
+        } label: {
+            ZStack {
+                if isSelected {
+                    Circle()
+                        .stroke(palette.accentBlue, lineWidth: 2.2)
+                        .frame(width: 28, height: 28)
+                } else {
+                    Circle()
+                        .stroke(palette.pillBorder, lineWidth: 1)
+                        .frame(width: 24, height: 24)
+                }
+                Circle()
+                    .fill(Color(rgba: display))
+                    .frame(width: 22, height: 22)
+            }
+            .frame(width: 36, height: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                swatchEditorDraftColor = Color(rgba: display)
+                editingSwatchTarget = SwatchEditTarget(kind: kind, index: index)
+            } label: {
+                Label("Customize Swatch Color...", systemImage: "paintpalette")
+            }
+
+            Button {
+                replaceSwatch(selectedColor.wrappedValue, at: index, for: kind)
+            } label: {
+                Label("Set to Current Color", systemImage: "eyedropper")
+            }
+
+            Divider()
+
+            Button {
+                resetSingleSwatch(at: index, for: kind)
+                if let defaults = defaultSwatches(for: kind).dropFirst(index).first {
+                    selectedColor.wrappedValue = defaults
+                }
+            } label: {
+                Label("Reset This Swatch", systemImage: "arrow.uturn.backward")
+            }
+
+            Button(role: .destructive) {
+                resetAllSwatches(for: kind)
+            } label: {
+                Label("Reset All Swatches to Defaults", systemImage: "arrow.counterclockwise")
+            }
+        }
+        .popover(isPresented: Binding(
+            get: { isEditingThis },
+            set: { if !$0 && isEditingThis { editingSwatchTarget = nil } }
+        )) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Customize Swatch \(index + 1)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Done") {
+                        editingSwatchTarget = nil
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
+                    ForEach(ToolbarToolStyleState.palette24Hex, id: \.self) { hex in
+                        let base = ColorRGBA(hex: hex, alpha: alphaOverride)
+                        let disp = applyDarkInversion ? displaySwatchColor(base) : base
+                        let isSel = colorsMatch(base, swatches(for: kind)[safe: index] ?? base)
+                        Button {
+                            replaceSwatch(base, at: index, for: kind)
+                            selectedColor.wrappedValue = base
+                            swatchEditorDraftColor = Color(rgba: disp)
+                        } label: {
+                            Circle()
+                                .fill(Color(rgba: disp))
+                                .frame(width: 22, height: 22)
+                                .overlay(
+                                    Circle().stroke(isSel ? palette.accentBlue : Color.primary.opacity(0.25), lineWidth: isSel ? 2.2 : 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Divider()
+
+                ColorPicker("Custom Color", selection: $swatchEditorDraftColor, supportsOpacity: false)
+                    .font(.caption)
+                    .onChange(of: swatchEditorDraftColor) { _, picked in
+                        let ui = UIColor(picked)
+                        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+                        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+                        let newRGBA = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: alphaOverride)
+                        replaceSwatch(newRGBA, at: index, for: kind)
+                        selectedColor.wrappedValue = newRGBA
+                    }
+
+                HStack {
+                    Button("Reset Swatch") {
+                        resetSingleSwatch(at: index, for: kind)
+                        if let restored = swatches(for: kind)[safe: index] {
+                            selectedColor.wrappedValue = restored
+                            swatchEditorDraftColor = Color(rgba: restored)
+                        }
+                    }
+                    .font(.caption)
+                    Spacer()
+                    Button("Reset All", role: .destructive) {
+                        resetAllSwatches(for: kind)
+                        if let restored = swatches(for: kind)[safe: index] {
+                            selectedColor.wrappedValue = restored
+                            swatchEditorDraftColor = Color(rgba: restored)
+                        }
+                    }
+                    .font(.caption)
+                }
+            }
+            .padding(14)
+            .frame(width: 248)
+        }
+    }
+
+    private func swatches(for kind: SwatchPaletteKind) -> [ColorRGBA] {
+        switch kind {
+        case .ink: return styleState.quickPenColors
+        case .highlighter: return styleState.quickHighlighterColors
+        case .tape: return styleState.quickTapeColors
+        case .pointer: return styleState.quickPointerColors
+        }
+    }
+
+    private func defaultSwatches(for kind: SwatchPaletteKind) -> [ColorRGBA] {
+        switch kind {
+        case .ink: return ToolbarToolStyleState.defaultQuickPenColors
+        case .highlighter: return ToolbarToolStyleState.defaultQuickHighlighterColors
+        case .tape: return ToolbarToolStyleState.defaultQuickTapeColors
+        case .pointer: return ToolbarToolStyleState.defaultQuickPointerColors
+        }
+    }
+
+    private func replaceSwatch(_ color: ColorRGBA, at index: Int, for kind: SwatchPaletteKind) {
+        switch kind {
+        case .ink:
+            if styleState.quickPenColors.indices.contains(index) {
+                styleState.quickPenColors[index] = color
+            }
+        case .highlighter:
+            if styleState.quickHighlighterColors.indices.contains(index) {
+                styleState.quickHighlighterColors[index] = ColorRGBA(r: color.r, g: color.g, b: color.b, a: 0.42)
+            }
+        case .tape:
+            if styleState.quickTapeColors.indices.contains(index) {
+                styleState.quickTapeColors[index] = ColorRGBA(r: color.r, g: color.g, b: color.b, a: 1.0)
+            }
+        case .pointer:
+            if styleState.quickPointerColors.indices.contains(index) {
+                styleState.quickPointerColors[index] = ColorRGBA(r: color.r, g: color.g, b: color.b, a: 1.0)
+            }
+        }
+    }
+
+    private func resetSingleSwatch(at index: Int, for kind: SwatchPaletteKind) {
+        let defs = defaultSwatches(for: kind)
+        guard defs.indices.contains(index) else { return }
+        replaceSwatch(defs[index], at: index, for: kind)
+    }
+
+    private func resetAllSwatches(for kind: SwatchPaletteKind) {
+        switch kind {
+        case .ink: styleState.quickPenColors = ToolbarToolStyleState.defaultQuickPenColors
+        case .highlighter: styleState.quickHighlighterColors = ToolbarToolStyleState.defaultQuickHighlighterColors
+        case .tape: styleState.quickTapeColors = ToolbarToolStyleState.defaultQuickTapeColors
+        case .pointer: styleState.quickPointerColors = ToolbarToolStyleState.defaultQuickPointerColors
+        }
+    }
+
     private func inkSubTray(
+        paletteKind: SwatchPaletteKind,
         colors: [ColorRGBA],
         selectedColor: Binding<ColorRGBA>,
         selectedWidth: Binding<Double>,
@@ -721,30 +973,14 @@ public struct FloatingToolbarView: View {
     ) -> some View {
         adaptiveStack(spacing: 8) {
             Group {
-                ForEach(colors, id: \.self) { c in
-                    let isSelected = colorsMatch(c, selectedColor.wrappedValue)
-                    let display = displaySwatchColor(c)
-                    Button {
-                        selectedColor.wrappedValue = c
-                    } label: {
-                        ZStack {
-                            if isSelected {
-                                Circle()
-                                    .stroke(palette.accentBlue, lineWidth: 2.2)
-                                    .frame(width: 28, height: 28)
-                            } else {
-                                Circle()
-                                    .stroke(palette.pillBorder, lineWidth: 1)
-                                    .frame(width: 24, height: 24)
-                            }
-                            Circle()
-                                .fill(Color(rgba: display))
-                                .frame(width: 22, height: 22)
-                        }
-                        .frame(width: 36, height: 36)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                ForEach(Array(colors.enumerated()), id: \.offset) { idx, c in
+                    customizableSwatchButton(
+                        color: c,
+                        index: idx,
+                        kind: paletteKind,
+                        selectedColor: selectedColor,
+                        applyDarkInversion: true
+                    )
                 }
 
                 rainbowColorButton(
@@ -1045,29 +1281,14 @@ public struct FloatingToolbarView: View {
 
     private var tapeSubTray: some View {
         adaptiveStack(spacing: 8) {
-            ForEach(styleState.quickTapeColors, id: \.self) { c in
-                let isSelected = colorsMatch(c, styleState.tapeColor)
-                Button {
-                    styleState.tapeColor = c
-                } label: {
-                    ZStack {
-                        if isSelected {
-                            Circle()
-                                .stroke(palette.accentBlue, lineWidth: 2.2)
-                                .frame(width: 28, height: 28)
-                        } else {
-                            Circle()
-                                .stroke(palette.pillBorder, lineWidth: 1)
-                                .frame(width: 24, height: 24)
-                        }
-                        Circle()
-                            .fill(Color(rgba: c))
-                            .frame(width: 22, height: 22)
-                    }
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+            ForEach(Array(styleState.quickTapeColors.enumerated()), id: \.offset) { idx, c in
+                customizableSwatchButton(
+                    color: c,
+                    index: idx,
+                    kind: .tape,
+                    selectedColor: $styleState.tapeColor,
+                    applyDarkInversion: false
+                )
             }
 
             rainbowColorButton(
@@ -1198,21 +1419,14 @@ public struct FloatingToolbarView: View {
 
     private var pointerSubTray: some View {
         adaptiveStack(spacing: 10) {
-            ForEach(styleState.quickPointerColors, id: \.self) { c in
-                let isSelected = colorsMatch(c, styleState.pointerColor)
-                Button {
-                    styleState.pointerColor = c
-                } label: {
-                    Circle()
-                        .fill(Color(rgba: c))
-                        .frame(width: 22, height: 22)
-                        .overlay(
-                            Circle()
-                                .stroke(isSelected ? palette.accentBlue : palette.pillBorder, lineWidth: isSelected ? 2.5 : 1)
-                                .padding(-3)
-                        )
-                }
-                .buttonStyle(.plain)
+            ForEach(Array(styleState.quickPointerColors.enumerated()), id: \.offset) { idx, c in
+                customizableSwatchButton(
+                    color: c,
+                    index: idx,
+                    kind: .pointer,
+                    selectedColor: $styleState.pointerColor,
+                    applyDarkInversion: false
+                )
             }
 
             if isVerticalDock {
@@ -1717,13 +1931,18 @@ public struct FloatingToolbarView: View {
                 isSelected: anchor == .selection
             ) {
                 alignmentAnchor = .selection
+                isKeyObjectAnchorActive = false
             }
             alignmentModeButton(
                 glyph: .alignToKeyObject,
-                label: "Align to Key Object (largest object stays fixed)",
-                isSelected: anchor == .keyObject
+                label: keyObjectAnchorID != nil
+                    ? "Align to Key Object (tap another selected object to change key)"
+                    : "Align to Key Object (tap a selected object to lock it)",
+                isSelected: anchor == .keyObject,
+                accentOverride: (anchor == .keyObject) ? Color.orange : nil
             ) {
                 alignmentAnchor = .keyObject
+                isKeyObjectAnchorActive = true
             }
             if !isInfiniteCanvas {
                 alignmentModeButton(
@@ -1732,7 +1951,26 @@ public struct FloatingToolbarView: View {
                     isSelected: anchor == .page
                 ) {
                     alignmentAnchor = .page
+                    isKeyObjectAnchorActive = false
                 }
+            }
+
+            if anchor == .keyObject && count >= 2 {
+                HStack(spacing: 4) {
+                    Image(systemName: keyObjectAnchorID != nil ? "lock.fill" : "hand.tap")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(keyObjectAnchorID != nil ? "Key Locked" : "Tap Key")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(keyObjectAnchorID != nil ? Color.white : Color.orange)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule().fill(keyObjectAnchorID != nil ? Color.orange : Color.orange.opacity(0.16))
+                )
+                .overlay(
+                    Capsule().stroke(Color.orange.opacity(0.75), lineWidth: 1)
+                )
             }
 
             subBarDivider()
@@ -1771,7 +2009,14 @@ public struct FloatingToolbarView: View {
         .onChange(of: isInfiniteCanvas) { _, infinite in
             if infinite, alignmentAnchor == .page {
                 alignmentAnchor = .selection
+                isKeyObjectAnchorActive = false
             }
+        }
+        .onChange(of: showAlignmentBar) { _, shown in
+            isKeyObjectAnchorActive = shown && (alignmentAnchor == .keyObject)
+        }
+        .onChange(of: alignmentAnchor) { _, newAnchor in
+            isKeyObjectAnchorActive = showAlignmentBar && (newAnchor == .keyObject)
         }
     }
 
@@ -1780,19 +2025,21 @@ public struct FloatingToolbarView: View {
         glyph: AlignmentGlyphIcon,
         label: String,
         isSelected: Bool,
+        accentOverride: Color? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let tint = accentOverride ?? palette.accentBlue
+        return Button(action: action) {
             glyph
                 .foregroundStyle(palette.pillIcon)
                 .frame(width: 34, height: 34)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? palette.accentBlue.opacity(0.26) : Color.clear)
+                        .fill(isSelected ? tint.opacity(0.26) : Color.clear)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(isSelected ? palette.accentBlue : Color.clear, lineWidth: 1.5)
+                        .stroke(isSelected ? tint : Color.clear, lineWidth: 1.5)
                 )
                 .contentShape(Rectangle())
         }
@@ -2235,5 +2482,23 @@ private enum AlignmentAxis {
         case .verticalCenter: return .pageVCenter
         case .bottom: return .pageBottom
         }
+    }
+}
+
+private enum SwatchPaletteKind: String, Equatable, Hashable {
+    case ink
+    case highlighter
+    case tape
+    case pointer
+}
+
+private struct SwatchEditTarget: Equatable, Hashable {
+    let kind: SwatchPaletteKind
+    let index: Int
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }

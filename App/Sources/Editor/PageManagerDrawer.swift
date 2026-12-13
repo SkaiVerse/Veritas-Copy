@@ -1861,8 +1861,6 @@ final class PageManagerClipboard {
 private final class PageDrawerThumbnailCache: @unchecked Sendable {
     static let shared = PageDrawerThumbnailCache()
     private let thumbCache = NSCache<NSString, UIImage>()
-    private let pdfCache = NSCache<NSString, PDFDocument>()
-    private let pdfLock = NSLock()
     private let diskQueue = DispatchQueue(label: "veritas.pageDrawerThumbnails", qos: .utility)
 
     private static let diskFolderName = "VeritasPageDrawerThumbs"
@@ -1870,7 +1868,6 @@ private final class PageDrawerThumbnailCache: @unchecked Sendable {
 
     private init() {
         thumbCache.countLimit = 220
-        pdfCache.countLimit = 8
         DispatchQueue.global(qos: .utility).async {
             PageDrawerThumbnailCache.pruneDiskCacheIfNeeded()
         }
@@ -1939,46 +1936,17 @@ private final class PageDrawerThumbnailCache: @unchecked Sendable {
     }
 
     func pdfDocument(at url: URL) -> PDFDocument? {
-        pdfLock.lock()
-        defer { pdfLock.unlock() }
-        let k = url.path as NSString
-        if let cached = pdfCache.object(forKey: k) {
-            return cached
-        }
-        guard let doc = PDFDocument(url: url) else { return nil }
-        pdfCache.setObject(doc, forKey: k)
-        return doc
+        VeritasThumbnailPipeline.shared.pdfDocument(at: url)
     }
 
     func drawLockedPDFPage(url: URL, pageIndex: Int, in cg: CGContext, pixelSize: CGSize) -> Bool {
-        pdfLock.lock()
-        defer { pdfLock.unlock() }
-        let k = url.path as NSString
-        let pdfDoc: PDFDocument?
-        if let cached = pdfCache.object(forKey: k) {
-            pdfDoc = cached
-        } else if let loaded = PDFDocument(url: url) {
-            pdfCache.setObject(loaded, forKey: k)
-            pdfDoc = loaded
-        } else {
-            pdfDoc = nil
-        }
-        guard let pdfPage = pdfDoc?.page(at: pageIndex) else { return false }
-        let crop = pdfPage.bounds(for: .cropBox)
-        let isRotated = (pdfPage.rotation % 180 != 0)
-        let uW = max(1.0, isRotated ? crop.height : crop.width)
-        let uH = max(1.0, isRotated ? crop.width : crop.height)
-        let sx = pixelSize.width / uW
-        let sy = pixelSize.height / uH
-        let fitScale = min(sx, sy)
-        let dx = (pixelSize.width - uW * fitScale) * 0.5
-        let dy = (pixelSize.height - uH * fitScale) * 0.5
-        cg.saveGState()
-        cg.translateBy(x: dx, y: pixelSize.height - dy)
-        cg.scaleBy(x: fitScale, y: -fitScale)
-        pdfPage.draw(with: .cropBox, to: cg)
-        cg.restoreGState()
-        return true
+        VeritasThumbnailPipeline.shared.drawPDFPage(
+            at: url,
+            pageIndex: pageIndex,
+            in: cg,
+            targetRect: CGRect(origin: .zero, size: pixelSize),
+            fillWhiteBackground: false
+        )
     }
 }
 
@@ -2016,6 +1984,8 @@ private struct PageDrawerThumbnailView: View {
     let content: PageDrawerPageContent
 
     @State private var renderedThumb: UIImage?
+    @State private var renderedThumbKey: String = ""
+    @State private var isLoadingThumb = false
 
     private var cacheKey: String {
         let pdfTag = page.pdfAssetFilename ?? "none"
@@ -2025,17 +1995,30 @@ private struct PageDrawerThumbnailView: View {
         return "\(document.id.uuidString)|\(page.id.uuidString)|\(pdfTag)|\(pdfIdx)|\(document.paperColor.rawValue)|\(document.paperPattern.rawValue)|\(content.signature)"
     }
 
+    private var resolvedThumbnail: UIImage? {
+        if let renderedThumb, renderedThumbKey == cacheKey {
+            return renderedThumb
+        }
+        return PageDrawerThumbnailCache.shared.thumbnail(for: cacheKey)
+    }
+
     var body: some View {
         let thumbSize = CGSize(width: 52, height: 68)
         ZStack(alignment: .bottomTrailing) {
             Group {
-                if let img = renderedThumb ?? PageDrawerThumbnailCache.shared.thumbnail(for: cacheKey) {
+                if let img = resolvedThumbnail {
                     Image(uiImage: img)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                 } else {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color(rgba: document.paperColor.lightColor))
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color(rgba: document.paperColor.lightColor))
+                        if isLoadingThumb {
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
+                    }
                 }
             }
             .frame(width: thumbSize.width, height: thumbSize.height)
@@ -2061,24 +2044,28 @@ private struct PageDrawerThumbnailView: View {
                 .padding(3)
         }
         .task(id: cacheKey) {
-            if let hit = PageDrawerThumbnailCache.shared.thumbnail(for: cacheKey) {
-                if renderedThumb == nil { renderedThumb = hit }
+            let keySnapshot = cacheKey
+            if let hit = PageDrawerThumbnailCache.shared.thumbnail(for: keySnapshot) {
+                renderedThumbKey = keySnapshot
+                renderedThumb = hit
+                isLoadingThumb = false
                 return
             }
-            let keySnapshot = cacheKey
+            isLoadingThumb = true
             let docSnapshot = document
             let pageSnapshot = page
             let yOffSnapshot = pageYOffset
             let assetDirSnapshot = assetDirectory
             let contentSnapshot = content
-            // Explicit return type: one branch returns a non-optional disk hit,
-            // the other an optional render, so the closure must agree on `UIImage?`.
-            let img: UIImage? = await Task.detached(priority: .utility) { () -> UIImage? in
-                // Disk cache survives relaunches; only render on a true miss.
+            let img: UIImage? = await VeritasThumbnailPipeline.shared.enqueueRender(key: "page|\(keySnapshot)") {
+                if let mem = PageDrawerThumbnailCache.shared.thumbnail(for: keySnapshot) {
+                    return mem
+                }
                 if let diskHit = PageDrawerThumbnailCache.shared.loadThumbnailFromDisk(for: keySnapshot) {
+                    PageDrawerThumbnailCache.shared.storeThumbnail(diskHit, for: keySnapshot)
                     return diskHit
                 }
-                return Self.renderThumbnailImage(
+                let rendered = Self.renderThumbnailImage(
                     document: docSnapshot,
                     page: pageSnapshot,
                     pageYOffset: yOffSnapshot,
@@ -2086,9 +2073,14 @@ private struct PageDrawerThumbnailView: View {
                     content: contentSnapshot,
                     pixelSize: CGSize(width: 104, height: 136)
                 )
-            }.value
-            if !Task.isCancelled, let img {
-                PageDrawerThumbnailCache.shared.storeThumbnail(img, for: keySnapshot)
+                if let rendered {
+                    PageDrawerThumbnailCache.shared.storeThumbnail(rendered, for: keySnapshot)
+                }
+                return rendered
+            }
+            isLoadingThumb = false
+            if let img {
+                renderedThumbKey = keySnapshot
                 renderedThumb = img
             }
         }

@@ -323,6 +323,8 @@ public struct NoteEditorView: View {
     @State private var lassoSelectionPolygon: [Vec2] = []
     @State private var lassoSelectionRect: RectD = .zero
     @State private var lassoDragTranslationCanvas: Vec2 = .zero
+    @State private var alignmentKeyObjectID: UUID? = nil
+    @State private var isKeyObjectAlignmentMode: Bool = false
     // Lasso resize anchors: drag a selection corner to scale the whole
     // selection about the opposite corner (same handles as element transforms).
     @State private var lassoResizeStartRect: RectD?
@@ -397,7 +399,7 @@ public struct NoteEditorView: View {
     @State private var showCalculator = false
     @State private var showCompassOverlay = false
     @State private var compassCenterCanvas: Vec2 = Vec2(306, 360)
-    @State private var compassRadiusCanvas: Double = 110
+    @State private var compassRadiusCanvas: Double = RulerUnit.cm.pointsPerUnit * 3.0
     @State private var showPinsPanel = false
     @State private var editingPinID: UUID?
     @State private var selectedTableID: UUID?
@@ -691,11 +693,9 @@ public struct NoteEditorView: View {
                             focusedSplitPaneIsSecondary = true
                         },
                         onSaveDebounced: { updated in
-                            store.scheduleSaveDocument(updated, debounce: 0.35)
                             ThumbnailMemoryCache.shared.invalidate(noteID: updated.id)
-                            DispatchQueue.global(qos: .utility).async { [store, id = updated.id] in
-                                store.removeThumbnails(for: id)
-                            }
+                            store.removeThumbnails(for: updated.id)
+                            store.scheduleSaveDocument(updated, debounce: 0.35)
                         },
                         onOpenSettings: {
                             onOpenSettings()
@@ -795,6 +795,7 @@ public struct NoteEditorView: View {
             .onChange(of: showCompassOverlay) { _, shown in
                 if shown && containerSize.width > 120 && containerSize.height > 120 {
                     compassCenterCanvas = viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
+                    compassRadiusCanvas = max(RulerUnit.cm.pointsPerUnit, compassRadiusCanvas)
                 }
             }
             .onChange(of: activeTool) { _, newTool in
@@ -3076,6 +3077,96 @@ public struct NoteEditorView: View {
                     h: h
                 )
             }
+
+            if isKeyObjectAlignmentMode {
+                let selSets = currentLassoSelectionSets
+                if selSets.count >= 2 {
+                    keyObjectSelectionOverlay(
+                        selection: selSets,
+                        lassoTopLeft: tl,
+                        lassoWidth: w,
+                        selectionRect: sRect
+                    )
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func keyObjectSelectionOverlay(
+        selection: CanvasSelectionSets,
+        lassoTopLeft tl: CGPoint,
+        lassoWidth w: CGFloat,
+        selectionRect: RectD
+    ) -> some View {
+        let elementsByAreaDesc = CanvasSelectionTransforms
+            .selectedElementRects(of: document, selection: selection)
+            .sorted { ($0.rect.width * $0.rect.height) > ($1.rect.width * $1.rect.height) }
+
+        // Transparent tap targets over each selected object (smaller nested items sit above larger containers).
+        ForEach(elementsByAreaDesc, id: \.id) { item in
+            let shifted = RectD(
+                x: item.rect.x + lassoDragTranslationCanvas.x,
+                y: item.rect.y + lassoDragTranslationCanvas.y,
+                width: item.rect.width,
+                height: item.rect.height
+            )
+            let itemTL = viewport.canvasToView(Vec2(shifted.x, shifted.y))
+            let itemW = max(24, CGFloat(shifted.width) * viewport.zoom)
+            let itemH = max(24, CGFloat(shifted.height) * viewport.zoom)
+            Color.white.opacity(0.001)
+                .frame(width: itemW, height: itemH)
+                .contentShape(Rectangle())
+                .position(x: itemTL.x + itemW * 0.5, y: itemTL.y + itemH * 0.5)
+                .onTapGesture {
+                    alignmentKeyObjectID = item.id
+                    showToast("Key Object locked — choose an Align option")
+                }
+        }
+
+        if let keyID = alignmentKeyObjectID,
+           let rawKeyRect = CanvasSelectionTransforms.rectForSelectedElement(id: keyID, in: document, selection: selection) {
+            let kTL = viewport.canvasToView(Vec2(rawKeyRect.x + lassoDragTranslationCanvas.x, rawKeyRect.y + lassoDragTranslationCanvas.y))
+            let kW = max(18, CGFloat(rawKeyRect.width) * viewport.zoom)
+            let kH = max(18, CGFloat(rawKeyRect.height) * viewport.zoom)
+
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.orange.opacity(0.09))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color.white.opacity(0.9), lineWidth: 5)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color.orange, lineWidth: 3)
+                )
+                .frame(width: kW, height: kH)
+                .allowsHitTesting(false)
+                .position(x: kTL.x + kW * 0.5, y: kTL.y + kH * 0.5)
+
+            HStack(spacing: 3) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 9, weight: .bold))
+                Text("Key")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Color.orange, in: Capsule())
+            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+            .allowsHitTesting(false)
+            .position(x: kTL.x + kW * 0.5, y: max(18, kTL.y - 14))
+        } else {
+            Text("Tap any selected object to lock as Key Object")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.orange, in: Capsule())
+                .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+                .allowsHitTesting(false)
+                .position(x: tl.x + w * 0.5, y: max(20, tl.y - 36))
         }
     }
 
@@ -5011,6 +5102,8 @@ public struct NoteEditorView: View {
             },
             isInfiniteCanvas: document.layoutMode == .whiteboard,
             selectedElementCount: lassoSelectionElementCount,
+            keyObjectAnchorID: $alignmentKeyObjectID,
+            isKeyObjectAnchorActive: $isKeyObjectAlignmentMode,
             onAlignSelection: { command in
                 applySelectionAlignment(command)
             },
@@ -5036,6 +5129,16 @@ public struct NoteEditorView: View {
         if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
         if command.needsMultipleElements && selection.count < 2 { return }
 
+        var chosenKeyID: UUID? = nil
+        if command.needsKeyObject {
+            guard let explicitKey = alignmentKeyObjectID,
+                  CanvasSelectionTransforms.rectForSelectedElement(id: explicitKey, in: document, selection: selection) != nil else {
+                showToast("Tap one of the selected objects first to set it as Key Object")
+                return
+            }
+            chosenKeyID = explicitKey
+        }
+
         pushUndoSnapshot()
         lassoCommittedShapeOverrides.removeAll()
         committedStickerOverrides.removeAll()
@@ -5050,6 +5153,7 @@ public struct NoteEditorView: View {
             to: &doc,
             selection: selection,
             pageRect: pageRect,
+            keyObjectID: chosenKeyID,
             fixedSpacing: spacing,
             pageIndexForPoint: { pageIndex(at: $0) }
         )
@@ -7375,6 +7479,19 @@ public struct NoteEditorView: View {
             onSaveDocument(document)
         }
 
+        // In "Align to Key Object" mode with multiple objects selected, tapping
+        // any selected element locks it as the Key Object instead of clearing lasso.
+        let activeSel = currentLassoSelectionSets
+        if isKeyObjectAlignmentMode, activeSel.count >= 2 {
+            let tol = 14.0 / max(Double(viewport.zoom), 0.25)
+            if let hitKeyID = CanvasSelectionTransforms.hitTestSelectedElement(at: canvasPt, in: document, selection: activeSel, tolerance: tol) {
+                alignmentKeyObjectID = hitKeyID
+                pendingPasteCanvasPoint = nil
+                showToast("Key Object locked — choose an Align option")
+                return
+            }
+        }
+
         // Priority: Images -> TextBoxes -> Shapes (outline/label/filled) -> Stickers -> Media Embeds
         if let hitImgID = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) })?.id {
             clearLassoSelection()
@@ -8663,6 +8780,7 @@ public struct NoteEditorView: View {
         lassoSelectionPolygon.removeAll()
         lassoSelectionRect = .zero
         lassoDragTranslationCanvas = .zero
+        alignmentKeyObjectID = nil
     }
 
     private func handleHoldShapeSnap(rawStroke: InkStroke) {
@@ -11815,6 +11933,8 @@ private struct SecondarySplitPaneView: View {
     @State private var lassoSelectionPolygon: [Vec2] = []
     @State private var lassoSelectionRect: RectD = .zero
     @State private var lassoDragTranslationCanvas: Vec2 = .zero
+    @State private var alignmentKeyObjectID: UUID? = nil
+    @State private var isKeyObjectAlignmentMode: Bool = false
 
     @State private var tappedSelection: TappedSelection?
     @State private var editingTextBoxID: UUID?
@@ -12675,11 +12795,20 @@ private struct SecondarySplitPaneView: View {
                         p.closeSubpath()
                     }
                     .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .allowsHitTesting(false)
                 } else {
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                         .frame(width: w, height: h)
+                        .allowsHitTesting(false)
                         .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+                }
+
+                if isKeyObjectAlignmentMode {
+                    let selSets = splitSelectionSets
+                    if selSets.count >= 2 {
+                        splitKeyObjectSelectionOverlay(selection: selSets, lassoTopLeft: tl, lassoWidth: w)
+                    }
                 }
             } else if let sel = tappedSelection, let r = rectForSplitSelection(sel) {
                 let tl = viewport.canvasToView(Vec2(r.x, r.y))
@@ -12690,6 +12819,76 @@ private struct SecondarySplitPaneView: View {
                     .frame(width: w, height: h)
                     .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func splitKeyObjectSelectionOverlay(
+        selection: CanvasSelectionSets,
+        lassoTopLeft tl: CGPoint,
+        lassoWidth w: CGFloat
+    ) -> some View {
+        let elementsByAreaDesc = CanvasSelectionTransforms
+            .selectedElementRects(of: document, selection: selection)
+            .sorted { ($0.rect.width * $0.rect.height) > ($1.rect.width * $1.rect.height) }
+
+        ForEach(elementsByAreaDesc, id: \.id) { item in
+            let itemTL = viewport.canvasToView(Vec2(item.rect.x + lassoDragTranslationCanvas.x, item.rect.y + lassoDragTranslationCanvas.y))
+            let itemW = max(24, CGFloat(item.rect.width) * viewport.zoom)
+            let itemH = max(24, CGFloat(item.rect.height) * viewport.zoom)
+            Color.white.opacity(0.001)
+                .frame(width: itemW, height: itemH)
+                .contentShape(Rectangle())
+                .position(x: itemTL.x + itemW * 0.5, y: itemTL.y + itemH * 0.5)
+                .onTapGesture {
+                    alignmentKeyObjectID = item.id
+                    onToast("Key Object locked — choose an Align option")
+                }
+        }
+
+        if let keyID = alignmentKeyObjectID,
+           let rawKeyRect = CanvasSelectionTransforms.rectForSelectedElement(id: keyID, in: document, selection: selection) {
+            let kTL = viewport.canvasToView(Vec2(rawKeyRect.x + lassoDragTranslationCanvas.x, rawKeyRect.y + lassoDragTranslationCanvas.y))
+            let kW = max(18, CGFloat(rawKeyRect.width) * viewport.zoom)
+            let kH = max(18, CGFloat(rawKeyRect.height) * viewport.zoom)
+
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.orange.opacity(0.09))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color.white.opacity(0.9), lineWidth: 5)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color.orange, lineWidth: 3)
+                )
+                .frame(width: kW, height: kH)
+                .allowsHitTesting(false)
+                .position(x: kTL.x + kW * 0.5, y: kTL.y + kH * 0.5)
+
+            HStack(spacing: 3) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 9, weight: .bold))
+                Text("Key")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Color.orange, in: Capsule())
+            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+            .allowsHitTesting(false)
+            .position(x: kTL.x + kW * 0.5, y: max(18, kTL.y - 14))
+        } else {
+            Text("Tap any selected object to lock as Key Object")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.orange, in: Capsule())
+                .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+                .allowsHitTesting(false)
+                .position(x: tl.x + w * 0.5, y: max(18, tl.y - 22))
         }
     }
 
@@ -12783,6 +12982,8 @@ private struct SecondarySplitPaneView: View {
             onDragDockStateChanged: nil,
             isInfiniteCanvas: document.layoutMode == .whiteboard,
             selectedElementCount: splitSelectionElementCount,
+            keyObjectAnchorID: $alignmentKeyObjectID,
+            isKeyObjectAnchorActive: $isKeyObjectAlignmentMode,
             onAlignSelection: { command in
                 applySplitSelectionAlignment(command)
             },
@@ -12795,8 +12996,7 @@ private struct SecondarySplitPaneView: View {
         )
     }
 
-    /// Elements covered by this pane's lasso selection (drives the Alignment tool).
-    private var splitSelectionElementCount: Int {
+    private var splitSelectionSets: CanvasSelectionSets {
         CanvasSelectionSets(
             strokes: Set(lassoSelectedStrokeIDs),
             shapes: Set(lassoSelectedShapeIDs),
@@ -12809,27 +13009,30 @@ private struct SecondarySplitPaneView: View {
             pins: Set(lassoSelectedPinIDs),
             tables: Set(lassoSelectedTableIDs),
             whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
-        ).count
+        )
+    }
+
+    /// Elements covered by this pane's lasso selection (drives the Alignment tool).
+    private var splitSelectionElementCount: Int {
+        splitSelectionSets.count
     }
 
     /// Runs an Alignment tool command against this pane's lasso selection.
     private func applySplitSelectionAlignment(_ command: SelectionAlignmentCommand, spacing: Double? = nil) {
-        let selection = CanvasSelectionSets(
-            strokes: Set(lassoSelectedStrokeIDs),
-            shapes: Set(lassoSelectedShapeIDs),
-            textBoxes: Set(lassoSelectedTextBoxIDs),
-            images: Set(lassoSelectedImageIDs),
-            stickers: Set(lassoSelectedStickerIDs),
-            mediaEmbeds: Set(lassoSelectedMediaIDs),
-            tapes: Set(lassoSelectedTapeIDs),
-            mindMaps: Set(lassoSelectedMindMapIDs),
-            pins: Set(lassoSelectedPinIDs),
-            tables: Set(lassoSelectedTableIDs),
-            whiteboardPDFPages: document.layoutMode == .whiteboard ? Set(lassoSelectedPDFPageIDs) : []
-        )
+        let selection = splitSelectionSets
         guard !selection.isEmpty else { return }
         if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
         if command.needsMultipleElements && selection.count < 2 { return }
+
+        var chosenKeyID: UUID? = nil
+        if command.needsKeyObject {
+            guard let explicitKey = alignmentKeyObjectID,
+                  CanvasSelectionTransforms.rectForSelectedElement(id: explicitKey, in: document, selection: selection) != nil else {
+                onToast("Tap one of the selected objects first to set it as Key Object")
+                return
+            }
+            chosenKeyID = explicitKey
+        }
 
         pushSplitUndo()
         var doc = document
@@ -12851,6 +13054,7 @@ private struct SecondarySplitPaneView: View {
             to: &doc,
             selection: selection,
             pageRect: pageRect,
+            keyObjectID: chosenKeyID,
             fixedSpacing: spacing,
             pageIndexForPoint: { splitPageIndex(at: $0) }
         )
@@ -13544,6 +13748,15 @@ private struct SecondarySplitPaneView: View {
 
     private func handleSplitSingleTap(at pt: Vec2) {
         longPressCanvasMenuPoint = nil
+        let activeSel = splitSelectionSets
+        if isKeyObjectAlignmentMode, activeSel.count >= 2 {
+            let tol = 14.0 / max(Double(viewport.zoom), 0.25)
+            if let hitKeyID = CanvasSelectionTransforms.hitTestSelectedElement(at: pt, in: document, selection: activeSel, tolerance: tol) {
+                alignmentKeyObjectID = hitKeyID
+                onToast("Key Object locked — choose an Align option")
+                return
+            }
+        }
         if let hitImg = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) })?.id {
             clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .image(hitImg); return
         }
@@ -13935,6 +14148,7 @@ private struct SecondarySplitPaneView: View {
         lassoSelectionPolygon.removeAll()
         lassoSelectionRect = .zero
         lassoDragTranslationCanvas = .zero
+        alignmentKeyObjectID = nil
     }
 
     private func performSplitUndo() {

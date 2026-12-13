@@ -70,11 +70,12 @@ public struct LibraryRootView: View {
     @Binding public var pendingSearchJump: (pageIndex: Int, normRect: RectD)?
     @Binding public var globalSearchQuery: String
     @Binding public var globalSearchHits: [HandwritingSearchHit]
+    @Binding public var selectedSearchCategories: Set<GlobalSearchCategory>
+    @Binding public var sidebarDestination: LibrarySidebarDestination
+    @Binding public var filterTab: NotesFilterTab
+    @Binding public var sortOption: NotesSortOption
 
-    @State private var sidebarDestination: LibrarySidebarDestination = .allNotes
     @State private var lastSelectedSubjectID: UUID?
-    @State private var filterTab: NotesFilterTab = .all
-    @State private var sortOption: NotesSortOption = .modifiedNewest
     @State private var isGridView = true
 
     @State private var isSelectingNotes = false
@@ -97,7 +98,6 @@ public struct LibraryRootView: View {
     @State private var selectedTemplatePaperColor: PaperThemeColor = .white
     @State private var coverPickerCard: NoteCardSummary?
     @State private var libraryShareURLs: [URL]?
-    @State private var selectedSearchCategories: Set<GlobalSearchCategory> = Set(GlobalSearchCategory.allCases)
 
     @Environment(\.colorScheme) private var systemColorScheme
 
@@ -111,7 +111,11 @@ public struct LibraryRootView: View {
         activeDocument: Binding<VeritasDocument?>,
         pendingSearchJump: Binding<(pageIndex: Int, normRect: RectD)?>,
         globalSearchQuery: Binding<String>,
-        globalSearchHits: Binding<[HandwritingSearchHit]>
+        globalSearchHits: Binding<[HandwritingSearchHit]>,
+        selectedSearchCategories: Binding<Set<GlobalSearchCategory>>,
+        sidebarDestination: Binding<LibrarySidebarDestination>,
+        filterTab: Binding<NotesFilterTab>,
+        sortOption: Binding<NotesSortOption>
     ) {
         self._manifest = manifest
         self._calibrationPreset = calibrationPreset
@@ -123,6 +127,10 @@ public struct LibraryRootView: View {
         self._pendingSearchJump = pendingSearchJump
         self._globalSearchQuery = globalSearchQuery
         self._globalSearchHits = globalSearchHits
+        self._selectedSearchCategories = selectedSearchCategories
+        self._sidebarDestination = sidebarDestination
+        self._filterTab = filterTab
+        self._sortOption = sortOption
     }
 
     private var palette: VeritasThemePalette {
@@ -355,6 +363,7 @@ public struct LibraryRootView: View {
                     Button {
                         globalSearchQuery = ""
                         globalSearchHits = []
+                        selectedSearchCategories = Set(GlobalSearchCategory.allCases)
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 13))
@@ -2024,57 +2033,6 @@ public struct LibraryRootView: View {
 
 // MARK: - Asynchronous Cached Note Thumbnail Loader (Zero Main-Thread Lag)
 
-/// Process-wide coordinator that de-duplicates thumbnail renders.
-///
-/// Every (note, revision, theme) key is rendered at most once at a time: when
-/// several library cards (or the same card re-appearing after a LazyVGrid
-/// scroll-out, which cancels and re-spawns its `.task`) request the same key,
-/// late callers ADOPT the in-flight render instead of spawning another full
-/// document decode. Unbounded duplicate detached renders used to saturate the
-/// utility cooperative pool, which is why cards could sit in a perpetual
-/// loading spinner.
-final class ThumbnailRenderCoordinator: @unchecked Sendable {
-    static let shared = ThumbnailRenderCoordinator()
-
-    private struct InFlightEntry {
-        let task: Task<UIImage?, Never>
-        let token = UUID()
-    }
-
-    private let lock = NSLock()
-    private var inFlight: [String: InFlightEntry] = [:]
-
-    /// Returns the result of rendering `key` — adopting an in-flight render
-    /// when one exists, otherwise starting one. The render closure itself is
-    /// responsible for the disk fast path, PNG write, and memory-cache store,
-    /// so every awaiting view (including ones that appear later) resolves.
-    func renderedImage(
-        key: String,
-        render: @escaping @Sendable () async -> UIImage?
-    ) async -> UIImage? {
-        let entry: InFlightEntry = {
-            lock.lock()
-            defer { lock.unlock() }
-            if let existing = inFlight[key] {
-                return existing
-            }
-            let created = InFlightEntry(task: Task.detached(priority: .utility, operation: render))
-            inFlight[key] = created
-            return created
-        }()
-        let result = await entry.task.value
-        // Completed (or failed) — drop the entry so a future revision can
-        // re-render. Only the owner of the still-registered entry removes it,
-        // so racing awaiters or a freshly restarted render are never clobbered.
-        lock.lock()
-        if inFlight[key]?.token == entry.token {
-            inFlight.removeValue(forKey: key)
-        }
-        lock.unlock()
-        return result
-    }
-}
-
 final class ThumbnailMemoryCache: @unchecked Sendable {
     static let shared = ThumbnailMemoryCache()
     private let cache = NSCache<NSString, UIImage>()
@@ -2110,6 +2068,7 @@ private struct CachedNoteThumbnailView: View {
     let contentMatchesTheme: Bool
 
     @State private var renderedImage: UIImage?
+    @State private var renderedCacheKey: String = ""
     @State private var loadFailed = false
 
     private var coverSignature: String {
@@ -2126,9 +2085,16 @@ private struct CachedNoteThumbnailView: View {
         return "\(card.id.uuidString)_\(modMs)_\(themeVariantTag)"
     }
 
+    private var currentCachedImage: UIImage? {
+        if let renderedImage, renderedCacheKey == cacheKey {
+            return renderedImage
+        }
+        return ThumbnailMemoryCache.shared.image(for: cacheKey)
+    }
+
     var body: some View {
         Group {
-            if let img = renderedImage ?? ThumbnailMemoryCache.shared.image(for: cacheKey) {
+            if let img = currentCachedImage {
                 Image(uiImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
@@ -2159,6 +2125,7 @@ private struct CachedNoteThumbnailView: View {
         loadFailed = false
         let key = cacheKey
         if let mem = ThumbnailMemoryCache.shared.image(for: key) {
+            renderedCacheKey = key
             renderedImage = mem
             return
         }
@@ -2166,9 +2133,15 @@ private struct CachedNoteThumbnailView: View {
         let thumbURL = store.thumbnailURL(for: card.id, variant: themeVariantTag)
         let noteID = card.id
         let modifiedAt = card.modifiedAt
+        let cardSnapshot = card
         let storeRef = store
         let matchesTheme = contentMatchesTheme
-        let img: UIImage? = await ThumbnailRenderCoordinator.shared.renderedImage(key: key) {
+
+        let img: UIImage? = await VeritasThumbnailPipeline.shared.enqueueRender(key: "lib|\(key)") {
+            // Re-check memory inside bounded queue in case an earlier operation just populated it.
+            if let hit = ThumbnailMemoryCache.shared.image(for: key) {
+                return hit
+            }
             // Fast path: check paper-theme-specific disk PNG if newer than card.modifiedAt
             if let attrs = try? FileManager.default.attributesOfItem(atPath: thumbURL.path),
                let modDate = attrs[.modificationDate] as? Date,
@@ -2179,22 +2152,59 @@ private struct CachedNoteThumbnailView: View {
             }
             var loadedDoc = try? storeRef.loadDocument(id: noteID)
             if loadedDoc == nil {
-                try? await Task.sleep(nanoseconds: 150_000_000)
+                Thread.sleep(forTimeInterval: 0.12)
                 loadedDoc = try? storeRef.loadDocument(id: noteID)
             }
-            guard let doc = loadedDoc else { return nil }
-            let rendered = CachedNoteThumbnailView.renderThumbnailImage(doc: doc, store: storeRef, contentMatchesTheme: matchesTheme)
-            if let png = rendered.pngData() {
-                try? png.write(to: thumbURL, options: .atomic)
+            let rendered: UIImage
+            if let doc = loadedDoc {
+                rendered = CachedNoteThumbnailView.renderThumbnailImage(doc: doc, store: storeRef, contentMatchesTheme: matchesTheme)
+                if let png = rendered.pngData() {
+                    try? png.write(to: thumbURL, options: .atomic)
+                }
+            } else {
+                rendered = CachedNoteThumbnailView.renderSummaryFallbackThumbnail(card: cardSnapshot, store: storeRef)
             }
             ThumbnailMemoryCache.shared.store(rendered, for: key, noteID: noteID)
             return rendered
         }
 
         if let img {
+            renderedCacheKey = key
             renderedImage = img
         } else {
             loadFailed = true
+        }
+    }
+
+    nonisolated private static func renderSummaryFallbackThumbnail(
+        card: NoteCardSummary,
+        store: VeritasLibraryStore
+    ) -> UIImage {
+        let size = CGSize(width: 280, height: 200)
+        if let cover = card.coverSpec {
+            let customImg: UIImage? = cover.customImageFilename.flatMap {
+                UIImage(contentsOfFile: store.resolveAssetURL(filename: $0, noteID: card.id).path)
+            }
+            return VeritasCoverRenderer.render(
+                spec: cover,
+                title: card.title,
+                notebookID: card.id,
+                customCoverImage: customImg,
+                size: size,
+                scale: 2.0
+            )
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2.0
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor(rgba: card.paperColor.lightColor).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            let isDark = card.paperColor.isDarkPaper
+            let textCol = isDark ? UIColor(white: 0.9, alpha: 1) : UIColor(white: 0.15, alpha: 1)
+            (card.title as NSString).draw(
+                in: CGRect(x: 18, y: 18, width: size.width - 36, height: 48),
+                withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold), .foregroundColor: textCol]
+            )
         }
     }
 
@@ -2255,18 +2265,14 @@ private struct CachedNoteThumbnailView: View {
             cg.saveGState()
             UIColor.white.setFill()
             cg.fill(pageRect)
-            if let name = pg.pdfAssetFilename, let idx = pg.pdfPageIndex,
-               let pdfDoc = PDFDocument(url: store.resolveAssetURL(filename: name, noteID: doc.id)),
-               let pdfPage = pdfDoc.page(at: idx) {
-                let crop = pdfPage.bounds(for: .cropBox)
-                let isRotated = (pdfPage.rotation % 180 != 0)
-                let uprightW = max(1.0, isRotated ? crop.height : crop.width)
-                let uprightH = max(1.0, isRotated ? crop.width : crop.height)
-                cg.saveGState()
-                cg.translateBy(x: pageRect.minX, y: pageRect.maxY)
-                cg.scaleBy(x: CGFloat(pageRect.width / uprightW), y: -CGFloat(pageRect.height / uprightH))
-                pdfPage.draw(with: .cropBox, to: cg)
-                cg.restoreGState()
+            if let name = pg.pdfAssetFilename, let idx = pg.pdfPageIndex {
+                _ = VeritasThumbnailPipeline.shared.drawPDFPage(
+                    at: store.resolveAssetURL(filename: name, noteID: doc.id),
+                    pageIndex: idx,
+                    in: cg,
+                    targetRect: pageRect,
+                    fillWhiteBackground: false
+                )
             }
             cg.setStrokeColor(UIColor.black.withAlphaComponent(0.12).cgColor)
             cg.setLineWidth(1)
@@ -2427,23 +2433,17 @@ private struct CachedNoteThumbnailView: View {
                 return
             }
 
-            // 1. If note has an imported PDF page 0, draw it crisply
+            // 1. If note has an imported PDF page 0, draw it crisply via serialized PDFKit gate
             if let page0 = doc.pages.first,
                let pdfName = page0.pdfAssetFilename,
                let pdfIdx = page0.pdfPageIndex,
-               let pdfDoc = PDFDocument(url: store.resolveAssetURL(filename: pdfName, noteID: doc.id)),
-               let pdfPage = pdfDoc.page(at: pdfIdx) {
-                let crop = pdfPage.bounds(for: .cropBox)
-                let isRotated = (pdfPage.rotation % 180 != 0)
-                let uprightW = max(1, isRotated ? crop.height : crop.width)
-                let uprightH = max(1, isRotated ? crop.width : crop.height)
-                cg.saveGState()
-                UIColor.white.setFill()
-                cg.fill(CGRect(origin: .zero, size: size))
-                cg.translateBy(x: 0, y: size.height)
-                cg.scaleBy(x: size.width / uprightW, y: -(size.height / uprightH))
-                pdfPage.draw(with: .cropBox, to: cg)
-                cg.restoreGState()
+               VeritasThumbnailPipeline.shared.drawPDFPage(
+                   at: store.resolveAssetURL(filename: pdfName, noteID: doc.id),
+                   pageIndex: pdfIdx,
+                   in: cg,
+                   targetRect: CGRect(origin: .zero, size: size),
+                   fillWhiteBackground: true
+               ) {
             } else if doc.paperPattern != .blank {
                 // Draw subtle template lines/dots matching the note's own paper theme
                 let patCol = UIColor(rgba: doc.paperColor.patternColor)

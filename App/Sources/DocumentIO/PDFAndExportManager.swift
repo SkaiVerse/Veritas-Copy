@@ -3,6 +3,111 @@ import UIKit
 import PDFKit
 import DocumentModel
 
+/// Shared bounded background renderer (`OperationQueue`) and serialized PDFKit gate
+/// for library and page-drawer thumbnails. Keeping PDFKit work off Swift Concurrency's
+/// cooperative pool prevents NSLock thread-pool starvation when many cards render at once.
+public final class VeritasThumbnailPipeline: @unchecked Sendable {
+    public static let shared = VeritasThumbnailPipeline()
+
+    private let renderQueue: OperationQueue = {
+        let q = OperationQueue()
+        q.name = "com.veritas.thumbnailRender"
+        q.qualityOfService = .userInitiated
+        q.maxConcurrentOperationCount = 2
+        return q
+    }()
+
+    private let pdfLock = NSLock()
+    private let pdfCache = NSCache<NSString, PDFDocument>()
+    private let callbacksLock = NSLock()
+    private var activeContinuations: [String: [CheckedContinuation<UIImage?, Never>]] = [:]
+
+    private init() {
+        pdfCache.countLimit = 12
+    }
+
+    public func pdfDocument(at url: URL) -> PDFDocument? {
+        pdfLock.lock()
+        defer { pdfLock.unlock() }
+        let k = url.path as NSString
+        if let cached = pdfCache.object(forKey: k) {
+            return cached
+        }
+        guard FileManager.default.fileExists(atPath: url.path),
+              let doc = PDFDocument(url: url) else { return nil }
+        pdfCache.setObject(doc, forKey: k)
+        return doc
+    }
+
+    public func drawPDFPage(
+        at url: URL,
+        pageIndex: Int,
+        in cg: CGContext,
+        targetRect: CGRect,
+        fillWhiteBackground: Bool = true
+    ) -> Bool {
+        pdfLock.lock()
+        defer { pdfLock.unlock() }
+        let k = url.path as NSString
+        let pdfDoc: PDFDocument?
+        if let cached = pdfCache.object(forKey: k) {
+            pdfDoc = cached
+        } else if FileManager.default.fileExists(atPath: url.path),
+                  let loaded = PDFDocument(url: url) {
+            pdfCache.setObject(loaded, forKey: k)
+            pdfDoc = loaded
+        } else {
+            pdfDoc = nil
+        }
+        guard let pdfPage = pdfDoc?.page(at: pageIndex) else { return false }
+        let crop = pdfPage.bounds(for: .cropBox)
+        let isRotated = (pdfPage.rotation % 180 != 0)
+        let uW = max(1.0, isRotated ? crop.height : crop.width)
+        let uH = max(1.0, isRotated ? crop.width : crop.height)
+        let sx = targetRect.width / uW
+        let sy = targetRect.height / uH
+        let fitScale = min(sx, sy)
+        let dx = targetRect.minX + (targetRect.width - uW * fitScale) * 0.5
+        let dy = targetRect.minY + (targetRect.height - uH * fitScale) * 0.5
+        cg.saveGState()
+        if fillWhiteBackground {
+            cg.setFillColor(UIColor.white.cgColor)
+            cg.fill(targetRect)
+        }
+        cg.translateBy(x: dx, y: targetRect.minY + targetRect.height - (dy - targetRect.minY))
+        cg.scaleBy(x: fitScale, y: -fitScale)
+        pdfPage.draw(with: .cropBox, to: cg)
+        cg.restoreGState()
+        return true
+    }
+
+    /// Deduplicates concurrent thumbnail requests for `key` on a bounded `OperationQueue`.
+    /// Every awaited caller is guaranteed to receive the result when the render finishes,
+    /// without blocking any Swift Concurrency cooperative thread.
+    public func enqueueRender(key: String, work: @escaping @Sendable () -> UIImage?) async -> UIImage? {
+        await withCheckedContinuation { continuation in
+            callbacksLock.lock()
+            if activeContinuations[key] != nil {
+                activeContinuations[key]?.append(continuation)
+                callbacksLock.unlock()
+                return
+            }
+            activeContinuations[key] = [continuation]
+            callbacksLock.unlock()
+
+            renderQueue.addOperation {
+                let image = work()
+                self.callbacksLock.lock()
+                let waiters = self.activeContinuations.removeValue(forKey: key) ?? []
+                self.callbacksLock.unlock()
+                for waiter in waiters {
+                    waiter.resume(returning: image)
+                }
+            }
+        }
+    }
+}
+
 /// Handles importing PDFs onto document pages and exporting crisp vector PDFs & JSON notes.
 public enum PDFAndExportManager {
     public static func isPageEmpty(_ pageIndex: Int, in document: VeritasDocument) -> Bool {

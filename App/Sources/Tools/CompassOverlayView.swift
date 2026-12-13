@@ -73,9 +73,22 @@ public struct CompassOverlayView: View {
         self.onCommitArcStroke = onCommitArcStroke
     }
 
+    private var pointsPerCm: Double { RulerUnit.cm.pointsPerUnit }
+    private var minRadiusCanvas: Double { pointsPerCm * 1.0 }
+    private var maxRadiusCanvas: Double { pointsPerCm * 45.0 }
+
+    private var clampedRadiusCanvas: Double {
+        max(minRadiusCanvas, min(maxRadiusCanvas, radiusCanvas))
+    }
+
+    private var radiusCm: Double {
+        clampedRadiusCanvas / pointsPerCm
+    }
+
     public var body: some View {
+        let activeRCanvas = clampedRadiusCanvas
         let centerScreen = viewport.canvasToView(centerCanvas)
-        let rScreen = max(24.0, CGFloat(radiusCanvas) * viewport.zoom)
+        let rScreen = max(4.0, CGFloat(activeRCanvas) * viewport.zoom)
         let handleScreen = CGPoint(
             x: centerScreen.x + CGFloat(cos(handleAngle)) * rScreen,
             y: centerScreen.y + CGFloat(sin(handleAngle)) * rScreen
@@ -162,13 +175,13 @@ public struct CompassOverlayView: View {
                     .allowsHitTesting(false)
             }
 
-            // Radius readout pill (tap to type exact numeric radius)
+            // Radius readout pill in cm (synced with Ruler 72/2.54 pt per cm, min 1 cm)
             if !isSweepingArc {
                 Button {
-                    radiusInputDraft = "\(Int(radiusCanvas.rounded()))"
+                    radiusInputDraft = String(format: "%.1f", radiusCm)
                     showRadiusInputAlert = true
                 } label: {
-                    Text("R \(Int(radiusCanvas.rounded()))")
+                    Text(String(format: "R %.1f cm", radiusCm))
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 8)
@@ -263,7 +276,7 @@ public struct CompassOverlayView: View {
                             }
                             handleAngle = angle
                         } else {
-                            let newR = max(24.0, min(1200.0, hypot(dx, dy)))
+                            let newR = max(minRadiusCanvas, min(maxRadiusCanvas, hypot(dx, dy)))
                             radiusCanvas = newR
                             handleAngle = angle
                         }
@@ -277,17 +290,27 @@ public struct CompassOverlayView: View {
                     }
             )
         }
-        .alert("Set Radius", isPresented: $showRadiusInputAlert) {
-            TextField("Radius", text: $radiusInputDraft)
-                .keyboardType(.numberPad)
+        .onAppear {
+            if radiusCanvas < minRadiusCanvas {
+                radiusCanvas = minRadiusCanvas
+            }
+        }
+        .alert("Set Radius (cm)", isPresented: $showRadiusInputAlert) {
+            TextField("Radius in cm (min 1 cm)", text: $radiusInputDraft)
+                .keyboardType(.decimalPad)
             Button("Cancel", role: .cancel) {}
             Button("OK") {
-                if let val = Double(radiusInputDraft.trimmingCharacters(in: .whitespacesAndNewlines)), val >= 18 {
-                    radiusCanvas = min(1200.0, val)
+                let normalized = radiusInputDraft
+                    .replacingOccurrences(of: ",", with: ".")
+                    .replacingOccurrences(of: "cm", with: "", options: .caseInsensitive)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if let valCm = Double(normalized), valCm.isFinite {
+                    let clampedCm = max(1.0, min(45.0, valCm))
+                    radiusCanvas = clampedCm * pointsPerCm
                 }
             }
         } message: {
-            Text("Enter compass radius in points.")
+            Text("Enter compass radius in centimeters (minimum 1 cm). Scale matches Ruler cm.")
         }
     }
 
@@ -313,13 +336,14 @@ public struct CompassOverlayView: View {
 
         var segs: [CubicInkSegment] = []
         let w = max(1.0, strokeWidth)
+        let r = clampedRadiusCanvas
         for i in 0..<steps {
             let a0 = sweepStartAngle + Double(i) * dt
             let a1 = a0 + dt
-            let p0 = Vec2(centerCanvas.x + radiusCanvas * cos(a0), centerCanvas.y + radiusCanvas * sin(a0))
-            let p1 = Vec2(centerCanvas.x + radiusCanvas * cos(a1), centerCanvas.y + radiusCanvas * sin(a1))
-            let cp1 = Vec2(p0.x - k * radiusCanvas * sin(a0), p0.y + k * radiusCanvas * cos(a0))
-            let cp2 = Vec2(p1.x + k * radiusCanvas * sin(a1), p1.y - k * radiusCanvas * cos(a1))
+            let p0 = Vec2(centerCanvas.x + r * cos(a0), centerCanvas.y + r * sin(a0))
+            let p1 = Vec2(centerCanvas.x + r * cos(a1), centerCanvas.y + r * sin(a1))
+            let cp1 = Vec2(p0.x - k * r * sin(a0), p0.y + k * r * cos(a0))
+            let cp2 = Vec2(p1.x + k * r * sin(a1), p1.y - k * r * cos(a1))
             segs.append(CubicInkSegment(p0: p0, cp1: cp1, cp2: cp2, p1: p1, width0: w, width1: w))
         }
         let toolToCommit: InkToolKind = (strokeTool == .highlighter || strokeTool == .pencil || strokeTool == .fountain || strokeTool == .pen) ? strokeTool : .pen

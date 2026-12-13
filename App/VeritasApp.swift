@@ -16,6 +16,10 @@ public struct VeritasApp: App {
     @State private var pendingSearchJump: (pageIndex: Int, normRect: RectD)?
     @State private var globalSearchQuery: String = ""
     @State private var globalSearchHits: [HandwritingSearchHit] = []
+    @State private var selectedSearchCategories: Set<GlobalSearchCategory> = Set(GlobalSearchCategory.allCases)
+    @State private var librarySidebarDestination: LibrarySidebarDestination = .allNotes
+    @State private var libraryFilterTab: NotesFilterTab = .all
+    @State private var librarySortOption: NotesSortOption = .modifiedNewest
     @State private var showEditorSettingsSheet = false
 
     @StateObject private var audioManager = AudioSyncManager()
@@ -93,7 +97,11 @@ public struct VeritasApp: App {
                         ),
                         pendingSearchJump: $pendingSearchJump,
                         globalSearchQuery: $globalSearchQuery,
-                        globalSearchHits: $globalSearchHits
+                        globalSearchHits: $globalSearchHits,
+                        selectedSearchCategories: $selectedSearchCategories,
+                        sidebarDestination: $librarySidebarDestination,
+                        filterTab: $libraryFilterTab,
+                        sortOption: $librarySortOption
                     )
                     .transition(.opacity)
                 }
@@ -170,10 +178,8 @@ public struct VeritasApp: App {
             try? store.saveManifest(manifest)
             backupManager.scheduleAutoSync(store: store, delay: 1.5)
         } else {
+            store.removeThumbnails(for: doc.id)
             store.scheduleSaveDocument(doc, debounce: 0.25)
-            DispatchQueue.global(qos: .utility).async { [store, id = doc.id] in
-                store.removeThumbnails(for: id)
-            }
             store.scheduleSaveManifest(manifest, debounce: 0.65)
             backupManager.scheduleAutoSync(store: store, delay: 6.0)
         }
