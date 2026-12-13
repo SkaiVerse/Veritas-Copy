@@ -418,6 +418,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     let onLongPressBlankCanvas: (Vec2) -> Void
     var onDoubleTapCanvas: ((Vec2) -> Void)? = nil
     var onLiveLassoPointsChanged: (([Vec2], Bool) -> Void)? = nil
+    var onAnyTouchInteraction: (() -> Void)? = nil
     let viewportExternal: CanvasViewportTransform
 
     func makeCoordinator() -> Coordinator {
@@ -474,6 +475,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.isActiveSplitPane = isActiveSplitPane
         canvas.shouldResignFirstResponderOnTouch = shouldResignFirstResponderOnTouch
         canvas.rendersLassoOverlayExternally = (onLiveLassoPointsChanged != nil)
+        canvas.onAnyTouchInteraction = onAnyTouchInteraction
         canvas.hasErasableShapesOrTapes = !document.shapes.isEmpty || !document.tapes.isEmpty
         canvas.setPanOneFingerEnabled(activeTool == .pan || settings.fingerPansOnly)
 

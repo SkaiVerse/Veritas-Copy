@@ -383,6 +383,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private weak var pencilInteraction: UIPencilInteraction?
     private var lassoPoints: [Vec2] = []
     public var rendersLassoOverlayExternally: Bool = false
+    public var onAnyTouchInteraction: (() -> Void)? = nil
     private var isDraggingLassoSelection = false
     private var lassoDragAnchor: Vec2?
     private var shapeStartPoint: Vec2?
@@ -493,6 +494,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         layer.addSublayer(pointerOverlayLayer)
 
         let fingerOnly = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+
+        // Non-interfering touch-down observer so tapping/drawing on either Split pane immediately focuses it
+        let touchObserver = VeritasInstantTouchObserverGesture { [weak self] in
+            self?.onAnyTouchInteraction?()
+        }
+        addGestureRecognizer(touchObserver)
 
         // Single-finger / multi-finger pan & pinch zoom (never steals or cancels Apple Pencil)
         panGesture = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
@@ -2140,5 +2147,35 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
         let hoverPoint = squeeze.hoverPose?.location ?? lastHoverLocation
         interactionDelegate?.canvasDidRequestPencilSqueezePalette(at: hoverPoint)
+    }
+}
+
+private final class VeritasInstantTouchObserverGesture: UIGestureRecognizer {
+    private let onTouchDown: () -> Void
+
+    init(onTouchDown: @escaping () -> Void) {
+        self.onTouchDown = onTouchDown
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        requiresExclusiveTouchType = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouchDown()
+        state = .failed
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = .failed
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = .failed
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = .failed
     }
 }

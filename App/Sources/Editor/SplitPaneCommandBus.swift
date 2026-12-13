@@ -104,6 +104,7 @@ public final class SplitPaneCommandBus: ObservableObject {
     @Published public var crossPaneDragKindLabel: String? = nil
 
     public var handlersByRole: [SplitPaneRole: PaneCommandHandlers] = [:]
+    public var handlerRegistrationIDs: [SplitPaneRole: UUID] = [:]
     public var paneFramesInRoot: [SplitPaneRole: CGRect] = [:]
 
     public static let rootCoordinateSpaceName = "SplitRootCoordinateSpace"
@@ -124,8 +125,11 @@ public final class SplitPaneCommandBus: ObservableObject {
         handlersByRole[role]
     }
 
-    public func setHandlers(for role: SplitPaneRole, _ handlers: PaneCommandHandlers) {
+    public func setHandlers(for role: SplitPaneRole, _ handlers: PaneCommandHandlers, registrationID: UUID? = nil) {
         handlersByRole[role] = handlers
+        if let registrationID {
+            handlerRegistrationIDs[role] = registrationID
+        }
     }
 
     public func setPaneFrame(_ frame: CGRect, for role: SplitPaneRole) {
@@ -135,12 +139,16 @@ public final class SplitPaneCommandBus: ObservableObject {
         }
     }
 
-    public func clearPane(_ role: SplitPaneRole, ifDocID docID: UUID? = nil) {
+    public func clearPane(_ role: SplitPaneRole, ifDocID docID: UUID? = nil, ifRegistrationID regID: UUID? = nil) {
+        if let regID, let activeReg = handlerRegistrationIDs[role], activeReg != regID {
+            return
+        }
         if let docID, let currentID = stateByRole[role]?.docID, currentID != docID {
             return
         }
         stateByRole.removeValue(forKey: role)
         handlersByRole.removeValue(forKey: role)
+        handlerRegistrationIDs.removeValue(forKey: role)
         paneFramesInRoot.removeValue(forKey: role)
         if crossPaneDragTarget == role {
             crossPaneDragTarget = nil

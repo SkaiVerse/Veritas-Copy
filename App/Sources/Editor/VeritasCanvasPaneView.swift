@@ -106,6 +106,7 @@ struct VeritasCanvasPaneView: View {
     @State var currentPageIndex: Int = 0
     @State var spatialIndex = SpatialStrokeIndex()
     @State var canvasStructureNonce = 0
+    @State var commandBusRegistrationID = UUID()
     @State var containerSize: CGSize = CGSize(width: 768, height: 768)
 
     struct EditorUndoSnapshot {
@@ -402,7 +403,7 @@ struct VeritasCanvasPaneView: View {
             isFocused: isFocusedPane,
             undoCount: undoStack.count,
             redoCount: redoStack.count,
-            selCount: effectiveAlignmentSelectionSets.count,
+            selCount: lassoSelectionElementCount,
             keyID: alignmentKeyObjectID,
             isKeyMode: isKeyObjectAlignmentMode,
             shapeID: selectedShapeID,
@@ -663,6 +664,10 @@ struct VeritasCanvasPaneView: View {
             .onChange(of: paneRole) { _, _ in
                 let rootFrame = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
                 commandBus.setPaneFrame(rootFrame, for: paneRole)
+                registerCommandBusHandlers()
+                publishToolbarState(paneSize: geo.size)
+            }
+            .onChange(of: isFocusedPane) { _, _ in
                 registerCommandBusHandlers()
                 publishToolbarState(paneSize: geo.size)
             }
@@ -1054,7 +1059,7 @@ struct VeritasCanvasPaneView: View {
                             focusPane()
                             onJumpToBacklink(ref)
                         },
-                        drawerWidth: min(260, max(195, containerSize.width - 20 - insets.leading - insets.trailing)),
+                        drawerWidth: min(260, max(140, containerSize.width - 16 - insets.leading - insets.trailing)),
                         showTopHairline: insets.top > 0,
                         showBottomHairline: insets.bottom > 0,
                         onInteraction: { focusPane() }
@@ -1434,7 +1439,7 @@ struct VeritasCanvasPaneView: View {
                 }
             },
             isInfiniteCanvas: document.layoutMode == .whiteboard,
-            selectedElementCount: effectiveAlignmentSelectionSets.count,
+            selectedElementCount: lassoSelectionElementCount,
             keyObjectAnchorID: $alignmentKeyObjectID,
             isKeyObjectAnchorActive: $isKeyObjectAlignmentMode,
             onAlignSelection: { cmd in
@@ -1896,6 +1901,7 @@ struct VeritasCanvasPaneView: View {
                 handleLassoCompleted(polygon: polygon, strokeIDs: selectedStrokeIDs)
             },
             onUpdateLassoDrag: { translation, ended in
+                focusPane()
                 pendingPasteCanvasPoint = nil
                 let clamped = clampedLassoDragTranslation(translation)
                 if ended {
@@ -1992,9 +1998,13 @@ struct VeritasCanvasPaneView: View {
                     liveLassoDrawingPolygon = points
                     liveLassoDrawingClosed = isClosed
                     if !points.isEmpty {
+                        focusPane()
                         highlightedHitRect = nil
                     }
                 }
+            },
+            onAnyTouchInteraction: {
+                focusPane()
             },
             viewportExternal: viewport
         )

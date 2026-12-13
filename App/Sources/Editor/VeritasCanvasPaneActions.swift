@@ -8,6 +8,10 @@ import SearchCore
 
 extension VeritasCanvasPaneView {
     func focusPane() {
+        if commandBus.handlers(for: paneRole) == nil {
+            registerCommandBusHandlers()
+            publishToolbarState(paneSize: containerSize)
+        }
         if !isFocusedPane {
             onFocusPane()
         }
@@ -41,7 +45,7 @@ extension VeritasCanvasPaneView {
         st.docID = document.id
         st.canUndo = !undoStack.isEmpty
         st.canRedo = !redoStack.isEmpty
-        st.selectedElementCount = effectiveAlignmentSelectionSets.count
+        st.selectedElementCount = lassoSelectionElementCount
         st.alignmentKeyObjectID = alignmentKeyObjectID
         st.isKeyObjectAlignmentMode = isKeyObjectAlignmentMode
         st.hasSelectedShape = (selectedShapeID != nil)
@@ -160,7 +164,7 @@ extension VeritasCanvasPaneView {
         handlers.receiveLinkedExcerptDrop = { payload, dropCanvasPt in
             receiveLinkedExcerptPayload(payload, canvasDropPoint: dropCanvasPt)
         }
-        commandBus.setHandlers(for: paneRole, handlers)
+        commandBus.setHandlers(for: paneRole, handlers, registrationID: commandBusRegistrationID)
     }
 
     func syncAndFlushSave() {
@@ -192,7 +196,7 @@ extension VeritasCanvasPaneView {
         syncLastViewportToDocument(size: containerSize)
         onSaveDocument(document)
         ocrIndexer.indexEntireDocument(document)
-        commandBus.clearPane(paneRole, ifDocID: document.id)
+        commandBus.clearPane(paneRole, ifDocID: document.id, ifRegistrationID: commandBusRegistrationID)
     }
 
     func handlePaneSizeChanged(_ newSize: CGSize) {

@@ -205,6 +205,7 @@ public struct FloatingToolbarView: View {
     /// Alignment tool context (defaults keep the toolbar usable without a host).
     public var isInfiniteCanvas: Bool = false
     public var selectedElementCount: Int = 0
+    public var extraHorizontalNavReserve: CGFloat = 0
     public var onAlignSelection: ((SelectionAlignmentCommand) -> Void)? = nil
     /// Distribute-spacing callback carrying the optional fixed gap in points
     /// (nil = equalize the empty gaps between the objects).
@@ -273,6 +274,7 @@ public struct FloatingToolbarView: View {
         onDragDockStateChanged: ((ToolbarDockEdge?) -> Void)? = nil,
         isInfiniteCanvas: Bool = false,
         selectedElementCount: Int = 0,
+        extraHorizontalNavReserve: CGFloat = 0,
         keyObjectAnchorID: Binding<UUID?> = .constant(nil),
         isKeyObjectAnchorActive: Binding<Bool> = .constant(false),
         onAlignSelection: ((SelectionAlignmentCommand) -> Void)? = nil,
@@ -302,6 +304,7 @@ public struct FloatingToolbarView: View {
         self.onDragDockStateChanged = onDragDockStateChanged
         self.isInfiniteCanvas = isInfiniteCanvas
         self.selectedElementCount = selectedElementCount
+        self.extraHorizontalNavReserve = extraHorizontalNavReserve
         self._keyObjectAnchorID = keyObjectAnchorID
         self._isKeyObjectAnchorActive = isKeyObjectAnchorActive
         self.onAlignSelection = onAlignSelection
@@ -456,7 +459,7 @@ public struct FloatingToolbarView: View {
     private var horizontalToolbarMaxContentWidth: CGFloat {
         let dockReserve: CGFloat
         if dockEdge == .top && containerSize.width >= 680 {
-            dockReserve = 392
+            dockReserve = 392 + extraHorizontalNavReserve
         } else if dockEdge == .bottom {
             dockReserve = 92
         } else {
@@ -468,7 +471,7 @@ public struct FloatingToolbarView: View {
     private var horizontalSubTrayMaxWidth: CGFloat {
         let dockReserve: CGFloat
         if dockEdge == .top && containerSize.width >= 680 {
-            dockReserve = 344
+            dockReserve = 344 + extraHorizontalNavReserve
         } else {
             dockReserve = 52
         }

@@ -301,33 +301,37 @@ public struct NoteEditorView: View {
 
     @ViewBuilder
     private func splitPaneContainerView(rootSize: CGSize) -> some View {
-        if let secondaryBinding = secondaryDocumentBinding {
-            let dividerWidth: CGFloat = 10
-            let usableWidth = max(1, rootSize.width - dividerWidth)
-            let minPaneW = min(280.0, usableWidth * 0.42)
-            let minRatio = min(0.45, max(0.25, minPaneW / usableWidth))
-            let maxRatio = 1.0 - minRatio
-            let clampedRatio = min(max(splitRatio, minRatio), maxRatio)
-            let leftWidth = floor(usableWidth * clampedRatio)
-            let rightWidth = max(1, usableWidth - leftWidth)
+        let secondaryBinding = secondaryDocumentBinding
+        let isSplit = (secondaryBinding != nil)
+        let dividerWidth: CGFloat = 10
+        let usableWidth = max(1, rootSize.width - dividerWidth)
+        let minPaneW = min(280.0, usableWidth * 0.42)
+        let minRatio = min(0.45, max(0.25, minPaneW / usableWidth))
+        let maxRatio = 1.0 - minRatio
+        let clampedRatio = min(max(splitRatio, minRatio), maxRatio)
+        let leftWidth = isSplit ? floor(usableWidth * clampedRatio) : rootSize.width
+        let rightWidth = max(1, usableWidth - leftWidth)
 
-            HStack(spacing: 0) {
-                paneContentView(
-                    for: .primary,
-                    documentBinding: $document,
-                    rootSize: rootSize
-                )
-                .frame(width: leftWidth, height: rootSize.height)
-                .clipped()
-                .overlay(
-                    RoundedRectangle(cornerRadius: 2)
-                        .stroke(
-                            focusedPane == .primary ? palette.accentBlue.opacity(0.45) : Color.clear,
-                            lineWidth: 2
-                        )
-                        .allowsHitTesting(false)
-                )
+        // Keep `.primary` structurally stationary in slot 0 whether Split View is open
+        // or closed so SwiftUI never tears down Left pane state or command handlers.
+        HStack(spacing: 0) {
+            paneContentView(
+                for: .primary,
+                documentBinding: $document,
+                rootSize: rootSize
+            )
+            .frame(width: leftWidth, height: rootSize.height)
+            .clipped()
+            .overlay(
+                RoundedRectangle(cornerRadius: 2)
+                    .stroke(
+                        (isSplit && focusedPane == .primary) ? palette.accentBlue.opacity(0.45) : Color.clear,
+                        lineWidth: 2
+                    )
+                    .allowsHitTesting(false)
+            )
 
+            if let secondaryBinding {
                 resizableSplitDivider(
                     dividerWidth: dividerWidth,
                     usableWidth: usableWidth,
@@ -350,14 +354,6 @@ public struct NoteEditorView: View {
                         .allowsHitTesting(false)
                 )
             }
-        } else {
-            paneContentView(
-                for: .primary,
-                documentBinding: $document,
-                rootSize: rootSize
-            )
-            .frame(width: rootSize.width, height: rootSize.height)
-            .clipped()
         }
     }
 
@@ -1206,6 +1202,7 @@ public struct NoteEditorView: View {
             },
             isInfiniteCanvas: targetDoc.layoutMode == .whiteboard,
             selectedElementCount: targetState.selectedElementCount,
+            extraHorizontalNavReserve: isDualCanvasSplit ? 156 : 0,
             keyObjectAnchorID: Binding(
                 get: { commandBus.state(for: targetRole).alignmentKeyObjectID },
                 set: { commandBus.handlers(for: targetRole)?.setAlignmentKeyObject?($0) }
