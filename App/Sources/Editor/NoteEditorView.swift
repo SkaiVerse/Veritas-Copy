@@ -4939,6 +4939,12 @@ public struct NoteEditorView: View {
             selectedElementCount: lassoSelectionElementCount,
             onAlignSelection: { command in
                 applySelectionAlignment(command)
+            },
+            onDistributeSelection: { horizontal, spacingPoints in
+                applySelectionAlignment(
+                    horizontal ? .distributeHorizontally : .distributeVertically,
+                    spacing: spacingPoints
+                )
             }
         )
     }
@@ -4950,7 +4956,7 @@ public struct NoteEditorView: View {
     }
 
     /// Runs an Alignment tool command against the current lasso selection.
-    private func applySelectionAlignment(_ command: SelectionAlignmentCommand) {
+    private func applySelectionAlignment(_ command: SelectionAlignmentCommand, spacing: Double? = nil) {
         let selection = currentLassoSelectionSets
         guard !selection.isEmpty else { return }
         if command.needsPageAnchor && document.layoutMode == .whiteboard { return }
@@ -4970,6 +4976,7 @@ public struct NoteEditorView: View {
             to: &doc,
             selection: selection,
             pageRect: pageRect,
+            fixedSpacing: spacing,
             pageIndexForPoint: { pageIndex(at: $0) }
         )
         guard applied else { return }
@@ -12564,6 +12571,12 @@ private struct SecondarySplitPaneView: View {
             selectedElementCount: splitSelectionElementCount,
             onAlignSelection: { command in
                 applySplitSelectionAlignment(command)
+            },
+            onDistributeSelection: { horizontal, spacingPoints in
+                applySplitSelectionAlignment(
+                    horizontal ? .distributeHorizontally : .distributeVertically,
+                    spacing: spacingPoints
+                )
             }
         )
     }
@@ -12582,7 +12595,7 @@ private struct SecondarySplitPaneView: View {
     }
 
     /// Runs an Alignment tool command against this pane's lasso selection.
-    private func applySplitSelectionAlignment(_ command: SelectionAlignmentCommand) {
+    private func applySplitSelectionAlignment(_ command: SelectionAlignmentCommand, spacing: Double? = nil) {
         let selection = CanvasSelectionSets(
             strokes: Set(lassoSelectedStrokeIDs),
             shapes: Set(lassoSelectedShapeIDs),
@@ -12616,6 +12629,7 @@ private struct SecondarySplitPaneView: View {
             to: &doc,
             selection: selection,
             pageRect: pageRect,
+            fixedSpacing: spacing,
             pageIndexForPoint: { splitPageIndex(at: $0) }
         )
         guard applied else { return }

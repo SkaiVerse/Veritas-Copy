@@ -157,6 +157,9 @@ public struct FloatingToolbarView: View {
     public var isInfiniteCanvas: Bool = false
     public var selectedElementCount: Int = 0
     public var onAlignSelection: ((SelectionAlignmentCommand) -> Void)? = nil
+    /// Distribute-spacing callback carrying the optional fixed gap in points
+    /// (nil = equalize the empty gaps between the objects).
+    public var onDistributeSelection: ((_ horizontal: Bool, _ spacingPoints: Double?) -> Void)? = nil
 
     @State private var showPenPopover = false
     @State private var showStyleStabilizationPopover = false
@@ -181,9 +184,15 @@ public struct FloatingToolbarView: View {
     /// Horizontal alignment sub-bar visibility — toggled from the main-toolbar
     /// Align button and rendered in the same sub-tray slot as the color swatches.
     @State private var showAlignmentBar = false
-    /// While the alignment bar is open: true anchors the six align buttons to
-    /// the page bounds, false to the selection's combined bounding box.
-    @State private var alignsToPage = false
+    /// Which anchor the six align buttons use: each other (selection), the
+    /// locked key object, or the page/artboard bounds.
+    @State private var alignmentAnchor: AlignmentAnchorMode = .selection
+    /// Fixed gap (points) applied by the distribute-spacing buttons. `0` means
+    /// "equalize the existing gaps"; a positive value places an exact gap.
+    @State private var distributeSpacingPoints: Double = 0
+    /// Editable mirror of `distributeSpacingPoints` for the compact pt field.
+    @State private var distributeSpacingText: String = "0"
+    @FocusState private var alignmentSpacingFocused: Bool
 
     public init(
         activeTool: Binding<ActiveEditorTool>,
@@ -209,7 +218,8 @@ public struct FloatingToolbarView: View {
         onDragDockStateChanged: ((ToolbarDockEdge?) -> Void)? = nil,
         isInfiniteCanvas: Bool = false,
         selectedElementCount: Int = 0,
-        onAlignSelection: ((SelectionAlignmentCommand) -> Void)? = nil
+        onAlignSelection: ((SelectionAlignmentCommand) -> Void)? = nil,
+        onDistributeSelection: ((_ horizontal: Bool, _ spacingPoints: Double?) -> Void)? = nil
     ) {
         self._activeTool = activeTool
         self._isRulerVisible = isRulerVisible
@@ -235,6 +245,7 @@ public struct FloatingToolbarView: View {
         self.isInfiniteCanvas = isInfiniteCanvas
         self.selectedElementCount = selectedElementCount
         self.onAlignSelection = onAlignSelection
+        self.onDistributeSelection = onDistributeSelection
     }
 
     private var isVerticalDock: Bool {
@@ -1685,144 +1696,266 @@ public struct FloatingToolbarView: View {
 
     /// Horizontal alignment sub-toolbar (rendered beneath the main toolbar on
     /// horizontal docks, exactly where the color swatch sub-bars live):
-    /// [Align To toggle] | [6 align icons] | [2 distribute icons].
+    /// [Align To anchors] | [6 align glyphs] | [2 distribute-spacing glyphs + pt field].
     ///
-    /// The Align To toggle picks the anchor: the selection's combined bounding
-    /// box or the page boundaries (hidden on Infinite Canvas, where there are
-    /// no page bounds). Distribute always equalizes the empty gaps between the
-    /// selected objects.
+    /// The Align To anchors pick the reference: the selection's combined
+    /// bounding box, the locked key object, or the page/artboard boundaries
+    /// (the page anchor is hidden on Infinite Canvas, which has no page bounds).
+    /// Distribute equalizes the empty gaps between the objects, or places the
+    /// exact gap typed into the pt field when it is greater than zero.
     private var alignmentSubBar: some View {
-        // Infinite canvas has no page bounds, so the anchor is always the selection there.
-        let pageAnchor = alignsToPage && !isInfiniteCanvas
+        // Infinite canvas has no page bounds, so fall back to selection there.
+        let anchor: AlignmentAnchorMode = (isInfiniteCanvas && alignmentAnchor == .page) ? .selection : alignmentAnchor
         let count = selectedElementCount
-        let pageDisabled = isInfiniteCanvas || count == 0
-        let objectsDisabled = count < 2
-        let distributeDisabled = count < 3
+        let spacingValue = parsedDistributeSpacing()
+        let distributeDisabled = spacingValue > 0 ? count < 2 : count < 3
+
         return adaptiveStack(spacing: 8) {
+            alignmentModeButton(
+                glyph: .alignToSelection,
+                label: "Align to Selection",
+                isSelected: anchor == .selection
+            ) {
+                alignmentAnchor = .selection
+            }
+            alignmentModeButton(
+                glyph: .alignToKeyObject,
+                label: "Align to Key Object (largest object stays fixed)",
+                isSelected: anchor == .keyObject
+            ) {
+                alignmentAnchor = .keyObject
+            }
             if !isInfiniteCanvas {
                 alignmentModeButton(
-                    icon: "rectangle.dashed",
-                    label: "Align to Selection",
-                    isSelected: !pageAnchor,
-                    action: { alignsToPage = false }
-                )
-                alignmentModeButton(
-                    icon: "rectangle.portrait",
+                    glyph: .alignToPage,
                     label: "Align to Page",
-                    isSelected: pageAnchor,
-                    action: { alignsToPage = true }
-                )
-
-                subBarDivider()
+                    isSelected: anchor == .page
+                ) {
+                    alignmentAnchor = .page
+                }
             }
-
-            alignmentCommandButton(
-                icon: "arrow.left.to.line",
-                label: "Align Left",
-                command: pageAnchor ? .pageLeft : .objectsLeft,
-                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
-            )
-            alignmentCommandButton(
-                icon: "arrow.left.and.line.vertical.and.arrow.right",
-                label: "Align Horizontal Center",
-                command: pageAnchor ? .pageHCenter : .objectsHCenter,
-                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
-            )
-            alignmentCommandButton(
-                icon: "arrow.right.to.line",
-                label: "Align Right",
-                command: pageAnchor ? .pageRight : .objectsRight,
-                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
-            )
-            alignmentCommandButton(
-                icon: "arrow.up.to.line",
-                label: "Align Top",
-                command: pageAnchor ? .pageTop : .objectsTop,
-                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
-            )
-            alignmentCommandButton(
-                icon: "arrow.up.and.line.horizontal.and.arrow.down",
-                label: "Align Vertical Center",
-                command: pageAnchor ? .pageVCenter : .objectsVCenter,
-                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
-            )
-            alignmentCommandButton(
-                icon: "arrow.down.to.line",
-                label: "Align Bottom",
-                command: pageAnchor ? .pageBottom : .objectsBottom,
-                isDisabled: pageAnchor ? pageDisabled : objectsDisabled
-            )
 
             subBarDivider()
 
-            alignmentCommandButton(
-                icon: "arrowtriangle.left.and.line.vertical.and.arrowtriangle.right",
-                label: "Distribute Horizontal Spacing",
-                command: .distributeHorizontally,
+            alignmentAxisButton(.left, anchor: anchor, selectedCount: count)
+            alignmentAxisButton(.horizontalCenter, anchor: anchor, selectedCount: count)
+            alignmentAxisButton(.right, anchor: anchor, selectedCount: count)
+            alignmentAxisButton(.top, anchor: anchor, selectedCount: count)
+            alignmentAxisButton(.verticalCenter, anchor: anchor, selectedCount: count)
+            alignmentAxisButton(.bottom, anchor: anchor, selectedCount: count)
+
+            subBarDivider()
+
+            alignmentActionButton(
+                glyph: .distributeHorizontally,
+                label: spacingValue > 0
+                    ? "Distribute Horizontal Spacing (\(formattedSpacing(spacingValue)) pt gap)"
+                    : "Distribute Horizontal Spacing",
                 isDisabled: distributeDisabled
-            )
-            alignmentCommandButton(
-                icon: "arrowtriangle.up.and.line.horizontal.and.arrowtriangle.down",
-                label: "Distribute Vertical Spacing",
-                command: .distributeVertically,
+            ) {
+                distributeSelection(horizontal: true)
+            }
+            alignmentActionButton(
+                glyph: .distributeVertically,
+                label: spacingValue > 0
+                    ? "Distribute Vertical Spacing (\(formattedSpacing(spacingValue)) pt gap)"
+                    : "Distribute Vertical Spacing",
                 isDisabled: distributeDisabled
-            )
+            ) {
+                distributeSelection(horizontal: false)
+            }
+
+            distributeSpacingControl
         }
         .foregroundStyle(palette.pillIcon)
+        .onChange(of: isInfiniteCanvas) { _, infinite in
+            if infinite, alignmentAnchor == .page {
+                alignmentAnchor = .selection
+            }
+        }
     }
 
-    /// "Align To" anchor toggle button (selection bounds vs. page bounds).
+    /// "Align To" anchor button (selection box, key object, or page bounds).
     private func alignmentModeButton(
-        icon: String,
+        glyph: AlignmentGlyphIcon,
         label: String,
         isSelected: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .medium))
+            glyph
                 .foregroundStyle(palette.pillIcon)
-                .frame(width: 36, height: 36)
+                .frame(width: 34, height: 34)
                 .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(isSelected ? palette.accentBlue.opacity(0.22) : Color.clear)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(isSelected ? palette.accentBlue.opacity(0.26) : Color.clear)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .stroke(isSelected ? palette.accentBlue : Color.clear, lineWidth: 1.5)
                 )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(ToolbarHoverHintModifier(text: label, palette: palette, cornerRadius: 8, highlight: true))
         .help(label)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    /// One of the six align buttons, resolved against the active anchor mode.
+    private func alignmentAxisButton(
+        _ axis: AlignmentAxis,
+        anchor: AlignmentAnchorMode,
+        selectedCount: Int
+    ) -> some View {
+        let command: SelectionAlignmentCommand
+        let isDisabled: Bool
+        switch anchor {
+        case .selection:
+            command = axis.selectionCommand
+            isDisabled = selectedCount < 2
+        case .keyObject:
+            command = axis.keyCommand
+            isDisabled = selectedCount < 2
+        case .page:
+            command = axis.pageCommand
+            isDisabled = isInfiniteCanvas || selectedCount == 0
+        }
+        return alignmentActionButton(
+            glyph: axis.glyph,
+            label: axis.title,
+            isDisabled: isDisabled
+        ) {
+            onAlignSelection?(command)
+        }
     }
 
     /// Align / distribute action button. Commands are no-ops upstream when the
     /// selection is too small, and disabled here so the state reads clearly.
-    private func alignmentCommandButton(
-        icon: String,
+    private func alignmentActionButton(
+        glyph: AlignmentGlyphIcon,
         label: String,
-        command: SelectionAlignmentCommand,
-        isDisabled: Bool
+        isDisabled: Bool,
+        action: @escaping () -> Void
     ) -> some View {
-        Button {
-            onAlignSelection?(command)
-        } label: {
-            Image(systemName: icon)
-                .font(.system(size: 17, weight: .medium))
+        Button(action: action) {
+            glyph
                 .foregroundStyle(palette.pillIcon)
-                .frame(width: 36, height: 36)
-                .background(
-                    RoundedRectangle(cornerRadius: 8).fill(Color.clear)
-                )
+                .frame(width: 34, height: 34)
                 .contentShape(Rectangle())
                 .opacity(isDisabled ? 0.32 : 1.0)
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)
+        .modifier(
+            ToolbarHoverHintModifier(
+                text: label,
+                palette: palette,
+                cornerRadius: 8,
+                highlight: !isDisabled
+            )
+        )
         .help(label)
         .accessibilityLabel(label)
+    }
+
+    /// Compact vertical stepper beside the rounded `0 pt` gap field, matching
+    /// the reference: the typed value becomes the exact gap between objects.
+    private var distributeSpacingControl: some View {
+        HStack(spacing: 4) {
+            VStack(spacing: 1) {
+                distributeSpacingStepButton(up: true)
+                distributeSpacingStepButton(up: false)
+            }
+            HStack(spacing: 2) {
+                TextField("0", text: $distributeSpacingText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(palette.pillIcon)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 26)
+                    .keyboardType(.decimalPad)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($alignmentSpacingFocused)
+                    .onSubmit { commitDistributeSpacing() }
+                Text("pt")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(palette.secondaryText)
+            }
+            .padding(.horizontal, 7)
+            .frame(width: 58, height: 26)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(palette.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(palette.pillBorder, lineWidth: 1)
+            )
+        }
+        .onChange(of: alignmentSpacingFocused) { _, isFocused in
+            if !isFocused { commitDistributeSpacing() }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Spacing between objects in points")
+    }
+
+    private func distributeSpacingStepButton(up: Bool) -> some View {
+        Button {
+            setDistributeSpacing(parsedDistributeSpacing() + (up ? 1 : -1))
+        } label: {
+            Image(systemName: up ? "chevron.up" : "chevron.down")
+                .font(.system(size: 7.5, weight: .bold))
+                .foregroundStyle(palette.pillIcon)
+                .frame(width: 15, height: 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(palette.isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.04))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(up ? "Increase spacing" : "Decrease spacing")
+    }
+
+    private func formattedSpacing(_ value: Double) -> String {
+        value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value)
+    }
+
+    private func distributeSelection(horizontal: Bool) {
+        let typedSpacing = min(999, max(0, parsedDistributeSpacing()))
+        if typedSpacing != distributeSpacingPoints {
+            setDistributeSpacing(typedSpacing)
+        }
+        let spacing = typedSpacing > 0 ? typedSpacing : nil
+        if let onDistributeSelection {
+            onDistributeSelection(horizontal, spacing)
+        } else {
+            onAlignSelection?(horizontal ? .distributeHorizontally : .distributeVertically)
+        }
+    }
+
+    /// Current field text as points; falls back to the last committed value.
+    private func parsedDistributeSpacing() -> Double {
+        let cleaned = distributeSpacingText
+            .replacingOccurrences(of: ",", with: ".")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return Double(cleaned) ?? distributeSpacingPoints
+    }
+
+    private func commitDistributeSpacing() {
+        setDistributeSpacing(parsedDistributeSpacing())
+    }
+
+    /// Clamps to 0…999 and snaps to half points so the field stays tidy.
+    private func setDistributeSpacing(_ value: Double) {
+        let clamped = min(999, max(0, (value * 2).rounded() / 2))
+        distributeSpacingPoints = clamped
+        distributeSpacingText = clamped == 0
+            ? "0"
+            : (clamped.rounded() == clamped ? String(Int(clamped)) : String(format: "%.1f", clamped))
     }
 
     private func toolButton(
@@ -1894,21 +2027,12 @@ private struct ToolbarHoverHintKey: PreferenceKey {
 /// that appears after a short hover delay (the native `.help` tooltip remains
 /// as the accessibility fallback).
 private struct ToolToolbarButton: View {
-    /// How long the pointer must dwell on a button before its name pill shows,
-    /// so quick pencil/pointer passes across the toolbar never flash labels.
-    private static let hintHoverDelayNanos: UInt64 = 450_000_000
-
     let icon: ToolbarVectorIcon
     let activeUnderline: Color
     let tint: Color?
     let helpText: String
     let palette: VeritasThemePalette
     let action: () -> Void
-
-    @State private var isHovered = false
-    /// Name pill visibility — gated behind `hintHoverDelayNanos` of dwell.
-    @State private var showHint = false
-    @State private var hintDelayTask: Task<Void, Never>?
 
     var body: some View {
         Button(action: action) {
@@ -1921,60 +2045,195 @@ private struct ToolToolbarButton: View {
                     .frame(width: 21, height: 2.8)
             }
             .frame(minWidth: 42, minHeight: 40)
-            .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(isHovered ? palette.accentBlue.opacity(0.14) : Color.clear)
-            )
-            .scaleEffect(isHovered ? 1.05 : 1.0)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(
-            GeometryReader { geo in
-                Color.clear.preference(
-                    key: ToolbarHoverHintKey.self,
-                    value: showHint ? ToolbarHoverHint(name: helpText, frame: geo.frame(in: .named("floatingToolbarSpace"))) : nil
-                )
-            }
+        .modifier(
+            ToolbarHoverHintModifier(
+                text: helpText,
+                palette: palette,
+                cornerRadius: 9,
+                scalesOnHover: true
+            )
         )
-        // Pointer / trackpad hover.
-        .onHover { hovering in
-            setHovered(hovering)
-        }
-        // Apple Pencil hover (M2 iPad Pro / Pencil Pro): far hover arrives here,
-        // not through `.onHover`, so the name pill and highlight stay in sync.
-        .onContinuousHover { phase in
-            switch phase {
-            case .active:
-                setHovered(true)
-            case .ended:
-                setHovered(false)
-            }
-        }
-        .zIndex(isHovered ? 10 : 0)
         .help(helpText)
         .accessibilityLabel(helpText)
     }
+}
 
-    private func setHovered(_ hovering: Bool) {
-        // Leaving a button (or moving to another one) always cancels any
-        // pending pill so only a real dwell reveals the label.
-        hintDelayTask?.cancel()
-        hintDelayTask = nil
-        guard isHovered != hovering else { return }
-        withAnimation(.easeOut(duration: 0.12)) {
-            isHovered = hovering
-            if !hovering {
-                showHint = false
+/// Shared hover feedback + delayed name pill for every toolbar button.
+///
+/// Important Apple Pencil detail: `.onContinuousHover` delivers `.active` on
+/// *every* pointer move, and pencil hover constantly jitters by a point or two
+/// even when it feels stationary. The dwell timer therefore must only start
+/// once per hover session — restarting it on each `.active` event (as the old
+/// implementation did) means hand shake keeps resetting the timer and the name
+/// never appears. Entering again while still hovered is a no-op, and a short
+/// leave grace window absorbs micro-movements across the button's edge.
+private struct ToolbarHoverHintModifier: ViewModifier {
+    /// How long the pointer must dwell on a button before its name pill shows,
+    /// so quick pencil/pointer passes across the toolbar never flash labels.
+    static let dwellNanos: UInt64 = 450_000_000
+    /// Apple Pencil hand jitter can briefly cross the button's bounds; keep the
+    /// hover (and the pending dwell) alive across these short gaps.
+    static let leaveGraceNanos: UInt64 = 220_000_000
+
+    let text: String
+    let palette: VeritasThemePalette
+    var cornerRadius: CGFloat = 8
+    var highlight: Bool = true
+    var scalesOnHover: Bool = false
+
+    @State private var isHovered = false
+    @State private var showHint = false
+    @State private var dwellTask: Task<Void, Never>?
+    @State private var leaveTask: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(highlight && isHovered ? palette.accentBlue.opacity(0.14) : Color.clear)
+            )
+            .scaleEffect(scalesOnHover && isHovered ? 1.05 : 1.0)
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: ToolbarHoverHintKey.self,
+                        value: showHint
+                            ? ToolbarHoverHint(
+                                name: text,
+                                frame: geo.frame(in: .named("floatingToolbarSpace"))
+                            )
+                            : nil
+                    )
+                }
+            )
+            // Pointer / trackpad hover.
+            .onHover { inside in
+                updateHover(inside)
+            }
+            // Apple Pencil hover (M2 iPad Pro / Pencil Pro): far hover arrives
+            // here, not through `.onHover`, so highlight and pill stay in sync.
+            .onContinuousHover { phase in
+                switch phase {
+                case .active:
+                    updateHover(true)
+                case .ended:
+                    updateHover(false)
+                }
+            }
+            .onDisappear {
+                dwellTask?.cancel()
+                leaveTask?.cancel()
+            }
+    }
+
+    private func updateHover(_ inside: Bool) {
+        if inside {
+            // Still inside the same button (or back after a wobble): keep the
+            // dwell timer that is already running instead of restarting it.
+            leaveTask?.cancel()
+            leaveTask = nil
+            guard !isHovered else { return }
+            withAnimation(.easeOut(duration: 0.12)) {
+                isHovered = true
+            }
+            dwellTask?.cancel()
+            dwellTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: Self.dwellNanos)
+                guard !Task.isCancelled, isHovered else { return }
+                withAnimation(.easeOut(duration: 0.12)) {
+                    showHint = true
+                }
+            }
+        } else {
+            guard isHovered else { return }
+            // Wait out a short grace window before dropping the hover so the
+            // pending dwell survives pencil jitter across the button edge.
+            leaveTask?.cancel()
+            leaveTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: Self.leaveGraceNanos)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.12)) {
+                    isHovered = false
+                    showHint = false
+                }
+                dwellTask?.cancel()
+                dwellTask = nil
             }
         }
-        guard hovering else { return }
-        hintDelayTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: Self.hintHoverDelayNanos)
-            guard !Task.isCancelled, isHovered else { return }
-            withAnimation(.easeOut(duration: 0.12)) {
-                showHint = true
-            }
+    }
+}
+
+/// Anchor mode for the horizontal alignment sub-toolbar.
+private enum AlignmentAnchorMode: String, CaseIterable {
+    case selection
+    case keyObject
+    case page
+}
+
+/// The six alignment axes, mapped to the three anchor modes.
+private enum AlignmentAxis {
+    case left
+    case horizontalCenter
+    case right
+    case top
+    case verticalCenter
+    case bottom
+
+    var glyph: AlignmentGlyphIcon {
+        switch self {
+        case .left: return .alignLeft
+        case .horizontalCenter: return .alignHorizontalCenter
+        case .right: return .alignRight
+        case .top: return .alignTop
+        case .verticalCenter: return .alignVerticalCenter
+        case .bottom: return .alignBottom
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .left: return "Align Left"
+        case .horizontalCenter: return "Align Horizontal Center"
+        case .right: return "Align Right"
+        case .top: return "Align Top"
+        case .verticalCenter: return "Align Vertical Center"
+        case .bottom: return "Align Bottom"
+        }
+    }
+
+    var selectionCommand: SelectionAlignmentCommand {
+        switch self {
+        case .left: return .objectsLeft
+        case .horizontalCenter: return .objectsHCenter
+        case .right: return .objectsRight
+        case .top: return .objectsTop
+        case .verticalCenter: return .objectsVCenter
+        case .bottom: return .objectsBottom
+        }
+    }
+
+    var keyCommand: SelectionAlignmentCommand {
+        switch self {
+        case .left: return .keyObjectLeft
+        case .horizontalCenter: return .keyObjectHCenter
+        case .right: return .keyObjectRight
+        case .top: return .keyObjectTop
+        case .verticalCenter: return .keyObjectVCenter
+        case .bottom: return .keyObjectBottom
+        }
+    }
+
+    var pageCommand: SelectionAlignmentCommand {
+        switch self {
+        case .left: return .pageLeft
+        case .horizontalCenter: return .pageHCenter
+        case .right: return .pageRight
+        case .top: return .pageTop
+        case .verticalCenter: return .pageVCenter
+        case .bottom: return .pageBottom
         }
     }
 }

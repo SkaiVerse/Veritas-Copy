@@ -4,9 +4,11 @@ import InkEngineMath
 
 /// Which alignment operation to run on the current selection.
 /// `page*` commands align the whole selection against the current page/canvas
-/// bounds; `objects*` commands line elements up against each other; the
-/// distribute commands spread elements with equal spacing between the first and
-/// last element (first/last stay put).
+/// bounds; `objects*` commands line elements up against each other;
+/// `keyObject*` commands lock one key object in place and align every other
+/// selected element to it; the distribute commands spread elements with equal
+/// spacing between the first and last element (first/last stay put), or with an
+/// exact fixed gap when one is supplied.
 public enum SelectionAlignmentCommand: String, CaseIterable {
     case pageLeft
     case pageHCenter
@@ -20,6 +22,12 @@ public enum SelectionAlignmentCommand: String, CaseIterable {
     case objectsTop
     case objectsVCenter
     case objectsBottom
+    case keyObjectLeft
+    case keyObjectHCenter
+    case keyObjectRight
+    case keyObjectTop
+    case keyObjectVCenter
+    case keyObjectBottom
     case distributeHorizontally
     case distributeVertically
 
@@ -38,7 +46,20 @@ public enum SelectionAlignmentCommand: String, CaseIterable {
         switch self {
         case .objectsLeft, .objectsHCenter, .objectsRight,
              .objectsTop, .objectsVCenter, .objectsBottom,
+             .keyObjectLeft, .keyObjectHCenter, .keyObjectRight,
+             .keyObjectTop, .keyObjectVCenter, .keyObjectBottom,
              .distributeHorizontally, .distributeVertically:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Key-object commands anchor on a single locked element.
+    public var needsKeyObject: Bool {
+        switch self {
+        case .keyObjectLeft, .keyObjectHCenter, .keyObjectRight,
+             .keyObjectTop, .keyObjectVCenter, .keyObjectBottom:
             return true
         default:
             return false
@@ -183,12 +204,20 @@ public enum CanvasSelectionTransforms {
 
     /// Applies an alignment command by translating the selected elements.
     /// Returns `true` when the document changed.
+    ///
+    /// - Parameters:
+    ///   - keyObjectID: Explicit key object for the `keyObject*` commands. When
+    ///     nil the largest selected element acts as the key object.
+    ///   - fixedSpacing: Optional exact gap (points) for the distribute
+    ///     commands. Nil equalizes the gaps between the first and last object.
     @discardableResult
     public static func align(
         _ command: SelectionAlignmentCommand,
         to doc: inout VeritasDocument,
         selection: CanvasSelectionSets,
         pageRect: RectD?,
+        keyObjectID: UUID? = nil,
+        fixedSpacing: Double? = nil,
         pageIndexForPoint: ((Vec2) -> Int)? = nil
     ) -> Bool {
         guard !selection.isEmpty else { return false }
@@ -221,35 +250,80 @@ public enum CanvasSelectionTransforms {
             }
             if dx == 0, dy == 0 { return false }
             for r in refs { deltas[r.id] = Vec2(dx, dy) }
+        } else if command.needsKeyObject {
+            // Key-object alignment: the key element stays put and every other
+            // selected element lines up against its edges/centers.
+            guard refs.count >= 2 else { return false }
+            let key: SelectionElementRef
+            if let keyObjectID, let explicitKey = refs.first(where: { $0.id == keyObjectID }) {
+                key = explicitKey
+            } else if let largest = refs.max(by: { lhs, rhs in
+                lhs.rect.width * lhs.rect.height < rhs.rect.width * rhs.rect.height
+            }) {
+                // No explicit key: the largest object is the natural visual
+                // anchor, so it stays locked while the rest align to it.
+                key = largest
+            } else {
+                return false
+            }
+            let anchor = key.rect
+            for r in refs where r.id != key.id {
+                switch command {
+                case .keyObjectLeft: setDelta(r, anchor.x - r.rect.x, 0)
+                case .keyObjectHCenter: setDelta(r, anchor.midX - r.rect.midX, 0)
+                case .keyObjectRight: setDelta(r, anchor.maxX - r.rect.maxX, 0)
+                case .keyObjectTop: setDelta(r, 0, anchor.y - r.rect.y)
+                case .keyObjectVCenter: setDelta(r, 0, anchor.midY - r.rect.midY)
+                case .keyObjectBottom: setDelta(r, 0, anchor.maxY - r.rect.maxY)
+                default: break
+                }
+            }
         } else if command.isDistributeCommand {
-            guard refs.count >= 3 else { return false }
             let horizontal = (command == .distributeHorizontally)
-            // Equal spacing between the first and last element: first/last stay
-            // fixed, the rest spread so every gap between bounding boxes matches.
+            let fixedGap = fixedSpacing.map { max(0, $0) }
+            guard refs.count >= (fixedGap == nil ? 3 : 2) else { return false }
+            // First/last stay fixed for equal-gap distribution; a fixed gap
+            // anchors on the first element and lays the rest out from there.
             let sorted = refs.sorted {
                 horizontal ? $0.rect.x < $1.rect.x : $0.rect.y < $1.rect.y
             }
-            let first = sorted.first!, last = sorted.last!
-            let span = horizontal
-                ? (last.rect.maxX - first.rect.x)
-                : (last.rect.maxY - first.rect.y)
-            // Equal gaps consume the span minus every element's own size.
-            let allSizes = sorted.reduce(0.0) {
-                horizontal ? $0 + $1.rect.width : $0 + $1.rect.height
-            }
-            let slotCount = sorted.count - 1
-            guard slotCount > 1 else { return false }
-            let gap = max(0.0, (span - allSizes) / Double(slotCount))
-            var cursor = horizontal ? first.rect.maxX : first.rect.maxY
-            for r in sorted.dropFirst().dropLast() {
-                let size = horizontal ? r.rect.width : r.rect.height
-                let target = cursor + gap
-                if horizontal {
-                    setDelta(r, target - r.rect.x, 0)
-                } else {
-                    setDelta(r, 0, target - r.rect.y)
+            let first = sorted.first!
+
+            if let gapValue = fixedGap {
+                var cursor = horizontal ? first.rect.maxX : first.rect.maxY
+                for r in sorted.dropFirst() {
+                    let size = horizontal ? r.rect.width : r.rect.height
+                    let target = cursor + gapValue
+                    if horizontal {
+                        setDelta(r, target - r.rect.x, 0)
+                    } else {
+                        setDelta(r, 0, target - r.rect.y)
+                    }
+                    cursor = target + size
                 }
-                cursor = target + size
+            } else {
+                let last = sorted.last!
+                let span = horizontal
+                    ? (last.rect.maxX - first.rect.x)
+                    : (last.rect.maxY - first.rect.y)
+                // Equal gaps consume the span minus every element's own size.
+                let allSizes = sorted.reduce(0.0) {
+                    horizontal ? $0 + $1.rect.width : $0 + $1.rect.height
+                }
+                let slotCount = sorted.count - 1
+                guard slotCount > 1 else { return false }
+                let gap = max(0.0, (span - allSizes) / Double(slotCount))
+                var cursor = horizontal ? first.rect.maxX : first.rect.maxY
+                for r in sorted.dropFirst().dropLast() {
+                    let size = horizontal ? r.rect.width : r.rect.height
+                    let target = cursor + gap
+                    if horizontal {
+                        setDelta(r, target - r.rect.x, 0)
+                    } else {
+                        setDelta(r, 0, target - r.rect.y)
+                    }
+                    cursor = target + size
+                }
             }
         } else {
             // Object alignment: line each element up against the selection bounds.
