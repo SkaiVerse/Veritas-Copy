@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import PDFKit
+import Vision
 import DocumentModel
 
 /// Shared bounded background renderer (`OperationQueue`) and serialized PDFKit gate
@@ -1200,5 +1201,170 @@ public enum PDFAndExportManager {
             cg.setLineWidth(CGFloat((seg.width0 + seg.width1) * 0.5))
             cg.strokePath()
         }
+    }
+
+    // MARK: - LiquidText-Style Region Excerpt Extraction (PDF + Ink Snapshot & OCR)
+
+    public struct RegionExcerptResult: Sendable {
+        public let imageData: Data?
+        public let extractedText: String
+        public let normalizedRect: RectD
+        public let sourceCanvasRect: RectD
+        public let pageIndex: Int
+        public let pageID: UUID?
+    }
+
+    public static func pageCanvasRect(in document: VeritasDocument, pageIndex: Int) -> RectD {
+        guard document.pages.indices.contains(pageIndex) else {
+            return RectD(x: 0, y: 0, width: 612, height: 792)
+        }
+        let page = document.pages[pageIndex]
+        if document.layoutMode == .whiteboard {
+            return RectD(x: page.originX ?? 0.0, y: page.originY ?? 0.0, width: page.width, height: page.height)
+        }
+        var cumY = 0.0
+        for i in 0..<pageIndex {
+            cumY += document.pages[i].height + 16.0
+        }
+        return RectD(x: 0, y: cumY, width: page.width, height: page.height)
+    }
+
+    public static func extractRegionExcerpt(
+        document: VeritasDocument,
+        assetDirectory: URL,
+        pageIndex: Int,
+        canvasRect rawRect: RectD,
+        contentMatchesTheme: Bool = true
+    ) -> RegionExcerptResult {
+        let safeIdx = max(0, min(pageIndex, max(0, document.pages.count - 1)))
+        let page = document.pages.indices.contains(safeIdx) ? document.pages[safeIdx] : nil
+        let pRect = pageCanvasRect(in: document, pageIndex: safeIdx)
+
+        let minX = max(pRect.minX, rawRect.minX)
+        let minY = max(pRect.minY, rawRect.minY)
+        let maxX = min(pRect.maxX, rawRect.maxX)
+        let maxY = min(pRect.maxY, rawRect.maxY)
+        let region: RectD = (maxX - minX >= 12 && maxY - minY >= 12)
+            ? RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+            : RectD(x: rawRect.x, y: rawRect.y, width: max(24, rawRect.width), height: max(24, rawRect.height))
+
+        let normRect = RectD(
+            x: max(0.0, min(1.0, (region.x - pRect.x) / max(1.0, pRect.width))),
+            y: max(0.0, min(1.0, (region.y - pRect.y) / max(1.0, pRect.height))),
+            width: max(0.02, min(1.0, region.width / max(1.0, pRect.width))),
+            height: max(0.02, min(1.0, region.height / max(1.0, pRect.height)))
+        )
+
+        var pdfText = ""
+        var pdfPageRef: PDFPage? = nil
+        if let page,
+           let pdfName = page.pdfAssetFilename,
+           let pdfPageIdx = page.pdfPageIndex,
+           let pdfDoc = VeritasThumbnailPipeline.shared.pdfDocument(at: resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)),
+           let pdfPage = pdfDoc.page(at: pdfPageIdx) {
+            pdfPageRef = pdfPage
+            let crop = pdfPage.bounds(for: .cropBox)
+            let isRotated = (pdfPage.rotation % 180 != 0)
+            let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
+            let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
+            let uprightRect = CGRect(
+                x: normRect.x * uprightW,
+                y: (1.0 - (normRect.y + normRect.height)) * uprightH,
+                width: normRect.width * uprightW,
+                height: normRect.height * uprightH
+            )
+            let pdfCropRect = uprightRect.applying(pdfPage.transform(for: .cropBox).inverted())
+            if let selectionText = pdfPage.selection(for: pdfCropRect)?.string {
+                pdfText = selectionText
+                    .replacingOccurrences(of: "\r\n", with: "\n")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+
+        // Render high-res snapshot of the selected canvas/PDF region (2x scale, capped nicely)
+        let maxDim: Double = 960.0
+        let scaleFactor = min(2.0, maxDim / max(max(region.width, region.height), 1.0))
+        let outSize = CGSize(
+            width: max(48, region.width * scaleFactor),
+            height: max(36, region.height * scaleFactor)
+        )
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        fmt.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: outSize, format: fmt)
+        let snapshot = renderer.image { ctx in
+            let cg = ctx.cgContext
+            let isDarkPaper = document.paperColor.isDarkPaper
+            if pdfPageRef != nil {
+                UIColor.white.setFill()
+            } else {
+                UIColor(rgba: document.paperColor.lightColor).setFill()
+            }
+            cg.fill(CGRect(origin: .zero, size: outSize))
+
+            cg.saveGState()
+            cg.scaleBy(x: CGFloat(scaleFactor), y: CGFloat(scaleFactor))
+            cg.translateBy(x: -CGFloat(region.x), y: -CGFloat(region.y))
+
+            if let pdfPageRef {
+                let crop = pdfPageRef.bounds(for: .cropBox)
+                let isRotated = (pdfPageRef.rotation % 180 != 0)
+                let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
+                let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
+                cg.saveGState()
+                cg.clip(to: CGRect(x: pRect.x, y: pRect.y, width: pRect.width, height: pRect.height))
+                cg.translateBy(x: CGFloat(pRect.x), y: CGFloat(pRect.maxY))
+                cg.scaleBy(x: CGFloat(pRect.width / uprightW), y: -CGFloat(pRect.height / uprightH))
+                pdfPageRef.draw(with: .cropBox, to: cg)
+                cg.restoreGState()
+            }
+
+            let regionRect = RectD(x: region.x, y: region.y, width: region.width, height: region.height)
+            let invertInk = (pdfPageRef == nil) && isDarkPaper && contentMatchesTheme
+            for imgObj in document.images where imgObj.rect.intersects(regionRect) {
+                let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
+                if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
+                    let target = CGRect(x: imgObj.rect.x, y: imgObj.rect.y, width: imgObj.rect.width, height: imgObj.rect.height)
+                    cg.saveGState()
+                    cg.translateBy(x: 0, y: target.maxY + target.minY)
+                    cg.scaleBy(x: 1, y: -1)
+                    cg.draw(cgImg, in: target)
+                    cg.restoreGState()
+                }
+            }
+            for shape in document.shapes where shape.rect.intersects(regionRect) {
+                drawShape(shape, yShift: 0, invertColor: invertInk, in: cg)
+            }
+            for stroke in document.strokes where stroke.bounds.intersects(regionRect) {
+                drawStroke(stroke, yShift: 0, invertColor: invertInk, overrideAlpha: stroke.tool == .highlighter ? 0.35 : nil, in: cg)
+            }
+            cg.restoreGState()
+        }
+
+        if pdfText.isEmpty, let cgImg = snapshot.cgImage {
+            var recognizedLines: [String] = []
+            let req = VNRecognizeTextRequest { request, _ in
+                guard let obs = request.results as? [VNRecognizedTextObservation] else { return }
+                for o in obs {
+                    if let top = o.topCandidates(1).first?.string {
+                        recognizedLines.append(top)
+                    }
+                }
+            }
+            req.recognitionLevel = .accurate
+            req.usesLanguageCorrection = true
+            let handler = VNImageRequestHandler(cgImage: cgImg, options: [:])
+            try? handler.perform([req])
+            pdfText = recognizedLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        return RegionExcerptResult(
+            imageData: snapshot.jpegData(compressionQuality: 0.92) ?? snapshot.pngData(),
+            extractedText: pdfText,
+            normalizedRect: normRect,
+            sourceCanvasRect: region,
+            pageIndex: safeIdx,
+            pageID: page?.id
+        )
     }
 }

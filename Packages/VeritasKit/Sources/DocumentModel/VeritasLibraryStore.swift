@@ -625,6 +625,171 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return document
     }
 
+    // MARK: - Cross-Note Backlinks & Page-Level Tags
+
+    public struct VeritasBacklinkReference: Identifiable, Hashable, Sendable {
+        public let id: UUID
+        public let citingNoteID: UUID
+        public let citingNoteTitle: String
+        public let citingPageIndex: Int
+        public let citingRect: RectD
+        public let sourcePageIndex: Int
+        public let sourceNormalizedRect: RectD
+        public let previewText: String
+
+        public init(
+            id: UUID = UUID(),
+            citingNoteID: UUID,
+            citingNoteTitle: String,
+            citingPageIndex: Int,
+            citingRect: RectD,
+            sourcePageIndex: Int,
+            sourceNormalizedRect: RectD,
+            previewText: String
+        ) {
+            self.id = id
+            self.citingNoteID = citingNoteID
+            self.citingNoteTitle = citingNoteTitle
+            self.citingPageIndex = citingPageIndex
+            self.citingRect = citingRect
+            self.sourcePageIndex = sourcePageIndex
+            self.sourceNormalizedRect = sourceNormalizedRect
+            self.previewText = previewText
+        }
+    }
+
+    public struct VeritasTaggedPageRef: Identifiable, Hashable, Sendable {
+        public var id: String { "\(noteID.uuidString)|\(pageID.uuidString)" }
+        public let noteID: UUID
+        public let noteTitle: String
+        public let subjectID: UUID?
+        public let pageID: UUID
+        public let pageIndex: Int
+        public let pageWidth: Double
+        public let pageHeight: Double
+        public let tags: [String]
+        public let modifiedAt: Date
+        public let hasPDF: Bool
+
+        public init(
+            noteID: UUID,
+            noteTitle: String,
+            subjectID: UUID?,
+            pageID: UUID,
+            pageIndex: Int,
+            pageWidth: Double,
+            pageHeight: Double,
+            tags: [String],
+            modifiedAt: Date,
+            hasPDF: Bool
+        ) {
+            self.noteID = noteID
+            self.noteTitle = noteTitle
+            self.subjectID = subjectID
+            self.pageID = pageID
+            self.pageIndex = pageIndex
+            self.pageWidth = pageWidth
+            self.pageHeight = pageHeight
+            self.tags = tags
+            self.modifiedAt = modifiedAt
+            self.hasPDF = hasPDF
+        }
+    }
+
+    /// Normalizes a page tag into canonical `#lowercase` format (nil if empty).
+    public static func normalizePageTag(_ raw: String) -> String? {
+        let stripped = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "#", with: "")
+            .components(separatedBy: .whitespacesAndNewlines)
+            .joined()
+            .lowercased()
+        guard !stripped.isEmpty else { return nil }
+        return "#\(stripped)"
+    }
+
+    /// Scans active notes for excerpts referencing `targetNoteID`, grouped by `sourcePageIndex`.
+    public func loadBacklinks(forNoteID targetNoteID: UUID) -> [Int: [VeritasBacklinkReference]] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        var result: [Int: [VeritasBacklinkReference]] = [:]
+
+        for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
+            let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
+            guard let id = UUID(uuidString: rawID),
+                  let doc = try? loadDocument(id: id),
+                  doc.deletedAt == nil else { continue }
+
+            for img in doc.images {
+                guard let link = img.deepLinkSource, link.sourceNoteID == targetNoteID else { continue }
+                let preview = (link.excerptPreviewText?.isEmpty == false)
+                    ? link.excerptPreviewText!
+                    : "Visual Excerpt"
+                let ref = VeritasBacklinkReference(
+                    id: img.id,
+                    citingNoteID: doc.id,
+                    citingNoteTitle: doc.title,
+                    citingPageIndex: img.pageIndex,
+                    citingRect: img.rect,
+                    sourcePageIndex: max(0, link.sourcePageIndex),
+                    sourceNormalizedRect: link.normalizedRect,
+                    previewText: preview
+                )
+                result[max(0, link.sourcePageIndex), default: []].append(ref)
+            }
+
+            for box in doc.textBoxes {
+                guard let link = box.deepLinkSource, link.sourceNoteID == targetNoteID else { continue }
+                let trimmed = box.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let preview = trimmed.isEmpty
+                    ? (link.excerptPreviewText ?? "Text Excerpt")
+                    : String(trimmed.prefix(80))
+                let ref = VeritasBacklinkReference(
+                    id: box.id,
+                    citingNoteID: doc.id,
+                    citingNoteTitle: doc.title,
+                    citingPageIndex: box.pageIndex,
+                    citingRect: box.rect,
+                    sourcePageIndex: max(0, link.sourcePageIndex),
+                    sourceNormalizedRect: link.normalizedRect,
+                    previewText: preview
+                )
+                result[max(0, link.sourcePageIndex), default: []].append(ref)
+            }
+        }
+        return result
+    }
+
+    /// Aggregates every tagged page across all non-deleted notebooks without duplicating any files.
+    public func loadAllTaggedPages() -> [VeritasTaggedPageRef] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        var refs: [VeritasTaggedPageRef] = []
+
+        for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
+            let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
+            guard let id = UUID(uuidString: rawID),
+                  let doc = try? loadDocument(id: id),
+                  doc.deletedAt == nil else { continue }
+
+            for page in doc.pages where !page.tags.isEmpty {
+                let normalized = page.tags.compactMap { Self.normalizePageTag($0) }
+                guard !normalized.isEmpty else { continue }
+                refs.append(VeritasTaggedPageRef(
+                    noteID: doc.id,
+                    noteTitle: doc.title,
+                    subjectID: doc.subjectId,
+                    pageID: page.id,
+                    pageIndex: page.index,
+                    pageWidth: page.width,
+                    pageHeight: page.height,
+                    tags: Array(Set(normalized)).sorted(),
+                    modifiedAt: doc.modifiedAt,
+                    hasPDF: page.pdfAssetFilename != nil
+                ))
+            }
+        }
+        return refs.sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+
     public func deleteDocumentPermanently(id: UUID) throws {
         // Cancel any debounced write so a deleted note can't reappear after cleanup.
         ioQueue.sync {

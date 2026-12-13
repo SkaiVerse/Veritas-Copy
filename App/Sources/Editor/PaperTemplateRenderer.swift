@@ -26,6 +26,7 @@ public struct PaperCanvasUnderlayView: View {
     public let filterElementsAboveInk: Bool?
     public let includePattern: Bool
     public let includeElements: Bool
+    public let includeSearchHighlight: Bool
     public let onlyItemID: UUID?
     public let filterExactZOrder: Double?
     public let editingShapeLabelID: UUID?
@@ -51,6 +52,7 @@ public struct PaperCanvasUnderlayView: View {
         filterElementsAboveInk: Bool? = false,
         includePattern: Bool = true,
         includeElements: Bool = true,
+        includeSearchHighlight: Bool = true,
         onlyItemID: UUID? = nil,
         filterExactZOrder: Double? = nil,
         editingShapeLabelID: UUID? = nil
@@ -75,6 +77,7 @@ public struct PaperCanvasUnderlayView: View {
         self.filterElementsAboveInk = filterElementsAboveInk
         self.includePattern = includePattern
         self.includeElements = includeElements
+        self.includeSearchHighlight = includeSearchHighlight
         self.onlyItemID = onlyItemID
         self.filterExactZOrder = filterExactZOrder
         self.editingShapeLabelID = editingShapeLabelID
@@ -94,7 +97,7 @@ public struct PaperCanvasUnderlayView: View {
 
     public var body: some View {
         Canvas { ctx, size in
-            // Background paper grid/lines/dots only when drawing the base underlay (or unfiltered)
+            // Background paper grid/lines/dots strictly below imported PDFs
             if includePattern && onlyItemID == nil && filterElementsAboveInk != true {
                 if document.layoutMode == .whiteboard {
                     Self.drawInfiniteDotOrPattern(
@@ -106,31 +109,9 @@ public struct PaperCanvasUnderlayView: View {
                         isDark: isPaperDark,
                         narrowMargins: document.narrowMargins
                     )
-                    if let hit = highlightedHitRect {
-                        let highlightRect: CGRect
-                        if document.pages.indices.contains(hit.pageIndex),
-                           document.pages[hit.pageIndex].pdfAssetFilename != nil,
-                           let ox = document.pages[hit.pageIndex].originX,
-                           let oy = document.pages[hit.pageIndex].originY {
-                            let p = document.pages[hit.pageIndex]
-                            let tl = viewport.canvasToView(Vec2(ox + hit.normRect.x * p.width, oy + hit.normRect.y * p.height))
-                            let hw = max(24, CGFloat(hit.normRect.width * p.width) * viewport.zoom)
-                            let hh = max(16, CGFloat(hit.normRect.height * p.height) * viewport.zoom)
-                            highlightRect = CGRect(x: tl.x, y: tl.y, width: hw, height: hh)
-                        } else {
-                            let wbW = max(1.0, document.pages.first?.width ?? 4096.0)
-                            let wbH = max(1.0, document.pages.first?.height ?? 4096.0)
-                            let tl = viewport.canvasToView(Vec2(hit.normRect.x * wbW, hit.normRect.y * wbH))
-                            let hw = max(24, CGFloat(hit.normRect.width * wbW) * viewport.zoom)
-                            let hh = max(16, CGFloat(hit.normRect.height * wbH) * viewport.zoom)
-                            highlightRect = CGRect(x: tl.x, y: tl.y, width: hw, height: hh)
-                        }
-                        ctx.fill(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.yellow.opacity(0.45)))
-                        ctx.stroke(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.orange), lineWidth: 2.0)
-                    }
                 } else {
                     var cumulativeY = 0.0
-                    for (idx, page) in document.pages.enumerated() {
+                    for page in document.pages {
                         let screenOrigin = viewport.canvasToView(Vec2(0, cumulativeY))
                         let screenW = CGFloat(page.width) * viewport.zoom
                         let screenH = CGFloat(page.height) * viewport.zoom
@@ -151,7 +132,46 @@ public struct PaperCanvasUnderlayView: View {
                             ctx.stroke(Path(pageRect), with: .color(palette.cardBorder), lineWidth: 1.0)
                         }
 
-                        if let hit = highlightedHitRect, hit.pageIndex == idx {
+                        cumulativeY += page.height + 16.0
+                    }
+                }
+            }
+
+            // Search / deep-link highlight box above PDF pages
+            if includeSearchHighlight && onlyItemID == nil && filterElementsAboveInk != true,
+               let hit = highlightedHitRect {
+                if document.layoutMode == .whiteboard {
+                    let highlightRect: CGRect
+                    if document.pages.indices.contains(hit.pageIndex),
+                       document.pages[hit.pageIndex].pdfAssetFilename != nil,
+                       let ox = document.pages[hit.pageIndex].originX,
+                       let oy = document.pages[hit.pageIndex].originY {
+                        let p = document.pages[hit.pageIndex]
+                        let tl = viewport.canvasToView(Vec2(ox + hit.normRect.x * p.width, oy + hit.normRect.y * p.height))
+                        let hw = max(24, CGFloat(hit.normRect.width * p.width) * viewport.zoom)
+                        let hh = max(16, CGFloat(hit.normRect.height * p.height) * viewport.zoom)
+                        highlightRect = CGRect(x: tl.x, y: tl.y, width: hw, height: hh)
+                    } else {
+                        let wbW = max(1.0, document.pages.first?.width ?? 4096.0)
+                        let wbH = max(1.0, document.pages.first?.height ?? 4096.0)
+                        let tl = viewport.canvasToView(Vec2(hit.normRect.x * wbW, hit.normRect.y * wbH))
+                        let hw = max(24, CGFloat(hit.normRect.width * wbW) * viewport.zoom)
+                        let hh = max(16, CGFloat(hit.normRect.height * wbH) * viewport.zoom)
+                        highlightRect = CGRect(x: tl.x, y: tl.y, width: hw, height: hh)
+                    }
+                    ctx.fill(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.yellow.opacity(0.45)))
+                    ctx.stroke(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.orange), lineWidth: 2.0)
+                } else {
+                    var cumulativeY = 0.0
+                    for (idx, page) in document.pages.enumerated() {
+                        if hit.pageIndex == idx {
+                            let screenOrigin = viewport.canvasToView(Vec2(0, cumulativeY))
+                            let pageRect = CGRect(
+                                x: screenOrigin.x,
+                                y: screenOrigin.y,
+                                width: CGFloat(page.width) * viewport.zoom,
+                                height: CGFloat(page.height) * viewport.zoom
+                            )
                             let highlightRect = CGRect(
                                 x: pageRect.minX + CGFloat(hit.normRect.x) * pageRect.width,
                                 y: pageRect.minY + CGFloat(hit.normRect.y) * pageRect.height,
@@ -160,8 +180,8 @@ public struct PaperCanvasUnderlayView: View {
                             )
                             ctx.fill(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.yellow.opacity(0.45)))
                             ctx.stroke(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(Color.orange), lineWidth: 2.0)
+                            break
                         }
-
                         cumulativeY += page.height + 16.0
                     }
                 }

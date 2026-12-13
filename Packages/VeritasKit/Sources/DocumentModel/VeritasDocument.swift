@@ -578,6 +578,38 @@ public struct TapeStrip: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+/// Persistent cross-note deep-link reference attached to a pulled excerpt (image or text box).
+public struct VeritasDeepLinkSource: Codable, Hashable, Sendable {
+    public var sourceNoteID: UUID
+    public var sourceNoteTitle: String
+    public var sourcePageID: UUID?
+    public var sourcePageIndex: Int
+    /// Normalized rectangle (`0...1`) within the source page for jump-back highlight.
+    public var normalizedRect: RectD
+    /// Optional exact canvas rectangle in source note coordinates.
+    public var sourceCanvasRect: RectD?
+    /// Short preview caption for backlink lists.
+    public var excerptPreviewText: String?
+
+    public init(
+        sourceNoteID: UUID,
+        sourceNoteTitle: String,
+        sourcePageID: UUID? = nil,
+        sourcePageIndex: Int,
+        normalizedRect: RectD,
+        sourceCanvasRect: RectD? = nil,
+        excerptPreviewText: String? = nil
+    ) {
+        self.sourceNoteID = sourceNoteID
+        self.sourceNoteTitle = sourceNoteTitle
+        self.sourcePageID = sourcePageID
+        self.sourcePageIndex = sourcePageIndex
+        self.normalizedRect = normalizedRect
+        self.sourceCanvasRect = sourceCanvasRect
+        self.excerptPreviewText = excerptPreviewText
+    }
+}
+
 public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
     public var rect: RectD
@@ -599,6 +631,8 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
     public var zOrder: Double
     /// Optional ID of a `Family.paper` ("Notes and Tape") sticker that acts as this text box's mini-canvas parent.
     public var parentStickerID: UUID?
+    /// Optional cross-note deep link pointing back to the source note/page/region this excerpt came from.
+    public var deepLinkSource: VeritasDeepLinkSource?
 
     public init(
         id: UUID = UUID(),
@@ -619,7 +653,8 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         isLocked: Bool = false,
         audioOffsetSeconds: Double? = nil,
         zOrder: Double = 10.0,
-        parentStickerID: UUID? = nil
+        parentStickerID: UUID? = nil,
+        deepLinkSource: VeritasDeepLinkSource? = nil
     ) {
         self.id = id
         self.rect = rect
@@ -640,12 +675,13 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         self.audioOffsetSeconds = audioOffsetSeconds
         self.zOrder = zOrder
         self.parentStickerID = parentStickerID
+        self.deepLinkSource = deepLinkSource
     }
 
     enum CodingKeys: String, CodingKey {
         case id, rect, text, fontFamily, fontSize, color, isBold, isItalic, isUnderline
         case textAlignmentRaw, isRTL, narrowMargins, isDocumentFlow, pageIndex
-        case cornerRadius, isLocked, audioOffsetSeconds, zOrder, parentStickerID
+        case cornerRadius, isLocked, audioOffsetSeconds, zOrder, parentStickerID, deepLinkSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -669,6 +705,7 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         audioOffsetSeconds = try c.decodeIfPresent(Double.self, forKey: .audioOffsetSeconds)
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? 10.0
         parentStickerID = try c.decodeIfPresent(UUID.self, forKey: .parentStickerID)
+        deepLinkSource = try c.decodeIfPresent(VeritasDeepLinkSource.self, forKey: .deepLinkSource)
     }
 }
 
@@ -687,6 +724,8 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     public var pageIndex: Int
     public var zOrder: Double
     public var textWrapMode: TextFlowWrapMode
+    /// Optional cross-note deep link pointing back to the source note/page/region this excerpt came from.
+    public var deepLinkSource: VeritasDeepLinkSource?
 
     public init(
         id: UUID = UUID(),
@@ -695,7 +734,8 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         rotation: Double = 0,
         pageIndex: Int = 0,
         zOrder: Double = -20.0,
-        textWrapMode: TextFlowWrapMode = .wrapSquare
+        textWrapMode: TextFlowWrapMode = .wrapSquare,
+        deepLinkSource: VeritasDeepLinkSource? = nil
     ) {
         self.id = id
         self.assetFilename = assetFilename
@@ -704,10 +744,11 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         self.pageIndex = pageIndex
         self.zOrder = zOrder
         self.textWrapMode = textWrapMode
+        self.deepLinkSource = deepLinkSource
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode
+        case id, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode, deepLinkSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -719,6 +760,7 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? -20.0
         textWrapMode = try c.decodeIfPresent(TextFlowWrapMode.self, forKey: .textWrapMode) ?? .wrapSquare
+        deepLinkSource = try c.decodeIfPresent(VeritasDeepLinkSource.self, forKey: .deepLinkSource)
     }
 }
 
@@ -1398,6 +1440,8 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
     /// Optional explicit canvas placement (used for PDFs placed onto Infinite Whiteboard).
     public var originX: Double?
     public var originY: Double?
+    /// Page-level study tags (e.g. `#formula`, `#exam`, `#doubt`).
+    public var tags: [String]
 
     public init(
         id: UUID = UUID(),
@@ -1409,7 +1453,8 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         pdfPageIndex: Int? = nil,
         rotationDegrees: Int = 0,
         originX: Double? = nil,
-        originY: Double? = nil
+        originY: Double? = nil,
+        tags: [String] = []
     ) {
         self.id = id
         self.index = index
@@ -1421,10 +1466,11 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         self.rotationDegrees = rotationDegrees
         self.originX = originX
         self.originY = originY
+        self.tags = tags
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, index, width, height, isBookmarked, pdfAssetFilename, pdfPageIndex, rotationDegrees, originX, originY
+        case id, index, width, height, isBookmarked, pdfAssetFilename, pdfPageIndex, rotationDegrees, originX, originY, tags
     }
 
     public init(from decoder: Decoder) throws {
@@ -1439,6 +1485,7 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         rotationDegrees = try c.decodeIfPresent(Int.self, forKey: .rotationDegrees) ?? 0
         originX = try c.decodeIfPresent(Double.self, forKey: .originX)
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
     }
 }
 

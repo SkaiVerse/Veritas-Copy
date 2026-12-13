@@ -30,6 +30,7 @@ public struct TextDocumentEditorView: View {
     public let isSplitSecondary: Bool
     public let onSwapSplit: (() -> Void)?
     public let onCloseSplit: (() -> Void)?
+    public var onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil
 
     @State private var showCalculator = false
     @State private var showSearchBar = false
@@ -119,7 +120,8 @@ public struct TextDocumentEditorView: View {
         onExportVeritas: @escaping () -> Void,
         isSplitSecondary: Bool = false,
         onSwapSplit: (() -> Void)? = nil,
-        onCloseSplit: (() -> Void)? = nil
+        onCloseSplit: (() -> Void)? = nil,
+        onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil
     ) {
         self._document = document
         self._settings = settings
@@ -143,6 +145,7 @@ public struct TextDocumentEditorView: View {
         self.isSplitSecondary = isSplitSecondary
         self.onSwapSplit = onSwapSplit
         self.onCloseSplit = onCloseSplit
+        self.onOpenDeepLink = onOpenDeepLink
     }
 
     public var body: some View {
@@ -176,6 +179,66 @@ public struct TextDocumentEditorView: View {
                                         .id("TextDocTopAnchor")
 
                                     documentCanvasStage(scrollProxy: scrollProxy)
+
+                                    let linkedExcerpts = document.textBoxes.filter { $0.deepLinkSource != nil }
+                                    if !linkedExcerpts.isEmpty {
+                                        VStack(alignment: .leading, spacing: 10) {
+                                            Text("Linked Excerpts")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(paperSecondaryText)
+                                            ForEach(linkedExcerpts) { box in
+                                                if let link = box.deepLinkSource {
+                                                    HStack(alignment: .top, spacing: 10) {
+                                                        RoundedRectangle(cornerRadius: 2)
+                                                            .fill(palette.accentBlue)
+                                                            .frame(width: 3)
+                                                        VStack(alignment: .leading, spacing: 6) {
+                                                            Text(box.text)
+                                                                .font(.system(size: 13.5))
+                                                                .foregroundStyle(paperForegroundColor)
+                                                                .textSelection(.enabled)
+                                                            HStack(spacing: 8) {
+                                                                Button {
+                                                                    onOpenDeepLink?(link)
+                                                                } label: {
+                                                                    HStack(spacing: 4) {
+                                                                        Image(systemName: "arrow.up.right.square.fill")
+                                                                        Text("\(link.sourceNoteTitle) • p.\(link.sourcePageIndex + 1)")
+                                                                            .lineLimit(1)
+                                                                    }
+                                                                    .font(.caption2.weight(.semibold))
+                                                                    .foregroundStyle(.white)
+                                                                    .padding(.horizontal, 8)
+                                                                    .padding(.vertical, 4)
+                                                                    .background(palette.accentBlue, in: Capsule())
+                                                                }
+                                                                .buttonStyle(.plain)
+                                                                Spacer()
+                                                                Button(role: .destructive) {
+                                                                    pushDocUndo()
+                                                                    document.textBoxes.removeAll { $0.id == box.id }
+                                                                    document.modifiedAt = Date()
+                                                                    onSaveDocument(document)
+                                                                } label: {
+                                                                    Image(systemName: "trash")
+                                                                        .font(.caption2)
+                                                                        .foregroundStyle(.red.opacity(0.85))
+                                                                }
+                                                                .buttonStyle(.plain)
+                                                            }
+                                                        }
+                                                    }
+                                                    .padding(10)
+                                                    .background(palette.accentBlue.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                            .stroke(palette.accentBlue.opacity(0.25), lineWidth: 1)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        .padding(.top, 8)
+                                    }
 
                                     Spacer(minLength: 180)
                                 }
@@ -1045,6 +1108,27 @@ public struct TextDocumentEditorView: View {
                         onSaveDocument(document)
                     }
             )
+
+            if let link = imgObj.deepLinkSource, let onOpenDeepLink {
+                Button {
+                    onOpenDeepLink(link)
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.up.right.square.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("p.\(link.sourcePageIndex + 1)")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(palette.accentBlue.opacity(0.92), in: Capsule())
+                    .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                }
+                .buttonStyle(.plain)
+                .padding(6)
+                .frame(width: w, height: h, alignment: .topTrailing)
+            }
 
             if isSel {
                 // Floating Photo Controls (Wrap mode + Align + Delete)

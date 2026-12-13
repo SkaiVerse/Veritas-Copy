@@ -11,6 +11,7 @@ public enum LibrarySidebarDestination: Hashable {
     case allNotes
     case templates
     case subject(UUID)
+    case tagFeed(String)
 }
 
 public enum NotesFilterTab: String, CaseIterable {
@@ -98,6 +99,9 @@ public struct LibraryRootView: View {
     @State private var selectedTemplatePaperColor: PaperThemeColor = .white
     @State private var coverPickerCard: NoteCardSummary?
     @State private var libraryShareURLs: [URL]?
+    @State private var allTaggedPages: [VeritasLibraryStore.VeritasTaggedPageRef] = []
+    @State private var feedDrawTool: VirtualFeedDrawTool = .browse
+    @State private var tagFeedRefreshNonce: Int = 0
 
     @Environment(\.colorScheme) private var systemColorScheme
 
@@ -162,7 +166,7 @@ public struct LibraryRootView: View {
             case .unfiled:
                 list = list.filter { $0.subjectId == nil }
             }
-        case .templates:
+        case .templates, .tagFeed:
             break
         case .subject(let subjID):
             list = list.filter { $0.subjectId == subjID }
@@ -201,6 +205,8 @@ public struct LibraryRootView: View {
         case .templates: return "Templates"
         case .subject(let id):
             return manifest.subjects.first(where: { $0.id == id })?.name ?? "Subject"
+        case .tagFeed(let tag):
+            return "Study Feed · \(tag)"
         }
     }
 
@@ -319,6 +325,13 @@ public struct LibraryRootView: View {
         .onAppear {
             runGlobalSearch()
             backfillMissingTextDocFlagsIfNeeded()
+            refreshTaggedPages()
+        }
+        .onChange(of: manifest.summaries.count) { _, _ in
+            refreshTaggedPages()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .veritasPageTagsDidChange)) { _ in
+            refreshTaggedPages()
         }
         .onChange(of: selectedSearchCategories) { _, _ in
             runGlobalSearch()
@@ -406,6 +419,29 @@ public struct LibraryRootView: View {
                     sidebarNavRow(title: "Home", icon: "house", count: nil, dest: .home)
                     sidebarNavRow(title: "Notes", icon: "doc.text", count: activeNotes.count, dest: .allNotes)
                     sidebarNavRow(title: "Templates", icon: "square.grid.2x2", count: nil, dest: .templates)
+
+                    // Page Tags & Virtual Study Feeds
+                    if !tagCountsSummary.isEmpty {
+                        HStack {
+                            Text("Page Tags")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(palette.secondaryText)
+                                .textCase(.uppercase)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 12)
+                        .padding(.bottom, 2)
+
+                        ForEach(tagCountsSummary, id: \.tag) { item in
+                            sidebarNavRow(
+                                title: item.tag,
+                                icon: "number",
+                                count: item.count,
+                                dest: .tagFeed(item.tag)
+                            )
+                        }
+                    }
 
                     // Folders header + Create Subject / Divider menu
                     HStack {
@@ -614,6 +650,8 @@ public struct LibraryRootView: View {
                             templatesGallerySection
                         case .allNotes, .subject:
                             notesCollectionSection
+                        case .tagFeed(let activeTag):
+                            tagStudyFeedSection(for: activeTag)
                         }
                     }
                 }
@@ -766,6 +804,27 @@ public struct LibraryRootView: View {
 
                 Spacer(minLength: 8)
 
+                if case .tagFeed = sidebarDestination, globalSearchQuery.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(VirtualFeedDrawTool.allCases, id: \.self) { tool in
+                            let selected = (feedDrawTool == tool)
+                            Button {
+                                feedDrawTool = tool
+                            } label: {
+                                Label(tool.label, systemImage: tool.icon)
+                                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(selected ? .white : palette.primaryText)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(selected ? palette.accentBlue : Color.clear, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(3)
+                    .background(palette.sidebarBackground.opacity(0.75), in: Capsule())
+                    .overlay(Capsule().stroke(palette.cardBorder, lineWidth: 1))
+                } else {
                 Button {
                     isGridView.toggle()
                 } label: {
@@ -818,6 +877,7 @@ public struct LibraryRootView: View {
                     .fixedSize()
                 }
                 .buttonStyle(.plain)
+                }
 
                 // Blue "+ New" menu matching IMG_0239 / IMG_0242
                 Menu {
@@ -2028,6 +2088,524 @@ public struct LibraryRootView: View {
     private func persistManifest() {
         try? store.saveManifest(manifest)
         backupManager.scheduleAutoSync(store: store, delay: 2.0)
+    }
+
+    // MARK: - Page Tags & Virtual Study Feeds
+
+    private var tagCountsSummary: [(tag: String, count: Int)] {
+        var counts: [String: Int] = [:]
+        for ref in allTaggedPages {
+            for tag in ref.tags {
+                counts[tag, default: 0] += 1
+            }
+        }
+        return counts
+            .map { (tag: $0.key, count: $0.value) }
+            .sorted { lhs, rhs in
+                if lhs.count != rhs.count { return lhs.count > rhs.count }
+                return lhs.tag < rhs.tag
+            }
+    }
+
+    private func refreshTaggedPages() {
+        let storeRef = store
+        DispatchQueue.global(qos: .userInitiated).async {
+            let loaded = storeRef.loadAllTaggedPages()
+            DispatchQueue.main.async {
+                self.allTaggedPages = loaded
+                self.tagFeedRefreshNonce += 1
+            }
+        }
+    }
+
+    private func openTaggedPage(_ ref: VeritasLibraryStore.VeritasTaggedPageRef) {
+        if var loaded = try? store.loadDocument(id: ref.noteID) {
+            if loaded.deletedAt != nil {
+                loaded.deletedAt = nil
+                try? store.saveDocument(loaded)
+            }
+            pendingSearchJump = (ref.pageIndex, RectD(x: 0.04, y: 0.04, width: 0.92, height: 0.14))
+            activeDocument = loaded
+        }
+    }
+
+    private func removeTagFromSourcePage(_ tag: String, ref: VeritasLibraryStore.VeritasTaggedPageRef) {
+        guard var doc = try? store.loadDocument(id: ref.noteID),
+              let pIdx = doc.pages.firstIndex(where: { $0.id == ref.pageID }) else { return }
+        doc.pages[pIdx].tags.removeAll { $0 == tag }
+        doc.modifiedAt = Date()
+        try? store.saveDocument(doc)
+        if let sIdx = manifest.summaries.firstIndex(where: { $0.id == doc.id }) {
+            manifest.summaries[sIdx].modifiedAt = doc.modifiedAt
+            persistManifest()
+        }
+        refreshTaggedPages()
+    }
+
+    @ViewBuilder
+    private func tagStudyFeedSection(for activeTag: String) -> some View {
+        let matching = allTaggedPages.filter { $0.tags.contains(activeTag) }
+        let notebookCount = Set(matching.map(\.noteID)).count
+
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                HStack(spacing: 6) {
+                    Image(systemName: "number")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(palette.accentBlue)
+                    Text(activeTag)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(palette.primaryText)
+                }
+                Text("\(matching.count) page\(matching.count == 1 ? "" : "s") across \(notebookCount) notebook\(notebookCount == 1 ? "" : "s")")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.secondaryText)
+                Spacer()
+                Text(feedDrawTool == .browse
+                     ? "Live synced · Switch toolbar above to Pen / Highlighter to annotate in-place"
+                     : "Annotating directly into source notebooks")
+                    .font(.caption)
+                    .foregroundStyle(feedDrawTool == .browse ? palette.secondaryText : palette.accentBlue)
+            }
+            .padding(14)
+            .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(palette.cardBorder, lineWidth: 1))
+
+            if matching.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "number.circle")
+                        .font(.system(size: 36))
+                        .foregroundStyle(palette.secondaryText)
+                    Text("No pages currently tagged \(activeTag)")
+                        .font(.headline)
+                        .foregroundStyle(palette.primaryText)
+                    Text("Open any notebook's Page Drawer to tag individual pages with \(activeTag).")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.secondaryText)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 48)
+            } else {
+                LazyVStack(spacing: 22) {
+                    ForEach(matching) { ref in
+                        VirtualTagPageCardView(
+                            ref: ref,
+                            activeTag: activeTag,
+                            subject: subjectInfo(for: ref.subjectID),
+                            store: store,
+                            palette: palette,
+                            contentMatchesTheme: manifest.settings.contentMatchesTheme,
+                            drawTool: feedDrawTool,
+                            refreshNonce: tagFeedRefreshNonce,
+                            onOpenNotebook: {
+                                openTaggedPage(ref)
+                            },
+                            onRemoveTag: { tag in
+                                removeTagFromSourcePage(tag, ref: ref)
+                            },
+                            onDocumentSynced: { updatedDoc in
+                                if let idx = manifest.summaries.firstIndex(where: { $0.id == updatedDoc.id }) {
+                                    manifest.summaries[idx] = NoteCardSummary(from: updatedDoc)
+                                    persistManifest()
+                                }
+                                ThumbnailMemoryCache.shared.invalidate(noteID: updatedDoc.id)
+                                store.removeThumbnails(for: updatedDoc.id)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum VirtualFeedDrawTool: String, CaseIterable {
+    case browse
+    case pen
+    case highlighter
+    case eraser
+
+    var label: String {
+        switch self {
+        case .browse: return "Scroll"
+        case .pen: return "Pen"
+        case .highlighter: return "Highlight"
+        case .eraser: return "Eraser"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .browse: return "hand.draw"
+        case .pen: return "pencil.tip"
+        case .highlighter: return "highlighter"
+        case .eraser: return "eraser"
+        }
+    }
+}
+
+private struct VirtualTagPageCardView: View {
+    let ref: VeritasLibraryStore.VeritasTaggedPageRef
+    let activeTag: String
+    let subject: LibrarySubject?
+    let store: VeritasLibraryStore
+    let palette: VeritasThemePalette
+    let contentMatchesTheme: Bool
+    let drawTool: VirtualFeedDrawTool
+    let refreshNonce: Int
+    let onOpenNotebook: () -> Void
+    let onRemoveTag: (String) -> Void
+    let onDocumentSynced: (VeritasDocument) -> Void
+
+    @State private var loadedDocument: VeritasDocument?
+    @State private var activeDraftPoints: [Vec2] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                if let subject {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(Color(hex: subject.colorHex))
+                            .frame(width: 8, height: 8)
+                        Text(subject.name)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color(hex: subject.colorHex).opacity(0.14), in: Capsule())
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(ref.noteTitle)
+                        .font(.headline)
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(1)
+                    Text("Page \(ref.pageIndex + 1) • Updated \(ref.modifiedAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                }
+
+                Spacer()
+
+                HStack(spacing: 5) {
+                    ForEach(ref.tags, id: \.self) { tag in
+                        HStack(spacing: 4) {
+                            Text(tag)
+                                .font(.caption2.weight(.semibold))
+                            Button {
+                                onRemoveTag(tag)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 8, weight: .bold))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .foregroundStyle(tag == activeTag ? .white : palette.accentBlue)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(tag == activeTag ? palette.accentBlue : palette.accentBlue.opacity(0.12), in: Capsule())
+                    }
+                }
+
+                Button {
+                    onOpenNotebook()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Open Notebook")
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(palette.accentBlue, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let doc = loadedDocument,
+               doc.pages.indices.contains(ref.pageIndex) {
+                let page = doc.pages[ref.pageIndex]
+                let aspect = max(0.35, min(2.2, page.height / max(1.0, page.width)))
+                GeometryReader { cardGeo in
+                    let viewW = max(240.0, cardGeo.size.width)
+                    let viewH = viewW * aspect
+                    let scale = viewW / max(1.0, page.width)
+                    let pageRect = PDFAndExportManager.pageCanvasRect(in: doc, pageIndex: ref.pageIndex)
+
+                    ZStack(alignment: .topLeading) {
+                        VirtualFeedSinglePageCanvas(
+                            document: doc,
+                            pageIndex: ref.pageIndex,
+                            pageRect: pageRect,
+                            scale: scale,
+                            assetDirectory: store.assetDirectory(for: doc.id),
+                            isDarkUI: palette.isDark,
+                            contentMatchesTheme: contentMatchesTheme,
+                            draftPoints: activeDraftPoints,
+                            draftTool: drawTool
+                        )
+                        .frame(width: viewW, height: viewH)
+
+                        if drawTool != .browse {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .gesture(
+                                    DragGesture(minimumDistance: 0)
+                                        .onChanged { val in
+                                            let pt = Vec2(
+                                                pageRect.x + Double(val.location.x / scale),
+                                                pageRect.y + Double(val.location.y / scale)
+                                            )
+                                            if drawTool == .eraser {
+                                                eraseStrokesNear(pt, in: pageRect)
+                                            } else {
+                                                activeDraftPoints.append(pt)
+                                            }
+                                        }
+                                        .onEnded { _ in
+                                            if drawTool != .eraser {
+                                                commitDraftStroke(in: pageRect)
+                                            }
+                                            activeDraftPoints.removeAll()
+                                        }
+                                )
+                        }
+                    }
+                    .frame(width: viewW, height: viewH)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(palette.cardBorder, lineWidth: 1)
+                    )
+                }
+                .aspectRatio(1.0 / aspect, contentMode: .fit)
+                .frame(maxWidth: 760)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 220)
+            }
+        }
+        .padding(16)
+        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(palette.cardBorder, lineWidth: 1))
+        .onAppear { reloadSourceDocument() }
+        .onChange(of: refreshNonce) { _, _ in reloadSourceDocument() }
+    }
+
+    private func reloadSourceDocument() {
+        let noteID = ref.noteID
+        let storeRef = store
+        DispatchQueue.global(qos: .userInitiated).async {
+            let loaded = try? storeRef.loadDocument(id: noteID)
+            DispatchQueue.main.async {
+                if let loaded {
+                    self.loadedDocument = loaded
+                }
+            }
+        }
+    }
+
+    private func commitDraftStroke(in pageRect: RectD) {
+        guard activeDraftPoints.count >= 2, var doc = loadedDocument else { return }
+        var segments: [CubicInkSegment] = []
+        let w = (drawTool == .highlighter) ? 18.0 : 3.1875
+        for i in 1..<activeDraftPoints.count {
+            let p0 = activeDraftPoints[i - 1]
+            let p1 = activeDraftPoints[i]
+            let c1 = Vec2(p0.x + (p1.x - p0.x) * 0.33, p0.y + (p1.y - p0.y) * 0.33)
+            let c2 = Vec2(p0.x + (p1.x - p0.x) * 0.66, p0.y + (p1.y - p0.y) * 0.66)
+            segments.append(CubicInkSegment(p0: p0, cp1: c1, cp2: c2, p1: p1, width0: w, width1: w))
+        }
+        let isHighlight = (drawTool == .highlighter)
+        let color: ColorRGBA = isHighlight
+            ? ColorRGBA(r: 1.0, g: 0.90, b: 0.25, a: 0.42)
+            : (doc.paperColor.isDarkPaper ? ColorRGBA(r: 0.95, g: 0.96, b: 0.98, a: 1.0) : ColorRGBA(r: 0.08, g: 0.10, b: 0.14, a: 1.0))
+        let stroke = InkStroke(
+            tool: isHighlight ? .highlighter : .pen,
+            color: color,
+            baseWidth: w,
+            pageIndex: ref.pageIndex,
+            segments: segments
+        )
+        doc.strokes.append(stroke)
+        doc.modifiedAt = Date()
+        loadedDocument = doc
+        try? store.saveDocument(doc)
+        onDocumentSynced(doc)
+    }
+
+    private func eraseStrokesNear(_ pt: Vec2, in pageRect: RectD) {
+        guard var doc = loadedDocument else { return }
+        let radius = 18.0
+        let before = doc.strokes.count
+        doc.strokes.removeAll { stroke in
+            guard stroke.pageIndex == ref.pageIndex || stroke.bounds.intersects(pageRect) else { return false }
+            guard stroke.bounds.insetBy(dx: -radius, dy: -radius).contains(pt) else { return false }
+            return stroke.segments.contains { seg in
+                hypot(seg.p0.x - pt.x, seg.p0.y - pt.y) <= radius || hypot(seg.p1.x - pt.x, seg.p1.y - pt.y) <= radius
+            }
+        }
+        guard doc.strokes.count != before else { return }
+        doc.modifiedAt = Date()
+        loadedDocument = doc
+        try? store.saveDocument(doc)
+        onDocumentSynced(doc)
+    }
+}
+
+private struct VirtualFeedSinglePageCanvas: View {
+    let document: VeritasDocument
+    let pageIndex: Int
+    let pageRect: RectD
+    let scale: CGFloat
+    let assetDirectory: URL
+    let isDarkUI: Bool
+    let contentMatchesTheme: Bool
+    let draftPoints: [Vec2]
+    let draftTool: VirtualFeedDrawTool
+
+    @State private var pdfBackgroundImage: UIImage?
+
+    var body: some View {
+        let isDarkPaper = document.paperColor.isDarkPaper || (contentMatchesTheme && isDarkUI)
+        let bgRGBA = (contentMatchesTheme && isDarkUI && !document.paperColor.isDarkPaper)
+            ? ColorRGBA(hex: "#14161A")
+            : document.paperColor.lightColor
+
+        ZStack(alignment: .topLeading) {
+            Color(rgba: bgRGBA)
+
+            if let pdfBackgroundImage {
+                Image(uiImage: pdfBackgroundImage)
+                    .resizable()
+                    .scaledToFill()
+            }
+
+            Canvas { ctx, size in
+                let hasPDF = document.pages.indices.contains(pageIndex) && document.pages[pageIndex].pdfAssetFilename != nil
+
+                // 1. Subtle paper pattern when no opaque PDF covers the page
+                if !hasPDF && document.paperPattern != .blank {
+                    let step = CGFloat(24.0) * scale
+                    let dotCol = Color(rgba: document.paperColor.patternColor)
+                    if step >= 6 {
+                        var y = step
+                        while y < size.height {
+                            var x = step
+                            while x < size.width {
+                                ctx.fill(Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)), with: .color(dotCol))
+                                x += step
+                            }
+                            y += step
+                        }
+                    }
+                }
+
+                // 2. Embedded images on this page
+                for imgObj in document.images where imgObj.pageIndex == pageIndex || imgObj.rect.intersects(pageRect) {
+                    let url = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
+                    if let uiImg = UIImage(contentsOfFile: url.path) {
+                        let dst = CGRect(
+                            x: CGFloat(imgObj.rect.x - pageRect.x) * scale,
+                            y: CGFloat(imgObj.rect.y - pageRect.y) * scale,
+                            width: CGFloat(imgObj.rect.width) * scale,
+                            height: CGFloat(imgObj.rect.height) * scale
+                        )
+                        ctx.draw(Image(uiImage: uiImg), in: dst)
+                    }
+                }
+
+                // 3. Committed strokes on this page
+                for stroke in document.strokes where stroke.pageIndex == pageIndex || stroke.bounds.intersects(pageRect) {
+                    var path = Path()
+                    for seg in stroke.segments {
+                        path.move(to: CGPoint(x: CGFloat(seg.p0.x - pageRect.x) * scale, y: CGFloat(seg.p0.y - pageRect.y) * scale))
+                        path.addCurve(
+                            to: CGPoint(x: CGFloat(seg.p1.x - pageRect.x) * scale, y: CGFloat(seg.p1.y - pageRect.y) * scale),
+                            control1: CGPoint(x: CGFloat(seg.cp1.x - pageRect.x) * scale, y: CGFloat(seg.cp1.y - pageRect.y) * scale),
+                            control2: CGPoint(x: CGFloat(seg.cp2.x - pageRect.x) * scale, y: CGFloat(seg.cp2.y - pageRect.y) * scale)
+                        )
+                    }
+                    let shouldInvert = !hasPDF && isDarkPaper && contentMatchesTheme && stroke.tool != .highlighter
+                    let col = shouldInvert ? stroke.color.invertedForDarkPaper() : stroke.color
+                    ctx.stroke(
+                        path,
+                        with: .color(Color(rgba: col)),
+                        style: StrokeStyle(lineWidth: max(0.8, CGFloat(stroke.baseWidth) * scale), lineCap: .round, lineJoin: .round)
+                    )
+                }
+
+                // 4. Text boxes on this page
+                for box in document.textBoxes where box.pageIndex == pageIndex || box.rect.intersects(pageRect) {
+                    let bx = CGFloat(box.rect.x - pageRect.x) * scale
+                    let by = CGFloat(box.rect.y - pageRect.y) * scale
+                    let bw = max(40, CGFloat(box.rect.width) * scale)
+                    let col = (isDarkPaper && contentMatchesTheme && box.color == .black) ? ColorRGBA.white : box.color
+                    let resolved = ctx.resolve(
+                        Text(box.text)
+                            .font(.system(size: max(8, CGFloat(box.fontSize) * scale)))
+                            .foregroundColor(Color(rgba: col))
+                    )
+                    ctx.draw(
+                        resolved,
+                        in: CGRect(x: bx, y: by, width: bw, height: max(24, CGFloat(box.rect.height) * scale))
+                    )
+                }
+
+                // 5. Live in-flight draft stroke
+                if draftPoints.count >= 2 && (draftTool == .pen || draftTool == .highlighter) {
+                    var draftPath = Path()
+                    draftPath.move(to: CGPoint(x: CGFloat(draftPoints[0].x - pageRect.x) * scale, y: CGFloat(draftPoints[0].y - pageRect.y) * scale))
+                    for pt in draftPoints.dropFirst() {
+                        draftPath.addLine(to: CGPoint(x: CGFloat(pt.x - pageRect.x) * scale, y: CGFloat(pt.y - pageRect.y) * scale))
+                    }
+                    let isHighlight = (draftTool == .highlighter)
+                    let draftColor = isHighlight
+                        ? Color(red: 1.0, green: 0.90, blue: 0.25).opacity(0.45)
+                        : (document.paperColor.isDarkPaper ? Color.white : Color.black)
+                    ctx.stroke(
+                        draftPath,
+                        with: .color(draftColor),
+                        style: StrokeStyle(lineWidth: (isHighlight ? 18.0 : 3.1875) * scale, lineCap: .round, lineJoin: .round)
+                    )
+                }
+            }
+        }
+        .onAppear { loadPDFPageBitmapIfNeeded() }
+    }
+
+    private func loadPDFPageBitmapIfNeeded() {
+        guard document.pages.indices.contains(pageIndex),
+              let filename = document.pages[pageIndex].pdfAssetFilename,
+              let pdfIdx = document.pages[pageIndex].pdfPageIndex else { return }
+        let pdfURL = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
+        let targetW = max(600.0, pageRect.width * 1.5)
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let pdfDoc = PDFDocument(url: pdfURL),
+                  let pdfPage = pdfDoc.page(at: pdfIdx) else { return }
+            let crop = pdfPage.bounds(for: .cropBox)
+            let isRot = (pdfPage.rotation % 180 != 0)
+            let upW = max(1.0, isRot ? crop.height : crop.width)
+            let upH = max(1.0, isRot ? crop.width : crop.height)
+            let renderW = CGFloat(targetW)
+            let renderH = renderW * CGFloat(upH / upW)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            format.opaque = true
+            let rendered = UIGraphicsImageRenderer(size: CGSize(width: renderW, height: renderH), format: format).image { ctx in
+                let cg = ctx.cgContext
+                cg.setFillColor(UIColor.white.cgColor)
+                cg.fill(CGRect(origin: .zero, size: CGSize(width: renderW, height: renderH)))
+                cg.translateBy(x: 0, y: renderH)
+                cg.scaleBy(x: renderW / CGFloat(upW), y: -(renderH / CGFloat(upH)))
+                pdfPage.draw(with: .cropBox, to: cg)
+            }
+            DispatchQueue.main.async {
+                self.pdfBackgroundImage = rendered
+            }
+        }
     }
 }
 
