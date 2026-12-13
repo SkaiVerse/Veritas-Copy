@@ -4661,8 +4661,20 @@ extension VeritasCanvasPaneView {
         let activeMMSet = Set(lassoSelectedMindMapIDs)
         let activePinSet = Set(lassoSelectedPinIDs)
         let activeTableSet = Set(lassoSelectedTableIDs)
-        let hadObjectsInPreviousSelection = (lassoCombineMode == .add) && (!rects.isEmpty || previousPDFRegion != nil)
-        _ = hadObjectsInPreviousSelection
+        var rects: [RectD] = []
+        rects.append(contentsOf: document.strokes.filter { activeStrokeSet.contains($0.id) }.map(\.bounds))
+        rects.append(contentsOf: document.shapes.filter { activeShapeSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
+        rects.append(contentsOf: document.textBoxes.filter { activeBoxSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
+        rects.append(contentsOf: document.images.filter { activeImgSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.stickers.filter { activeStickerSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.mediaEmbeds.filter { activeMediaSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.tapes.filter { activeTapeSet.contains($0.id) }.map { tapeBoundingRect($0) })
+        rects.append(contentsOf: document.mindMaps.filter { activeMMSet.contains($0.id) }.map { mindMapBoundingRect($0) })
+        rects.append(contentsOf: document.pins.filter { activePinSet.contains($0.id) }.map { pinBoundingRect($0) })
+        rects.append(contentsOf: document.tables.filter { activeTableSet.contains($0.id) }.map(\.rect))
+        if document.layoutMode == .whiteboard {
+            rects.append(contentsOf: document.pages.filter { activePDFSet.contains($0.id) }.map { whiteboardPDFRect(for: $0) })
+        }
         let minPDFW: Double = (previousPDFRegion != nil && lassoCombineMode != .replace) ? 6.0 : 14.0
         let minPDFH: Double = (previousPDFRegion != nil && lassoCombineMode != .replace) ? 6.0 : 10.0
 
@@ -4728,8 +4740,6 @@ extension VeritasCanvasPaneView {
                 .max(by: { ($0.width * $0.height) < ($1.width * $1.height) })
         }
 
-        // Collect all selected canvas elements cleanly
-        _ = (activeStrokeSet, activeShapeSet, activeBoxSet, activeImgSet, activeStickerSet, activeMediaSet, activeTapeSet, activePDFSet, activeMMSet, activePinSet, activeTableSet)
         switch lassoCombineMode {
         case .replace:
             lassoPDFRegion = rects.isEmpty ? detectPDFRegion(in: polyBounds) : nil
@@ -5219,7 +5229,7 @@ extension VeritasCanvasPaneView {
                 width: pastedBox.rect.width,
                 height: pastedBox.rect.height
             )
-            let clamped = clampedEmbedRect(rawRect, pageIndexHint: pIdx)
+            let clamped = clampedEmbedRect(rawRect, preferredPageIndex: pIdx)
             pastedBox.rect = clamped.rect
             pastedBox.pageIndex = clamped.pageIndex
             pastedBox.isLocked = false
@@ -5265,7 +5275,7 @@ extension VeritasCanvasPaneView {
                 width: boxW,
                 height: boxH
             )
-            let clamped = clampedEmbedRect(rawRect, pageIndexHint: pIdx)
+            let clamped = clampedEmbedRect(rawRect, preferredPageIndex: pIdx)
             pushUndoSnapshot()
             var newBox = NoteTextBox(
                 rect: clamped.rect,
