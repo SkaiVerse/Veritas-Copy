@@ -504,14 +504,24 @@ public extension InkStroke {
         guard !segments.isEmpty else { return false }
         guard baseWidth.isFinite, baseWidth > 0 else { return false }
         guard color.a > 0.0001 else { return false }
+        var hasVisibleWidth = false
+        var hasGeometry = false
         for seg in segments {
             guard seg.p0.x.isFinite, seg.p0.y.isFinite,
                   seg.cp1.x.isFinite, seg.cp1.y.isFinite,
                   seg.cp2.x.isFinite, seg.cp2.y.isFinite,
                   seg.p1.x.isFinite, seg.p1.y.isFinite,
                   seg.width0.isFinite, seg.width1.isFinite else { return false }
+            if seg.width0 > 0.01 || seg.width1 > 0.01 {
+                hasVisibleWidth = true
+            }
+            if seg.p0.distance(to: seg.p1) > 0.005 ||
+                seg.p0.distance(to: seg.cp1) > 0.005 ||
+                seg.p1.distance(to: seg.cp2) > 0.005 {
+                hasGeometry = true
+            }
         }
-        return true
+        return hasVisibleWidth && hasGeometry
     }
 }
 
@@ -1536,6 +1546,7 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
     public var height: Double
     public var isBookmarked: Bool
     public var pdfAssetFilename: String?
+    public var pdfDisplayName: String?
     public var pdfPageIndex: Int?
     public var rotationDegrees: Int
     /// Optional explicit canvas placement (used for PDFs placed onto Infinite Whiteboard).
@@ -1552,6 +1563,7 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         height: Double = 792.0,
         isBookmarked: Bool = false,
         pdfAssetFilename: String? = nil,
+        pdfDisplayName: String? = nil,
         pdfPageIndex: Int? = nil,
         rotationDegrees: Int = 0,
         originX: Double? = nil,
@@ -1565,6 +1577,7 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         self.height = height
         self.isBookmarked = isBookmarked
         self.pdfAssetFilename = pdfAssetFilename
+        self.pdfDisplayName = pdfDisplayName
         self.pdfPageIndex = pdfPageIndex
         self.rotationDegrees = rotationDegrees
         self.originX = originX
@@ -1574,7 +1587,7 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, index, width, height, isBookmarked, pdfAssetFilename, pdfPageIndex, rotationDegrees, originX, originY, tags, groupID
+        case id, index, width, height, isBookmarked, pdfAssetFilename, pdfDisplayName, pdfPageIndex, rotationDegrees, originX, originY, tags, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -1585,6 +1598,7 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         height = try c.decode(Double.self, forKey: .height)
         isBookmarked = try c.decodeIfPresent(Bool.self, forKey: .isBookmarked) ?? false
         pdfAssetFilename = try c.decodeIfPresent(String.self, forKey: .pdfAssetFilename)
+        pdfDisplayName = try c.decodeIfPresent(String.self, forKey: .pdfDisplayName)
         pdfPageIndex = try c.decodeIfPresent(Int.self, forKey: .pdfPageIndex)
         rotationDegrees = try c.decodeIfPresent(Int.self, forKey: .rotationDegrees) ?? 0
         originX = try c.decodeIfPresent(Double.self, forKey: .originX)

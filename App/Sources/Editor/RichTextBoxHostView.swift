@@ -2,6 +2,16 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
+public struct RichTextWordSelectionTrigger: Equatable {
+    public let nonce: UUID
+    public let localPoint: CGPoint
+
+    public init(nonce: UUID = UUID(), localPoint: CGPoint) {
+        self.nonce = nonce
+        self.localPoint = localPoint
+    }
+}
+
 /// UIKit UITextView wrapper supporting continuous Word-style line flow across canvas width,
 /// automatic virtual keyboard activation, hardware keyboard typing, and rich text formatting.
 public struct RichTextBoxHostView: UIViewRepresentable {
@@ -20,6 +30,8 @@ public struct RichTextBoxHostView: UIViewRepresentable {
     public let zoom: CGFloat
     public let canvasWidth: Double
     public let displayTextColor: ColorRGBA
+    public let showInputAccessoryToolbar: Bool
+    public let wordSelectionTrigger: RichTextWordSelectionTrigger?
     public let onMeasuredCanvasHeight: ((Double) -> Void)?
     public let onCommit: () -> Void
     public let onEndEditing: () -> Void
@@ -40,6 +52,8 @@ public struct RichTextBoxHostView: UIViewRepresentable {
         zoom: CGFloat,
         canvasWidth: Double = 540,
         displayTextColor: ColorRGBA,
+        showInputAccessoryToolbar: Bool = false,
+        wordSelectionTrigger: RichTextWordSelectionTrigger? = nil,
         onMeasuredCanvasHeight: ((Double) -> Void)? = nil,
         onCommit: @escaping () -> Void,
         onEndEditing: @escaping () -> Void
@@ -59,6 +73,8 @@ public struct RichTextBoxHostView: UIViewRepresentable {
         self.zoom = zoom
         self.canvasWidth = canvasWidth
         self.displayTextColor = displayTextColor
+        self.showInputAccessoryToolbar = showInputAccessoryToolbar
+        self.wordSelectionTrigger = wordSelectionTrigger
         self.onMeasuredCanvasHeight = onMeasuredCanvasHeight
         self.onCommit = onCommit
         self.onEndEditing = onEndEditing
@@ -81,7 +97,9 @@ public struct RichTextBoxHostView: UIViewRepresentable {
         tv.setContentHuggingPriority(.defaultLow, for: .horizontal)
         tv.autocorrectionType = .default
         tv.autocapitalizationType = .sentences
-        tv.inputAccessoryView = context.coordinator.buildAccessoryToolbar(for: tv)
+        if showInputAccessoryToolbar {
+            tv.inputAccessoryView = context.coordinator.buildAccessoryToolbar(for: tv)
+        }
         applyProperties(to: tv, coordinator: context.coordinator, forceApply: true)
         return tv
     }
@@ -100,12 +118,41 @@ public struct RichTextBoxHostView: UIViewRepresentable {
         context.coordinator.parent = self
         applyProperties(to: uiView, coordinator: context.coordinator, forceApply: false)
 
+        if showInputAccessoryToolbar && uiView.inputAccessoryView == nil {
+            uiView.inputAccessoryView = context.coordinator.buildAccessoryToolbar(for: uiView)
+            if uiView.isFirstResponder {
+                uiView.reloadInputViews()
+            }
+        } else if !showInputAccessoryToolbar && uiView.inputAccessoryView != nil {
+            uiView.inputAccessoryView = nil
+            if uiView.isFirstResponder {
+                uiView.reloadInputViews()
+            }
+        }
+
+        let pendingTrigger: RichTextWordSelectionTrigger? = {
+            guard isEditing,
+                  let trigger = wordSelectionTrigger,
+                  trigger != context.coordinator.lastWordSelectionTrigger else {
+                return nil
+            }
+            return trigger
+        }()
+
         if isEditing != context.coordinator.lastRequestedEditing {
             context.coordinator.lastRequestedEditing = isEditing
             if isEditing {
+                if let pendingTrigger {
+                    context.coordinator.lastWordSelectionTrigger = pendingTrigger
+                }
                 DispatchQueue.main.async { [weak uiView] in
-                    guard let uiView, uiView.window != nil, !uiView.isFirstResponder else { return }
-                    _ = uiView.becomeFirstResponder()
+                    guard let uiView, uiView.window != nil else { return }
+                    if !uiView.isFirstResponder {
+                        _ = uiView.becomeFirstResponder()
+                    }
+                    if let pendingTrigger {
+                        Self.selectWord(at: pendingTrigger.localPoint, in: uiView)
+                    }
                 }
             } else if uiView.isFirstResponder {
                 DispatchQueue.main.async { [weak uiView] in
@@ -113,7 +160,39 @@ public struct RichTextBoxHostView: UIViewRepresentable {
                     uiView.resignFirstResponder()
                 }
             }
+        } else if let pendingTrigger {
+            context.coordinator.lastWordSelectionTrigger = pendingTrigger
+            DispatchQueue.main.async { [weak uiView] in
+                guard let uiView, uiView.window != nil else { return }
+                if !uiView.isFirstResponder {
+                    _ = uiView.becomeFirstResponder()
+                }
+                Self.selectWord(at: pendingTrigger.localPoint, in: uiView)
+            }
         }
+    }
+
+    private static func selectWord(at localPoint: CGPoint, in tv: UITextView) {
+        guard let text = tv.text, !text.isEmpty else { return }
+        tv.layoutIfNeeded()
+        let bounded = CGPoint(
+            x: max(2.0, min(max(2.0, tv.bounds.width - 2.0), localPoint.x)),
+            y: max(2.0, min(max(2.0, tv.bounds.height - 2.0), localPoint.y))
+        )
+        let pos = tv.closestPosition(to: bounded) ?? tv.endOfDocument
+        if let wordRange = tv.tokenizer.rangeEnclosingPosition(pos, with: .word, inDirection: UITextDirection.storage(.forward)),
+           !wordRange.isEmpty {
+            tv.selectedTextRange = wordRange
+            return
+        }
+        if let backRange = tv.tokenizer.rangeEnclosingPosition(pos, with: .word, inDirection: UITextDirection.storage(.backward)),
+           !backRange.isEmpty {
+            tv.selectedTextRange = backRange
+            return
+        }
+        let offset = tv.offset(from: tv.beginningOfDocument, to: pos)
+        let nsLen = (text as NSString).length
+        tv.selectedRange = NSRange(location: min(max(0, offset), nsLen), length: 0)
     }
 
     private func resolvedUIFont() -> UIFont {
@@ -204,6 +283,7 @@ public struct RichTextBoxHostView: UIViewRepresentable {
         var lastRequestedEditing: Bool?
         var lastStyleSignature: String = ""
         var lastReportedHeight: Double = 0
+        var lastWordSelectionTrigger: RichTextWordSelectionTrigger? = nil
         private weak var attachedTextView: UITextView?
 
         init(parent: RichTextBoxHostView) {

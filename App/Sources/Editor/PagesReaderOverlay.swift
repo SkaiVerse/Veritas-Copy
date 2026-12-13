@@ -420,7 +420,8 @@ struct PagesReaderOverlay: View {
         let hasExistingPDF = readerPDF != nil
         if hasExistingPDF { isRebuilding = true }
         defer { if hasExistingPDF { isRebuilding = false } }
-        let doc = document
+        var doc = document
+        doc.sanitizeCanvasElements()
         let dir = assetDirectory
         // Render off the main actor and hand back `Data` (Sendable); the
         // PDFKit object is created back on the main actor.

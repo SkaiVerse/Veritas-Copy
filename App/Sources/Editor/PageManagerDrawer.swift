@@ -47,6 +47,35 @@ public struct PageManagerDrawer: View {
     @State private var showBatchTagSheet = false
     @State private var batchTagDraft = ""
     @State private var isHandlingDrawerTap = false
+    @State private var expandedPDFFolderIDs: Set<String> = []
+
+    private enum FlattenedPageRow: Identifiable {
+        case singlePage(VeritasPage, isInsideFolder: Bool)
+        case pdfFolderHeader(folderID: String, displayName: String, assetFilename: String, pages: [VeritasPage], isExpanded: Bool)
+
+        var id: String {
+            switch self {
+            case .singlePage(let page, _):
+                return "page:\(page.id.uuidString)"
+            case .pdfFolderHeader(let folderID, _, _, _, _):
+                return "folder:\(folderID)"
+            }
+        }
+    }
+
+    private enum WhiteboardPDFEntry: Identifiable {
+        case single(index: Int, page: VeritasPage, isInsideFolder: Bool)
+        case folder(folderID: String, displayName: String, assetFilename: String, items: [(index: Int, page: VeritasPage)], isExpanded: Bool)
+
+        var id: String {
+            switch self {
+            case .single(_, let page, _):
+                return "wbpdf:\(page.id.uuidString)"
+            case .folder(let folderID, _, _, _, _):
+                return "wbfolder:\(folderID)"
+            }
+        }
+    }
 
     private enum TagEditTarget: Equatable {
         case page(UUID)
@@ -262,176 +291,27 @@ public struct PageManagerDrawer: View {
                         // (and each thumbnail re-scanned again), which made the
                         // drawer scale with pages × strokes.
                         let pageContent = computePageContent()
-                        ForEach(displayedPages) { page in
-                            let yOff = pageYOffsets[page.index] ?? (Double(page.index) * (page.height + 16.0))
-                            let content = pageContent[page.index] ?? PageDrawerPageContent()
-                            let isSelected = selectedPageIDs.contains(page.id)
-                            HStack(spacing: 10) {
-                                Button {
-                                    if isSelecting {
-                                        handleSelectingTapPage(page)
-                                    } else {
-                                        currentPageIndex = page.index
-                                        onSelectPage(page.index)
-                                    }
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        PageDrawerThumbnailView(
-                                            document: document,
-                                            page: page,
-                                            pageYOffset: yOff,
-                                            assetDirectory: assetDirectory,
-                                            isCurrentPage: currentPageIndex == page.index,
-                                            palette: palette,
-                                            content: content
-                                        )
-                                        .overlay(alignment: .topTrailing) {
-                                            if isSelected {
-                                                Image(systemName: "checkmark.circle.fill")
-                                                    .font(.system(size: 16, weight: .semibold))
-                                                    .foregroundStyle(.white, palette.accentBlue)
-                                                    .padding(3)
-                                            }
-                                        }
-
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(page.pdfAssetFilename != nil ? "PDF Page \(page.index + 1)" : "Page \(page.index + 1)")
-                                                .font(.subheadline.weight(.medium))
-                                                .foregroundStyle(palette.primaryText)
-                                            let count = content.strokes.count
-                                            Text("\(count) strokes")
-                                                .font(.caption2)
-                                                .foregroundStyle(palette.secondaryText)
-                                            if !page.tags.isEmpty || !(backlinksByPage[page.index] ?? []).isEmpty {
-                                                HStack(spacing: 4) {
-                                                    ForEach(page.tags.prefix(3), id: \.self) { tag in
-                                                        Text(tag)
-                                                            .font(.system(size: 9, weight: .semibold))
-                                                            .foregroundStyle(palette.accentBadgeForeground)
-                                                            .padding(.horizontal, 5)
-                                                            .padding(.vertical, 1.5)
-                                                            .background(palette.accentBadgeBackground, in: Capsule())
-                                                    }
-                                                    if page.tags.count > 3 {
-                                                        Text("+\(page.tags.count - 3)")
-                                                            .font(.system(size: 9, weight: .semibold))
-                                                            .foregroundStyle(palette.secondaryText)
-                                                    }
-                                                    if let links = backlinksByPage[page.index], !links.isEmpty {
-                                                        Text("↙ \(links.count)")
-                                                            .font(.system(size: 9, weight: .bold))
-                                                            .foregroundStyle(palette.accentBadgeForeground)
-                                                            .padding(.horizontal, 5)
-                                                            .padding(.vertical, 1.5)
-                                                            .background(palette.accentBadgeBackground, in: Capsule())
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        Spacer()
-                                    }
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-
-                                if !isSelecting {
-                                    if let links = backlinksByPage[page.index], !links.isEmpty {
-                                        Menu {
-                                            Section("Cited by \(links.count) note\(links.count == 1 ? "" : "s")") {
-                                                ForEach(links) { ref in
-                                                    Button {
-                                                        onJumpToBacklink?(ref)
-                                                    } label: {
-                                                        Label("\(ref.citingNoteTitle) (p.\(ref.citingPageIndex + 1))", systemImage: "arrow.up.right.square")
-                                                    }
-                                                }
-                                            }
-                                        } label: {
-                                            Image(systemName: "arrow.uturn.backward.circle.fill")
-                                                .font(.system(size: 13, weight: .semibold))
-                                                .foregroundStyle(palette.backlinkTint)
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-
-                                    Button {
-                                        customTagDraft = ""
-                                        editingTagPageID = (editingTagPageID == page.id) ? nil : page.id
-                                    } label: {
-                                        Image(systemName: page.tags.isEmpty ? "number.circle" : "number.circle.fill")
-                                            .foregroundStyle(page.tags.isEmpty ? palette.secondaryText : palette.accentBlue)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .popover(isPresented: Binding(
-                                        get: { editingTagPageID == page.id },
-                                        set: { if !$0 && editingTagPageID == page.id { editingTagPageID = nil } }
-                                    )) {
-                                        pageTagPopoverView(for: page.id)
-                                    }
-
-                                    Button {
-                                        onPushUndo?()
-                                        if let idx = document.pages.firstIndex(where: { $0.id == page.id }) {
-                                            document.pages[idx].isBookmarked.toggle()
-                                        }
-                                        onSaveDocument?()
-                                    } label: {
-                                        Image(systemName: page.isBookmarked ? "bookmark.fill" : "bookmark")
-                                            .foregroundStyle(page.isBookmarked ? .orange : palette.secondaryText)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .listRowBackground(isSelected ? palette.sidebarSelectedRow : palette.cardBackground)
-                            .contextMenu {
-                                Button {
-                                    customTagDraft = ""
-                                    editingTagPageID = page.id
-                                } label: {
-                                    Label("Tag Page...", systemImage: "number")
-                                }
-                                Button {
-                                    selectPageWithPDFScope(page, replaceExisting: true, fromContextMenu: true)
-                                } label: {
-                                    Label("Select", systemImage: "checkmark.circle")
-                                }
-                                Button {
-                                    copyPages([page], fromContextMenu: true)
-                                } label: {
-                                    Label("Copy Page", systemImage: "doc.on.doc")
-                                }
-                                Button {
-                                    cutPages([page], fromContextMenu: true)
-                                } label: {
-                                    Label("Cut Page", systemImage: "scissors")
-                                }
-                                Button {
-                                    pasteClipboard()
-                                } label: {
-                                    Label("Paste", systemImage: "doc.on.clipboard")
-                                }
-                                .disabled(!PageManagerClipboard.shared.hasContent)
-                                Button {
-                                    duplicatePages([page], fromContextMenu: true)
-                                } label: {
-                                    Label("Duplicate Page", systemImage: "plus.square.on.square")
-                                }
-                                Button(role: .destructive) {
-                                    clearPages([page], fromContextMenu: true)
-                                } label: {
-                                    Label("Clear Page", systemImage: "eraser")
-                                }
-                                if document.pages.count > 1 {
-                                    Button(role: .destructive) {
-                                        deletePages([page], fromContextMenu: true)
-                                    } label: {
-                                        Label("Delete Page", systemImage: "trash")
-                                    }
-                                }
+                        let rows = buildFlattenedPageRows()
+                        ForEach(rows) { row in
+                            switch row {
+                            case .pdfFolderHeader(let folderID, let displayName, _, let folderPages, let isExpanded):
+                                pdfFolderHeaderRow(
+                                    folderID: folderID,
+                                    displayName: displayName,
+                                    pages: folderPages,
+                                    isExpanded: isExpanded
+                                )
+                            case .singlePage(let page, let isInsideFolder):
+                                pageRowView(
+                                    page: page,
+                                    yOffsets: pageYOffsets,
+                                    pageContent: pageContent,
+                                    isInsideFolder: isInsideFolder
+                                )
                             }
                         }
                         .onMove { from, to in
-                            requestMovePages(from: from, to: to)
+                            requestMovePagesFromFlattened(from: from, to: to, rows: rows)
                         }
                     }
                 } else {
@@ -455,39 +335,52 @@ public struct PageManagerDrawer: View {
                             .foregroundStyle(palette.secondaryText)
                             .listRowBackground(palette.cardBackground)
                     } else {
-                        ForEach(whiteboardPDFPages, id: \.element.id) { idx, pdfPage in
-                            let pdfRect = whiteboardPDFRect(for: pdfPage)
-                            let pdfThumb = pdfThumbnail(for: pdfPage)
-                            let tagSubtitle = pdfPage.tags.isEmpty
-                                ? "\(Int(pdfPage.width.rounded()))×\(Int(pdfPage.height.rounded())) • Tap to select"
-                                : "\(pdfPage.tags.joined(separator: " ")) • \(Int(pdfPage.width.rounded()))×\(Int(pdfPage.height.rounded()))"
-                            mediaRow(
-                                icon: "doc.richtext",
-                                thumbnail: pdfThumb,
-                                title: "PDF Page \((pdfPage.pdfPageIndex ?? idx) + 1)",
-                                subtitle: tagSubtitle,
-                                tags: pdfPage.tags,
-                                rect: pdfRect,
-                                selectionKey: "pdf:\(pdfPage.id.uuidString)",
-                                onTap: {
-                                    isHandlingDrawerTap = true
-                                    onSelectItemID?(pdfPage.id, "pdf")
-                                    onJumpToCanvasRect?(pdfRect)
-                                    DispatchQueue.main.async { isHandlingDrawerTap = false }
-                                },
-                                onDelete: {
-                                    deleteMediaWithPDFScope(keys: ["pdf:\(pdfPage.id.uuidString)"])
-                                },
-                                onEditTag: {
-                                    customTagDraft = ""
-                                    editingTagPageID = pdfPage.id
+                        let wbEntries = buildWhiteboardPDFEntries(whiteboardPDFPages)
+                        ForEach(wbEntries) { entry in
+                            switch entry {
+                            case .folder(let folderID, let displayName, _, let items, let isExpanded):
+                                whiteboardPDFFolderHeaderRow(
+                                    folderID: folderID,
+                                    displayName: displayName,
+                                    items: items,
+                                    isExpanded: isExpanded
+                                )
+                            case .single(let idx, let pdfPage, let isInsideFolder):
+                                let pdfRect = whiteboardPDFRect(for: pdfPage)
+                                let pdfThumb = pdfThumbnail(for: pdfPage)
+                                let titlePrefix = isInsideFolder ? "Page \((pdfPage.pdfPageIndex ?? idx) + 1)" : "PDF Page \((pdfPage.pdfPageIndex ?? idx) + 1)"
+                                let tagSubtitle = pdfPage.tags.isEmpty
+                                    ? "\(Int(pdfPage.width.rounded()))×\(Int(pdfPage.height.rounded())) • Tap to select"
+                                    : "\(pdfPage.tags.joined(separator: " ")) • \(Int(pdfPage.width.rounded()))×\(Int(pdfPage.height.rounded()))"
+                                mediaRow(
+                                    icon: "doc.richtext",
+                                    thumbnail: pdfThumb,
+                                    title: titlePrefix,
+                                    subtitle: tagSubtitle,
+                                    tags: pdfPage.tags,
+                                    rect: pdfRect,
+                                    selectionKey: "pdf:\(pdfPage.id.uuidString)",
+                                    onTap: {
+                                        isHandlingDrawerTap = true
+                                        onSelectItemID?(pdfPage.id, "pdf")
+                                        onJumpToCanvasRect?(pdfRect)
+                                        DispatchQueue.main.async { isHandlingDrawerTap = false }
+                                    },
+                                    onDelete: {
+                                        deleteMediaWithPDFScope(keys: ["pdf:\(pdfPage.id.uuidString)"])
+                                    },
+                                    onEditTag: {
+                                        customTagDraft = ""
+                                        editingTagPageID = pdfPage.id
+                                    }
+                                )
+                                .padding(.leading, isInsideFolder ? 14 : 0)
+                                .popover(isPresented: Binding(
+                                    get: { isWhiteboard && editingTagPageID == pdfPage.id },
+                                    set: { if !$0 && editingTagPageID == pdfPage.id { editingTagPageID = nil } }
+                                )) {
+                                    pageTagPopoverView(for: pdfPage.id)
                                 }
-                            )
-                            .popover(isPresented: Binding(
-                                get: { isWhiteboard && editingTagPageID == pdfPage.id },
-                                set: { if !$0 && editingTagPageID == pdfPage.id { editingTagPageID = nil } }
-                            )) {
-                                pageTagPopoverView(for: pdfPage.id)
                             }
                         }
                         ForEach(Array(document.images.enumerated()), id: \.element.id) { idx, img in
@@ -618,8 +511,18 @@ public struct PageManagerDrawer: View {
                 }
                 let focusKey = newKeys.subtracting(oldKeys).sorted().first ?? newKeys.sorted().first
                 if let focusKey {
-                    withAnimation(.easeInOut(duration: 0.22)) {
-                        scrollProxy.scrollTo(focusKey, anchor: .center)
+                    if let pdfID = uuid(from: focusKey, prefix: "pdf:"),
+                       let pdfPage = document.pages.first(where: { $0.id == pdfID }),
+                       let assetName = pdfPage.pdfAssetFilename {
+                        let wbFolderID = "wb:\(assetName)"
+                        if !expandedPDFFolderIDs.contains(wbFolderID) {
+                            expandedPDFFolderIDs.insert(wbFolderID)
+                        }
+                    }
+                    DispatchQueue.main.async {
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            scrollProxy.scrollTo(focusKey, anchor: .center)
+                        }
                     }
                 }
             }
@@ -1366,12 +1269,600 @@ public struct PageManagerDrawer: View {
         reindexPages()
         let movingPages = from.compactMap { document.pages.indices.contains($0) ? document.pages[$0] : nil }
         guard !movingPages.isEmpty else { return }
-        if movingPages.contains(where: { sharedPDFPageCount($0) > 1 }) {
+        if movingPages.contains(where: { sharedPDFPageCount($0) > 1 }) && !areAllSharedPDFPagesIncluded(movingPages) {
             presentPDFScopeDialog(.movePages(from: from, to: to))
             return
         }
         onPushUndo?()
         performMovePages(from: from, to: to, expandSharedPDF: false)
+    }
+
+    private func resolvedPDFDisplayName(for pages: [VeritasPage], assetFilename: String) -> String {
+        if let named = pages.compactMap(\.pdfDisplayName).first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            return named
+        }
+        let stem = (assetFilename as NSString).deletingPathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isLikelyHash = stem.count >= 32 && stem.allSatisfy { $0.isHexDigit }
+        return (stem.isEmpty || isLikelyHash) ? "Imported PDF" : stem
+    }
+
+    private func buildFlattenedPageRows() -> [FlattenedPageRow] {
+        let pages = displayedPages
+        var rows: [FlattenedPageRow] = []
+        var idx = 0
+        while idx < pages.count {
+            let p = pages[idx]
+            if let assetName = p.pdfAssetFilename {
+                var end = idx + 1
+                while end < pages.count, pages[end].pdfAssetFilename == assetName {
+                    end += 1
+                }
+                let run = Array(pages[idx..<end])
+                if run.count >= 2 {
+                    let folderID = "pages:\(assetName):\(p.id.uuidString)"
+                    let isExpanded = expandedPDFFolderIDs.contains(folderID)
+                    let displayName = resolvedPDFDisplayName(for: run, assetFilename: assetName)
+                    rows.append(.pdfFolderHeader(
+                        folderID: folderID,
+                        displayName: displayName,
+                        assetFilename: assetName,
+                        pages: run,
+                        isExpanded: isExpanded
+                    ))
+                    if isExpanded {
+                        for child in run {
+                            rows.append(.singlePage(child, isInsideFolder: true))
+                        }
+                    }
+                    idx = end
+                    continue
+                }
+            }
+            rows.append(.singlePage(p, isInsideFolder: false))
+            idx += 1
+        }
+        return rows
+    }
+
+    private func buildWhiteboardPDFEntries(_ items: [(offset: Int, element: VeritasPage)]) -> [WhiteboardPDFEntry] {
+        var entries: [WhiteboardPDFEntry] = []
+        var idx = 0
+        while idx < items.count {
+            let cur = items[idx]
+            if let assetName = cur.element.pdfAssetFilename {
+                var end = idx + 1
+                while end < items.count, items[end].element.pdfAssetFilename == assetName {
+                    end += 1
+                }
+                let run: [(index: Int, page: VeritasPage)] = items[idx..<end].map { ($0.offset, $0.element) }
+                if run.count >= 2 {
+                    let folderID = "wb:\(assetName):\(cur.element.id.uuidString)"
+                    let isExpanded = expandedPDFFolderIDs.contains(folderID)
+                        || run.contains { expandedPDFFolderIDs.contains("wb:\(assetName)") }
+                        || run.contains { effectiveCanvasMediaKeys.contains("pdf:\($0.page.id.uuidString)") }
+                    let displayName = resolvedPDFDisplayName(for: run.map(\.page), assetFilename: assetName)
+                    entries.append(.folder(
+                        folderID: folderID,
+                        displayName: displayName,
+                        assetFilename: assetName,
+                        items: run,
+                        isExpanded: isExpanded
+                    ))
+                    if isExpanded {
+                        for pair in run {
+                            entries.append(.single(index: pair.index, page: pair.page, isInsideFolder: true))
+                        }
+                    }
+                    idx = end
+                    continue
+                }
+            }
+            entries.append(.single(index: cur.offset, page: cur.element, isInsideFolder: false))
+            idx += 1
+        }
+        return entries
+    }
+
+    private func requestMovePagesFromFlattened(from: IndexSet, to: Int, rows: [FlattenedPageRow]) {
+        guard !isWhiteboard, !showBookmarksOnly, !from.isEmpty else { return }
+        var docIndices = IndexSet()
+        for rowIdx in from where rows.indices.contains(rowIdx) {
+            switch rows[rowIdx] {
+            case .singlePage(let p, _):
+                docIndices.insert(p.index)
+            case .pdfFolderHeader(_, _, _, let folderPages, _):
+                for p in folderPages {
+                    docIndices.insert(p.index)
+                }
+            }
+        }
+        guard !docIndices.isEmpty else { return }
+        let targetDocIndex: Int = {
+            if to < rows.count {
+                switch rows[to] {
+                case .singlePage(let p, _):
+                    return p.index
+                case .pdfFolderHeader(_, _, _, let folderPages, _):
+                    return folderPages.first?.index ?? document.pages.count
+                }
+            }
+            return document.pages.count
+        }()
+        requestMovePages(from: docIndices, to: targetDocIndex)
+    }
+
+    @ViewBuilder
+    private func pdfFolderHeaderRow(
+        folderID: String,
+        displayName: String,
+        pages: [VeritasPage],
+        isExpanded: Bool
+    ) -> some View {
+        let allSelected = !pages.isEmpty && pages.allSatisfy { selectedPageIDs.contains($0.id) }
+        let someSelected = !allSelected && pages.contains { selectedPageIDs.contains($0.id) }
+        let containsCurrent = pages.contains { $0.index == currentPageIndex }
+        let totalTags = Set(pages.flatMap(\.tags)).count
+        let totalBacklinks = pages.reduce(0) { $0 + (backlinksByPage[$1.index]?.count ?? 0) }
+        let pageRangeText: String = {
+            guard let first = pages.first, let last = pages.last else { return "" }
+            return "pp. \(first.index + 1)–\(last.index + 1)"
+        }()
+
+        HStack(spacing: 10) {
+            Button {
+                if isSelecting {
+                    if allSelected {
+                        for p in pages { selectedPageIDs.remove(p.id) }
+                    } else {
+                        for p in pages { selectedPageIDs.insert(p.id) }
+                    }
+                } else {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        if isExpanded {
+                            expandedPDFFolderIDs.remove(folderID)
+                        } else {
+                            expandedPDFFolderIDs.insert(folderID)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(containsCurrent ? palette.accentBlue.opacity(0.18) : palette.accentBadgeBackground.opacity(0.14))
+                            .frame(width: 40, height: 48)
+                        VStack(spacing: 2) {
+                            Image(systemName: isExpanded ? "folder.fill" : "folder")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(palette.accentBlue)
+                            Text("PDF")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(palette.secondaryText)
+                        }
+                    }
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(containsCurrent ? palette.accentBlue : palette.cardBorder, lineWidth: containsCurrent ? 1.5 : 1)
+                    )
+                    .overlay(alignment: .topTrailing) {
+                        if allSelected || someSelected {
+                            Image(systemName: allSelected ? "checkmark.circle.fill" : "minus.circle.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white, palette.accentBlue)
+                                .offset(x: 4, y: -4)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text("\(pages.count) pages")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(palette.accentBadgeForeground)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(palette.accentBadgeBackground, in: Capsule())
+                            if !pageRangeText.isEmpty {
+                                Text(pageRangeText)
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.secondaryText)
+                            }
+                        }
+                        if totalTags > 0 || totalBacklinks > 0 {
+                            HStack(spacing: 6) {
+                                if totalTags > 0 {
+                                    Label("\(totalTags)", systemImage: "number")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(palette.accentBlue)
+                                }
+                                if totalBacklinks > 0 {
+                                    Text("↙ \(totalBacklinks)")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(palette.backlinkTint)
+                                }
+                            }
+                        }
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    if isExpanded {
+                        expandedPDFFolderIDs.remove(folderID)
+                    } else {
+                        expandedPDFFolderIDs.insert(folderID)
+                    }
+                }
+            } label: {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.secondaryText)
+                    .frame(width: 26, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .listRowBackground((allSelected || containsCurrent) ? palette.sidebarSelectedRow.opacity(allSelected ? 1.0 : 0.45) : palette.cardBackground)
+        .contextMenu {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    if isExpanded { expandedPDFFolderIDs.remove(folderID) }
+                    else { expandedPDFFolderIDs.insert(folderID) }
+                }
+            } label: {
+                Label(isExpanded ? "Collapse PDF Folder" : "Expand PDF Folder", systemImage: isExpanded ? "chevron.up.circle" : "chevron.down.circle")
+            }
+            Button {
+                isSelecting = true
+                for p in pages { selectedPageIDs.insert(p.id) }
+            } label: {
+                Label("Select All \(pages.count) Pages", systemImage: "checkmark.circle")
+            }
+            Button {
+                copyPages(pages, fromContextMenu: true)
+            } label: {
+                Label("Copy PDF (\(pages.count) Pages)", systemImage: "doc.on.doc")
+            }
+            Button {
+                cutPages(pages, fromContextMenu: true)
+            } label: {
+                Label("Cut PDF", systemImage: "scissors")
+            }
+            Button {
+                duplicatePages(pages, fromContextMenu: true)
+            } label: {
+                Label("Duplicate PDF", systemImage: "plus.square.on.square")
+            }
+            Button(role: .destructive) {
+                clearPages(pages, fromContextMenu: true)
+            } label: {
+                Label("Clear PDF Annotations", systemImage: "eraser")
+            }
+            if document.pages.count > 1 {
+                Button(role: .destructive) {
+                    deletePages(pages, fromContextMenu: true)
+                } label: {
+                    Label("Delete PDF (\(pages.count) Pages)", systemImage: "trash")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func whiteboardPDFFolderHeaderRow(
+        folderID: String,
+        displayName: String,
+        items: [(index: Int, page: VeritasPage)],
+        isExpanded: Bool
+    ) -> some View {
+        let pages = items.map(\.page)
+        let folderKeys = Set(pages.map { "pdf:\($0.id.uuidString)" })
+        let allSelected = !folderKeys.isEmpty && folderKeys.isSubset(of: selectedMediaKeys)
+        let someSelected = !allSelected && !folderKeys.isDisjoint(with: selectedMediaKeys)
+        let assetName = pages.first?.pdfAssetFilename ?? ""
+
+        HStack(spacing: 10) {
+            Button {
+                if isSelecting {
+                    if allSelected {
+                        selectedMediaKeys.subtract(folderKeys)
+                    } else {
+                        selectedMediaKeys.formUnion(folderKeys)
+                    }
+                    syncSelectedMediaToCanvas()
+                } else {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        let wbKey = "wb:\(assetName)"
+                        if isExpanded {
+                            expandedPDFFolderIDs.remove(folderID)
+                            expandedPDFFolderIDs.remove(wbKey)
+                        } else {
+                            expandedPDFFolderIDs.insert(folderID)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(palette.accentBadgeBackground.opacity(0.14))
+                            .frame(width: 34, height: 34)
+                        Image(systemName: isExpanded ? "folder.fill" : "folder")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(palette.accentBlue)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if allSelected || someSelected {
+                            Image(systemName: allSelected ? "checkmark.circle.fill" : "minus.circle.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white, palette.accentBlue)
+                                .offset(x: 3, y: -3)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text("\(pages.count) pages")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(palette.accentBadgeForeground)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(palette.accentBadgeBackground, in: Capsule())
+                            Text("Tap to \(isExpanded ? "collapse" : "expand")")
+                                .font(.caption2)
+                                .foregroundStyle(palette.secondaryText)
+                        }
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    let wbKey = "wb:\(assetName)"
+                    if isExpanded {
+                        expandedPDFFolderIDs.remove(folderID)
+                        expandedPDFFolderIDs.remove(wbKey)
+                    } else {
+                        expandedPDFFolderIDs.insert(folderID)
+                    }
+                }
+            } label: {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.secondaryText)
+                    .frame(width: 24, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .listRowBackground(allSelected ? palette.sidebarSelectedRow : palette.cardBackground)
+        .contextMenu {
+            Button {
+                isSelecting = true
+                selectedMediaKeys.formUnion(folderKeys)
+                syncSelectedMediaToCanvas()
+            } label: {
+                Label("Select All \(pages.count) Pages", systemImage: "checkmark.circle")
+            }
+            Button {
+                copyMediaWithPDFScope(keys: folderKeys, fromContextMenu: true)
+            } label: {
+                Label("Copy PDF (\(pages.count) Pages)", systemImage: "doc.on.doc")
+            }
+            Button {
+                cutMediaWithPDFScope(keys: folderKeys, fromContextMenu: true)
+            } label: {
+                Label("Cut PDF", systemImage: "scissors")
+            }
+            Button {
+                duplicateMediaWithPDFScope(keys: folderKeys, fromContextMenu: true)
+            } label: {
+                Label("Duplicate PDF", systemImage: "plus.square.on.square")
+            }
+            Button(role: .destructive) {
+                deleteMediaWithPDFScope(keys: folderKeys, fromContextMenu: true)
+            } label: {
+                Label("Delete PDF", systemImage: "trash")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pageRowView(
+        page: VeritasPage,
+        yOffsets: [Int: Double],
+        pageContent: [Int: PageDrawerPageContent],
+        isInsideFolder: Bool
+    ) -> some View {
+        let yOff = yOffsets[page.index] ?? (Double(page.index) * (page.height + 16.0))
+        let content = pageContent[page.index] ?? PageDrawerPageContent()
+        let isSelected = selectedPageIDs.contains(page.id)
+        let titleText: String = {
+            if page.pdfAssetFilename != nil {
+                let pdfNum = (page.pdfPageIndex ?? page.index) + 1
+                return isInsideFolder ? "PDF Page \(pdfNum) (p.\(page.index + 1))" : "PDF Page \(page.index + 1)"
+            }
+            return "Page \(page.index + 1)"
+        }()
+
+        HStack(spacing: 10) {
+            Button {
+                if isSelecting {
+                    handleSelectingTapPage(page)
+                } else {
+                    currentPageIndex = page.index
+                    onSelectPage(page.index)
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    PageDrawerThumbnailView(
+                        document: document,
+                        page: page,
+                        pageYOffset: yOff,
+                        assetDirectory: assetDirectory,
+                        isCurrentPage: currentPageIndex == page.index,
+                        palette: palette,
+                        content: content
+                    )
+                    .overlay(alignment: .topTrailing) {
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white, palette.accentBlue)
+                                .padding(3)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(titleText)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(palette.primaryText)
+                        let count = content.strokes.count
+                        Text("\(count) strokes")
+                            .font(.caption2)
+                            .foregroundStyle(palette.secondaryText)
+                        if !page.tags.isEmpty || !(backlinksByPage[page.index] ?? []).isEmpty {
+                            HStack(spacing: 4) {
+                                ForEach(page.tags.prefix(3), id: \.self) { tag in
+                                    Text(tag)
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(palette.accentBadgeForeground)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1.5)
+                                        .background(palette.accentBadgeBackground, in: Capsule())
+                                }
+                                if page.tags.count > 3 {
+                                    Text("+\(page.tags.count - 3)")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(palette.secondaryText)
+                                }
+                                if let links = backlinksByPage[page.index], !links.isEmpty {
+                                    Text("↙ \(links.count)")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(palette.accentBadgeForeground)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1.5)
+                                        .background(palette.accentBadgeBackground, in: Capsule())
+                                }
+                            }
+                        }
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if !isSelecting {
+                if let links = backlinksByPage[page.index], !links.isEmpty {
+                    Menu {
+                        Section("Cited by \(links.count) note\(links.count == 1 ? "" : "s")") {
+                            ForEach(links) { ref in
+                                Button {
+                                    onJumpToBacklink?(ref)
+                                } label: {
+                                    Label("\(ref.citingNoteTitle) (p.\(ref.citingPageIndex + 1))", systemImage: "arrow.up.right.square")
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward.circle.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.backlinkTint)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    customTagDraft = ""
+                    editingTagPageID = (editingTagPageID == page.id) ? nil : page.id
+                } label: {
+                    Image(systemName: page.tags.isEmpty ? "number.circle" : "number.circle.fill")
+                        .foregroundStyle(page.tags.isEmpty ? palette.secondaryText : palette.accentBlue)
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: Binding(
+                    get: { editingTagPageID == page.id },
+                    set: { if !$0 && editingTagPageID == page.id { editingTagPageID = nil } }
+                )) {
+                    pageTagPopoverView(for: page.id)
+                }
+
+                Button {
+                    onPushUndo?()
+                    if let idx = document.pages.firstIndex(where: { $0.id == page.id }) {
+                        document.pages[idx].isBookmarked.toggle()
+                    }
+                    onSaveDocument?()
+                } label: {
+                    Image(systemName: page.isBookmarked ? "bookmark.fill" : "bookmark")
+                        .foregroundStyle(page.isBookmarked ? .orange : palette.secondaryText)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.leading, isInsideFolder ? 14 : 0)
+        .listRowBackground(isSelected ? palette.sidebarSelectedRow : palette.cardBackground)
+        .contextMenu {
+            Button {
+                customTagDraft = ""
+                editingTagPageID = page.id
+            } label: {
+                Label("Tag Page...", systemImage: "number")
+            }
+            Button {
+                selectPageWithPDFScope(page, replaceExisting: true, fromContextMenu: true)
+            } label: {
+                Label("Select", systemImage: "checkmark.circle")
+            }
+            Button {
+                copyPages([page], fromContextMenu: true)
+            } label: {
+                Label("Copy Page", systemImage: "doc.on.doc")
+            }
+            Button {
+                cutPages([page], fromContextMenu: true)
+            } label: {
+                Label("Cut Page", systemImage: "scissors")
+            }
+            Button {
+                pasteClipboard()
+            } label: {
+                Label("Paste", systemImage: "doc.on.clipboard")
+            }
+            .disabled(!PageManagerClipboard.shared.hasContent)
+            Button {
+                duplicatePages([page], fromContextMenu: true)
+            } label: {
+                Label("Duplicate Page", systemImage: "plus.square.on.square")
+            }
+            Button(role: .destructive) {
+                clearPages([page], fromContextMenu: true)
+            } label: {
+                Label("Clear Page", systemImage: "eraser")
+            }
+            if document.pages.count > 1 {
+                Button(role: .destructive) {
+                    deletePages([page], fromContextMenu: true)
+                } label: {
+                    Label("Delete Page", systemImage: "trash")
+                }
+            }
+        }
     }
 
     private func insertPageSnapshots(_ snapshots: [PageManagerPageSnapshot], at index: Int) {

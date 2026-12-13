@@ -349,6 +349,9 @@ public struct NoteEditorView: View {
     @State private var selectedSearchHitIndex: Int = 0
     @State private var highlightedHitRect: (pageIndex: Int, normRect: RectD)?
     @State private var lassoPDFRegion: (pageIndex: Int, canvasRect: RectD)? = nil
+    @State private var pendingTextBoxWordSelect: (boxID: UUID, trigger: RichTextWordSelectionTrigger)? = nil
+    @State private var pdfWordSelection: PDFAndExportManager.PDFWordSelectionMatch? = nil
+    @State private var pdfWordExpandedToLine: Bool = false
     @State private var backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:]
     @State private var showBacklinksPopover = false
     @State private var splitHighlightJump: (nonce: UUID, noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
@@ -1428,6 +1431,10 @@ public struct NoteEditorView: View {
             }
         }
 
+        if updated.layoutMode != .whiteboard, !updated.pages.isEmpty {
+            cascadePagesSpaceOverflow(in: &updated, startPage: currentPageIndex, horizontal: horizontal, delta: delta)
+        }
+
         updated.modifiedAt = Date()
         document = updated
         spatialIndex.rebuild(from: updated.strokes)
@@ -1437,6 +1444,282 @@ public struct NoteEditorView: View {
             horizontal ? base.y + delta : base.y
         )
         showToast("Added \(spaceDividerDirection.rawValue.lowercased()) space")
+    }
+
+    /// Ensures space-divider shifts on Pages canvases never leave strokes,
+    /// text boxes, shapes, images, stickers, media, tables, tapes, mind maps,
+    /// or pins straddling the 16pt inter-page gap or outside page bounds.
+    private func cascadePagesSpaceOverflow(
+        in doc: inout VeritasDocument,
+        startPage: Int,
+        horizontal: Bool,
+        delta: Double
+    ) {
+        guard doc.layoutMode != .whiteboard, !doc.pages.isEmpty else { return }
+        let margin = 8.0
+        let topPad = 18.0
+
+        func boundsForPage(_ idx: Int) -> RectD {
+            var y = 0.0
+            let safeIdx = max(0, min(idx, doc.pages.count - 1))
+            for i in 0..<safeIdx {
+                y += doc.pages[i].height + 16.0
+            }
+            let p = doc.pages[safeIdx]
+            return RectD(x: 0, y: y, width: p.width, height: p.height)
+        }
+
+        func mapRect(for map: VeritasMindMapObject) -> RectD? {
+            let xs = map.nodes.map(\.position.x)
+            let ys = map.nodes.map(\.position.y)
+            guard let minX = xs.min(), let maxX = xs.max(),
+                  let minY = ys.min(), let maxY = ys.max() else { return nil }
+            return RectD(x: minX - 58, y: minY - 18, width: max(1, maxX - minX + 116), height: max(1, maxY - minY + 36))
+        }
+
+        func shiftStroke(_ idx: Int, dx: Double, dy: Double, newPage: Int) {
+            if dx != 0 || dy != 0 {
+                for s in doc.strokes[idx].segments.indices {
+                    doc.strokes[idx].segments[s].p0.x += dx
+                    doc.strokes[idx].segments[s].p0.y += dy
+                    doc.strokes[idx].segments[s].cp1.x += dx
+                    doc.strokes[idx].segments[s].cp1.y += dy
+                    doc.strokes[idx].segments[s].cp2.x += dx
+                    doc.strokes[idx].segments[s].cp2.y += dy
+                    doc.strokes[idx].segments[s].p1.x += dx
+                    doc.strokes[idx].segments[s].p1.y += dy
+                }
+                doc.strokes[idx].recomputeBounds()
+            }
+            doc.strokes[idx].pageIndex = newPage
+        }
+
+        func shiftShape(_ idx: Int, dx: Double, dy: Double, newPage: Int) {
+            if dx != 0 || dy != 0 {
+                doc.shapes[idx].rect.x += dx
+                doc.shapes[idx].rect.y += dy
+                if let p = doc.shapes[idx].lineStart { doc.shapes[idx].lineStart = Vec2(p.x + dx, p.y + dy) }
+                if let p = doc.shapes[idx].lineEnd { doc.shapes[idx].lineEnd = Vec2(p.x + dx, p.y + dy) }
+                if let p = doc.shapes[idx].controlPoint { doc.shapes[idx].controlPoint = Vec2(p.x + dx, p.y + dy) }
+                for e in doc.shapes[idx].erasedPaths.indices {
+                    doc.shapes[idx].erasedPaths[e].points = doc.shapes[idx].erasedPaths[e].points.map { Vec2($0.x + dx, $0.y + dy) }
+                }
+            }
+            doc.shapes[idx].pageIndex = newPage
+        }
+
+        func shiftTape(_ idx: Int, dx: Double, dy: Double, newPage: Int) {
+            if dx != 0 || dy != 0 {
+                doc.tapes[idx].start.x += dx
+                doc.tapes[idx].start.y += dy
+                doc.tapes[idx].end.x += dx
+                doc.tapes[idx].end.y += dy
+                doc.tapes[idx].points = doc.tapes[idx].points.map { Vec2($0.x + dx, $0.y + dy) }
+            }
+            doc.tapes[idx].pageIndex = newPage
+        }
+
+        // If upward or horizontal drag clamped past top/side margin, clamp back onto current page cleanly.
+        if !horizontal || delta < 0 {
+            let b = boundsForPage(startPage)
+            for i in doc.strokes.indices where doc.strokes[i].pageIndex == startPage {
+                let r = doc.strokes[i].bounds
+                var dx = 0.0, dy = 0.0
+                if r.x < b.x + margin { dx = (b.x + margin) - r.x }
+                else if r.maxX > b.maxX - margin && r.width <= b.width - margin * 2 { dx = (b.maxX - margin) - r.maxX }
+                if r.y < b.y + margin { dy = (b.y + margin) - r.y }
+                if dx != 0 || dy != 0 { shiftStroke(i, dx: dx, dy: dy, newPage: startPage) }
+            }
+            for i in doc.shapes.indices where doc.shapes[i].pageIndex == startPage {
+                let c = clampedShapeRect(doc.shapes[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
+                shiftShape(i, dx: c.x - doc.shapes[i].rect.x, dy: c.y - doc.shapes[i].rect.y, newPage: startPage)
+            }
+            for i in doc.textBoxes.indices where doc.textBoxes[i].pageIndex == startPage {
+                let c = clampedEmbedResizeRect(doc.textBoxes[i].rect, pageIndex: startPage, minWidth: 24, minHeight: 20, margin: margin)
+                doc.textBoxes[i].rect.x = c.x
+                doc.textBoxes[i].rect.y = min(max(b.y + margin, doc.textBoxes[i].rect.y), max(b.y + margin, b.maxY - margin - doc.textBoxes[i].rect.height))
+            }
+            for i in doc.images.indices where doc.images[i].pageIndex == startPage {
+                let c = clampedShapeRect(doc.images[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
+                doc.images[i].rect = c
+            }
+            for i in doc.stickers.indices where doc.stickers[i].pageIndex == startPage {
+                let c = clampedShapeRect(doc.stickers[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
+                doc.stickers[i].rect = c
+            }
+            for i in doc.mediaEmbeds.indices where doc.mediaEmbeds[i].pageIndex == startPage {
+                let c = clampedShapeRect(doc.mediaEmbeds[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
+                doc.mediaEmbeds[i].rect = c
+            }
+            for i in doc.tables.indices where doc.tables[i].pageIndex == startPage {
+                let c = clampedShapeRect(doc.tables[i].rect, within: RectD(x: b.x + margin, y: b.y + margin, width: max(20, b.width - margin * 2), height: max(20, b.height - margin * 2)))
+                doc.tables[i].rect = c
+            }
+            for i in doc.pins.indices where doc.pins[i].pageIndex == startPage {
+                doc.pins[i].position.x = min(max(b.x + margin, doc.pins[i].position.x), b.maxX - margin)
+                doc.pins[i].position.y = min(max(b.y + margin, doc.pins[i].position.y), b.maxY - margin)
+            }
+        }
+
+        guard horizontal && delta > 0 else { return }
+
+        var p = max(0, startPage)
+        var safetyPasses = 0
+        while p < doc.pages.count && safetyPasses < 64 {
+            safetyPasses += 1
+            let pBounds = boundsForPage(p)
+            let limitY = pBounds.maxY - margin
+
+            var overflowMinY: Double? = nil
+            func consider(_ r: RectD) {
+                if r.maxY > limitY {
+                    overflowMinY = overflowMinY.map { min($0, r.minY) } ?? r.minY
+                }
+            }
+
+            for s in doc.strokes where s.pageIndex == p { consider(s.bounds) }
+            for sh in doc.shapes where sh.pageIndex == p { consider(sh.rect) }
+            for tb in doc.textBoxes where tb.pageIndex == p { consider(tb.rect) }
+            for im in doc.images where im.pageIndex == p { consider(im.rect) }
+            for st in doc.stickers where st.pageIndex == p { consider(st.rect) }
+            for me in doc.mediaEmbeds where me.pageIndex == p { consider(me.rect) }
+            for tb in doc.tables where tb.pageIndex == p { consider(tb.rect) }
+            for tp in doc.tapes where tp.pageIndex == p { consider(tapeBounds(tp)) }
+            for mm in doc.mindMaps where mm.pageIndex == p { if let mr = mapRect(for: mm) { consider(mr) } }
+            for pn in doc.pins where pn.pageIndex == p { consider(RectD(x: pn.position.x - 10, y: pn.position.y - 10, width: 20, height: 20)) }
+
+            guard let anchorMinY = overflowMinY else { break }
+
+            // Keep same-line handwritten words / elements together when any
+            // descender on that baseline crosses the bottom page limit.
+            let lineGroupMinY = anchorMinY - 12.0
+            func shouldMoveToNextPage(_ r: RectD) -> Bool {
+                r.maxY > limitY || (r.minY >= lineGroupMinY && r.maxY > limitY - 16.0)
+            }
+
+            var sMove: [Int] = [], shMove: [Int] = [], tbMove: [Int] = []
+            var imMove: [Int] = [], stMove: [Int] = [], meMove: [Int] = []
+            var tblMove: [Int] = [], tpMove: [Int] = [], mmMove: [Int] = [], pnMove: [Int] = []
+            var moveTop = Double.infinity
+            var moveBottom = -Double.infinity
+
+            func collect(_ r: RectD) {
+                moveTop = min(moveTop, r.minY)
+                moveBottom = max(moveBottom, r.maxY)
+            }
+
+            for i in doc.strokes.indices where doc.strokes[i].pageIndex == p && shouldMoveToNextPage(doc.strokes[i].bounds) {
+                sMove.append(i); collect(doc.strokes[i].bounds)
+            }
+            for i in doc.shapes.indices where doc.shapes[i].pageIndex == p && shouldMoveToNextPage(doc.shapes[i].rect) {
+                shMove.append(i); collect(doc.shapes[i].rect)
+            }
+            for i in doc.textBoxes.indices where doc.textBoxes[i].pageIndex == p && shouldMoveToNextPage(doc.textBoxes[i].rect) {
+                tbMove.append(i); collect(doc.textBoxes[i].rect)
+            }
+            for i in doc.images.indices where doc.images[i].pageIndex == p && shouldMoveToNextPage(doc.images[i].rect) {
+                imMove.append(i); collect(doc.images[i].rect)
+            }
+            for i in doc.stickers.indices where doc.stickers[i].pageIndex == p && shouldMoveToNextPage(doc.stickers[i].rect) {
+                stMove.append(i); collect(doc.stickers[i].rect)
+            }
+            for i in doc.mediaEmbeds.indices where doc.mediaEmbeds[i].pageIndex == p && shouldMoveToNextPage(doc.mediaEmbeds[i].rect) {
+                meMove.append(i); collect(doc.mediaEmbeds[i].rect)
+            }
+            for i in doc.tables.indices where doc.tables[i].pageIndex == p && shouldMoveToNextPage(doc.tables[i].rect) {
+                tblMove.append(i); collect(doc.tables[i].rect)
+            }
+            for i in doc.tapes.indices where doc.tapes[i].pageIndex == p && shouldMoveToNextPage(tapeBounds(doc.tapes[i])) {
+                tpMove.append(i); collect(tapeBounds(doc.tapes[i]))
+            }
+            for i in doc.mindMaps.indices where doc.mindMaps[i].pageIndex == p {
+                if let mr = mapRect(for: doc.mindMaps[i]), shouldMoveToNextPage(mr) {
+                    mmMove.append(i); collect(mr)
+                }
+            }
+            for i in doc.pins.indices where doc.pins[i].pageIndex == p {
+                let pr = RectD(x: doc.pins[i].position.x - 10, y: doc.pins[i].position.y - 10, width: 20, height: 20)
+                if shouldMoveToNextPage(pr) { pnMove.append(i); collect(pr) }
+            }
+
+            guard moveTop.isFinite else { break }
+
+            let nextPage = p + 1
+            if nextPage >= doc.pages.count {
+                let basePage = doc.pages[p]
+                doc.pages.append(VeritasPage(index: doc.pages.count, width: basePage.width, height: basePage.height))
+            }
+
+            let nextBounds = boundsForPage(nextPage)
+            let nextStartY = nextBounds.y + topPad
+            let blockHeight = max(0, moveBottom - moveTop)
+
+            // Shift existing content on nextPage downward if incoming block would collide with it.
+            var existingNextMinY = Double.infinity
+            for s in doc.strokes where s.pageIndex == nextPage { existingNextMinY = min(existingNextMinY, s.bounds.minY) }
+            for sh in doc.shapes where sh.pageIndex == nextPage { existingNextMinY = min(existingNextMinY, sh.rect.minY) }
+            for tb in doc.textBoxes where tb.pageIndex == nextPage { existingNextMinY = min(existingNextMinY, tb.rect.minY) }
+            for im in doc.images where im.pageIndex == nextPage { existingNextMinY = min(existingNextMinY, im.rect.minY) }
+            for st in doc.stickers where st.pageIndex == nextPage { existingNextMinY = min(existingNextMinY, st.rect.minY) }
+            for me in doc.mediaEmbeds where me.pageIndex == nextPage { existingNextMinY = min(existingNextMinY, me.rect.minY) }
+            for tbl in doc.tables where tbl.pageIndex == nextPage { existingNextMinY = min(existingNextMinY, tbl.rect.minY) }
+            for tp in doc.tapes where tp.pageIndex == nextPage { existingNextMinY = min(existingNextMinY, tapeBounds(tp).minY) }
+            for mm in doc.mindMaps where mm.pageIndex == nextPage { if let mr = mapRect(for: mm) { existingNextMinY = min(existingNextMinY, mr.minY) } }
+            for pn in doc.pins where pn.pageIndex == nextPage { existingNextMinY = min(existingNextMinY, pn.position.y - 10) }
+
+            let requiredClearY = nextStartY + blockHeight + 12.0
+            if existingNextMinY.isFinite && existingNextMinY < requiredClearY {
+                let pushDY = requiredClearY - existingNextMinY
+                for i in doc.strokes.indices where doc.strokes[i].pageIndex == nextPage { shiftStroke(i, dx: 0, dy: pushDY, newPage: nextPage) }
+                for i in doc.shapes.indices where doc.shapes[i].pageIndex == nextPage { shiftShape(i, dx: 0, dy: pushDY, newPage: nextPage) }
+                for i in doc.textBoxes.indices where doc.textBoxes[i].pageIndex == nextPage { doc.textBoxes[i].rect.y += pushDY }
+                for i in doc.images.indices where doc.images[i].pageIndex == nextPage { doc.images[i].rect.y += pushDY }
+                for i in doc.stickers.indices where doc.stickers[i].pageIndex == nextPage { doc.stickers[i].rect.y += pushDY }
+                for i in doc.mediaEmbeds.indices where doc.mediaEmbeds[i].pageIndex == nextPage { doc.mediaEmbeds[i].rect.y += pushDY }
+                for i in doc.tables.indices where doc.tables[i].pageIndex == nextPage { doc.tables[i].rect.y += pushDY }
+                for i in doc.tapes.indices where doc.tapes[i].pageIndex == nextPage { shiftTape(i, dx: 0, dy: pushDY, newPage: nextPage) }
+                for i in doc.mindMaps.indices where doc.mindMaps[i].pageIndex == nextPage {
+                    for n in doc.mindMaps[i].nodes.indices { doc.mindMaps[i].nodes[n].position.y += pushDY }
+                }
+                for i in doc.pins.indices where doc.pins[i].pageIndex == nextPage { doc.pins[i].position.y += pushDY }
+            }
+
+            // Move the overflowing elements cleanly onto nextPage (skipping the 16pt gap).
+            let moveDY = nextStartY - moveTop
+            for i in sMove { shiftStroke(i, dx: 0, dy: moveDY, newPage: nextPage) }
+            for i in shMove { shiftShape(i, dx: 0, dy: moveDY, newPage: nextPage) }
+            for i in tbMove {
+                doc.textBoxes[i].rect.y += moveDY
+                doc.textBoxes[i].pageIndex = nextPage
+            }
+            for i in imMove {
+                doc.images[i].rect.y += moveDY
+                doc.images[i].pageIndex = nextPage
+            }
+            for i in stMove {
+                doc.stickers[i].rect.y += moveDY
+                doc.stickers[i].pageIndex = nextPage
+            }
+            for i in meMove {
+                doc.mediaEmbeds[i].rect.y += moveDY
+                doc.mediaEmbeds[i].pageIndex = nextPage
+            }
+            for i in tblMove {
+                doc.tables[i].rect.y += moveDY
+                doc.tables[i].pageIndex = nextPage
+            }
+            for i in tpMove { shiftTape(i, dx: 0, dy: moveDY, newPage: nextPage) }
+            for i in mmMove {
+                for n in doc.mindMaps[i].nodes.indices { doc.mindMaps[i].nodes[n].position.y += moveDY }
+                doc.mindMaps[i].pageIndex = nextPage
+            }
+            for i in pnMove {
+                doc.pins[i].position.y += moveDY
+                doc.pins[i].pageIndex = nextPage
+            }
+
+            p = nextPage
+        }
     }
 
     private func tapeBounds(_ tape: TapeStrip) -> RectD {
@@ -1638,6 +1921,12 @@ public struct NoteEditorView: View {
                 // 4. 240Hz Raw UIKit Touch + Metal Vector Ink Layer (concrete IsolatedEditorNode keeps UIViewRepresentable identity)
                 IsolatedEditorNode {
                     inkCanvasLayerView(containerWidth: geo.size.width)
+                }
+
+                // Double-tap PDF word/line selection highlight
+                if let pdfSel = pdfWordSelection {
+                    pdfWordHighlightOverlay(selection: pdfSel, expandedToLine: pdfWordExpandedToLine)
+                        .allowsHitTesting(false)
                 }
 
                 // Floating 1-finger Tap-to-Paste menu pill at canvas tap location
@@ -2086,7 +2375,14 @@ public struct NoteEditorView: View {
                 }
                 let removedSet = Set(removedIDs)
                 document.strokes.removeAll { removedSet.contains($0.id) }
-                document.strokes.append(contentsOf: addedStrokes)
+                let syncedAdded: [InkStroke] = addedStrokes.compactMap { rep in
+                    guard rep.isRenderableInk else { return nil }
+                    var copy = rep
+                    copy.pageIndex = pageIndex(at: Vec2(copy.bounds.midX, copy.bounds.midY))
+                    return copy
+                }
+                document.strokes.append(contentsOf: syncedAdded)
+                document.modifiedAt = Date()
                 didEraseMutateDocument = true
             },
             onEraseShapesAndTapes: { a, b, radius, mode in
@@ -2199,6 +2495,10 @@ public struct NoteEditorView: View {
                 withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                     longPressCanvasMenuPoint = canvasPt
                 }
+            },
+            onDoubleTapCanvas: { canvasPt in
+                focusedSplitPaneIsSecondary = false
+                handleFingerDoubleTapOnCanvas(at: canvasPt)
             },
             viewportExternal: viewport
         )
@@ -2486,7 +2786,7 @@ public struct NoteEditorView: View {
                                             Double(val.translation.height / viewport.zoom)
                                         )
                                         let candidate = RectD(x: base.x + delta.x, y: base.y + delta.y, width: base.width, height: base.height)
-                                        let clamped = clampedEmbedRect(candidate).rect
+                                        let clamped = clampedLiveCrossPageRect(candidate)
                                         let effectiveDelta = Vec2(clamped.x - base.x, clamped.y - base.y)
                                         liveStickerTransform = (id: st.id, rect: clamped)
                                         if isPaperCanvasSticker(st) {
@@ -2505,6 +2805,9 @@ public struct NoteEditorView: View {
                                             committedStickerOverrides[st.id] = finClamped.rect
                                             document.stickers[idx].rect = finClamped.rect
                                             document.stickers[idx].pageIndex = finClamped.pageIndex
+                                            if let base = imageDragStartRect, directDraggedStickerID == st.id {
+                                                directStickerDragDelta = Vec2(finClamped.rect.x - base.x, finClamped.rect.y - base.y)
+                                            }
                                         }
                                         if let draggedID = directDraggedStickerID {
                                             commitDirectStickerChildDrag(stickerID: draggedID, delta: directStickerDragDelta)
@@ -2569,6 +2872,7 @@ public struct NoteEditorView: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
                     .onChanged { val in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                         if imageDragStartRect == nil {
                             pushUndoSnapshot()
                             imageDragStartRect = sticker.rect
@@ -2586,6 +2890,7 @@ public struct NoteEditorView: View {
                         liveStickerTransform = (id: sticker.id, rect: bounded)
                     }
                     .onEnded { _ in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
                         var tx = Transaction()
                         tx.disablesAnimations = true
                         withTransaction(tx) {
@@ -2673,12 +2978,17 @@ public struct NoteEditorView: View {
                                         width: base.width,
                                         height: base.height
                                     )
-                                    let bounded = clampedEmbedRect(candidate)
-                                    document.mediaEmbeds[idx].rect = bounded.rect
-                                    document.mediaEmbeds[idx].pageIndex = bounded.pageIndex
+                                    let bounded = clampedLiveCrossPageRect(candidate)
+                                    document.mediaEmbeds[idx].rect = bounded
+                                    document.mediaEmbeds[idx].pageIndex = pageIndex(at: Vec2(bounded.midX, bounded.midY))
                                 }
                             }
                             .onEnded { _ in
+                                if let idx = document.mediaEmbeds.firstIndex(where: { $0.id == embed.id }) {
+                                    let snapped = clampedEmbedRect(document.mediaEmbeds[idx].rect)
+                                    document.mediaEmbeds[idx].rect = snapped.rect
+                                    document.mediaEmbeds[idx].pageIndex = snapped.pageIndex
+                                }
                                 imageDragStartRect = nil
                                 document.modifiedAt = Date()
                                 onSaveDocument(document)
@@ -2786,6 +3096,7 @@ public struct NoteEditorView: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
                     .onChanged { val in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                         guard let idx = document.mediaEmbeds.firstIndex(where: { $0.id == embedID }) else { return }
                         if imageDragStartRect == nil {
                             pushUndoSnapshot()
@@ -2831,6 +3142,7 @@ public struct NoteEditorView: View {
                         )
                     }
                     .onEnded { _ in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
                         imageDragStartRect = nil
                         document.modifiedAt = Date()
                         onSaveDocument(document)
@@ -2888,7 +3200,7 @@ public struct NoteEditorView: View {
                                                     height: base.height
                                                 )
                                                 if document.layoutMode != .whiteboard {
-                                                    moved = clampedShapeRect(moved, within: pageBoundsRect(forPageIndex: latest.pageIndex))
+                                                    moved = clampedLiveCrossPageRect(moved)
                                                 }
                                                 liveShapeTransform = (shapeID, moved, latest.rotation)
                                             }
@@ -3037,85 +3349,106 @@ public struct NoteEditorView: View {
         let dxCanvas = isDirectStickerChildMoving ? directStickerDragDelta.x : (isLassoMoving ? lassoDragTranslationCanvas.x : 0)
         let dyCanvas = isDirectStickerChildMoving ? directStickerDragDelta.y : (isLassoMoving ? lassoDragTranslationCanvas.y : 0)
         let tl = viewport.canvasToView(Vec2(baseBoxRect.x + dxCanvas, baseBoxRect.y + dyCanvas))
-        let w = max(48, CGFloat(baseBoxRect.width) * viewport.zoom)
-        let h = max(32, CGFloat(baseBoxRect.height) * viewport.zoom)
+        let canonicalW = max(48.0, CGFloat(baseBoxRect.width))
+        let canonicalH = max(32.0, CGFloat(baseBoxRect.height))
+        let w = canonicalW * viewport.zoom
+        let h = canonicalH * viewport.zoom
         let isEditing = (editingTextBoxID == box.id)
         let isSelectedBox = (selectedTextBoxID == box.id)
         let displayCol = displayTextColor(for: box)
+        let activeWordTrigger = (isEditing && pendingTextBoxWordSelect?.boxID == box.id) ? pendingTextBoxWordSelect?.trigger : nil
 
         ZStack(alignment: .topLeading) {
-            if box.deepLinkSource != nil {
-                let isDarkCard = isPageBackgroundDark(atPageIndex: box.pageIndex)
-                let cardFill = isDarkCard ? Color(hex: "#162033").opacity(0.95) : Color(hex: "#F4F7FC").opacity(0.97)
-                let cardStroke = isDarkCard ? Color.white.opacity(0.24) : palette.accentBadgeBackground.opacity(0.35)
-                RoundedRectangle(cornerRadius: max(6, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
-                    .fill(cardFill)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: max(6, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
-                            .stroke(cardStroke, lineWidth: 1)
-                    )
-                    .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(palette.accentBadgeBackground)
-                            .frame(width: max(2.5, 3.0 * min(1.4, viewport.zoom)))
-                            .padding(.vertical, 4)
-                            .padding(.leading, 2)
-                    }
-                    .allowsHitTesting(false)
-            } else if box.cornerRadius > 0.5 {
-                RoundedRectangle(cornerRadius: CGFloat(box.cornerRadius) * viewport.zoom, style: .continuous)
-                    .fill(isPageBackgroundDark(atPageIndex: box.pageIndex) ? Color.white.opacity(0.06) : Color.black.opacity(0.035))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: CGFloat(box.cornerRadius) * viewport.zoom, style: .continuous)
-                            .stroke(palette.cardBorder, lineWidth: 1)
-                    )
-                    .allowsHitTesting(false)
-            }
-
-            RichTextBoxHostView(
-                text: textBoxBinding(id: box.id, keyPath: \.text, fallback: ""),
-                fontFamily: textBoxBinding(id: box.id, keyPath: \.fontFamily, fallback: "Inter"),
-                fontSize: textBoxBinding(id: box.id, keyPath: \.fontSize, fallback: 14.0),
-                isBold: textBoxBinding(id: box.id, keyPath: \.isBold, fallback: false),
-                isItalic: textBoxBinding(id: box.id, keyPath: \.isItalic, fallback: false),
-                isUnderline: textBoxBinding(id: box.id, keyPath: \.isUnderline, fallback: false),
-                textAlignmentRaw: textBoxBinding(id: box.id, keyPath: \.textAlignmentRaw, fallback: 0),
-                isRTL: textBoxBinding(id: box.id, keyPath: \.isRTL, fallback: false),
-                narrowMargins: textBoxBinding(id: box.id, keyPath: \.narrowMargins, fallback: true),
-                color: textBoxBinding(id: box.id, keyPath: \.color, fallback: .black),
-                isEditing: isEditing,
-                isCentered: false,
-                zoom: viewport.zoom,
-                canvasWidth: box.rect.width,
-                displayTextColor: displayCol,
-                onMeasuredCanvasHeight: { measuredH in
-                    guard editingTextBoxID == box.id,
-                          let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }),
-                          abs(document.textBoxes[idx].rect.height - measuredH) > 4.0 else { return }
-                    document.textBoxes[idx].rect.height = measuredH
-                },
-                onCommit: {
-                    guard document.textBoxes.contains(where: { $0.id == box.id }) else { return }
-                    document.modifiedAt = Date()
-                    onSaveDocument(document)
-                },
-                onEndEditing: {
-                    let closedID = box.id
-                    DispatchQueue.main.async {
-                        if editingTextBoxID == closedID {
-                            editingTextBoxID = nil
+            ZStack(alignment: .topLeading) {
+                if box.deepLinkSource != nil {
+                    let isDarkCard = isPageBackgroundDark(atPageIndex: box.pageIndex)
+                    let cardFill = isDarkCard ? Color(hex: "#162033").opacity(0.95) : Color(hex: "#F4F7FC").opacity(0.97)
+                    let cardStroke = isDarkCard ? Color.white.opacity(0.24) : palette.accentBadgeBackground.opacity(0.35)
+                    let cardRadius = max(6.0, CGFloat(box.cornerRadius))
+                    RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+                        .fill(cardFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+                                .stroke(cardStroke, lineWidth: 1)
+                        )
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(palette.accentBadgeBackground)
+                                .frame(width: 3.0)
+                                .padding(.vertical, 4)
+                                .padding(.leading, 2)
                         }
-                        let latestText = document.textBoxes.first(where: { $0.id == closedID })?.text ?? ""
-                        let isEmptyText = latestText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        if isEmptyText {
-                            document.textBoxes.removeAll { $0.id == closedID }
-                            if selectedTextBoxID == closedID { selectedTextBoxID = nil }
-                        } else if let idx = document.textBoxes.firstIndex(where: { $0.id == closedID }) {
-                            scheduleOCRAndSave(pageIndex: document.textBoxes[idx].pageIndex)
-                        }
-                    }
+                        .allowsHitTesting(false)
+                } else if box.cornerRadius > 0.5 {
+                    RoundedRectangle(cornerRadius: CGFloat(box.cornerRadius), style: .continuous)
+                        .fill(isPageBackgroundDark(atPageIndex: box.pageIndex) ? Color.white.opacity(0.06) : Color.black.opacity(0.035))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CGFloat(box.cornerRadius), style: .continuous)
+                                .stroke(palette.cardBorder, lineWidth: 1)
+                        )
+                        .allowsHitTesting(false)
                 }
-            )
+
+                RichTextBoxHostView(
+                    text: textBoxBinding(id: box.id, keyPath: \.text, fallback: ""),
+                    fontFamily: textBoxBinding(id: box.id, keyPath: \.fontFamily, fallback: "Inter"),
+                    fontSize: textBoxBinding(id: box.id, keyPath: \.fontSize, fallback: 14.0),
+                    isBold: textBoxBinding(id: box.id, keyPath: \.isBold, fallback: false),
+                    isItalic: textBoxBinding(id: box.id, keyPath: \.isItalic, fallback: false),
+                    isUnderline: textBoxBinding(id: box.id, keyPath: \.isUnderline, fallback: false),
+                    textAlignmentRaw: textBoxBinding(id: box.id, keyPath: \.textAlignmentRaw, fallback: 0),
+                    isRTL: textBoxBinding(id: box.id, keyPath: \.isRTL, fallback: false),
+                    narrowMargins: textBoxBinding(id: box.id, keyPath: \.narrowMargins, fallback: true),
+                    color: textBoxBinding(id: box.id, keyPath: \.color, fallback: .black),
+                    isEditing: isEditing,
+                    isCentered: false,
+                    zoom: 1.0,
+                    canvasWidth: baseBoxRect.width,
+                    displayTextColor: displayCol,
+                    showInputAccessoryToolbar: false,
+                    wordSelectionTrigger: activeWordTrigger,
+                    onMeasuredCanvasHeight: { measuredH in
+                        guard editingTextBoxID == box.id,
+                              let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }),
+                              abs(document.textBoxes[idx].rect.height - measuredH) > 4.0 else { return }
+                        document.textBoxes[idx].rect.height = measuredH
+                    },
+                    onCommit: {
+                        guard document.textBoxes.contains(where: { $0.id == box.id }) else { return }
+                        document.modifiedAt = Date()
+                        onSaveDocument(document)
+                    },
+                    onEndEditing: {
+                        let closedID = box.id
+                        DispatchQueue.main.async {
+                            if editingTextBoxID == closedID {
+                                editingTextBoxID = nil
+                            }
+                            if pendingTextBoxWordSelect?.boxID == closedID {
+                                pendingTextBoxWordSelect = nil
+                            }
+                            let latestText = document.textBoxes.first(where: { $0.id == closedID })?.text ?? ""
+                            let isEmptyText = latestText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            if isEmptyText {
+                                document.textBoxes.removeAll { $0.id == closedID }
+                                if selectedTextBoxID == closedID { selectedTextBoxID = nil }
+                                highlightedHitRect = nil
+                            } else if let idx = document.textBoxes.firstIndex(where: { $0.id == closedID }) {
+                                scheduleOCRAndSave(pageIndex: document.textBoxes[idx].pageIndex)
+                            }
+                        }
+                    }
+                )
+                .frame(width: canonicalW, height: canonicalH, alignment: .topLeading)
+                .allowsHitTesting(isEditing)
+
+                if !isEditing {
+                    Color.white.opacity(0.001)
+                        .contentShape(Rectangle())
+                }
+            }
+            .frame(width: canonicalW, height: canonicalH, alignment: .topLeading)
+            .scaleEffect(viewport.zoom, anchor: .topLeading)
 
             if isSelectedBox && !isEditing {
                 RoundedRectangle(cornerRadius: max(4, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
@@ -3139,9 +3472,11 @@ public struct NoteEditorView: View {
                         .gesture(
                             DragGesture(minimumDistance: 2, coordinateSpace: .named("EditorCanvasSpace"))
                                 .onChanged { val in
+                                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                                     handleTextBoxWidthDragChanged(box: box, translationWidth: val.translation.width)
                                 }
                                 .onEnded { _ in
+                                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
                                     textBoxWidthDragStart = nil
                                     document.modifiedAt = Date()
                                     onSaveDocument(document)
@@ -3151,7 +3486,7 @@ public struct NoteEditorView: View {
                 }
             }
         }
-        .frame(width: w, height: h)
+        .frame(width: w, height: h, alignment: .topLeading)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 5, coordinateSpace: .named("RootSplitEditorSpace"))
@@ -3205,13 +3540,21 @@ public struct NoteEditorView: View {
                     handleTextBoxDragEnded(boxID: box.id)
                 }
         )
-        .onTapGesture(count: 2) {
-            if activeTool == .textBox || isSelectedBox || isEditing {
-                selectedShapeID = nil
-                selectedTextBoxID = box.id
-                editingTextBoxID = box.id
-            }
-        }
+        .simultaneousGesture(
+            SpatialTapGesture(count: 2, coordinateSpace: .local)
+                .onEnded { val in
+                    if activeTool == .textBox || isSelectedBox || isEditing {
+                        let localCanvasPt = CGPoint(
+                            x: max(0, min(canonicalW, val.location.x / max(0.1, viewport.zoom))),
+                            y: max(0, min(canonicalH, val.location.y / max(0.1, viewport.zoom)))
+                        )
+                        pendingTextBoxWordSelect = (box.id, RichTextWordSelectionTrigger(localPoint: localCanvasPt))
+                        selectedShapeID = nil
+                        selectedTextBoxID = box.id
+                        editingTextBoxID = box.id
+                    }
+                }
+        )
         .onTapGesture {
             if activeTool == .textBox || isEditing {
                 selectedShapeID = nil
@@ -3255,13 +3598,19 @@ public struct NoteEditorView: View {
         let zoom = Double(viewport.zoom)
         let dx = Double(translation.width) / zoom
         let dy = Double(translation.height) / zoom
-        document.textBoxes[idx].rect.x = base.x + dx
-        document.textBoxes[idx].rect.y = base.y + dy
+        let candidate = RectD(x: base.x + dx, y: base.y + dy, width: base.width, height: base.height)
+        let bounded = clampedLiveCrossPageRect(candidate)
+        document.textBoxes[idx].rect.x = bounded.x
+        document.textBoxes[idx].rect.y = bounded.y
+        document.textBoxes[idx].pageIndex = pageIndex(at: Vec2(bounded.midX, bounded.midY))
     }
 
     private func handleTextBoxDragEnded(boxID: UUID) {
         guard imageDragStartRect != nil else { return }
         if let idx = document.textBoxes.firstIndex(where: { $0.id == boxID }) {
+            let snapped = clampedEmbedRect(document.textBoxes[idx].rect)
+            document.textBoxes[idx].rect = snapped.rect
+            document.textBoxes[idx].pageIndex = snapped.pageIndex
             StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
                 &document.textBoxes[idx],
                 in: document.stickers,
@@ -3512,6 +3861,7 @@ public struct NoteEditorView: View {
         corner spec: (CGFloat, CGFloat),
         translation: CGSize
     ) {
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
         if lassoResizeStartRect == nil {
             // Ignore the zero-translation first tick so a bare tap on a handle
             // never pushes an undo entry.
@@ -3607,6 +3957,7 @@ public struct NoteEditorView: View {
     }
 
     private func finishLassoResize() {
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
         guard lassoResizeStartRect != nil else { return }
         // A Shift-locked resize just committed: the modifier fingers will lift
         // next, and that lift must not fire a two-finger-tap Undo.
@@ -3682,9 +4033,9 @@ public struct NoteEditorView: View {
                                         width: base.width,
                                         height: base.height
                                     )
-                                    let bounded = clampedEmbedRect(candidate)
-                                    document.images[idx].rect = bounded.rect
-                                    document.images[idx].pageIndex = bounded.pageIndex
+                                    let bounded = clampedLiveCrossPageRect(candidate)
+                                    document.images[idx].rect = bounded
+                                    document.images[idx].pageIndex = pageIndex(at: Vec2(bounded.midX, bounded.midY))
                                 }
                             }
                             .onEnded { val in
@@ -3708,6 +4059,11 @@ public struct NoteEditorView: View {
                                         explicitDropPoint: dropCanvasPt
                                     )
                                     return
+                                }
+                                if let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                    let snapped = clampedEmbedRect(document.images[idx].rect)
+                                    document.images[idx].rect = snapped.rect
+                                    document.images[idx].pageIndex = snapped.pageIndex
                                 }
                                 crossPaneDragActiveTargetIsSecondary = nil
                                 imageDragStartRect = nil
@@ -3762,6 +4118,7 @@ public struct NoteEditorView: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
                     .onChanged { val in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                         if imageDragStartRect == nil {
                             pushUndoSnapshot()
                             imageDragStartRect = document.images.first(where: { $0.id == imageID })?.rect
@@ -3809,6 +4166,7 @@ public struct NoteEditorView: View {
                         )
                     }
                     .onEnded { _ in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
                         // A Shift-locked image resize just committed: the
                         // modifier fingers lift next — never read as Undo.
                         if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
@@ -3912,6 +4270,7 @@ public struct NoteEditorView: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
                         .onChanged { val in
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                             let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
                             if shapeDragStartRect == nil {
                                 pushUndoSnapshot()
@@ -5137,6 +5496,8 @@ public struct NoteEditorView: View {
                     shapeSelectedActionPill(shapeID: selID)
                 } else if let boxSelID = selectedTextBoxID, document.textBoxes.contains(where: { $0.id == boxSelID }), editingTextBoxID == nil {
                     textBoxSelectedActionPill(boxID: boxSelID)
+                } else if let pdfWord = pdfWordSelection {
+                    pdfWordSelectionActionPill(selection: pdfWord)
                 } else if hasLassoSelection {
                     lassoActionPill
                 } else if shouldShowNewNoteQuickBar {
@@ -6287,6 +6648,8 @@ public struct NoteEditorView: View {
                 document.textBoxes.removeAll { $0.id == boxID }
                 selectedTextBoxID = nil
                 editingTextBoxID = nil
+                pendingTextBoxWordSelect = nil
+                highlightedHitRect = nil
                 document.modifiedAt = Date()
                 onSaveDocument(document)
                 showToast("Cut text box (1-finger tap anywhere to Paste)")
@@ -6449,6 +6812,8 @@ public struct NoteEditorView: View {
                 document.textBoxes.removeAll { $0.id == boxID }
                 selectedTextBoxID = nil
                 editingTextBoxID = nil
+                pendingTextBoxWordSelect = nil
+                highlightedHitRect = nil
                 document.modifiedAt = Date()
                 onSaveDocument(document)
             } label: {
@@ -6495,7 +6860,7 @@ public struct NoteEditorView: View {
         let displayCol = (isPageBackgroundDark(atPageIndex: pageForBox) && settings.contentMatchesTheme) ? currentColor.invertedForDarkPaper() : currentColor
 
         return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Menu {
                     Button("Title (24pt Bold)") {
                         guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
@@ -6519,10 +6884,12 @@ public struct NoteEditorView: View {
                     Text(currentFontSize >= 22 ? "Title" : (currentFontSize >= 17 ? "Heading" : "Body"))
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(palette.primaryText)
+                        .fixedSize()
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .frame(minHeight: 32)
                         .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8))
                 }
+                .buttonStyle(.plain)
 
                 // Searchable System Font Family Picker (all installed iPadOS fonts!)
                 Button {
@@ -6531,14 +6898,16 @@ public struct NoteEditorView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(currentFontFamily)
+                            .fixedSize()
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.secondary)
                     }
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(palette.primaryText)
+                    .fixedSize()
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .frame(minHeight: 32)
                     .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
@@ -6546,27 +6915,37 @@ public struct NoteEditorView: View {
                     fontPickerPopover(boxID: boxID, currentFontFamily: currentFontFamily)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Button {
                         guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
                         document.textBoxes[i].fontSize = max(9, document.textBoxes[i].fontSize - 2)
                         onSaveDocument(document)
                     } label: {
-                        Image(systemName: "minus.circle").font(.body)
+                        Image(systemName: "minus.circle")
+                            .font(.body)
+                            .frame(minWidth: 28, minHeight: 28)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     Text("\(Int(currentFontSize.rounded()))")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(palette.primaryText)
+                        .fixedSize()
                     Button {
                         guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
                         document.textBoxes[i].fontSize = min(72, document.textBoxes[i].fontSize + 2)
                         onSaveDocument(document)
                     } label: {
-                        Image(systemName: "plus.circle").font(.body)
+                        Image(systemName: "plus.circle")
+                            .font(.body)
+                            .frame(minWidth: 28, minHeight: 28)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .frame(minHeight: 32)
                 .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8))
 
                 // Visual 24-color swatch popover (replaces raw hex dropdown!)
@@ -6581,6 +6960,8 @@ public struct NoteEditorView: View {
                         .fill(Color(rgba: displayCol))
                         .frame(width: 22, height: 22)
                         .overlay(Circle().stroke(palette.pillBorder, lineWidth: 1.5))
+                        .frame(minWidth: 32, minHeight: 32)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .popover(isPresented: $showTextActionColorPopover) {
@@ -6597,8 +6978,10 @@ public struct NoteEditorView: View {
                     } label: {
                         Text("B").font(.headline.bold())
                             .foregroundStyle(currentBold ? palette.accentBlue : palette.primaryText)
-                            .frame(width: 28, height: 28)
+                            .frame(minWidth: 32, minHeight: 32)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     Button {
                         guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
                         document.textBoxes[i].isItalic.toggle()
@@ -6606,8 +6989,10 @@ public struct NoteEditorView: View {
                     } label: {
                         Text("I").font(.headline.italic())
                             .foregroundStyle(currentItalic ? palette.accentBlue : palette.primaryText)
-                            .frame(width: 28, height: 28)
+                            .frame(minWidth: 32, minHeight: 32)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     Button {
                         guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
                         document.textBoxes[i].isUnderline.toggle()
@@ -6615,8 +7000,10 @@ public struct NoteEditorView: View {
                     } label: {
                         Text("U").font(.headline).underline()
                             .foregroundStyle(currentUnderline ? palette.accentBlue : palette.primaryText)
-                            .frame(width: 28, height: 28)
+                            .frame(minWidth: 32, minHeight: 32)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
 
                 Divider().frame(height: 20)
@@ -6628,49 +7015,72 @@ public struct NoteEditorView: View {
                         document.textBoxes[i].text += "\(sep)☐ "
                         onSaveDocument(document)
                     } label: {
-                        Image(systemName: "checkmark.circle").frame(width: 28, height: 28)
+                        Image(systemName: "checkmark.circle")
+                            .frame(minWidth: 32, minHeight: 32)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     Button {
                         guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
                         let sep = document.textBoxes[i].text.isEmpty || document.textBoxes[i].text.hasSuffix("\n") ? "" : "\n"
                         document.textBoxes[i].text += "\(sep)• "
                         onSaveDocument(document)
                     } label: {
-                        Image(systemName: "list.bullet").frame(width: 28, height: 28)
+                        Image(systemName: "list.bullet")
+                            .frame(minWidth: 32, minHeight: 32)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     Button {
                         guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
                         let sep = document.textBoxes[i].text.isEmpty || document.textBoxes[i].text.hasSuffix("\n") ? "" : "\n"
                         document.textBoxes[i].text += "\(sep)1. "
                         onSaveDocument(document)
                     } label: {
-                        Image(systemName: "list.number").frame(width: 28, height: 28)
+                        Image(systemName: "list.number")
+                            .frame(minWidth: 32, minHeight: 32)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     Button {
                         guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
                         document.textBoxes[i].textAlignmentRaw = (document.textBoxes[i].textAlignmentRaw + 1) % 3
                         onSaveDocument(document)
                     } label: {
                         Image(systemName: currentAlign == 1 ? "text.aligncenter" : (currentAlign == 2 ? "text.alignright" : "text.alignleft"))
-                            .frame(width: 28, height: 28)
+                            .frame(minWidth: 32, minHeight: 32)
+                            .contentShape(Rectangle())
                     }
-                    Button(currentRTL ? "RTL" : "LTR") {
+                    .buttonStyle(.plain)
+                    Button {
                         guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
                         document.textBoxes[i].isRTL.toggle()
                         onSaveDocument(document)
+                    } label: {
+                        Text(currentRTL ? "RTL" : "LTR")
+                            .font(.caption.weight(.semibold))
+                            .fixedSize()
+                            .padding(.horizontal, 8)
+                            .frame(minWidth: 36, minHeight: 32)
+                            .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 7))
+                            .contentShape(Rectangle())
                     }
-                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.plain)
                 }
 
                 Button("Done") {
                     editingTextBoxID = nil
+                    pendingTextBoxWordSelect = nil
                     onSaveDocument(document)
                 }
+                .font(.subheadline.weight(.semibold))
+                .fixedSize()
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
             }
             .foregroundStyle(palette.primaryText)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
+            .padding(.trailing, 8)
             .padding(.vertical, 8)
         }
         .background(palette.pillBackground)
@@ -8004,9 +8414,9 @@ public struct NoteEditorView: View {
         return RectD(x: 0, y: cumulativeY, width: page.width, height: page.height)
     }
 
-    /// Constrains a live lasso drag offset so the whole selection stays within
-    /// the current page in Pages mode. Infinite Canvas (whiteboard) is
-    /// unbounded, so the offset passes straight through there.
+    /// Constrains a live lasso drag offset in Pages mode: keeps X inside the
+    /// page width margins while letting Y travel freely across pages so users
+    /// can drag selections between pages. Infinite Canvas is unbounded.
     private func clampedLassoDragTranslation(_ translation: Vec2) -> Vec2 {
         guard document.layoutMode != .whiteboard,
               !document.pages.isEmpty,
@@ -8015,8 +8425,35 @@ public struct NoteEditorView: View {
         let base = lassoSelectionRect
         let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
         let bounds = pageBoundsRect(forPageIndex: pIdx)
+        let firstBounds = pageBoundsRect(forPageIndex: 0)
+        let lastBounds = pageBoundsRect(forPageIndex: document.pages.count - 1)
         let margin = 8.0
         var d = translation
+        if base.width <= bounds.width - margin * 2.0 {
+            let minDX = (bounds.x + margin) - base.x
+            let maxDX = (bounds.maxX - margin) - base.maxX
+            d.x = min(max(d.x, minDX), maxDX)
+        }
+        let minDY = (firstBounds.y + margin) - base.y
+        let maxDY = (lastBounds.maxY - margin) - base.maxY
+        if minDY <= maxDY {
+            d.y = min(max(d.y, minDY), maxDY)
+        }
+        return d
+    }
+
+    /// Snaps a dropped lasso translation onto the target page nearest the
+    /// selection's center so elements never land in the 16pt inter-page gap.
+    private func clampedLassoDropTranslation(_ translation: Vec2) -> Vec2 {
+        guard document.layoutMode != .whiteboard,
+              !document.pages.isEmpty,
+              lassoSelectionRect.width > 0,
+              lassoSelectionRect.height > 0 else { return translation }
+        var d = clampedLassoDragTranslation(translation)
+        let base = lassoSelectionRect
+        let targetPage = pageIndex(at: Vec2(base.midX + d.x, base.midY + d.y))
+        let bounds = pageBoundsRect(forPageIndex: targetPage)
+        let margin = 8.0
         if base.width <= bounds.width - margin * 2.0 {
             let minDX = (bounds.x + margin) - base.x
             let maxDX = (bounds.maxX - margin) - base.maxX
@@ -8028,6 +8465,26 @@ public struct NoteEditorView: View {
             d.y = min(max(d.y, minDY), maxDY)
         }
         return d
+    }
+
+    /// Live cross-page drag clamp (Pages mode): clamps X within page left/right
+    /// margins while letting Y travel freely between pages until drop.
+    private func clampedLiveCrossPageRect(_ rect: RectD, margin: Double = 8.0) -> RectD {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return rect }
+        let pIdx = pageIndex(at: Vec2(rect.midX, rect.midY))
+        let bounds = pageBoundsRect(forPageIndex: pIdx)
+        let firstBounds = pageBoundsRect(forPageIndex: 0)
+        let lastBounds = pageBoundsRect(forPageIndex: document.pages.count - 1)
+        let minX = bounds.x + margin
+        let maxX = max(minX, bounds.maxX - margin - rect.width)
+        let minY = firstBounds.y + margin
+        let maxY = max(minY, lastBounds.maxY - margin - rect.height)
+        return RectD(
+            x: min(max(minX, rect.x), maxX),
+            y: min(max(minY, rect.y), maxY),
+            width: rect.width,
+            height: rect.height
+        )
     }
 
     private func clampedEmbedRect(
@@ -8088,6 +8545,8 @@ public struct NoteEditorView: View {
 
     private func startPagesViewMode(_ mode: PagesViewMode) {
         guard mode != .editing, isPagedCanvas, !document.pages.isEmpty else { return }
+        document.sanitizeCanvasElements()
+        spatialIndex.rebuild(from: document.strokes)
         // Always resume from the page the user is currently viewing.
         pagesReaderAnnotating = false
         withAnimation(.easeInOut(duration: 0.2)) {
@@ -8182,9 +8641,12 @@ public struct NoteEditorView: View {
     // MARK: - Finger-Only Hit Selection, Release Anti-Flicker & Tape Bounds Helpers
 
     private func handleFingerSingleTapOnCanvas(at canvasPt: Vec2) {
+        pdfWordSelection = nil
+        pdfWordExpandedToLine = false
         if editingShapeLabelID != nil || editingTextBoxID != nil {
             editingShapeLabelID = nil
             editingTextBoxID = nil
+            pendingTextBoxWordSelect = nil
             onSaveDocument(document)
         }
 
@@ -8297,14 +8759,7 @@ public struct NoteEditorView: View {
                let pad = 12.0 / max(Double(viewport.zoom), 0.25)
                return whiteboardPDFRect(for: page).insetBy(dx: -pad, dy: -pad).contains(canvasPt)
            }) {
-            let r = whiteboardPDFRect(for: hitPDF)
-            let borderTol = 32.0 / max(Double(viewport.zoom), 0.25)
-            let nearBorder = abs(canvasPt.x - r.minX) <= borderTol ||
-                             abs(canvasPt.x - r.maxX) <= borderTol ||
-                             abs(canvasPt.y - r.minY) <= borderTol ||
-                             abs(canvasPt.y - r.maxY) <= borderTol
-            let clipboardEmpty = (copiedLassoPayload == nil && copiedTextBoxPayload == nil)
-            if selectedWhiteboardPDFPageID != hitPDF.id && (nearBorder || clipboardEmpty) {
+            if selectedWhiteboardPDFPageID != hitPDF.id {
                 pendingPasteCanvasPoint = nil
                 if let gid = hitPDF.groupID {
                     selectGroupAsLasso(gid)
@@ -8344,6 +8799,173 @@ public struct NoteEditorView: View {
         pendingPasteCanvasPoint = nil
     }
 
+    private func handleFingerDoubleTapOnCanvas(at canvasPt: Vec2) {
+        longPressCanvasMenuPoint = nil
+        pendingPasteCanvasPoint = nil
+
+        // 1. Text Box word selection on double-tap
+        if let hitBox = document.textBoxes.last(where: { effectiveTextHitRect(for: $0).insetBy(dx: -6, dy: -6).contains(canvasPt) }) {
+            clearLassoSelection()
+            pdfWordSelection = nil
+            selectedShapeID = nil
+            selectedImageID = nil
+            selectedStickerID = nil
+            selectedMediaEmbedID = nil
+            selectedWhiteboardPDFPageID = nil
+            let localPt = CGPoint(
+                x: max(0.0, min(CGFloat(hitBox.rect.width), CGFloat(canvasPt.x - hitBox.rect.x))),
+                y: max(0.0, min(CGFloat(hitBox.rect.height), CGFloat(canvasPt.y - hitBox.rect.y)))
+            )
+            pendingTextBoxWordSelect = (hitBox.id, RichTextWordSelectionTrigger(localPoint: localPt))
+            selectedTextBoxID = hitBox.id
+            editingTextBoxID = hitBox.id
+            return
+        }
+
+        // Skip PDF lookup if double-tapping higher-priority objects
+        if document.images.contains(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) }) ||
+           document.stickers.contains(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) }) ||
+           document.mediaEmbeds.contains(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) }) {
+            return
+        }
+
+        // 2. PDF word selection on double-tap
+        if let match = PDFAndExportManager.selectPDFWord(in: document, assetDirectory: assetDirectory, at: canvasPt) {
+            clearLassoSelection()
+            selectedShapeID = nil
+            selectedTextBoxID = nil
+            editingTextBoxID = nil
+            selectedImageID = nil
+            selectedStickerID = nil
+            selectedMediaEmbedID = nil
+            selectedWhiteboardPDFPageID = nil
+            pdfWordExpandedToLine = false
+            pdfWordSelection = match
+        }
+    }
+
+    @ViewBuilder
+    private func pdfWordHighlightOverlay(
+        selection: PDFAndExportManager.PDFWordSelectionMatch,
+        expandedToLine: Bool
+    ) -> some View {
+        let activeRect = expandedToLine ? (selection.lineCanvasRect ?? selection.canvasRect) : selection.canvasRect
+        let tl = viewport.canvasToView(Vec2(activeRect.x, activeRect.y))
+        let w = max(14.0, CGFloat(activeRect.width) * viewport.zoom)
+        let h = max(12.0, CGFloat(activeRect.height) * viewport.zoom)
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .fill(palette.accentBlue.opacity(0.24))
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(palette.accentBlue, lineWidth: 1.8)
+            )
+            .frame(width: w + 4, height: h + 4)
+            .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+    }
+
+    private func pdfWordSelectionActionPill(selection: PDFAndExportManager.PDFWordSelectionMatch) -> some View {
+        let activeText = (pdfWordExpandedToLine ? (selection.lineText ?? selection.text) : selection.text)
+        let activeRect = (pdfWordExpandedToLine ? (selection.lineCanvasRect ?? selection.canvasRect) : selection.canvasRect)
+        return HStack(spacing: 10) {
+            Text(activeText)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.primaryText)
+                .lineLimit(1)
+                .frame(maxWidth: 140)
+
+            Button {
+                UIPasteboard.general.string = activeText
+                showToast("Copied text")
+                pdfWordSelection = nil
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.plain)
+
+            if selection.lineText != nil {
+                Button {
+                    pdfWordExpandedToLine.toggle()
+                } label: {
+                    Text(pdfWordExpandedToLine ? "Word" : "Line")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accentBlue)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Menu {
+                if secondaryDocument != nil {
+                    Button {
+                        pullExcerptFromPrimaryToSplit(
+                            kind: .extractedText,
+                            explicitRect: activeRect,
+                            explicitPageIndex: selection.pageIndex,
+                            explicitText: activeText
+                        )
+                        pdfWordSelection = nil
+                    } label: {
+                        Label("Send Excerpt to Split →", systemImage: "text.quote")
+                    }
+                    Divider()
+                }
+                if document.layoutMode != .whiteboard && document.pages.count > 1 {
+                    Button {
+                        openSendExcerptToPageSheetFromPrimary(
+                            kind: .extractedText,
+                            explicitRect: activeRect,
+                            explicitPageIndex: selection.pageIndex,
+                            explicitText: activeText
+                        )
+                        pdfWordSelection = nil
+                    } label: {
+                        Label("Send Excerpt to Page…", systemImage: "doc.on.doc")
+                    }
+                }
+                Button {
+                    copyExcerptToClipboardFromPrimary(
+                        kind: .extractedText,
+                        explicitRect: activeRect,
+                        explicitPageIndex: selection.pageIndex,
+                        explicitText: activeText
+                    )
+                    pdfWordSelection = nil
+                } label: {
+                    Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.up.right.doc.on.clipboard")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Excerpt")
+                        .font(.caption2.weight(.semibold))
+                }
+                .foregroundStyle(palette.accentBadgeForeground)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(palette.accentBadgeBackground, in: Capsule())
+            }
+
+            Button {
+                pdfWordSelection = nil
+                pdfWordExpandedToLine = false
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(palette.secondaryText)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(palette.pillBackground, in: Capsule())
+        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        .shadow(radius: 8)
+        .padding(.bottom, 6)
+    }
+
     /// Hit-tests all shape kinds (including circles, ovals, polygons, stars, connectors, and curved/straight arrows) in reverse z-order.
     private func hitTestShape(at pt: Vec2) -> UUID? {
         CanvasShapeEraserHelper.hitTestShape(in: document, at: pt, zoom: viewport.zoom)
@@ -8375,6 +8997,7 @@ public struct NoteEditorView: View {
     }
 
     private func commitDirectShapeTransform(shapeID: UUID) {
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
         // A Shift-locked resize/rotation just committed: mark it so the
         // modifier fingers' lift can't fire a two-finger-tap Undo over it.
         if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
@@ -8389,8 +9012,10 @@ public struct NoteEditorView: View {
                 let oldRot = document.shapes[idx].rotation
                 var targetRect = fin.rect
                 if document.layoutMode != .whiteboard {
-                    let bounds = pageBoundsRect(forPageIndex: document.shapes[idx].pageIndex)
+                    let targetPage = pageIndex(at: Vec2(fin.rect.midX, fin.rect.midY))
+                    let bounds = pageBoundsRect(forPageIndex: targetPage)
                     targetRect = clampedShapeRect(fin.rect, within: bounds)
+                    document.shapes[idx].pageIndex = targetPage
                 }
                 if !document.shapes[idx].erasedPaths.isEmpty {
                     document.shapes[idx].erasedPaths = PaperCanvasUnderlayView.transformErasedPaths(
@@ -8705,7 +9330,7 @@ public struct NoteEditorView: View {
     private func commitLassoTranslation() {
         var d = lassoDragTranslationCanvas
         if document.layoutMode != .whiteboard {
-            d = clampedLassoDragTranslation(d)
+            d = clampedLassoDropTranslation(d)
         }
         guard abs(d.x) > 0.5 || abs(d.y) > 0.5 else {
             lassoDragTranslationCanvas = .zero
@@ -8825,6 +9450,9 @@ public struct NoteEditorView: View {
             for i in updatedDoc.mindMaps.indices where mmSet.contains(updatedDoc.mindMaps[i].id) && !updatedDoc.mindMaps[i].isLocked {
                 for nIdx in updatedDoc.mindMaps[i].nodes.indices {
                     updatedDoc.mindMaps[i].nodes[nIdx].position = updatedDoc.mindMaps[i].nodes[nIdx].position + d
+                }
+                if let firstNode = updatedDoc.mindMaps[i].nodes.first {
+                    updatedDoc.mindMaps[i].pageIndex = pageIndex(at: firstNode.position)
                 }
             }
 
@@ -9658,6 +10286,8 @@ public struct NoteEditorView: View {
         }
         spatialIndex.rebuild(from: document.strokes)
         clearLassoSelection()
+        highlightedHitRect = nil
+        pdfWordSelection = nil
         document.modifiedAt = Date()
         onSaveDocument(document)
     }
@@ -10282,6 +10912,8 @@ public struct NoteEditorView: View {
                 pushUndoSnapshot()
                 document.images.removeAll { $0.id == imageID }
                 selectedImageID = nil
+                highlightedHitRect = nil
+                pdfWordSelection = nil
                 document.modifiedAt = Date()
                 onSaveDocument(document)
             }
@@ -10797,6 +11429,7 @@ public struct NoteEditorView: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named("EditorCanvasSpace"))
                     .onChanged { val in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                         if pdfDragStartRect == nil {
                             pushUndoSnapshot()
                             pdfDragStartRect = whiteboardPDFRect(for: page)
@@ -10812,6 +11445,7 @@ public struct NoteEditorView: View {
                         liveWhiteboardPDFRect = (id: page.id, rect: RectD(x: newX, y: newY, width: newW, height: newH))
                     }
                     .onEnded { _ in
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
                         var tx = Transaction()
                         tx.disablesAnimations = true
                         withTransaction(tx) {
@@ -13020,6 +13654,7 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
     let onPencilSqueezePalette: (CGPoint?) -> Void
     let onMultiNoteSwitcher: () -> Void
     let onLongPressBlankCanvas: (Vec2) -> Void
+    var onDoubleTapCanvas: ((Vec2) -> Void)? = nil
     let viewportExternal: CanvasViewportTransform
 
     func makeCoordinator() -> Coordinator {
@@ -13237,6 +13872,10 @@ private struct InkCanvasViewRepresentable: UIViewRepresentable {
 
         func canvasDidSingleFingerTapCanvas(at point: Vec2) {
             parent.onSingleFingerTapCanvas(point)
+        }
+
+        func canvasDidDoubleTapCanvas(at point: Vec2) {
+            parent.onDoubleTapCanvas?(point)
         }
 
         func canvasDidTapFillShape(at point: Vec2) {
@@ -13997,6 +14636,9 @@ private struct SecondarySplitPaneView: View {
     @State private var redoStack: [VeritasDocument] = []
     @State private var splitHighlightedHitRect: (pageIndex: Int, normRect: RectD)? = nil
     @State private var splitLassoPDFRegion: (pageIndex: Int, canvasRect: RectD)? = nil
+    @State private var splitPendingTextBoxWordSelect: (boxID: UUID, trigger: RichTextWordSelectionTrigger)? = nil
+    @State private var splitPdfWordSelection: PDFAndExportManager.PDFWordSelectionMatch? = nil
+    @State private var splitPdfWordExpandedToLine: Bool = false
     @State private var splitBacklinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:]
 
     @State private var hasPushedEraseUndo = false
@@ -14130,11 +14772,16 @@ private struct SecondarySplitPaneView: View {
                         }
                         VStack(spacing: 8) {
                             Spacer()
-                            splitBottomActionPill
-                            if isPrimaryTextDoc {
-                                splitFloatingToolbar(containerSize: sGeo.size)
-                                    .padding(.horizontal, 8)
-                                    .padding(.bottom, 12)
+                            if let editID = editingTextBoxID,
+                               document.textBoxes.contains(where: { $0.id == editID }) {
+                                splitTextFormattingBar(boxID: editID)
+                            } else {
+                                splitBottomActionPill
+                                if isPrimaryTextDoc {
+                                    splitFloatingToolbar(containerSize: sGeo.size)
+                                        .padding(.horizontal, 8)
+                                        .padding(.bottom, 12)
+                                }
                             }
                         }
                         .frame(width: sGeo.size.width, height: sGeo.size.height)
@@ -14322,6 +14969,22 @@ private struct SecondarySplitPaneView: View {
             }
 
             splitTextBoxesOverlay
+
+            if let splitPDFWord = splitPdfWordSelection {
+                let activeRect = splitPdfWordExpandedToLine ? (splitPDFWord.lineCanvasRect ?? splitPDFWord.canvasRect) : splitPDFWord.canvasRect
+                let tl = viewport.canvasToView(Vec2(activeRect.x, activeRect.y))
+                let pw = max(14.0, CGFloat(activeRect.width) * viewport.zoom)
+                let ph = max(12.0, CGFloat(activeRect.height) * viewport.zoom)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(palette.accentBlue.opacity(0.24))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(palette.accentBlue, lineWidth: 1.8)
+                    )
+                    .frame(width: pw + 4, height: ph + 4)
+                    .position(x: tl.x + pw * 0.5, y: tl.y + ph * 0.5)
+                    .allowsHitTesting(false)
+            }
 
             splitDeepLinkJumpBadgesOverlay
 
@@ -14658,7 +15321,13 @@ private struct SecondarySplitPaneView: View {
                     let s = Set(removedIDs)
                     var updated = document
                     updated.strokes.removeAll { s.contains($0.id) }
-                    updated.strokes.append(contentsOf: addedStrokes)
+                    let syncedAdded: [InkStroke] = addedStrokes.compactMap { rep in
+                        guard rep.isRenderableInk else { return nil }
+                        var copy = rep
+                        copy.pageIndex = splitPageIndex(at: Vec2(copy.bounds.midX, copy.bounds.midY))
+                        return copy
+                    }
+                    updated.strokes.append(contentsOf: syncedAdded)
                     updated.modifiedAt = Date()
                     document = updated
                     didEraseMutate = true
@@ -14914,6 +15583,10 @@ private struct SecondarySplitPaneView: View {
                     // primary pane's longPressCanvasActionBar.
                     longPressCanvasMenuPoint = canvasPt
                 },
+                onDoubleTapCanvas: { pt in
+                    onFocusPane()
+                    handleSplitDoubleTap(at: pt)
+                },
                 viewportExternal: viewport
             )
     }
@@ -14942,12 +15615,15 @@ private struct SecondarySplitPaneView: View {
             let dx = isLassoMoving ? lassoDragTranslationCanvas.x : 0
             let dy = isLassoMoving ? lassoDragTranslationCanvas.y : 0
             let tl = viewport.canvasToView(Vec2(box.rect.x + dx, box.rect.y + dy))
-            let w = max(60, CGFloat(box.rect.width) * viewport.zoom)
-            let h = max(32, CGFloat(box.rect.height) * viewport.zoom)
+            let canonicalW = max(60.0, CGFloat(box.rect.width))
+            let canonicalH = max(32.0, CGFloat(box.rect.height))
+            let w = canonicalW * viewport.zoom
+            let h = canonicalH * viewport.zoom
             let isEditing = (editingTextBoxID == box.id)
             let isSel = (tappedSelection == .textBox(box.id))
             let hasPDFOnPage = document.pages.indices.contains(box.pageIndex) && document.pages[box.pageIndex].pdfAssetFilename != nil
             let isDarkBG = !hasPDFOnPage && document.paperColor.isDarkPaper
+            let activeWordTrigger = (isEditing && splitPendingTextBoxWordSelect?.boxID == box.id) ? splitPendingTextBoxWordSelect?.trigger : nil
             let displayCol: ColorRGBA = {
                 if box.deepLinkSource != nil {
                     return isDarkBG ? .white : ColorRGBA(r: 0.08, g: 0.09, b: 0.11, a: 1.0)
@@ -14959,64 +15635,84 @@ private struct SecondarySplitPaneView: View {
             }()
 
             ZStack(alignment: .topLeading) {
-                if box.deepLinkSource != nil {
-                    let cardFill = isDarkBG ? Color(hex: "#162033").opacity(0.95) : Color(hex: "#F4F7FC").opacity(0.97)
-                    let cardStroke = isDarkBG ? Color.white.opacity(0.24) : palette.accentBadgeBackground.opacity(0.35)
-                    RoundedRectangle(cornerRadius: max(6, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
-                        .fill(cardFill)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: max(6, CGFloat(box.cornerRadius) * viewport.zoom), style: .continuous)
-                                .stroke(cardStroke, lineWidth: 1)
-                        )
-                        .overlay(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(palette.accentBadgeBackground)
-                                .frame(width: max(2.5, 3.0 * min(1.4, viewport.zoom)))
-                                .padding(.vertical, 4)
-                                .padding(.leading, 2)
-                        }
-                        .allowsHitTesting(false)
-                }
+                ZStack(alignment: .topLeading) {
+                    if box.deepLinkSource != nil {
+                        let cardFill = isDarkBG ? Color(hex: "#162033").opacity(0.95) : Color(hex: "#F4F7FC").opacity(0.97)
+                        let cardStroke = isDarkBG ? Color.white.opacity(0.24) : palette.accentBadgeBackground.opacity(0.35)
+                        let cardRadius = max(6.0, CGFloat(box.cornerRadius))
+                        RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+                            .fill(cardFill)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+                                    .stroke(cardStroke, lineWidth: 1)
+                            )
+                            .overlay(alignment: .leading) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(palette.accentBadgeBackground)
+                                    .frame(width: 3.0)
+                                    .padding(.vertical, 4)
+                                    .padding(.leading, 2)
+                            }
+                            .allowsHitTesting(false)
+                    }
 
-                RichTextBoxHostView(
-                text: Binding(
-                    get: { document.textBoxes.first(where: { $0.id == box.id })?.text ?? "" },
-                    set: { val in
-                        if let i = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
-                            document.textBoxes[i].text = val
+                    RichTextBoxHostView(
+                        text: Binding(
+                            get: { document.textBoxes.first(where: { $0.id == box.id })?.text ?? "" },
+                            set: { val in
+                                if let i = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                                    document.textBoxes[i].text = val
+                                }
+                            }
+                        ),
+                        fontFamily: .constant(box.fontFamily),
+                        fontSize: .constant(box.fontSize),
+                        isBold: .constant(box.isBold),
+                        isItalic: .constant(box.isItalic),
+                        isUnderline: .constant(box.isUnderline),
+                        textAlignmentRaw: .constant(box.textAlignmentRaw),
+                        isRTL: .constant(box.isRTL),
+                        narrowMargins: .constant(box.narrowMargins),
+                        color: .constant(box.color),
+                        isEditing: isEditing,
+                        isCentered: false,
+                        zoom: 1.0,
+                        canvasWidth: box.rect.width,
+                        displayTextColor: displayCol,
+                        showInputAccessoryToolbar: false,
+                        wordSelectionTrigger: activeWordTrigger,
+                        onMeasuredCanvasHeight: { measuredH in
+                            guard editingTextBoxID == box.id,
+                                  let i = document.textBoxes.firstIndex(where: { $0.id == box.id }),
+                                  abs(document.textBoxes[i].rect.height - measuredH) > 4.0 else { return }
+                            document.textBoxes[i].rect.height = max(32.0, measuredH)
+                        },
+                        onCommit: {
+                            onSaveDebounced(document)
+                        },
+                        onEndEditing: {
+                            if editingTextBoxID == box.id {
+                                editingTextBoxID = nil
+                            }
+                            if splitPendingTextBoxWordSelect?.boxID == box.id {
+                                splitPendingTextBoxWordSelect = nil
+                            }
+                            onSaveDebounced(document)
                         }
+                    )
+                    .frame(width: canonicalW, height: canonicalH, alignment: .topLeading)
+                    .allowsHitTesting(isEditing)
+
+                    if !isEditing {
+                        Color.white.opacity(0.001)
+                            .contentShape(Rectangle())
                     }
-                ),
-                fontFamily: .constant(box.fontFamily),
-                fontSize: .constant(box.fontSize),
-                isBold: .constant(box.isBold),
-                isItalic: .constant(box.isItalic),
-                isUnderline: .constant(box.isUnderline),
-                textAlignmentRaw: .constant(box.textAlignmentRaw),
-                isRTL: .constant(box.isRTL),
-                narrowMargins: .constant(box.narrowMargins),
-                color: .constant(box.color),
-                isEditing: isEditing,
-                isCentered: false,
-                zoom: viewport.zoom,
-                canvasWidth: box.rect.width,
-                displayTextColor: displayCol,
-                onMeasuredCanvasHeight: { measuredH in
-                    if let i = document.textBoxes.firstIndex(where: { $0.id == box.id }),
-                       abs(document.textBoxes[i].rect.height - measuredH) > 4.0 {
-                        document.textBoxes[i].rect.height = max(32.0, measuredH)
-                    }
-                },
-                onCommit: {
-                    onSaveDebounced(document)
-                },
-                onEndEditing: {
-                    editingTextBoxID = nil
-                    onSaveDebounced(document)
                 }
-            )
+                .frame(width: canonicalW, height: canonicalH, alignment: .topLeading)
+                .scaleEffect(viewport.zoom, anchor: .topLeading)
             }
-            .frame(width: w, height: h)
+            .frame(width: w, height: h, alignment: .topLeading)
+            .contentShape(Rectangle())
             .overlay(
                 RoundedRectangle(cornerRadius: 4)
                     .stroke(isEditing || isSel ? palette.accentBlue : Color.clear, lineWidth: 1.5)
@@ -15049,9 +15745,9 @@ private struct SecondarySplitPaneView: View {
                                 width: base.width,
                                 height: base.height
                             )
-                            let clamped = splitClampedEmbedRect(candidate)
-                            document.textBoxes[i].rect = clamped.rect
-                            document.textBoxes[i].pageIndex = clamped.pageIndex
+                            let bounded = splitClampedLiveCrossPageRect(candidate)
+                            document.textBoxes[i].rect = bounded
+                            document.textBoxes[i].pageIndex = splitPageIndex(at: Vec2(bounded.midX, bounded.midY))
                         }
                     }
                     .onEnded { val in
@@ -15080,10 +15776,29 @@ private struct SecondarySplitPaneView: View {
                             }
                             return
                         }
+                        if let i = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                            let snapped = splitClampedEmbedRect(document.textBoxes[i].rect)
+                            document.textBoxes[i].rect = snapped.rect
+                            document.textBoxes[i].pageIndex = snapped.pageIndex
+                        }
                         onCrossPaneCancel()
                         splitCrossDragStartRect = nil
                         document.modifiedAt = Date()
                         onSaveDebounced(document)
+                    }
+            )
+            .simultaneousGesture(
+                SpatialTapGesture(count: 2, coordinateSpace: .local)
+                    .onEnded { val in
+                        if isSel || isEditing {
+                            let localCanvasPt = CGPoint(
+                                x: max(0, min(canonicalW, val.location.x / max(0.1, viewport.zoom))),
+                                y: max(0, min(canonicalH, val.location.y / max(0.1, viewport.zoom)))
+                            )
+                            splitPendingTextBoxWordSelect = (box.id, RichTextWordSelectionTrigger(localPoint: localCanvasPt))
+                            tappedSelection = .textBox(box.id)
+                            editingTextBoxID = box.id
+                        }
                     }
             )
             .allowsHitTesting(isEditing || isSel)
@@ -15257,6 +15972,9 @@ private struct SecondarySplitPaneView: View {
                                         onCrossPaneCancel()
                                     }
                                     return
+                                }
+                                if let curRect = rectForSplitSelection(sel) {
+                                    applySplitSingleSelectionRect(sel, candidate: curRect, snapToPageBounds: true)
                                 }
                                 onCrossPaneCancel()
                                 splitCrossDragStartRect = nil
@@ -16490,7 +17208,239 @@ private struct SecondarySplitPaneView: View {
             .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
             .shadow(radius: 8)
             .padding(.bottom, 16)
+        } else if let splitPDFWord = splitPdfWordSelection {
+            let activeText = splitPdfWordExpandedToLine ? (splitPDFWord.lineText ?? splitPDFWord.text) : splitPDFWord.text
+            let activeRect = splitPdfWordExpandedToLine ? (splitPDFWord.lineCanvasRect ?? splitPDFWord.canvasRect) : splitPDFWord.canvasRect
+            HStack(spacing: 10) {
+                Text(activeText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .lineLimit(1)
+                    .frame(maxWidth: 110)
+
+                Button {
+                    UIPasteboard.general.string = activeText
+                    onToast("Copied text")
+                    splitPdfWordSelection = nil
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+
+                if splitPDFWord.lineText != nil {
+                    Button {
+                        splitPdfWordExpandedToLine.toggle()
+                    } label: {
+                        Text(splitPdfWordExpandedToLine ? "Word" : "Line")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Menu {
+                    Button {
+                        if let payload = VeritasDeepLinkExcerptHelper.makePayload(
+                            kind: .extractedText,
+                            from: document,
+                            sourceAssetDir: assetDirectory,
+                            pageIndex: splitPDFWord.pageIndex,
+                            canvasRect: activeRect,
+                            contentMatchesTheme: contentMatchesTheme,
+                            selectedTextBoxIDs: [],
+                            explicitText: activeText,
+                            store: store
+                        ) {
+                            _ = onCrossPaneDropPayload(payload, .zero)
+                        }
+                        splitPdfWordSelection = nil
+                    } label: {
+                        Label("← Send Excerpt to Primary", systemImage: "arrow.left.doc.on.clipboard")
+                    }
+                    Button {
+                        copySplitExcerptToClipboard(
+                            kind: .extractedText,
+                            explicitRect: activeRect,
+                            explicitPageIndex: splitPDFWord.pageIndex,
+                            explicitText: activeText
+                        )
+                        splitPdfWordSelection = nil
+                    } label: {
+                        Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.left.doc.on.clipboard")
+                            .font(.caption2.weight(.semibold))
+                        Text("Excerpt")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                }
+
+                Button {
+                    splitPdfWordSelection = nil
+                    splitPdfWordExpandedToLine = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(palette.secondaryText)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(palette.pillBackground, in: Capsule())
+            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+            .shadow(radius: 8)
+            .padding(.bottom, 16)
         }
+    }
+
+    private func splitTextFormattingBar(boxID: UUID) -> some View {
+        let current = document.textBoxes.first(where: { $0.id == boxID })
+        let currentBold = current?.isBold ?? false
+        let currentItalic = current?.isItalic ?? false
+        let currentUnderline = current?.isUnderline ?? false
+        let currentAlign = current?.textAlignmentRaw ?? 0
+        let currentRTL = current?.isRTL ?? false
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button {
+                    var updated = document
+                    if let i = updated.textBoxes.firstIndex(where: { $0.id == boxID }) {
+                        updated.textBoxes[i].fontSize = max(9, updated.textBoxes[i].fontSize - 2)
+                        document = updated
+                        onSaveDebounced(updated)
+                    }
+                } label: {
+                    Text("A-")
+                        .font(.subheadline.weight(.medium))
+                        .fixedSize()
+                        .frame(minWidth: 32, minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    var updated = document
+                    if let i = updated.textBoxes.firstIndex(where: { $0.id == boxID }) {
+                        updated.textBoxes[i].fontSize = min(72, updated.textBoxes[i].fontSize + 2)
+                        document = updated
+                        onSaveDebounced(updated)
+                    }
+                } label: {
+                    Text("A+")
+                        .font(.subheadline.weight(.medium))
+                        .fixedSize()
+                        .frame(minWidth: 32, minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().frame(height: 20)
+
+                Button {
+                    var updated = document
+                    if let i = updated.textBoxes.firstIndex(where: { $0.id == boxID }) {
+                        updated.textBoxes[i].isBold.toggle()
+                        document = updated
+                        onSaveDebounced(updated)
+                    }
+                } label: {
+                    Text("B")
+                        .font(.headline.bold())
+                        .foregroundStyle(currentBold ? palette.accentBlue : palette.primaryText)
+                        .frame(minWidth: 32, minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    var updated = document
+                    if let i = updated.textBoxes.firstIndex(where: { $0.id == boxID }) {
+                        updated.textBoxes[i].isItalic.toggle()
+                        document = updated
+                        onSaveDebounced(updated)
+                    }
+                } label: {
+                    Text("I")
+                        .font(.headline.italic())
+                        .foregroundStyle(currentItalic ? palette.accentBlue : palette.primaryText)
+                        .frame(minWidth: 32, minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    var updated = document
+                    if let i = updated.textBoxes.firstIndex(where: { $0.id == boxID }) {
+                        updated.textBoxes[i].isUnderline.toggle()
+                        document = updated
+                        onSaveDebounced(updated)
+                    }
+                } label: {
+                    Text("U")
+                        .font(.headline).underline()
+                        .foregroundStyle(currentUnderline ? palette.accentBlue : palette.primaryText)
+                        .frame(minWidth: 32, minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    var updated = document
+                    if let i = updated.textBoxes.firstIndex(where: { $0.id == boxID }) {
+                        updated.textBoxes[i].textAlignmentRaw = (updated.textBoxes[i].textAlignmentRaw + 1) % 3
+                        document = updated
+                        onSaveDebounced(updated)
+                    }
+                } label: {
+                    Image(systemName: currentAlign == 1 ? "text.aligncenter" : (currentAlign == 2 ? "text.alignright" : "text.alignleft"))
+                        .frame(minWidth: 32, minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    var updated = document
+                    if let i = updated.textBoxes.firstIndex(where: { $0.id == boxID }) {
+                        updated.textBoxes[i].isRTL.toggle()
+                        document = updated
+                        onSaveDebounced(updated)
+                    }
+                } label: {
+                    Text(currentRTL ? "RTL" : "LTR")
+                        .font(.caption.weight(.semibold))
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 36, minHeight: 32)
+                        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+
+                Button("Done") {
+                    editingTextBoxID = nil
+                    splitPendingTextBoxWordSelect = nil
+                    onSaveDebounced(document)
+                }
+                .font(.subheadline.weight(.semibold))
+                .fixedSize()
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+            .foregroundStyle(palette.primaryText)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .background(palette.pillBackground)
+        .overlay(Rectangle().frame(height: 1).foregroundStyle(palette.pillBorder), alignment: .top)
     }
 
     private func splitPageIndex(at pt: Vec2) -> Int {
@@ -16518,6 +17468,24 @@ private struct SecondarySplitPaneView: View {
 
     /// Pages-mode clamp mirrored from the primary editor so a split-pane lasso
     /// drag cannot push the whole selection past the current page boundary.
+    private func splitClampedLiveCrossPageRect(_ rect: RectD, margin: Double = 8.0) -> RectD {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return rect }
+        let pIdx = splitPageIndex(at: Vec2(rect.midX, rect.midY))
+        let bounds = splitPageBoundsRect(forPageIndex: pIdx)
+        let firstBounds = splitPageBoundsRect(forPageIndex: 0)
+        let lastBounds = splitPageBoundsRect(forPageIndex: document.pages.count - 1)
+        let minX = bounds.x + margin
+        let maxX = max(minX, bounds.maxX - margin - rect.width)
+        let minY = firstBounds.y + margin
+        let maxY = max(minY, lastBounds.maxY - margin - rect.height)
+        return RectD(
+            x: min(max(minX, rect.x), maxX),
+            y: min(max(minY, rect.y), maxY),
+            width: rect.width,
+            height: rect.height
+        )
+    }
+
     private func clampedSplitLassoDragTranslation(_ translation: Vec2) -> Vec2 {
         guard document.layoutMode != .whiteboard,
               !document.pages.isEmpty,
@@ -16526,8 +17494,33 @@ private struct SecondarySplitPaneView: View {
         let base = lassoSelectionRect
         let pIdx = splitPageIndex(at: Vec2(base.midX, base.midY))
         let bounds = splitPageBoundsRect(forPageIndex: pIdx)
+        let firstBounds = splitPageBoundsRect(forPageIndex: 0)
+        let lastBounds = splitPageBoundsRect(forPageIndex: document.pages.count - 1)
         let margin = 8.0
         var d = translation
+        if base.width <= bounds.width - margin * 2.0 {
+            let minDX = (bounds.x + margin) - base.x
+            let maxDX = (bounds.maxX - margin) - base.maxX
+            d.x = min(max(d.x, minDX), maxDX)
+        }
+        let minDY = (firstBounds.y + margin) - base.y
+        let maxDY = (lastBounds.maxY - margin) - base.maxY
+        if minDY <= maxDY {
+            d.y = min(max(d.y, minDY), maxDY)
+        }
+        return d
+    }
+
+    private func clampedSplitLassoDropTranslation(_ translation: Vec2) -> Vec2 {
+        guard document.layoutMode != .whiteboard,
+              !document.pages.isEmpty,
+              lassoSelectionRect.width > 0,
+              lassoSelectionRect.height > 0 else { return translation }
+        var d = clampedSplitLassoDragTranslation(translation)
+        let base = lassoSelectionRect
+        let targetPage = splitPageIndex(at: Vec2(base.midX + d.x, base.midY + d.y))
+        let bounds = splitPageBoundsRect(forPageIndex: targetPage)
+        let margin = 8.0
         if base.width <= bounds.width - margin * 2.0 {
             let minDX = (bounds.x + margin) - base.x
             let maxDX = (bounds.maxX - margin) - base.maxX
@@ -16556,6 +17549,9 @@ private struct SecondarySplitPaneView: View {
     }
 
     private func handleSplitSingleTap(at pt: Vec2) {
+        splitPdfWordSelection = nil
+        splitPdfWordExpandedToLine = false
+        splitPendingTextBoxWordSelect = nil
         longPressCanvasMenuPoint = nil
         let activeSel = splitSelectionSets
         if isKeyObjectAlignmentMode, activeSel.count >= 2 {
@@ -16588,6 +17584,18 @@ private struct SecondarySplitPaneView: View {
             if let gid = hitMedia.groupID { selectSplitGroupAsLasso(gid); return }
             clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .media(hitMedia.id); return
         }
+        if document.layoutMode == .whiteboard,
+           let hitPDF = document.pages.last(where: { page in
+               guard page.pdfAssetFilename != nil else { return false }
+               let pad = 12.0 / max(Double(viewport.zoom), 0.25)
+               let r = RectD(x: page.originX ?? 0.0, y: page.originY ?? 0.0, width: page.width, height: page.height)
+               return r.insetBy(dx: -pad, dy: -pad).contains(pt)
+           }) {
+            if tappedSelection != .pdf(hitPDF.id) {
+                if let gid = hitPDF.groupID { selectSplitGroupAsLasso(gid); return }
+                clearLassoSelection(); editingTextBoxID = nil; tappedSelection = .pdf(hitPDF.id); return
+            }
+        }
         editingTextBoxID = nil
         tappedSelection = nil
         selectedTableID = nil
@@ -16597,6 +17605,34 @@ private struct SecondarySplitPaneView: View {
         clearLassoSelection()
         // Single tap only clears: the press-and-hold menu is long-press-only.
         longPressCanvasMenuPoint = nil
+    }
+
+    private func handleSplitDoubleTap(at pt: Vec2) {
+        longPressCanvasMenuPoint = nil
+        if let hitBox = document.textBoxes.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(pt) }) {
+            clearLassoSelection()
+            splitPdfWordSelection = nil
+            let localPt = CGPoint(
+                x: max(0.0, min(CGFloat(hitBox.rect.width), CGFloat(pt.x - hitBox.rect.x))),
+                y: max(0.0, min(CGFloat(hitBox.rect.height), CGFloat(pt.y - hitBox.rect.y)))
+            )
+            splitPendingTextBoxWordSelect = (hitBox.id, RichTextWordSelectionTrigger(localPoint: localPt))
+            tappedSelection = .textBox(hitBox.id)
+            editingTextBoxID = hitBox.id
+            return
+        }
+        if document.images.contains(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) }) ||
+           document.stickers.contains(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) }) ||
+           document.mediaEmbeds.contains(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(pt) }) {
+            return
+        }
+        if let match = PDFAndExportManager.selectPDFWord(in: document, assetDirectory: assetDirectory, at: pt) {
+            clearLassoSelection()
+            tappedSelection = nil
+            editingTextBoxID = nil
+            splitPdfWordExpandedToLine = false
+            splitPdfWordSelection = match
+        }
     }
 
     private func handleSplitTapTextCanvas(at pt: Vec2) {
@@ -16704,6 +17740,9 @@ private struct SecondarySplitPaneView: View {
         }
         tappedSelection = nil
         editingTextBoxID = nil
+        splitPendingTextBoxWordSelect = nil
+        splitHighlightedHitRect = nil
+        splitPdfWordSelection = nil
         updated.modifiedAt = Date()
         document = updated
         onSaveDebounced(updated)
@@ -16748,7 +17787,7 @@ private struct SecondarySplitPaneView: View {
     private func commitSplitLassoTranslation() {
         var d = lassoDragTranslationCanvas
         if document.layoutMode != .whiteboard {
-            d = clampedSplitLassoDragTranslation(d)
+            d = clampedSplitLassoDropTranslation(d)
         }
         guard abs(d.x) > 0.5 || abs(d.y) > 0.5 else {
             lassoDragTranslationCanvas = .zero
@@ -17088,6 +18127,8 @@ private struct SecondarySplitPaneView: View {
             ocrIndexer.removeNotePagesFrom(noteID: updated.id, startingAt: updated.pages.count)
         }
         clearLassoSelection()
+        splitHighlightedHitRect = nil
+        splitPdfWordSelection = nil
         updated.modifiedAt = Date()
         document = updated
         spatialIndex.rebuild(from: updated.strokes)
@@ -17232,34 +18273,43 @@ private struct SecondarySplitPaneView: View {
         }
     }
 
-    private func applySplitSingleSelectionRect(_ sel: TappedSelection, candidate: RectD) {
+    private func applySplitSingleSelectionRect(_ sel: TappedSelection, candidate: RectD, snapToPageBounds: Bool = false) {
         var updated = document
-        let clamped = splitClampedEmbedRect(candidate)
+        let resolvedRect: RectD
+        let resolvedPageIndex: Int
+        if snapToPageBounds {
+            let clamped = splitClampedEmbedRect(candidate)
+            resolvedRect = clamped.rect
+            resolvedPageIndex = clamped.pageIndex
+        } else {
+            resolvedRect = splitClampedLiveCrossPageRect(candidate)
+            resolvedPageIndex = splitPageIndex(at: Vec2(resolvedRect.midX, resolvedRect.midY))
+        }
         switch sel {
         case .shape(let id):
             if let i = updated.shapes.firstIndex(where: { $0.id == id && !$0.isLocked }) {
-                updated.shapes[i].rect = clamped.rect
-                updated.shapes[i].pageIndex = clamped.pageIndex
+                updated.shapes[i].rect = resolvedRect
+                updated.shapes[i].pageIndex = resolvedPageIndex
             }
         case .textBox(let id):
             if let i = updated.textBoxes.firstIndex(where: { $0.id == id && !$0.isLocked }) {
-                updated.textBoxes[i].rect = clamped.rect
-                updated.textBoxes[i].pageIndex = clamped.pageIndex
+                updated.textBoxes[i].rect = resolvedRect
+                updated.textBoxes[i].pageIndex = resolvedPageIndex
             }
         case .image(let id):
             if let i = updated.images.firstIndex(where: { $0.id == id }) {
-                updated.images[i].rect = clamped.rect
-                updated.images[i].pageIndex = clamped.pageIndex
+                updated.images[i].rect = resolvedRect
+                updated.images[i].pageIndex = resolvedPageIndex
             }
         case .sticker(let id):
             if let i = updated.stickers.firstIndex(where: { $0.id == id && !$0.isLocked }) {
-                updated.stickers[i].rect = clamped.rect
-                updated.stickers[i].pageIndex = clamped.pageIndex
+                updated.stickers[i].rect = resolvedRect
+                updated.stickers[i].pageIndex = resolvedPageIndex
             }
         case .media(let id):
             if let i = updated.mediaEmbeds.firstIndex(where: { $0.id == id && !$0.isLocked }) {
-                updated.mediaEmbeds[i].rect = clamped.rect
-                updated.mediaEmbeds[i].pageIndex = clamped.pageIndex
+                updated.mediaEmbeds[i].rect = resolvedRect
+                updated.mediaEmbeds[i].pageIndex = resolvedPageIndex
             }
         case .pdf(let id):
             if updated.layoutMode == .whiteboard,

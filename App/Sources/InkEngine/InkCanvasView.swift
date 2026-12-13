@@ -10,6 +10,9 @@ public final class VeritasFingerModifierTracker: ObservableObject {
     public static let shared = VeritasFingerModifierTracker()
 
     @Published public private(set) var isShiftHeldPublished = false
+    /// True only while a user is dragging an element/lasso resize handle so
+    /// two-finger Shift holds never trigger canvas pinch-zoom or pan.
+    public var isActivelyResizingElement: Bool = false
 
     private let activeDirectTouches = NSHashTable<UITouch>.weakObjects()
     private let activePencilTouches = NSHashTable<UITouch>.weakObjects()
@@ -289,6 +292,7 @@ public protocol InkCanvasInteractionDelegate: AnyObject {
     func canvasDidTapTapeStrip(id: UUID)
     func canvasDidTapTextCanvas(at point: Vec2)
     func canvasDidSingleFingerTapCanvas(at point: Vec2)
+    func canvasDidDoubleTapCanvas(at point: Vec2)
     func canvasDidTapFillShape(at point: Vec2)
     func canvasDidRequestTwoFingerUndo()
     func canvasDidRequestThreeFingerRedo()
@@ -307,7 +311,19 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public let renderer: MetalInkRenderer?
     public weak var interactionDelegate: InkCanvasInteractionDelegate?
 
-    public var activeTool: ActiveEditorTool = .pen
+    public var activeTool: ActiveEditorTool = .pen {
+        didSet {
+            if oldValue == .eraser && activeTool != .eraser {
+                flushPendingEraseBatch()
+                if isErasingActive {
+                    isErasingActive = false
+                    interactionDelegate?.canvasDidEndEraseGesture()
+                }
+                lastErasePoint = nil
+                lastShapeErasePoint = nil
+            }
+        }
+    }
     public var eraserMode: EraserMode = .partial
     public var eraserRadius: Double = 14.0
     public var activeColor: ColorRGBA = .black
@@ -402,6 +418,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private var panGesture: UIPanGestureRecognizer!
     private var pinchGesture: UIPinchGestureRecognizer!
     private var singleFingerTap: UITapGestureRecognizer!
+    private var singleFingerDoubleTap: UITapGestureRecognizer!
     private var twoFingerTap: UITapGestureRecognizer!
     private var threeFingerTap: UITapGestureRecognizer!
     private var longPressGesture: UILongPressGestureRecognizer!
@@ -504,6 +521,17 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         singleFingerTap.cancelsTouchesInView = false
         singleFingerTap.delegate = self
         addGestureRecognizer(singleFingerTap)
+
+        // Single-finger double-tap (Text box word selection or PDF text word selection)
+        singleFingerDoubleTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleFingerDoubleTap(_:)))
+        singleFingerDoubleTap.numberOfTouchesRequired = 1
+        singleFingerDoubleTap.numberOfTapsRequired = 2
+        singleFingerDoubleTap.allowedTouchTypes = fingerOnly
+        singleFingerDoubleTap.delaysTouchesBegan = false
+        singleFingerDoubleTap.delaysTouchesEnded = false
+        singleFingerDoubleTap.cancelsTouchesInView = false
+        singleFingerDoubleTap.delegate = self
+        addGestureRecognizer(singleFingerDoubleTap)
 
         // Two-finger tap -> Undo, Three-finger tap -> Redo
         twoFingerTap = UITapGestureRecognizer(target: self, action: #selector(handleTwoFingerTap(_:)))
@@ -1348,9 +1376,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         tapePreviewLayer.path = nil
         lastErasePoint = nil
         lastShapeErasePoint = nil
+        flushPendingEraseBatch()
         if isErasingActive {
             isErasingActive = false
-            flushPendingEraseBatch()
             interactionDelegate?.canvasDidEndEraseGesture()
         }
         mtkView.setNeedsDisplay()
@@ -1495,12 +1523,13 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private func performErase(from a: Vec2, to b: Vec2) {
         let zoomFactor = min(max(Double(renderer?.viewport.zoom ?? 1.0), 0.70), 2.40)
         let effectiveRadius = max(2.5, eraserRadius / zoomFactor)
-        let queryPage: Int? = (layoutMode == .whiteboard) ? nil : (pageHeightProvider?(b) ?? 0)
 
         if let spatialIndex {
             switch eraserMode {
             case .whole:
-                let hit = spatialIndex.strokesIntersecting(point: b, radius: effectiveRadius, pageIndex: queryPage)
+                // Query across all pages by canvas coordinates so strokes with
+                // stale pageIndex or straddling a page edge never become ghosts.
+                let hit = spatialIndex.strokesIntersecting(point: b, radius: effectiveRadius, pageIndex: nil)
                 if !hit.isEmpty {
                     for s in hit {
                         spatialIndex.remove(id: s.id)
@@ -1512,7 +1541,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     mtkView.setNeedsDisplay()
                 }
             case .partial:
-                let res = spatialIndex.erasePartial(from: a, to: b, radius: effectiveRadius, pageIndex: queryPage)
+                let res = spatialIndex.erasePartial(from: a, to: b, radius: effectiveRadius, pageIndex: nil)
                 if !res.removedStrokeIDs.isEmpty {
                     for id in res.removedStrokeIDs {
                         spatialIndex.remove(id: id)
@@ -1521,7 +1550,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                             eraseSessionRemovedIDs.insert(id)
                         }
                     }
-                    for rep in res.replacementStrokes {
+                    for rep in res.replacementStrokes where rep.isRenderableInk {
                         spatialIndex.insert(rep)
                         eraseSessionAddedByID[rep.id] = rep
                     }
@@ -1869,9 +1898,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
         guard let renderer else { return }
-        // While a Pencil stroke is in flight the finger pair is a Shift
-        // modifier hold — never navigate the viewport mid-shape.
-        guard activePencilTouch == nil else { return }
+        // While a Pencil stroke or element resize is in flight, held fingers
+        // act as a Shift modifier — never navigate the viewport mid-resize.
+        guard activePencilTouch == nil, !VeritasFingerModifierTracker.shared.isActivelyResizingElement else { return }
         let trans = gesture.translation(in: self)
         var next = renderer.viewport
         next.offset.x += trans.x
@@ -1885,8 +1914,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
         guard let renderer else { return }
         // Same Shift-modifier rule as panning: freeze zooming while the Pencil
-        // is drawing so a held finger pair cannot distort the canvas.
-        guard activePencilTouch == nil else { return }
+        // is drawing or an element resize handle is actively being dragged.
+        guard activePencilTouch == nil, !VeritasFingerModifierTracker.shared.isActivelyResizingElement else { return }
         let loc = gesture.location(in: self)
         switch gesture.state {
         case .began:
@@ -1938,6 +1967,13 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             return
         }
         interactionDelegate?.canvasDidSingleFingerTapCanvas(at: pt)
+    }
+
+    @objc private func handleSingleFingerDoubleTap(_ gesture: UITapGestureRecognizer) {
+        guard gesture.state == .ended, let renderer else { return }
+        let loc = gesture.location(in: self)
+        let pt = renderer.viewport.viewToCanvas(loc)
+        interactionDelegate?.canvasDidDoubleTapCanvas(at: pt)
     }
 
     @objc private func handleTwoFingerTap(_ gesture: UITapGestureRecognizer) {
@@ -2027,7 +2063,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 return false
             }
             // A held two-finger pair is the Shift modifier, not a menu request.
-            if VeritasFingerModifierTracker.shared.isShiftHeld {
+            if VeritasFingerModifierTracker.shared.isShiftHeld || VeritasFingerModifierTracker.shared.isActivelyResizingElement {
                 return false
             }
             if gestureRecognizer.location(in: self).y < 84.0 {
@@ -2035,6 +2071,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
         }
         if gestureRecognizer == panGesture || gestureRecognizer == pinchGesture || gestureRecognizer == twoFingerTap {
+            if VeritasFingerModifierTracker.shared.isActivelyResizingElement {
+                return false
+            }
             if activePencilTouch != nil || (activeFingerDrawTouch != nil && activeTool == .shapes) {
                 return false
             }
@@ -2051,6 +2090,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
         // Strictly ignore Apple Pencil in all pan/pinch/tap gestures so Pencil ink can never be cancelled
         if touch.type == .pencil {
+            return false
+        }
+        if (gestureRecognizer == panGesture || gestureRecognizer == pinchGesture || gestureRecognizer == twoFingerTap || gestureRecognizer == singleFingerDoubleTap)
+            && VeritasFingerModifierTracker.shared.isActivelyResizingElement {
             return false
         }
         let loc = touch.location(in: self)
