@@ -1032,10 +1032,6 @@ struct VeritasCanvasPaneView: View {
                             lassoSelectedPDFPageIDs = pdfPageIDs
                             recomputeLassoSelectionBounds()
                         },
-                        onSelectExcerptTextBoxes: { textBoxIDs in
-                            lassoSelectedTextBoxIDs = textBoxIDs
-                            recomputeLassoSelectionBounds()
-                        },
                         onClearItemSelection: {
                             focusPane()
                             highlightedHitRect = nil
@@ -1100,6 +1096,10 @@ struct VeritasCanvasPaneView: View {
                         onOpenDeepLink: { link in
                             focusPane()
                             onOpenDeepLink(link)
+                        },
+                        onSelectExcerptTextBoxes: { textBoxIDs in
+                            lassoSelectedTextBoxIDs = textBoxIDs
+                            recomputeLassoSelectionBounds()
                         },
                         drawerWidth: min(260, max(140, containerSize.width - 16 - insets.leading - insets.trailing)),
                         showTopHairline: insets.top > 0,
