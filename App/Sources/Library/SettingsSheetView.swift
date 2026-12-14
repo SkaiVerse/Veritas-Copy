@@ -622,11 +622,9 @@ public struct SettingsSheetView: View {
     // MARK: - About
 
     private var aboutPane: some View {
-        let shortVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
-        let buildVer = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return Form {
+        Form {
             Section("Veritas Note-Taking Engine") {
-                LabeledContent("Version", value: "V\(shortVer) (Build \(buildVer), Offline Local-First)")
+                LabeledContent("Version", value: "V\(AppLogManager.formattedAppVersion) (Offline Local-First)")
                 LabeledContent("Ink Pipeline", value: "Custom UIKit 240Hz + Metal Vector")
                 LabeledContent("Handwriting Search", value: "On-Device Vision OCR + SQLite FTS5")
                 LabeledContent("Archive Formats", value: ".veritas, .pdf")

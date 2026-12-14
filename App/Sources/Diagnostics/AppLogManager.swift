@@ -58,6 +58,32 @@ public final class AppLogManager: @unchecked Sendable {
     public static let shared = AppLogManager()
     public static let buildCommitTag = "os-commit-C"
 
+    /// Human-readable build label, e.g. `"1.B.3 (42)"`.
+    ///
+    /// CI injects `VeritasVersionLabel` into `Info.plist` (`1.B.<n>` on the `BugFixes` branch),
+    /// while `CFBundleShortVersionString` / `CFBundleVersion` stay strictly numeric for
+    /// SideStore / LiveContainer. Local Xcode builds without the label fall back to the
+    /// numeric short version string.
+    public static var formattedAppVersion: String {
+        let info = Bundle.main.infoDictionary
+        let displayLabel = ((info?["VeritasVersionLabel"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let shortVersion = ((info?["CFBundleShortVersionString"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let buildNumber = ((info?["CFBundleVersion"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let label: String
+        if !displayLabel.isEmpty {
+            label = displayLabel
+        } else if !shortVersion.isEmpty {
+            label = shortVersion
+        } else {
+            label = "1.0.0"
+        }
+        return "\(label) (\(buildNumber.isEmpty ? "1" : buildNumber))"
+    }
+
     private let osLogger = Logger(subsystem: "com.veritas.notes", category: "VeritasApp")
     private let queue = DispatchQueue(label: "com.veritas.applog.serial")
     private let isoFormatter: ISO8601DateFormatter
@@ -147,11 +173,9 @@ public final class AppLogManager: @unchecked Sendable {
             }
         }
 
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-        let buildNum = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         let osVersion = ProcessInfo.processInfo.operatingSystemVersionString
         let machine = hardwareModelIdentifier()
-        log(.info, category: "APP", "Launch Veritas \(version) (\(buildNum)) on \(machine), OS: \(osVersion)")
+        log(.info, category: "APP", "Launch Veritas \(AppLogManager.formattedAppVersion) on \(machine), OS: \(osVersion)")
     }
 
     public func log(_ level: Level = .info, category: String, _ message: String) {
@@ -209,15 +233,16 @@ public final class AppLogManager: @unchecked Sendable {
 
     public func exportCombinedReportFile() -> URL? {
         queue.sync {
-            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-            let buildNum = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
             let osVersion = ProcessInfo.processInfo.operatingSystemVersionString
             let machine = hardwareModelIdentifier()
+            let numericVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+            let buildNum = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
 
             var parts: [String] = []
             parts.append("=== VERITAS DIAGNOSTICS REPORT ===")
             parts.append("Generated: \(isoFormatter.string(from: Date()))")
-            parts.append("App Version: \(version) (\(buildNum))")
+            parts.append("App Version: \(AppLogManager.formattedAppVersion)")
+            parts.append("Bundle Version: \(numericVersion) (\(buildNum))")
             parts.append("Device Model: \(machine)")
             parts.append("OS Version: \(osVersion)")
             parts.append("")

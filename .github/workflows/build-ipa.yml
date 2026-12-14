@@ -2,9 +2,9 @@ name: Build Unsigned IPA (Veritas)
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, BugFixes, Split-Screen-Fixes ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, BugFixes, Split-Screen-Fixes ]
   workflow_dispatch:
 
 jobs:
@@ -15,22 +15,82 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          # Full history is required so BugFixes can count commits since Split-Screen-Fixes.
+          fetch-depth: 0
+
+      - name: Compute Auto Version
+        id: version
+        run: |
+          set -euo pipefail
+          BRANCH_NAME="${GITHUB_REF_NAME:-local}"
+          RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+          BUGFIX_SEQ=0
+
+          if [ "$BRANCH_NAME" = "BugFixes" ]; then
+            # Number of commits on BugFixes that are not yet on Split-Screen-Fixes.
+            BUGFIX_SEQ="$(git rev-list --count origin/Split-Screen-Fixes..HEAD 2>/dev/null || echo 0)"
+            BUGFIX_SEQ="$(printf '%s' "${BUGFIX_SEQ:-0}" | tr -cd '0-9')"
+            [ -n "$BUGFIX_SEQ" ] || BUGFIX_SEQ=0
+            DISPLAY_VERSION="1.B.${BUGFIX_SEQ}"
+            MARKETING_VERSION="1.0.${BUGFIX_SEQ}"
+          else
+            # main / Split-Screen-Fixes keep the historical numeric schema.
+            MARKETING_VERSION="1.${RUN_NUM}.0"
+            DISPLAY_VERSION="${MARKETING_VERSION}"
+          fi
+
+          # SideStore / LiveContainer require strictly numeric bundle versions.
+          case "$MARKETING_VERSION" in
+            *[!0-9.]*) echo "Error: non-numeric MARKETING_VERSION '$MARKETING_VERSION'"; exit 1 ;;
+          esac
+          case "$RUN_NUM" in
+            *[!0-9]*) echo "Error: non-numeric RUN_NUM '$RUN_NUM'"; exit 1 ;;
+          esac
+
+          {
+            echo "BRANCH_NAME=${BRANCH_NAME}"
+            echo "RUN_NUM=${RUN_NUM}"
+            echo "BUGFIX_SEQ=${BUGFIX_SEQ}"
+            echo "MARKETING_VERSION=${MARKETING_VERSION}"
+            echo "DISPLAY_VERSION=${DISPLAY_VERSION}"
+          } >> "$GITHUB_ENV"
+
+          {
+            echo "display_version=${DISPLAY_VERSION}"
+            echo "marketing_version=${MARKETING_VERSION}"
+            echo "build_number=${RUN_NUM}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Veritas version: ${DISPLAY_VERSION} (build ${RUN_NUM}) on branch ${BRANCH_NAME}"
+
+      - name: Inject Version Into Info.plist
+        run: |
+          set -euo pipefail
+          PLIST="App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${MARKETING_VERSION}" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${RUN_NUM}" "$PLIST"
+          if ! /usr/libexec/PlistBuddy -c "Set :VeritasVersionLabel ${DISPLAY_VERSION}" "$PLIST" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Add :VeritasVersionLabel string ${DISPLAY_VERSION}" "$PLIST"
+          fi
+          echo "=== Injected Info.plist version keys ==="
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Print :VeritasVersionLabel" "$PLIST"
 
       - name: Initialize Build Log & Environment
         run: |
           mkdir -p build
-          BUILD_NUM="${GITHUB_RUN_NUMBER:-1}"
-          APP_VERSION="1.${BUILD_NUM}.0"
-          echo "BUILD_NUM=${BUILD_NUM}" >> "$GITHUB_ENV"
-          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          LOG_FILE="build/Veritas-build-log-${DISPLAY_VERSION}.log"
           {
-            echo "=== Veritas GitHub Actions Build Log (V${APP_VERSION}) ==="
+            echo "=== Veritas GitHub Actions Build Log (V${DISPLAY_VERSION}, build ${RUN_NUM}) ==="
+            echo "Branch: ${BRANCH_NAME} | Display version: ${DISPLAY_VERSION} | Marketing version: ${MARKETING_VERSION}"
             echo "Started (UTC): $(date -u)"
             uname -a
             xcodebuild -version
             swift --version
             ls -la
-          } 2>&1 | tee "build/Veritas-build-log-V${APP_VERSION}.log"
+          } 2>&1 | tee "$LOG_FILE"
 
       - name: Run VeritasKit Unit Tests (Ink Physics, Document Model, FTS5 Search)
         run: |
@@ -39,7 +99,7 @@ jobs:
             echo ""
             echo "=== STEP: swift test ==="
             swift test --package-path Packages/VeritasKit
-          } 2>&1 | tee -a "build/Veritas-build-log-V${APP_VERSION}.log"
+          } 2>&1 | tee -a "build/Veritas-build-log-${DISPLAY_VERSION}.log"
 
       - name: Install XcodeGen & Generate Xcode Project
         run: |
@@ -52,7 +112,7 @@ jobs:
             fi
             xcodegen --version
             xcodegen generate
-          } 2>&1 | tee -a "build/Veritas-build-log-V${APP_VERSION}.log"
+          } 2>&1 | tee -a "build/Veritas-build-log-${DISPLAY_VERSION}.log"
 
       - name: Build Unsigned iPadOS .app
         run: |
@@ -60,7 +120,7 @@ jobs:
           {
             echo ""
             echo "=== STEP: xcodebuild ==="
-            echo "Building Veritas Version: V${APP_VERSION} (Build ${BUILD_NUM})"
+            echo "Building Veritas ${DISPLAY_VERSION} (Build ${RUN_NUM}, CFBundleShortVersionString ${MARKETING_VERSION})"
             xcodebuild \
               -project Veritas.xcodeproj \
               -scheme Veritas \
@@ -68,15 +128,15 @@ jobs:
               -sdk iphoneos \
               -destination 'generic/platform=iOS' \
               -derivedDataPath build/DerivedData \
-              MARKETING_VERSION="${APP_VERSION}" \
-              CURRENT_PROJECT_VERSION="${BUILD_NUM}" \
+              MARKETING_VERSION="${MARKETING_VERSION}" \
+              CURRENT_PROJECT_VERSION="${RUN_NUM}" \
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
               EXPANDED_CODE_SIGN_IDENTITY="" \
               ENABLE_BITCODE=NO \
               build
-          } 2>&1 | tee -a "build/Veritas-build-log-V${APP_VERSION}.log"
+          } 2>&1 | tee -a "build/Veritas-build-log-${DISPLAY_VERSION}.log"
 
       - name: Package Unsigned .ipa for Sideloadly
         run: |
@@ -95,23 +155,23 @@ jobs:
             # Remove any stale code signature directory if present so Sideloadly signs cleanly
             rm -rf build/ipa-staging/Payload/Veritas.app/_CodeSignature
             cd build/ipa-staging
-            IPA_FILENAME="Veritas unsigned V${APP_VERSION}.ipa"
+            IPA_FILENAME="Veritas-${DISPLAY_VERSION}-b${RUN_NUM}.ipa"
             zip -r -y "../${IPA_FILENAME}" Payload
             ls -lh "../${IPA_FILENAME}"
-          } 2>&1 | tee -a "build/Veritas-build-log-V${APP_VERSION}.log"
+          } 2>&1 | tee -a "build/Veritas-build-log-${DISPLAY_VERSION}.log"
 
       - name: Upload Build Log Artifact (Always)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Veritas-build-log-V${{ env.APP_VERSION }}
-          path: build/Veritas-build-log-V*.log
+          name: Veritas-build-log-V${{ env.DISPLAY_VERSION }}
+          path: build/Veritas-build-log-*.log
           if-no-files-found: warn
 
       - name: Upload Unsigned .ipa Artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Veritas-unsigned-V${{ env.APP_VERSION }}
-          path: build/Veritas unsigned V*.ipa
+          name: Veritas-${{ env.DISPLAY_VERSION }}-b${{ env.RUN_NUM }}
+          path: build/Veritas-*-b${{ env.RUN_NUM }}.ipa
           if-no-files-found: error
