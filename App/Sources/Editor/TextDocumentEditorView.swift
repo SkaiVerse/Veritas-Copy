@@ -7,12 +7,12 @@ import DocumentModel
 /// Features: live Title heading synced to note name, RTF persistence, typing + gesture Undo/Redo,
 /// crisp cursor placement on empty/existing lines, `/` Slash Command menu, Heading 1-4 right-edge tick minimap & outline,
 /// clickable Links, Word/Notion-style movable & text-wrapping Photos and Tables, Document (.rtf / .md / .pdf) export, and Calculator.
-public private enum TextDocUndoSource {
+private enum TextDocUndoSource {
     case text
     case document
 }
 
-struct TextDocumentEditorView: View {
+public struct TextDocumentEditorView: View {
     @Binding public var document: VeritasDocument
     @Binding public var settings: VeritasSettings
     public let store: VeritasLibraryStore
