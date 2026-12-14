@@ -229,6 +229,7 @@ public struct LibraryRootView: View {
                 store: store,
                 backupManager: backupManager,
                 palette: palette,
+                ocrIndexer: ocrIndexer,
                 onSaveManifest: persistManifest,
                 onRestoreCompleted: { _ in
                     reloadNotesAfterRestore()
@@ -1507,7 +1508,7 @@ public struct LibraryRootView: View {
         }
         let indexer = ocrIndexer
         let hits = await Task.detached(priority: .userInitiated) {
-            indexer.search(query: trimmedQuery, sourceTypes: types).filter { searchableIDs.contains($0.noteID) }
+            indexer.search(query: trimmedQuery, sourceTypes: types, activeNoteIDs: searchableIDs)
         }.value
         guard !Task.isCancelled else { return }
         globalSearchHits = hits
@@ -1816,10 +1817,14 @@ public struct LibraryRootView: View {
                 if !existingIDs.contains(uuid) {
                     manifest.summaries.append(NoteCardSummary(from: loaded))
                 }
-                ocrIndexer.indexEntireDocument(loaded)
+                if loaded.deletedAt == nil {
+                    ocrIndexer.indexEntireDocument(loaded)
+                }
                 ThumbnailMemoryCache.shared.invalidate(noteID: uuid)
             }
         }
+        ocrIndexer.updateActiveSummaries(manifest.summaries)
+        ocrIndexer.reconcileWithLibrary(store: store)
         persistManifest()
     }
 
@@ -1979,6 +1984,7 @@ public struct LibraryRootView: View {
                 let data = PDFAndExportManager.exportVectorPDF(
                     document: doc,
                     assetDirectory: assetDir,
+                    stickersDirectory: store.stickersDirectory,
                     contentMatchesTheme: manifest.settings.contentMatchesTheme
                 )
                 let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).pdf")
@@ -1993,6 +1999,7 @@ public struct LibraryRootView: View {
                 let imgs = PDFAndExportManager.exportPageImages(
                     document: doc,
                     assetDirectory: assetDir,
+                    stickersDirectory: store.stickersDirectory,
                     contentMatchesTheme: manifest.settings.contentMatchesTheme
                 )
                 var urls: [URL] = []
@@ -2090,6 +2097,12 @@ public struct LibraryRootView: View {
                     }
                     if let oldT = doc.mediaEmbeds[idx].thumbnailFilename, let newT = remap[oldT] {
                         doc.mediaEmbeds[idx].thumbnailFilename = newT
+                    }
+                }
+                for idx in doc.audioTracks.indices {
+                    let old = doc.audioTracks[idx].filename
+                    if let new = remap[old] {
+                        doc.audioTracks[idx].filename = new
                     }
                 }
                 if var cover = doc.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {

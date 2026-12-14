@@ -52,6 +52,8 @@ public final class FilesFolderBackupManager: ObservableObject {
         let assetsByNoteID: [String: [String: Data]]
         /// Content-addressed shared files (`Assets/<sha256>.<ext>`). Absent in older backups.
         let globalAssets: [String: Data]?
+        /// Custom cutout stickers (`Stickers/<filename>`). Absent in older backups.
+        let customStickers: [String: Data]?
     }
 
     private struct BackupManifestNoteRecord: Codable, Sendable {
@@ -73,6 +75,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         let lastBackupTimestamp: Date
         let notes: [BackupManifestNoteRecord]
         let assets: [BackupManifestAssetRecord]
+        let stickers: [BackupManifestAssetRecord]?
         let libraryManifest: VeritasLibraryStore.LibraryManifest?
     }
 
@@ -278,13 +281,26 @@ public final class FilesFolderBackupManager: ObservableObject {
                 globalAssets[name] = bytes
             }
 
+            var customStickers: [String: Data] = [:]
+            if let stickerFiles = try? FileManager.default.contentsOfDirectory(at: store.stickersDirectory, includingPropertiesForKeys: [.isDirectoryKey]) {
+                for sf in stickerFiles {
+                    let isDir = (try? sf.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                    let name = sf.lastPathComponent
+                    if isDir || name.hasPrefix(".") { continue }
+                    if let bytes = try? Data(contentsOf: sf) {
+                        customStickers[name] = bytes
+                    }
+                }
+            }
+
             let payload = VeritasFullLibraryBackup(
                 formatVersion: 2,
                 exportedAt: Date(),
                 manifest: manifest,
                 documents: docs,
                 assetsByNoteID: assetsMap,
-                globalAssets: globalAssets.isEmpty ? nil : globalAssets
+                globalAssets: globalAssets.isEmpty ? nil : globalAssets,
+                customStickers: customStickers.isEmpty ? nil : customStickers
             )
             let enc = JSONEncoder()
             enc.dateEncodingStrategy = .iso8601
@@ -389,6 +405,15 @@ public final class FilesFolderBackupManager: ObservableObject {
                 }
                 currentManifest.summaries = Array(existingSummariesByID.values)
                 try store.saveManifest(currentManifest)
+                if let stickers = backup.customStickers, !stickers.isEmpty {
+                    try? FileManager.default.createDirectory(at: store.stickersDirectory, withIntermediateDirectories: true)
+                    for (name, bytes) in stickers {
+                        let dst = store.stickersDirectory.appendingPathComponent(name)
+                        if !FileManager.default.fileExists(atPath: dst.path) {
+                            try? bytes.write(to: dst, options: .atomic)
+                        }
+                    }
+                }
                 statusMessage = "Restored \(restoredCount) notes & folders from \(url.lastPathComponent)"
                 AppLogManager.shared.log(.info, category: "BACKUP", "Restored \(restoredCount) notes from \(url.lastPathComponent)")
                 refreshStorageBreakdown(store: store)
@@ -960,6 +985,37 @@ public final class FilesFolderBackupManager: ObservableObject {
             }
         }
 
+        // 3b. Incrementally sync custom stickers (`Stickers/`)
+        let stickersBackup = backupDir.appendingPathComponent("Stickers", isDirectory: true)
+        var stickerRecords: [BackupManifestAssetRecord] = []
+        let prevStickerHashesByFilename = Dictionary(
+            (previousManifest?.stickers ?? []).map { ($0.filename, $0.sha256) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let localStickerFiles = (try? fm.contentsOfDirectory(at: store.stickersDirectory, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey])) ?? []
+        if !localStickerFiles.isEmpty {
+            try fm.createDirectory(at: stickersBackup, withIntermediateDirectories: true)
+        }
+        for stickerURL in localStickerFiles {
+            let isDir = (try? stickerURL.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            let name = stickerURL.lastPathComponent
+            if isDir || name.hasPrefix(".") { continue }
+            let dst = stickersBackup.appendingPathComponent(name)
+            let localSize = fileByteSize(stickerURL) ?? -1
+            let localHash = prevStickerHashesByFilename[name] ?? ((try? VeritasLibraryStore.sha256Hex(ofFile: stickerURL)) ?? "")
+            let remoteExists = fm.fileExists(atPath: dst.path)
+            let remoteSize = remoteExists ? (fileByteSize(dst) ?? -2) : -2
+
+            if remoteExists && localSize >= 0 && remoteSize == localSize {
+                skippedAssets += 1
+            } else {
+                try coordinatedCopyFile(from: stickerURL, to: dst)
+                uploadedAssets += 1
+            }
+            let finalHash = localHash.isEmpty ? ((try? VeritasLibraryStore.sha256Hex(ofFile: stickerURL)) ?? "") : localHash
+            stickerRecords.append(BackupManifestAssetRecord(filename: name, sha256: finalHash, byteSize: max(0, localSize)))
+        }
+
         // 4. Write lightweight manifest.json (contains backup metadata + active asset inventory + library manifest)
         let libraryManifest = store.loadManifestOrBootstrap()
         let cloudManifest = CloudBackupManifest(
@@ -967,6 +1023,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             lastBackupTimestamp: Date(),
             notes: noteRecords,
             assets: assetRecords,
+            stickers: stickerRecords.isEmpty ? nil : stickerRecords,
             libraryManifest: libraryManifest
         )
         let enc = JSONEncoder()
@@ -1000,6 +1057,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             let pdfData = PDFAndExportManager.exportVectorPDF(
                 document: doc,
                 assetDirectory: store.assetDirectory(for: doc.id),
+                stickersDirectory: store.stickersDirectory,
                 contentMatchesTheme: libraryManifest.settings.contentMatchesTheme
             )
             try coordinatedWriteData(pdfData, to: pdfOut)
@@ -1251,6 +1309,22 @@ public final class FilesFolderBackupManager: ObservableObject {
             }
         }
 
+        // 1b. Restore custom cutout stickers into `store.stickersDirectory`
+        let stickersBackup = backupRoot.appendingPathComponent("Stickers", isDirectory: true)
+        if let stickerEntries = try? fm.contentsOfDirectory(at: stickersBackup, includingPropertiesForKeys: [.isDirectoryKey]) {
+            try fm.createDirectory(at: store.stickersDirectory, withIntermediateDirectories: true)
+            for entry in stickerEntries {
+                let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                let name = entry.lastPathComponent
+                if isDir || name.hasPrefix(".") { continue }
+                let dst = store.stickersDirectory.appendingPathComponent(name)
+                if fm.fileExists(atPath: dst.path) { continue }
+                let bytes = try coordinatedReadData(at: entry)
+                try bytes.write(to: dst, options: .atomic)
+                copiedAssets += 1
+            }
+        }
+
         // 2. Restore notes according to conflictPolicy, rewriting any deduplicated asset references
         var restoredNotes = 0
         var skippedNotes = 0
@@ -1333,6 +1407,12 @@ public final class FilesFolderBackupManager: ObservableObject {
             }
             if let oldT = document.mediaEmbeds[idx].thumbnailFilename, let newT = remap[oldT] {
                 document.mediaEmbeds[idx].thumbnailFilename = newT
+            }
+        }
+        for idx in document.audioTracks.indices {
+            let old = document.audioTracks[idx].filename
+            if let new = remap[old] {
+                document.audioTracks[idx].filename = new
             }
         }
         if var cover = document.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {

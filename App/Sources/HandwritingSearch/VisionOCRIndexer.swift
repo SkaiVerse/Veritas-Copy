@@ -14,13 +14,65 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         let localNormBox: RectD
     }
 
+    private struct ReconcilePageMeta: Decodable {
+        let pdfAssetFilename: String?
+        let pdfPageIndex: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case pdfAssetFilename, pdfPageIndex
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            pdfAssetFilename = try c.decodeIfPresent(String.self, forKey: .pdfAssetFilename)
+            pdfPageIndex = try c.decodeIfPresent(Int.self, forKey: .pdfPageIndex)
+        }
+    }
+
+    private struct ReconcileImageMeta: Decodable {
+        let assetFilename: String
+        let pageIndex: Int
+
+        enum CodingKeys: String, CodingKey {
+            case assetFilename, pageIndex
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            assetFilename = try c.decodeIfPresent(String.self, forKey: .assetFilename) ?? ""
+            pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
+        }
+    }
+
+    private struct ReconcileNoteMeta: Decodable {
+        let id: UUID
+        let deletedAt: Date?
+        let pages: [ReconcilePageMeta]
+        let images: [ReconcileImageMeta]
+
+        enum CodingKeys: String, CodingKey {
+            case id, deletedAt, pages, images
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(UUID.self, forKey: .id)
+            deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
+            pages = try c.decodeIfPresent([ReconcilePageMeta].self, forKey: .pages) ?? []
+            images = try c.decodeIfPresent([ReconcileImageMeta].self, forKey: .images) ?? []
+        }
+    }
+
     private let ftsIndex: SQLiteFTS5Index?
     private let assetsRootDirectory: URL
     private let imageOCRCacheDirectory: URL
     private let queue = DispatchQueue(label: "com.veritas.ocr.background", qos: .background)
     private var pendingDebounceWorkByPage: [Int: DispatchWorkItem] = [:]
     private var fullIndexGenerationByNote: [UUID: UUID] = [:]
+    private var rebuildGeneration: Int = 0
     private var memoryImageOCRCache: [String: [ImageOCREntry]] = [:]
+    private let activeIDsLock = NSLock()
+    private var knownActiveNoteIDs: Set<UUID>?
 
     public init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -71,8 +123,183 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
-    public func search(query: String, noteID: UUID? = nil, sourceTypes: Set<String>? = nil) -> [HandwritingSearchHit] {
-        (try? ftsIndex?.search(query: query, noteIDFilter: noteID, sourceTypes: sourceTypes, limit: 60)) ?? []
+    /// Updates the live set of non-deleted note IDs so `search(...)` never returns
+    /// hits for trashed or deleted notes even before background cleanup finishes.
+    public func updateActiveSummaries(_ summaries: [NoteCardSummary]) {
+        let activeIDs = Set(summaries.filter { $0.deletedAt == nil }.map(\.id))
+        activeIDsLock.lock()
+        knownActiveNoteIDs = activeIDs
+        activeIDsLock.unlock()
+    }
+
+    private func resolvedAllowedNoteIDs(override: Set<UUID>?) -> Set<UUID>? {
+        if let override { return override }
+        activeIDsLock.lock()
+        let cached = knownActiveNoteIDs
+        activeIDsLock.unlock()
+        return cached
+    }
+
+    public func search(
+        query: String,
+        noteID: UUID? = nil,
+        sourceTypes: Set<String>? = nil,
+        activeNoteIDs overrideActiveIDs: Set<UUID>? = nil
+    ) -> [HandwritingSearchHit] {
+        let allowedIDs = resolvedAllowedNoteIDs(override: overrideActiveIDs)
+        if let noteID, let allowedIDs, !allowedIDs.contains(noteID) {
+            return []
+        }
+        let rawHits = (try? ftsIndex?.search(query: query, noteIDFilter: noteID, sourceTypes: sourceTypes, limit: 60)) ?? []
+        guard let allowedIDs else { return rawHits }
+        return rawHits.filter { allowedIDs.contains($0.noteID) }
+    }
+
+    /// Background startup reconciliation: compares every indexed `(note_id, page_index, source_type)`
+    /// against active (`deletedAt == nil`) `.veritas.json` files on disk and purges any orphaned,
+    /// trashed, out-of-range, or missing-asset rows left behind by prior versions or LiveContainer updates.
+    public func reconcileWithLibrary(store: VeritasLibraryStore) {
+        queue.async { [weak self] in
+            guard let self, let ftsIndex = self.ftsIndex else { return }
+            let fm = FileManager.default
+            let files = (try? fm.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)) ?? []
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+
+            var activeMetaByID: [UUID: ReconcileNoteMeta] = [:]
+            for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
+                guard let data = try? Data(contentsOf: file),
+                      let meta = try? decoder.decode(ReconcileNoteMeta.self, from: data),
+                      meta.deletedAt == nil else { continue }
+                activeMetaByID[meta.id] = meta
+            }
+
+            self.activeIDsLock.lock()
+            if self.knownActiveNoteIDs == nil {
+                self.knownActiveNoteIDs = Set(activeMetaByID.keys)
+            }
+            self.activeIDsLock.unlock()
+
+            guard let indexed = try? ftsIndex.allIndexedPageSources(), !indexed.isEmpty else { return }
+
+            func assetExists(filename: String, noteID: UUID) -> Bool {
+                guard !filename.isEmpty else { return false }
+                let globalURL = store.globalAssetURL(for: filename)
+                if fm.fileExists(atPath: globalURL.path) { return true }
+                let legacyURL = store.assetDirectory(for: noteID).appendingPathComponent(filename)
+                return fm.fileExists(atPath: legacyURL.path)
+            }
+
+            var staleNoteIDs = Set<String>()
+            var stalePages: [(noteIDString: String, pageIndex: Int)] = []
+            var stalePageSources: [(noteIDString: String, pageIndex: Int, sourceType: String)] = []
+
+            for key in indexed {
+                if staleNoteIDs.contains(key.noteIDString) { continue }
+                guard let uuid = UUID(uuidString: key.noteIDString),
+                      let meta = activeMetaByID[uuid] else {
+                    staleNoteIDs.insert(key.noteIDString)
+                    continue
+                }
+                if key.pageIndex < 0 || key.pageIndex >= meta.pages.count {
+                    stalePages.append((key.noteIDString, key.pageIndex))
+                    continue
+                }
+                if key.sourceType == "pdf" {
+                    let page = meta.pages[key.pageIndex]
+                    let hasValidPDF = (page.pdfAssetFilename?.isEmpty == false)
+                        && page.pdfPageIndex != nil
+                        && (page.pdfAssetFilename.map { assetExists(filename: $0, noteID: uuid) } ?? false)
+                    if !hasValidPDF {
+                        stalePageSources.append((key.noteIDString, key.pageIndex, "pdf"))
+                    }
+                } else if key.sourceType == "image" {
+                    let hasValidImage = meta.images.contains {
+                        max(0, $0.pageIndex) == key.pageIndex && assetExists(filename: $0.assetFilename, noteID: uuid)
+                    }
+                    if !hasValidImage {
+                        stalePageSources.append((key.noteIDString, key.pageIndex, "image"))
+                    }
+                }
+            }
+
+            if !staleNoteIDs.isEmpty || !stalePages.isEmpty || !stalePageSources.isEmpty {
+                try? ftsIndex.deleteStaleEntries(
+                    noteIDStrings: staleNoteIDs,
+                    pageEntries: stalePages,
+                    pageSourceEntries: stalePageSources
+                )
+                AppLogManager.shared.log(
+                    .info,
+                    category: "OCR",
+                    "Search index reconciliation purged \(staleNoteIDs.count) deleted/trashed notes, \(stalePages.count) stale pages, \(stalePageSources.count) missing-asset entries"
+                )
+            }
+        }
+    }
+
+    /// Wipes the persistent SQLite FTS5 index cleanly and re-indexes only currently active notes in the background.
+    public func rebuildAllActiveNotes(
+        store: VeritasLibraryStore,
+        onProgress: (@MainActor @Sendable (Int, Int) -> Void)? = nil,
+        onComplete: (@MainActor @Sendable (Int) -> Void)? = nil
+    ) {
+        queue.async { [weak self] in
+            guard let self, let ftsIndex = self.ftsIndex else {
+                Task { @MainActor in onComplete?(0) }
+                return
+            }
+
+            for (_, work) in self.pendingDebounceWorkByPage {
+                work.cancel()
+            }
+            self.pendingDebounceWorkByPage.removeAll()
+            self.fullIndexGenerationByNote.removeAll()
+            self.rebuildGeneration &+= 1
+            let myGen = self.rebuildGeneration
+
+            try? ftsIndex.clearAll()
+
+            let files = (try? FileManager.default.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)) ?? []
+            var activeDocs: [VeritasDocument] = []
+            for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
+                let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
+                guard let id = UUID(uuidString: rawID),
+                      let doc = try? store.loadDocument(id: id),
+                      doc.deletedAt == nil else { continue }
+                activeDocs.append(doc)
+            }
+
+            let activeIDs = Set(activeDocs.map(\.id))
+            self.activeIDsLock.lock()
+            self.knownActiveNoteIDs = activeIDs
+            self.activeIDsLock.unlock()
+
+            let total = activeDocs.count
+            if let onProgress {
+                Task { @MainActor in onProgress(0, total) }
+            }
+
+            for (idx, doc) in activeDocs.enumerated() {
+                if self.rebuildGeneration != myGen { return }
+                for pIdx in 0..<doc.pages.count {
+                    if self.rebuildGeneration != myGen { return }
+                    self.indexPageNow(document: doc, pageIndex: pIdx, forcePDFReindex: true)
+                    if doc.pages.count > 12 {
+                        Thread.sleep(forTimeInterval: 0.01)
+                    }
+                }
+                if let onProgress {
+                    let done = idx + 1
+                    Task { @MainActor in onProgress(done, total) }
+                }
+            }
+
+            AppLogManager.shared.log(.info, category: "OCR", "Rebuilt search index for \(total) active notes")
+            if let onComplete {
+                Task { @MainActor in onComplete(total) }
+            }
+        }
     }
 
     public func removeNoteIndex(noteID: UUID) {

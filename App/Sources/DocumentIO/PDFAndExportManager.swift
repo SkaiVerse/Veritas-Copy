@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import PDFKit
 import Vision
+import ImageIO
 import DocumentModel
 
 /// Shared bounded background renderer (`OperationQueue`) and serialized PDFKit gate
@@ -470,6 +471,12 @@ public enum PDFAndExportManager {
                 document.mediaEmbeds[idx].thumbnailFilename = newThumb
             }
         }
+        for idx in document.audioTracks.indices {
+            let old = document.audioTracks[idx].filename
+            if let new = remap[old] {
+                document.audioTracks[idx].filename = new
+            }
+        }
         if var cover = document.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {
             cover.customImageFilename = newCover
             document.coverSpec = cover
@@ -501,10 +508,11 @@ public enum PDFAndExportManager {
         }
     }
 
-    /// Exports an entire note (PDF backgrounds, templates, shapes, highlights, foreground ink, tapes, text, tables, mind maps) into a vector PDF.
+    /// Exports an entire note (PDF backgrounds, templates, shapes, highlights, foreground ink, tapes, text, stickers, media embeds, tables, mind maps) into a vector PDF.
     public static func exportVectorPDF(
         document sourceDocument: VeritasDocument,
         assetDirectory: URL,
+        stickersDirectory: URL? = nil,
         contentMatchesTheme: Bool = true,
         skipBlankPages: Bool = true
     ) -> Data {
@@ -518,6 +526,8 @@ public enum PDFAndExportManager {
                 contentMatchesTheme: contentMatchesTheme
             )
         }
+        let resolvedStickersDir = stickersDirectory
+            ?? assetDirectory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Stickers", isDirectory: true)
         // Live canvas keeps light-paper colors intact. Only dark paper with
         // "Content matches theme" adapts ink so PDFs never export black-on-black.
         let paperAdaptsInk = document.paperColor.isDarkPaper && contentMatchesTheme
@@ -569,11 +579,582 @@ public enum PDFAndExportManager {
                 // native paper pages adapt stored ink colors for dark themes.
                 let pageAdaptsInk = paperAdaptsInk && page.pdfAssetFilename == nil
 
-                // 1b. Embedded Photos & Scanned Document Images
-                for imgObj in document.images where imgObj.pageIndex == idx {
+                let pageStrokes = document.strokes.filter { $0.pageIndex == idx }
+                let pageShapes = document.shapes.filter { $0.pageIndex == idx }
+                let pageBoxes = document.textBoxes.filter { $0.pageIndex == idx }
+                let pageImages = document.images.filter { $0.pageIndex == idx }
+                let pageStickers = document.stickers.filter { $0.pageIndex == idx }
+                let pageEmbeds = document.mediaEmbeds.filter { $0.pageIndex == idx }
+                let pageTapes = document.tapes.filter { $0.pageIndex == idx }
+                let pageTables = document.tables.filter { $0.pageIndex == idx }
+                let pageMindMaps = document.mindMaps.filter { $0.pageIndex == idx }
+
+                let inkZ = document.inkZOrder
+
+                enum PageRenderEntry {
+                    case sticker(StickerObject)
+                    case image(VeritasImageObject)
+                    case shape(ShapeObject)
+                    case inkLayer
+                    case mediaEmbed(MediaEmbedObject)
+                    case textBox(NoteTextBox)
+
+                    var priority: Int {
+                        switch self {
+                        case .sticker: return 0
+                        case .image: return 1
+                        case .shape: return 2
+                        case .inkLayer: return 3
+                        case .mediaEmbed: return 4
+                        case .textBox: return 5
+                        }
+                    }
+                }
+
+                var orderedItems: [(zOrder: Double, entry: PageRenderEntry)] = []
+                orderedItems.reserveCapacity(
+                    pageStickers.count + pageImages.count + pageShapes.count + pageEmbeds.count + pageBoxes.count + 1
+                )
+
+                for sticker in pageStickers {
+                    var effectiveZ = sticker.zOrder
+                    // Ensure paper mini-canvas stickers always draw behind their attached ink, shapes, and text boxes.
+                    var minAttachedChildZ = Double.infinity
+                    if pageStrokes.contains(where: { $0.parentStickerID == sticker.id }) {
+                        minAttachedChildZ = min(minAttachedChildZ, inkZ)
+                    }
+                    for sh in pageShapes where sh.parentStickerID == sticker.id {
+                        minAttachedChildZ = min(minAttachedChildZ, sh.zOrder)
+                    }
+                    for box in pageBoxes where box.parentStickerID == sticker.id {
+                        minAttachedChildZ = min(minAttachedChildZ, box.zOrder)
+                    }
+                    if minAttachedChildZ.isFinite {
+                        effectiveZ = min(effectiveZ, minAttachedChildZ - 0.001)
+                    }
+                    orderedItems.append((effectiveZ, .sticker(sticker)))
+                }
+
+                for imgObj in pageImages {
+                    orderedItems.append((imgObj.zOrder, .image(imgObj)))
+                }
+                for shape in pageShapes {
+                    orderedItems.append((shape.zOrder, .shape(shape)))
+                }
+                orderedItems.append((inkZ, .inkLayer))
+                for embed in pageEmbeds {
+                    orderedItems.append((embed.zOrder, .mediaEmbed(embed)))
+                }
+                for box in pageBoxes {
+                    orderedItems.append((box.zOrder, .textBox(box)))
+                }
+
+                orderedItems.sort { lhs, rhs in
+                    if abs(lhs.zOrder - rhs.zOrder) > 1e-6 {
+                        return lhs.zOrder < rhs.zOrder
+                    }
+                    return lhs.entry.priority < rhs.entry.priority
+                }
+
+                for item in orderedItems {
+                    switch item.entry {
+                    case .sticker(let sticker):
+                        drawSticker(
+                            sticker,
+                            yShift: yShift,
+                            assetDirectory: assetDirectory,
+                            stickersDirectory: resolvedStickersDir,
+                            in: cg
+                        )
+
+                    case .image(let imgObj):
+                        let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
+                        if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
+                            let target = CGRect(x: imgObj.rect.x, y: imgObj.rect.y + yShift, width: imgObj.rect.width, height: imgObj.rect.height)
+                            cg.saveGState()
+                            if abs(imgObj.rotation) > 1e-4 {
+                                cg.translateBy(x: target.midX, y: target.midY)
+                                cg.rotate(by: CGFloat(imgObj.rotation))
+                                cg.translateBy(x: -target.midX, y: -target.midY)
+                            }
+                            cg.translateBy(x: 0, y: target.maxY + target.minY)
+                            cg.scaleBy(x: 1, y: -1)
+                            cg.draw(cgImg, in: target)
+                            cg.restoreGState()
+                        }
+
+                    case .shape(let shape):
+                        drawShape(
+                            shape,
+                            yShift: yShift,
+                            invertColor: pageAdaptsInk,
+                            preserveLightOnNativeDark: document.paperColor.isDarkPaper,
+                            in: cg
+                        )
+
+                    case .inkLayer:
+                        // Highlighters first (behind foreground ink), grouped by quantized alpha
+                        renderHighlightersGroupedByOpacity(
+                            pageStrokes.filter { $0.tool == .highlighter },
+                            yShift: yShift,
+                            in: cg
+                        )
+                        // Foreground vector ink
+                        for stroke in pageStrokes where stroke.tool != .highlighter {
+                            drawStroke(
+                                stroke,
+                                yShift: yShift,
+                                invertColor: pageAdaptsInk,
+                                preserveLightOnNativeDark: document.paperColor.isDarkPaper,
+                                in: cg
+                            )
+                        }
+                        // Seamless Tileable Active-Recall Tape strips
+                        for tape in pageTapes {
+                            let pts = tape.pathPoints
+                            guard pts.count >= 2 else { continue }
+                            cg.saveGState()
+                            cg.setLineCap(.round)
+                            cg.setLineJoin(.round)
+                            cg.setLineWidth(CGFloat(tape.thickness))
+                            if tape.isRevealed || tape.pattern == .solid {
+                                let alpha = tape.isRevealed ? 0.20 : max(0.88, tape.color.a)
+                                let tapeColor = pageAdaptsInk
+                                    ? tape.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper).withAlpha(alpha)
+                                    : tape.color.withAlpha(alpha)
+                                cg.setStrokeColor(UIColor(rgba: tapeColor).cgColor)
+                            } else {
+                                let tile = PaperCanvasUnderlayView.makeTapeTileImage(pattern: tape.pattern, baseColor: tape.color)
+                                cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
+                            }
+                            cg.move(to: CGPoint(x: pts[0].x, y: pts[0].y + yShift))
+                            for pt in pts.dropFirst() {
+                                cg.addLine(to: CGPoint(x: pt.x, y: pt.y + yShift))
+                            }
+                            cg.strokePath()
+                            cg.restoreGState()
+                        }
+
+                    case .mediaEmbed(let embed):
+                        drawMediaEmbed(
+                            embed,
+                            yShift: yShift,
+                            pageHeight: pageRect.height,
+                            darkPaper: document.paperColor.isDarkPaper,
+                            assetDirectory: assetDirectory,
+                            ctx: ctx
+                        )
+
+                    case .textBox(let box):
+                        let baseFont = UIFont(name: box.fontFamily, size: CGFloat(box.fontSize))
+                            ?? UIFont.systemFont(ofSize: CGFloat(box.fontSize))
+                        var traits: UIFontDescriptor.SymbolicTraits = []
+                        if box.isBold { traits.insert(.traitBold) }
+                        if box.isItalic { traits.insert(.traitItalic) }
+                        let finalFont: UIFont
+                        if let desc = baseFont.fontDescriptor.withSymbolicTraits(traits) {
+                            finalFont = UIFont(descriptor: desc, size: CGFloat(box.fontSize))
+                        } else {
+                            finalFont = baseFont
+                        }
+
+                        let para = NSMutableParagraphStyle()
+                        switch box.textAlignmentRaw {
+                        case 1: para.alignment = .center
+                        case 2: para.alignment = .right
+                        default: para.alignment = box.isRTL ? .right : .left
+                        }
+
+                        var attrs: [NSAttributedString.Key: Any] = [
+                            .font: finalFont,
+                            .foregroundColor: UIColor(rgba: pageAdaptsInk ? box.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper) : box.color),
+                            .paragraphStyle: para
+                        ]
+                        if box.isUnderline {
+                            attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                        }
+                        let drawRect = CGRect(x: box.rect.x, y: box.rect.y + yShift, width: box.rect.width, height: box.rect.height)
+                        (box.text as NSString).draw(in: drawRect, withAttributes: attrs)
+                    }
+                }
+
+                // Tables & Mind Maps
+                drawTables(pageTables, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
+                drawMindMaps(pageMindMaps, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
+
+                cumulativeY += page.height + 16.0
+            }
+        }
+    }
+
+    private static func drawSticker(
+        _ sticker: StickerObject,
+        yShift: Double,
+        assetDirectory: URL,
+        stickersDirectory: URL,
+        in cg: CGContext
+    ) {
+        let target = CGRect(
+            x: sticker.rect.x,
+            y: sticker.rect.y + yShift,
+            width: sticker.rect.width,
+            height: sticker.rect.height
+        )
+        guard target.width > 0.5, target.height > 0.5 else { return }
+        cg.saveGState()
+        if abs(sticker.rotation) > 1e-4 {
+            cg.translateBy(x: target.midX, y: target.midY)
+            cg.rotate(by: CGFloat(sticker.rotation))
+            cg.translateBy(x: -target.midX, y: -target.midY)
+        }
+        if let customName = sticker.customAssetFilename, !customName.isEmpty {
+            let assetCand = resolveAssetURL(filename: customName, assetDirectory: assetDirectory)
+            let stickerCand = stickersDirectory.appendingPathComponent(customName)
+            let loadedImg = UIImage(contentsOfFile: assetCand.path)
+                ?? UIImage(contentsOfFile: stickerCand.path)
+            if let uiImg = loadedImg, let cgImg = uiImg.cgImage {
+                cg.translateBy(x: 0, y: target.maxY + target.minY)
+                cg.scaleBy(x: 1, y: -1)
+                cg.draw(cgImg, in: target)
+            }
+        } else if let builtIn = VeritasBuiltInSticker(rawValue: sticker.stickerKind) {
+            let img = builtIn.image(width: max(120.0, target.width), scale: 2.0)
+            if let cgImg = img.cgImage {
+                cg.translateBy(x: 0, y: target.maxY + target.minY)
+                cg.scaleBy(x: 1, y: -1)
+                cg.draw(cgImg, in: target)
+            } else {
+                builtIn.draw(in: cg, rect: target)
+            }
+        }
+        cg.restoreGState()
+    }
+
+    private static func drawMediaEmbed(
+        _ embed: MediaEmbedObject,
+        yShift: Double,
+        pageHeight: CGFloat,
+        darkPaper: Bool,
+        assetDirectory: URL,
+        ctx: UIGraphicsPDFRendererContext
+    ) {
+        let cg = ctx.cgContext
+        let cardRect = CGRect(
+            x: embed.rect.x,
+            y: embed.rect.y + yShift,
+            width: max(120.0, embed.rect.width),
+            height: max(76.0, embed.rect.height)
+        )
+        let cornerRadius: CGFloat = 10.0
+        let cardPath = UIBezierPath(roundedRect: cardRect, cornerRadius: cornerRadius)
+
+        let bgCol = darkPaper
+            ? UIColor(red: 0.12, green: 0.15, blue: 0.21, alpha: 1.0)
+            : UIColor(red: 0.97, green: 0.98, blue: 0.99, alpha: 1.0)
+        let headerBg = darkPaper
+            ? UIColor(red: 0.16, green: 0.19, blue: 0.26, alpha: 1.0)
+            : UIColor.white
+        let borderCol = darkPaper
+            ? UIColor.white.withAlphaComponent(0.20)
+            : UIColor(white: 0.82, alpha: 1.0)
+        let primaryTextCol = darkPaper ? UIColor(white: 0.94, alpha: 1.0) : UIColor(white: 0.12, alpha: 1.0)
+        let secondaryTextCol = darkPaper ? UIColor(white: 0.68, alpha: 1.0) : UIColor(white: 0.44, alpha: 1.0)
+
+        cg.saveGState()
+        cg.addPath(cardPath.cgPath)
+        cg.setFillColor(bgCol.cgColor)
+        cg.fillPath()
+
+        cg.saveGState()
+        cg.addPath(cardPath.cgPath)
+        cg.clip()
+
+        let headerH: CGFloat = min(30.0, cardRect.height * 0.40)
+        let headerRect = CGRect(x: cardRect.minX, y: cardRect.minY, width: cardRect.width, height: headerH)
+        cg.setFillColor(headerBg.cgColor)
+        cg.fill(headerRect)
+
+        // Header SF Symbol (aspect-fit inside iconBox)
+        let iconName = embed.kind == .webArticle ? "globe" : "play.rectangle.fill"
+        let iconBox = CGRect(x: headerRect.minX + 10.0, y: headerRect.midY - 7.0, width: 15.0, height: 14.0)
+        if let symbol = UIImage(systemName: iconName)?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal) {
+            let sSize = symbol.size
+            let fitScale = min(iconBox.width / max(sSize.width, 1), iconBox.height / max(sSize.height, 1))
+            let drawSize = CGSize(width: sSize.width * fitScale, height: sSize.height * fitScale)
+            let drawRect = CGRect(
+                x: iconBox.midX - drawSize.width * 0.5,
+                y: iconBox.midY - drawSize.height * 0.5,
+                width: drawSize.width,
+                height: drawSize.height
+            )
+            symbol.draw(in: drawRect)
+        }
+
+        // Header title
+        let titleStr = embed.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (embed.kind == .webArticle ? "Web Article" : "Video")
+            : embed.title
+        let titleStyle = NSMutableParagraphStyle()
+        titleStyle.lineBreakMode = .byTruncatingTail
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 11.5, weight: .semibold),
+            .foregroundColor: primaryTextCol,
+            .paragraphStyle: titleStyle
+        ]
+        let titleX = iconBox.maxX + 6.0
+        (titleStr as NSString).draw(
+            in: CGRect(x: titleX, y: headerRect.midY - 7.5, width: max(20.0, headerRect.maxX - titleX - 10.0), height: 16.0),
+            withAttributes: titleAttrs
+        )
+
+        // Header divider
+        cg.setStrokeColor(borderCol.cgColor)
+        cg.setLineWidth(0.75)
+        cg.move(to: CGPoint(x: cardRect.minX, y: headerRect.maxY))
+        cg.addLine(to: CGPoint(x: cardRect.maxX, y: headerRect.maxY))
+        cg.strokePath()
+
+        let trimmedURL = embed.urlString?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let hasURLCaption = (embed.kind == .webArticle || embed.kind == .videoURL) && !trimmedURL.isEmpty
+        let captionH: CGFloat = hasURLCaption ? min(22.0, max(16.0, (cardRect.height - headerH) * 0.35)) : 0.0
+        let bodyRect = CGRect(
+            x: cardRect.minX,
+            y: headerRect.maxY,
+            width: cardRect.width,
+            height: max(0.0, cardRect.height - headerH - captionH)
+        )
+
+        if bodyRect.height > 12.0 {
+            if let thumbName = embed.thumbnailFilename, !thumbName.isEmpty,
+               let uiThumb = UIImage(contentsOfFile: resolveAssetURL(filename: thumbName, assetDirectory: assetDirectory).path),
+               let cgThumb = uiThumb.cgImage {
+                let imgW = CGFloat(cgThumb.width)
+                let imgH = CGFloat(cgThumb.height)
+                let fillScale = max(bodyRect.width / max(imgW, 1), bodyRect.height / max(imgH, 1))
+                let drawW = imgW * fillScale
+                let drawH = imgH * fillScale
+                let drawRect = CGRect(
+                    x: bodyRect.midX - drawW * 0.5,
+                    y: bodyRect.midY - drawH * 0.5,
+                    width: drawW,
+                    height: drawH
+                )
+                cg.saveGState()
+                cg.clip(to: bodyRect)
+                cg.translateBy(x: 0, y: drawRect.maxY + drawRect.minY)
+                cg.scaleBy(x: 1, y: -1)
+                cg.draw(cgThumb, in: drawRect)
+                cg.restoreGState()
+            } else {
+                let phBg = darkPaper
+                    ? UIColor.white.withAlphaComponent(0.05)
+                    : UIColor.systemBlue.withAlphaComponent(0.06)
+                cg.setFillColor(phBg.cgColor)
+                cg.fill(bodyRect)
+                let phIconName = embed.kind == .webArticle ? "doc.richtext" : "play.circle.fill"
+                let phSide = min(28.0, min(bodyRect.width, bodyRect.height) * 0.48)
+                if phSide >= 10.0,
+                   let phImg = UIImage(systemName: phIconName)?.withTintColor(UIColor.systemBlue.withAlphaComponent(0.55), renderingMode: .alwaysOriginal) {
+                    let sSize = phImg.size
+                    let fitScale = min(phSide / max(sSize.width, 1), phSide / max(sSize.height, 1))
+                    let drawSize = CGSize(width: sSize.width * fitScale, height: sSize.height * fitScale)
+                    phImg.draw(in: CGRect(
+                        x: bodyRect.midX - drawSize.width * 0.5,
+                        y: bodyRect.midY - drawSize.height * 0.5,
+                        width: drawSize.width,
+                        height: drawSize.height
+                    ))
+                }
+            }
+        }
+
+        if hasURLCaption {
+            let captionRect = CGRect(x: cardRect.minX, y: cardRect.maxY - captionH, width: cardRect.width, height: captionH)
+            cg.setFillColor(headerBg.cgColor)
+            cg.fill(captionRect)
+            cg.setStrokeColor(borderCol.cgColor)
+            cg.setLineWidth(0.5)
+            cg.move(to: CGPoint(x: captionRect.minX, y: captionRect.minY))
+            cg.addLine(to: CGPoint(x: captionRect.maxX, y: captionRect.minY))
+            cg.strokePath()
+
+            let parsedURL = URL(string: trimmedURL) ?? URL(string: "https://\(trimmedURL)")
+            let captionText = parsedURL?.host ?? trimmedURL
+            let capStyle = NSMutableParagraphStyle()
+            capStyle.lineBreakMode = .byTruncatingMiddle
+            let capAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 9.5, weight: .medium),
+                .foregroundColor: secondaryTextCol,
+                .paragraphStyle: capStyle
+            ]
+            (captionText as NSString).draw(
+                in: CGRect(x: captionRect.minX + 10.0, y: captionRect.midY - 6.0, width: max(20.0, captionRect.width - 20.0), height: 13.0),
+                withAttributes: capAttrs
+            )
+        }
+
+        cg.restoreGState()
+
+        cg.addPath(cardPath.cgPath)
+        cg.setStrokeColor(borderCol.cgColor)
+        cg.setLineWidth(1.0)
+        cg.strokePath()
+        cg.restoreGState()
+
+        if !trimmedURL.isEmpty {
+            let validURL: URL? = {
+                if let u = URL(string: trimmedURL), u.scheme != nil { return u }
+                return URL(string: "https://\(trimmedURL)")
+            }()
+            if let validURL {
+                let flippedRect = CGRect(
+                    x: cardRect.minX,
+                    y: pageHeight - cardRect.maxY,
+                    width: cardRect.width,
+                    height: cardRect.height
+                )
+                ctx.setURL(validURL, for: flippedRect)
+            }
+        }
+    }
+
+    private static func exportTextDocumentPDF(document: VeritasDocument, assetDirectory: URL, contentMatchesTheme: Bool) -> Data {
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margin: CGFloat = 48.0
+        let contentWidth: CGFloat = pageBounds.width - margin * 2.0
+        let pageTopY: CGFloat = margin
+        let pageBottomY: CGFloat = pageBounds.height - margin
+        let maxBodyHeight: CGFloat = pageBottomY - pageTopY
+
+        let darkPaper = document.paperColor.isDarkPaper
+        let paperBG = UIColor(rgba: document.paperColor.lightColor)
+        let fgColor = darkPaper ? UIColor(white: 0.94, alpha: 1.0) : UIColor(white: 0.10, alpha: 1.0)
+        let secondaryColor = darkPaper ? UIColor(white: 0.65, alpha: 1.0) : UIColor(white: 0.45, alpha: 1.0)
+
+        let titleString = document.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Untitled Note"
+            : document.title
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 24, weight: .bold),
+            .foregroundColor: fgColor
+        ]
+        let measuredTitle = (titleString as NSString).boundingRect(
+            with: CGSize(width: contentWidth, height: 140),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: titleAttrs,
+            context: nil
+        )
+        let titleHeight = max(30.0, ceil(measuredTitle.height))
+        let page1BodyTopY = margin + titleHeight + 16.0
+
+        // Prepare attributed rich body with divider replacement & dark/light text normalization
+        let mutableBody: NSMutableAttributedString
+        if let rtf = document.richBodyRTFData,
+           let attr = try? NSMutableAttributedString(
+               data: rtf,
+               options: [.documentType: NSAttributedString.DocumentType.rtf],
+               documentAttributes: nil
+           ) {
+            mutableBody = attr
+        } else {
+            mutableBody = NSMutableAttributedString(
+                string: document.richBodyPlainText,
+                attributes: [
+                    .font: UIFont.systemFont(ofSize: 13.5),
+                    .foregroundColor: fgColor
+                ]
+            )
+        }
+
+        let dividerMarker = "[[VERITAS_DIVIDER]]"
+        while true {
+            let ns = mutableBody.string as NSString
+            let rng = ns.range(of: dividerMarker)
+            guard rng.location != NSNotFound else { break }
+            let divAttr = NSAttributedString(
+                string: "\n────────────────────────\n",
+                attributes: [
+                    .font: UIFont.systemFont(ofSize: 12.0),
+                    .foregroundColor: secondaryColor
+                ]
+            )
+            mutableBody.replaceCharacters(in: rng, with: divAttr)
+        }
+
+        mutableBody.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: mutableBody.length)) { val, range, _ in
+            if mutableBody.attribute(.link, at: range.location, effectiveRange: nil) != nil { return }
+            guard let col = val as? UIColor else {
+                mutableBody.addAttribute(.foregroundColor, value: fgColor, range: range)
+                return
+            }
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            guard col.getRed(&r, green: &g, blue: &b, alpha: &a) else { return }
+            let lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if (darkPaper && lum < 0.25) || (!darkPaper && lum > 0.80) {
+                mutableBody.addAttribute(.foregroundColor, value: fgColor, range: range)
+            }
+        }
+
+        let textStorage = NSTextStorage(attributedString: mutableBody)
+        let layoutManager = NSLayoutManager()
+        textStorage.addLayoutManager(layoutManager)
+
+        // Prepare images & tables mapped into the 516pt content column
+        enum TextDocItemPayload {
+            case image(VeritasImageObject)
+            case table(VeritasTableObject)
+        }
+        struct TextDocLayoutItem {
+            let docY: CGFloat
+            let localX: CGFloat
+            let width: CGFloat
+            let height: CGFloat
+            let wrapMode: TextFlowWrapMode
+            let payload: TextDocItemPayload
+        }
+
+        var allItems: [TextDocLayoutItem] = []
+        for img in document.images {
+            let rawW = max(24.0, CGFloat(img.rect.width))
+            let rawH = max(24.0, CGFloat(img.rect.height))
+            let scale = rawW > contentWidth ? (contentWidth / rawW) : 1.0
+            let w = rawW * scale
+            let h = min(maxBodyHeight - 8.0, rawH * scale)
+            let x = max(0.0, min(contentWidth - w, CGFloat(img.rect.x)))
+            let y = max(0.0, CGFloat(img.rect.y))
+            allItems.append(TextDocLayoutItem(docY: y, localX: x, width: w, height: h, wrapMode: img.textWrapMode, payload: .image(img)))
+        }
+        for tbl in document.tables {
+            let rawW = max(80.0, CGFloat(tbl.rect.width))
+            let rawH = max(36.0, CGFloat(tbl.rect.height))
+            let scale = rawW > contentWidth ? (contentWidth / rawW) : 1.0
+            let w = rawW * scale
+            let h = min(maxBodyHeight - 8.0, rawH * scale)
+            let x = max(0.0, min(contentWidth - w, CGFloat(tbl.rect.x)))
+            let y = max(0.0, CGFloat(tbl.rect.y))
+            allItems.append(TextDocLayoutItem(docY: y, localX: x, width: w, height: h, wrapMode: tbl.textWrapMode, payload: .table(tbl)))
+        }
+        allItems.sort { lhs, rhs in
+            if abs(lhs.docY - rhs.docY) > 0.5 { return lhs.docY < rhs.docY }
+            return lhs.localX < rhs.localX
+        }
+
+        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
+        return renderer.pdfData { ctx in
+            let totalGlyphs = layoutManager.numberOfGlyphs
+            var nextGlyphIndex = 0
+            var unplacedItems = allItems
+            var pageIndex = 0
+            var pageStartDocY: CGFloat = 0.0
+            var lastPageBodyOriginY: CGFloat = page1BodyTopY
+            var lastPageUsedBottomY: CGFloat = page1BodyTopY
+
+            func drawSingleTextDocItem(_ entry: TextDocLayoutItem, at origin: CGPoint, in cg: CGContext) {
+                switch entry.payload {
+                case .image(let imgObj):
                     let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
                     if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
-                        let target = CGRect(x: imgObj.rect.x, y: imgObj.rect.y + yShift, width: imgObj.rect.width, height: imgObj.rect.height)
+                        let target = CGRect(x: origin.x, y: origin.y, width: entry.width, height: entry.height)
                         cg.saveGState()
                         if abs(imgObj.rotation) > 1e-4 {
                             cg.translateBy(x: target.midX, y: target.midY)
@@ -585,122 +1166,232 @@ public enum PDFAndExportManager {
                         cg.draw(cgImg, in: target)
                         cg.restoreGState()
                     }
+                case .table(let tbl):
+                    var positioned = tbl
+                    positioned.rect = RectD(x: Double(origin.x), y: Double(origin.y), width: Double(entry.width), height: Double(entry.height))
+                    drawTables([positioned], yShift: 0, invertColor: darkPaper && contentMatchesTheme, in: cg)
+                }
+            }
+
+            while pageIndex == 0 || nextGlyphIndex < totalGlyphs || !unplacedItems.isEmpty {
+                if pageIndex > 500 { break }
+                let bodyTopY = (pageIndex == 0) ? page1BodyTopY : pageTopY
+                let availH = pageBottomY - bodyTopY
+
+                if nextGlyphIndex >= totalGlyphs, let firstItem = unplacedItems.first, firstItem.docY >= pageStartDocY + availH {
+                    pageStartDocY = firstItem.docY
                 }
 
-                let pageStrokes = document.strokes.filter { $0.pageIndex == idx }
+                var placedOnPage: [(localY: CGFloat, item: TextDocLayoutItem)] = []
+                var remainingAfterPage: [TextDocLayoutItem] = []
+                var exclusionPaths: [UIBezierPath] = []
 
-                // 2. Highlighters first (behind foreground ink), grouped by quantized alpha
-                // so overlapping strokes of the same opacity never self-darken while
-                // preserving custom highlighter opacity set by the user.
-                renderHighlightersGroupedByOpacity(
-                    pageStrokes.filter { $0.tool == .highlighter },
-                    yShift: yShift,
-                    in: cg
-                )
-
-                // 3. Shapes + centered labels
-                for shape in document.shapes where shape.pageIndex == idx {
-                    drawShape(shape, yShift: yShift, invertColor: pageAdaptsInk, preserveLightOnNativeDark: document.paperColor.isDarkPaper, in: cg)
-                }
-
-                // 4. Foreground vector ink
-                for stroke in pageStrokes where stroke.tool != .highlighter {
-                    drawStroke(stroke, yShift: yShift, invertColor: pageAdaptsInk, preserveLightOnNativeDark: document.paperColor.isDarkPaper, in: cg)
-                }
-
-                // 5. Seamless Tileable Active-Recall Tape strips
-                for tape in document.tapes where tape.pageIndex == idx {
-                    let pts = tape.pathPoints
-                    guard pts.count >= 2 else { continue }
-                    cg.saveGState()
-                    cg.setLineCap(.round)
-                    cg.setLineJoin(.round)
-                    cg.setLineWidth(CGFloat(tape.thickness))
-                    if tape.isRevealed || tape.pattern == .solid {
-                        let alpha = tape.isRevealed ? 0.20 : max(0.88, tape.color.a)
-                        let tapeColor = pageAdaptsInk ? tape.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper).withAlpha(alpha) : tape.color.withAlpha(alpha)
-                        cg.setStrokeColor(UIColor(rgba: tapeColor).cgColor)
+                for item in unplacedItems {
+                    if item.docY < pageStartDocY + availH {
+                        let localY = max(0.0, item.docY - pageStartDocY)
+                        if localY + item.height <= availH || localY == 0.0 {
+                            placedOnPage.append((localY, item))
+                            switch item.wrapMode {
+                            case .wrapSquare:
+                                let padRect = CGRect(
+                                    x: max(0.0, item.localX - 8.0),
+                                    y: max(0.0, localY - 6.0),
+                                    width: min(contentWidth - max(0.0, item.localX - 8.0), item.width + 16.0),
+                                    height: item.height + 12.0
+                                )
+                                exclusionPaths.append(UIBezierPath(rect: padRect))
+                            case .breakText:
+                                let bandRect = CGRect(
+                                    x: 0.0,
+                                    y: max(0.0, localY - 8.0),
+                                    width: contentWidth,
+                                    height: item.height + 16.0
+                                )
+                                exclusionPaths.append(UIBezierPath(rect: bandRect))
+                            case .inFront:
+                                break
+                            }
+                        } else {
+                            remainingAfterPage.append(item)
+                        }
                     } else {
-                        let tile = PaperCanvasUnderlayView.makeTapeTileImage(pattern: tape.pattern, baseColor: tape.color)
-                        cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
+                        remainingAfterPage.append(item)
                     }
-                    cg.move(to: CGPoint(x: pts[0].x, y: pts[0].y + yShift))
-                    for pt in pts.dropFirst() {
-                        cg.addLine(to: CGPoint(x: pt.x, y: pt.y + yShift))
-                    }
+                }
+                unplacedItems = remainingAfterPage
+
+                let container = NSTextContainer(size: CGSize(width: contentWidth, height: availH))
+                container.lineFragmentPadding = 0
+                container.exclusionPaths = exclusionPaths
+                layoutManager.addTextContainer(container)
+                let glyphRange = layoutManager.glyphRange(for: container)
+
+                // Avoid emitting a trailing completely empty page if exclusions blocked layout with 0 items
+                if pageIndex > 0 && glyphRange.length == 0 && placedOnPage.isEmpty && !unplacedItems.isEmpty {
+                    layoutManager.removeTextContainer(at: layoutManager.textContainers.count - 1)
+                    pageStartDocY += availH
+                    continue
+                }
+                if pageIndex > 0 && glyphRange.length == 0 && placedOnPage.isEmpty {
+                    layoutManager.removeTextContainer(at: layoutManager.textContainers.count - 1)
+                    break
+                }
+
+                ctx.beginPage(withBounds: pageBounds, pageInfo: [:])
+                let cg = ctx.cgContext
+                cg.setFillColor(paperBG.cgColor)
+                cg.fill(pageBounds)
+
+                if pageIndex == 0 {
+                    (titleString as NSString).draw(
+                        in: CGRect(x: margin, y: margin, width: contentWidth, height: titleHeight + 4.0),
+                        withAttributes: titleAttrs
+                    )
+                    cg.saveGState()
+                    cg.setStrokeColor(secondaryColor.withAlphaComponent(0.28).cgColor)
+                    cg.setLineWidth(0.75)
+                    let divY = margin + titleHeight + 6.0
+                    cg.move(to: CGPoint(x: margin, y: divY))
+                    cg.addLine(to: CGPoint(x: margin + contentWidth, y: divY))
                     cg.strokePath()
                     cg.restoreGState()
                 }
 
-                // 6. Styled text boxes
-                for box in document.textBoxes where box.pageIndex == idx {
-                    let baseFont = UIFont(name: box.fontFamily, size: CGFloat(box.fontSize))
-                        ?? UIFont.systemFont(ofSize: CGFloat(box.fontSize))
-                    var traits: UIFontDescriptor.SymbolicTraits = []
-                    if box.isBold { traits.insert(.traitBold) }
-                    if box.isItalic { traits.insert(.traitItalic) }
-                    let finalFont: UIFont
-                    if let desc = baseFont.fontDescriptor.withSymbolicTraits(traits) {
-                        finalFont = UIFont(descriptor: desc, size: CGFloat(box.fontSize))
-                    } else {
-                        finalFont = baseFont
-                    }
-
-                    let para = NSMutableParagraphStyle()
-                    switch box.textAlignmentRaw {
-                    case 1: para.alignment = .center
-                    case 2: para.alignment = .right
-                    default: para.alignment = box.isRTL ? .right : .left
-                    }
-
-                    var attrs: [NSAttributedString.Key: Any] = [
-                        .font: finalFont,
-                        .foregroundColor: UIColor(rgba: pageAdaptsInk ? box.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper) : box.color),
-                        .paragraphStyle: para
-                    ]
-                    if box.isUnderline {
-                        attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                    }
-                    let drawRect = CGRect(x: box.rect.x, y: box.rect.y + yShift, width: box.rect.width, height: box.rect.height)
-                    (box.text as NSString).draw(in: drawRect, withAttributes: attrs)
+                for placed in placedOnPage where placed.item.wrapMode != .inFront {
+                    drawSingleTextDocItem(
+                        placed.item,
+                        at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
+                        in: cg
+                    )
                 }
 
-                // 7. Tables & Mind Maps
-                drawTables(document.tables.filter { $0.pageIndex == idx }, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
-                drawMindMaps(document.mindMaps.filter { $0.pageIndex == idx }, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
+                if glyphRange.length > 0 {
+                    let textOrigin = CGPoint(x: margin, y: bodyTopY)
+                    layoutManager.drawBackground(forGlyphRange: glyphRange, at: textOrigin)
+                    layoutManager.drawGlyphs(forGlyphRange: glyphRange, at: textOrigin)
+                }
 
-                cumulativeY += page.height + 16.0
+                for placed in placedOnPage where placed.item.wrapMode == .inFront {
+                    drawSingleTextDocItem(
+                        placed.item,
+                        at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
+                        in: cg
+                    )
+                }
+
+                let usedTextBottom = glyphRange.length > 0 ? layoutManager.usedRect(for: container).maxY : 0.0
+                let usedItemsBottom = placedOnPage.map { $0.localY + $0.item.height }.max() ?? 0.0
+                lastPageBodyOriginY = bodyTopY
+                lastPageUsedBottomY = bodyTopY + max(usedTextBottom, usedItemsBottom)
+
+                let advancedGlyphs = NSMaxRange(glyphRange)
+                if advancedGlyphs <= nextGlyphIndex && placedOnPage.isEmpty && !unplacedItems.isEmpty {
+                    pageStartDocY += availH
+                } else {
+                    nextGlyphIndex = max(nextGlyphIndex, advancedGlyphs)
+                    pageStartDocY += availH
+                }
+                pageIndex += 1
+
+                if nextGlyphIndex >= totalGlyphs && unplacedItems.isEmpty {
+                    break
+                }
             }
-        }
-    }
 
-    private static func exportTextDocumentPDF(document: VeritasDocument, assetDirectory: URL, contentMatchesTheme: Bool) -> Data {
-        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
-        let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
-        return renderer.pdfData { ctx in
-            ctx.beginPage(withBounds: pageBounds, pageInfo: [:])
-            let cg = ctx.cgContext
-            cg.setFillColor(UIColor(rgba: document.paperColor.lightColor).cgColor)
-            cg.fill(pageBounds)
+            // Linked Excerpts section at end (paginating onto additional pages cleanly if needed)
+            let linkedExcerpts = document.textBoxes.filter { $0.deepLinkSource != nil }
+            if !linkedExcerpts.isEmpty {
+                var cursorY: CGFloat = (lastPageUsedBottomY > lastPageBodyOriginY + 2.0)
+                    ? (lastPageUsedBottomY + 24.0)
+                    : lastPageBodyOriginY
 
-            let darkPaper = document.paperColor.isDarkPaper
-            let fgColor = darkPaper ? UIColor(white: 0.94, alpha: 1) : UIColor(white: 0.10, alpha: 1)
-            let titleAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 24, weight: .bold),
-                .foregroundColor: fgColor
-            ]
-            (document.title as NSString).draw(in: CGRect(x: 48, y: 44, width: 516, height: 42), withAttributes: titleAttrs)
+                func beginExcerptPage() {
+                    ctx.beginPage(withBounds: pageBounds, pageInfo: [:])
+                    let cg = ctx.cgContext
+                    cg.setFillColor(paperBG.cgColor)
+                    cg.fill(pageBounds)
+                    cursorY = pageTopY
+                }
 
-            let bodyRect = CGRect(x: 48, y: 96, width: 516, height: 640)
-            if let rtf = document.richBodyRTFData,
-               let attr = try? NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil) {
-                attr.draw(in: bodyRect)
-            } else {
-                let bodyAttrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.systemFont(ofSize: 13.5),
+                if cursorY + 60.0 > pageBottomY {
+                    beginExcerptPage()
+                }
+
+                let sectionAttrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 12.0, weight: .semibold),
+                    .foregroundColor: secondaryColor
+                ]
+                ("Linked Excerpts" as NSString).draw(
+                    in: CGRect(x: margin, y: cursorY, width: contentWidth, height: 18.0),
+                    withAttributes: sectionAttrs
+                )
+                cursorY += 22.0
+
+                let cardSurface = darkPaper
+                    ? UIColor(red: 0.10, green: 0.13, blue: 0.20, alpha: 1.0)
+                    : UIColor(red: 0.96, green: 0.97, blue: 0.99, alpha: 1.0)
+                let cardBorder = darkPaper
+                    ? UIColor.white.withAlphaComponent(0.20)
+                    : UIColor.systemBlue.withAlphaComponent(0.28)
+                let excerptTextAttrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 12.5),
                     .foregroundColor: fgColor
                 ]
-                (document.richBodyPlainText as NSString).draw(in: bodyRect, withAttributes: bodyAttrs)
+                let sourceBadgeAttrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 10.5, weight: .semibold),
+                    .foregroundColor: UIColor.systemBlue
+                ]
+
+                for box in linkedExcerpts {
+                    guard let link = box.deepLinkSource else { continue }
+                    let bodyW = contentWidth - 28.0
+                    let excerptText = box.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let measuredText = (excerptText as NSString).boundingRect(
+                        with: CGSize(width: bodyW, height: maxBodyHeight - 48.0),
+                        options: [.usesLineFragmentOrigin, .usesFontLeading],
+                        attributes: excerptTextAttrs,
+                        context: nil
+                    )
+                    let textH = max(16.0, ceil(measuredText.height))
+                    let captionH: CGFloat = 16.0
+                    let cardH = min(maxBodyHeight, textH + captionH + 26.0)
+
+                    if cursorY + cardH > pageBottomY {
+                        beginExcerptPage()
+                    }
+
+                    let cg = ctx.cgContext
+                    let cardRect = CGRect(x: margin, y: cursorY, width: contentWidth, height: cardH)
+                    let cardPath = UIBezierPath(roundedRect: cardRect, cornerRadius: 10.0)
+
+                    cg.saveGState()
+                    cg.addPath(cardPath.cgPath)
+                    cg.setFillColor(cardSurface.cgColor)
+                    cg.fillPath()
+                    cg.addPath(cardPath.cgPath)
+                    cg.setStrokeColor(cardBorder.cgColor)
+                    cg.setLineWidth(1.0)
+                    cg.strokePath()
+
+                    let barRect = CGRect(x: cardRect.minX + 10.0, y: cardRect.minY + 10.0, width: 3.0, height: cardH - 20.0)
+                    let barPath = UIBezierPath(roundedRect: barRect, cornerRadius: 1.5)
+                    cg.addPath(barPath.cgPath)
+                    cg.setFillColor(UIColor.systemBlue.cgColor)
+                    cg.fillPath()
+
+                    (excerptText as NSString).draw(
+                        in: CGRect(x: cardRect.minX + 20.0, y: cardRect.minY + 10.0, width: bodyW, height: textH + 2.0),
+                        withAttributes: excerptTextAttrs
+                    )
+                    let caption = "From \(link.sourceNoteTitle) • p.\(link.sourcePageIndex + 1)"
+                    (caption as NSString).draw(
+                        in: CGRect(x: cardRect.minX + 20.0, y: cardRect.maxY - captionH - 8.0, width: bodyW, height: captionH),
+                        withAttributes: sourceBadgeAttrs
+                    )
+                    cg.restoreGState()
+
+                    cursorY += cardH + 10.0
+                }
             }
         }
     }
@@ -774,15 +1465,108 @@ public enum PDFAndExportManager {
         }
     }
 
+    /// Downsamples oversized raster images so the longest pixel edge is capped at `maxPixelEdge` (2048 px),
+    /// preserving aspect ratio and PNG alpha transparency while encoding opaque photos as JPEG (`0.88`).
+    public static func preparedImageAssetData(
+        from image: UIImage,
+        maxPixelEdge: CGFloat = 2048.0,
+        jpegQuality: CGFloat = 0.88
+    ) -> (data: Data, fileExtension: String)? {
+        let rawPixelW = image.size.width * image.scale
+        let rawPixelH = image.size.height * image.scale
+        guard rawPixelW > 0, rawPixelH > 0 else { return nil }
+
+        let hasAlpha: Bool = {
+            guard let cg = image.cgImage else { return false }
+            switch cg.alphaInfo {
+            case .first, .last, .premultipliedFirst, .premultipliedLast, .alphaOnly:
+                return true
+            case .none, .noneSkipFirst, .noneSkipLast:
+                return false
+            @unknown default:
+                return false
+            }
+        }()
+
+        let longestEdge = max(rawPixelW, rawPixelH)
+        let targetImage: UIImage
+        if longestEdge > maxPixelEdge || image.imageOrientation != .up || image.cgImage == nil {
+            let scale = longestEdge > maxPixelEdge ? (maxPixelEdge / longestEdge) : 1.0
+            let targetSize = CGSize(
+                width: max(1.0, (rawPixelW * scale).rounded()),
+                height: max(1.0, (rawPixelH * scale).rounded())
+            )
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            format.opaque = !hasAlpha
+            targetImage = UIGraphicsImageRenderer(size: targetSize, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: targetSize))
+            }
+        } else {
+            targetImage = image
+        }
+
+        if hasAlpha, let png = targetImage.pngData() {
+            return (png, "png")
+        }
+        if let jpg = targetImage.jpegData(compressionQuality: jpegQuality) {
+            return (jpg, "jpg")
+        }
+        if let png = targetImage.pngData() {
+            return (png, "png")
+        }
+        return nil
+    }
+
+    /// Loads and downsamples an image file URL via ImageIO without decoding oversized source bitmaps into RAM.
+    public static func downsampledImage(at url: URL, maxPixelEdge: CGFloat = 2048.0) -> UIImage? {
+        let sourceOpts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOpts as CFDictionary) else {
+            return UIImage(contentsOfFile: url.path)
+        }
+        return downsampledImage(from: source, maxPixelEdge: maxPixelEdge) ?? UIImage(contentsOfFile: url.path)
+    }
+
+    /// Loads and downsamples encoded image bytes via ImageIO without decoding oversized source bitmaps into RAM.
+    public static func downsampledImage(data: Data, maxPixelEdge: CGFloat = 2048.0) -> UIImage? {
+        let sourceOpts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOpts as CFDictionary) else {
+            return UIImage(data: data)
+        }
+        return downsampledImage(from: source, maxPixelEdge: maxPixelEdge) ?? UIImage(data: data)
+    }
+
+    private static func downsampledImage(from source: CGImageSource, maxPixelEdge: CGFloat) -> UIImage? {
+        var targetMax = maxPixelEdge
+        if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let pxW = props[kCGImagePropertyPixelWidth] as? CGFloat,
+           let pxH = props[kCGImagePropertyPixelHeight] as? CGFloat,
+           max(pxW, pxH) > 0 {
+            targetMax = min(maxPixelEdge, max(pxW, pxH))
+        }
+        let thumbOpts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: targetMax
+        ]
+        guard let cgImg = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOpts as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImg)
+    }
+
     /// Exports non-empty pages as high-resolution PNG images (skipping blank pages unless all pages are blank).
     public static func exportPageImages(
         document: VeritasDocument,
         assetDirectory: URL,
+        stickersDirectory: URL? = nil,
         contentMatchesTheme: Bool = true
     ) -> [Data] {
         let pdfData = exportVectorPDF(
             document: document,
             assetDirectory: assetDirectory,
+            stickersDirectory: stickersDirectory,
             contentMatchesTheme: contentMatchesTheme
         )
         guard let pdf = PDFDocument(data: pdfData) else { return [] }

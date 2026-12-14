@@ -6031,9 +6031,8 @@ extension VeritasCanvasPaneView {
     }
 
     func insertImageIntoCurrentNote(_ uiImage: UIImage, at explicitCanvasPoint: Vec2? = nil) {
-        guard let imageData = uiImage.jpegData(compressionQuality: 0.90) ?? uiImage.pngData() else { return }
-        let ext = uiImage.jpegData(compressionQuality: 0.90) != nil ? "jpg" : "png" 
-        let filename = store.importDeduplicatedAssetData(imageData, fileExtension: ext)
+        guard let prepared = PDFAndExportManager.preparedImageAssetData(from: uiImage) else { return }
+        let filename = store.importDeduplicatedAssetData(prepared.data, fileExtension: prepared.fileExtension)
 
         let aspect = max(0.2, min(4.0, Double(uiImage.size.height / max(uiImage.size.width, 1))))
         let visibleCenter = explicitCanvasPoint ?? viewport.viewToCanvas(

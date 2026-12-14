@@ -43,6 +43,18 @@ public struct RecognizedPageSnippet: Codable, Hashable, Sendable {
     }
 }
 
+public struct IndexedPageSourceKey: Hashable, Sendable {
+    public let noteIDString: String
+    public let pageIndex: Int
+    public let sourceType: String
+
+    public init(noteIDString: String, pageIndex: Int, sourceType: String) {
+        self.noteIDString = noteIDString
+        self.pageIndex = pageIndex
+        self.sourceType = sourceType
+    }
+}
+
 /// On-device SQLite FTS5 full-text index storing recognized handwriting, typed text, and PDF text
 /// alongside normalized spatial bounding boxes for instant search-and-highlight navigation.
 public final class SQLiteFTS5Index {
@@ -256,6 +268,90 @@ public final class SQLiteFTS5Index {
             sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
             sqlite3_bind_int(stmt, 2, Int32(startPageIndex))
             sqlite3_step(stmt)
+        }
+    }
+
+    /// Returns distinct `(note_id, page_index, source_type)` combinations currently stored in FTS5.
+    public func allIndexedPageSources() throws -> [IndexedPageSourceKey] {
+        try queue.sync {
+            let sql = "SELECT DISTINCT note_id, page_index, source_type FROM search_fts;"
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
+            defer { sqlite3_finalize(stmt) }
+            var results: [IndexedPageSourceKey] = []
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                guard let idPtr = sqlite3_column_text(stmt, 0) else { continue }
+                let noteIDStr = String(cString: idPtr)
+                let pageIdx = Int(sqlite3_column_int(stmt, 1))
+                let srcType = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
+                results.append(IndexedPageSourceKey(noteIDString: noteIDStr, pageIndex: pageIdx, sourceType: srcType))
+            }
+            return results
+        }
+    }
+
+    /// Atomically purges stale note rows, out-of-range page rows, and missing-asset source rows.
+    public func deleteStaleEntries(
+        noteIDStrings: Set<String>,
+        pageEntries: [(noteIDString: String, pageIndex: Int)],
+        pageSourceEntries: [(noteIDString: String, pageIndex: Int, sourceType: String)]
+    ) throws {
+        guard !noteIDStrings.isEmpty || !pageEntries.isEmpty || !pageSourceEntries.isEmpty else { return }
+        try queue.sync {
+            try execute("BEGIN IMMEDIATE TRANSACTION;")
+            do {
+                let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+                if !noteIDStrings.isEmpty {
+                    let sql = "DELETE FROM search_fts WHERE note_id = ?;"
+                    var stmt: OpaquePointer?
+                    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
+                    defer { sqlite3_finalize(stmt) }
+                    for idStr in noteIDStrings {
+                        sqlite3_reset(stmt)
+                        sqlite3_clear_bindings(stmt)
+                        sqlite3_bind_text(stmt, 1, idStr, -1, transient)
+                        sqlite3_step(stmt)
+                    }
+                }
+                if !pageEntries.isEmpty {
+                    let sql = "DELETE FROM search_fts WHERE note_id = ? AND page_index = ?;"
+                    var stmt: OpaquePointer?
+                    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
+                    defer { sqlite3_finalize(stmt) }
+                    for entry in pageEntries {
+                        sqlite3_reset(stmt)
+                        sqlite3_clear_bindings(stmt)
+                        sqlite3_bind_text(stmt, 1, entry.noteIDString, -1, transient)
+                        sqlite3_bind_int(stmt, 2, Int32(entry.pageIndex))
+                        sqlite3_step(stmt)
+                    }
+                }
+                if !pageSourceEntries.isEmpty {
+                    let sql = "DELETE FROM search_fts WHERE note_id = ? AND page_index = ? AND source_type = ?;"
+                    var stmt: OpaquePointer?
+                    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
+                    defer { sqlite3_finalize(stmt) }
+                    for entry in pageSourceEntries {
+                        sqlite3_reset(stmt)
+                        sqlite3_clear_bindings(stmt)
+                        sqlite3_bind_text(stmt, 1, entry.noteIDString, -1, transient)
+                        sqlite3_bind_int(stmt, 2, Int32(entry.pageIndex))
+                        sqlite3_bind_text(stmt, 3, entry.sourceType, -1, transient)
+                        sqlite3_step(stmt)
+                    }
+                }
+                try execute("COMMIT TRANSACTION;")
+            } catch {
+                try? execute("ROLLBACK TRANSACTION;")
+                throw error
+            }
+        }
+    }
+
+    /// Wipes every indexed row from the persistent FTS5 table.
+    public func clearAll() throws {
+        try queue.sync {
+            try execute("DELETE FROM search_fts;")
         }
     }
 

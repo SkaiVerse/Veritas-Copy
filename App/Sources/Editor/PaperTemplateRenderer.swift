@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 import DocumentModel
 
 /// Procedural paper background renderer (Dot, College/Narrow/Wide Rule, Grid, Cornell, Isometric),
@@ -526,9 +527,43 @@ public struct PaperCanvasUnderlayView: View {
 
     private static let imageCache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
-        c.countLimit = 96
+        c.countLimit = 48
+        c.totalCostLimit = 64 * 1024 * 1024
         return c
     }()
+
+    private static func decodedImageByteCost(_ image: UIImage) -> Int {
+        if let cg = image.cgImage {
+            return max(1, cg.bytesPerRow * cg.height)
+        }
+        let w = Int((image.size.width * image.scale).rounded())
+        let h = Int((image.size.height * image.scale).rounded())
+        return max(1, w * h * 4)
+    }
+
+    private static func loadBoundedCanvasImage(at url: URL, maxPixelDimension: CGFloat = 1800.0) -> UIImage? {
+        let sourceOpts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOpts as CFDictionary) else {
+            return UIImage(contentsOfFile: url.path)
+        }
+        var targetMax = maxPixelDimension
+        if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let pxW = props[kCGImagePropertyPixelWidth] as? CGFloat,
+           let pxH = props[kCGImagePropertyPixelHeight] as? CGFloat,
+           max(pxW, pxH) > 0 {
+            targetMax = min(maxPixelDimension, max(pxW, pxH))
+        }
+        let thumbOpts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: targetMax
+        ]
+        if let cgImg = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOpts as CFDictionary) {
+            return UIImage(cgImage: cgImg)
+        }
+        return UIImage(contentsOfFile: url.path)
+    }
 
     private func drawEmbeddedImages(in ctx: inout GraphicsContext) {
         guard !document.images.isEmpty else { return }
@@ -544,8 +579,8 @@ public struct PaperCanvasUnderlayView: View {
         let uiImage: UIImage?
         if let cached = Self.imageCache.object(forKey: cacheKey) {
             uiImage = cached
-        } else if let loaded = UIImage(contentsOfFile: fileURL.path) {
-            Self.imageCache.setObject(loaded, forKey: cacheKey)
+        } else if let loaded = Self.loadBoundedCanvasImage(at: fileURL) {
+            Self.imageCache.setObject(loaded, forKey: cacheKey, cost: Self.decodedImageByteCost(loaded))
             uiImage = loaded
         } else {
             uiImage = nil
@@ -611,8 +646,8 @@ public struct PaperCanvasUnderlayView: View {
                 let key = url.path as NSString
                 if let cached = Self.imageCache.object(forKey: key) {
                     found = cached; break
-                } else if let loaded = UIImage(contentsOfFile: url.path) {
-                    Self.imageCache.setObject(loaded, forKey: key)
+                } else if let loaded = Self.loadBoundedCanvasImage(at: url) {
+                    Self.imageCache.setObject(loaded, forKey: key, cost: Self.decodedImageByteCost(loaded))
                     found = loaded; break
                 }
             }
@@ -625,7 +660,7 @@ public struct PaperCanvasUnderlayView: View {
                 uiImage = cached
             } else {
                 let rendered = builtIn.image(width: CGFloat(max(120, bucket)), scale: 2.0)
-                Self.imageCache.setObject(rendered, forKey: key)
+                Self.imageCache.setObject(rendered, forKey: key, cost: Self.decodedImageByteCost(rendered))
                 uiImage = rendered
             }
         } else {

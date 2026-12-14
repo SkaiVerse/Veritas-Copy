@@ -1504,7 +1504,7 @@ public struct NoteEditorView: View {
                 ImageFileDocumentPicker { url in
                     let accessed = url.startAccessingSecurityScopedResource()
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                    if let data = try? Data(contentsOf: url), let img = UIImage(data: data) {
+                    if let img = PDFAndExportManager.downsampledImage(at: url, maxPixelEdge: 2048.0) {
                         insertPickedImage(img, into: targetRole)
                     }
                     PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
@@ -1656,9 +1656,8 @@ public struct NoteEditorView: View {
             return
         }
         // Fallback when target pane is a TextDocument
-        guard let imageData = uiImage.jpegData(compressionQuality: 0.90) ?? uiImage.pngData() else { return }
-        let ext = uiImage.jpegData(compressionQuality: 0.90) != nil ? "jpg" : "png"
-        let filename = store.importDeduplicatedAssetData(imageData, fileExtension: ext)
+        guard let prepared = PDFAndExportManager.preparedImageAssetData(from: uiImage) else { return }
+        let filename = store.importDeduplicatedAssetData(prepared.data, fileExtension: prepared.fileExtension)
         let aspect = max(0.2, min(4.0, Double(uiImage.size.height / max(uiImage.size.width, 1))))
         mutateDocument(for: role) { targetDoc in
             let targetW = 280.0
@@ -1755,6 +1754,7 @@ public struct NoteEditorView: View {
         let data = PDFAndExportManager.exportVectorPDF(
             document: targetDoc,
             assetDirectory: targetDir,
+            stickersDirectory: store.stickersDirectory,
             contentMatchesTheme: settings.contentMatchesTheme
         )
         let safeTitle = targetDoc.title.replacingOccurrences(of: "/", with: "-")
@@ -2452,7 +2452,9 @@ private struct AudioRecordingsSheet: View {
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 if isActiveTrack { audioManager.stopPlayback() }
-                                try? FileManager.default.removeItem(at: fileURL)
+                                if !VeritasLibraryStore.isContentAddressedAssetName(track.filename) {
+                                    try? FileManager.default.removeItem(at: fileURL)
+                                }
                                 document.audioTracks.remove(at: idx)
                             } label: {
                                 Label("Delete", systemImage: "trash")
@@ -2564,7 +2566,7 @@ private struct PhotoLibraryPickerView: UIViewControllerRepresentable {
                 }
             }
             group.notify(queue: .main) {
-                let images = collector.items.compactMap { UIImage(data: $0) }
+                let images = collector.items.compactMap { PDFAndExportManager.downsampledImage(data: $0, maxPixelEdge: 2048.0) }
                 if !images.isEmpty {
                     self.parent.onSelect(images)
                 }

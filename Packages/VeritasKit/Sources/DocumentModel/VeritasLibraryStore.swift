@@ -27,12 +27,71 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     public let assetsDirectory: URL
     public let thumbnailsDirectory: URL
     private let manifestURL: URL
+    private let linksAndTagsIndexURL: URL
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
     private let ioQueue = DispatchQueue(label: "com.veritas.library.io", qos: .utility)
     private var pendingDocSaves: [UUID: DispatchWorkItem] = [:]
     private var pendingManifestSave: DispatchWorkItem?
+    private var pendingLinksTagsSave: DispatchWorkItem?
     private var cachedExcerptLinksByDocID: [UUID: [VeritasDeepLinkSource]] = [:]
+    private let linksTagsLock = NSLock()
+    private var cachedLinksAndTagsIndex: LinksAndTagsDiskIndex?
+
+    private static let linksAndTagsIndexSchemaVersion = 1
+
+    private struct IndexedOutgoingLink: Codable, Sendable {
+        let id: UUID
+        let citingPageIndex: Int
+        let citingRect: RectD
+        let sourceNoteID: UUID
+        let sourcePageIndex: Int
+        let sourceNormalizedRect: RectD
+        let previewText: String
+    }
+
+    private struct IndexedTaggedItem: Codable, Sendable {
+        let pageID: UUID
+        let pageIndex: Int
+        let pageWidth: Double
+        let pageHeight: Double
+        let tags: [String]
+        let hasPDF: Bool
+        let mediaID: UUID?
+        let mediaKind: String?
+        let mediaTitle: String?
+        let mediaRect: RectD?
+    }
+
+    private struct IndexedNoteLinksAndTagsEntry: Codable, Sendable {
+        let noteID: UUID
+        let noteTitle: String
+        let subjectID: UUID?
+        let modifiedAt: Date
+        var isDeleted: Bool
+        let outgoingLinks: [IndexedOutgoingLink]
+        let taggedItems: [IndexedTaggedItem]
+    }
+
+    private struct LinksAndTagsDiskIndex: Codable, Sendable {
+        var schemaVersion: Int
+        var entries: [String: IndexedNoteLinksAndTagsEntry]
+
+        init(schemaVersion: Int = VeritasLibraryStore.linksAndTagsIndexSchemaVersion, entries: [String: IndexedNoteLinksAndTagsEntry] = [:]) {
+            self.schemaVersion = schemaVersion
+            self.entries = entries
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case schemaVersion, entries
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 0
+            entries = try c.decodeIfPresent([String: IndexedNoteLinksAndTagsEntry].self, forKey: .entries) ?? [:]
+        }
+    }
 
     public init(rootDirectory: URL? = nil) {
         let base: URL
@@ -52,6 +111,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         self.thumbnailsDirectory = caches.appendingPathComponent("Thumbnails", isDirectory: true)
         self.manifestURL = base.appendingPathComponent("manifest.json")
+        self.linksAndTagsIndexURL = base.appendingPathComponent("links_and_tags_index.json")
 
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
@@ -98,6 +158,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             if didMutate {
                 try? saveManifest(loaded)
             }
+            scheduleLinksAndTagsWarmup(expectedSummaryCount: loaded.summaries.count)
             return loaded
         }
 
@@ -121,10 +182,12 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             settings: VeritasSettings()
         )
         try? saveManifest(manifest)
+        scheduleLinksAndTagsWarmup(expectedSummaryCount: manifest.summaries.count)
         return manifest
     }
 
     public func saveManifest(_ manifest: LibraryManifest) throws {
+        syncLinksAndTagsDeletionFlags(from: manifest.summaries)
         try ioQueue.sync {
             pendingManifestSave?.cancel()
             pendingManifestSave = nil
@@ -134,6 +197,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     }
 
     public func scheduleSaveManifest(_ manifest: LibraryManifest, debounce: TimeInterval = 0.45) {
+        syncLinksAndTagsDeletionFlags(from: manifest.summaries)
         ioQueue.async { [weak self] in
             guard let self else { return }
             self.pendingManifestSave?.cancel()
@@ -468,6 +532,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                 if lower.hasSuffix("filename") || lower == "filename" {
                     if let str = child as? String, !str.isEmpty {
                         names.insert(str)
+                        let last = (str as NSString).lastPathComponent
+                        if !last.isEmpty { names.insert(last) }
                     }
                 } else {
                     collectAssetNames(from: child, into: &names)
@@ -557,6 +623,11 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         let fm = FileManager.default
         var referenced = referencedAssetFilenames()
         referenced.formUnion(additionalReferencedNames)
+        if let stickerFiles = try? fm.contentsOfDirectory(at: stickersDirectory, includingPropertiesForKeys: nil) {
+            for sf in stickerFiles where !sf.lastPathComponent.hasPrefix(".") {
+                referenced.insert(sf.lastPathComponent)
+            }
+        }
         var removedFiles = 0
         var bytes: Int64 = 0
 
@@ -615,6 +686,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             let data = try encoder.encode(document)
             try data.write(to: noteURL(for: document.id), options: .atomic)
         }
+        upsertLinksAndTagsEntry(for: document, immediateDiskSave: true)
         if let affectedBacklinks, !affectedBacklinks.isEmpty {
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affectedBacklinks)
@@ -627,6 +699,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         let docID = document.id
         let url = noteURL(for: docID)
         let adaptiveDebounce = document.strokes.count > 1200 ? max(debounce, 1.25) : debounce
+        upsertLinksAndTagsEntry(for: document, immediateDiskSave: false)
         ioQueue.async { [weak self] in
             guard let self else { return }
             self.pendingDocSaves[docID]?.cancel()
@@ -761,150 +834,361 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return "#\(stripped)"
     }
 
-    /// Scans active notes for excerpts referencing `targetNoteID`, grouped by `sourcePageIndex`.
-    public func loadBacklinks(forNoteID targetNoteID: UUID) -> [Int: [VeritasBacklinkReference]] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
-        var result: [Int: [VeritasBacklinkReference]] = [:]
+    // MARK: - Incremental Persistent Index for Backlinks & Page-Level Tags
 
+    private static func buildLinksAndTagsEntry(from doc: VeritasDocument) -> IndexedNoteLinksAndTagsEntry {
+        var outgoing: [IndexedOutgoingLink] = []
+        for img in doc.images {
+            guard let link = img.deepLinkSource else { continue }
+            let preview = (link.excerptPreviewText?.isEmpty == false)
+                ? link.excerptPreviewText!
+                : "Visual Excerpt"
+            outgoing.append(IndexedOutgoingLink(
+                id: img.id,
+                citingPageIndex: img.pageIndex,
+                citingRect: img.rect,
+                sourceNoteID: link.sourceNoteID,
+                sourcePageIndex: max(0, link.sourcePageIndex),
+                sourceNormalizedRect: link.normalizedRect,
+                previewText: preview
+            ))
+        }
+        for box in doc.textBoxes {
+            guard let link = box.deepLinkSource else { continue }
+            let trimmed = box.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let preview = trimmed.isEmpty
+                ? (link.excerptPreviewText ?? "Text Excerpt")
+                : String(trimmed.prefix(80))
+            outgoing.append(IndexedOutgoingLink(
+                id: box.id,
+                citingPageIndex: box.pageIndex,
+                citingRect: box.rect,
+                sourceNoteID: link.sourceNoteID,
+                sourcePageIndex: max(0, link.sourcePageIndex),
+                sourceNormalizedRect: link.normalizedRect,
+                previewText: preview
+            ))
+        }
+
+        func pageInfo(for idx: Int) -> VeritasPage? {
+            if doc.pages.indices.contains(idx) { return doc.pages[idx] }
+            return doc.pages.first
+        }
+
+        var tagged: [IndexedTaggedItem] = []
+        for page in doc.pages where !page.tags.isEmpty {
+            let normalized = page.tags.compactMap { Self.normalizePageTag($0) }
+            guard !normalized.isEmpty else { continue }
+            tagged.append(IndexedTaggedItem(
+                pageID: page.id,
+                pageIndex: page.index,
+                pageWidth: page.width,
+                pageHeight: page.height,
+                tags: Array(Set(normalized)).sorted(),
+                hasPDF: page.pdfAssetFilename != nil,
+                mediaID: nil,
+                mediaKind: nil,
+                mediaTitle: nil,
+                mediaRect: nil
+            ))
+        }
+        for img in doc.images where !img.tags.isEmpty {
+            let normalized = img.tags.compactMap { Self.normalizePageTag($0) }
+            guard !normalized.isEmpty, let pg = pageInfo(for: img.pageIndex) else { continue }
+            tagged.append(IndexedTaggedItem(
+                pageID: pg.id,
+                pageIndex: max(0, min(img.pageIndex, max(0, doc.pages.count - 1))),
+                pageWidth: pg.width,
+                pageHeight: pg.height,
+                tags: Array(Set(normalized)).sorted(),
+                hasPDF: pg.pdfAssetFilename != nil,
+                mediaID: img.id,
+                mediaKind: "image",
+                mediaTitle: "Image",
+                mediaRect: img.rect
+            ))
+        }
+        for st in doc.stickers where !st.tags.isEmpty {
+            let normalized = st.tags.compactMap { Self.normalizePageTag($0) }
+            guard !normalized.isEmpty, let pg = pageInfo(for: st.pageIndex) else { continue }
+            tagged.append(IndexedTaggedItem(
+                pageID: pg.id,
+                pageIndex: max(0, min(st.pageIndex, max(0, doc.pages.count - 1))),
+                pageWidth: pg.width,
+                pageHeight: pg.height,
+                tags: Array(Set(normalized)).sorted(),
+                hasPDF: pg.pdfAssetFilename != nil,
+                mediaID: st.id,
+                mediaKind: "sticker",
+                mediaTitle: st.stickerKind.replacingOccurrences(of: "_", with: " ").capitalized,
+                mediaRect: st.rect
+            ))
+        }
+        for emb in doc.mediaEmbeds where !emb.tags.isEmpty {
+            let normalized = emb.tags.compactMap { Self.normalizePageTag($0) }
+            guard !normalized.isEmpty, let pg = pageInfo(for: emb.pageIndex) else { continue }
+            tagged.append(IndexedTaggedItem(
+                pageID: pg.id,
+                pageIndex: max(0, min(emb.pageIndex, max(0, doc.pages.count - 1))),
+                pageWidth: pg.width,
+                pageHeight: pg.height,
+                tags: Array(Set(normalized)).sorted(),
+                hasPDF: pg.pdfAssetFilename != nil,
+                mediaID: emb.id,
+                mediaKind: "media",
+                mediaTitle: emb.title,
+                mediaRect: emb.rect
+            ))
+        }
+
+        return IndexedNoteLinksAndTagsEntry(
+            noteID: doc.id,
+            noteTitle: doc.title,
+            subjectID: doc.subjectId,
+            modifiedAt: doc.modifiedAt,
+            isDeleted: doc.deletedAt != nil,
+            outgoingLinks: outgoing,
+            taggedItems: tagged
+        )
+    }
+
+    private func noteFileCountOnDisk() -> Int {
+        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        return files.reduce(into: 0) { count, url in
+            if url.lastPathComponent.hasSuffix(".veritas.json") { count += 1 }
+        }
+    }
+
+    private func rebuildLinksAndTagsIndexFromDisk() -> LinksAndTagsDiskIndex {
+        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        var entries: [String: IndexedNoteLinksAndTagsEntry] = [:]
         for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
             let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
             guard let id = UUID(uuidString: rawID),
-                  let doc = try? loadDocument(id: id),
-                  doc.deletedAt == nil else { continue }
+                  let doc = try? loadDocument(id: id) else { continue }
+            entries[doc.id.uuidString] = Self.buildLinksAndTagsEntry(from: doc)
+        }
+        return LinksAndTagsDiskIndex(schemaVersion: Self.linksAndTagsIndexSchemaVersion, entries: entries)
+    }
 
-            for img in doc.images {
-                guard let link = img.deepLinkSource, link.sourceNoteID == targetNoteID else { continue }
-                let preview = (link.excerptPreviewText?.isEmpty == false)
-                    ? link.excerptPreviewText!
-                    : "Visual Excerpt"
-                let ref = VeritasBacklinkReference(
-                    id: img.id,
-                    citingNoteID: doc.id,
-                    citingNoteTitle: doc.title,
-                    citingPageIndex: img.pageIndex,
-                    citingRect: img.rect,
-                    sourcePageIndex: max(0, link.sourcePageIndex),
-                    sourceNormalizedRect: link.normalizedRect,
-                    previewText: preview
-                )
-                result[max(0, link.sourcePageIndex), default: []].append(ref)
+    private func writeLinksAndTagsIndexToDisk(_ index: LinksAndTagsDiskIndex) {
+        if let data = try? encoder.encode(index) {
+            try? data.write(to: linksAndTagsIndexURL, options: .atomic)
+        }
+    }
+
+    private func scheduleLinksAndTagsIndexDiskPersist(immediate: Bool) {
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            self.pendingLinksTagsSave?.cancel()
+            if immediate {
+                self.pendingLinksTagsSave = nil
+                self.linksTagsLock.lock()
+                let snapshot = self.cachedLinksAndTagsIndex
+                self.linksTagsLock.unlock()
+                if let snapshot {
+                    self.writeLinksAndTagsIndexToDisk(snapshot)
+                }
+                return
             }
+            let item = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.linksTagsLock.lock()
+                let snapshot = self.cachedLinksAndTagsIndex
+                self.linksTagsLock.unlock()
+                if let snapshot {
+                    self.writeLinksAndTagsIndexToDisk(snapshot)
+                }
+            }
+            self.pendingLinksTagsSave = item
+            self.ioQueue.asyncAfter(deadline: .now() + 0.5, execute: item)
+        }
+    }
 
-            for box in doc.textBoxes {
-                guard let link = box.deepLinkSource, link.sourceNoteID == targetNoteID else { continue }
-                let trimmed = box.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                let preview = trimmed.isEmpty
-                    ? (link.excerptPreviewText ?? "Text Excerpt")
-                    : String(trimmed.prefix(80))
+    private func ensureLinksAndTagsIndexLoaded(expectedSummaryCount: Int? = nil) -> LinksAndTagsDiskIndex {
+        linksTagsLock.lock()
+        if let existing = cachedLinksAndTagsIndex {
+            linksTagsLock.unlock()
+            return existing
+        }
+        linksTagsLock.unlock()
+
+        let diskCount = noteFileCountOnDisk()
+        var resolved: LinksAndTagsDiskIndex?
+        if let data = try? Data(contentsOf: linksAndTagsIndexURL),
+           let decoded = try? decoder.decode(LinksAndTagsDiskIndex.self, from: data),
+           decoded.schemaVersion == Self.linksAndTagsIndexSchemaVersion,
+           decoded.entries.count == diskCount,
+           (expectedSummaryCount == nil || decoded.entries.count == expectedSummaryCount) {
+            resolved = decoded
+        }
+
+        if resolved == nil {
+            let rebuilt = rebuildLinksAndTagsIndexFromDisk()
+            writeLinksAndTagsIndexToDisk(rebuilt)
+            resolved = rebuilt
+        }
+
+        let finalIndex = resolved!
+        linksTagsLock.lock()
+        if let concurrent = cachedLinksAndTagsIndex {
+            linksTagsLock.unlock()
+            return concurrent
+        }
+        cachedLinksAndTagsIndex = finalIndex
+        linksTagsLock.unlock()
+        return finalIndex
+    }
+
+    private func scheduleLinksAndTagsWarmup(expectedSummaryCount: Int) {
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            let diskCount = self.noteFileCountOnDisk()
+            self.linksTagsLock.lock()
+            let current = self.cachedLinksAndTagsIndex
+            self.linksTagsLock.unlock()
+            if let current,
+               current.schemaVersion == Self.linksAndTagsIndexSchemaVersion,
+               current.entries.count == diskCount,
+               current.entries.count == expectedSummaryCount {
+                return
+            }
+            if let data = try? Data(contentsOf: self.linksAndTagsIndexURL),
+               let decoded = try? self.decoder.decode(LinksAndTagsDiskIndex.self, from: data),
+               decoded.schemaVersion == Self.linksAndTagsIndexSchemaVersion,
+               decoded.entries.count == diskCount,
+               decoded.entries.count == expectedSummaryCount {
+                self.linksTagsLock.lock()
+                if self.cachedLinksAndTagsIndex == nil {
+                    self.cachedLinksAndTagsIndex = decoded
+                }
+                self.linksTagsLock.unlock()
+                return
+            }
+            let rebuilt = self.rebuildLinksAndTagsIndexFromDisk()
+            self.linksTagsLock.lock()
+            self.cachedLinksAndTagsIndex = rebuilt
+            self.linksTagsLock.unlock()
+            self.writeLinksAndTagsIndexToDisk(rebuilt)
+        }
+    }
+
+    private func upsertLinksAndTagsEntry(for document: VeritasDocument, immediateDiskSave: Bool) {
+        let entry = Self.buildLinksAndTagsEntry(from: document)
+        linksTagsLock.lock()
+        let hadIndex = (cachedLinksAndTagsIndex != nil)
+        if hadIndex {
+            cachedLinksAndTagsIndex?.entries[document.id.uuidString] = entry
+        }
+        linksTagsLock.unlock()
+
+        if hadIndex {
+            scheduleLinksAndTagsIndexDiskPersist(immediate: immediateDiskSave)
+        } else {
+            ioQueue.async { [weak self] in
+                guard let self else { return }
+                _ = self.ensureLinksAndTagsIndexLoaded()
+                self.linksTagsLock.lock()
+                self.cachedLinksAndTagsIndex?.entries[document.id.uuidString] = entry
+                let snapshot = self.cachedLinksAndTagsIndex
+                self.linksTagsLock.unlock()
+                if let snapshot {
+                    self.writeLinksAndTagsIndexToDisk(snapshot)
+                }
+            }
+        }
+    }
+
+    private func removeLinksAndTagsEntry(for noteID: UUID) {
+        linksTagsLock.lock()
+        let hadIndex = (cachedLinksAndTagsIndex != nil)
+        if hadIndex {
+            cachedLinksAndTagsIndex?.entries.removeValue(forKey: noteID.uuidString)
+        }
+        linksTagsLock.unlock()
+
+        if hadIndex {
+            scheduleLinksAndTagsIndexDiskPersist(immediate: true)
+        } else {
+            ioQueue.async { [weak self] in
+                guard let self else { return }
+                _ = self.ensureLinksAndTagsIndexLoaded()
+                self.linksTagsLock.lock()
+                self.cachedLinksAndTagsIndex?.entries.removeValue(forKey: noteID.uuidString)
+                let snapshot = self.cachedLinksAndTagsIndex
+                self.linksTagsLock.unlock()
+                if let snapshot {
+                    self.writeLinksAndTagsIndexToDisk(snapshot)
+                }
+            }
+        }
+    }
+
+    private func syncLinksAndTagsDeletionFlags(from summaries: [NoteCardSummary]) {
+        let deletedByID = Dictionary(uniqueKeysWithValues: summaries.map { ($0.id.uuidString, $0.deletedAt != nil) })
+        var didMutate = false
+        linksTagsLock.lock()
+        if var idx = cachedLinksAndTagsIndex {
+            for (key, isDel) in deletedByID {
+                if var entry = idx.entries[key], entry.isDeleted != isDel {
+                    entry.isDeleted = isDel
+                    idx.entries[key] = entry
+                    didMutate = true
+                }
+            }
+            if didMutate {
+                cachedLinksAndTagsIndex = idx
+            }
+        }
+        linksTagsLock.unlock()
+        if didMutate {
+            scheduleLinksAndTagsIndexDiskPersist(immediate: false)
+        }
+    }
+
+    /// Reads active backlinks referencing `targetNoteID` from the O(1)/in-memory links & tags index.
+    public func loadBacklinks(forNoteID targetNoteID: UUID) -> [Int: [VeritasBacklinkReference]] {
+        let index = ensureLinksAndTagsIndexLoaded()
+        var result: [Int: [VeritasBacklinkReference]] = [:]
+        for entry in index.entries.values where !entry.isDeleted {
+            for link in entry.outgoingLinks where link.sourceNoteID == targetNoteID {
                 let ref = VeritasBacklinkReference(
-                    id: box.id,
-                    citingNoteID: doc.id,
-                    citingNoteTitle: doc.title,
-                    citingPageIndex: box.pageIndex,
-                    citingRect: box.rect,
-                    sourcePageIndex: max(0, link.sourcePageIndex),
-                    sourceNormalizedRect: link.normalizedRect,
-                    previewText: preview
+                    id: link.id,
+                    citingNoteID: entry.noteID,
+                    citingNoteTitle: entry.noteTitle,
+                    citingPageIndex: link.citingPageIndex,
+                    citingRect: link.citingRect,
+                    sourcePageIndex: link.sourcePageIndex,
+                    sourceNormalizedRect: link.sourceNormalizedRect,
+                    previewText: link.previewText
                 )
-                result[max(0, link.sourcePageIndex), default: []].append(ref)
+                result[link.sourcePageIndex, default: []].append(ref)
             }
         }
         return result
     }
 
-    /// Aggregates every tagged page across all non-deleted notebooks without duplicating any files.
+    /// Aggregates every tagged page & media item across all non-deleted notebooks from the cached index.
     public func loadAllTaggedPages() -> [VeritasTaggedPageRef] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        let index = ensureLinksAndTagsIndexLoaded()
         var refs: [VeritasTaggedPageRef] = []
-
-        for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
-            let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
-            guard let id = UUID(uuidString: rawID),
-                  let doc = try? loadDocument(id: id),
-                  doc.deletedAt == nil else { continue }
-
-            for page in doc.pages where !page.tags.isEmpty {
-                let normalized = page.tags.compactMap { Self.normalizePageTag($0) }
-                guard !normalized.isEmpty else { continue }
+        for entry in index.entries.values where !entry.isDeleted {
+            for item in entry.taggedItems {
                 refs.append(VeritasTaggedPageRef(
-                    noteID: doc.id,
-                    noteTitle: doc.title,
-                    subjectID: doc.subjectId,
-                    pageID: page.id,
-                    pageIndex: page.index,
-                    pageWidth: page.width,
-                    pageHeight: page.height,
-                    tags: Array(Set(normalized)).sorted(),
-                    modifiedAt: doc.modifiedAt,
-                    hasPDF: page.pdfAssetFilename != nil
-                ))
-            }
-
-            func pageInfo(for idx: Int) -> VeritasPage? {
-                if doc.pages.indices.contains(idx) { return doc.pages[idx] }
-                return doc.pages.first
-            }
-
-            for img in doc.images where !img.tags.isEmpty {
-                let normalized = img.tags.compactMap { Self.normalizePageTag($0) }
-                guard !normalized.isEmpty, let pg = pageInfo(for: img.pageIndex) else { continue }
-                refs.append(VeritasTaggedPageRef(
-                    noteID: doc.id,
-                    noteTitle: doc.title,
-                    subjectID: doc.subjectId,
-                    pageID: pg.id,
-                    pageIndex: max(0, min(img.pageIndex, max(0, doc.pages.count - 1))),
-                    pageWidth: pg.width,
-                    pageHeight: pg.height,
-                    tags: Array(Set(normalized)).sorted(),
-                    modifiedAt: doc.modifiedAt,
-                    hasPDF: pg.pdfAssetFilename != nil,
-                    mediaID: img.id,
-                    mediaKind: "image",
-                    mediaTitle: "Image",
-                    mediaRect: img.rect
-                ))
-            }
-
-            for st in doc.stickers where !st.tags.isEmpty {
-                let normalized = st.tags.compactMap { Self.normalizePageTag($0) }
-                guard !normalized.isEmpty, let pg = pageInfo(for: st.pageIndex) else { continue }
-                refs.append(VeritasTaggedPageRef(
-                    noteID: doc.id,
-                    noteTitle: doc.title,
-                    subjectID: doc.subjectId,
-                    pageID: pg.id,
-                    pageIndex: max(0, min(st.pageIndex, max(0, doc.pages.count - 1))),
-                    pageWidth: pg.width,
-                    pageHeight: pg.height,
-                    tags: Array(Set(normalized)).sorted(),
-                    modifiedAt: doc.modifiedAt,
-                    hasPDF: pg.pdfAssetFilename != nil,
-                    mediaID: st.id,
-                    mediaKind: "sticker",
-                    mediaTitle: st.stickerKind.replacingOccurrences(of: "_", with: " ").capitalized,
-                    mediaRect: st.rect
-                ))
-            }
-
-            for emb in doc.mediaEmbeds where !emb.tags.isEmpty {
-                let normalized = emb.tags.compactMap { Self.normalizePageTag($0) }
-                guard !normalized.isEmpty, let pg = pageInfo(for: emb.pageIndex) else { continue }
-                refs.append(VeritasTaggedPageRef(
-                    noteID: doc.id,
-                    noteTitle: doc.title,
-                    subjectID: doc.subjectId,
-                    pageID: pg.id,
-                    pageIndex: max(0, min(emb.pageIndex, max(0, doc.pages.count - 1))),
-                    pageWidth: pg.width,
-                    pageHeight: pg.height,
-                    tags: Array(Set(normalized)).sorted(),
-                    modifiedAt: doc.modifiedAt,
-                    hasPDF: pg.pdfAssetFilename != nil,
-                    mediaID: emb.id,
-                    mediaKind: "media",
-                    mediaTitle: emb.title,
-                    mediaRect: emb.rect
+                    noteID: entry.noteID,
+                    noteTitle: entry.noteTitle,
+                    subjectID: entry.subjectID,
+                    pageID: item.pageID,
+                    pageIndex: item.pageIndex,
+                    pageWidth: item.pageWidth,
+                    pageHeight: item.pageHeight,
+                    tags: item.tags,
+                    modifiedAt: entry.modifiedAt,
+                    hasPDF: item.hasPDF,
+                    mediaID: item.mediaID,
+                    mediaKind: item.mediaKind,
+                    mediaTitle: item.mediaTitle,
+                    mediaRect: item.mediaRect
                 ))
             }
         }
@@ -928,6 +1212,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         }
         try? FileManager.default.removeItem(at: noteURL(for: id))
         removeThumbnails(for: id)
+        removeLinksAndTagsEntry(for: id)
         // Assets may be shared across notes (cross-note paste, deduplicated PDFs),
         // so prune by reference instead of deleting this note's folder wholesale.
         _ = cleanUpUnusedAssets()

@@ -1849,7 +1849,7 @@ public struct TextDocumentEditorView: View {
 
     private func pushDocUndo() {
         docUndoStack.append(document)
-        if docUndoStack.count > 40 { docUndoStack.removeFirst() }
+        trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
         docRedoStack.removeAll()
     }
 
@@ -1860,6 +1860,7 @@ public struct TextDocumentEditorView: View {
         }
         guard let prev = docUndoStack.popLast() else { return }
         docRedoStack.append(document)
+        trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
         document = prev
         onSaveDocument(document)
         ocrIndexer.syncImagesImmediately(document: document)
@@ -1872,6 +1873,7 @@ public struct TextDocumentEditorView: View {
         }
         guard let next = docRedoStack.popLast() else { return }
         docUndoStack.append(document)
+        trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
         document = next
         onSaveDocument(document)
         ocrIndexer.syncImagesImmediately(document: document)
@@ -2813,7 +2815,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         private var undoStack: [TextUndoSnapshot] = []
         private var redoStack: [TextUndoSnapshot] = []
-        private let maxUndoDepth = 120
+        private let maxUndoDepth = 200
         private var isApplyingUndoRedo = false
         private var suppressNextUndoPush = false
         private var activeEditGroup: ActiveEditGroup = .none
@@ -3560,11 +3562,26 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         // MARK: - Word-by-Word Undo / Redo & Link / Heading Helpers
 
+        private static func estimatedBytes(for snapshot: TextUndoSnapshot) -> Int {
+            2_048 + snapshot.attributedText.length * 32
+        }
+
+        private func trimStack(_ stack: inout [TextUndoSnapshot]) {
+            while stack.count > maxUndoDepth {
+                stack.removeFirst()
+            }
+            guard stack.count > 1 else { return }
+            var total = stack.reduce(0) { $0 + Self.estimatedBytes(for: $1) }
+            while stack.count > 1 && total > veritasUndoMemoryBudgetBytes {
+                total -= Self.estimatedBytes(for: stack.removeFirst())
+            }
+        }
+
         func performUndo(on tv: UITextView) {
             guard let prev = undoStack.popLast() else { return }
             let current = captureUndoSnapshot(for: tv)
             redoStack.append(current)
-            if redoStack.count > maxUndoDepth { redoStack.removeFirst() }
+            trimStack(&redoStack)
             restoreUndoSnapshot(prev, on: tv)
         }
 
@@ -3572,7 +3589,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard let next = redoStack.popLast() else { return }
             let current = captureUndoSnapshot(for: tv)
             undoStack.append(current)
-            if undoStack.count > maxUndoDepth { undoStack.removeFirst() }
+            trimStack(&undoStack)
             restoreUndoSnapshot(next, on: tv)
         }
 
@@ -3613,7 +3630,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard !suppressNextUndoPush else { return }
             let snap = captureUndoSnapshot(for: tv)
             undoStack.append(snap)
-            if undoStack.count > maxUndoDepth { undoStack.removeFirst() }
+            trimStack(&undoStack)
             if clearRedo { redoStack.removeAll() }
             syncUndoRedoState(from: tv)
         }
@@ -3685,7 +3702,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 typingAttributes: attrs
             )
             undoStack.append(snap)
-            if undoStack.count > maxUndoDepth { undoStack.removeFirst() }
+            trimStack(&undoStack)
             redoStack.removeAll()
             syncUndoRedoState(from: tv)
         }

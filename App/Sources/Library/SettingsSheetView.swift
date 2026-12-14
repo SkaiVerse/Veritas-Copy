@@ -32,6 +32,7 @@ public struct SettingsSheetView: View {
     public let store: VeritasLibraryStore
     @ObservedObject public var backupManager: FilesFolderBackupManager
     public let palette: VeritasThemePalette
+    public let ocrIndexer: VisionOCRIndexer?
     public let onSaveManifest: () -> Void
     public let onRestoreCompleted: (Int) -> Void
     public let onRecoverDeleted: ([UUID]) -> Void
@@ -50,6 +51,9 @@ public struct SettingsSheetView: View {
     @State private var showArchiveConflictDialog = false
     @State private var showSubjectsCleanupConfirm = false
     @State private var showPermanentDeleteConfirm = false
+    @State private var isRebuildingSearchIndex = false
+    @State private var searchRebuildProgress: (done: Int, total: Int)?
+    @State private var searchIndexToast: String?
     @Environment(\.dismiss) private var dismiss
 
     public init(
@@ -57,6 +61,7 @@ public struct SettingsSheetView: View {
         store: VeritasLibraryStore,
         backupManager: FilesFolderBackupManager,
         palette: VeritasThemePalette,
+        ocrIndexer: VisionOCRIndexer? = nil,
         onSaveManifest: @escaping () -> Void,
         onRestoreCompleted: @escaping (Int) -> Void,
         onRecoverDeleted: @escaping ([UUID]) -> Void,
@@ -66,6 +71,7 @@ public struct SettingsSheetView: View {
         self.store = store
         self.backupManager = backupManager
         self.palette = palette
+        self.ocrIndexer = ocrIndexer
         self.onSaveManifest = onSaveManifest
         self.onRestoreCompleted = onRestoreCompleted
         self.onRecoverDeleted = onRecoverDeleted
@@ -137,6 +143,27 @@ public struct SettingsSheetView: View {
         }
         .onChange(of: manifest.settings) { _, _ in
             onSaveManifest()
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = searchIndexToast {
+                HStack(spacing: 8) {
+                    if isRebuildingSearchIndex {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
+                    Text(toast)
+                        .font(.caption.weight(.semibold))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(.ultraThickMaterial, in: Capsule())
+                .overlay(Capsule().stroke(palette.cardBorder, lineWidth: 1))
+                .shadow(radius: 8)
+                .padding(.bottom, 20)
+                .allowsHitTesting(false)
+            }
         }
     }
 
@@ -363,6 +390,48 @@ public struct SettingsSheetView: View {
                     }
                 } label: {
                     Label("Clean Up Unused Assets & Mirrors", systemImage: "trash.slash")
+                }
+
+                if let ocrIndexer {
+                    Button {
+                        guard !isRebuildingSearchIndex else { return }
+                        isRebuildingSearchIndex = true
+                        searchRebuildProgress = (0, 0)
+                        searchIndexToast = "Rebuilding search index..."
+                        ocrIndexer.rebuildAllActiveNotes(
+                            store: store,
+                            onProgress: { done, total in
+                                searchRebuildProgress = (done, total)
+                                searchIndexToast = total > 0
+                                    ? "Rebuilding search index (\(done)/\(total))..."
+                                    : "Rebuilding search index..."
+                            },
+                            onComplete: { total in
+                                isRebuildingSearchIndex = false
+                                searchRebuildProgress = nil
+                                searchIndexToast = "Search index rebuilt (\(total) note\(total == 1 ? "" : "s"))"
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+                                    if searchIndexToast?.hasPrefix("Search index rebuilt") == true {
+                                        searchIndexToast = nil
+                                    }
+                                }
+                            }
+                        )
+                    } label: {
+                        HStack {
+                            Label(
+                                isRebuildingSearchIndex
+                                    ? (searchRebuildProgress.map { $0.total > 0 ? "Rebuilding Search Index (\($0.done)/\($0.total))..." : "Rebuilding Search Index..." } ?? "Rebuilding Search Index...")
+                                    : "Rebuild Search Index",
+                                systemImage: "magnifyingglass.circle"
+                            )
+                            if isRebuildingSearchIndex {
+                                Spacer()
+                                ProgressView().controlSize(.small)
+                            }
+                        }
+                    }
+                    .disabled(isRebuildingSearchIndex)
                 }
 
                 if let report = backupManager.lastCleanupReport {

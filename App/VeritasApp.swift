@@ -32,8 +32,12 @@ public struct VeritasApp: App {
         PDFAndExportManager.cleanupAllInboxDuplicates()
         let store = VeritasLibraryStore()
         self.store = store
-        self.ocrIndexer = VisionOCRIndexer()
-        self._manifest = State(initialValue: store.loadManifestOrBootstrap())
+        let indexer = VisionOCRIndexer()
+        self.ocrIndexer = indexer
+        let initialManifest = store.loadManifestOrBootstrap()
+        self._manifest = State(initialValue: initialManifest)
+        indexer.updateActiveSummaries(initialManifest.summaries)
+        indexer.reconcileWithLibrary(store: store)
 
         if let data = UserDefaults.standard.data(forKey: Self.presetDefaultsKey),
            let decoded = try? JSONDecoder().decode(InkCalibrationPreset.self, from: data) {
@@ -123,6 +127,9 @@ public struct VeritasApp: App {
             .onChange(of: manifest.settings) { _, _ in
                 try? store.saveManifest(manifest)
             }
+            .onChange(of: manifest.summaries) { _, newSummaries in
+                ocrIndexer.updateActiveSummaries(newSummaries)
+            }
             .sheet(isPresented: $showEditorSettingsSheet) {
                 let currentPalette = VeritasThemePalette.palette(for: manifest.settings.theme)
                 SettingsSheetView(
@@ -130,9 +137,12 @@ public struct VeritasApp: App {
                     store: store,
                     backupManager: backupManager,
                     palette: currentPalette,
+                    ocrIndexer: ocrIndexer,
                     onSaveManifest: { try? store.saveManifest(manifest) },
                     onRestoreCompleted: { _ in
                         manifest = store.loadManifestOrBootstrap()
+                        ocrIndexer.updateActiveSummaries(manifest.summaries)
+                        ocrIndexer.reconcileWithLibrary(store: store)
                     },
                     onRecoverDeleted: { ids in
                         let idSet = Set(ids)
