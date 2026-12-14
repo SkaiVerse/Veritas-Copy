@@ -40,18 +40,35 @@ public final class VeritasThumbnailPipeline: @unchecked Sendable {
         return created
     }
 
+    /// Returns an **unshared** `PDFDocument` for `url`. This never hands out the process-wide
+    /// cached instance, so background `renderQueue` threads can never render/mutate the same
+    /// `PDFDocument` concurrently with the main thread. Prefer `withPDFDocument(at:)` for any
+    /// PDFKit reads, draws, or selection work so per-file access stays serialized.
     public func pdfDocument(at url: URL) -> PDFDocument? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return PDFDocument(url: url)
+    }
+
+    /// Runs `body` with the per-file lock held across the cache lookup/load **and** the
+    /// execution of `body(pdfDoc)`. All `PDFPage` reads, draws, and text selections must
+    /// happen inside this closure so a shared `PDFDocument` is never touched concurrently.
+    /// The closure is non-escaping and may safely return a value.
+    public func withPDFDocument<T>(at url: URL, _ body: (PDFDocument?) -> T) -> T {
         let fileLock = lock(for: url.path)
         fileLock.lock()
         defer { fileLock.unlock() }
         let k = url.path as NSString
+        let pdfDoc: PDFDocument?
         if let cached = pdfCache.object(forKey: k) {
-            return cached
+            pdfDoc = cached
+        } else if FileManager.default.fileExists(atPath: url.path),
+                  let loaded = PDFDocument(url: url) {
+            pdfCache.setObject(loaded, forKey: k)
+            pdfDoc = loaded
+        } else {
+            pdfDoc = nil
         }
-        guard FileManager.default.fileExists(atPath: url.path),
-              let doc = PDFDocument(url: url) else { return nil }
-        pdfCache.setObject(doc, forKey: k)
-        return doc
+        return body(pdfDoc)
     }
 
     public func pdfThumbnailImage(at url: URL, pageIndex: Int, size: CGSize) -> UIImage? {
@@ -171,6 +188,7 @@ public enum PDFAndExportManager {
         if document.mediaEmbeds.contains(where: { $0.pageIndex == pageIndex }) { return false }
         if document.tables.contains(where: { $0.pageIndex == pageIndex }) { return false }
         if document.mindMaps.contains(where: { $0.pageIndex == pageIndex }) { return false }
+        if document.pins.contains(where: { $0.pageIndex == pageIndex }) { return false }
         if pageIndex == 0 && document.layoutMode == .textDocument {
             if !document.richBodyPlainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 return false
@@ -296,6 +314,9 @@ public enum PDFAndExportManager {
                 if let ls = document.shapes[idx].lineStart { document.shapes[idx].lineStart = Vec2(ls.x, ls.y + deltaY) }
                 if let le = document.shapes[idx].lineEnd { document.shapes[idx].lineEnd = Vec2(le.x, le.y + deltaY) }
                 if let cp = document.shapes[idx].controlPoint { document.shapes[idx].controlPoint = Vec2(cp.x, cp.y + deltaY) }
+                for epIdx in document.shapes[idx].erasedPaths.indices {
+                    document.shapes[idx].erasedPaths[epIdx].points = document.shapes[idx].erasedPaths[epIdx].points.map { Vec2($0.x, $0.y + deltaY) }
+                }
             }
             for idx in document.tapes.indices where document.tapes[idx].pageIndex >= insertIdx {
                 document.tapes[idx].pageIndex += deltaPages
@@ -374,19 +395,16 @@ public enum PDFAndExportManager {
 
         if let assetDirectory {
             var bundledAssets: [String: Data] = [:]
-            // Newly imported PDFs live in the shared Assets root, so the legacy
-            // per-note folder may not exist at all. Bundle whatever is present.
-            if FileManager.default.fileExists(atPath: assetDirectory.path) {
-                let files = (try? FileManager.default.contentsOfDirectory(at: assetDirectory, includingPropertiesForKeys: nil)) ?? []
-                for file in files where file.isFileURL {
-                    if let data = try? Data(contentsOf: file) {
-                        bundledAssets[file.lastPathComponent] = data
-                    }
-                }
-            }
-            // Shared content-addressed PDFs live one level above the legacy note folder.
+            // Bundle ONLY files the document actually references (checked in the legacy
+            // per-note folder first, then the shared content-addressed Assets root) so we
+            // never sweep unreferenced orphan files into the archive.
             let globalDirectory = assetDirectory.deletingLastPathComponent()
-            for name in Self.referencedAssetNames(in: document) where bundledAssets[name] == nil {
+            for name in Self.referencedAssetNames(in: document) {
+                let legacyURL = assetDirectory.appendingPathComponent(name)
+                if let data = try? Data(contentsOf: legacyURL) {
+                    bundledAssets[name] = data
+                    continue
+                }
                 let globalURL = globalDirectory.appendingPathComponent(name)
                 if let data = try? Data(contentsOf: globalURL) {
                     bundledAssets[name] = data
@@ -535,6 +553,68 @@ public enum PDFAndExportManager {
         let hasAnyNonEmpty = skipBlankPages && document.pages.indices.contains { !isPageEmpty($0, in: document) }
         var sourcePDFCache: [String: PDFDocument] = [:]
         return renderer.pdfData { ctx in
+            // INFINITE WHITEBOARD: one vector page sized to the padded content bounding box,
+            // translated so negative-coordinate content is never clipped.
+            if document.layoutMode == .whiteboard {
+                let bounds = whiteboardContentBounds(in: document)
+                let pageRect = CGRect(
+                    x: 0, y: 0,
+                    width: max(612.0, bounds.width),
+                    height: max(792.0, bounds.height)
+                )
+                ctx.beginPage(withBounds: pageRect, pageInfo: [:])
+                let cg = ctx.cgContext
+                cg.setFillColor(UIColor(rgba: document.paperColor.lightColor).cgColor)
+                cg.fill(pageRect)
+                cg.saveGState()
+                cg.translateBy(x: -CGFloat(bounds.minX), y: -CGFloat(bounds.minY))
+
+                // Placed whiteboard PDFs (pages.dropFirst()) at their originX/originY.
+                for page in document.pages.dropFirst() {
+                    guard let pdfName = page.pdfAssetFilename, let pdfIdx = page.pdfPageIndex else { continue }
+                    let placedRect = CGRect(x: page.originX ?? 0.0, y: page.originY ?? 0.0, width: page.width, height: page.height)
+                    let pdf: PDFDocument? = {
+                        if let cached = sourcePDFCache[pdfName] { return cached }
+                        if let opened = PDFDocument(url: resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)) {
+                            sourcePDFCache[pdfName] = opened
+                            return opened
+                        }
+                        return nil
+                    }()
+                    if let pdfPage = pdf?.page(at: pdfIdx) {
+                        cg.saveGState()
+                        cg.clip(to: placedRect)
+                        let crop = pdfPage.bounds(for: .cropBox)
+                        let isRotated = (pdfPage.rotation % 180 != 0)
+                        let uprightW = max(1, isRotated ? crop.height : crop.width)
+                        let uprightH = max(1, isRotated ? crop.width : crop.height)
+                        let scaleX = placedRect.width / uprightW
+                        let scaleY = placedRect.height / uprightH
+                        cg.translateBy(x: placedRect.minX, y: placedRect.maxY)
+                        cg.scaleBy(x: scaleX, y: -scaleY)
+                        pdfPage.draw(with: .cropBox, to: cg)
+                        cg.restoreGState()
+                    }
+                }
+
+                // Whiteboard annotations all live on page 0; render every annotation
+                // (regardless of pageIndex) on top of the placed PDFs.
+                drawPageForegroundElements(
+                    pageIndex: 0,
+                    pageRect: CGRect(x: 0, y: 0, width: document.pages.first?.width ?? bounds.width, height: document.pages.first?.height ?? bounds.height),
+                    cumulativeY: 0,
+                    document: document,
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: resolvedStickersDir,
+                    contentMatchesTheme: contentMatchesTheme,
+                    includeAllPages: true,
+                    cg: cg,
+                    pdfContext: nil
+                )
+                cg.restoreGState()
+                return
+            }
+
             var cumulativeY = 0.0
             for (idx, page) in document.pages.enumerated() {
                 let pageH = page.height
@@ -545,6 +625,10 @@ public enum PDFAndExportManager {
                 let pageRect = CGRect(x: 0, y: 0, width: page.width, height: page.height)
                 ctx.beginPage(withBounds: pageRect, pageInfo: [:])
                 let cg = ctx.cgContext
+
+                // Whole-page display rotation from `VeritasPage.rotationDegrees` (fast-pathed
+                // to zero for the default so the standard path has no extra transforms).
+                let extra = extraPageRotation(page)
 
                 // 1. Background color + template pattern OR imported PDF page
                 cg.setFillColor(UIColor(rgba: document.paperColor.lightColor).cgColor)
@@ -566,14 +650,34 @@ public enum PDFAndExportManager {
                         let isRotated = (pdfPage.rotation % 180 != 0)
                         let uprightW = max(1, isRotated ? crop.height : crop.width)
                         let uprightH = max(1, isRotated ? crop.width : crop.height)
-                        let scaleX = pageRect.width / uprightW
-                        let scaleY = pageRect.height / uprightH
-                        cg.translateBy(x: 0, y: pageRect.height)
-                        cg.scaleBy(x: scaleX, y: -scaleY)
+                        if extra == 90 || extra == 270 {
+                            // Rotate the context about the page center, then fit the page's
+                            // own upright dimensions into the swapped (h × w) box, centered,
+                            // so the rotated PDF can never clip.
+                            cg.translateBy(x: pageRect.midX, y: pageRect.midY)
+                            cg.rotate(by: CGFloat(extra) * .pi / 180.0)
+                            let scaleX = pageRect.height / uprightW
+                            let scaleY = pageRect.width / uprightH
+                            let drawW = uprightW * scaleX
+                            let drawH = uprightH * scaleY
+                            cg.translateBy(x: -drawW * 0.5, y: drawH * 0.5)
+                            cg.scaleBy(x: scaleX, y: -scaleY)
+                        } else {
+                            let scaleX = pageRect.width / uprightW
+                            let scaleY = pageRect.height / uprightH
+                            cg.translateBy(x: 0, y: pageRect.height)
+                            cg.scaleBy(x: scaleX, y: -scaleY)
+                        }
                         pdfPage.draw(with: .cropBox, to: cg)
                         cg.restoreGState()
                     }
                 } else {
+                    if extra != 0 {
+                        cg.saveGState()
+                        cg.translateBy(x: pageRect.midX, y: pageRect.midY)
+                        cg.rotate(by: CGFloat(extra) * .pi / 180.0)
+                        cg.translateBy(x: -pageRect.midX, y: -pageRect.midY)
+                    }
                     drawTemplatePattern(
                         in: cg,
                         rect: pageRect,
@@ -581,8 +685,15 @@ public enum PDFAndExportManager {
                         isDark: document.paperColor.isDarkPaper,
                         narrowMargins: document.narrowMargins
                     )
+                    if extra != 0 { cg.restoreGState() }
                 }
 
+                if extra != 0 {
+                    cg.saveGState()
+                    cg.translateBy(x: pageRect.midX, y: pageRect.midY)
+                    cg.rotate(by: CGFloat(extra) * .pi / 180.0)
+                    cg.translateBy(x: -pageRect.midX, y: -pageRect.midY)
+                }
                 drawPageForegroundElements(
                     pageIndex: idx,
                     pageRect: pageRect,
@@ -594,6 +705,7 @@ public enum PDFAndExportManager {
                     cg: cg,
                     pdfContext: ctx
                 )
+                if extra != 0 { cg.restoreGState() }
 
                 cumulativeY += page.height + 16.0
             }
@@ -673,9 +785,16 @@ public enum PDFAndExportManager {
         assetDirectory: URL,
         stickersDirectory: URL? = nil,
         contentMatchesTheme: Bool = true,
+        includeAllPages: Bool = false,
         cg: CGContext,
         pdfContext ctx: UIGraphicsPDFRendererContext? = nil
     ) {
+        // Non-`UIGraphicsPDFRenderer` callers (e.g. a raw `CGContext`) would otherwise
+        // silently drop every `NSString.draw`/`UIImage.draw` text, table, mind-map & icon.
+        // Balanced push/pop keeps the UIKit context stack intact for all callers.
+        UIGraphicsPushContext(cg)
+        defer { UIGraphicsPopContext() }
+
         let resolvedStickersDir = stickersDirectory
             ?? assetDirectory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Stickers", isDirectory: true)
         let paperAdaptsInk = document.paperColor.isDarkPaper && contentMatchesTheme
@@ -686,15 +805,15 @@ public enum PDFAndExportManager {
         // native paper pages adapt stored ink colors for dark themes.
         let pageAdaptsInk = paperAdaptsInk && (page?.pdfAssetFilename == nil)
 
-        let pageStrokes = document.strokes.filter { $0.pageIndex == idx }
-        let pageShapes = document.shapes.filter { $0.pageIndex == idx }
-        let pageBoxes = document.textBoxes.filter { $0.pageIndex == idx }
-        let pageImages = document.images.filter { $0.pageIndex == idx }
-        let pageStickers = document.stickers.filter { $0.pageIndex == idx }
-        let pageEmbeds = document.mediaEmbeds.filter { $0.pageIndex == idx }
-        let pageTapes = document.tapes.filter { $0.pageIndex == idx }
-        let pageTables = document.tables.filter { $0.pageIndex == idx }
-        let pageMindMaps = document.mindMaps.filter { $0.pageIndex == idx }
+        let pageStrokes = document.strokes.filter { includeAllPages || $0.pageIndex == idx }
+        let pageShapes = document.shapes.filter { includeAllPages || $0.pageIndex == idx }
+        let pageBoxes = document.textBoxes.filter { includeAllPages || $0.pageIndex == idx }
+        let pageImages = document.images.filter { includeAllPages || $0.pageIndex == idx }
+        let pageStickers = document.stickers.filter { includeAllPages || $0.pageIndex == idx }
+        let pageEmbeds = document.mediaEmbeds.filter { includeAllPages || $0.pageIndex == idx }
+        let pageTapes = document.tapes.filter { includeAllPages || $0.pageIndex == idx }
+        let pageTables = document.tables.filter { includeAllPages || $0.pageIndex == idx }
+        let pageMindMaps = document.mindMaps.filter { includeAllPages || $0.pageIndex == idx }
 
         let inkZ = document.inkZOrder
 
@@ -704,6 +823,8 @@ public enum PDFAndExportManager {
             case shape(ShapeObject)
             case inkLayer
             case mediaEmbed(MediaEmbedObject)
+            case table(VeritasTableObject)
+            case mindMap(VeritasMindMapObject)
             case textBox(NoteTextBox)
 
             var priority: Int {
@@ -713,14 +834,17 @@ public enum PDFAndExportManager {
                 case .shape: return 2
                 case .inkLayer: return 3
                 case .mediaEmbed: return 4
-                case .textBox: return 5
+                case .table: return 5
+                case .mindMap: return 6
+                case .textBox: return 7
                 }
             }
         }
 
         var orderedItems: [(zOrder: Double, entry: PageRenderEntry)] = []
         orderedItems.reserveCapacity(
-            pageStickers.count + pageImages.count + pageShapes.count + pageEmbeds.count + pageBoxes.count + 1
+            pageStickers.count + pageImages.count + pageShapes.count + pageEmbeds.count
+                + pageBoxes.count + pageTables.count + pageMindMaps.count + 1
         )
 
         for sticker in pageStickers {
@@ -754,6 +878,12 @@ public enum PDFAndExportManager {
         }
         for box in pageBoxes {
             orderedItems.append((box.zOrder, .textBox(box)))
+        }
+        for table in pageTables {
+            orderedItems.append((table.zOrder, .table(table)))
+        }
+        for map in pageMindMaps {
+            orderedItems.append((map.zOrder, .mindMap(map)))
         }
 
         orderedItems.sort { lhs, rhs in
@@ -800,19 +930,30 @@ public enum PDFAndExportManager {
                 )
 
             case .inkLayer:
-                // Highlighters first (behind foreground ink), grouped by quantized alpha
-                renderHighlightersGroupedByOpacity(
-                    pageStrokes.filter { $0.tool == .highlighter },
-                    yShift: yShift,
-                    in: cg
-                )
+                let highlighters = pageStrokes.filter { $0.tool == .highlighter }
+                let foregroundInk = pageStrokes.filter { $0.tool != .highlighter }
+                // Highlighters respect `isHighlighterBehindText`: when false they sit above ink.
+                if document.isHighlighterBehindText {
+                    renderHighlightersGroupedByOpacity(
+                        highlighters,
+                        yShift: yShift,
+                        in: cg
+                    )
+                }
                 // Foreground vector ink
-                for stroke in pageStrokes where stroke.tool != .highlighter {
+                for stroke in foregroundInk {
                     drawStroke(
                         stroke,
                         yShift: yShift,
                         invertColor: pageAdaptsInk,
                         preserveLightOnNativeDark: document.paperColor.isDarkPaper,
+                        in: cg
+                    )
+                }
+                if !document.isHighlighterBehindText {
+                    renderHighlightersGroupedByOpacity(
+                        highlighters,
+                        yShift: yShift,
                         in: cg
                     )
                 }
@@ -853,6 +994,12 @@ public enum PDFAndExportManager {
                     ctx: ctx
                 )
 
+            case .table(let table):
+                drawTables([table], yShift: yShift, invertColor: pageAdaptsInk, in: cg)
+
+            case .mindMap(let map):
+                drawMindMaps([map], yShift: yShift, invertColor: pageAdaptsInk, in: cg)
+
             case .textBox(let box):
                 let baseFont = UIFont(name: box.fontFamily, size: CGFloat(box.fontSize))
                     ?? UIFont.systemFont(ofSize: CGFloat(box.fontSize))
@@ -885,10 +1032,6 @@ public enum PDFAndExportManager {
                 (box.text as NSString).draw(in: drawRect, withAttributes: attrs)
             }
         }
-
-        // Tables & Mind Maps
-        drawTables(pageTables, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
-        drawMindMaps(pageMindMaps, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
     }
 
     private static func drawSticker(
@@ -1188,13 +1331,16 @@ public enum PDFAndExportManager {
         mutableBody.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: mutableBody.length)) { val, range, _ in
             if mutableBody.attribute(.link, at: range.location, effectiveRange: nil) != nil { return }
             guard let col = val as? UIColor else {
-                mutableBody.addAttribute(.foregroundColor, value: fgColor, range: range)
+                if contentMatchesTheme { mutableBody.addAttribute(.foregroundColor, value: fgColor, range: range) }
                 return
             }
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             guard col.getRed(&r, green: &g, blue: &b, alpha: &a) else { return }
             let lum = 0.299 * r + 0.587 * g + 0.114 * b
-            if (darkPaper && lum < 0.25) || (!darkPaper && lum > 0.80) {
+            // Normalize to the paper foreground when content matches the theme, or when the
+            // stored color would be invisible on the chosen paper (e.g. black on dark paper).
+            let invisibleOnPaper = (darkPaper && lum < 0.25) || (!darkPaper && lum > 0.80)
+            if contentMatchesTheme || invisibleOnPaper {
                 mutableBody.addAttribute(.foregroundColor, value: fgColor, range: range)
             }
         }
@@ -1215,6 +1361,9 @@ public enum PDFAndExportManager {
             let height: CGFloat
             let wrapMode: TextFlowWrapMode
             let payload: TextDocItemPayload
+            /// True once this item has been deferred to a later page, so consecutive
+            /// deferred items stack below each other instead of overlapping at `localY = 0`.
+            var isDeferred: Bool = false
         }
 
         var allItems: [TextDocLayoutItem] = []
@@ -1289,12 +1438,22 @@ public enum PDFAndExportManager {
                 var placedOnPage: [(localY: CGFloat, item: TextDocLayoutItem)] = []
                 var remainingAfterPage: [TextDocLayoutItem] = []
                 var exclusionPaths: [UIBezierPath] = []
+                // Floor for items deferred onto this page so they stack cleanly.
+                var nextDeferredY: CGFloat = 0
 
                 for item in unplacedItems {
                     if item.docY < pageStartDocY + availH {
-                        let localY = max(0.0, item.docY - pageStartDocY)
+                        var localY = max(0.0, item.docY - pageStartDocY)
+                        if item.isDeferred {
+                            localY = max(localY, nextDeferredY)
+                        }
                         if localY + item.height <= availH || localY == 0.0 {
-                            placedOnPage.append((localY, item))
+                            var placedItem = item
+                            placedItem.isDeferred = false
+                            placedOnPage.append((localY, placedItem))
+                            if item.isDeferred {
+                                nextDeferredY = localY + item.height + 8.0
+                            }
                             switch item.wrapMode {
                             case .wrapSquare:
                                 let padRect = CGRect(
@@ -1316,7 +1475,9 @@ public enum PDFAndExportManager {
                                 break
                             }
                         } else {
-                            remainingAfterPage.append(item)
+                            var deferred = item
+                            deferred.isDeferred = true
+                            remainingAfterPage.append(deferred)
                         }
                     } else {
                         remainingAfterPage.append(item)
@@ -1506,7 +1667,8 @@ public enum PDFAndExportManager {
             let cols = max(1, table.columns)
             let cellW = table.rect.width / Double(cols)
             let cellH = table.rect.height / Double(rows)
-            let border = invertColor ? table.borderColor.invertedForDarkPaper() : table.borderColor
+            let border = invertColor ? table.borderColor.adaptedForDarkPaper(preserveLightColors: true) : table.borderColor
+            let defaultText: ColorRGBA = invertColor ? .white : .black
             cg.saveGState()
             cg.setStrokeColor(UIColor(rgba: border).cgColor)
             cg.setLineWidth(max(0.8, CGFloat(table.borderWidth)))
@@ -1520,15 +1682,33 @@ public enum PDFAndExportManager {
                     )
                     let cell = table.cell(row: r, col: c)
                     if let fill = cell.fillColor {
-                        cg.setFillColor(UIColor(rgba: invertColor ? fill.invertedForDarkPaper() : fill).cgColor)
+                        cg.setFillColor(UIColor(rgba: invertColor ? fill.adaptedForDarkPaper(preserveLightColors: true) : fill).cgColor)
                         cg.fill(cellRect)
                     }
                     cg.stroke(cellRect)
                     if !cell.text.isEmpty {
-                        let attrs: [NSAttributedString.Key: Any] = [
-                            .font: UIFont.systemFont(ofSize: CGFloat(cell.fontSize), weight: cell.isBold ? .bold : .regular),
-                            .foregroundColor: UIColor(rgba: border)
+                        let baseFont = UIFont.systemFont(ofSize: CGFloat(cell.fontSize), weight: cell.isBold ? .bold : .regular)
+                        var traits: UIFontDescriptor.SymbolicTraits = []
+                        if cell.isBold { traits.insert(.traitBold) }
+                        if cell.isItalic { traits.insert(.traitItalic) }
+                        let font = baseFont.fontDescriptor.withSymbolicTraits(traits)
+                            .map { UIFont(descriptor: $0, size: CGFloat(cell.fontSize)) } ?? baseFont
+                        let para = NSMutableParagraphStyle()
+                        switch cell.alignmentRaw {
+                        case 1: para.alignment = .center
+                        case 2: para.alignment = .right
+                        default: para.alignment = .left
+                        }
+                        let textCol = cell.textColor.map {
+                            invertColor ? $0.adaptedForDarkPaper(preserveLightColors: true) : $0
+                        } ?? defaultText
+                        var attrs: [NSAttributedString.Key: Any] = [
+                            .font: font,
+                            .foregroundColor: UIColor(rgba: textCol),
+                            .paragraphStyle: para
                         ]
+                        if cell.isUnderline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+                        if cell.isStrikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
                         (cell.text as NSString).draw(in: cellRect.insetBy(dx: 5, dy: 4), withAttributes: attrs)
                     }
                 }
@@ -1540,10 +1720,27 @@ public enum PDFAndExportManager {
     private static func drawMindMaps(_ maps: [VeritasMindMapObject], yShift: Double, invertColor: Bool, in cg: CGContext) {
         for map in maps {
             let byID = Dictionary(uniqueKeysWithValues: map.nodes.map { ($0.id, $0) })
+
+            // Hide every descendant of a collapsed node (matches the interactive canvas).
+            func isHidden(_ node: VeritasMindMapNode) -> Bool {
+                var cur = node.parentId
+                var depth = 0
+                while let pid = cur, let p = byID[pid], depth < 32 {
+                    if p.isCollapsed { return true }
+                    cur = p.parentId
+                    depth += 1
+                }
+                return false
+            }
+            let visible = map.nodes.filter { !isHidden($0) }
+            let visibleIDs = Set(visible.map { $0.id })
+
             cg.saveGState()
-            for node in map.nodes {
-                guard let pid = node.parentId, let parent = byID[pid] else { continue }
-                let nodeColor = invertColor ? node.color.invertedForDarkPaper() : node.color
+
+            // Connectors between visible nodes only.
+            for node in visible {
+                guard let pid = node.parentId, visibleIDs.contains(pid), let parent = byID[pid] else { continue }
+                let nodeColor = invertColor ? node.color.adaptedForDarkPaper(preserveLightColors: true) : node.color
                 cg.setStrokeColor(UIColor(rgba: nodeColor).cgColor)
                 cg.setLineWidth(2.0)
                 let p0 = CGPoint(x: parent.position.x, y: parent.position.y + yShift)
@@ -1553,18 +1750,65 @@ public enum PDFAndExportManager {
                 cg.addCurve(to: p1, control1: CGPoint(x: midX, y: p0.y), control2: CGPoint(x: midX, y: p1.y))
                 cg.strokePath()
             }
-            for node in map.nodes {
-                let rect = CGRect(x: node.position.x - 58, y: node.position.y + yShift - 18, width: 116, height: 36)
-                let path = UIBezierPath(roundedRect: rect, cornerRadius: 10)
-                cg.setFillColor(UIColor(rgba: invertColor ? node.color.invertedForDarkPaper() : node.color).cgColor)
-                cg.addPath(path.cgPath)
-                cg.fillPath()
+
+            for node in visible {
+                let isRoot = (node.parentId == nil)
+                let fontSize: CGFloat = isRoot ? 15.0 : 13.0
+                let font = UIFont.systemFont(ofSize: fontSize, weight: isRoot ? .bold : .semibold)
+                let text = node.text
+                let textSize = (text as NSString).size(withAttributes: [.font: font])
+                let padX: CGFloat = 14.0
+                let padY: CGFloat = 9.0
+                let pillW = max(48.0, min(240.0, ceil(textSize.width) + padX * 2))
+                let pillH = max(30.0, ceil(textSize.height) + padY * 2)
+                let rect = CGRect(
+                    x: node.position.x - Double(pillW) * 0.5,
+                    y: node.position.y + yShift - Double(pillH) * 0.5,
+                    width: Double(pillW),
+                    height: Double(pillH)
+                )
+                let fill = invertColor ? node.color.adaptedForDarkPaper(preserveLightColors: true) : node.color
+
+                if node.shapeStyle == 3 {
+                    // Clean underline: no pill, just a rule beneath the text.
+                    cg.setStrokeColor(UIColor(rgba: fill).cgColor)
+                    cg.setLineWidth(2.5)
+                    cg.move(to: CGPoint(x: rect.minX + 2, y: rect.maxY - 2))
+                    cg.addLine(to: CGPoint(x: rect.maxX - 2, y: rect.maxY - 2))
+                    cg.strokePath()
+                } else {
+                    let path: CGPath
+                    switch node.shapeStyle {
+                    case 2:
+                        path = CGPath(ellipseIn: rect, transform: nil)
+                    case 1:
+                        let cr = min(12.0, min(rect.width, rect.height) * 0.4)
+                        path = CGPath(roundedRect: rect, cornerWidth: cr, cornerHeight: cr, transform: nil)
+                    default:
+                        let cr = min(rect.width, rect.height) * 0.5
+                        path = CGPath(roundedRect: rect, cornerWidth: cr, cornerHeight: cr, transform: nil)
+                    }
+                    cg.addPath(path)
+                    cg.setFillColor(UIColor(rgba: fill).cgColor)
+                    cg.fillPath()
+                }
+
+                let para = NSMutableParagraphStyle()
+                para.alignment = .center
+                let labelCol: ColorRGBA = node.shapeStyle == 3
+                    ? (invertColor ? .white : .black)
+                    : (fill.relativeLuminance > 0.52 ? .black : .white)
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.systemFont(ofSize: 11.5, weight: .semibold),
-                    .foregroundColor: UIColor.white
+                    .font: font,
+                    .foregroundColor: UIColor(rgba: labelCol),
+                    .paragraphStyle: para
                 ]
-                (node.text as NSString).draw(in: rect.insetBy(dx: 6, dy: 8), withAttributes: attrs)
+                let textRect = node.shapeStyle == 3
+                    ? rect.insetBy(dx: 4, dy: 2)
+                    : rect.insetBy(dx: padX * 0.5, dy: padY * 0.5)
+                (text as NSString).draw(in: textRect, withAttributes: attrs)
             }
+
             cg.restoreGState()
         }
     }
@@ -1676,22 +1920,24 @@ public enum PDFAndExportManager {
         guard let pdf = PDFDocument(data: pdfData) else { return [] }
         var imagesData: [Data] = []
         for idx in 0..<pdf.pageCount {
-            guard let page = pdf.page(at: idx) else { continue }
-            let box = page.bounds(for: .cropBox)
-            let targetW = max(1024.0, min(2048.0, box.width * 2.0))
-            let scale = targetW / max(box.width, 1)
-            let size = CGSize(width: targetW, height: box.height * scale)
-            let renderer = UIGraphicsImageRenderer(size: size)
-            let img = renderer.image { ctx in
-                let cg = ctx.cgContext
-                UIColor.white.setFill()
-                cg.fill(CGRect(origin: .zero, size: size))
-                cg.translateBy(x: 0, y: size.height)
-                cg.scaleBy(x: scale, y: -scale)
-                page.draw(with: .cropBox, to: cg)
-            }
-            if let png = img.pngData() {
-                imagesData.append(png)
+            autoreleasepool {
+                guard let page = pdf.page(at: idx) else { return }
+                let box = page.bounds(for: .cropBox)
+                let targetW = max(1024.0, min(2048.0, box.width * 2.0))
+                let scale = targetW / max(box.width, 1)
+                let size = CGSize(width: targetW, height: box.height * scale)
+                let renderer = UIGraphicsImageRenderer(size: size)
+                let img = renderer.image { ctx in
+                    let cg = ctx.cgContext
+                    UIColor.white.setFill()
+                    cg.fill(CGRect(origin: .zero, size: size))
+                    cg.translateBy(x: 0, y: size.height)
+                    cg.scaleBy(x: scale, y: -scale)
+                    page.draw(with: .cropBox, to: cg)
+                }
+                if let png = img.pngData() {
+                    imagesData.append(png)
+                }
             }
         }
         return imagesData
@@ -1750,11 +1996,7 @@ public enum PDFAndExportManager {
     /// Exports a pure rich-text document (`CanvasLayoutMode.textDocument`) as GitHub-flavored Markdown (`.md`).
     public static func exportTextDocumentMarkdown(document: VeritasDocument) -> Data? {
         var md = "# \(document.title.isEmpty ? "Untitled Note" : document.title)\n\n"
-        md += document.richBodyPlainText
-            .replacingOccurrences(of: "[[VERITAS_DIVIDER]]", with: "---")
-            .replacingOccurrences(of: "○ ", with: "- [ ] ")
-            .replacingOccurrences(of: "☑ ", with: "- [x] ")
-            .replacingOccurrences(of: "• ", with: "- ")
+        md += richBodyMarkdown(document)
         if !document.tables.isEmpty {
             md += "\n\n"
             for tbl in document.tables {
@@ -1768,7 +2010,85 @@ public enum PDFAndExportManager {
                 md += "\n"
             }
         }
+        // Linked excerpts (pulled from other notes) become Markdown blockquotes.
+        for box in document.textBoxes where box.deepLinkSource != nil {
+            guard let link = box.deepLinkSource else { continue }
+            let text = box.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            md += "> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n"
+            md += ">\n> — From \(link.sourceNoteTitle) • p.\(link.sourcePageIndex + 1)\n\n"
+        }
         return md.data(using: .utf8)
+    }
+
+    /// Applies the shared plain-text Markdown normalizations (divider, checkboxes, bullets).
+    private static func plainBodyMarkdown(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "[[VERITAS_DIVIDER]]", with: "---")
+            .replacingOccurrences(of: "○ ", with: "- [ ] ")
+            .replacingOccurrences(of: "☑ ", with: "- [x] ")
+            .replacingOccurrences(of: "• ", with: "- ")
+    }
+
+    /// Renders the rich body (`.richBodyRTFData`) to Markdown, preserving headings (bold +
+    /// larger font), `**bold**`, `*italic*`, `` `monospaced` ``, and `[text](url)` links.
+    /// Falls back to the plain-text normalization when no RTF body exists.
+    private static func richBodyMarkdown(_ document: VeritasDocument) -> String {
+        guard let rtf = document.richBodyRTFData,
+              let attr = try? NSAttributedString(
+                  data: rtf,
+                  options: [.documentType: NSAttributedString.DocumentType.rtf],
+                  documentAttributes: nil
+              ) else {
+            return plainBodyMarkdown(document.richBodyPlainText)
+        }
+
+        // Body font size = smallest run size; anything bold and ≥ +3pt is treated as a heading.
+        var sizes: [CGFloat] = []
+        attr.enumerateAttribute(.font, in: NSRange(location: 0, length: attr.length)) { val, _, _ in
+            if let f = val as? UIFont { sizes.append(f.pointSize) }
+        }
+        let baseSize = sizes.min() ?? 13.5
+
+        let full = attr.string as NSString
+        var out = ""
+        var atLineStart = true
+        attr.enumerateAttributes(in: NSRange(location: 0, length: attr.length)) { attrs, range, _ in
+            let font = attrs[.font] as? UIFont
+            let traits = font?.fontDescriptor.symbolicTraits ?? []
+            let isBold = traits.contains(.traitBold)
+            let isItalic = traits.contains(.traitItalic)
+            let isMono = traits.contains(.traitMonoSpace)
+            let isHeading = isBold && (font?.pointSize ?? baseSize) >= baseSize + 3.0
+            let linkURL: URL? = {
+                if let u = attrs[.link] as? URL { return u }
+                if let s = attrs[.link] as? String { return URL(string: s) }
+                return nil
+            }()
+
+            let runText = full.substring(with: range)
+            let pieces = runText.components(separatedBy: "\n")
+            for (index, piece) in pieces.enumerated() {
+                if index > 0 {
+                    out += "\n"
+                    atLineStart = true
+                }
+                guard !piece.isEmpty else { continue }
+                let trimmed = piece.trimmingCharacters(in: .whitespaces)
+                if trimmed.isEmpty {
+                    out += piece
+                    continue
+                }
+                var wrapped = trimmed
+                if isMono { wrapped = "`\(trimmed)`" }
+                if isItalic { wrapped = "*\(wrapped)*" }
+                if isBold && !isHeading { wrapped = "**\(wrapped)**" }
+                if let linkURL { wrapped = "[\(trimmed)](\(linkURL.absoluteString))" }
+                out += (atLineStart && isHeading ? "## " : "") + wrapped
+                atLineStart = false
+            }
+        }
+        return plainBodyMarkdown(out)
     }
 
     private static func drawTemplatePattern(
@@ -1820,23 +2140,94 @@ public enum PDFAndExportManager {
                 cg.addLine(to: CGPoint(x: marginX, y: rect.maxY))
                 cg.strokePath()
             }
-        case .gridSmall, .gridEngineering, .isometric:
-            let step: CGFloat = pattern == .gridSmall ? 18.0 : 25.0
+        case .gridSmall:
+            let step: CGFloat = 18.0
             cg.setStrokeColor(lineColor.cgColor)
             cg.setLineWidth(0.75)
-            var x = rect.minX
-            while x <= rect.maxX {
-                cg.move(to: CGPoint(x: x, y: rect.minY))
-                cg.addLine(to: CGPoint(x: x, y: rect.maxY))
-                x += step
+            var gx = rect.minX
+            while gx <= rect.maxX {
+                cg.move(to: CGPoint(x: gx, y: rect.minY))
+                cg.addLine(to: CGPoint(x: gx, y: rect.maxY))
+                gx += step
             }
-            var y = rect.minY
-            while y <= rect.maxY {
-                cg.move(to: CGPoint(x: rect.minX, y: y))
-                cg.addLine(to: CGPoint(x: rect.maxX, y: y))
-                y += step
+            var gy = rect.minY
+            while gy <= rect.maxY {
+                cg.move(to: CGPoint(x: rect.minX, y: gy))
+                cg.addLine(to: CGPoint(x: rect.maxX, y: gy))
+                gy += step
             }
             cg.strokePath()
+        case .gridEngineering:
+            // Engineering pad: fine subdivision with a darker/thicker accent every 5th line.
+            let minor: CGFloat = 20.0
+            let majorEvery = 5
+            let minorPath = CGMutablePath()
+            let majorPath = CGMutablePath()
+            var col = 0
+            var x = rect.minX
+            while x <= rect.maxX {
+                if col % majorEvery == 0 {
+                    majorPath.move(to: CGPoint(x: x, y: rect.minY))
+                    majorPath.addLine(to: CGPoint(x: x, y: rect.maxY))
+                } else {
+                    minorPath.move(to: CGPoint(x: x, y: rect.minY))
+                    minorPath.addLine(to: CGPoint(x: x, y: rect.maxY))
+                }
+                col += 1
+                x += minor
+            }
+            var row = 0
+            var y = rect.minY
+            while y <= rect.maxY {
+                if row % majorEvery == 0 {
+                    majorPath.move(to: CGPoint(x: rect.minX, y: y))
+                    majorPath.addLine(to: CGPoint(x: rect.maxX, y: y))
+                } else {
+                    minorPath.move(to: CGPoint(x: rect.minX, y: y))
+                    minorPath.addLine(to: CGPoint(x: rect.maxX, y: y))
+                }
+                row += 1
+                y += minor
+            }
+            cg.setStrokeColor(lineColor.withAlphaComponent(lineColor.cgColor.alpha * 0.62).cgColor)
+            cg.setLineWidth(0.6)
+            cg.addPath(minorPath)
+            cg.strokePath()
+            cg.setStrokeColor(lineColor.cgColor)
+            cg.setLineWidth(1.1)
+            cg.addPath(majorPath)
+            cg.strokePath()
+        case .isometric:
+            // True equilateral-triangle lattice (30deg / 150deg / 90deg), clipped to the page.
+            let step: CGFloat = 26.0
+            let corners = [
+                CGPoint(x: rect.minX, y: rect.minY),
+                CGPoint(x: rect.maxX, y: rect.minY),
+                CGPoint(x: rect.maxX, y: rect.maxY),
+                CGPoint(x: rect.minX, y: rect.maxY)
+            ]
+            let familyRadians: [CGFloat] = [.pi / 6.0, .pi * 5.0 / 6.0, .pi / 2.0]
+            let span = hypot(rect.width, rect.height) * 1.5 + step
+            cg.saveGState()
+            cg.clip(to: rect)
+            cg.setStrokeColor(lineColor.cgColor)
+            cg.setLineWidth(0.7)
+            for radians in familyRadians {
+                let dir = CGPoint(x: cos(radians), y: sin(radians))
+                let normal = CGPoint(x: -dir.y, y: dir.x)
+                let projections = corners.map { $0.x * normal.x + $0.y * normal.y }
+                let minP = projections.min() ?? 0
+                let maxP = projections.max() ?? 0
+                var k = (minP / step).rounded(.down) * step
+                while k <= maxP {
+                    let base = CGPoint(x: normal.x * k, y: normal.y * k)
+                    cg.move(to: CGPoint(x: base.x - dir.x * span, y: base.y - dir.y * span))
+                    cg.addLine(to: CGPoint(x: base.x + dir.x * span, y: base.y + dir.y * span))
+                    k += step
+                }
+            }
+            cg.strokePath()
+            cg.restoreGState()
         case .music:
             let m = rect.width * 0.085
             cg.setStrokeColor(lineColor.cgColor)
@@ -1954,12 +2345,9 @@ public enum PDFAndExportManager {
     private static func drawShape(_ shape: ShapeObject, yShift: Double, invertColor: Bool, preserveLightOnNativeDark: Bool = false, in cg: CGContext) {
         let r = CGRect(x: shape.rect.x, y: shape.rect.y + yShift, width: shape.rect.width, height: shape.rect.height)
         cg.saveGState()
-        if shape.kind != .connector && shape.kind != .arrow && abs(shape.rotation) > 1e-4 {
-            cg.translateBy(x: r.midX, y: r.midY)
-            cg.rotate(by: CGFloat(shape.rotation))
-            cg.translateBy(x: -r.midX, y: -r.midY)
-        }
 
+        // Geometry is built in unrotated canvas coordinates; rotation is applied to the
+        // fill/stroke/label only, so eraser masks stay aligned with the unrotated shape.
         let path = CGMutablePath()
         if let verts = shape.customVertices, verts.count >= 3 {
             path.move(to: CGPoint(x: r.minX + verts[0].x * r.width, y: r.minY + verts[0].y * r.height))
@@ -2020,14 +2408,27 @@ public enum PDFAndExportManager {
                 path.addLine(to: CGPoint(x: r.minX, y: r.midY))
                 path.closeSubpath()
             case .hexagon:
-                let dx = r.width * 0.25
-                path.move(to: CGPoint(x: r.minX + dx, y: r.minY))
-                path.addLine(to: CGPoint(x: r.maxX - dx, y: r.minY))
-                path.addLine(to: CGPoint(x: r.maxX, y: r.midY))
-                path.addLine(to: CGPoint(x: r.maxX - dx, y: r.maxY))
-                path.addLine(to: CGPoint(x: r.minX + dx, y: r.maxY))
-                path.addLine(to: CGPoint(x: r.minX, y: r.midY))
-                path.closeSubpath()
+                if let sides = shape.polygonSides, (5...8).contains(sides) {
+                    // Regular N-gon inscribed in the shape box (matches the canvas renderer).
+                    let center = CGPoint(x: r.midX, y: r.midY)
+                    let rx = r.width * 0.5
+                    let ry = r.height * 0.5
+                    for i in 0..<sides {
+                        let angle = (Double(i) * 2.0 * .pi / Double(sides)) - (.pi * 0.5)
+                        let pt = CGPoint(x: center.x + CGFloat(cos(angle)) * rx, y: center.y + CGFloat(sin(angle)) * ry)
+                        if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+                    }
+                    path.closeSubpath()
+                } else {
+                    let dx = r.width * 0.25
+                    path.move(to: CGPoint(x: r.minX + dx, y: r.minY))
+                    path.addLine(to: CGPoint(x: r.maxX - dx, y: r.minY))
+                    path.addLine(to: CGPoint(x: r.maxX, y: r.midY))
+                    path.addLine(to: CGPoint(x: r.maxX - dx, y: r.maxY))
+                    path.addLine(to: CGPoint(x: r.minX + dx, y: r.maxY))
+                    path.addLine(to: CGPoint(x: r.minX, y: r.midY))
+                    path.closeSubpath()
+                }
             case .star:
                 let center = CGPoint(x: r.midX, y: r.midY)
                 let outerR = min(r.width, r.height) * 0.5
@@ -2049,6 +2450,15 @@ public enum PDFAndExportManager {
             }
             cg.beginTransparencyLayer(auxiliaryInfo: nil)
         }
+
+        // Fill / stroke / label rotate together with the shape inside the transparency layer.
+        cg.saveGState()
+        if shape.kind != .connector && shape.kind != .arrow && abs(shape.rotation) > 1e-4 {
+            cg.translateBy(x: r.midX, y: r.midY)
+            cg.rotate(by: CGFloat(shape.rotation))
+            cg.translateBy(x: -r.midX, y: -r.midY)
+        }
+
         if let fill = shape.fillColor, shape.kind != .connector && shape.kind != .arrow {
             cg.addPath(path)
             let resolvedFill = invertColor ? fill.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark) : fill
@@ -2080,6 +2490,30 @@ public enum PDFAndExportManager {
             }
             cg.strokePath()
         }
+
+        if let label = shape.labelText, !label.isEmpty {
+            let para = NSMutableParagraphStyle()
+            para.alignment = .center
+            // Contrast the label against the (possibly dark-adapted) fill luminance,
+            // matching PaperTemplateRenderer, instead of always using the stroke color.
+            let labelCol: ColorRGBA = {
+                if let rawFill = shape.fillColor {
+                    let fill = invertColor ? rawFill.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark) : rawFill
+                    return fill.relativeLuminance > 0.52 ? .black : .white
+                }
+                return invertColor ? .white : .black
+            }()
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 14.0, weight: .medium),
+                .foregroundColor: UIColor(rgba: labelCol),
+                .paragraphStyle: para
+            ]
+            let textRect = r.insetBy(dx: 8, dy: max(4, (r.height - 22) * 0.5))
+            (label as NSString).draw(in: textRect, withAttributes: attrs)
+        }
+        cg.restoreGState()
+
+        // Eraser masks stroke in UNROTATED canvas coordinates so cutouts stay aligned.
         if !shape.erasedPaths.isEmpty {
             cg.setBlendMode(.clear)
             cg.setLineCap(.round)
@@ -2099,19 +2533,6 @@ public enum PDFAndExportManager {
         }
         if needsTransparency {
             cg.endTransparencyLayer()
-        }
-
-        if let label = shape.labelText, !label.isEmpty {
-            let para = NSMutableParagraphStyle()
-            para.alignment = .center
-            let labelCol = invertColor ? shape.strokeColor.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark) : shape.strokeColor
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 14.0, weight: .medium),
-                .foregroundColor: UIColor(rgba: labelCol),
-                .paragraphStyle: para
-            ]
-            let textRect = r.insetBy(dx: 8, dy: max(4, (r.height - 22) * 0.5))
-            (label as NSString).draw(in: textRect, withAttributes: attrs)
         }
 
         cg.restoreGState()
@@ -2156,17 +2577,83 @@ public enum PDFAndExportManager {
             ? stroke.color.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark)
             : stroke.color
         if let overrideAlpha { color = color.withAlpha(overrideAlpha) }
-        cg.setStrokeColor(UIColor(rgba: color).cgColor)
-        for seg in stroke.segments {
-            cg.beginPath()
-            cg.move(to: CGPoint(x: seg.p0.x, y: seg.p0.y + yShift))
-            cg.addCurve(
-                to: CGPoint(x: seg.p1.x, y: seg.p1.y + yShift),
-                control1: CGPoint(x: seg.cp1.x, y: seg.cp1.y + yShift),
-                control2: CGPoint(x: seg.cp2.x, y: seg.cp2.y + yShift)
-            )
-            cg.setLineWidth(CGFloat((seg.width0 + seg.width1) * 0.5))
-            cg.strokePath()
+        let baseWidth = CGFloat(max(0.5, stroke.baseWidth))
+
+        // Stroke styling: dashed / dotted patterns and the pencil texture tile.
+        switch stroke.dashPattern {
+        case .solid:
+            break
+        case .dashed:
+            cg.setLineDash(phase: 0, lengths: [max(baseWidth * 2.6, 5.2), max(baseWidth * 2.2, 5.0)])
+        case .dotted:
+            cg.setLineDash(phase: 0, lengths: [0.001, max(baseWidth * 2.6, 5.5)])
+        }
+        if stroke.tool == .pencil {
+            let tile = PaperCanvasUnderlayView.makePencilTileImage(baseColor: color)
+            cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
+        } else {
+            cg.setStrokeColor(UIColor(rgba: color).cgColor)
+        }
+
+        // Uniform-width strokes (`.pen`, `.highlighter`, or all segment widths within
+        // 0.15 pt) draw as ONE continuous path so translucent ink never darkens at joins.
+        let widths = stroke.segments.flatMap { [$0.width0, $0.width1] }
+        let uniformWidths: Bool = {
+            guard let lo = widths.min(), let hi = widths.max() else { return true }
+            return (hi - lo) <= 0.15
+        }()
+        let useSinglePath = stroke.tool == .pen || stroke.tool == .highlighter || uniformWidths
+
+        func appendSegments(to path: CGMutablePath) -> Bool {
+            var started = false
+            for seg in stroke.segments {
+                if !started {
+                    path.move(to: CGPoint(x: seg.p0.x, y: seg.p0.y + yShift))
+                    started = true
+                }
+                path.addCurve(
+                    to: CGPoint(x: seg.p1.x, y: seg.p1.y + yShift),
+                    control1: CGPoint(x: seg.cp1.x, y: seg.cp1.y + yShift),
+                    control2: CGPoint(x: seg.cp2.x, y: seg.cp2.y + yShift)
+                )
+            }
+            return started
+        }
+
+        if useSinglePath {
+            let path = CGMutablePath()
+            if appendSegments(to: path) {
+                let uniformWidth = widths.isEmpty ? baseWidth : CGFloat(widths.reduce(0, +) / Double(widths.count))
+                cg.setLineWidth(max(0.5, uniformWidth))
+                cg.addPath(path)
+                cg.strokePath()
+            }
+        } else {
+            for seg in stroke.segments {
+                cg.beginPath()
+                cg.move(to: CGPoint(x: seg.p0.x, y: seg.p0.y + yShift))
+                cg.addCurve(
+                    to: CGPoint(x: seg.p1.x, y: seg.p1.y + yShift),
+                    control1: CGPoint(x: seg.cp1.x, y: seg.cp1.y + yShift),
+                    control2: CGPoint(x: seg.cp2.x, y: seg.cp2.y + yShift)
+                )
+                cg.setLineWidth(CGFloat((seg.width0 + seg.width1) * 0.5))
+                cg.strokePath()
+            }
+        }
+
+        // Optional fill (e.g. closed highlighter strokes) honoring `stroke.fillColor`.
+        if let fill = stroke.fillColor, fill.a > 0.01 {
+            let resolvedFill = (invertColor && stroke.tool != .highlighter)
+                ? fill.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark)
+                : fill
+            let fillPath = CGMutablePath()
+            if appendSegments(to: fillPath) {
+                fillPath.closeSubpath()
+                cg.addPath(fillPath)
+                cg.setFillColor(UIColor(rgba: resolvedFill).cgColor)
+                cg.fillPath()
+            }
         }
     }
 
@@ -2285,6 +2772,90 @@ public enum PDFAndExportManager {
         return RectD(x: 0, y: cumY, width: page.width, height: page.height)
     }
 
+    /// Whole-page display rotation (`VeritasPage.rotationDegrees`) normalized to `0..<360`.
+    /// Fast-pathed to `0` so the default path performs no extra transforms.
+    private static func extraPageRotation(_ page: VeritasPage?) -> Int {
+        guard let page else { return 0 }
+        return ((page.rotationDegrees % 360) + 360) % 360
+    }
+
+    /// Rotates a normalized (`0...1`, y-down) point about the unit center by `degrees`.
+    private static func rotateNormalized(_ p: CGPoint, degrees: Int) -> CGPoint {
+        let d = ((degrees % 360) + 360) % 360
+        guard d != 0 else { return p }
+        let rad = Double(d) * .pi / 180.0
+        let c = CGFloat(cos(rad))
+        let s = CGFloat(sin(rad))
+        let dx = p.x - 0.5
+        let dy = p.y - 0.5
+        return CGPoint(x: 0.5 + dx * c - dy * s, y: 0.5 + dx * s + dy * c)
+    }
+
+    /// Maps a normalized rect through a whole-page rotation, returning its axis-aligned
+    /// bounding box in normalized canvas space.
+    private static func normalizedRect(_ r: RectD, rotatedByNormalizedDegrees d: Int) -> RectD {
+        guard ((d % 360) + 360) % 360 != 0 else { return r }
+        let corners = [
+            CGPoint(x: r.x, y: r.y),
+            CGPoint(x: r.x + r.width, y: r.y),
+            CGPoint(x: r.x, y: r.y + r.height),
+            CGPoint(x: r.x + r.width, y: r.y + r.height)
+        ].map { rotateNormalized($0, degrees: d) }
+        let minX = corners.map(\.x).min() ?? r.x
+        let minY = corners.map(\.y).min() ?? r.y
+        let maxX = corners.map(\.x).max() ?? (r.x + r.width)
+        let maxY = corners.map(\.y).max() ?? (r.y + r.height)
+        return RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    /// Bounding box covering every piece of Infinite Whiteboard content (strokes, shapes,
+    /// tapes, text boxes, images, stickers, media embeds, tables, mind maps, and placed
+    /// whiteboard PDFs) padded by `48 pt`, falling back to `pages.first` size when empty.
+    private static func whiteboardContentBounds(in document: VeritasDocument) -> RectD {
+        var box: RectD?
+        func include(_ r: RectD) {
+            guard r.width.isFinite, r.height.isFinite else { return }
+            guard r.width > 0 || r.height > 0 else { return }
+            box = box.map { $0.union(r) } ?? r
+        }
+        for s in document.strokes { include(s.bounds) }
+        for sh in document.shapes { include(sh.rect) }
+        for t in document.tapes {
+            let pts = t.pathPoints
+            guard let first = pts.first else { continue }
+            var minX = first.x, maxX = first.x, minY = first.y, maxY = first.y
+            for p in pts.dropFirst() {
+                minX = min(minX, p.x); maxX = max(maxX, p.x)
+                minY = min(minY, p.y); maxY = max(maxY, p.y)
+            }
+            let pad = max(8.0, t.thickness * 0.5)
+            include(RectD(x: minX - pad, y: minY - pad, width: (maxX - minX) + pad * 2, height: (maxY - minY) + pad * 2))
+        }
+        for b in document.textBoxes { include(b.rect) }
+        for im in document.images { include(im.rect) }
+        for st in document.stickers { include(st.rect) }
+        for m in document.mediaEmbeds { include(m.rect) }
+        for tb in document.tables { include(tb.rect) }
+        for mm in document.mindMaps {
+            for node in mm.nodes {
+                include(RectD(x: node.position.x - 70, y: node.position.y - 26, width: 140, height: 52))
+            }
+        }
+        for pg in document.pages.dropFirst() where pg.pdfAssetFilename != nil {
+            include(RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height))
+        }
+        guard var bounds = box else {
+            let first = document.pages.first
+            return RectD(x: 0, y: 0, width: first?.width ?? 612.0, height: first?.height ?? 792.0)
+        }
+        let pad = 48.0
+        bounds.x -= pad
+        bounds.y -= pad
+        bounds.width += pad * 2
+        bounds.height += pad * 2
+        return bounds
+    }
+
     public static func extractRegionExcerpt(
         document: VeritasDocument,
         assetDirectory: URL,
@@ -2314,31 +2885,6 @@ public enum PDFAndExportManager {
 
         let regionRect = RectD(x: region.x, y: region.y, width: region.width, height: region.height)
         var textChunks: [String] = []
-        var pdfPageRef: PDFPage? = nil
-        if let page,
-           let pdfName = page.pdfAssetFilename,
-           let pdfPageIdx = page.pdfPageIndex,
-           let pdfDoc = VeritasThumbnailPipeline.shared.pdfDocument(at: resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)),
-           let pdfPage = pdfDoc.page(at: pdfPageIdx) {
-            pdfPageRef = pdfPage
-            let crop = pdfPage.bounds(for: .cropBox)
-            let isRotated = (pdfPage.rotation % 180 != 0)
-            let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
-            let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
-            let uprightRect = CGRect(
-                x: normRect.x * uprightW,
-                y: (1.0 - (normRect.y + normRect.height)) * uprightH,
-                width: normRect.width * uprightW,
-                height: normRect.height * uprightH
-            )
-            let pdfCropRect = uprightRect.applying(pdfPage.transform(for: .cropBox).inverted())
-            if let selectionText = pdfPage.selection(for: pdfCropRect)?.string {
-                let cleanedPDF = cleanExtractedExcerptText(selectionText)
-                if !cleanedPDF.isEmpty {
-                    textChunks.append(cleanedPDF)
-                }
-            }
-        }
 
         // Also extract text from intersecting TextBoxes & Tables sorted top-to-bottom
         let intersectingBoxes = document.textBoxes
@@ -2362,8 +2908,6 @@ public enum PDFAndExportManager {
             if !rowsText.isEmpty { textChunks.append(rowsText.joined(separator: "\n")) }
         }
 
-        var combinedText = textChunks.joined(separator: "\n\n")
-
         // Render complete 9-layer composite snapshot of the selected canvas/PDF region (2x scale, capped cleanly)
         let maxDim: Double = 960.0
         let scaleFactor = min(2.0, maxDim / max(max(region.width, region.height), 1.0))
@@ -2375,7 +2919,11 @@ public enum PDFAndExportManager {
         fmt.scale = 1.0
         fmt.opaque = true
         let renderer = UIGraphicsImageRenderer(size: outSize, format: fmt)
-        let snapshot = renderer.image { ctx in
+
+        /// Builds the composite snapshot. The PDF layer is drawn under the per-file PDF
+        /// lock so background threads never touch a shared `PDFPage`.
+        func makeSnapshot(pdfPageRef: PDFPage?) -> UIImage {
+            renderer.image { ctx in
             let cg = ctx.cgContext
             let isDarkPaper = document.paperColor.isDarkPaper
             if pdfPageRef != nil {
@@ -2548,7 +3096,47 @@ public enum PDFAndExportManager {
             drawMindMaps(regionMaps, yShift: 0, invertColor: invertInk, in: cg)
 
             cg.restoreGState()
+            }
         }
+
+        // PDF text extraction + snapshot composite both run under the per-file PDF lock.
+        let snapshot: UIImage
+        if let page,
+           let pdfName = page.pdfAssetFilename,
+           let pdfPageIdx = page.pdfPageIndex {
+            let pdfURL = resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)
+            snapshot = VeritasThumbnailPipeline.shared.withPDFDocument(at: pdfURL) { pdfDoc -> UIImage in
+                let pdfPage = pdfDoc?.page(at: pdfPageIdx)
+                if let pdfPage {
+                    let crop = pdfPage.bounds(for: .cropBox)
+                    let isRotated = (pdfPage.rotation % 180 != 0)
+                    // uprightW/H stay aligned with `pdfPage.transform(for: .cropBox)`; the
+                    // extra `rotationDegrees` is applied purely on normalized coordinates.
+                    let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
+                    let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
+                    let extra = extraPageRotation(page)
+                    let pdfNorm = extra != 0 ? normalizedRect(normRect, rotatedByNormalizedDegrees: -extra) : normRect
+                    let uprightRect = CGRect(
+                        x: pdfNorm.x * uprightW,
+                        y: (1.0 - (pdfNorm.y + pdfNorm.height)) * uprightH,
+                        width: pdfNorm.width * uprightW,
+                        height: pdfNorm.height * uprightH
+                    )
+                    let pdfCropRect = uprightRect.applying(pdfPage.transform(for: .cropBox).inverted())
+                    if let selectionText = pdfPage.selection(for: pdfCropRect)?.string {
+                        let cleanedPDF = cleanExtractedExcerptText(selectionText)
+                        if !cleanedPDF.isEmpty {
+                            textChunks.append(cleanedPDF)
+                        }
+                    }
+                }
+                return makeSnapshot(pdfPageRef: pdfPage)
+            }
+        } else {
+            snapshot = makeSnapshot(pdfPageRef: nil)
+        }
+
+        var combinedText = textChunks.joined(separator: "\n\n")
 
         if combinedText.isEmpty, let cgImg = snapshot.cgImage {
             var observations: [VNRecognizedTextObservation] = []
@@ -2601,97 +3189,111 @@ public enum PDFAndExportManager {
                   let pdfPageIdx = page.pdfPageIndex else { continue }
             let pRect = pageCanvasRect(in: document, pageIndex: idx)
             guard pRect.width > 1, pRect.height > 1, pRect.contains(canvasPt) else { continue }
-            guard let pdfDoc = VeritasThumbnailPipeline.shared.pdfDocument(at: resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)),
-                  let pdfPage = pdfDoc.page(at: pdfPageIdx) else { continue }
 
-            let crop = pdfPage.bounds(for: .cropBox)
-            let isRotated = (pdfPage.rotation % 180 != 0)
-            let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
-            let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
-            let nx = max(0.0, min(1.0, (canvasPt.x - pRect.x) / pRect.width))
-            let ny = max(0.0, min(1.0, (canvasPt.y - pRect.y) / pRect.height))
-            let uprightPt = CGPoint(x: nx * uprightW, y: (1.0 - ny) * uprightH)
-            let cropTransform = pdfPage.transform(for: .cropBox)
-            let pdfPt = uprightPt.applying(cropTransform.inverted())
+            let pdfURL = resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)
+            let match: PDFWordSelectionMatch? = VeritasThumbnailPipeline.shared.withPDFDocument(at: pdfURL) { pdfDoc in
+                guard let pdfPage = pdfDoc?.page(at: pdfPageIdx) else { return nil }
 
-            var chosenSel: PDFSelection? = nil
-            var chosenText = ""
-            let probeOffsets: [CGPoint] = [
-                .zero,
-                CGPoint(x: -5, y: 0), CGPoint(x: 5, y: 0),
-                CGPoint(x: 0, y: -5), CGPoint(x: 0, y: 5)
-            ]
-            for off in probeOffsets {
-                let probe = CGPoint(x: pdfPt.x + off.x, y: pdfPt.y + off.y)
-                if let sel = pdfPage.selectionForWord(at: probe),
-                   let raw = sel.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                let crop = pdfPage.bounds(for: .cropBox)
+                let isRotated = (pdfPage.rotation % 180 != 0)
+                let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
+                let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
+                let cropTransform = pdfPage.transform(for: .cropBox)
+                let extra = extraPageRotation(page)
+
+                // Canvas-normalized point, inverse-rotated by the whole-page display rotation.
+                var nx = max(0.0, min(1.0, (canvasPt.x - pRect.x) / pRect.width))
+                var ny = max(0.0, min(1.0, (canvasPt.y - pRect.y) / pRect.height))
+                if extra != 0 {
+                    let rotated = rotateNormalized(CGPoint(x: nx, y: ny), degrees: -extra)
+                    nx = rotated.x
+                    ny = rotated.y
+                }
+                let uprightPt = CGPoint(x: nx * uprightW, y: (1.0 - ny) * uprightH)
+                let pdfPt = uprightPt.applying(cropTransform.inverted())
+
+                var chosenSel: PDFSelection? = nil
+                var chosenText = ""
+                let probeOffsets: [CGPoint] = [
+                    .zero,
+                    CGPoint(x: -5, y: 0), CGPoint(x: 5, y: 0),
+                    CGPoint(x: 0, y: -5), CGPoint(x: 0, y: 5)
+                ]
+                for off in probeOffsets {
+                    let probe = CGPoint(x: pdfPt.x + off.x, y: pdfPt.y + off.y)
+                    if let sel = pdfPage.selectionForWord(at: probe),
+                       let raw = sel.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !raw.isEmpty {
+                        chosenSel = sel
+                        chosenText = raw
+                        break
+                    }
+                }
+                if chosenSel == nil,
+                   let boxSel = pdfPage.selection(for: CGRect(x: pdfPt.x - 8, y: pdfPt.y - 6, width: 16, height: 12)),
+                   let raw = boxSel.string?.trimmingCharacters(in: .whitespacesAndNewlines),
                    !raw.isEmpty {
-                    chosenSel = sel
+                    chosenSel = boxSel
                     chosenText = raw
-                    break
                 }
-            }
-            if chosenSel == nil,
-               let boxSel = pdfPage.selection(for: CGRect(x: pdfPt.x - 8, y: pdfPt.y - 6, width: 16, height: 12)),
-               let raw = boxSel.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !raw.isEmpty {
-                chosenSel = boxSel
-                chosenText = raw
-            }
-            guard let wordSel = chosenSel else { continue }
+                guard let wordSel = chosenSel else { return nil }
 
-            func rectsForSelection(_ sel: PDFSelection) -> (canvas: RectD, norm: RectD)? {
-                let b = sel.bounds(for: pdfPage)
-                guard !b.isNull, !b.isEmpty, b.width > 0.2, b.height > 0.2 else { return nil }
-                let up = b.applying(cropTransform)
-                let rx = max(0.0, min(1.0, Double(up.minX) / uprightW))
-                let ry = max(0.0, min(1.0, 1.0 - Double(up.maxY) / uprightH))
-                let rw = max(0.008, min(1.0 - rx, Double(up.width) / uprightW))
-                let rh = max(0.008, min(1.0 - ry, Double(up.height) / uprightH))
-                let cRect = RectD(
-                    x: pRect.x + rx * pRect.width,
-                    y: pRect.y + ry * pRect.height,
-                    width: rw * pRect.width,
-                    height: rh * pRect.height
+                func rectsForSelection(_ sel: PDFSelection) -> (canvas: RectD, norm: RectD)? {
+                    let b = sel.bounds(for: pdfPage)
+                    guard !b.isNull, !b.isEmpty, b.width > 0.2, b.height > 0.2 else { return nil }
+                    let up = b.applying(cropTransform)
+                    let rx = max(0.0, min(1.0, Double(up.minX) / uprightW))
+                    let ry = max(0.0, min(1.0, 1.0 - Double(up.maxY) / uprightH))
+                    let rw = max(0.008, min(1.0 - rx, Double(up.width) / uprightW))
+                    let rh = max(0.008, min(1.0 - ry, Double(up.height) / uprightH))
+                    let pdfNorm = RectD(x: rx, y: ry, width: rw, height: rh)
+                    // Rotate the PDF-normalized rect back into canvas-normalized space.
+                    let nRect = extra != 0 ? normalizedRect(pdfNorm, rotatedByNormalizedDegrees: extra) : pdfNorm
+                    let cRect = RectD(
+                        x: pRect.x + nRect.x * pRect.width,
+                        y: pRect.y + nRect.y * pRect.height,
+                        width: nRect.width * pRect.width,
+                        height: nRect.height * pRect.height
+                    )
+                    return (cRect, nRect)
+                }
+
+                guard let wordRects = rectsForSelection(wordSel) else { return nil }
+                var lineText: String? = nil
+                var lineCanvasRect: RectD? = nil
+                var lineNormRect: RectD? = nil
+                if let lineSel = pdfPage.selectionForLine(at: pdfPt),
+                   let rawLine = lineSel.string {
+                    let cleanedLine = cleanExtractedExcerptText(rawLine)
+                    if !cleanedLine.isEmpty, let lr = rectsForSelection(lineSel) {
+                        lineText = cleanedLine
+                        lineCanvasRect = lr.canvas
+                        lineNormRect = lr.norm
+                    }
+                }
+
+                let perLineRects = wordSel.selectionsByLine().compactMap { rectsForSelection($0)?.canvas }
+                let resolvedLines = perLineRects.isEmpty ? [wordRects.canvas] : perLineRects
+                let firstR = resolvedLines.first ?? wordRects.canvas
+                let lastR = resolvedLines.last ?? wordRects.canvas
+                let startAnchor = Vec2(firstR.x + min(3.0, firstR.width * 0.2), firstR.midY)
+                let endAnchor = Vec2(lastR.maxX - min(3.0, lastR.width * 0.2), lastR.midY)
+
+                return PDFWordSelectionMatch(
+                    pageIndex: idx,
+                    pageID: page.id,
+                    canvasRect: wordRects.canvas,
+                    normRect: wordRects.norm,
+                    text: cleanExtractedExcerptText(chosenText),
+                    lineText: lineText,
+                    lineCanvasRect: lineCanvasRect,
+                    lineNormRect: lineNormRect,
+                    lineRects: resolvedLines,
+                    startAnchorCanvas: startAnchor,
+                    endAnchorCanvas: endAnchor
                 )
-                let nRect = RectD(x: rx, y: ry, width: rw, height: rh)
-                return (cRect, nRect)
             }
-
-            guard let wordRects = rectsForSelection(wordSel) else { continue }
-            var lineText: String? = nil
-            var lineCanvasRect: RectD? = nil
-            var lineNormRect: RectD? = nil
-            if let lineSel = pdfPage.selectionForLine(at: pdfPt),
-               let rawLine = lineSel.string {
-                let cleanedLine = cleanExtractedExcerptText(rawLine)
-                if !cleanedLine.isEmpty, let lr = rectsForSelection(lineSel) {
-                    lineText = cleanedLine
-                    lineCanvasRect = lr.canvas
-                    lineNormRect = lr.norm
-                }
-            }
-
-            let perLineRects = wordSel.selectionsByLine().compactMap { rectsForSelection($0)?.canvas }
-            let resolvedLines = perLineRects.isEmpty ? [wordRects.canvas] : perLineRects
-            let firstR = resolvedLines.first ?? wordRects.canvas
-            let lastR = resolvedLines.last ?? wordRects.canvas
-            let startAnchor = Vec2(firstR.x + min(3.0, firstR.width * 0.2), firstR.midY)
-            let endAnchor = Vec2(lastR.maxX - min(3.0, lastR.width * 0.2), lastR.midY)
-
-            return PDFWordSelectionMatch(
-                pageIndex: idx,
-                pageID: page.id,
-                canvasRect: wordRects.canvas,
-                normRect: wordRects.norm,
-                text: cleanExtractedExcerptText(chosenText),
-                lineText: lineText,
-                lineCanvasRect: lineCanvasRect,
-                lineNormRect: lineNormRect,
-                lineRects: resolvedLines,
-                startAnchorCanvas: startAnchor,
-                endAnchorCanvas: endAnchor
-            )
+            if let match { return match }
         }
         return nil
     }
@@ -2709,73 +3311,83 @@ public enum PDFAndExportManager {
               let pdfPageIdx = page.pdfPageIndex else { return nil }
         let pRect = pageCanvasRect(in: document, pageIndex: idx)
         guard pRect.width > 1, pRect.height > 1 else { return nil }
-        guard let pdfDoc = VeritasThumbnailPipeline.shared.pdfDocument(at: resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)),
-              let pdfPage = pdfDoc.page(at: pdfPageIdx) else { return nil }
 
-        let crop = pdfPage.bounds(for: .cropBox)
-        let isRotated = (pdfPage.rotation % 180 != 0)
-        let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
-        let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
-        let cropTransform = pdfPage.transform(for: .cropBox)
+        let pdfURL = resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)
+        return VeritasThumbnailPipeline.shared.withPDFDocument(at: pdfURL) { pdfDoc in
+            guard let pdfPage = pdfDoc?.page(at: pdfPageIdx) else { return nil }
 
-        func canvasToPDF(_ pt: Vec2) -> CGPoint {
-            let nx = max(0.0, min(1.0, (pt.x - pRect.x) / pRect.width))
-            let ny = max(0.0, min(1.0, (pt.y - pRect.y) / pRect.height))
-            let uprightPt = CGPoint(x: nx * uprightW, y: (1.0 - ny) * uprightH)
-            return uprightPt.applying(cropTransform.inverted())
-        }
+            let crop = pdfPage.bounds(for: .cropBox)
+            let isRotated = (pdfPage.rotation % 180 != 0)
+            let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
+            let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
+            let cropTransform = pdfPage.transform(for: .cropBox)
+            let extra = extraPageRotation(page)
 
-        func rectsForSelection(_ sel: PDFSelection) -> (canvas: RectD, norm: RectD)? {
-            let b = sel.bounds(for: pdfPage)
-            guard !b.isNull, !b.isEmpty, b.width > 0.2, b.height > 0.2 else { return nil }
-            let up = b.applying(cropTransform)
-            let rx = max(0.0, min(1.0, Double(up.minX) / uprightW))
-            let ry = max(0.0, min(1.0, 1.0 - Double(up.maxY) / uprightH))
-            let rw = max(0.008, min(1.0 - rx, Double(up.width) / uprightW))
-            let rh = max(0.008, min(1.0 - ry, Double(up.height) / uprightH))
-            let cRect = RectD(
-                x: pRect.x + rx * pRect.width,
-                y: pRect.y + ry * pRect.height,
-                width: rw * pRect.width,
-                height: rh * pRect.height
-            )
-            let nRect = RectD(x: rx, y: ry, width: rw, height: rh)
-            return (cRect, nRect)
-        }
-
-        let pdfA = canvasToPDF(startCanvasPt)
-        let pdfB = canvasToPDF(endCanvasPt)
-        var chosenSel = pdfPage.selection(from: pdfA, to: pdfB)
-        if chosenSel?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
-            if let sA = pdfPage.selectionForWord(at: pdfA),
-               let sB = pdfPage.selectionForWord(at: pdfB) {
-                sA.add(sB)
-                chosenSel = sA
-            } else {
-                chosenSel = pdfPage.selectionForWord(at: pdfA) ?? pdfPage.selectionForWord(at: pdfB)
+            func canvasToPDF(_ pt: Vec2) -> CGPoint {
+                var nx = max(0.0, min(1.0, (pt.x - pRect.x) / pRect.width))
+                var ny = max(0.0, min(1.0, (pt.y - pRect.y) / pRect.height))
+                if extra != 0 {
+                    let rotated = rotateNormalized(CGPoint(x: nx, y: ny), degrees: -extra)
+                    nx = rotated.x
+                    ny = rotated.y
+                }
+                let uprightPt = CGPoint(x: nx * uprightW, y: (1.0 - ny) * uprightH)
+                return uprightPt.applying(cropTransform.inverted())
             }
+
+            func rectsForSelection(_ sel: PDFSelection) -> (canvas: RectD, norm: RectD)? {
+                let b = sel.bounds(for: pdfPage)
+                guard !b.isNull, !b.isEmpty, b.width > 0.2, b.height > 0.2 else { return nil }
+                let up = b.applying(cropTransform)
+                let rx = max(0.0, min(1.0, Double(up.minX) / uprightW))
+                let ry = max(0.0, min(1.0, 1.0 - Double(up.maxY) / uprightH))
+                let rw = max(0.008, min(1.0 - rx, Double(up.width) / uprightW))
+                let rh = max(0.008, min(1.0 - ry, Double(up.height) / uprightH))
+                let pdfNorm = RectD(x: rx, y: ry, width: rw, height: rh)
+                let nRect = extra != 0 ? normalizedRect(pdfNorm, rotatedByNormalizedDegrees: extra) : pdfNorm
+                let cRect = RectD(
+                    x: pRect.x + nRect.x * pRect.width,
+                    y: pRect.y + nRect.y * pRect.height,
+                    width: nRect.width * pRect.width,
+                    height: nRect.height * pRect.height
+                )
+                return (cRect, nRect)
+            }
+
+            let pdfA = canvasToPDF(startCanvasPt)
+            let pdfB = canvasToPDF(endCanvasPt)
+            var chosenSel = pdfPage.selection(from: pdfA, to: pdfB)
+            if chosenSel?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+                if let sA = pdfPage.selectionForWord(at: pdfA),
+                   let sB = pdfPage.selectionForWord(at: pdfB) {
+                    sA.add(sB)
+                    chosenSel = sA
+                } else {
+                    chosenSel = pdfPage.selectionForWord(at: pdfA) ?? pdfPage.selectionForWord(at: pdfB)
+                }
+            }
+            guard let sel = chosenSel,
+                  let raw = sel.string else { return nil }
+            let cleaned = cleanExtractedExcerptText(raw)
+            guard !cleaned.isEmpty,
+                  let overall = rectsForSelection(sel) else { return nil }
+
+            let byLine = sel.selectionsByLine().compactMap { rectsForSelection($0)?.canvas }
+            let resolvedLines = byLine.isEmpty ? [overall.canvas] : byLine
+
+            return PDFWordSelectionMatch(
+                pageIndex: idx,
+                pageID: page.id,
+                canvasRect: overall.canvas,
+                normRect: overall.norm,
+                text: cleaned,
+                lineText: nil,
+                lineCanvasRect: nil,
+                lineNormRect: nil,
+                lineRects: resolvedLines,
+                startAnchorCanvas: startCanvasPt,
+                endAnchorCanvas: endCanvasPt
+            )
         }
-        guard let sel = chosenSel,
-              let raw = sel.string else { return nil }
-        let cleaned = cleanExtractedExcerptText(raw)
-        guard !cleaned.isEmpty,
-              let overall = rectsForSelection(sel) else { return nil }
-
-        let byLine = sel.selectionsByLine().compactMap { rectsForSelection($0)?.canvas }
-        let resolvedLines = byLine.isEmpty ? [overall.canvas] : byLine
-
-        return PDFWordSelectionMatch(
-            pageIndex: idx,
-            pageID: page.id,
-            canvasRect: overall.canvas,
-            normRect: overall.norm,
-            text: cleaned,
-            lineText: nil,
-            lineCanvasRect: nil,
-            lineNormRect: nil,
-            lineRects: resolvedLines,
-            startAnchorCanvas: startCanvasPt,
-            endAnchorCanvas: endCanvasPt
-        )
     }
 }
