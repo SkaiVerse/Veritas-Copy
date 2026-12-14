@@ -1291,6 +1291,7 @@ public struct TextDocumentEditorView: View {
                 selectedImageID = nil
                 document.modifiedAt = Date()
                 onSaveDocument(document)
+                ocrIndexer.syncImagesImmediately(document: document)
             } label: {
                 Image(systemName: "trash").foregroundStyle(.red)
             }
@@ -1611,11 +1612,11 @@ public struct TextDocumentEditorView: View {
         let cell = table.cell(row: row, col: col)
         let isEditing = (editingTableCell?.tableID == table.id && editingTableCell?.row == row && editingTableCell?.col == col)
         let cellFill: Color = cell.fillColor.map { Color(rgba: $0) } ?? Color.clear
+        let nsAlign: NSTextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .right : .left)
 
         return Group {
             if isEditing {
-                TextField(
-                    "",
+                TableCellTextEditorView(
                     text: Binding(
                         get: {
                             document.tables.first(where: { $0.id == table.id })?.cell(row: row, col: col).text ?? ""
@@ -1629,12 +1630,41 @@ public struct TextDocumentEditorView: View {
                             store.scheduleSaveDocument(document, debounce: 0.35)
                         }
                     ),
-                    axis: .vertical
+                    fontSize: CGFloat(cell.fontSize),
+                    isBold: cell.isBold,
+                    isItalic: cell.isItalic,
+                    isUnderline: cell.isUnderline,
+                    isStrikethrough: cell.isStrikethrough,
+                    textColor: UIColor(paperForegroundColor),
+                    textAlignment: nsAlign,
+                    horizontalInset: 6,
+                    verticalInset: 5,
+                    onBeginFirstEdit: {
+                        pushDocUndo()
+                    },
+                    onCommit: {
+                        document.modifiedAt = Date()
+                        onSaveDocument(document)
+                    },
+                    onNavigate: { action in
+                        let liveTable = document.tables.first(where: { $0.id == table.id }) ?? table
+                        VeritasTableNavigationHelper.navigate(
+                            action: action,
+                            tableID: table.id,
+                            row: row,
+                            col: col,
+                            rows: liveTable.rows,
+                            columns: liveTable.columns,
+                            appendRow: {
+                                modifyTable(id: table.id) { $0.addRow() }
+                            },
+                            updateSelection: { nextCell in
+                                editingTableCell = nextCell
+                            }
+                        )
+                    }
                 )
-                .font(.system(size: CGFloat(cell.fontSize), weight: cell.isBold ? .bold : .regular))
-                .foregroundStyle(paperForegroundColor)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 5)
+                .id("\(table.id.uuidString)-\(row)-\(col)")
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(cellFill)
                 .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.5))
@@ -1832,6 +1862,7 @@ public struct TextDocumentEditorView: View {
         docRedoStack.append(document)
         document = prev
         onSaveDocument(document)
+        ocrIndexer.syncImagesImmediately(document: document)
     }
 
     private func performRedo() {
@@ -1843,6 +1874,7 @@ public struct TextDocumentEditorView: View {
         docUndoStack.append(document)
         document = next
         onSaveDocument(document)
+        ocrIndexer.syncImagesImmediately(document: document)
     }
 
     private func dispatchCommand(_ cmd: TextDocFormatCommand) {
@@ -1976,6 +2008,7 @@ public struct TextDocumentEditorView: View {
         }
         document.modifiedAt = Date()
         onSaveDocument(document)
+        ocrIndexer.syncImagesImmediately(document: document)
         showToast("Pasted linked excerpt")
     }
 

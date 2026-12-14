@@ -9,16 +9,27 @@ import InkEngineMath
 /// Runs incremental on-device Vision OCR and PDFKit text extraction on a low-priority background queue
 /// whenever strokes pause, PDFs are imported, or a note closes, populating the SQLite FTS5 spatial index.
 public final class VisionOCRIndexer: @unchecked Sendable {
+    private struct ImageOCREntry: Codable {
+        let text: String
+        let localNormBox: RectD
+    }
+
     private let ftsIndex: SQLiteFTS5Index?
     private let assetsRootDirectory: URL
+    private let imageOCRCacheDirectory: URL
     private let queue = DispatchQueue(label: "com.veritas.ocr.background", qos: .background)
     private var pendingDebounceWorkByPage: [Int: DispatchWorkItem] = [:]
     private var fullIndexGenerationByNote: [UUID: UUID] = [:]
+    private var memoryImageOCRCache: [String: [ImageOCREntry]] = [:]
 
     public init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
         self.assetsRootDirectory = appSupport.appendingPathComponent("VeritasLibrary/Assets", isDirectory: true)
+        self.imageOCRCacheDirectory = caches.appendingPathComponent("VeritasImageOCRCache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: self.imageOCRCacheDirectory, withIntermediateDirectories: true)
         let dbURL = appSupport.appendingPathComponent("VeritasLibrary/search_fts5.sqlite3")
         do {
             self.ftsIndex = try SQLiteFTS5Index(databaseURL: dbURL)
@@ -77,6 +88,57 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         queue.async { [weak self] in
             try? self?.ftsIndex?.removePages(from: noteID, startingAt: pageIndex)
         }
+    }
+
+    /// Immediately updates all `"image"` search rows for `document` on the background queue
+    /// using the SHA-256 asset OCR cache, so inserting or deleting images reflects in Search right away.
+    public func syncImagesImmediately(document: VeritasDocument) {
+        queue.async { [weak self] in
+            guard let self, let ftsIndex = self.ftsIndex else { return }
+            let grouped = Dictionary(grouping: document.images, by: { max(0, $0.pageIndex) })
+            var pageSnippets: [(pageIndex: Int, snippets: [RecognizedPageSnippet])] = []
+            for pIdx in grouped.keys.sorted() {
+                let imgs = grouped[pIdx] ?? []
+                let pSize: CGSize
+                if document.pages.indices.contains(pIdx) {
+                    pSize = CGSize(width: document.pages[pIdx].width, height: document.pages[pIdx].height)
+                } else {
+                    pSize = CGSize(
+                        width: document.pages.first?.width ?? (document.layoutMode == .whiteboard ? 4096.0 : 612.0),
+                        height: document.pages.first?.height ?? (document.layoutMode == .whiteboard ? 4096.0 : 792.0)
+                    )
+                }
+                let originY = self.pageOriginY(for: pIdx, in: document)
+                let clampToPage = (document.layoutMode != .whiteboard)
+                var snips: [RecognizedPageSnippet] = []
+                for imgObj in imgs {
+                    snips.append(contentsOf: self.recognizedSnippetsForImage(
+                        imgObj,
+                        noteID: document.id,
+                        languageCode: document.handwritingLanguage,
+                        pageOriginY: originY,
+                        pageSize: pSize,
+                        clampToPage: clampToPage
+                    ))
+                }
+                pageSnippets.append((pageIndex: pIdx, snippets: snips))
+            }
+            try? ftsIndex.replaceNoteSourceType(
+                noteID: document.id,
+                noteTitle: document.title,
+                sourceType: "image",
+                pageSnippets: pageSnippets
+            )
+        }
+    }
+
+    private func pageOriginY(for pageIndex: Int, in document: VeritasDocument) -> Double {
+        guard document.layoutMode != .whiteboard, pageIndex > 0 else { return 0.0 }
+        var y = 0.0
+        for i in 0..<min(pageIndex, document.pages.count) {
+            y += document.pages[i].height + 16.0
+        }
+        return y
     }
 
     private func indexPageNow(document: VeritasDocument, pageIndex: Int, forcePDFReindex: Bool) {
@@ -258,30 +320,18 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             }
         }
 
-        // 2b. Index text inside embedded Images / Photos
+        // 2b. Index text inside embedded Images / Photos (with SHA-256 deduplicated OCR cache)
         let pageImages = document.images.filter { $0.pageIndex == pageIndex }
+        let clampToPage = (document.layoutMode != .whiteboard)
         for imgObj in pageImages {
-            let globalURL = assetsRootDirectory.appendingPathComponent(imgObj.assetFilename)
-            let legacyURL = assetsRootDirectory
-                .appendingPathComponent(document.id.uuidString, isDirectory: true)
-                .appendingPathComponent(imgObj.assetFilename)
-            let imgURL = FileManager.default.fileExists(atPath: globalURL.path) ? globalURL : legacyURL
-            if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
-                let localImgRect = CGRect(
-                    x: imgObj.rect.x,
-                    y: imgObj.rect.y - pageOriginY,
-                    width: max(20.0, imgObj.rect.width),
-                    height: max(20.0, imgObj.rect.height)
-                )
-                let imgOCR = performVisionOCR(
-                    on: cgImg,
-                    languageCode: document.handwritingLanguage,
-                    sourceType: "image",
-                    drawRect: localImgRect,
-                    pageSize: CGSize(width: page.width, height: page.height)
-                )
-                snippets.append(contentsOf: imgOCR)
-            }
+            snippets.append(contentsOf: recognizedSnippetsForImage(
+                imgObj,
+                noteID: document.id,
+                languageCode: document.handwritingLanguage,
+                pageOriginY: pageOriginY,
+                pageSize: CGSize(width: page.width, height: page.height),
+                clampToPage: clampToPage
+            ))
         }
 
         // 3. Render handwritten ink relative to this page's origin (fixes Page 2+ blank OCR images!)
@@ -307,13 +357,80 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         )
     }
 
-    private func performVisionOCR(
-        on cgImage: CGImage,
+    private func recognizedSnippetsForImage(
+        _ imgObj: VeritasImageObject,
+        noteID: UUID,
         languageCode: String,
-        sourceType: String,
-        drawRect: CGRect?,
-        pageSize: CGSize
+        pageOriginY: Double,
+        pageSize: CGSize,
+        clampToPage: Bool
     ) -> [RecognizedPageSnippet] {
+        let globalURL = assetsRootDirectory.appendingPathComponent(imgObj.assetFilename)
+        let legacyURL = assetsRootDirectory
+            .appendingPathComponent(noteID.uuidString, isDirectory: true)
+            .appendingPathComponent(imgObj.assetFilename)
+        let imgURL = FileManager.default.fileExists(atPath: globalURL.path) ? globalURL : legacyURL
+        let entries = cachedOrRecognizeImageOCR(
+            assetFilename: imgObj.assetFilename,
+            fileURL: imgURL,
+            languageCode: languageCode
+        )
+        guard !entries.isEmpty else { return [] }
+        let localImgRect = CGRect(
+            x: imgObj.rect.x,
+            y: imgObj.rect.y - pageOriginY,
+            width: max(20.0, imgObj.rect.width),
+            height: max(20.0, imgObj.rect.height)
+        )
+        return entries.map { entry in
+            RecognizedPageSnippet(
+                text: entry.text,
+                normalizedRect: Self.projectTopLeftNormBox(
+                    entry.localNormBox,
+                    drawRect: localImgRect,
+                    pageSize: pageSize,
+                    clampToPage: clampToPage
+                ),
+                sourceType: "image"
+            )
+        }
+    }
+
+    private func cachedOrRecognizeImageOCR(
+        assetFilename: String,
+        fileURL: URL,
+        languageCode: String
+    ) -> [ImageOCREntry] {
+        let safeAsset = assetFilename
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+        let safeLang = languageCode
+            .replacingOccurrences(of: "_", with: "-")
+            .replacingOccurrences(of: "/", with: "-")
+        let key = "\(safeAsset)_\(safeLang)"
+
+        if let mem = memoryImageOCRCache[key] {
+            return mem
+        }
+        let diskURL = imageOCRCacheDirectory.appendingPathComponent("\(key).json")
+        if let data = try? Data(contentsOf: diskURL),
+           let decoded = try? JSONDecoder().decode([ImageOCREntry].self, from: data) {
+            memoryImageOCRCache[key] = decoded
+            return decoded
+        }
+
+        guard let uiImg = UIImage(contentsOfFile: fileURL.path), let cgImg = uiImg.cgImage else {
+            return []
+        }
+        let entries = recognizeImageLocalEntries(on: cgImg, languageCode: languageCode)
+        memoryImageOCRCache[key] = entries
+        if let encoded = try? JSONEncoder().encode(entries) {
+            try? encoded.write(to: diskURL, options: .atomic)
+        }
+        return entries
+    }
+
+    private func recognizeImageLocalEntries(on cgImage: CGImage, languageCode: String) -> [ImageOCREntry] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -327,45 +444,78 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             return []
         }
 
-        var out: [RecognizedPageSnippet] = []
-        let hasValidDrawRect = (drawRect != nil && pageSize.width > 1 && pageSize.height > 1)
-
+        var out: [ImageOCREntry] = []
         @inline(__always)
-        func toNormalizedPageRect(_ box: CGRect) -> RectD {
-            let topLeftY = 1.0 - box.origin.y - box.size.height
-            if hasValidDrawRect, let dr = drawRect {
-                let absX = dr.origin.x + Double(box.origin.x) * Double(dr.width)
-                let absY = dr.origin.y + Double(topLeftY) * Double(dr.height)
-                let absW = Double(box.size.width) * Double(dr.width)
-                let absH = Double(box.size.height) * Double(dr.height)
-                let nx = max(0.0, min(0.99, absX / Double(pageSize.width)))
-                let ny = max(0.0, min(0.99, absY / Double(pageSize.height)))
-                let nw = max(0.008, min(1.0 - nx, absW / Double(pageSize.width)))
-                let nh = max(0.008, min(1.0 - ny, absH / Double(pageSize.height)))
-                return RectD(x: nx, y: ny, width: nw, height: nh)
-            }
-            return RectD(
+        func toTopLeftNorm(_ box: CGRect) -> RectD {
+            RectD(
                 x: Double(box.origin.x),
-                y: Double(topLeftY),
+                y: Double(1.0 - box.origin.y - box.size.height),
                 width: Double(box.size.width),
                 height: Double(box.size.height)
             )
         }
-
         for obs in observations {
             guard let top = obs.topCandidates(1).first else { continue }
             let str = top.string
-            out.append(RecognizedPageSnippet(text: str, normalizedRect: toNormalizedPageRect(obs.boundingBox), sourceType: sourceType))
-            // Also index individual words with exact sub-bounding boxes so single-word searches pinpoint cleanly
+            out.append(ImageOCREntry(text: str, localNormBox: toTopLeftNorm(obs.boundingBox)))
             let ns = str as NSString
             ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byWords) { word, wRange, _, _ in
                 guard let word, !word.isEmpty,
                       let swiftRange = Range(wRange, in: str),
                       let wordObs = try? top.boundingBox(for: swiftRange) else { return }
-                out.append(RecognizedPageSnippet(text: word, normalizedRect: toNormalizedPageRect(wordObs.boundingBox), sourceType: sourceType))
+                out.append(ImageOCREntry(text: word, localNormBox: toTopLeftNorm(wordObs.boundingBox)))
             }
         }
         return out
+    }
+
+    private static func projectTopLeftNormBox(
+        _ localBox: RectD,
+        drawRect: CGRect?,
+        pageSize: CGSize,
+        clampToPage: Bool
+    ) -> RectD {
+        guard let dr = drawRect, pageSize.width > 1, pageSize.height > 1 else {
+            return localBox
+        }
+        let absX = dr.origin.x + localBox.x * Double(dr.width)
+        let absY = dr.origin.y + localBox.y * Double(dr.height)
+        let absW = localBox.width * Double(dr.width)
+        let absH = localBox.height * Double(dr.height)
+        let rawX = absX / Double(pageSize.width)
+        let rawY = absY / Double(pageSize.height)
+        let rawW = max(0.004, absW / Double(pageSize.width))
+        let rawH = max(0.004, absH / Double(pageSize.height))
+        if clampToPage {
+            let nx = max(0.0, min(0.99, rawX))
+            let ny = max(0.0, min(0.99, rawY))
+            let nw = max(0.008, min(1.0 - nx, rawW))
+            let nh = max(0.008, min(1.0 - ny, rawH))
+            return RectD(x: nx, y: ny, width: nw, height: nh)
+        }
+        return RectD(x: rawX, y: rawY, width: rawW, height: rawH)
+    }
+
+    private func performVisionOCR(
+        on cgImage: CGImage,
+        languageCode: String,
+        sourceType: String,
+        drawRect: CGRect?,
+        pageSize: CGSize
+    ) -> [RecognizedPageSnippet] {
+        let entries = recognizeImageLocalEntries(on: cgImage, languageCode: languageCode)
+        return entries.map { entry in
+            RecognizedPageSnippet(
+                text: entry.text,
+                normalizedRect: Self.projectTopLeftNormBox(
+                    entry.localNormBox,
+                    drawRect: drawRect,
+                    pageSize: pageSize,
+                    clampToPage: true
+                ),
+                sourceType: sourceType
+            )
+        }
     }
 
     private func subTextStringFallback(selection: PDFSelection) -> String {

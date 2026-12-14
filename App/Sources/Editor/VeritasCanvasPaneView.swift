@@ -14,7 +14,7 @@ struct PDFDictionaryLookupItem: Identifiable {
     let term: String
 }
 
-private struct PDFDictionaryLookupSheet: UIViewControllerRepresentable {
+struct PDFDictionaryLookupSheet: UIViewControllerRepresentable {
     let term: String
 
     func makeUIViewController(context: Context) -> UIReferenceLibraryViewController {
@@ -760,6 +760,15 @@ struct VeritasCanvasPaneView: View {
                     syncAndFlushSave()
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .veritasBacklinksDidChange)) { notification in
+                if let affected = notification.object as? Set<UUID>, !affected.contains(document.id) {
+                    return
+                }
+                refreshBacklinks()
+            }
+            .onChange(of: backlinksByPage) { _, _ in
+                publishToolbarState(paneSize: containerSize)
+            }
             .task(id: viewportSyncTick) {
                 guard viewportSyncTick > 0 else { return }
                 try? await Task.sleep(nanoseconds: 850_000_000)
@@ -1088,6 +1097,7 @@ struct VeritasCanvasPaneView: View {
                             spatialIndex.rebuild(from: document.strokes)
                             canvasStructureNonce += 1
                             refreshBacklinks()
+                            ocrIndexer.syncImagesImmediately(document: document)
                         },
                         backlinksByPage: backlinksByPage,
                         onJumpToBacklink: { ref in

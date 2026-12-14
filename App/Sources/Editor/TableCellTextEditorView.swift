@@ -1,0 +1,382 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+
+public enum VeritasTableNavAction: Equatable, Sendable {
+    case tab
+    case backtab
+    case enter
+    case escape
+}
+
+public enum VeritasTableNavigationHelper {
+    /// Applies Tab / Shift+Tab / Enter / Escape cell navigation for both Canvas and Text Document tables.
+    public static func navigate(
+        action: VeritasTableNavAction,
+        tableID: UUID,
+        row: Int,
+        col: Int,
+        rows: Int,
+        columns: Int,
+        appendRow: () -> Void,
+        updateSelection: (VeritasTableCellSelection?) -> Void
+    ) {
+        let safeRows = max(1, rows)
+        let safeCols = max(1, columns)
+        let safeRow = max(0, min(safeRows - 1, row))
+        let safeCol = max(0, min(safeCols - 1, col))
+
+        switch action {
+        case .escape:
+            updateSelection(nil)
+
+        case .tab:
+            if safeCol + 1 < safeCols {
+                updateSelection(VeritasTableCellSelection(tableID: tableID, row: safeRow, col: safeCol + 1))
+            } else if safeRow + 1 < safeRows {
+                updateSelection(VeritasTableCellSelection(tableID: tableID, row: safeRow + 1, col: 0))
+            } else {
+                appendRow()
+                updateSelection(VeritasTableCellSelection(tableID: tableID, row: safeRows, col: 0))
+            }
+
+        case .backtab:
+            if safeCol > 0 {
+                updateSelection(VeritasTableCellSelection(tableID: tableID, row: safeRow, col: safeCol - 1))
+            } else if safeRow > 0 {
+                updateSelection(VeritasTableCellSelection(tableID: tableID, row: safeRow - 1, col: safeCols - 1))
+            } else {
+                updateSelection(VeritasTableCellSelection(tableID: tableID, row: 0, col: 0))
+            }
+
+        case .enter:
+            if safeRow + 1 < safeRows {
+                updateSelection(VeritasTableCellSelection(tableID: tableID, row: safeRow + 1, col: safeCol))
+            } else if safeCol + 1 < safeCols {
+                updateSelection(VeritasTableCellSelection(tableID: tableID, row: 0, col: safeCol + 1))
+            } else {
+                appendRow()
+                updateSelection(VeritasTableCellSelection(tableID: tableID, row: safeRows, col: safeCol))
+            }
+        }
+    }
+}
+
+/// UIKit-backed table cell editor supporting reliable iPadOS keyboard navigation
+/// (`Tab`, `Shift+Tab`, `Enter`, `Shift/Option+Enter` literal newline, and `Escape`).
+public struct TableCellTextEditorView: UIViewRepresentable {
+    @Binding public var text: String
+    public var fontSize: CGFloat
+    public var isBold: Bool
+    public var isItalic: Bool = false
+    public var isUnderline: Bool = false
+    public var isStrikethrough: Bool = false
+    public var textColor: UIColor
+    public var textAlignment: NSTextAlignment
+    public var horizontalInset: CGFloat = 6
+    public var verticalInset: CGFloat = 4
+    public var onBeginFirstEdit: (() -> Void)? = nil
+    public var onCommit: (() -> Void)? = nil
+    public var onNavigate: (VeritasTableNavAction) -> Void
+
+    public init(
+        text: Binding<String>,
+        fontSize: CGFloat,
+        isBold: Bool,
+        isItalic: Bool = false,
+        isUnderline: Bool = false,
+        isStrikethrough: Bool = false,
+        textColor: UIColor,
+        textAlignment: NSTextAlignment,
+        horizontalInset: CGFloat = 6,
+        verticalInset: CGFloat = 4,
+        onBeginFirstEdit: (() -> Void)? = nil,
+        onCommit: (() -> Void)? = nil,
+        onNavigate: @escaping (VeritasTableNavAction) -> Void
+    ) {
+        self._text = text
+        self.fontSize = fontSize
+        self.isBold = isBold
+        self.isItalic = isItalic
+        self.isUnderline = isUnderline
+        self.isStrikethrough = isStrikethrough
+        self.textColor = textColor
+        self.textAlignment = textAlignment
+        self.horizontalInset = horizontalInset
+        self.verticalInset = verticalInset
+        self.onBeginFirstEdit = onBeginFirstEdit
+        self.onCommit = onCommit
+        self.onNavigate = onNavigate
+    }
+
+    public func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    public func makeUIView(context: Context) -> TableCellUITextView {
+        let tv = TableCellUITextView()
+        tv.delegate = context.coordinator
+        tv.backgroundColor = .clear
+        tv.textContainer.lineFragmentPadding = 0
+        tv.showsVerticalScrollIndicator = false
+        tv.showsHorizontalScrollIndicator = false
+        tv.bounces = false
+        tv.autocorrectionType = .default
+        tv.returnKeyType = .default
+        tv.onNavCommand = { [weak coordinator = context.coordinator] action in
+            coordinator?.handleNavigation(action, from: tv)
+        }
+        applyStyling(to: tv)
+        if tv.text != text {
+            tv.attributedText = buildAttributedText(text)
+        }
+        return tv
+    }
+
+    public func updateUIView(_ uiView: TableCellUITextView, context: Context) {
+        context.coordinator.parent = self
+        uiView.onNavCommand = { [weak coordinator = context.coordinator] action in
+            coordinator?.handleNavigation(action, from: uiView)
+        }
+        applyStyling(to: uiView)
+
+        if !context.coordinator.isEditing && uiView.text != text {
+            uiView.attributedText = buildAttributedText(text)
+        } else if uiView.text != text && uiView.markedTextRange == nil {
+            let sel = uiView.selectedRange
+            uiView.attributedText = buildAttributedText(text)
+            let safeLoc = min(sel.location, (uiView.text as NSString).length)
+            uiView.selectedRange = NSRange(location: safeLoc, length: 0)
+        }
+
+        if !context.coordinator.didRequestInitialFocus, uiView.window != nil, !uiView.isFirstResponder {
+            context.coordinator.didRequestInitialFocus = true
+            DispatchQueue.main.async {
+                guard uiView.window != nil, !uiView.isFirstResponder else { return }
+                uiView.becomeFirstResponder()
+                let end = uiView.endOfDocument
+                uiView.selectedTextRange = uiView.textRange(from: end, to: end)
+            }
+        }
+    }
+
+    private func resolvedUIFont() -> UIFont {
+        let weight: UIFont.Weight = isBold ? .bold : .regular
+        let base = UIFont.systemFont(ofSize: max(10, fontSize), weight: weight)
+        var traits: UIFontDescriptor.SymbolicTraits = []
+        if isBold { traits.insert(.traitBold) }
+        if isItalic { traits.insert(.traitItalic) }
+        if !traits.isEmpty, let desc = base.fontDescriptor.withSymbolicTraits(traits) {
+            return UIFont(descriptor: desc, size: max(10, fontSize))
+        }
+        return base
+    }
+
+    private func styleAttributes() -> [NSAttributedString.Key: Any] {
+        let para = NSMutableParagraphStyle()
+        para.alignment = textAlignment
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: resolvedUIFont(),
+            .foregroundColor: textColor,
+            .paragraphStyle: para
+        ]
+        if isUnderline {
+            attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
+        if isStrikethrough {
+            attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+        }
+        return attrs
+    }
+
+    private func buildAttributedText(_ value: String) -> NSAttributedString {
+        NSAttributedString(string: value, attributes: styleAttributes())
+    }
+
+    private func applyStyling(to tv: TableCellUITextView) {
+        let attrs = styleAttributes()
+        tv.typingAttributes = attrs
+        tv.textContainerInset = UIEdgeInsets(
+            top: verticalInset,
+            left: horizontalInset,
+            bottom: verticalInset,
+            right: horizontalInset
+        )
+        let styleKey = "\(Int((max(10, fontSize) * 10).rounded()))|\(isBold)|\(isItalic)|\(isUnderline)|\(isStrikethrough)|\(textAlignment.rawValue)"
+        if tv.lastAppliedStyleKey != styleKey {
+            tv.lastAppliedStyleKey = styleKey
+            let sel = tv.selectedRange
+            tv.attributedText = buildAttributedText(tv.text ?? "")
+            let safeLoc = min(sel.location, (tv.text as NSString).length)
+            tv.selectedRange = NSRange(location: safeLoc, length: 0)
+        } else {
+            tv.textColor = textColor
+            tv.textAlignment = textAlignment
+        }
+    }
+
+    public final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: TableCellTextEditorView
+        var isEditing = false
+        var didRequestInitialFocus = false
+        private var didPushUndoForSession = false
+
+        init(_ parent: TableCellTextEditorView) {
+            self.parent = parent
+        }
+
+        public func textViewDidBeginEditing(_ textView: UITextView) {
+            isEditing = true
+        }
+
+        public func textViewDidChange(_ textView: UITextView) {
+            let latest = textView.text ?? ""
+            if latest != parent.text {
+                if !didPushUndoForSession {
+                    didPushUndoForSession = true
+                    parent.onBeginFirstEdit?()
+                }
+                parent.text = latest
+            }
+        }
+
+        public func textView(
+            _ textView: UITextView,
+            shouldChangeTextIn range: NSRange,
+            replacementText replacement: String
+        ) -> Bool {
+            guard let tv = textView as? TableCellUITextView else { return true }
+            if tv.isInsertingLiteralNewline { return true }
+            if replacement == "\t" {
+                let action: VeritasTableNavAction = tv.activeKeyModifiers.contains(.shift) ? .backtab : .tab
+                handleNavigation(action, from: tv)
+                return false
+            }
+            if replacement == "\n" || replacement == "\r" {
+                if tv.activeKeyModifiers.contains(.shift) || tv.activeKeyModifiers.contains(.alternate) {
+                    return true
+                }
+                handleNavigation(.enter, from: tv)
+                return false
+            }
+            return true
+        }
+
+        public func textViewDidEndEditing(_ textView: UITextView) {
+            isEditing = false
+            let latest = textView.text ?? ""
+            if latest != parent.text {
+                if !didPushUndoForSession {
+                    didPushUndoForSession = true
+                    parent.onBeginFirstEdit?()
+                }
+                parent.text = latest
+            }
+            parent.onCommit?()
+        }
+
+        func handleNavigation(_ action: VeritasTableNavAction, from textView: UITextView) {
+            let latest = textView.text ?? ""
+            if latest != parent.text {
+                if !didPushUndoForSession {
+                    didPushUndoForSession = true
+                    parent.onBeginFirstEdit?()
+                }
+                parent.text = latest
+            }
+            parent.onCommit?()
+            if action == .escape {
+                textView.resignFirstResponder()
+            }
+            parent.onNavigate(action)
+        }
+    }
+}
+
+public final class TableCellUITextView: UITextView {
+    var onNavCommand: ((VeritasTableNavAction) -> Void)?
+    var activeKeyModifiers: UIKeyModifierFlags = []
+    var isInsertingLiteralNewline = false
+    var lastAppliedStyleKey: String = ""
+
+    private lazy var navKeyCommands: [UIKeyCommand] = {
+        let tab = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(handleTabKey))
+        let backtab = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(handleBacktabKey))
+        let ret = UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(handleEnterKey))
+        let shiftRet = UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(handleLiteralNewlineKey))
+        let optRet = UIKeyCommand(input: "\r", modifierFlags: .alternate, action: #selector(handleLiteralNewlineKey))
+        let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(handleEscapeKey))
+        let cmds = [tab, backtab, ret, shiftRet, optRet, esc]
+        for cmd in cmds {
+            cmd.wantsPriorityOverSystemBehavior = true
+        }
+        return cmds
+    }()
+
+    public override var keyCommands: [UIKeyCommand]? {
+        navKeyCommands
+    }
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil && !isFirstResponder {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil, !self.isFirstResponder else { return }
+                self.becomeFirstResponder()
+                let end = self.endOfDocument
+                self.selectedTextRange = self.textRange(from: end, to: end)
+            }
+        }
+    }
+
+    public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses {
+            if let flags = press.key?.modifierFlags {
+                activeKeyModifiers.formUnion(flags)
+            }
+        }
+        super.pressesBegan(presses, with: event)
+    }
+
+    public override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        super.pressesEnded(presses, with: event)
+        recomputeModifiers(from: event)
+    }
+
+    public override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        super.pressesCancelled(presses, with: event)
+        recomputeModifiers(from: event)
+    }
+
+    private func recomputeModifiers(from event: UIPressesEvent?) {
+        var remaining: UIKeyModifierFlags = []
+        for press in event?.allPresses ?? [] where press.phase != .ended && press.phase != .cancelled {
+            if let flags = press.key?.modifierFlags {
+                remaining.formUnion(flags)
+            }
+        }
+        activeKeyModifiers = remaining
+    }
+
+    @objc private func handleTabKey() {
+        onNavCommand?(.tab)
+    }
+
+    @objc private func handleBacktabKey() {
+        onNavCommand?(.backtab)
+    }
+
+    @objc private func handleEnterKey() {
+        onNavCommand?(.enter)
+    }
+
+    @objc private func handleEscapeKey() {
+        onNavCommand?(.escape)
+    }
+
+    @objc private func handleLiteralNewlineKey() {
+        isInsertingLiteralNewline = true
+        insertText("\n")
+        isInsertingLiteralNewline = false
+    }
+}

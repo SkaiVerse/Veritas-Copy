@@ -239,6 +239,49 @@ public struct NoteEditorView: View {
                         palette: palette,
                         mode: pagesViewMode,
                         currentPage: $pagesReaderCurrentPage,
+                        isSplitOpen: secondaryDocument != nil,
+                        onCopyLinkedExcerpt: { pageIdx, canvasRect, selectedBoxIDs, text in
+                            if let payload = VeritasDeepLinkExcerptHelper.makePayload(
+                                kind: .extractedText,
+                                from: readerDoc,
+                                sourceAssetDir: store.assetDirectory(for: readerDoc.id),
+                                pageIndex: pageIdx,
+                                canvasRect: canvasRect,
+                                contentMatchesTheme: settings.contentMatchesTheme,
+                                selectedTextBoxIDs: selectedBoxIDs,
+                                explicitText: text,
+                                store: store
+                            ) {
+                                VeritasEditorClipboard.shared.linkedExcerptPayload = payload
+                                UIPasteboard.general.string = text
+                            }
+                        },
+                        onSendExcerptToPage: { pageIdx, canvasRect, selectedBoxIDs, text in
+                            openSendExcerptToPageSheet(
+                                sourceRole: pagesReaderTargetRole,
+                                kind: .extractedText,
+                                pageIndex: pageIdx,
+                                canvasRect: canvasRect,
+                                selectedBoxes: selectedBoxIDs,
+                                explicitText: text,
+                                explicitImageFilename: nil
+                            )
+                        },
+                        onSendExcerptToSplit: secondaryDocument != nil ? { pageIdx, canvasRect, selectedBoxIDs, text in
+                            if let payload = VeritasDeepLinkExcerptHelper.makePayload(
+                                kind: .extractedText,
+                                from: readerDoc,
+                                sourceAssetDir: store.assetDirectory(for: readerDoc.id),
+                                pageIndex: pageIdx,
+                                canvasRect: canvasRect,
+                                contentMatchesTheme: settings.contentMatchesTheme,
+                                selectedTextBoxIDs: selectedBoxIDs,
+                                explicitText: text,
+                                store: store
+                            ) {
+                                _ = sendLinkedExcerptPayload(payload, from: pagesReaderTargetRole, dropCanvasPoint: nil)
+                            }
+                        } : nil,
                         onClose: { exitPagesViewMode() },
                         onAnnotate: {
                             pagesReaderAnnotating = true

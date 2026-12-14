@@ -65,6 +65,7 @@ public final class SQLiteFTS5Index {
             throw NSError(domain: "VeritasFTS5", code: Int(rc), userInfo: [NSLocalizedDescriptionKey: "Failed to open SQLite DB"])
         }
         self.db = handle
+        sqlite3_busy_timeout(handle, 1200)
         try setupSchema()
     }
 
@@ -73,6 +74,8 @@ public final class SQLiteFTS5Index {
     }
 
     private func setupSchema() throws {
+        try? execute("PRAGMA journal_mode = WAL;")
+        try? execute("PRAGMA synchronous = NORMAL;")
         let sql = """
         CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
             note_id UNINDEXED,
@@ -141,36 +144,91 @@ public final class SQLiteFTS5Index {
                     sqlite3_step(delStmt)
                 }
 
-                let insertSQL = """
-                INSERT INTO search_fts (note_id, note_title, page_index, norm_x, norm_y, norm_w, norm_h, source_type, content)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
-                """
-                var insStmt: OpaquePointer?
-                guard sqlite3_prepare_v2(db, insertSQL, -1, &insStmt, nil) == SQLITE_OK else {
+                try insertSnippets(
+                    snippets,
+                    noteID: noteID,
+                    noteTitle: noteTitle,
+                    pageIndex: pageIndex,
+                    transient: transient
+                )
+                try execute("COMMIT TRANSACTION;")
+            } catch {
+                try? execute("ROLLBACK TRANSACTION;")
+                throw error
+            }
+        }
+    }
+
+    /// Replaces every row matching `(noteID, sourceType)` atomically so inserting or deleting
+    /// images across any page updates Search immediately without re-rendering strokes or PDFs.
+    public func replaceNoteSourceType(
+        noteID: UUID,
+        noteTitle: String,
+        sourceType: String,
+        pageSnippets: [(pageIndex: Int, snippets: [RecognizedPageSnippet])]
+    ) throws {
+        try queue.sync {
+            try execute("BEGIN IMMEDIATE TRANSACTION;")
+            do {
+                let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+                let deleteSQL = "DELETE FROM search_fts WHERE note_id = ? AND source_type = ?;"
+                var delStmt: OpaquePointer?
+                guard sqlite3_prepare_v2(db, deleteSQL, -1, &delStmt, nil) == SQLITE_OK else {
                     throw lastError()
                 }
-                defer { sqlite3_finalize(insStmt) }
+                defer { sqlite3_finalize(delStmt) }
+                sqlite3_bind_text(delStmt, 1, noteID.uuidString, -1, transient)
+                sqlite3_bind_text(delStmt, 2, sourceType, -1, transient)
+                sqlite3_step(delStmt)
 
-                for snippet in snippets where !snippet.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    sqlite3_reset(insStmt)
-                    sqlite3_clear_bindings(insStmt)
-                    sqlite3_bind_text(insStmt, 1, noteID.uuidString, -1, transient)
-                    sqlite3_bind_text(insStmt, 2, noteTitle, -1, transient)
-                    sqlite3_bind_int(insStmt, 3, Int32(pageIndex))
-                    sqlite3_bind_double(insStmt, 4, snippet.normalizedRect.x)
-                    sqlite3_bind_double(insStmt, 5, snippet.normalizedRect.y)
-                    sqlite3_bind_double(insStmt, 6, snippet.normalizedRect.width)
-                    sqlite3_bind_double(insStmt, 7, snippet.normalizedRect.height)
-                    sqlite3_bind_text(insStmt, 8, snippet.sourceType, -1, transient)
-                    sqlite3_bind_text(insStmt, 9, snippet.text, -1, transient)
-                    if sqlite3_step(insStmt) != SQLITE_DONE {
-                        throw lastError()
-                    }
+                for group in pageSnippets where !group.snippets.isEmpty {
+                    try insertSnippets(
+                        group.snippets,
+                        noteID: noteID,
+                        noteTitle: noteTitle,
+                        pageIndex: group.pageIndex,
+                        transient: transient
+                    )
                 }
                 try execute("COMMIT TRANSACTION;")
             } catch {
                 try? execute("ROLLBACK TRANSACTION;")
                 throw error
+            }
+        }
+    }
+
+    private func insertSnippets(
+        _ snippets: [RecognizedPageSnippet],
+        noteID: UUID,
+        noteTitle: String,
+        pageIndex: Int,
+        transient: sqlite3_destructor_type
+    ) throws {
+        let insertSQL = """
+        INSERT INTO search_fts (note_id, note_title, page_index, norm_x, norm_y, norm_w, norm_h, source_type, content)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """
+        var insStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, insertSQL, -1, &insStmt, nil) == SQLITE_OK else {
+            throw lastError()
+        }
+        defer { sqlite3_finalize(insStmt) }
+
+        for snippet in snippets where !snippet.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            sqlite3_reset(insStmt)
+            sqlite3_clear_bindings(insStmt)
+            sqlite3_bind_text(insStmt, 1, noteID.uuidString, -1, transient)
+            sqlite3_bind_text(insStmt, 2, noteTitle, -1, transient)
+            sqlite3_bind_int(insStmt, 3, Int32(pageIndex))
+            sqlite3_bind_double(insStmt, 4, snippet.normalizedRect.x)
+            sqlite3_bind_double(insStmt, 5, snippet.normalizedRect.y)
+            sqlite3_bind_double(insStmt, 6, snippet.normalizedRect.width)
+            sqlite3_bind_double(insStmt, 7, snippet.normalizedRect.height)
+            sqlite3_bind_text(insStmt, 8, snippet.sourceType, -1, transient)
+            sqlite3_bind_text(insStmt, 9, snippet.text, -1, transient)
+            if sqlite3_step(insStmt) != SQLITE_DONE {
+                throw lastError()
             }
         }
     }
@@ -258,7 +316,7 @@ public final class SQLiteFTS5Index {
 
     private func runWordTypoFallbackQuery(query: String, noteIDFilter: UUID?, sourceTypes: Set<String>?, limit: Int) throws -> [HandwritingSearchHit] {
         let queryTokens = Self.normalizedWordTokens(from: query)
-        guard !queryTokens.isEmpty else { return [] }
+        guard queryTokens.contains(where: { $0.count > 3 }) else { return [] }
 
         let sortedTypes = sourceTypes?.sorted() ?? []
         var whereParts: [String] = []

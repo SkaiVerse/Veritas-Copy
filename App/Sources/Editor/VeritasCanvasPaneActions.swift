@@ -157,6 +157,7 @@ extension VeritasCanvasPaneView {
             spatialIndex.rebuild(from: document.strokes)
             canvasStructureNonce += 1
             refreshBacklinks()
+            ocrIndexer.syncImagesImmediately(document: document)
         }
         handlers.centerViewport = { size in
             centerDocumentInViewport(size: size)
@@ -2616,11 +2617,25 @@ extension VeritasCanvasPaneView {
                 TextField("Search handwriting, text boxes, or PDFs...", text: $searchQuery)
                     .textFieldStyle(.plain)
                     .foregroundStyle(palette.primaryText)
-                    .onChange(of: searchQuery) { _, q in
-                        let trimmed = q.trimmingCharacters(in: .whitespacesAndNewlines)
-                        searchHits = trimmed.isEmpty ? [] : ocrIndexer.search(query: trimmed, noteID: document.id)
+                    .task(id: searchQuery) {
+                        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else {
+                            searchHits = []
+                            selectedSearchHitIndex = 0
+                            highlightedHitRect = nil
+                            return
+                        }
+                        try? await Task.sleep(nanoseconds: 180_000_000)
+                        guard !Task.isCancelled else { return }
+                        let noteID = document.id
+                        let indexer = ocrIndexer
+                        let hits = await Task.detached(priority: .userInitiated) {
+                            indexer.search(query: trimmed, noteID: noteID)
+                        }.value
+                        guard !Task.isCancelled else { return }
+                        searchHits = hits
                         selectedSearchHitIndex = 0
-                        if let first = searchHits.first {
+                        if let first = hits.first {
                             jumpToSearchHit(first)
                         } else {
                             highlightedHitRect = nil
@@ -2683,9 +2698,14 @@ extension VeritasCanvasPaneView {
                     HStack(spacing: 8) {
                         ForEach(Array(searchHits.enumerated()), id: \.element.id) { idx, hit in
                             let isCurrent = idx == selectedSearchHitIndex
-                            let iconName = hit.sourceType == "pdf"
-                                ? "doc.richtext"
-                                : (hit.sourceType == "handwriting" ? "scribble.variable" : "text.alignleft")
+                            let iconName: String = {
+                                switch hit.sourceType {
+                                case "pdf": return "doc.richtext"
+                                case "handwriting": return "scribble.variable"
+                                case "image": return "photo"
+                                default: return "text.alignleft"
+                                }
+                            }()
                             Button {
                                 selectedSearchHitIndex = idx
                                 jumpToSearchHit(hit)
@@ -2815,6 +2835,7 @@ extension VeritasCanvasPaneView {
         recomputeLassoSelectionBounds()
         spatialIndex.rebuild(from: document.strokes)
         onSaveDocument(document)
+        ocrIndexer.syncImagesImmediately(document: document)
     }
 
     func pushUndoSnapshot() {
@@ -5364,6 +5385,7 @@ extension VeritasCanvasPaneView {
         pdfWordSelection = nil
         document.modifiedAt = Date()
         onSaveDocument(document)
+        ocrIndexer.syncImagesImmediately(document: document)
     }
 
     func clearLassoSelection() {
@@ -5988,6 +6010,7 @@ extension VeritasCanvasPaneView {
                 pdfWordSelection = nil
                 document.modifiedAt = Date()
                 onSaveDocument(document)
+                ocrIndexer.syncImagesImmediately(document: document)
             }
             .font(.caption.weight(.semibold))
 
@@ -6072,6 +6095,7 @@ extension VeritasCanvasPaneView {
         selectedImageID = obj.id
         document.modifiedAt = Date()
         onSaveDocument(document)
+        ocrIndexer.syncImagesImmediately(document: document)
         onShowToast("Inserted Image (Drag or resize corners, then tap Done)")
         AppLogManager.shared.log(.info, category: "MEDIA", "Inserted image \(filename) on page \(targetPage + 1)")
     }
@@ -7556,6 +7580,7 @@ extension VeritasCanvasPaneView {
             document = updated
             onSaveDocument(updated)
             refreshBacklinks()
+            ocrIndexer.syncImagesImmediately(document: updated)
             onShowToast("Pasted linked excerpt")
         }
     }

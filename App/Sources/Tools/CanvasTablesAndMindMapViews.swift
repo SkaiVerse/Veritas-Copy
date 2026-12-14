@@ -363,6 +363,7 @@ public struct VeritasTableOverlayLayer: View {
         let textCol: Color = cell.textColor.map { Color(rgba: (isDarkPaper && contentMatchesTheme) ? $0.invertedForDarkPaper() : $0) } ?? defaultTextColor
         let align: Alignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
         let textAlign: TextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
+        let nsAlign: NSTextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .right : .left)
 
         ZStack(alignment: align) {
             if let fill = cell.fillColor {
@@ -372,8 +373,7 @@ public struct VeritasTableOverlayLayer: View {
             }
 
             if isEditingThisCell {
-                TextField(
-                    "",
+                TableCellTextEditorView(
                     text: Binding(
                         get: {
                             document.tables.first(where: { $0.id == table.id })?.cell(row: row, col: col).text ?? ""
@@ -388,19 +388,40 @@ public struct VeritasTableOverlayLayer: View {
                             }
                         }
                     ),
-                    axis: .vertical
+                    fontSize: max(10, CGFloat(cell.fontSize) * viewport.zoom),
+                    isBold: cell.isBold,
+                    isItalic: cell.isItalic,
+                    isUnderline: cell.isUnderline,
+                    isStrikethrough: cell.isStrikethrough,
+                    textColor: UIColor(textCol),
+                    textAlignment: nsAlign,
+                    horizontalInset: 6 * viewport.zoom,
+                    verticalInset: 4 * viewport.zoom,
+                    onBeginFirstEdit: {
+                        onPushUndo()
+                    },
+                    onCommit: {
+                        onSave()
+                    },
+                    onNavigate: { action in
+                        let liveTable = document.tables.first(where: { $0.id == table.id }) ?? table
+                        VeritasTableNavigationHelper.navigate(
+                            action: action,
+                            tableID: table.id,
+                            row: row,
+                            col: col,
+                            rows: liveTable.rows,
+                            columns: liveTable.columns,
+                            appendRow: {
+                                mutateTable(tableID: table.id) { $0.addRow() }
+                            },
+                            updateSelection: { nextCell in
+                                editingCell = nextCell
+                            }
+                        )
+                    }
                 )
-                .font(.system(
-                    size: max(10, CGFloat(cell.fontSize) * viewport.zoom),
-                    weight: cell.isBold ? .bold : .regular
-                ))
-                .italic(cell.isItalic)
-                .underline(cell.isUnderline)
-                .strikethrough(cell.isStrikethrough)
-                .foregroundStyle(textCol)
-                .multilineTextAlignment(textAlign)
-                .padding(.horizontal, 6 * viewport.zoom)
-                .padding(.vertical, 4 * viewport.zoom)
+                .id("\(table.id.uuidString)-\(row)-\(col)")
             } else {
                 Text(cell.text)
                     .font(.system(

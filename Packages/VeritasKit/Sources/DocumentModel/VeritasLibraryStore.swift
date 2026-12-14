@@ -32,6 +32,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     private let ioQueue = DispatchQueue(label: "com.veritas.library.io", qos: .utility)
     private var pendingDocSaves: [UUID: DispatchWorkItem] = [:]
     private var pendingManifestSave: DispatchWorkItem?
+    private var cachedExcerptLinksByDocID: [UUID: [VeritasDeepLinkSource]] = [:]
 
     public init(rootDirectory: URL? = nil) {
         let base: URL
@@ -589,12 +590,35 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return (removedFiles, bytes)
     }
 
+    private func detectBacklinkChangeLocked(for document: VeritasDocument) -> Set<UUID>? {
+        let newLinks = document.effectiveOutgoingDeepLinkSources()
+        let oldLinks: [VeritasDeepLinkSource]
+        if let cached = cachedExcerptLinksByDocID[document.id] {
+            oldLinks = cached
+        } else if let data = try? Data(contentsOf: noteURL(for: document.id)),
+                  let prevDoc = try? decoder.decode(VeritasDocument.self, from: data) {
+            oldLinks = prevDoc.effectiveOutgoingDeepLinkSources()
+        } else {
+            oldLinks = []
+        }
+        cachedExcerptLinksByDocID[document.id] = newLinks
+        guard oldLinks != newLinks else { return nil }
+        return Set(oldLinks.map(\.sourceNoteID)).union(newLinks.map(\.sourceNoteID))
+    }
+
     public func saveDocument(_ document: VeritasDocument) throws {
+        var affectedBacklinks: Set<UUID>?
         try ioQueue.sync {
             pendingDocSaves[document.id]?.cancel()
             pendingDocSaves.removeValue(forKey: document.id)
+            affectedBacklinks = detectBacklinkChangeLocked(for: document)
             let data = try encoder.encode(document)
             try data.write(to: noteURL(for: document.id), options: .atomic)
+        }
+        if let affectedBacklinks, !affectedBacklinks.isEmpty {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affectedBacklinks)
+            }
         }
     }
 
@@ -606,6 +630,16 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         ioQueue.async { [weak self] in
             guard let self else { return }
             self.pendingDocSaves[docID]?.cancel()
+            self.pendingDocSaves.removeValue(forKey: docID)
+            if let affected = self.detectBacklinkChangeLocked(for: document), !affected.isEmpty {
+                if let data = try? self.encoder.encode(document) {
+                    try? data.write(to: url, options: .atomic)
+                }
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affected)
+                }
+                return
+            }
             let item = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 if let data = try? self.encoder.encode(document) {
@@ -622,6 +656,13 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         var document = try decoder.decode(VeritasDocument.self, from: data)
         // Self-heal ghost ink/shapes that older builds saved.
         document.sanitizeCanvasElements()
+        let links = document.effectiveOutgoingDeepLinkSources()
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            if self.cachedExcerptLinksByDocID[document.id] == nil {
+                self.cachedExcerptLinksByDocID[document.id] = links
+            }
+        }
         return document
     }
 
@@ -872,15 +913,29 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     public func deleteDocumentPermanently(id: UUID) throws {
         // Cancel any debounced write so a deleted note can't reappear after cleanup.
-        ioQueue.sync {
+        let affected: Set<UUID>? = ioQueue.sync {
             pendingDocSaves[id]?.cancel()
             pendingDocSaves.removeValue(forKey: id)
+            if let prev = cachedExcerptLinksByDocID.removeValue(forKey: id) {
+                return prev.isEmpty ? nil : Set(prev.map(\.sourceNoteID))
+            }
+            if let data = try? Data(contentsOf: noteURL(for: id)),
+               let doc = try? decoder.decode(VeritasDocument.self, from: data) {
+                let links = doc.effectiveOutgoingDeepLinkSources()
+                return links.isEmpty ? nil : Set(links.map(\.sourceNoteID))
+            }
+            return nil
         }
         try? FileManager.default.removeItem(at: noteURL(for: id))
         removeThumbnails(for: id)
         // Assets may be shared across notes (cross-note paste, deduplicated PDFs),
         // so prune by reference instead of deleting this note's folder wholesale.
         _ = cleanUpUnusedAssets()
+        if let affected, !affected.isEmpty {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affected)
+            }
+        }
     }
 
     private static func sampleStarterStrokes() -> [InkStroke] {
@@ -912,4 +967,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             )
         ]
     }
+}
+
+public extension Notification.Name {
+    static let veritasBacklinksDidChange = Notification.Name("veritasBacklinksDidChange")
 }

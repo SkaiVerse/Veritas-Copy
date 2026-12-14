@@ -1848,6 +1848,16 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         lastViewportY = try c.decodeIfPresent(Double.self, forKey: .lastViewportY)
         lastViewportZoom = try c.decodeIfPresent(Double.self, forKey: .lastViewportZoom)
     }
+
+    /// Outgoing deep-link excerpt references carried by images and text boxes in this note.
+    public func outgoingDeepLinkSources() -> [VeritasDeepLinkSource] {
+        images.compactMap(\.deepLinkSource) + textBoxes.compactMap(\.deepLinkSource)
+    }
+
+    /// Outgoing deep-link excerpt references only while the note is active (not trashed).
+    public func effectiveOutgoingDeepLinkSources() -> [VeritasDeepLinkSource] {
+        deletedAt == nil ? outgoingDeepLinkSources() : []
+    }
 }
 
 // MARK: - Library Organization, Themes & Editor Preferences

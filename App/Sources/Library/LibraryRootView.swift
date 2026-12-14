@@ -324,7 +324,7 @@ public struct LibraryRootView: View {
             Text(importErrorAlertMessage ?? "")
         }
         .onAppear {
-            runGlobalSearch()
+            triggerGlobalSearchNow()
             backfillMissingTextDocFlagsIfNeeded()
             refreshTaggedPages()
         }
@@ -334,8 +334,15 @@ public struct LibraryRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .veritasPageTagsDidChange)) { _ in
             refreshTaggedPages()
         }
-        .onChange(of: selectedSearchCategories) { _, _ in
-            runGlobalSearch()
+        .task(id: "\(globalSearchQuery)|\(selectedSearchCategories.map(\.rawValue).sorted().joined(separator: ","))") {
+            let trimmed = globalSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                globalSearchHits = []
+                return
+            }
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            guard !Task.isCancelled else { return }
+            await runGlobalSearchAsync(trimmedQuery: trimmed)
         }
     }
 
@@ -370,9 +377,6 @@ public struct LibraryRootView: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .foregroundStyle(palette.primaryText)
-                    .onChange(of: globalSearchQuery) { _, _ in
-                        runGlobalSearch()
-                    }
                 if !globalSearchQuery.isEmpty {
                     Button {
                         globalSearchQuery = ""
@@ -1482,19 +1486,31 @@ public struct LibraryRootView: View {
         }
     }
 
-    private func runGlobalSearch() {
+    private func triggerGlobalSearchNow() {
         let trimmed = globalSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             globalSearchHits = []
             return
         }
+        Task {
+            await runGlobalSearchAsync(trimmedQuery: trimmed)
+        }
+    }
+
+    @MainActor
+    private func runGlobalSearchAsync(trimmedQuery: String) async {
         let types = selectedOCRSourceTypes
-        // Belt-and-braces: never surface hits from trashed or removed notes
-        // (covers indexes built before deletion started purging rows).
         let searchableIDs = Set(manifest.summaries.filter { $0.deletedAt == nil }.map { $0.id })
-        globalSearchHits = types.isEmpty
-            ? []
-            : ocrIndexer.search(query: trimmed, sourceTypes: types).filter { searchableIDs.contains($0.noteID) }
+        guard !types.isEmpty else {
+            globalSearchHits = []
+            return
+        }
+        let indexer = ocrIndexer
+        let hits = await Task.detached(priority: .userInitiated) {
+            indexer.search(query: trimmedQuery, sourceTypes: types).filter { searchableIDs.contains($0.noteID) }
+        }.value
+        guard !Task.isCancelled else { return }
+        globalSearchHits = hits
     }
 
     private func searchHitBadge(for sourceType: String) -> (icon: String, label: String) {
