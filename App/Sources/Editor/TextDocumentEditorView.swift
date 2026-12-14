@@ -338,7 +338,14 @@ public struct TextDocumentEditorView: View {
         }
         .sheet(item: Binding(
             get: { exportedDocShareURL.map { TextDocShareURLItem(url: $0) } },
-            set: { item in if item == nil { exportedDocShareURL = nil } }
+            set: { item in
+                if item == nil {
+                    if let stale = exportedDocShareURL {
+                        try? FileManager.default.removeItem(at: stale)
+                    }
+                    exportedDocShareURL = nil
+                }
+            }
         )) { item in
             TextDocActivityShareSheet(activityItems: [item.url])
         }
@@ -1938,6 +1945,8 @@ public struct TextDocumentEditorView: View {
         let isEditing = (editingTableCell?.tableID == table.id && editingTableCell?.row == row && editingTableCell?.col == col)
         let cellFill: Color = cell.fillColor.map { Color(rgba: $0) } ?? Color.clear
         let nsAlign: NSTextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .right : .left)
+        let cellAlignment: Alignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
+        let cellTextAlignment: TextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
 
         return Group {
             if isEditing {
@@ -2001,10 +2010,14 @@ public struct TextDocumentEditorView: View {
             } else {
                 Text(cell.text.isEmpty ? " " : cell.text)
                     .font(.system(size: CGFloat(cell.fontSize), weight: cell.isBold ? .bold : .regular))
+                    .italic(cell.isItalic)
+                    .underline(cell.isUnderline)
+                    .strikethrough(cell.isStrikethrough)
                     .foregroundStyle(paperForegroundColor)
+                    .multilineTextAlignment(cellTextAlignment)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 5)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: cellAlignment)
                     .background(cellFill)
                     .overlay(Rectangle().stroke(borderColor.opacity(0.65), lineWidth: 0.6))
                     .contentShape(Rectangle())
@@ -2520,9 +2533,11 @@ public struct TextDocumentEditorView: View {
             showToast("Document export failed")
             return
         }
-        let safeTitle = (document.title.isEmpty ? "Document" : document.title).replacingOccurrences(of: "/", with: "-")
+        let trimmedTitle = document.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeTitle = (trimmedTitle.isEmpty ? "Document" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
         let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).rtf")
         do {
+            if let previous = exportedDocShareURL { try? FileManager.default.removeItem(at: previous) }
             try rtf.write(to: outURL, options: .atomic)
             exportedDocShareURL = outURL
         } catch {
@@ -2535,9 +2550,11 @@ public struct TextDocumentEditorView: View {
             showToast("Markdown export failed")
             return
         }
-        let safeTitle = (document.title.isEmpty ? "Document" : document.title).replacingOccurrences(of: "/", with: "-")
+        let trimmedTitle = document.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeTitle = (trimmedTitle.isEmpty ? "Document" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
         let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).md")
         do {
+            if let previous = exportedDocShareURL { try? FileManager.default.removeItem(at: previous) }
             try mdData.write(to: outURL, options: .atomic)
             exportedDocShareURL = outURL
         } catch {
@@ -4648,6 +4665,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         attributes: [.font: UIFont.systemFont(ofSize: 12), .foregroundColor: UIColor.tertiaryLabel]
                     )
                 )
+            }
+            if !lastSearchQuery.isEmpty {
+                rtfCopy.removeAttribute(.backgroundColor, range: NSRange(location: 0, length: rtfCopy.length))
             }
             let plain = rtfCopy.string.replacingOccurrences(of: VeritasDividerAttachment.tokenString, with: "---")
             let data = try? rtfCopy.data(

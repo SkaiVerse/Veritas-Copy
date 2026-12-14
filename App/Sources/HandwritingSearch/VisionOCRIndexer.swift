@@ -67,7 +67,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     private let assetsRootDirectory: URL
     private let imageOCRCacheDirectory: URL
     private let queue = DispatchQueue(label: "com.veritas.ocr.background", qos: .background)
-    private var pendingDebounceWorkByPage: [Int: DispatchWorkItem] = [:]
+    private var pendingDebounceWorkByPage: [String: DispatchWorkItem] = [:]
     private var fullIndexGenerationByNote: [UUID: UUID] = [:]
     private var rebuildGeneration: Int = 0
     private var memoryImageOCRCache: [String: [ImageOCREntry]] = [:]
@@ -95,11 +95,12 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         let adaptiveDelay = document.strokes.count > 1200 ? max(delay, 3.5) : delay
         queue.async { [weak self] in
             guard let self else { return }
-            self.pendingDebounceWorkByPage[pageIndex]?.cancel()
+            let key = "\(document.id.uuidString)_\(pageIndex)"
+            self.pendingDebounceWorkByPage[key]?.cancel()
             let work = DispatchWorkItem { [weak self] in
                 self?.indexPageNow(document: document, pageIndex: pageIndex, forcePDFReindex: false)
             }
-            self.pendingDebounceWorkByPage[pageIndex] = work
+            self.pendingDebounceWorkByPage[key] = work
             self.queue.asyncAfter(deadline: .now() + adaptiveDelay, execute: work)
         }
     }
@@ -642,6 +643,9 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         let diskURL = imageOCRCacheDirectory.appendingPathComponent("\(key).json")
         if let data = try? Data(contentsOf: diskURL),
            let decoded = try? JSONDecoder().decode([ImageOCREntry].self, from: data) {
+            if memoryImageOCRCache.count >= 256 {
+                memoryImageOCRCache.removeAll(keepingCapacity: true)
+            }
             memoryImageOCRCache[key] = decoded
             return decoded
         }
@@ -650,6 +654,9 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             return []
         }
         let entries = recognizeImageLocalEntries(on: cgImg, languageCode: languageCode)
+        if memoryImageOCRCache.count >= 256 {
+            memoryImageOCRCache.removeAll(keepingCapacity: true)
+        }
         memoryImageOCRCache[key] = entries
         if let encoded = try? JSONEncoder().encode(entries) {
             try? encoded.write(to: diskURL, options: .atomic)

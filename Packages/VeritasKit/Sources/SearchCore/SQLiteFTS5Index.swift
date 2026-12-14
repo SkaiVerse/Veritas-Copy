@@ -74,6 +74,7 @@ public final class SQLiteFTS5Index {
             nil
         )
         guard rc == SQLITE_OK, let handle else {
+            if let handle { sqlite3_close(handle) }
             throw NSError(domain: "VeritasFTS5", code: Int(rc), userInfo: [NSLocalizedDescriptionKey: "Failed to open SQLite DB"])
         }
         self.db = handle
@@ -143,7 +144,7 @@ public final class SQLiteFTS5Index {
                     for (offset, t) in types.sorted().enumerated() {
                         sqlite3_bind_text(delStmt, Int32(3 + offset), t, -1, transient)
                     }
-                    sqlite3_step(delStmt)
+                    if sqlite3_step(delStmt) != SQLITE_DONE { throw lastError() }
                 } else {
                     let deleteSQL = "DELETE FROM search_fts WHERE note_id = ? AND page_index = ?;"
                     var delStmt: OpaquePointer?
@@ -153,7 +154,7 @@ public final class SQLiteFTS5Index {
                     defer { sqlite3_finalize(delStmt) }
                     sqlite3_bind_text(delStmt, 1, noteID.uuidString, -1, transient)
                     sqlite3_bind_int(delStmt, 2, Int32(pageIndex))
-                    sqlite3_step(delStmt)
+                    if sqlite3_step(delStmt) != SQLITE_DONE { throw lastError() }
                 }
 
                 try insertSnippets(
@@ -191,7 +192,7 @@ public final class SQLiteFTS5Index {
                 defer { sqlite3_finalize(delStmt) }
                 sqlite3_bind_text(delStmt, 1, noteID.uuidString, -1, transient)
                 sqlite3_bind_text(delStmt, 2, sourceType, -1, transient)
-                sqlite3_step(delStmt)
+                if sqlite3_step(delStmt) != SQLITE_DONE { throw lastError() }
 
                 for group in pageSnippets where !group.snippets.isEmpty {
                     try insertSnippets(
@@ -310,7 +311,7 @@ public final class SQLiteFTS5Index {
                         sqlite3_reset(stmt)
                         sqlite3_clear_bindings(stmt)
                         sqlite3_bind_text(stmt, 1, idStr, -1, transient)
-                        sqlite3_step(stmt)
+                        if sqlite3_step(stmt) != SQLITE_DONE { throw lastError() }
                     }
                 }
                 if !pageEntries.isEmpty {
@@ -323,7 +324,7 @@ public final class SQLiteFTS5Index {
                         sqlite3_clear_bindings(stmt)
                         sqlite3_bind_text(stmt, 1, entry.noteIDString, -1, transient)
                         sqlite3_bind_int(stmt, 2, Int32(entry.pageIndex))
-                        sqlite3_step(stmt)
+                        if sqlite3_step(stmt) != SQLITE_DONE { throw lastError() }
                     }
                 }
                 if !pageSourceEntries.isEmpty {
@@ -337,7 +338,7 @@ public final class SQLiteFTS5Index {
                         sqlite3_bind_text(stmt, 1, entry.noteIDString, -1, transient)
                         sqlite3_bind_int(stmt, 2, Int32(entry.pageIndex))
                         sqlite3_bind_text(stmt, 3, entry.sourceType, -1, transient)
-                        sqlite3_step(stmt)
+                        if sqlite3_step(stmt) != SQLITE_DONE { throw lastError() }
                     }
                 }
                 try execute("COMMIT TRANSACTION;")

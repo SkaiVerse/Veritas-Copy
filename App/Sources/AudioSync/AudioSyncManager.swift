@@ -43,9 +43,12 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
     }
 
     public func startRecording(in assetDirectory: URL) {
+        if isPlaying || player != nil {
+            stopPlayback()
+        }
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try session.setActive(true)
 
             try FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
@@ -58,10 +61,16 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
                 AVNumberOfChannelsKey: 1,
                 AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
             ]
-            recorder = try AVAudioRecorder(url: url, settings: settings)
-            recorder?.delegate = self
-            recorder?.isMeteringEnabled = true
-            recorder?.record()
+            let newRecorder = try AVAudioRecorder(url: url, settings: settings)
+            newRecorder.delegate = self
+            newRecorder.isMeteringEnabled = true
+            guard newRecorder.record() else {
+                try? FileManager.default.removeItem(at: url)
+                lastError = "Recording failed to start."
+                AppLogManager.shared.log(.error, category: "AUDIO", "Recording failed: recorder.record() returned false")
+                return
+            }
+            recorder = newRecorder
 
             activeRecordingURL = url
             currentTimeSeconds = 0
@@ -81,6 +90,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
         let dur = recorder.currentTime
         recorder.stop()
         self.recorder = nil
+        activeRecordingURL = nil
         isRecording = false
         recordingMeterLevel = 0
         stopTimer()
