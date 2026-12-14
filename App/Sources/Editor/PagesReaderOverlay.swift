@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PDFKit
+import AVFoundation
 import DocumentModel
 
 /// Editing / Presentation / Reading Mode switcher for Pages Canvas notes.
@@ -28,18 +29,90 @@ enum PagesViewMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// Vector-PDF exports reused across Reading/Presentation sessions. Keyed by document id + modifiedAt,
-/// so any edit forces one fresh export and otherwise re-entry is instant.
+/// Lazy caches for Reading/Presentation modes so 500+ page PDFs open instantaneously
+/// (matching Apple Books) while single native pages & overview thumbnails render on demand.
 private enum PagesReaderPDFCache {
-    static let cache = NSCache<NSString, NSData>()
+    static let sourcePDFs: NSCache<NSString, PDFDocument> = {
+        let c = NSCache<NSString, PDFDocument>()
+        c.countLimit = 12
+        return c
+    }()
 
-    static func key(id: UUID, modifiedAt: Date) -> NSString {
-        "\(id.uuidString)|\(modifiedAt.timeIntervalSince1970)" as NSString
+    static let nativeSinglePages: NSCache<NSString, PDFDocument> = {
+        let c = NSCache<NSString, PDFDocument>()
+        c.countLimit = 48
+        return c
+    }()
+
+    static let overviewThumbnails: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 96
+        return c
+    }()
+
+    static func sourcePDF(forFilename filename: String, assetDirectory: URL) -> PDFDocument? {
+        let url = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
+        let key = url.path as NSString
+        if let cached = sourcePDFs.object(forKey: key) {
+            return cached
+        }
+        guard let opened = PDFDocument(url: url) else { return nil }
+        sourcePDFs.setObject(opened, forKey: key)
+        return opened
+    }
+
+    static func nativePageKey(docID: UUID, pageIndex: Int, modifiedAt: Date) -> NSString {
+        "\(docID.uuidString)|\(pageIndex)|\(modifiedAt.timeIntervalSince1970)" as NSString
+    }
+
+    static func nativeSinglePagePDF(
+        docID: UUID,
+        pageIndex: Int,
+        modifiedAt: Date,
+        document: VeritasDocument,
+        assetDirectory: URL,
+        contentMatchesTheme: Bool
+    ) -> PDFDocument? {
+        let key = nativePageKey(docID: docID, pageIndex: pageIndex, modifiedAt: modifiedAt)
+        if let cached = nativeSinglePages.object(forKey: key) {
+            return cached
+        }
+        let data = PDFAndExportManager.renderSingleNativePagePDFData(
+            pageIndex: pageIndex,
+            in: document,
+            assetDirectory: assetDirectory,
+            contentMatchesTheme: contentMatchesTheme
+        )
+        guard !data.isEmpty, let pdf = PDFDocument(data: data) else { return nil }
+        nativeSinglePages.setObject(pdf, forKey: key)
+        return pdf
+    }
+}
+
+private enum ReaderSpeechHelper {
+    private static let synthesizer = AVSpeechSynthesizer()
+
+    static func speak(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if synthesizer.isSpeaking {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+        let utterance = AVSpeechUtterance(string: trimmed)
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        synthesizer.speak(utterance)
+    }
+
+    static func stop() {
+        if synthesizer.isSpeaking {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
     }
 }
 
 /// Full-screen reader used by Presentation and Reading Mode.
-/// Renders the note through the vector-PDF pipeline and adapts Reading Mode
+/// Renders imported PDF pages directly via PDFKit for instant load of 500+ page documents,
+/// overlays Veritas strokes/annotations lazily per visible page, and adapts Reading Mode
 /// responsively: 2-page spread with center book-spine divider in Landscape,
 /// 1 centered single page in Portrait, and 1 full-screen slide in Presentation.
 struct PagesReaderOverlay: View {
@@ -49,20 +122,20 @@ struct PagesReaderOverlay: View {
     let mode: PagesViewMode
     @Binding var currentPage: Int
     var isSplitOpen: Bool = false
+    var defaultHighlightColor: ColorRGBA = .highlighterYellow
+    var onHighlightSelection: ((_ pageIndex: Int, _ lineCanvasRects: [RectD], _ color: ColorRGBA) -> Void)? = nil
+    var onSearchInNote: ((_ query: String) -> Void)? = nil
     var onCopyLinkedExcerpt: ((_ pageIndex: Int, _ canvasRect: RectD, _ selectedTextBoxIDs: Set<UUID>, _ text: String) -> Void)? = nil
     var onSendExcerptToPage: ((_ pageIndex: Int, _ canvasRect: RectD, _ selectedTextBoxIDs: Set<UUID>, _ text: String) -> Void)? = nil
     var onSendExcerptToSplit: ((_ pageIndex: Int, _ canvasRect: RectD, _ selectedTextBoxIDs: Set<UUID>, _ text: String) -> Void)? = nil
     let onClose: () -> Void
     let onAnnotate: () -> Void
 
-    @State private var readerPDF: PDFDocument?
-    @State private var buildToken = UUID()
     @State private var showChrome = true
     @State private var showOverview = false
     @State private var pointerMode = false
     @State private var pointerLocation: CGPoint?
     @State private var hideWorkItem: DispatchWorkItem?
-    @State private var isRebuilding = false
     @State private var pdfViewBridge = ReaderPDFViewBridge()
     @State private var readerSelection: ReaderTextSelection?
     @State private var selectionScope: ReaderSelectionScope = .word
@@ -95,26 +168,22 @@ struct PagesReaderOverlay: View {
                 (mode == .presentation ? Color.black : palette.libraryBackground)
                     .ignoresSafeArea()
 
-                if let readerPDF {
-                    ReaderPDFSurface(
-                        pdf: readerPDF,
-                        pageIndex: $currentPage,
-                        isTwoPageSpread: isTwoPageSpread,
-                        isPresentation: mode == .presentation,
-                        backgroundColor: mode == .presentation ? .black : UIColor(palette.libraryBackground),
-                        isDarkAppearance: palette.isDark,
-                        bridge: pdfViewBridge
-                    )
-                    .ignoresSafeArea()
-                } else {
-                    ProgressView()
-                        .tint(mode == .presentation ? .white : palette.accentBlue)
-                }
+                ReaderPDFSurface(
+                    document: document,
+                    assetDirectory: assetDirectory,
+                    pageIndex: $currentPage,
+                    isTwoPageSpread: isTwoPageSpread,
+                    isPresentation: mode == .presentation,
+                    backgroundColor: mode == .presentation ? .black : UIColor(palette.libraryBackground),
+                    isDarkAppearance: palette.isDark,
+                    bridge: pdfViewBridge
+                )
+                .ignoresSafeArea()
 
                 if !pointerMode {
-                    // Tap / swipe surface: PDFViews are non-interactive so the overlay
-                    // handles single tap (chrome/dismiss selection), double tap (text select),
-                    // and horizontal swipes (gated so dragging selection anchors NEVER turns pages).
+                    // Tap / link / swipe surface: PDFViews are non-interactive so the overlay
+                    // handles link taps (GoTo destinations & URLs), chrome toggle, double-tap
+                    // word selection, and horizontal swipes (gated during anchor dragging).
                     Color.clear
                         .contentShape(Rectangle())
                         .ignoresSafeArea()
@@ -126,9 +195,12 @@ struct PagesReaderOverlay: View {
                                 }
                                 .exclusively(before:
                                     SpatialTapGesture(count: 1)
-                                        .onEnded { _ in
+                                        .onEnded { value in
                                             if readerSelection != nil {
                                                 clearReaderSelection()
+                                            } else if mode == .reading,
+                                                      handleReaderPDFLinkTap(at: value.location, isTwoPageSpread: isTwoPageSpread) {
+                                                // Link jumped cleanly
                                             } else {
                                                 withAnimation(.easeInOut(duration: 0.18)) {
                                                     showChrome.toggle()
@@ -184,26 +256,6 @@ struct PagesReaderOverlay: View {
                     )
                 }
 
-                if isRebuilding {
-                    VStack {
-                        Spacer()
-                        HStack(spacing: 8) {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(mode == .presentation ? .white : palette.accentBlue)
-                            Text("Updating pages…")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(mode == .presentation ? Color.white.opacity(0.85) : palette.primaryText)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
-                    }
-                    .padding(.bottom, 84)
-                    .transition(.opacity)
-                    .zIndex(25)
-                }
-
                 if let toast = readerToastMessage {
                     VStack {
                         Spacer()
@@ -249,10 +301,6 @@ struct PagesReaderOverlay: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.18), value: isRebuilding)
-        .task(id: document.modifiedAt) {
-            await buildReaderPDF()
-        }
         .onAppear {
             scheduleAutoHide()
         }
@@ -276,6 +324,7 @@ struct PagesReaderOverlay: View {
         .onDisappear {
             hideWorkItem?.cancel()
             hideWorkItem = nil
+            ReaderSpeechHelper.stop()
             resetAnchorDragLock()
         }
     }
@@ -405,15 +454,12 @@ struct PagesReaderOverlay: View {
                                 scheduleAutoHide()
                             } label: {
                                 VStack(spacing: 6) {
-                                    Group {
-                                        if let pdf = readerPDF, let page = pdf.page(at: idx) {
-                                            Image(uiImage: page.thumbnail(of: CGSize(width: 190, height: 250), for: .cropBox))
-                                                .resizable()
-                                                .aspectRatio(contentMode: .fit)
-                                        } else {
-                                            Rectangle().fill(palette.cardBackground)
-                                        }
-                                    }
+                                    ReaderOverviewThumbnailCell(
+                                        document: document,
+                                        assetDirectory: assetDirectory,
+                                        pageIndex: idx,
+                                        fallbackColor: palette.cardBackground
+                                    )
                                     .frame(height: 118)
                                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                                     .overlay(
@@ -485,34 +531,88 @@ struct PagesReaderOverlay: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: item)
     }
 
-    private func buildReaderPDF() async {
-        let token = UUID()
-        buildToken = token
-        let cacheKey = PagesReaderPDFCache.key(id: document.id, modifiedAt: document.modifiedAt)
-        if let cached = PagesReaderPDFCache.cache.object(forKey: cacheKey) {
-            if readerPDF == nil {
-                readerPDF = PDFDocument(data: cached as Data)
-            }
-            isRebuilding = false
-            return
+    private func handleReaderPDFLinkTap(at containerPoint: CGPoint, isTwoPageSpread: Bool) -> Bool {
+        guard let containerView = pdfViewBridge.containerView,
+              let hit = pdfViewBridge.hitTest(containerPoint: containerPoint) else {
+            return false
         }
-        let hasExistingPDF = readerPDF != nil
-        if hasExistingPDF { isRebuilding = true }
-        defer { if hasExistingPDF { isRebuilding = false } }
-        var doc = document
-        doc.sanitizeCanvasElements()
-        let dir = assetDirectory
-        let data = await Task.detached(priority: .userInitiated) {
-            PDFAndExportManager.exportVectorPDF(
-                document: doc,
-                assetDirectory: dir,
-                contentMatchesTheme: true,
-                skipBlankPages: false
-            )
-        }.value
-        guard !Task.isCancelled, buildToken == token else { return }
-        PagesReaderPDFCache.cache.setObject(data as NSData, forKey: cacheKey)
-        readerPDF = PDFDocument(data: data)
+        let pdfView = hit.pdfView
+        let pdfPage = hit.pdfPage
+        let pageIdx = hit.pageIndex
+        guard pageIdx >= 0, pageIdx < document.pages.count else { return false }
+
+        let ptInPDFView = containerView.convert(containerPoint, to: pdfView)
+        guard pdfView.page(for: ptInPDFView, nearest: false) != nil else { return false }
+        let pdfPt = pdfView.convert(ptInPDFView, to: pdfPage)
+
+        let annotations = pdfPage.annotations
+        for ann in annotations.reversed() {
+            let annType = (ann.type ?? "").lowercased()
+            let isLink = (annType == "link") || (ann.action != nil) || (ann.url != nil) || (ann.destination != nil)
+            guard isLink else { continue }
+            guard ann.bounds.insetBy(dx: -10, dy: -10).contains(pdfPt) else { continue }
+
+            // 1. Internal GoTo destination (TOC / Chapter / Index / Page links)
+            if let dest = (ann.action as? PDFActionGoTo)?.destination ?? ann.destination,
+               let targetPDFPage = dest.page,
+               let pdfDoc = pdfView.document {
+                let targetPDFIdx = pdfDoc.index(for: targetPDFPage)
+                if targetPDFIdx != NSNotFound {
+                    let filename = document.pages[pageIdx].pdfAssetFilename
+                    let targetVeritasIdx: Int? = {
+                        if let filename,
+                           let matched = document.pages.firstIndex(where: {
+                               $0.pdfAssetFilename == filename && $0.pdfPageIndex == targetPDFIdx
+                           }) {
+                            return matched
+                        }
+                        if targetPDFIdx >= 0, targetPDFIdx < document.pages.count {
+                            return targetPDFIdx
+                        }
+                        return nil
+                    }()
+                    if let targetVeritasIdx {
+                        clearReaderSelection()
+                        goTo(targetVeritasIdx)
+                        showReaderToast("Page \(targetVeritasIdx + 1)")
+                        return true
+                    }
+                }
+            }
+
+            // 2. Named navigation actions (Next/Prev/First/Last Page)
+            if let named = ann.action as? PDFActionNamed {
+                switch named.name {
+                case .nextPage:
+                    clearReaderSelection()
+                    goToNextPageOrSpread(isTwoPageSpread: isTwoPageSpread)
+                    return true
+                case .previousPage:
+                    clearReaderSelection()
+                    goToPreviousPageOrSpread(isTwoPageSpread: isTwoPageSpread)
+                    return true
+                case .firstPage:
+                    clearReaderSelection()
+                    goTo(0)
+                    showReaderToast("Page 1")
+                    return true
+                case .lastPage:
+                    clearReaderSelection()
+                    goTo(pageCount - 1)
+                    showReaderToast("Page \(pageCount)")
+                    return true
+                default:
+                    break
+                }
+            }
+
+            // 3. Web / External URL links
+            if let url = (ann.action as? PDFActionURL)?.url ?? ann.url {
+                UIApplication.shared.open(url)
+                return true
+            }
+        }
+        return false
     }
 
     // MARK: - Book Reading Mode Text Selection & Draggable Anchors
@@ -607,6 +707,21 @@ struct PagesReaderOverlay: View {
             height: nh * upBounds.height
         )
         return upRect.applying(cropTx.inverted())
+    }
+
+    private func lineCanvasRects(for selection: PDFSelection, on pdfPage: PDFPage, pageCanvasRect pRect: RectD) -> [RectD] {
+        let lineSels = selection.selectionsByLine()
+        let raw: [RectD] = (lineSels.isEmpty ? [selection] : lineSels).compactMap { sub in
+            let b = sub.bounds(for: pdfPage)
+            guard !b.isNull, !b.isEmpty, b.width > 0.2, b.height > 0.2 else { return nil }
+            return canvasRect(for: b, on: pdfPage, pageCanvasRect: pRect)
+        }
+        if raw.isEmpty {
+            let b = selection.bounds(for: pdfPage)
+            guard !b.isNull, !b.isEmpty else { return [] }
+            return [canvasRect(for: b, on: pdfPage, pageCanvasRect: pRect)]
+        }
+        return raw
     }
 
     private func screenRects(for selection: PDFSelection, on pdfPage: PDFPage, in pdfView: PDFView, container: UIView) -> [CGRect] {
@@ -863,6 +978,7 @@ struct PagesReaderOverlay: View {
         var paraText: String? = nil
         var paraRects: [CGRect]? = nil
         var paraCanvasRect: RectD? = nil
+        var paraLineCanvasRects: [RectD]? = nil
         if let baseLine = lineSel {
             let baseBounds = baseLine.bounds(for: hitPage)
             let lineH = max(8.0, baseBounds.height)
@@ -898,6 +1014,7 @@ struct PagesReaderOverlay: View {
                     paraText = cleanedP
                     paraRects = pRects
                     paraCanvasRect = canvasRect(for: pSel.bounds(for: hitPage), on: hitPage, pageCanvasRect: pRect)
+                    paraLineCanvasRects = lineCanvasRects(for: pSel, on: hitPage, pageCanvasRect: pRect)
                 }
             }
         }
@@ -919,6 +1036,7 @@ struct PagesReaderOverlay: View {
             paragraphText: paraText,
             paragraphScreenRects: paraRects,
             paragraphCanvasRect: paraCanvasRect,
+            paragraphLineCanvasRects: paraLineCanvasRects,
             paragraphLabel: "Paragraph",
             pdfStartPoint: startPDFPt,
             pdfEndPoint: endPDFPt,
@@ -1004,6 +1122,7 @@ struct PagesReaderOverlay: View {
         sel.customText = cleaned
         sel.customScreenRects = sRects
         sel.customCanvasRect = canvasRect(for: rangeSel.bounds(for: pdfPage), on: pdfPage, pageCanvasRect: pRect)
+        sel.customLineCanvasRects = lineCanvasRects(for: rangeSel, on: pdfPage, pageCanvasRect: pRect)
         readerSelection = sel
     }
 
@@ -1136,12 +1255,15 @@ struct PagesReaderOverlay: View {
                 let pillY = showAbove
                     ? max(66, unionRect.minY - 36)
                     : min(max(96, containerSize.height - 96), unionRect.maxY + 40)
-                let pillX = max(175, min(max(175, containerSize.width - 175), unionRect.midX))
+                let maxPillW = max(260, min(620, containerSize.width - 28))
+                let halfPill = min(220, maxPillW * 0.5)
+                let pillX = max(halfPill + 14, min(max(halfPill + 14, containerSize.width - halfPill - 14), unionRect.midX))
 
                 readerSelectionPill(
                     sel: sel,
                     activeText: activeText,
-                    activeCanvasRect: activeCanvasRect
+                    activeCanvasRect: activeCanvasRect,
+                    maxPillWidth: maxPillW
                 )
                 .position(x: pillX, y: pillY)
             }
@@ -1180,127 +1302,199 @@ struct PagesReaderOverlay: View {
     private func readerSelectionPill(
         sel: ReaderTextSelection,
         activeText: String,
-        activeCanvasRect: RectD
+        activeCanvasRect: RectD,
+        maxPillWidth: CGFloat
     ) -> some View {
-        let singleWordLookupTerm = activeText
+        let words = activeText
             .components(separatedBy: .whitespacesAndNewlines)
-            .first?
-            .trimmingCharacters(in: .punctuationCharacters) ?? ""
-        let canLookUp = !singleWordLookupTerm.isEmpty
-            && activeText.split(whereSeparator: { $0.isWhitespace }).count <= 3
-            && UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: singleWordLookupTerm)
+            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
+            .filter { !$0.isEmpty }
+        let singleWordLookupTerm = words.first ?? ""
+        let canLookUp = !singleWordLookupTerm.isEmpty && words.count <= 4
+        let highlightRects = sel.highlightCanvasRects(for: selectionScope)
 
-        return HStack(spacing: 10) {
-            Text(activeText)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(palette.primaryText)
-                .lineLimit(1)
-                .frame(maxWidth: 120)
-
-            Button {
-                VeritasEditorClipboard.shared.copyPlainText(activeText)
-                showReaderToast("Copied text")
-                clearReaderSelection()
-            } label: {
-                Label("Copy", systemImage: "doc.on.doc")
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                Text(activeText)
                     .font(.caption.weight(.semibold))
-            }
-            .buttonStyle(.plain)
+                    .foregroundStyle(palette.primaryText)
+                    .lineLimit(1)
+                    .frame(maxWidth: 110)
 
-            if sel.customScreenRects == nil && (sel.hasLineOption || sel.hasParagraphOption) {
+                Button {
+                    VeritasEditorClipboard.shared.copyPlainText(activeText)
+                    showReaderToast("Copied text")
+                    clearReaderSelection()
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+
+                if let onHighlightSelection, !highlightRects.isEmpty {
+                    HStack(spacing: 3) {
+                        Button {
+                            let hl = defaultHighlightColor.withAlpha(max(0.28, min(0.65, defaultHighlightColor.a > 0.05 ? defaultHighlightColor.a : 0.42)))
+                            onHighlightSelection(sel.pageIndex, highlightRects, hl)
+                            showReaderToast("Highlighted")
+                            clearReaderSelection()
+                        } label: {
+                            Label("Highlight", systemImage: "highlighter")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color(rgba: defaultHighlightColor.withAlpha(1.0)))
+                        }
+                        .buttonStyle(.plain)
+
+                        Menu {
+                            let choices: [(String, ColorRGBA)] = [
+                                ("Yellow", ColorRGBA(r: 0.99, g: 0.88, b: 0.25, a: 0.42)),
+                                ("Green", ColorRGBA(r: 0.42, g: 0.87, b: 0.49, a: 0.40)),
+                                ("Blue", ColorRGBA(r: 0.36, g: 0.72, b: 0.98, a: 0.40)),
+                                ("Pink", ColorRGBA(r: 0.98, g: 0.50, b: 0.74, a: 0.40)),
+                                ("Orange", ColorRGBA(r: 0.99, g: 0.66, b: 0.28, a: 0.42))
+                            ]
+                            ForEach(choices, id: \.0) { label, color in
+                                Button {
+                                    onHighlightSelection(sel.pageIndex, highlightRects, color)
+                                    showReaderToast("Highlighted \(label)")
+                                    clearReaderSelection()
+                                } label: {
+                                    Label(label, systemImage: "highlighter")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(palette.secondaryText)
+                                .frame(width: 16, height: 22)
+                        }
+                    }
+                }
+
+                if sel.customScreenRects == nil && (sel.hasLineOption || sel.hasParagraphOption) {
+                    Menu {
+                        Button {
+                            selectionScope = .word
+                        } label: {
+                            Label("Word", systemImage: selectionScope == .word ? "checkmark" : "textformat.abc")
+                        }
+                        if sel.hasLineOption {
+                            Button {
+                                selectionScope = .line
+                            } label: {
+                                Label("Line", systemImage: selectionScope == .line ? "checkmark" : "text.alignleft")
+                            }
+                        }
+                        if sel.hasParagraphOption {
+                            Button {
+                                selectionScope = .paragraph
+                            } label: {
+                                Label(sel.paragraphLabel, systemImage: selectionScope == .paragraph ? "checkmark" : "text.justify.leading")
+                            }
+                        }
+                    } label: {
+                        Text(sel.scopeDisplayTitle(for: selectionScope))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.accentBlue)
+                    }
+                }
+
+                if canLookUp {
+                    Button {
+                        lookupDictionaryTerm = PDFDictionaryLookupItem(term: singleWordLookupTerm)
+                    } label: {
+                        Label("Look Up", systemImage: "book")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Menu {
+                    if isSplitOpen, let onSendExcerptToSplit {
+                        Button {
+                            onSendExcerptToSplit(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
+                            showReaderToast("Sent excerpt to Split Pane")
+                            clearReaderSelection()
+                        } label: {
+                            Label("Send to Split Pane", systemImage: "text.quote")
+                        }
+                        Divider()
+                    }
+                    if document.layoutMode != .whiteboard && document.pages.count > 1,
+                       let onSendExcerptToPage {
+                        Button {
+                            onSendExcerptToPage(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
+                            clearReaderSelection()
+                        } label: {
+                            Label("Send Excerpt to Page…", systemImage: "doc.on.doc")
+                        }
+                    }
+                    Button {
+                        onCopyLinkedExcerpt?(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
+                        showReaderToast("Copied linked excerpt")
+                        clearReaderSelection()
+                    } label: {
+                        Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.up.right.doc.on.clipboard")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("Excerpt")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                }
+
                 Menu {
                     Button {
-                        selectionScope = .word
+                        ReaderSpeechHelper.speak(activeText)
                     } label: {
-                        Label("Word", systemImage: selectionScope == .word ? "checkmark" : "textformat.abc")
+                        Label("Speak", systemImage: "speaker.wave.2")
                     }
-                    if sel.hasLineOption {
+                    if let q = activeText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                       let url = URL(string: "https://www.google.com/search?q=\(q)") {
                         Button {
-                            selectionScope = .line
+                            UIApplication.shared.open(url)
                         } label: {
-                            Label("Line", systemImage: selectionScope == .line ? "checkmark" : "text.alignleft")
+                            Label("Search Web", systemImage: "safari")
                         }
                     }
-                    if sel.hasParagraphOption {
+                    if let onSearchInNote {
                         Button {
-                            selectionScope = .paragraph
+                            onSearchInNote(activeText)
+                            clearReaderSelection()
                         } label: {
-                            Label(sel.paragraphLabel, systemImage: selectionScope == .paragraph ? "checkmark" : "text.justify.leading")
+                            Label("Find in Note", systemImage: "magnifyingglass")
                         }
                     }
                 } label: {
-                    Text(sel.scopeDisplayTitle(for: selectionScope))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.accentBlue)
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
                 }
-            }
 
-            if canLookUp {
                 Button {
-                    lookupDictionaryTerm = PDFDictionaryLookupItem(term: singleWordLookupTerm)
+                    clearReaderSelection()
                 } label: {
-                    Label("Look Up", systemImage: "book")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.accentBlue)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(palette.secondaryText)
                 }
                 .buttonStyle(.plain)
             }
-
-            Menu {
-                if isSplitOpen, let onSendExcerptToSplit {
-                    Button {
-                        onSendExcerptToSplit(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
-                        showReaderToast("Sent excerpt to Split Pane")
-                        clearReaderSelection()
-                    } label: {
-                        Label("Send to Split Pane", systemImage: "text.quote")
-                    }
-                    Divider()
-                }
-                if document.layoutMode != .whiteboard && document.pages.count > 1,
-                   let onSendExcerptToPage {
-                    Button {
-                        onSendExcerptToPage(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
-                        clearReaderSelection()
-                    } label: {
-                        Label("Send Excerpt to Page…", systemImage: "doc.on.doc")
-                    }
-                }
-                Button {
-                    onCopyLinkedExcerpt?(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
-                    showReaderToast("Copied linked excerpt")
-                    clearReaderSelection()
-                } label: {
-                    Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
-                }
-            } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "arrow.up.right.doc.on.clipboard")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("Excerpt")
-                        .font(.caption2.weight(.semibold))
-                }
-                .foregroundStyle(palette.accentBadgeForeground)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(palette.accentBadgeBackground, in: Capsule())
-            }
-
-            Button {
-                clearReaderSelection()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(palette.secondaryText)
-            }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .frame(maxWidth: maxPillWidth)
+        .fixedSize(horizontal: false, vertical: true)
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.24), radius: 10, y: 3)
-        .fixedSize()
     }
 }
 
@@ -1320,6 +1514,7 @@ private struct ReaderTextSelection {
     let paragraphText: String?
     let paragraphScreenRects: [CGRect]?
     let paragraphCanvasRect: RectD?
+    var paragraphLineCanvasRects: [RectD]? = nil
     let paragraphLabel: String
 
     // Draggable anchor state (both PDFKit range & typed NoteTextBox character offsets)
@@ -1331,6 +1526,7 @@ private struct ReaderTextSelection {
     var customText: String? = nil
     var customScreenRects: [CGRect]? = nil
     var customCanvasRect: RectD? = nil
+    var customLineCanvasRects: [RectD]? = nil
 
     var hasLineOption: Bool { lineText != nil && !(lineScreenRects?.isEmpty ?? true) }
     var hasParagraphOption: Bool { paragraphText != nil && !(paragraphScreenRects?.isEmpty ?? true) }
@@ -1369,6 +1565,20 @@ private struct ReaderTextSelection {
         case .paragraph: return paragraphCanvasRect ?? lineCanvasRect ?? wordCanvasRect
         }
     }
+
+    func highlightCanvasRects(for scope: ReaderSelectionScope) -> [RectD] {
+        if let customLineCanvasRects, !customLineCanvasRects.isEmpty { return customLineCanvasRects }
+        if let customCanvasRect { return [customCanvasRect] }
+        switch scope {
+        case .word: return [wordCanvasRect]
+        case .line: return [lineCanvasRect ?? wordCanvasRect]
+        case .paragraph:
+            if let paragraphLineCanvasRects, !paragraphLineCanvasRects.isEmpty {
+                return paragraphLineCanvasRects
+            }
+            return [paragraphCanvasRect ?? lineCanvasRect ?? wordCanvasRect]
+        }
+    }
 }
 
 private final class ReaderPDFViewBridge {
@@ -1383,21 +1593,164 @@ private final class ReaderPDFViewBridge {
     }
 }
 
+private enum PagesReaderThumbWorker {
+    static let queue = DispatchQueue(label: "com.veritas.reader.thumbnails", qos: .utility)
+}
+
+private struct ReaderOverviewThumbnailCell: View {
+    let document: VeritasDocument
+    let assetDirectory: URL
+    let pageIndex: Int
+    let fallbackColor: Color
+    @State private var thumbImage: UIImage?
+
+    var body: some View {
+        Group {
+            if let thumbImage {
+                Image(uiImage: thumbImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                Rectangle()
+                    .fill(fallbackColor)
+                    .overlay(
+                        Text("\(pageIndex + 1)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary.opacity(0.6))
+                    )
+            }
+        }
+        .task(id: "\(document.id.uuidString)|\(pageIndex)|\(document.modifiedAt.timeIntervalSince1970)") {
+            let key = PagesReaderPDFCache.nativePageKey(docID: document.id, pageIndex: pageIndex, modifiedAt: document.modifiedAt)
+            if let cached = PagesReaderPDFCache.overviewThumbnails.object(forKey: key) {
+                thumbImage = cached
+                return
+            }
+            let doc = document
+            let dir = assetDirectory
+            let idx = pageIndex
+            let rendered: UIImage? = await withCheckedContinuation { cont in
+                PagesReaderThumbWorker.queue.async {
+                    guard idx >= 0, idx < doc.pages.count else {
+                        cont.resume(returning: nil)
+                        return
+                    }
+                    let page = doc.pages[idx]
+                    let size = CGSize(width: 190, height: 250)
+                    let img: UIImage?
+                    if let pdfName = page.pdfAssetFilename,
+                       let pdfIdx = page.pdfPageIndex,
+                       let sourcePDF = PagesReaderPDFCache.sourcePDF(forFilename: pdfName, assetDirectory: dir),
+                       let pdfPage = sourcePDF.page(at: pdfIdx) {
+                        img = pdfPage.thumbnail(of: size, for: .cropBox)
+                    } else if let nativePDF = PagesReaderPDFCache.nativeSinglePagePDF(
+                        docID: doc.id,
+                        pageIndex: idx,
+                        modifiedAt: doc.modifiedAt,
+                        document: doc,
+                        assetDirectory: dir,
+                        contentMatchesTheme: true
+                    ), let nativePage = nativePDF.page(at: 0) {
+                        img = nativePage.thumbnail(of: size, for: .cropBox)
+                    } else {
+                        img = nil
+                    }
+                    if let img {
+                        PagesReaderPDFCache.overviewThumbnails.setObject(img, forKey: key)
+                    }
+                    cont.resume(returning: img)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if let rendered {
+                thumbImage = rendered
+            }
+        }
+    }
+}
+
+/// Transparent crisp vector overlay drawn on top of an instant source PDF page
+/// only when that visible page actually contains user strokes/shapes/text/stickers/etc.
+private final class ReaderAnnotationOverlayView: UIView {
+    private var document: VeritasDocument?
+    private var pageIndex: Int = -1
+    private var assetDirectory: URL?
+    private var contentMatchesTheme: Bool = true
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+    }
+
+    func update(document: VeritasDocument, pageIndex: Int, assetDirectory: URL, contentMatchesTheme: Bool) {
+        self.document = document
+        self.pageIndex = pageIndex
+        self.assetDirectory = assetDirectory
+        self.contentMatchesTheme = contentMatchesTheme
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let cg = UIGraphicsGetCurrentContext(),
+              let document,
+              let assetDirectory,
+              pageIndex >= 0, pageIndex < document.pages.count,
+              bounds.width > 1, bounds.height > 1 else { return }
+
+        let page = document.pages[pageIndex]
+        let pageW = max(1.0, page.width)
+        let pageH = max(1.0, page.height)
+
+        cg.saveGState()
+        cg.clip(to: bounds)
+        cg.scaleBy(x: bounds.width / CGFloat(pageW), y: bounds.height / CGFloat(pageH))
+        PDFAndExportManager.drawPageForegroundElements(
+            pageIndex: pageIndex,
+            pageRect: CGRect(x: 0, y: 0, width: pageW, height: pageH),
+            cumulativeY: PDFAndExportManager.pageCumulativeY(pageIndex, in: document),
+            document: document,
+            assetDirectory: assetDirectory,
+            contentMatchesTheme: contentMatchesTheme,
+            cg: cg,
+            pdfContext: nil
+        )
+        cg.restoreGState()
+    }
+}
+
 /// Hosts either a single maximized `PDFView` (Portrait Reading Mode & Presentation)
 /// or a side-by-side 2-page book spread with a subtle center book-spine shadow/divider
 /// and balanced blank placeholder on odd trailing pages (Landscape Reading Mode).
+/// Uses source `PDFDocument` directly for instant opening of 500+ page PDFs while
+/// preserving PDF annotations/links and compositing per-page Veritas overlays on demand.
 private final class ReaderSpreadContainerView: UIView {
     let leftPDFView = PDFView()
     let rightPDFView = PDFView()
+    private let leftOverlayView = ReaderAnnotationOverlayView()
+    private let rightOverlayView = ReaderAnnotationOverlayView()
     private let spineView = UIView()
     private let spineGradient = CAGradientLayer()
     private let spineHairline = CALayer()
     private let rightPlaceholderView = UIView()
 
-    var pdfDocument: PDFDocument?
+    var document: VeritasDocument?
+    var assetDirectory: URL?
     var isTwoPageSpread: Bool = false
     var isPresentation: Bool = false
     var displayedPageIndex: Int = 0
+    var displayedLeftIndex: Int = -1
+    var displayedRightIndex: Int = -1
     var isDarkAppearance: Bool = false
     private var lastLayoutSize: CGSize = .zero
     private var needsScaleRefit: Bool = true
@@ -1423,6 +1776,11 @@ private final class ReaderSpreadContainerView: UIView {
             pv.pageShadowsEnabled = false
             addSubview(pv)
         }
+
+        leftOverlayView.isHidden = true
+        rightOverlayView.isHidden = true
+        addSubview(leftOverlayView)
+        addSubview(rightOverlayView)
 
         spineGradient.startPoint = CGPoint(x: 0.0, y: 0.5)
         spineGradient.endPoint = CGPoint(x: 1.0, y: 0.5)
@@ -1455,7 +1813,8 @@ private final class ReaderSpreadContainerView: UIView {
     }
 
     func applyState(
-        pdf: PDFDocument,
+        document: VeritasDocument,
+        assetDirectory: URL,
         pageIndex: Int,
         isTwoPageSpread: Bool,
         isPresentation: Bool,
@@ -1464,11 +1823,12 @@ private final class ReaderSpreadContainerView: UIView {
     ) {
         self.backgroundColor = backgroundColor
         let spreadChanged = (self.isTwoPageSpread != isTwoPageSpread)
-        let docChanged = (self.pdfDocument !== pdf)
+        let docChanged = (self.document?.id != document.id) || (self.document?.modifiedAt != document.modifiedAt)
         let pageChanged = (self.displayedPageIndex != pageIndex)
         let themeChanged = (self.isDarkAppearance != isDarkAppearance)
 
-        self.pdfDocument = pdf
+        self.document = document
+        self.assetDirectory = assetDirectory
         self.isTwoPageSpread = isTwoPageSpread
         self.isPresentation = isPresentation
         self.displayedPageIndex = pageIndex
@@ -1478,30 +1838,92 @@ private final class ReaderSpreadContainerView: UIView {
             updateSpineAppearance()
         }
 
-        if docChanged {
-            leftPDFView.document = pdf
-            rightPDFView.document = pdf
-        }
-
-        let count = max(1, pdf.pageCount)
+        let count = max(1, document.pages.count)
         let safeIdx = max(0, min(pageIndex, count - 1))
         let leftIdx = isTwoPageSpread ? (safeIdx - (safeIdx % 2)) : safeIdx
         let rightIdx = leftIdx + 1
 
-        if let leftPage = pdf.page(at: leftIdx) {
-            if leftPDFView.currentPage !== leftPage || docChanged || spreadChanged || pageChanged {
-                leftPDFView.go(to: leftPage)
-            }
+        if leftIdx != displayedLeftIndex || docChanged || spreadChanged {
+            configureSlot(
+                pdfView: leftPDFView,
+                overlayView: leftOverlayView,
+                slotIdx: leftIdx,
+                document: document,
+                assetDirectory: assetDirectory
+            )
+            displayedLeftIndex = leftIdx
         }
-        if isTwoPageSpread && rightIdx < pdf.pageCount, let rightPage = pdf.page(at: rightIdx) {
-            if rightPDFView.currentPage !== rightPage || docChanged || spreadChanged || pageChanged {
-                rightPDFView.go(to: rightPage)
+
+        if isTwoPageSpread && rightIdx < document.pages.count {
+            if rightIdx != displayedRightIndex || docChanged || spreadChanged {
+                configureSlot(
+                    pdfView: rightPDFView,
+                    overlayView: rightOverlayView,
+                    slotIdx: rightIdx,
+                    document: document,
+                    assetDirectory: assetDirectory
+                )
+                displayedRightIndex = rightIdx
             }
+        } else {
+            displayedRightIndex = -1
+            rightOverlayView.isHidden = true
         }
 
         if spreadChanged || docChanged || pageChanged {
             needsScaleRefit = true
             setNeedsLayout()
+        }
+    }
+
+    private func configureSlot(
+        pdfView: PDFView,
+        overlayView: ReaderAnnotationOverlayView,
+        slotIdx: Int,
+        document: VeritasDocument,
+        assetDirectory: URL
+    ) {
+        guard slotIdx >= 0, slotIdx < document.pages.count else {
+            overlayView.isHidden = true
+            return
+        }
+        let page = document.pages[slotIdx]
+        if let pdfName = page.pdfAssetFilename,
+           let pdfIdx = page.pdfPageIndex,
+           let sourcePDF = PagesReaderPDFCache.sourcePDF(forFilename: pdfName, assetDirectory: assetDirectory),
+           let pdfPage = sourcePDF.page(at: pdfIdx) {
+            if pdfView.document !== sourcePDF {
+                pdfView.document = sourcePDF
+            }
+            if pdfView.currentPage !== pdfPage {
+                pdfView.go(to: pdfPage)
+            }
+            if PDFAndExportManager.pageHasForegroundAnnotations(slotIdx, in: document) {
+                overlayView.update(
+                    document: document,
+                    pageIndex: slotIdx,
+                    assetDirectory: assetDirectory,
+                    contentMatchesTheme: true
+                )
+                overlayView.isHidden = false
+            } else {
+                overlayView.isHidden = true
+            }
+        } else if let nativePDF = PagesReaderPDFCache.nativeSinglePagePDF(
+            docID: document.id,
+            pageIndex: slotIdx,
+            modifiedAt: document.modifiedAt,
+            document: document,
+            assetDirectory: assetDirectory,
+            contentMatchesTheme: true
+        ), let nativePage = nativePDF.page(at: 0) {
+            if pdfView.document !== nativePDF {
+                pdfView.document = nativePDF
+            }
+            pdfView.go(to: nativePage)
+            overlayView.isHidden = true
+        } else {
+            overlayView.isHidden = true
         }
     }
 
@@ -1528,9 +1950,7 @@ private final class ReaderSpreadContainerView: UIView {
 
             let rightX = padX + halfW + spineW
             let rightW = max(40, bounds.width - rightX - padX)
-            let leftIdx = max(0, min(displayedPageIndex, max(0, (pdfDocument?.pageCount ?? 1) - 1)))
-            let spreadStart = leftIdx - (leftIdx % 2)
-            let hasRight = (spreadStart + 1) < (pdfDocument?.pageCount ?? 0)
+            let hasRight = displayedRightIndex >= 0 && displayedRightIndex < (document?.pages.count ?? 0)
 
             if hasRight {
                 rightPDFView.frame = CGRect(x: rightX, y: padY, width: rightW, height: availH)
@@ -1539,14 +1959,13 @@ private final class ReaderSpreadContainerView: UIView {
             } else {
                 rightPDFView.isHidden = true
                 rightPlaceholderView.isHidden = false
-                // Match left page aspect ratio cleanly for the right placeholder
+                rightOverlayView.isHidden = true
                 let leftAspect: CGFloat = {
-                    guard let p = pdfDocument?.page(at: spreadStart) else { return 612.0 / 792.0 }
-                    let crop = p.bounds(for: .cropBox)
-                    let rot = (p.rotation % 180 != 0)
-                    let uw = rot ? crop.height : crop.width
-                    let uh = rot ? crop.width : crop.height
-                    return max(0.25, min(4.0, uw / max(1, uh)))
+                    guard let doc = document,
+                          displayedLeftIndex >= 0,
+                          displayedLeftIndex < doc.pages.count else { return 612.0 / 792.0 }
+                    let p = doc.pages[displayedLeftIndex]
+                    return max(0.25, min(4.0, CGFloat(p.width / max(1.0, p.height))))
                 }()
                 let fitW = min(rightW, availH * leftAspect)
                 let fitH = fitW / leftAspect
@@ -1563,12 +1982,17 @@ private final class ReaderSpreadContainerView: UIView {
             leftPDFView.frame = bounds.insetBy(dx: insetX, dy: insetY)
             spineView.isHidden = true
             rightPDFView.isHidden = true
+            rightOverlayView.isHidden = true
             rightPlaceholderView.isHidden = true
         }
 
         if sizeChanged || needsScaleRefit {
             needsScaleRefit = false
             refitScales()
+        }
+        syncOverlayFrames()
+        DispatchQueue.main.async { [weak self] in
+            self?.syncOverlayFrames()
         }
     }
 
@@ -1580,36 +2004,56 @@ private final class ReaderSpreadContainerView: UIView {
                 pv.minScaleFactor = fit
                 pv.scaleFactor = fit
             }
+            pv.layoutIfNeeded()
+        }
+    }
+
+    private func syncOverlayFrames() {
+        syncSlotOverlay(pdfView: leftPDFView, overlayView: leftOverlayView)
+        syncSlotOverlay(pdfView: rightPDFView, overlayView: rightOverlayView)
+    }
+
+    private func syncSlotOverlay(pdfView: PDFView, overlayView: ReaderAnnotationOverlayView) {
+        guard !overlayView.isHidden,
+              !pdfView.isHidden,
+              let page = pdfView.currentPage else { return }
+        let crop = page.bounds(for: .cropBox)
+        let inPV = pdfView.convert(crop, from: page)
+        let inContainer = convert(inPV, from: pdfView)
+        if inContainer.width > 4, inContainer.height > 4, inContainer.origin.x.isFinite, inContainer.origin.y.isFinite {
+            if overlayView.frame != inContainer {
+                overlayView.frame = inContainer
+                overlayView.setNeedsDisplay()
+            }
         }
     }
 
     func hitTestPage(at containerPoint: CGPoint) -> (pdfView: PDFView, pdfPage: PDFPage, pageIndex: Int)? {
-        guard let pdf = pdfDocument else { return nil }
-        if isTwoPageSpread && !rightPDFView.isHidden && rightPDFView.frame.contains(containerPoint),
+        if isTwoPageSpread && !rightPDFView.isHidden && displayedRightIndex >= 0 && rightPDFView.frame.contains(containerPoint),
            let rightPage = rightPDFView.currentPage {
-            let idx = pdf.index(for: rightPage)
-            return (rightPDFView, rightPage, idx)
+            return (rightPDFView, rightPage, displayedRightIndex)
         }
-        if leftPDFView.frame.contains(containerPoint), let leftPage = leftPDFView.currentPage {
-            let idx = pdf.index(for: leftPage)
-            return (leftPDFView, leftPage, idx)
+        if displayedLeftIndex >= 0 && leftPDFView.frame.contains(containerPoint), let leftPage = leftPDFView.currentPage {
+            return (leftPDFView, leftPage, displayedLeftIndex)
         }
         return nil
     }
 
     func target(forPageIndex pageIndex: Int) -> (pdfView: PDFView, pdfPage: PDFPage)? {
-        guard let pdf = pdfDocument, let page = pdf.page(at: pageIndex) else { return nil }
-        if isTwoPageSpread && !rightPDFView.isHidden,
-           let rightPage = rightPDFView.currentPage,
-           pdf.index(for: rightPage) == pageIndex {
+        if isTwoPageSpread && !rightPDFView.isHidden && displayedRightIndex == pageIndex,
+           let rightPage = rightPDFView.currentPage {
             return (rightPDFView, rightPage)
         }
-        return (leftPDFView, page)
+        if displayedLeftIndex == pageIndex, let leftPage = leftPDFView.currentPage {
+            return (leftPDFView, leftPage)
+        }
+        return nil
     }
 }
 
 private struct ReaderPDFSurface: UIViewRepresentable {
-    let pdf: PDFDocument
+    let document: VeritasDocument
+    let assetDirectory: URL
     @Binding var pageIndex: Int
     let isTwoPageSpread: Bool
     let isPresentation: Bool
@@ -1621,7 +2065,8 @@ private struct ReaderPDFSurface: UIViewRepresentable {
         let container = ReaderSpreadContainerView()
         bridge.containerView = container
         container.applyState(
-            pdf: pdf,
+            document: document,
+            assetDirectory: assetDirectory,
             pageIndex: pageIndex,
             isTwoPageSpread: isTwoPageSpread,
             isPresentation: isPresentation,
@@ -1634,7 +2079,8 @@ private struct ReaderPDFSurface: UIViewRepresentable {
     func updateUIView(_ container: ReaderSpreadContainerView, context: Context) {
         bridge.containerView = container
         container.applyState(
-            pdf: pdf,
+            document: document,
+            assetDirectory: assetDirectory,
             pageIndex: pageIndex,
             isTwoPageSpread: isTwoPageSpread,
             isPresentation: isPresentation,

@@ -240,6 +240,22 @@ public struct NoteEditorView: View {
                         mode: pagesViewMode,
                         currentPage: $pagesReaderCurrentPage,
                         isSplitOpen: secondaryDocument != nil,
+                        defaultHighlightColor: styleState.highlighterColor,
+                        onHighlightSelection: { pageIdx, lineRects, color in
+                            highlightReaderSelection(
+                                role: pagesReaderTargetRole,
+                                pageIndex: pageIdx,
+                                lineRects: lineRects,
+                                color: color
+                            )
+                        },
+                        onSearchInNote: { _ in
+                            let role = pagesReaderTargetRole
+                            exitPagesViewMode()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                commandBus.handlers(for: role)?.toggleInNoteSearch?()
+                            }
+                        },
                         onCopyLinkedExcerpt: { pageIdx, canvasRect, selectedBoxIDs, text in
                             if let payload = VeritasDeepLinkExcerptHelper.makePayload(
                                 kind: .extractedText,
@@ -1744,6 +1760,52 @@ public struct NoteEditorView: View {
             pagesViewMode = .editing
         }
         commandBus.handlers(for: role)?.jumpToPage?(landingPage)
+    }
+
+    private func highlightReaderSelection(
+        role: SplitPaneRole,
+        pageIndex: Int,
+        lineRects: [RectD],
+        color: ColorRGBA
+    ) {
+        guard !lineRects.isEmpty else { return }
+        let useSecondary = (role == .secondary && secondaryDocument != nil)
+        var target = useSecondary ? (secondaryDocument ?? document) : document
+        for r in lineRects {
+            let yMid = r.midY
+            let width = max(12.0, r.height * 0.92)
+            let p0 = Vec2(r.x + 2, yMid)
+            let p1 = Vec2(r.maxX - 2, yMid)
+            let mid = (p0 + p1) * 0.5
+            let seg = CubicInkSegment(
+                p0: p0,
+                cp1: (p0 + mid) * 0.5,
+                cp2: (mid + p1) * 0.5,
+                p1: p1,
+                width0: width,
+                width1: width
+            )
+            let stroke = InkStroke(
+                tool: .highlighter,
+                dashPattern: .solid,
+                color: color,
+                baseWidth: width,
+                nibAngle: 0,
+                pageIndex: pageIndex,
+                segments: [seg]
+            )
+            target.strokes.append(stroke)
+        }
+        target.modifiedAt = Date()
+        if useSecondary {
+            secondaryDocument = target
+            store.scheduleSaveDocument(target, debounce: 0.15)
+        } else {
+            document = target
+            onSaveDocument(target)
+        }
+        readerSnapshotDoc = target
+        commandBus.handlers(for: role)?.rebuildSpatialAndSync?()
     }
 
     private func exportVectorPDFToShareSheet(role: SplitPaneRole) {

@@ -13,31 +13,85 @@ public struct VeritasTableCellSelection: Equatable, Hashable, Sendable {
     }
 }
 
+public struct VeritasTableCellCoord: Equatable, Hashable, Sendable, Comparable {
+    public var row: Int
+    public var col: Int
+    public init(row: Int, col: Int) {
+        self.row = row
+        self.col = col
+    }
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.row != rhs.row ? lhs.row < rhs.row : lhs.col < rhs.col
+    }
+}
+
 public struct VeritasTableCellRange: Equatable, Hashable, Sendable {
     public var tableID: UUID
     public var anchorRow: Int
     public var anchorCol: Int
     public var extentRow: Int
     public var extentCol: Int
+    /// Non-nil when selecting arbitrary unrelated individual cells (via Cmd/Ctrl+Click or Multi-Select Cells mode).
+    public var customCells: Set<VeritasTableCellCoord>?
 
-    public init(tableID: UUID, anchorRow: Int, anchorCol: Int, extentRow: Int? = nil, extentCol: Int? = nil) {
+    public init(
+        tableID: UUID,
+        anchorRow: Int,
+        anchorCol: Int,
+        extentRow: Int? = nil,
+        extentCol: Int? = nil,
+        customCells: Set<VeritasTableCellCoord>? = nil
+    ) {
         self.tableID = tableID
         self.anchorRow = anchorRow
         self.anchorCol = anchorCol
         self.extentRow = extentRow ?? anchorRow
         self.extentCol = extentCol ?? anchorCol
+        self.customCells = customCells
+    }
+
+    public var isArbitrarySet: Bool {
+        customCells != nil
     }
 
     public var rowRange: ClosedRange<Int> {
-        min(anchorRow, extentRow)...max(anchorRow, extentRow)
+        if let customCells, !customCells.isEmpty {
+            let rows = customCells.map(\.row)
+            return (rows.min() ?? anchorRow)...(rows.max() ?? anchorRow)
+        }
+        return min(anchorRow, extentRow)...max(anchorRow, extentRow)
     }
 
     public var colRange: ClosedRange<Int> {
-        min(anchorCol, extentCol)...max(anchorCol, extentCol)
+        if let customCells, !customCells.isEmpty {
+            let cols = customCells.map(\.col)
+            return (cols.min() ?? anchorCol)...(cols.max() ?? anchorCol)
+        }
+        return min(anchorCol, extentCol)...max(anchorCol, extentCol)
+    }
+
+    public var resolvedCells: Set<VeritasTableCellCoord> {
+        if let customCells { return customCells }
+        var set = Set<VeritasTableCellCoord>()
+        for r in rowRange {
+            for c in colRange {
+                set.insert(VeritasTableCellCoord(row: r, col: c))
+            }
+        }
+        return set
+    }
+
+    public var selectedRows: [Int] {
+        Array(Set(resolvedCells.map(\.row))).sorted()
+    }
+
+    public var selectedColumns: [Int] {
+        Array(Set(resolvedCells.map(\.col))).sorted()
     }
 
     public var cellCount: Int {
-        (rowRange.upperBound - rowRange.lowerBound + 1) * (colRange.upperBound - colRange.lowerBound + 1)
+        if let customCells { return customCells.count }
+        return (rowRange.upperBound - rowRange.lowerBound + 1) * (colRange.upperBound - colRange.lowerBound + 1)
     }
 
     public var isMultiCell: Bool {
@@ -45,22 +99,57 @@ public struct VeritasTableCellRange: Equatable, Hashable, Sendable {
     }
 
     public func contains(row: Int, col: Int) -> Bool {
-        rowRange.contains(row) && colRange.contains(col)
+        if let customCells {
+            return customCells.contains(VeritasTableCellCoord(row: row, col: col))
+        }
+        return rowRange.contains(row) && colRange.contains(col)
+    }
+
+    public func togglingCell(row: Int, col: Int) -> VeritasTableCellRange? {
+        var nextSet = resolvedCells
+        let coord = VeritasTableCellCoord(row: row, col: col)
+        if nextSet.contains(coord) {
+            nextSet.remove(coord)
+        } else {
+            nextSet.insert(coord)
+        }
+        guard !nextSet.isEmpty else { return nil }
+        return VeritasTableCellRange(
+            tableID: tableID,
+            anchorRow: row,
+            anchorCol: col,
+            extentRow: row,
+            extentCol: col,
+            customCells: nextSet
+        )
     }
 
     public func clamped(rows: Int, columns: Int) -> VeritasTableCellRange {
         let maxR = max(0, rows - 1)
         let maxC = max(0, columns - 1)
+        let clampedCustom: Set<VeritasTableCellCoord>? = customCells.map { set in
+            let valid = set.map {
+                VeritasTableCellCoord(row: max(0, min(maxR, $0.row)), col: max(0, min(maxC, $0.col)))
+            }
+            return Set(valid)
+        }
         return VeritasTableCellRange(
             tableID: tableID,
             anchorRow: max(0, min(maxR, anchorRow)),
             anchorCol: max(0, min(maxC, anchorCol)),
             extentRow: max(0, min(maxR, extentRow)),
-            extentCol: max(0, min(maxC, extentCol))
+            extentCol: max(0, min(maxC, extentCol)),
+            customCells: clampedCustom
         )
     }
 
     public var displayBadge: String {
+        if let customCells {
+            if customCells.count == 1, let only = customCells.first {
+                return "R\(only.row + 1)C\(only.col + 1)"
+            }
+            return "\(customCells.count) cells"
+        }
         let r1 = rowRange.lowerBound + 1
         let c1 = colRange.lowerBound + 1
         let r2 = rowRange.upperBound + 1
@@ -77,8 +166,9 @@ public enum VeritasTableRangeHelper {
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         var lines: [String] = []
         for r in range.rowRange {
-            let rowVals = range.colRange.map { c in
-                table.cell(row: r, col: c).text
+            let rowVals = range.colRange.map { c -> String in
+                guard range.contains(row: r, col: c) else { return "" }
+                return table.cell(row: r, col: c).text
                     .replacingOccurrences(of: "\t", with: " ")
                     .replacingOccurrences(of: "\n", with: " ")
             }
@@ -121,67 +211,53 @@ public enum VeritasTableRangeHelper {
 
     public static func applyFill(_ color: ColorRGBA?, to table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
-        for r in range.rowRange {
-            for c in range.colRange {
-                var cell = table.cell(row: r, col: c)
-                cell.fillColor = color
-                table.updateCell(cell)
-            }
+        for coord in range.resolvedCells {
+            var cell = table.cell(row: coord.row, col: coord.col)
+            cell.fillColor = color
+            table.updateCell(cell)
         }
     }
 
     public static func toggleBold(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
-        var allBold = true
-        for r in range.rowRange {
-            for c in range.colRange {
-                if !table.cell(row: r, col: c).isBold {
-                    allBold = false
-                    break
-                }
-            }
-            if !allBold { break }
-        }
+        let coords = range.resolvedCells
+        let allBold = !coords.isEmpty && coords.allSatisfy { table.cell(row: $0.row, col: $0.col).isBold }
         let targetBold = !allBold
-        for r in range.rowRange {
-            for c in range.colRange {
-                var cell = table.cell(row: r, col: c)
-                cell.isBold = targetBold
-                table.updateCell(cell)
-            }
+        for coord in coords {
+            var cell = table.cell(row: coord.row, col: coord.col)
+            cell.isBold = targetBold
+            table.updateCell(cell)
         }
     }
 
     public static func cycleAlignment(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
-        let firstAlign = table.cell(row: range.rowRange.lowerBound, col: range.colRange.lowerBound).alignmentRaw
+        let coords = range.resolvedCells.sorted()
+        guard let first = coords.first else { return }
+        let firstAlign = table.cell(row: first.row, col: first.col).alignmentRaw
         let nextAlign = (firstAlign + 1) % 3
-        for r in range.rowRange {
-            for c in range.colRange {
-                var cell = table.cell(row: r, col: c)
-                cell.alignmentRaw = nextAlign
-                table.updateCell(cell)
-            }
+        for coord in coords {
+            var cell = table.cell(row: coord.row, col: coord.col)
+            cell.alignmentRaw = nextAlign
+            table.updateCell(cell)
         }
     }
 
     public static func clearCells(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
-        for r in range.rowRange {
-            for c in range.colRange {
-                var cell = table.cell(row: r, col: c)
-                cell.text = ""
-                table.updateCell(cell)
-            }
+        for coord in range.resolvedCells {
+            var cell = table.cell(row: coord.row, col: coord.col)
+            cell.text = ""
+            table.updateCell(cell)
         }
     }
 
     @discardableResult
     public static func deleteSelectedRows(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) -> Bool {
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
-        let selectedCount = range.rowRange.count
-        guard table.rows > 1, selectedCount < table.rows else { return false }
-        for r in range.rowRange.reversed() {
+        let rowsToDelete = range.selectedRows
+        guard table.rows > 1, !rowsToDelete.isEmpty, rowsToDelete.count < table.rows else { return false }
+        for r in rowsToDelete.reversed() {
             table.removeRow(at: r)
         }
         return true
@@ -190,24 +266,29 @@ public enum VeritasTableRangeHelper {
     @discardableResult
     public static func deleteSelectedColumns(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) -> Bool {
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
-        let selectedCount = range.colRange.count
-        guard table.columns > 1, selectedCount < table.columns else { return false }
-        for c in range.colRange.reversed() {
+        let colsToDelete = range.selectedColumns
+        guard table.columns > 1, !colsToDelete.isEmpty, colsToDelete.count < table.columns else { return false }
+        for c in colsToDelete.reversed() {
             table.removeColumn(at: c)
         }
         return true
     }
 }
 
-/// Transparent tap recognizer reporting hardware-keyboard `Shift` modifier state for multi-cell range clicks.
+/// Transparent tap recognizer reporting hardware-keyboard `Shift` and `Command/Control`
+/// modifier state for multi-cell range clicks and arbitrary unrelated individual cell selection.
 public struct VeritasTableShiftTapOverlay: UIViewRepresentable {
-    public let onTap: (_ isShiftClick: Bool) -> Void
+    public let onModifierTap: (_ isShiftClick: Bool, _ isToggleCellClick: Bool) -> Void
 
     public init(onTap: @escaping (_ isShiftClick: Bool) -> Void) {
-        self.onTap = onTap
+        self.onModifierTap = { isShift, _ in onTap(isShift) }
     }
 
-    public func makeCoordinator() -> Coordinator { Coordinator(onTap: onTap) }
+    public init(onModifierTap: @escaping (_ isShiftClick: Bool, _ isToggleCellClick: Bool) -> Void) {
+        self.onModifierTap = onModifierTap
+    }
+
+    public func makeCoordinator() -> Coordinator { Coordinator(onModifierTap: onModifierTap) }
 
     public func makeUIView(context: Context) -> UIView {
         let v = UIView()
@@ -219,15 +300,16 @@ public struct VeritasTableShiftTapOverlay: UIViewRepresentable {
     }
 
     public func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.onTap = onTap
+        context.coordinator.onModifierTap = onModifierTap
     }
 
     public final class Coordinator: NSObject {
-        var onTap: (Bool) -> Void
-        init(onTap: @escaping (Bool) -> Void) { self.onTap = onTap }
+        var onModifierTap: (Bool, Bool) -> Void
+        init(onModifierTap: @escaping (Bool, Bool) -> Void) { self.onModifierTap = onModifierTap }
 
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
-            onTap(gesture.modifierFlags.contains(.shift))
+            let flags = gesture.modifierFlags
+            onModifierTap(flags.contains(.shift), flags.contains(.command) || flags.contains(.control))
         }
     }
 }
@@ -385,6 +467,7 @@ public struct VeritasTableOverlayLayer: View {
     @State private var showMultiCellFillPopover = false
     @State private var showFormatMenu = false
     @State private var selectedCellRange: VeritasTableCellRange?
+    @State private var isMultiSelectCellMode = false
     @State private var rangeDragAnchorCell: (row: Int, col: Int)?
     @GestureState private var isCellRangeDragActive = false
 
@@ -429,6 +512,7 @@ public struct VeritasTableOverlayLayer: View {
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedCellRange?.tableID != newID {
                 selectedCellRange = nil
+                isMultiSelectCellMode = false
             }
         }
         .onChange(of: editingCell) { _, newCell in
@@ -525,68 +609,82 @@ public struct VeritasTableOverlayLayer: View {
                 if let activeRange {
                     let cellW = w / CGFloat(max(1, table.columns))
                     let cellH = h / CGFloat(max(1, table.rows))
-                    let rx = CGFloat(activeRange.colRange.lowerBound) * cellW
-                    let ry = CGFloat(activeRange.rowRange.lowerBound) * cellH
-                    let rw = CGFloat(activeRange.colRange.count) * cellW
-                    let rh = CGFloat(activeRange.rowRange.count) * cellH
-                    let isAtBottomRightCorner = (activeRange.rowRange.upperBound == table.rows - 1 && activeRange.colRange.upperBound == table.columns - 1)
-                    let dotX = rx + rw - (isAtBottomRightCorner ? 9 : 0)
-                    let dotY = ry + rh - (isAtBottomRightCorner ? 9 : 0)
 
-                    if activeRange.isMultiCell {
+                    if activeRange.isArbitrarySet {
+                        ForEach(Array(activeRange.resolvedCells), id: \.self) { coord in
+                            let cx = (CGFloat(coord.col) + 0.5) * cellW
+                            let cy = (CGFloat(coord.row) + 0.5) * cellH
+                            Rectangle()
+                                .fill(palette.accentBlue.opacity(0.18))
+                                .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.8))
+                                .frame(width: cellW, height: cellH)
+                                .position(x: cx, y: cy)
+                                .allowsHitTesting(false)
+                        }
+                    } else {
+                        let rx = CGFloat(activeRange.colRange.lowerBound) * cellW
+                        let ry = CGFloat(activeRange.rowRange.lowerBound) * cellH
+                        let rw = CGFloat(activeRange.colRange.count) * cellW
+                        let rh = CGFloat(activeRange.rowRange.count) * cellH
+                        let isAtBottomRightCorner = (activeRange.rowRange.upperBound == table.rows - 1 && activeRange.colRange.upperBound == table.columns - 1)
+                        let dotX = rx + rw - (isAtBottomRightCorner ? 9 : 0)
+                        let dotY = ry + rh - (isAtBottomRightCorner ? 9 : 0)
+
+                        if activeRange.isMultiCell {
+                            Rectangle()
+                                .fill(palette.accentBlue.opacity(0.18))
+                                .frame(width: rw, height: rh)
+                                .position(x: rx + rw * 0.5, y: ry + rh * 0.5)
+                                .allowsHitTesting(false)
+                        }
                         Rectangle()
-                            .fill(palette.accentBlue.opacity(0.18))
+                            .stroke(palette.accentBlue, lineWidth: activeRange.isMultiCell ? 2.0 : 1.5)
                             .frame(width: rw, height: rh)
                             .position(x: rx + rw * 0.5, y: ry + rh * 0.5)
                             .allowsHitTesting(false)
-                    }
-                    Rectangle()
-                        .stroke(palette.accentBlue, lineWidth: activeRange.isMultiCell ? 2.0 : 1.5)
-                        .frame(width: rw, height: rh)
-                        .position(x: rx + rw * 0.5, y: ry + rh * 0.5)
-                        .allowsHitTesting(false)
 
-                    // Corner selection drag dot (Apple Numbers / Sheets style)
-                    ZStack {
-                        Color.clear.frame(width: 36, height: 36).contentShape(Rectangle())
-                        Circle()
-                            .fill(palette.accentBlue)
-                            .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-                            .frame(width: 11, height: 11)
-                            .shadow(radius: 2)
+                        // Corner selection drag dot (Apple Numbers / Sheets style)
+                        ZStack {
+                            Color.clear.frame(width: 36, height: 36).contentShape(Rectangle())
+                            Circle()
+                                .fill(palette.accentBlue)
+                                .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                                .frame(width: 11, height: 11)
+                                .shadow(radius: 2)
+                        }
+                        .position(x: dotX, y: dotY)
+                        .highPriorityGesture(
+                            DragGesture(minimumDistance: 1, coordinateSpace: .local)
+                                .updating($isCellRangeDragActive) { _, state, _ in
+                                    state = true
+                                }
+                                .onChanged { val in
+                                    onInteraction?()
+                                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                                    if rangeDragAnchorCell == nil {
+                                        rangeDragAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
+                                    }
+                                    guard let anchor = rangeDragAnchorCell else { return }
+                                    let targetCol = max(0, min(table.columns - 1, Int(floor(val.location.x / max(1, cellW)))))
+                                    let targetRow = max(0, min(table.rows - 1, Int(floor(val.location.y / max(1, cellH)))))
+                                    let nextRange = VeritasTableCellRange(
+                                        tableID: table.id,
+                                        anchorRow: anchor.row,
+                                        anchorCol: anchor.col,
+                                        extentRow: targetRow,
+                                        extentCol: targetCol
+                                    )
+                                    selectedCellRange = nextRange
+                                    if nextRange.isMultiCell {
+                                        editingCell = nil
+                                    }
+                                }
+                                .onEnded { _ in
+                                    rangeDragAnchorCell = nil
+                                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                                }
+                        )
                     }
-                    .position(x: dotX, y: dotY)
-                    .highPriorityGesture(
-                        DragGesture(minimumDistance: 1, coordinateSpace: .local)
-                            .updating($isCellRangeDragActive) { _, state, _ in
-                                state = true
-                            }
-                            .onChanged { val in
-                                onInteraction?()
-                                VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
-                                if rangeDragAnchorCell == nil {
-                                    rangeDragAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
-                                }
-                                guard let anchor = rangeDragAnchorCell else { return }
-                                let targetCol = max(0, min(table.columns - 1, Int(floor(val.location.x / max(1, cellW)))))
-                                let targetRow = max(0, min(table.rows - 1, Int(floor(val.location.y / max(1, cellH)))))
-                                let nextRange = VeritasTableCellRange(
-                                    tableID: table.id,
-                                    anchorRow: anchor.row,
-                                    anchorCol: anchor.col,
-                                    extentRow: targetRow,
-                                    extentCol: targetCol
-                                )
-                                selectedCellRange = nextRange
-                                if nextRange.isMultiCell {
-                                    editingCell = nil
-                                }
-                            }
-                            .onEnded { _ in
-                                rangeDragAnchorCell = nil
-                                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
-                            }
-                    )
                 }
 
                 // Right "+" button to add Column
@@ -662,7 +760,7 @@ public struct VeritasTableOverlayLayer: View {
                 )
 
                 // Contextual Pill (Multi-cell range vs single-cell vs Table-level)
-                if let range = selectedCellRange, range.tableID == table.id, range.isMultiCell {
+                if let range = selectedCellRange, range.tableID == table.id, (range.isMultiCell || isMultiSelectCellMode) {
                     multiCellActionPill(table: table, range: range)
                         .position(x: w * 0.5, y: h + 46)
                 } else if isEditingThisTable, let ec = editingCell {
@@ -771,12 +869,28 @@ public struct VeritasTableOverlayLayer: View {
         )
         .overlay {
             if !isEditingThisCell {
-                VeritasTableShiftTapOverlay { isShiftClick in
+                VeritasTableShiftTapOverlay { isShiftClick, isToggleCellClick in
                     onInteraction?()
                     selectedTableID = table.id
-                    if isShiftClick,
-                       let existing = (selectedCellRange?.tableID == table.id ? selectedCellRange : nil)
-                        ?? (editingCell?.tableID == table.id ? editingCell.map { VeritasTableCellRange(tableID: table.id, anchorRow: $0.row, anchorCol: $0.col) } : nil) {
+                    if isToggleCellClick || (isMultiSelectCellMode && selectedTableID == table.id) {
+                        editingCell = nil
+                        if let existing = selectedCellRange, existing.tableID == table.id {
+                            if let toggled = existing.togglingCell(row: row, col: col) {
+                                selectedCellRange = toggled.clamped(rows: table.rows, columns: table.columns)
+                            } else {
+                                selectedCellRange = nil
+                            }
+                        } else {
+                            selectedCellRange = VeritasTableCellRange(
+                                tableID: table.id,
+                                anchorRow: row,
+                                anchorCol: col,
+                                customCells: [VeritasTableCellCoord(row: row, col: col)]
+                            )
+                        }
+                    } else if isShiftClick,
+                              let existing = (selectedCellRange?.tableID == table.id ? selectedCellRange : nil)
+                                ?? (editingCell?.tableID == table.id ? editingCell.map { VeritasTableCellRange(tableID: table.id, anchorRow: $0.row, anchorCol: $0.col) } : nil) {
                         let nextRange = VeritasTableCellRange(
                             tableID: table.id,
                             anchorRow: existing.anchorRow,
@@ -789,6 +903,7 @@ public struct VeritasTableOverlayLayer: View {
                             editingCell = nil
                         }
                     } else {
+                        isMultiSelectCellMode = false
                         selectedCellRange = VeritasTableCellRange(tableID: table.id, anchorRow: row, anchorCol: col)
                         if isSel {
                             editingCell = VeritasTableCellSelection(tableID: table.id, row: row, col: col)
@@ -802,9 +917,27 @@ public struct VeritasTableOverlayLayer: View {
     private func tableActionPill(table: VeritasTableObject) -> some View {
         HStack(spacing: 10) {
             Button {
+                isMultiSelectCellMode = false
                 editingCell = VeritasTableCellSelection(tableID: table.id, row: 0, col: 0)
             } label: {
                 Label("Edit", systemImage: "pencil")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(minHeight: 32)
+            }
+
+            Button {
+                isMultiSelectCellMode = true
+                editingCell = nil
+                if selectedCellRange?.tableID != table.id {
+                    selectedCellRange = VeritasTableCellRange(
+                        tableID: table.id,
+                        anchorRow: 0,
+                        anchorCol: 0,
+                        customCells: [VeritasTableCellCoord(row: 0, col: 0)]
+                    )
+                }
+            } label: {
+                Label("Select", systemImage: "checklist")
                     .font(.system(size: 13, weight: .semibold))
                     .frame(minHeight: 32)
             }
@@ -878,6 +1011,7 @@ public struct VeritasTableOverlayLayer: View {
                 selectedTableID = nil
                 editingCell = nil
                 selectedCellRange = nil
+                isMultiSelectCellMode = false
                 onSave()
             } label: {
                 Image(systemName: "trash")
@@ -889,6 +1023,7 @@ public struct VeritasTableOverlayLayer: View {
                 selectedTableID = nil
                 editingCell = nil
                 selectedCellRange = nil
+                isMultiSelectCellMode = false
             } label: {
                 Text("Done")
                     .font(.subheadline.weight(.bold))
@@ -910,6 +1045,8 @@ public struct VeritasTableOverlayLayer: View {
     private func multiCellActionPill(table: VeritasTableObject, range rawRange: VeritasTableCellRange) -> some View {
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         let tableID = table.id
+        let selectedRowCount = range.selectedRows.count
+        let selectedColCount = range.selectedColumns.count
         return HStack(spacing: 9) {
             Text(range.displayBadge)
                 .font(.caption.weight(.bold).monospacedDigit())
@@ -917,6 +1054,17 @@ public struct VeritasTableOverlayLayer: View {
                 .padding(.horizontal, 7)
                 .padding(.vertical, 4)
                 .background(palette.accentBlue.opacity(0.12), in: Capsule())
+
+            Button {
+                isMultiSelectCellMode.toggle()
+            } label: {
+                Image(systemName: "checklist")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isMultiSelectCellMode ? .white : palette.pillIcon)
+                    .frame(width: 28, height: 28)
+                    .background(isMultiSelectCellMode ? palette.accentBlue : Color.clear, in: Circle())
+            }
+            .help("Tap unrelated individual cells to add or remove them")
 
             Button {
                 showMultiCellFillPopover.toggle()
@@ -999,20 +1147,22 @@ public struct VeritasTableOverlayLayer: View {
             }
 
             Menu {
-                if table.rows > range.rowRange.count {
+                if table.rows > selectedRowCount {
                     Button(role: .destructive) {
                         mutateTable(tableID: tableID) { _ = VeritasTableRangeHelper.deleteSelectedRows(in: &$0, range: range) }
                         selectedCellRange = nil
+                        isMultiSelectCellMode = false
                     } label: {
-                        Label("Delete Selected Rows (\(range.rowRange.count))", systemImage: "minus.rectangle")
+                        Label("Delete Selected Rows (\(selectedRowCount))", systemImage: "minus.rectangle")
                     }
                 }
-                if table.columns > range.colRange.count {
+                if table.columns > selectedColCount {
                     Button(role: .destructive) {
                         mutateTable(tableID: tableID) { _ = VeritasTableRangeHelper.deleteSelectedColumns(in: &$0, range: range) }
                         selectedCellRange = nil
+                        isMultiSelectCellMode = false
                     } label: {
-                        Label("Delete Selected Columns (\(range.colRange.count))", systemImage: "minus.rectangle.portrait")
+                        Label("Delete Selected Columns (\(selectedColCount))", systemImage: "minus.rectangle.portrait")
                     }
                 }
             } label: {
@@ -1020,11 +1170,12 @@ public struct VeritasTableOverlayLayer: View {
                     .font(.system(size: 14, weight: .semibold))
                     .frame(width: 30, height: 32)
             }
-            .disabled(table.rows <= range.rowRange.count && table.columns <= range.colRange.count)
+            .disabled(table.rows <= selectedRowCount && table.columns <= selectedColCount)
 
             Button {
                 selectedCellRange = nil
                 editingCell = nil
+                isMultiSelectCellMode = false
             } label: {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 20))
@@ -1198,8 +1349,25 @@ public struct VeritasTableOverlayLayer: View {
             }
 
             Button {
+                isMultiSelectCellMode = true
+                editingCell = nil
+                selectedCellRange = VeritasTableCellRange(
+                    tableID: tableID,
+                    anchorRow: row,
+                    anchorCol: col,
+                    customCells: [VeritasTableCellCoord(row: row, col: col)]
+                )
+            } label: {
+                Image(systemName: "checklist")
+                    .font(.system(size: 15))
+                    .frame(width: 30, height: 32)
+            }
+            .help("Select multiple individual cells")
+
+            Button {
                 selectedCellRange = nil
                 editingCell = nil
+                isMultiSelectCellMode = false
             } label: {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 20))

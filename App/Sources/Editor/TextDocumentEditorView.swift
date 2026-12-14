@@ -7,7 +7,12 @@ import DocumentModel
 /// Features: live Title heading synced to note name, RTF persistence, typing + gesture Undo/Redo,
 /// crisp cursor placement on empty/existing lines, `/` Slash Command menu, Heading 1-4 right-edge tick minimap & outline,
 /// clickable Links, Word/Notion-style movable & text-wrapping Photos and Tables, Document (.rtf / .md / .pdf) export, and Calculator.
-public struct TextDocumentEditorView: View {
+public private enum TextDocUndoSource {
+    case text
+    case document
+}
+
+struct TextDocumentEditorView: View {
     @Binding public var document: VeritasDocument
     @Binding public var settings: VeritasSettings
     public let store: VeritasLibraryStore
@@ -38,6 +43,8 @@ public struct TextDocumentEditorView: View {
     @State private var searchQuery = ""
     @State private var docUndoStack: [VeritasDocument] = []
     @State private var docRedoStack: [VeritasDocument] = []
+    @State private var docUndoTimeline: [TextDocUndoSource] = []
+    @State private var docRedoTimeline: [TextDocUndoSource] = []
     @State private var canTextUndo = false
     @State private var canTextRedo = false
     @State private var textCommandNonce: Int = 0
@@ -51,6 +58,7 @@ public struct TextDocumentEditorView: View {
     @State private var selectedTableID: UUID?
     @State private var editingTableCell: VeritasTableCellSelection?
     @State private var selectedTableRange: VeritasTableCellRange?
+    @State private var isMultiSelectCellMode = false
     @State private var textDocRangeAnchorCell: (row: Int, col: Int)?
     @GestureState private var isTextDocRangeDragActive = false
     @State private var showCellFillPopover = false
@@ -339,6 +347,7 @@ public struct TextDocumentEditorView: View {
         }
         .onDisappear {
             textDocRangeAnchorCell = nil
+            isMultiSelectCellMode = false
             if !settings.keepScreenAwake {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
@@ -348,6 +357,7 @@ public struct TextDocumentEditorView: View {
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedTableRange?.tableID != newID {
                 selectedTableRange = nil
+                isMultiSelectCellMode = false
             }
         }
         .onChange(of: editingTableCell) { _, newCell in
@@ -402,6 +412,11 @@ public struct TextDocumentEditorView: View {
                 threeFingerRedoEnabled: settings.threeFingerTapRedoEnabled,
                 isSlashMenuOpen: slashMenuState != nil,
                 hasOppositeSplitPane: onSendLinkedExcerptToOtherPane != nil,
+                onTextUndoPushed: {
+                    docUndoTimeline.append(.text)
+                    if docUndoTimeline.count > 400 { docUndoTimeline.removeFirst() }
+                    docRedoTimeline.removeAll()
+                },
                 onTriggerTwoFingerUndo: { performUndo() },
                 onTriggerThreeFingerRedo: { performRedo() },
                 onSlashMoveSelection: { delta in
@@ -439,6 +454,7 @@ public struct TextDocumentEditorView: View {
                     selectedTableID = nil
                     editingTableCell = nil
                     selectedTableRange = nil
+                    isMultiSelectCellMode = false
                     activeTappedLinkURL = nil
                     activeTappedLinkCharIndex = nil
                     showHeadingOutlineCard = false
@@ -1420,68 +1436,82 @@ public struct TextDocumentEditorView: View {
                     let gridH = max(50, h - gridTopY)
                     let cellW = w / CGFloat(max(1, table.columns))
                     let cellH = gridH / CGFloat(max(1, table.rows))
-                    let rx = CGFloat(activeRange.colRange.lowerBound) * cellW
-                    let ry = gridTopY + CGFloat(activeRange.rowRange.lowerBound) * cellH
-                    let rw = CGFloat(activeRange.colRange.count) * cellW
-                    let rh = CGFloat(activeRange.rowRange.count) * cellH
-                    let isAtBottomRightCorner = (activeRange.rowRange.upperBound == table.rows - 1 && activeRange.colRange.upperBound == table.columns - 1)
-                    let dotX = rx + rw - (isAtBottomRightCorner ? 9 : 0)
-                    let dotY = ry + rh - (isAtBottomRightCorner ? 9 : 0)
 
-                    if activeRange.isMultiCell {
+                    if activeRange.isArbitrarySet {
+                        ForEach(Array(activeRange.resolvedCells), id: \.self) { coord in
+                            let cx = (CGFloat(coord.col) + 0.5) * cellW
+                            let cy = gridTopY + (CGFloat(coord.row) + 0.5) * cellH
+                            Rectangle()
+                                .fill(palette.accentBlue.opacity(0.18))
+                                .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.8))
+                                .frame(width: cellW, height: cellH)
+                                .position(x: cx, y: cy)
+                                .allowsHitTesting(false)
+                        }
+                    } else {
+                        let rx = CGFloat(activeRange.colRange.lowerBound) * cellW
+                        let ry = gridTopY + CGFloat(activeRange.rowRange.lowerBound) * cellH
+                        let rw = CGFloat(activeRange.colRange.count) * cellW
+                        let rh = CGFloat(activeRange.rowRange.count) * cellH
+                        let isAtBottomRightCorner = (activeRange.rowRange.upperBound == table.rows - 1 && activeRange.colRange.upperBound == table.columns - 1)
+                        let dotX = rx + rw - (isAtBottomRightCorner ? 9 : 0)
+                        let dotY = ry + rh - (isAtBottomRightCorner ? 9 : 0)
+
+                        if activeRange.isMultiCell {
+                            Rectangle()
+                                .fill(palette.accentBlue.opacity(0.18))
+                                .frame(width: rw, height: rh)
+                                .position(x: rx + rw * 0.5, y: ry + rh * 0.5)
+                                .allowsHitTesting(false)
+                        }
                         Rectangle()
-                            .fill(palette.accentBlue.opacity(0.18))
+                            .stroke(palette.accentBlue, lineWidth: activeRange.isMultiCell ? 2.0 : 1.5)
                             .frame(width: rw, height: rh)
                             .position(x: rx + rw * 0.5, y: ry + rh * 0.5)
                             .allowsHitTesting(false)
-                    }
-                    Rectangle()
-                        .stroke(palette.accentBlue, lineWidth: activeRange.isMultiCell ? 2.0 : 1.5)
-                        .frame(width: rw, height: rh)
-                        .position(x: rx + rw * 0.5, y: ry + rh * 0.5)
-                        .allowsHitTesting(false)
 
-                    // Corner selection drag dot (Apple Numbers / Sheets style)
-                    ZStack {
-                        Color.clear.frame(width: 36, height: 36).contentShape(Rectangle())
-                        Circle()
-                            .fill(palette.accentBlue)
-                            .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-                            .frame(width: 11, height: 11)
-                            .shadow(radius: 2)
+                        // Corner selection drag dot (Apple Numbers / Sheets style)
+                        ZStack {
+                            Color.clear.frame(width: 36, height: 36).contentShape(Rectangle())
+                            Circle()
+                                .fill(palette.accentBlue)
+                                .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                                .frame(width: 11, height: 11)
+                                .shadow(radius: 2)
+                        }
+                        .position(x: dotX, y: dotY)
+                        .highPriorityGesture(
+                            DragGesture(minimumDistance: 1, coordinateSpace: .local)
+                                .updating($isTextDocRangeDragActive) { _, state, _ in
+                                    state = true
+                                }
+                                .onChanged { val in
+                                    if textDocRangeAnchorCell == nil {
+                                        textDocRangeAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
+                                    }
+                                    guard let anchor = textDocRangeAnchorCell else { return }
+                                    let targetCol = max(0, min(table.columns - 1, Int(floor(val.location.x / max(1, cellW)))))
+                                    let targetRow = max(0, min(table.rows - 1, Int(floor((val.location.y - gridTopY) / max(1, cellH)))))
+                                    let nextRange = VeritasTableCellRange(
+                                        tableID: table.id,
+                                        anchorRow: anchor.row,
+                                        anchorCol: anchor.col,
+                                        extentRow: targetRow,
+                                        extentCol: targetCol
+                                    )
+                                    selectedTableRange = nextRange
+                                    if nextRange.isMultiCell {
+                                        editingTableCell = nil
+                                    }
+                                }
+                                .onEnded { _ in
+                                    textDocRangeAnchorCell = nil
+                                }
+                        )
                     }
-                    .position(x: dotX, y: dotY)
-                    .highPriorityGesture(
-                        DragGesture(minimumDistance: 1, coordinateSpace: .local)
-                            .updating($isTextDocRangeDragActive) { _, state, _ in
-                                state = true
-                            }
-                            .onChanged { val in
-                                if textDocRangeAnchorCell == nil {
-                                    textDocRangeAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
-                                }
-                                guard let anchor = textDocRangeAnchorCell else { return }
-                                let targetCol = max(0, min(table.columns - 1, Int(floor(val.location.x / max(1, cellW)))))
-                                let targetRow = max(0, min(table.rows - 1, Int(floor((val.location.y - gridTopY) / max(1, cellH)))))
-                                let nextRange = VeritasTableCellRange(
-                                    tableID: table.id,
-                                    anchorRow: anchor.row,
-                                    anchorCol: anchor.col,
-                                    extentRow: targetRow,
-                                    extentCol: targetCol
-                                )
-                                selectedTableRange = nextRange
-                                if nextRange.isMultiCell {
-                                    editingTableCell = nil
-                                }
-                            }
-                            .onEnded { _ in
-                                textDocRangeAnchorCell = nil
-                            }
-                    )
                 }
 
-                if let range = selectedTableRange, range.tableID == table.id, range.isMultiCell {
+                if let range = selectedTableRange, range.tableID == table.id, (range.isMultiCell || isMultiSelectCellMode) {
                     textDocMultiCellActionPill(table: table, range: range)
                         .offset(y: -48)
                 } else {
@@ -1710,6 +1740,7 @@ public struct TextDocumentEditorView: View {
                 if selectedTableID == table.id { selectedTableID = nil }
                 if editingTableCell?.tableID == table.id { editingTableCell = nil }
                 if selectedTableRange?.tableID == table.id { selectedTableRange = nil }
+                isMultiSelectCellMode = false
                 document.modifiedAt = Date()
                 onSaveDocument(document)
             } label: {
@@ -1718,6 +1749,26 @@ public struct TextDocumentEditorView: View {
                     .foregroundStyle(.red)
                     .frame(width: 32, height: 32)
             }
+
+            Button {
+                isMultiSelectCellMode = true
+                editingTableCell = nil
+                if selectedTableRange?.tableID != table.id {
+                    let r = edCell?.row ?? 0
+                    let c = edCell?.col ?? 0
+                    selectedTableRange = VeritasTableCellRange(
+                        tableID: table.id,
+                        anchorRow: r,
+                        anchorCol: c,
+                        customCells: [VeritasTableCellCoord(row: r, col: c)]
+                    )
+                }
+            } label: {
+                Image(systemName: "checklist")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 28, height: 32)
+            }
+            .help("Select multiple individual cells")
         }
         .buttonStyle(.plain)
         .font(.system(size: 13, weight: .semibold))
@@ -1733,6 +1784,8 @@ public struct TextDocumentEditorView: View {
     private func textDocMultiCellActionPill(table: VeritasTableObject, range rawRange: VeritasTableCellRange) -> some View {
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         let tableID = table.id
+        let selectedRowCount = range.selectedRows.count
+        let selectedColCount = range.selectedColumns.count
         return HStack(spacing: 9) {
             Text(range.displayBadge)
                 .font(.caption.weight(.bold).monospacedDigit())
@@ -1740,6 +1793,17 @@ public struct TextDocumentEditorView: View {
                 .padding(.horizontal, 7)
                 .padding(.vertical, 4)
                 .background(palette.accentBlue.opacity(0.12), in: Capsule())
+
+            Button {
+                isMultiSelectCellMode.toggle()
+            } label: {
+                Image(systemName: "checklist")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isMultiSelectCellMode ? .white : palette.primaryText)
+                    .frame(width: 28, height: 28)
+                    .background(isMultiSelectCellMode ? palette.accentBlue : Color.clear, in: Circle())
+            }
+            .help("Tap unrelated individual cells to add or remove them")
 
             Button {
                 showMultiCellFillPopover.toggle()
@@ -1817,20 +1881,22 @@ public struct TextDocumentEditorView: View {
             }
 
             Menu {
-                if table.rows > range.rowRange.count {
+                if table.rows > selectedRowCount {
                     Button(role: .destructive) {
                         modifyTable(id: tableID) { _ = VeritasTableRangeHelper.deleteSelectedRows(in: &$0, range: range) }
                         selectedTableRange = nil
+                        isMultiSelectCellMode = false
                     } label: {
-                        Label("Delete Selected Rows (\(range.rowRange.count))", systemImage: "minus.rectangle")
+                        Label("Delete Selected Rows (\(selectedRowCount))", systemImage: "minus.rectangle")
                     }
                 }
-                if table.columns > range.colRange.count {
+                if table.columns > selectedColCount {
                     Button(role: .destructive) {
                         modifyTable(id: tableID) { _ = VeritasTableRangeHelper.deleteSelectedColumns(in: &$0, range: range) }
                         selectedTableRange = nil
+                        isMultiSelectCellMode = false
                     } label: {
-                        Label("Delete Selected Columns (\(range.colRange.count))", systemImage: "minus.rectangle.portrait")
+                        Label("Delete Selected Columns (\(selectedColCount))", systemImage: "minus.rectangle.portrait")
                     }
                 }
             } label: {
@@ -1838,11 +1904,12 @@ public struct TextDocumentEditorView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .frame(width: 30, height: 32)
             }
-            .disabled(table.rows <= range.rowRange.count && table.columns <= range.colRange.count)
+            .disabled(table.rows <= selectedRowCount && table.columns <= selectedColCount)
 
             Button {
                 selectedTableRange = nil
                 editingTableCell = nil
+                isMultiSelectCellMode = false
             } label: {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 20))
@@ -1942,10 +2009,22 @@ public struct TextDocumentEditorView: View {
                     .overlay(Rectangle().stroke(borderColor.opacity(0.65), lineWidth: 0.6))
                     .contentShape(Rectangle())
                     .overlay {
-                        VeritasTableShiftTapOverlay { isShiftClick in
+                        VeritasTableShiftTapOverlay { isShiftClick, isToggleCellClick in
                             selectedImageID = nil
                             selectedTableID = table.id
-                            if isShiftClick {
+                            if isToggleCellClick || (isMultiSelectCellMode && selectedTableID == table.id) {
+                                editingTableCell = nil
+                                if let existing = selectedTableRange, existing.tableID == table.id {
+                                    selectedTableRange = existing.togglingCell(row: row, col: col)?.clamped(rows: table.rows, columns: table.columns)
+                                } else {
+                                    selectedTableRange = VeritasTableCellRange(
+                                        tableID: table.id,
+                                        anchorRow: row,
+                                        anchorCol: col,
+                                        customCells: [VeritasTableCellCoord(row: row, col: col)]
+                                    )
+                                }
+                            } else if isShiftClick {
                                 let anchor: (Int, Int) = {
                                     if let cur = selectedTableRange, cur.tableID == table.id {
                                         return (cur.anchorRow, cur.anchorCol)
@@ -1964,6 +2043,7 @@ public struct TextDocumentEditorView: View {
                                     extentCol: col
                                 ).clamped(rows: table.rows, columns: table.columns)
                             } else {
+                                isMultiSelectCellMode = false
                                 editingTableCell = VeritasTableCellSelection(tableID: table.id, row: row, col: col)
                                 selectedTableRange = VeritasTableCellRange(tableID: table.id, anchorRow: row, anchorCol: col)
                             }
@@ -2136,33 +2216,95 @@ public struct TextDocumentEditorView: View {
     private func pushDocUndo() {
         docUndoStack.append(document)
         trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
+        docUndoTimeline.append(.document)
+        if docUndoTimeline.count > 400 { docUndoTimeline.removeFirst() }
         docRedoStack.removeAll()
+        docRedoTimeline.removeAll()
     }
 
     private func performUndo() {
-        if canTextUndo {
-            dispatchCommand(.undo)
-            return
+        while let lastKind = docUndoTimeline.last {
+            switch lastKind {
+            case .document:
+                guard let prev = docUndoStack.popLast() else {
+                    docUndoTimeline.removeLast()
+                    continue
+                }
+                docUndoTimeline.removeLast()
+                docRedoStack.append(document)
+                trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
+                docRedoTimeline.append(.document)
+                document = prev
+                onSaveDocument(document)
+                ocrIndexer.syncImagesImmediately(document: document)
+                return
+
+            case .text:
+                guard canTextUndo else {
+                    docUndoTimeline.removeLast()
+                    continue
+                }
+                docUndoTimeline.removeLast()
+                docRedoTimeline.append(.text)
+                dispatchCommand(.undo)
+                return
+            }
         }
-        guard let prev = docUndoStack.popLast() else { return }
-        docRedoStack.append(document)
-        trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
-        document = prev
-        onSaveDocument(document)
-        ocrIndexer.syncImagesImmediately(document: document)
+
+        // Fallback if stacks got out of sync
+        if let prev = docUndoStack.popLast() {
+            docRedoStack.append(document)
+            trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
+            docRedoTimeline.append(.document)
+            document = prev
+            onSaveDocument(document)
+            ocrIndexer.syncImagesImmediately(document: document)
+        } else if canTextUndo {
+            docRedoTimeline.append(.text)
+            dispatchCommand(.undo)
+        }
     }
 
     private func performRedo() {
-        if canTextRedo {
-            dispatchCommand(.redo)
-            return
+        while let lastKind = docRedoTimeline.last {
+            switch lastKind {
+            case .document:
+                guard let next = docRedoStack.popLast() else {
+                    docRedoTimeline.removeLast()
+                    continue
+                }
+                docRedoTimeline.removeLast()
+                docUndoStack.append(document)
+                trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
+                docUndoTimeline.append(.document)
+                document = next
+                onSaveDocument(document)
+                ocrIndexer.syncImagesImmediately(document: document)
+                return
+
+            case .text:
+                guard canTextRedo else {
+                    docRedoTimeline.removeLast()
+                    continue
+                }
+                docRedoTimeline.removeLast()
+                docUndoTimeline.append(.text)
+                dispatchCommand(.redo)
+                return
+            }
         }
-        guard let next = docRedoStack.popLast() else { return }
-        docUndoStack.append(document)
-        trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
-        document = next
-        onSaveDocument(document)
-        ocrIndexer.syncImagesImmediately(document: document)
+
+        if let next = docRedoStack.popLast() {
+            docUndoStack.append(document)
+            trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
+            docUndoTimeline.append(.document)
+            document = next
+            onSaveDocument(document)
+            ocrIndexer.syncImagesImmediately(document: document)
+        } else if canTextRedo {
+            docUndoTimeline.append(.text)
+            dispatchCommand(.redo)
+        }
     }
 
     private func dispatchCommand(_ cmd: TextDocFormatCommand) {
@@ -2928,6 +3070,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let threeFingerRedoEnabled: Bool
     let isSlashMenuOpen: Bool
     let hasOppositeSplitPane: Bool
+    let onTextUndoPushed: () -> Void
     let onTriggerTwoFingerUndo: () -> Void
     let onTriggerThreeFingerRedo: () -> Void
     let onSlashMoveSelection: (Int) -> Void
@@ -2965,13 +3108,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
             .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        tv.onHardwareUndo = { [weak coordinator = context.coordinator, weak tv] in
-            guard let coordinator, let tv else { return }
-            coordinator.performUndo(on: tv)
+        tv.onHardwareUndo = { [weak coordinator = context.coordinator] in
+            coordinator?.parent.onTriggerTwoFingerUndo()
         }
-        tv.onHardwareRedo = { [weak coordinator = context.coordinator, weak tv] in
-            guard let coordinator, let tv else { return }
-            coordinator.performRedo(on: tv)
+        tv.onHardwareRedo = { [weak coordinator = context.coordinator] in
+            coordinator?.parent.onTriggerThreeFingerRedo()
         }
         tv.isSlashMenuOpen = isSlashMenuOpen
         tv.onSlashMoveSelection = { [weak coordinator = context.coordinator] delta in
@@ -3373,6 +3514,23 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     textView.selectedRange = NSRange(location: range.location + 3, length: 0)
                     return false
                 }
+                if let numRegex = try? NSRegularExpression(pattern: "^(\\d+)\\.\\s(.*)$"),
+                   let m = numRegex.firstMatch(in: trimmed, range: NSRange(location: 0, length: (trimmed as NSString).length)) {
+                    let numStr = (trimmed as NSString).substring(with: m.range(at: 1))
+                    let restStr = (trimmed as NSString).substring(with: m.range(at: 2))
+                    activeEditGroup = .none
+                    lastEditEndLocation = nil
+                    if restStr.trimmingCharacters(in: .whitespaces).isEmpty {
+                        replaceWithUndo(in: textView, range: lineRange, replacement: NSAttributedString(string: "", attributes: textView.typingAttributes))
+                        return false
+                    }
+                    let nextNum = (Int(numStr) ?? 1) + 1
+                    let prefix = "\n\(nextNum). "
+                    let ins = NSAttributedString(string: prefix, attributes: textView.typingAttributes)
+                    replaceWithUndo(in: textView, range: range, replacement: ins)
+                    textView.selectedRange = NSRange(location: range.location + (prefix as NSString).length, length: 0)
+                    return false
+                }
 
                 // Reset Heading 1-4 lines to normal Body text when pressing Enter/Return at end of line
                 let lineContentEnd = lineRange.location + trimmed.utf16.count
@@ -3680,14 +3838,58 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 toggleLinePrefix("• ", altPrefixes: ["○ ", "☑ "], on: tv)
 
             case .toggleNumberedList:
+                activeEditGroup = .none
+                lastEditEndLocation = nil
+                if !tv.isFirstResponder {
+                    tv.becomeFirstResponder()
+                }
                 let ns = (tv.text ?? "") as NSString
-                let range = lineScopeRange(in: tv)
-                let textBlock = ns.substring(with: range)
+                let fullLineRange = lineScopeRange(in: tv)
+                var contentRange = fullLineRange
+                if contentRange.length > 0,
+                   ns.substring(with: contentRange).hasSuffix("\n") {
+                    contentRange.length -= 1
+                }
+                let textBlock = ns.substring(with: contentRange)
                 let lines = textBlock.components(separatedBy: "\n")
-                let numbered = lines.enumerated().map { idx, line in
-                    line.isEmpty ? "" : "\(idx + 1). \(line)"
-                }.joined(separator: "\n")
-                replaceWithUndo(in: tv, range: range, replacement: NSAttributedString(string: numbered, attributes: tv.typingAttributes))
+
+                if lines.count <= 1 {
+                    let single = lines.first ?? ""
+                    if let regex = try? NSRegularExpression(pattern: "^\\d+\\.\\s+"),
+                       let match = regex.firstMatch(in: single, range: NSRange(location: 0, length: (single as NSString).length)) {
+                        let stripped = (single as NSString).replacingCharacters(in: match.range, with: "")
+                        replaceWithUndo(in: tv, range: contentRange, replacement: NSAttributedString(string: stripped, attributes: tv.typingAttributes))
+                        tv.selectedRange = NSRange(location: contentRange.location + (stripped as NSString).length, length: 0)
+                    } else {
+                        let cleanLine: String = {
+                            if single.hasPrefix("○ ") || single.hasPrefix("☑ ") || single.hasPrefix("• ") {
+                                return String(single.dropFirst(2))
+                            }
+                            return single
+                        }()
+                        let prefix = "1. "
+                        let result = "\(prefix)\(cleanLine)"
+                        replaceWithUndo(in: tv, range: contentRange, replacement: NSAttributedString(string: result, attributes: tv.typingAttributes))
+                        let cursorOffset = cleanLine.isEmpty ? (prefix as NSString).length : (result as NSString).length
+                        tv.selectedRange = NSRange(location: contentRange.location + cursorOffset, length: 0)
+                    }
+                } else {
+                    var step = 1
+                    let numbered = lines.map { line -> String in
+                        if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                            return ""
+                        }
+                        let cleaned = (line.hasPrefix("○ ") || line.hasPrefix("☑ ") || line.hasPrefix("• ")) ? String(line.dropFirst(2)) : line
+                        let out = "\(step). \(cleaned)"
+                        step += 1
+                        return out
+                    }.joined(separator: "\n")
+                    replaceWithUndo(in: tv, range: contentRange, replacement: NSAttributedString(string: numbered, attributes: tv.typingAttributes))
+                    tv.selectedRange = NSRange(location: contentRange.location + (numbered as NSString).length, length: 0)
+                }
+                savedSelectionRange = tv.selectedRange
+                syncStyleSnapshot(from: tv)
+                updateCursorAndSlashMenu(in: tv)
 
             case .insertDivider:
                 let ns = (tv.text ?? "") as NSString
@@ -3917,7 +4119,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let snap = captureUndoSnapshot(for: tv)
             undoStack.append(snap)
             trimStack(&undoStack)
-            if clearRedo { redoStack.removeAll() }
+            if clearRedo {
+                redoStack.removeAll()
+                parent.onTextUndoPushed()
+            }
             syncUndoRedoState(from: tv)
         }
 
@@ -3990,6 +4195,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             undoStack.append(snap)
             trimStack(&undoStack)
             redoStack.removeAll()
+            parent.onTextUndoPushed()
             syncUndoRedoState(from: tv)
         }
 

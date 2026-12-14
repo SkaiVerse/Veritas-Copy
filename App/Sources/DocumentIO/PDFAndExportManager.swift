@@ -533,6 +533,7 @@ public enum PDFAndExportManager {
         let paperAdaptsInk = document.paperColor.isDarkPaper && contentMatchesTheme
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
         let hasAnyNonEmpty = skipBlankPages && document.pages.indices.contains { !isPageEmpty($0, in: document) }
+        var sourcePDFCache: [String: PDFDocument] = [:]
         return renderer.pdfData { ctx in
             var cumulativeY = 0.0
             for (idx, page) in document.pages.enumerated() {
@@ -550,20 +551,28 @@ public enum PDFAndExportManager {
                 cg.fill(pageRect)
 
                 if let pdfName = page.pdfAssetFilename,
-                   let pdfIdx = page.pdfPageIndex,
-                   let pdf = PDFDocument(url: resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)),
-                   let pdfPage = pdf.page(at: pdfIdx) {
-                    cg.saveGState()
-                    let crop = pdfPage.bounds(for: .cropBox)
-                    let isRotated = (pdfPage.rotation % 180 != 0)
-                    let uprightW = max(1, isRotated ? crop.height : crop.width)
-                    let uprightH = max(1, isRotated ? crop.width : crop.height)
-                    let scaleX = pageRect.width / uprightW
-                    let scaleY = pageRect.height / uprightH
-                    cg.translateBy(x: 0, y: pageRect.height)
-                    cg.scaleBy(x: scaleX, y: -scaleY)
-                    pdfPage.draw(with: .cropBox, to: cg)
-                    cg.restoreGState()
+                   let pdfIdx = page.pdfPageIndex {
+                    let pdf: PDFDocument? = {
+                        if let cached = sourcePDFCache[pdfName] { return cached }
+                        if let opened = PDFDocument(url: resolveAssetURL(filename: pdfName, assetDirectory: assetDirectory)) {
+                            sourcePDFCache[pdfName] = opened
+                            return opened
+                        }
+                        return nil
+                    }()
+                    if let pdfPage = pdf?.page(at: pdfIdx) {
+                        cg.saveGState()
+                        let crop = pdfPage.bounds(for: .cropBox)
+                        let isRotated = (pdfPage.rotation % 180 != 0)
+                        let uprightW = max(1, isRotated ? crop.height : crop.width)
+                        let uprightH = max(1, isRotated ? crop.width : crop.height)
+                        let scaleX = pageRect.width / uprightW
+                        let scaleY = pageRect.height / uprightH
+                        cg.translateBy(x: 0, y: pageRect.height)
+                        cg.scaleBy(x: scaleX, y: -scaleY)
+                        pdfPage.draw(with: .cropBox, to: cg)
+                        cg.restoreGState()
+                    }
                 } else {
                     drawTemplatePattern(
                         in: cg,
@@ -574,217 +583,312 @@ public enum PDFAndExportManager {
                     )
                 }
 
-                let yShift = -cumulativeY
-                // Imported PDF pages already carry their own paper colors, so only
-                // native paper pages adapt stored ink colors for dark themes.
-                let pageAdaptsInk = paperAdaptsInk && page.pdfAssetFilename == nil
-
-                let pageStrokes = document.strokes.filter { $0.pageIndex == idx }
-                let pageShapes = document.shapes.filter { $0.pageIndex == idx }
-                let pageBoxes = document.textBoxes.filter { $0.pageIndex == idx }
-                let pageImages = document.images.filter { $0.pageIndex == idx }
-                let pageStickers = document.stickers.filter { $0.pageIndex == idx }
-                let pageEmbeds = document.mediaEmbeds.filter { $0.pageIndex == idx }
-                let pageTapes = document.tapes.filter { $0.pageIndex == idx }
-                let pageTables = document.tables.filter { $0.pageIndex == idx }
-                let pageMindMaps = document.mindMaps.filter { $0.pageIndex == idx }
-
-                let inkZ = document.inkZOrder
-
-                enum PageRenderEntry {
-                    case sticker(StickerObject)
-                    case image(VeritasImageObject)
-                    case shape(ShapeObject)
-                    case inkLayer
-                    case mediaEmbed(MediaEmbedObject)
-                    case textBox(NoteTextBox)
-
-                    var priority: Int {
-                        switch self {
-                        case .sticker: return 0
-                        case .image: return 1
-                        case .shape: return 2
-                        case .inkLayer: return 3
-                        case .mediaEmbed: return 4
-                        case .textBox: return 5
-                        }
-                    }
-                }
-
-                var orderedItems: [(zOrder: Double, entry: PageRenderEntry)] = []
-                orderedItems.reserveCapacity(
-                    pageStickers.count + pageImages.count + pageShapes.count + pageEmbeds.count + pageBoxes.count + 1
+                drawPageForegroundElements(
+                    pageIndex: idx,
+                    pageRect: pageRect,
+                    cumulativeY: cumulativeY,
+                    document: document,
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: resolvedStickersDir,
+                    contentMatchesTheme: contentMatchesTheme,
+                    cg: cg,
+                    pdfContext: ctx
                 )
-
-                for sticker in pageStickers {
-                    var effectiveZ = sticker.zOrder
-                    // Ensure paper mini-canvas stickers always draw behind their attached ink, shapes, and text boxes.
-                    var minAttachedChildZ = Double.infinity
-                    if pageStrokes.contains(where: { $0.parentStickerID == sticker.id }) {
-                        minAttachedChildZ = min(minAttachedChildZ, inkZ)
-                    }
-                    for sh in pageShapes where sh.parentStickerID == sticker.id {
-                        minAttachedChildZ = min(minAttachedChildZ, sh.zOrder)
-                    }
-                    for box in pageBoxes where box.parentStickerID == sticker.id {
-                        minAttachedChildZ = min(minAttachedChildZ, box.zOrder)
-                    }
-                    if minAttachedChildZ.isFinite {
-                        effectiveZ = min(effectiveZ, minAttachedChildZ - 0.001)
-                    }
-                    orderedItems.append((effectiveZ, .sticker(sticker)))
-                }
-
-                for imgObj in pageImages {
-                    orderedItems.append((imgObj.zOrder, .image(imgObj)))
-                }
-                for shape in pageShapes {
-                    orderedItems.append((shape.zOrder, .shape(shape)))
-                }
-                orderedItems.append((inkZ, .inkLayer))
-                for embed in pageEmbeds {
-                    orderedItems.append((embed.zOrder, .mediaEmbed(embed)))
-                }
-                for box in pageBoxes {
-                    orderedItems.append((box.zOrder, .textBox(box)))
-                }
-
-                orderedItems.sort { lhs, rhs in
-                    if abs(lhs.zOrder - rhs.zOrder) > 1e-6 {
-                        return lhs.zOrder < rhs.zOrder
-                    }
-                    return lhs.entry.priority < rhs.entry.priority
-                }
-
-                for item in orderedItems {
-                    switch item.entry {
-                    case .sticker(let sticker):
-                        drawSticker(
-                            sticker,
-                            yShift: yShift,
-                            assetDirectory: assetDirectory,
-                            stickersDirectory: resolvedStickersDir,
-                            in: cg
-                        )
-
-                    case .image(let imgObj):
-                        let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
-                        if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
-                            let target = CGRect(x: imgObj.rect.x, y: imgObj.rect.y + yShift, width: imgObj.rect.width, height: imgObj.rect.height)
-                            cg.saveGState()
-                            if abs(imgObj.rotation) > 1e-4 {
-                                cg.translateBy(x: target.midX, y: target.midY)
-                                cg.rotate(by: CGFloat(imgObj.rotation))
-                                cg.translateBy(x: -target.midX, y: -target.midY)
-                            }
-                            cg.translateBy(x: 0, y: target.maxY + target.minY)
-                            cg.scaleBy(x: 1, y: -1)
-                            cg.draw(cgImg, in: target)
-                            cg.restoreGState()
-                        }
-
-                    case .shape(let shape):
-                        drawShape(
-                            shape,
-                            yShift: yShift,
-                            invertColor: pageAdaptsInk,
-                            preserveLightOnNativeDark: document.paperColor.isDarkPaper,
-                            in: cg
-                        )
-
-                    case .inkLayer:
-                        // Highlighters first (behind foreground ink), grouped by quantized alpha
-                        renderHighlightersGroupedByOpacity(
-                            pageStrokes.filter { $0.tool == .highlighter },
-                            yShift: yShift,
-                            in: cg
-                        )
-                        // Foreground vector ink
-                        for stroke in pageStrokes where stroke.tool != .highlighter {
-                            drawStroke(
-                                stroke,
-                                yShift: yShift,
-                                invertColor: pageAdaptsInk,
-                                preserveLightOnNativeDark: document.paperColor.isDarkPaper,
-                                in: cg
-                            )
-                        }
-                        // Seamless Tileable Active-Recall Tape strips
-                        for tape in pageTapes {
-                            let pts = tape.pathPoints
-                            guard pts.count >= 2 else { continue }
-                            cg.saveGState()
-                            cg.setLineCap(.round)
-                            cg.setLineJoin(.round)
-                            cg.setLineWidth(CGFloat(tape.thickness))
-                            if tape.isRevealed || tape.pattern == .solid {
-                                let alpha = tape.isRevealed ? 0.20 : max(0.88, tape.color.a)
-                                let tapeColor = pageAdaptsInk
-                                    ? tape.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper).withAlpha(alpha)
-                                    : tape.color.withAlpha(alpha)
-                                cg.setStrokeColor(UIColor(rgba: tapeColor).cgColor)
-                            } else {
-                                let tile = PaperCanvasUnderlayView.makeTapeTileImage(pattern: tape.pattern, baseColor: tape.color)
-                                cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
-                            }
-                            cg.move(to: CGPoint(x: pts[0].x, y: pts[0].y + yShift))
-                            for pt in pts.dropFirst() {
-                                cg.addLine(to: CGPoint(x: pt.x, y: pt.y + yShift))
-                            }
-                            cg.strokePath()
-                            cg.restoreGState()
-                        }
-
-                    case .mediaEmbed(let embed):
-                        drawMediaEmbed(
-                            embed,
-                            yShift: yShift,
-                            pageHeight: pageRect.height,
-                            darkPaper: document.paperColor.isDarkPaper,
-                            assetDirectory: assetDirectory,
-                            ctx: ctx
-                        )
-
-                    case .textBox(let box):
-                        let baseFont = UIFont(name: box.fontFamily, size: CGFloat(box.fontSize))
-                            ?? UIFont.systemFont(ofSize: CGFloat(box.fontSize))
-                        var traits: UIFontDescriptor.SymbolicTraits = []
-                        if box.isBold { traits.insert(.traitBold) }
-                        if box.isItalic { traits.insert(.traitItalic) }
-                        let finalFont: UIFont
-                        if let desc = baseFont.fontDescriptor.withSymbolicTraits(traits) {
-                            finalFont = UIFont(descriptor: desc, size: CGFloat(box.fontSize))
-                        } else {
-                            finalFont = baseFont
-                        }
-
-                        let para = NSMutableParagraphStyle()
-                        switch box.textAlignmentRaw {
-                        case 1: para.alignment = .center
-                        case 2: para.alignment = .right
-                        default: para.alignment = box.isRTL ? .right : .left
-                        }
-
-                        var attrs: [NSAttributedString.Key: Any] = [
-                            .font: finalFont,
-                            .foregroundColor: UIColor(rgba: pageAdaptsInk ? box.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper) : box.color),
-                            .paragraphStyle: para
-                        ]
-                        if box.isUnderline {
-                            attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                        }
-                        let drawRect = CGRect(x: box.rect.x, y: box.rect.y + yShift, width: box.rect.width, height: box.rect.height)
-                        (box.text as NSString).draw(in: drawRect, withAttributes: attrs)
-                    }
-                }
-
-                // Tables & Mind Maps
-                drawTables(pageTables, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
-                drawMindMaps(pageMindMaps, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
 
                 cumulativeY += page.height + 16.0
             }
         }
+    }
+
+    public static func pageCumulativeY(_ pageIndex: Int, in document: VeritasDocument) -> Double {
+        var y = 0.0
+        for i in 0..<pageIndex {
+            guard i < document.pages.count else { break }
+            y += document.pages[i].height + 16.0
+        }
+        return y
+    }
+
+    public static func pageHasForegroundAnnotations(_ pageIndex: Int, in document: VeritasDocument) -> Bool {
+        document.strokes.contains(where: { $0.pageIndex == pageIndex })
+            || document.shapes.contains(where: { $0.pageIndex == pageIndex })
+            || document.textBoxes.contains(where: { $0.pageIndex == pageIndex })
+            || document.images.contains(where: { $0.pageIndex == pageIndex })
+            || document.stickers.contains(where: { $0.pageIndex == pageIndex })
+            || document.mediaEmbeds.contains(where: { $0.pageIndex == pageIndex })
+            || document.tapes.contains(where: { $0.pageIndex == pageIndex })
+            || document.tables.contains(where: { $0.pageIndex == pageIndex })
+            || document.mindMaps.contains(where: { $0.pageIndex == pageIndex })
+    }
+
+    /// Renders a single non-PDF (native paper template) page into a standalone 1-page PDF `Data`
+    /// for instant on-demand display in Reading/Presentation modes without exporting the entire document.
+    public static func renderSingleNativePagePDFData(
+        pageIndex idx: Int,
+        in sourceDocument: VeritasDocument,
+        assetDirectory: URL,
+        stickersDirectory: URL? = nil,
+        contentMatchesTheme: Bool = true
+    ) -> Data {
+        guard idx >= 0, idx < sourceDocument.pages.count else { return Data() }
+        var document = sourceDocument
+        document.sanitizeCanvasElements()
+        let page = document.pages[idx]
+        let pageRect = CGRect(x: 0, y: 0, width: max(1, page.width), height: max(1, page.height))
+        let cumulativeY = pageCumulativeY(idx, in: document)
+        let resolvedStickersDir = stickersDirectory
+            ?? assetDirectory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Stickers", isDirectory: true)
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        return renderer.pdfData { ctx in
+            ctx.beginPage(withBounds: pageRect, pageInfo: [:])
+            let cg = ctx.cgContext
+            cg.setFillColor(UIColor(rgba: document.paperColor.lightColor).cgColor)
+            cg.fill(pageRect)
+            drawTemplatePattern(
+                in: cg,
+                rect: pageRect,
+                pattern: document.paperPattern,
+                isDark: document.paperColor.isDarkPaper,
+                narrowMargins: document.narrowMargins
+            )
+            drawPageForegroundElements(
+                pageIndex: idx,
+                pageRect: pageRect,
+                cumulativeY: cumulativeY,
+                document: document,
+                assetDirectory: assetDirectory,
+                stickersDirectory: resolvedStickersDir,
+                contentMatchesTheme: contentMatchesTheme,
+                cg: cg,
+                pdfContext: ctx
+            )
+        }
+    }
+
+    public static func drawPageForegroundElements(
+        pageIndex idx: Int,
+        pageRect: CGRect,
+        cumulativeY: Double,
+        document: VeritasDocument,
+        assetDirectory: URL,
+        stickersDirectory: URL? = nil,
+        contentMatchesTheme: Bool = true,
+        cg: CGContext,
+        pdfContext ctx: UIGraphicsPDFRendererContext? = nil
+    ) {
+        let resolvedStickersDir = stickersDirectory
+            ?? assetDirectory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Stickers", isDirectory: true)
+        let paperAdaptsInk = document.paperColor.isDarkPaper && contentMatchesTheme
+        let page = (idx >= 0 && idx < document.pages.count) ? document.pages[idx] : nil
+
+        let yShift = -cumulativeY
+        // Imported PDF pages already carry their own paper colors, so only
+        // native paper pages adapt stored ink colors for dark themes.
+        let pageAdaptsInk = paperAdaptsInk && (page?.pdfAssetFilename == nil)
+
+        let pageStrokes = document.strokes.filter { $0.pageIndex == idx }
+        let pageShapes = document.shapes.filter { $0.pageIndex == idx }
+        let pageBoxes = document.textBoxes.filter { $0.pageIndex == idx }
+        let pageImages = document.images.filter { $0.pageIndex == idx }
+        let pageStickers = document.stickers.filter { $0.pageIndex == idx }
+        let pageEmbeds = document.mediaEmbeds.filter { $0.pageIndex == idx }
+        let pageTapes = document.tapes.filter { $0.pageIndex == idx }
+        let pageTables = document.tables.filter { $0.pageIndex == idx }
+        let pageMindMaps = document.mindMaps.filter { $0.pageIndex == idx }
+
+        let inkZ = document.inkZOrder
+
+        enum PageRenderEntry {
+            case sticker(StickerObject)
+            case image(VeritasImageObject)
+            case shape(ShapeObject)
+            case inkLayer
+            case mediaEmbed(MediaEmbedObject)
+            case textBox(NoteTextBox)
+
+            var priority: Int {
+                switch self {
+                case .sticker: return 0
+                case .image: return 1
+                case .shape: return 2
+                case .inkLayer: return 3
+                case .mediaEmbed: return 4
+                case .textBox: return 5
+                }
+            }
+        }
+
+        var orderedItems: [(zOrder: Double, entry: PageRenderEntry)] = []
+        orderedItems.reserveCapacity(
+            pageStickers.count + pageImages.count + pageShapes.count + pageEmbeds.count + pageBoxes.count + 1
+        )
+
+        for sticker in pageStickers {
+            var effectiveZ = sticker.zOrder
+            // Ensure paper mini-canvas stickers always draw behind their attached ink, shapes, and text boxes.
+            var minAttachedChildZ = Double.infinity
+            if pageStrokes.contains(where: { $0.parentStickerID == sticker.id }) {
+                minAttachedChildZ = min(minAttachedChildZ, inkZ)
+            }
+            for sh in pageShapes where sh.parentStickerID == sticker.id {
+                minAttachedChildZ = min(minAttachedChildZ, sh.zOrder)
+            }
+            for box in pageBoxes where box.parentStickerID == sticker.id {
+                minAttachedChildZ = min(minAttachedChildZ, box.zOrder)
+            }
+            if minAttachedChildZ.isFinite {
+                effectiveZ = min(effectiveZ, minAttachedChildZ - 0.001)
+            }
+            orderedItems.append((effectiveZ, .sticker(sticker)))
+        }
+
+        for imgObj in pageImages {
+            orderedItems.append((imgObj.zOrder, .image(imgObj)))
+        }
+        for shape in pageShapes {
+            orderedItems.append((shape.zOrder, .shape(shape)))
+        }
+        orderedItems.append((inkZ, .inkLayer))
+        for embed in pageEmbeds {
+            orderedItems.append((embed.zOrder, .mediaEmbed(embed)))
+        }
+        for box in pageBoxes {
+            orderedItems.append((box.zOrder, .textBox(box)))
+        }
+
+        orderedItems.sort { lhs, rhs in
+            if abs(lhs.zOrder - rhs.zOrder) > 1e-6 {
+                return lhs.zOrder < rhs.zOrder
+            }
+            return lhs.entry.priority < rhs.entry.priority
+        }
+
+        for item in orderedItems {
+            switch item.entry {
+            case .sticker(let sticker):
+                drawSticker(
+                    sticker,
+                    yShift: yShift,
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: resolvedStickersDir,
+                    in: cg
+                )
+
+            case .image(let imgObj):
+                let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
+                if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
+                    let target = CGRect(x: imgObj.rect.x, y: imgObj.rect.y + yShift, width: imgObj.rect.width, height: imgObj.rect.height)
+                    cg.saveGState()
+                    if abs(imgObj.rotation) > 1e-4 {
+                        cg.translateBy(x: target.midX, y: target.midY)
+                        cg.rotate(by: CGFloat(imgObj.rotation))
+                        cg.translateBy(x: -target.midX, y: -target.midY)
+                    }
+                    cg.translateBy(x: 0, y: target.maxY + target.minY)
+                    cg.scaleBy(x: 1, y: -1)
+                    cg.draw(cgImg, in: target)
+                    cg.restoreGState()
+                }
+
+            case .shape(let shape):
+                drawShape(
+                    shape,
+                    yShift: yShift,
+                    invertColor: pageAdaptsInk,
+                    preserveLightOnNativeDark: document.paperColor.isDarkPaper,
+                    in: cg
+                )
+
+            case .inkLayer:
+                // Highlighters first (behind foreground ink), grouped by quantized alpha
+                renderHighlightersGroupedByOpacity(
+                    pageStrokes.filter { $0.tool == .highlighter },
+                    yShift: yShift,
+                    in: cg
+                )
+                // Foreground vector ink
+                for stroke in pageStrokes where stroke.tool != .highlighter {
+                    drawStroke(
+                        stroke,
+                        yShift: yShift,
+                        invertColor: pageAdaptsInk,
+                        preserveLightOnNativeDark: document.paperColor.isDarkPaper,
+                        in: cg
+                    )
+                }
+                // Seamless Tileable Active-Recall Tape strips
+                for tape in pageTapes {
+                    let pts = tape.pathPoints
+                    guard pts.count >= 2 else { continue }
+                    cg.saveGState()
+                    cg.setLineCap(.round)
+                    cg.setLineJoin(.round)
+                    cg.setLineWidth(CGFloat(tape.thickness))
+                    if tape.isRevealed || tape.pattern == .solid {
+                        let alpha = tape.isRevealed ? 0.20 : max(0.88, tape.color.a)
+                        let tapeColor = pageAdaptsInk
+                            ? tape.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper).withAlpha(alpha)
+                            : tape.color.withAlpha(alpha)
+                        cg.setStrokeColor(UIColor(rgba: tapeColor).cgColor)
+                    } else {
+                        let tile = PaperCanvasUnderlayView.makeTapeTileImage(pattern: tape.pattern, baseColor: tape.color)
+                        cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
+                    }
+                    cg.move(to: CGPoint(x: pts[0].x, y: pts[0].y + yShift))
+                    for pt in pts.dropFirst() {
+                        cg.addLine(to: CGPoint(x: pt.x, y: pt.y + yShift))
+                    }
+                    cg.strokePath()
+                    cg.restoreGState()
+                }
+
+            case .mediaEmbed(let embed):
+                drawMediaEmbed(
+                    embed,
+                    yShift: yShift,
+                    pageHeight: pageRect.height,
+                    darkPaper: document.paperColor.isDarkPaper,
+                    assetDirectory: assetDirectory,
+                    cg: cg,
+                    ctx: ctx
+                )
+
+            case .textBox(let box):
+                let baseFont = UIFont(name: box.fontFamily, size: CGFloat(box.fontSize))
+                    ?? UIFont.systemFont(ofSize: CGFloat(box.fontSize))
+                var traits: UIFontDescriptor.SymbolicTraits = []
+                if box.isBold { traits.insert(.traitBold) }
+                if box.isItalic { traits.insert(.traitItalic) }
+                let finalFont: UIFont
+                if let desc = baseFont.fontDescriptor.withSymbolicTraits(traits) {
+                    finalFont = UIFont(descriptor: desc, size: CGFloat(box.fontSize))
+                } else {
+                    finalFont = baseFont
+                }
+
+                let para = NSMutableParagraphStyle()
+                switch box.textAlignmentRaw {
+                case 1: para.alignment = .center
+                case 2: para.alignment = .right
+                default: para.alignment = box.isRTL ? .right : .left
+                }
+
+                var attrs: [NSAttributedString.Key: Any] = [
+                    .font: finalFont,
+                    .foregroundColor: UIColor(rgba: pageAdaptsInk ? box.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper) : box.color),
+                    .paragraphStyle: para
+                ]
+                if box.isUnderline {
+                    attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                }
+                let drawRect = CGRect(x: box.rect.x, y: box.rect.y + yShift, width: box.rect.width, height: box.rect.height)
+                (box.text as NSString).draw(in: drawRect, withAttributes: attrs)
+            }
+        }
+
+        // Tables & Mind Maps
+        drawTables(pageTables, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
+        drawMindMaps(pageMindMaps, yShift: yShift, invertColor: pageAdaptsInk, in: cg)
     }
 
     private static func drawSticker(
@@ -836,9 +940,9 @@ public enum PDFAndExportManager {
         pageHeight: CGFloat,
         darkPaper: Bool,
         assetDirectory: URL,
-        ctx: UIGraphicsPDFRendererContext
+        cg: CGContext,
+        ctx: UIGraphicsPDFRendererContext?
     ) {
-        let cg = ctx.cgContext
         let cardRect = CGRect(
             x: embed.rect.x,
             y: embed.rect.y + yShift,
@@ -1006,7 +1110,7 @@ public enum PDFAndExportManager {
                 if let u = URL(string: trimmedURL), u.scheme != nil { return u }
                 return URL(string: "https://\(trimmedURL)")
             }()
-            if let validURL {
+            if let validURL, let ctx {
                 let flippedRect = CGRect(
                     x: cardRect.minX,
                     y: pageHeight - cardRect.maxY,
