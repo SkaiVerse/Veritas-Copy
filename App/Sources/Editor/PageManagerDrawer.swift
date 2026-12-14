@@ -2088,6 +2088,9 @@ public struct PageManagerDrawer: View {
             shape.id = UUID()
             shape.parentStickerID = shape.parentStickerID.flatMap { stickerIDMap[$0] }
             shape.pageIndex = pageIndex
+            // Connectors cloned onto a new page must not snap back to the source page's targets.
+            shape.startAttachment = nil
+            shape.endAttachment = nil
             shape.rect.x += offset.x
             shape.rect.y += offset.y
             if let p = shape.lineStart { shape.lineStart = p + offset }
@@ -2177,6 +2180,9 @@ public struct PageManagerDrawer: View {
             if let p = doc.shapes[i].lineStart { doc.shapes[i].lineStart = Vec2(p.x, p.y + deltaY) }
             if let p = doc.shapes[i].lineEnd { doc.shapes[i].lineEnd = Vec2(p.x, p.y + deltaY) }
             if let p = doc.shapes[i].controlPoint { doc.shapes[i].controlPoint = Vec2(p.x, p.y + deltaY) }
+            for eIdx in doc.shapes[i].erasedPaths.indices {
+                doc.shapes[i].erasedPaths[eIdx].points = doc.shapes[i].erasedPaths[eIdx].points.map { Vec2($0.x, $0.y + deltaY) }
+            }
         }
         for i in doc.textBoxes.indices where doc.textBoxes[i].pageIndex >= start {
             doc.textBoxes[i].pageIndex += deltaPages
@@ -2285,6 +2291,9 @@ public struct PageManagerDrawer: View {
             if let p = doc.shapes[i].lineStart { doc.shapes[i].lineStart = Vec2(p.x, p.y + m.delta) }
             if let p = doc.shapes[i].lineEnd { doc.shapes[i].lineEnd = Vec2(p.x, p.y + m.delta) }
             if let p = doc.shapes[i].controlPoint { doc.shapes[i].controlPoint = Vec2(p.x, p.y + m.delta) }
+            for eIdx in doc.shapes[i].erasedPaths.indices {
+                doc.shapes[i].erasedPaths[eIdx].points = doc.shapes[i].erasedPaths[eIdx].points.map { Vec2($0.x, $0.y + m.delta) }
+            }
         }
         for i in doc.textBoxes.indices {
             guard let m = remap(doc.textBoxes[i].pageIndex) else { continue }

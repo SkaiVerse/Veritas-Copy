@@ -229,7 +229,7 @@ public struct VeritasApp: App {
                     deduplicationStore: store
                 )
                 if doc.pages.isEmpty { doc.pages = [VeritasPage(index: 0)] }
-                saveUpdatedDocument(doc)
+                saveUpdatedDocument(doc, immediate: true)
                 ocrIndexer.indexEntireDocument(doc)
                 pendingSearchJump = nil
                 editorDocument = doc

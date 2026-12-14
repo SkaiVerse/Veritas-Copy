@@ -279,7 +279,12 @@ public struct LibraryRootView: View {
         }
         .sheet(isPresented: Binding(
             get: { libraryShareURLs != nil },
-            set: { if !$0 { libraryShareURLs = nil } }
+            set: { presented in
+                if !presented {
+                    deleteLibraryShareTempFiles()
+                    libraryShareURLs = nil
+                }
+            }
         )) {
             if let urls = libraryShareURLs {
                 LibraryActivityShareSheet(activityItems: urls)
@@ -1960,8 +1965,11 @@ public struct LibraryRootView: View {
             importErrorAlertMessage = "Could not load note for export."
             return
         }
+        // Remove temp files from a prior share before writing new ones.
+        deleteLibraryShareTempFiles()
         let assetDir = store.assetDirectory(for: doc.id)
-        let safeTitle = (doc.title.isEmpty ? "Untitled Note" : doc.title).replacingOccurrences(of: "/", with: "-")
+        let trimmedTitle = doc.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeTitle = (trimmedTitle.isEmpty ? "Untitled Note" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
         do {
             switch format {
             case .rtf:
@@ -2017,6 +2025,15 @@ public struct LibraryRootView: View {
             }
         } catch {
             importErrorAlertMessage = "Export failed: \(error.localizedDescription)"
+        }
+    }
+
+    /// Removes the transient export files backing the share sheet. `libraryShareURLs`
+    /// point at `temporaryDirectory`; without this they accumulate after each export.
+    private func deleteLibraryShareTempFiles() {
+        guard let urls = libraryShareURLs else { return }
+        for url in urls {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
@@ -2502,9 +2519,11 @@ private struct VirtualTagPageCardView: View {
             segments.append(CubicInkSegment(p0: p0, cp1: c1, cp2: c2, p1: p1, width0: w, width1: w))
         }
         let isHighlight = (drawTool == .highlighter)
+        // White imported PDF pages keep dark ink even when the notebook paper theme is dark.
+        let isImportedPDFPage = doc.pages.indices.contains(ref.pageIndex) && doc.pages[ref.pageIndex].pdfAssetFilename != nil
         let color: ColorRGBA = isHighlight
             ? ColorRGBA(r: 1.0, g: 0.90, b: 0.25, a: 0.42)
-            : (doc.paperColor.isDarkPaper ? ColorRGBA(r: 0.95, g: 0.96, b: 0.98, a: 1.0) : ColorRGBA(r: 0.08, g: 0.10, b: 0.14, a: 1.0))
+            : ((doc.paperColor.isDarkPaper && !isImportedPDFPage) ? ColorRGBA(r: 0.95, g: 0.96, b: 0.98, a: 1.0) : ColorRGBA(r: 0.08, g: 0.10, b: 0.14, a: 1.0))
         let stroke = InkStroke(
             tool: isHighlight ? .highlighter : .pen,
             color: color,
@@ -2647,7 +2666,7 @@ private struct VirtualFeedSinglePageCanvas: View {
                     let isHighlight = (draftTool == .highlighter)
                     let draftColor = isHighlight
                         ? Color(red: 1.0, green: 0.90, blue: 0.25).opacity(0.45)
-                        : (document.paperColor.isDarkPaper ? Color.white : Color.black)
+                        : ((document.paperColor.isDarkPaper && !hasPDF) ? Color.white : Color.black)
                     ctx.stroke(
                         draftPath,
                         with: .color(draftColor),
@@ -2665,26 +2684,27 @@ private struct VirtualFeedSinglePageCanvas: View {
               let pdfIdx = document.pages[pageIndex].pdfPageIndex else { return }
         let pdfURL = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
         let targetW = max(600.0, pageRect.width * 1.5)
+        let targetAspect = max(0.1, pageRect.height / max(1.0, pageRect.width))
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let pdfDoc = PDFDocument(url: pdfURL),
-                  let pdfPage = pdfDoc.page(at: pdfIdx) else { return }
-            let crop = pdfPage.bounds(for: .cropBox)
-            let isRot = (pdfPage.rotation % 180 != 0)
-            let upW = max(1.0, isRot ? crop.height : crop.width)
-            let upH = max(1.0, isRot ? crop.width : crop.height)
             let renderW = CGFloat(targetW)
-            let renderH = renderW * CGFloat(upH / upW)
+            let renderH = renderW * CGFloat(targetAspect)
+            let targetRect = CGRect(x: 0, y: 0, width: renderW, height: renderH)
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1.0
             format.opaque = true
-            let rendered = UIGraphicsImageRenderer(size: CGSize(width: renderW, height: renderH), format: format).image { ctx in
-                let cg = ctx.cgContext
-                cg.setFillColor(UIColor.white.cgColor)
-                cg.fill(CGRect(origin: .zero, size: CGSize(width: renderW, height: renderH)))
-                cg.translateBy(x: 0, y: renderH)
-                cg.scaleBy(x: renderW / CGFloat(upW), y: -(renderH / CGFloat(upH)))
-                pdfPage.draw(with: .cropBox, to: cg)
+            var didDraw = false
+            let rendered = UIGraphicsImageRenderer(size: targetRect.size, format: format).image { ctx in
+                // Serialized pipeline gate keeps background rendering off the main-thread
+                // `PDFView`'s shared `PDFDocument` instance.
+                didDraw = VeritasThumbnailPipeline.shared.drawPDFPage(
+                    at: pdfURL,
+                    pageIndex: pdfIdx,
+                    in: ctx.cgContext,
+                    targetRect: targetRect,
+                    fillWhiteBackground: true
+                )
             }
+            guard didDraw else { return }
             DispatchQueue.main.async {
                 self.pdfBackgroundImage = rendered
             }
@@ -3033,6 +3053,19 @@ private struct CachedNoteThumbnailView: View {
                     spec: cover,
                     title: doc.title,
                     notebookID: doc.id,
+                    size: size,
+                    scale: 2.0
+                )
+            } else if cover.style == .firstPage {
+                // Render the note's first page content, then wrap it with the cover's cloth spine.
+                var pageDoc = doc
+                pageDoc.coverSpec = nil
+                let pageImage = renderThumbnailImage(doc: pageDoc, store: store, contentMatchesTheme: contentMatchesTheme)
+                return VeritasCoverRenderer.render(
+                    spec: cover,
+                    title: doc.title,
+                    notebookID: doc.id,
+                    firstPageImage: pageImage.cgImage,
                     size: size,
                     scale: 2.0
                 )

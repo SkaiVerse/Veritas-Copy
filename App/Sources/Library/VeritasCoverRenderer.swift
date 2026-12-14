@@ -145,6 +145,20 @@ public enum VeritasCoverRenderer {
         UIGraphicsPopContext()
     }
 
+    /// Deterministic FNV-1a (64-bit) hash over the raw `UUID` bytes.
+    /// `UUID.hashValue` is randomly salted per process, so Riso Print cover art
+    /// generated from it would change on every app launch. This stays stable.
+    private static func fnv1a(_ uuid: UUID) -> UInt64 {
+        var hash: UInt64 = 0xcbf29ce484222325
+        withUnsafeBytes(of: uuid.uuid) { buf in
+            for byte in buf {
+                hash ^= UInt64(byte)
+                hash = hash &* 0x100000001b3
+            }
+        }
+        return hash
+    }
+
     private static func drawPrint(
         spec: VeritasCoverSpec,
         title: String,
@@ -157,7 +171,7 @@ public enum VeritasCoverRenderer {
         ctx.setFillColor(UIColor(hex: "#FAF7F0").cgColor)
         ctx.fill(bounds)
 
-        var seed = UInt64(spec.seed) ^ UInt64(abs(notebookID.uuidString.hashValue))
+        var seed = UInt64(spec.seed) ^ fnv1a(notebookID)
         func nextVal() -> CGFloat {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             return CGFloat((seed >> 33) & 0xFFFF) / 65535.0

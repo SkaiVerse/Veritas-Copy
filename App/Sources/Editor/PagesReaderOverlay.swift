@@ -61,8 +61,8 @@ private enum PagesReaderPDFCache {
         return opened
     }
 
-    static func nativePageKey(docID: UUID, pageIndex: Int, modifiedAt: Date) -> NSString {
-        "\(docID.uuidString)|\(pageIndex)|\(modifiedAt.timeIntervalSince1970)" as NSString
+    static func nativePageKey(docID: UUID, pageIndex: Int, modifiedAt: Date) -> String {
+        "\(docID.uuidString)|\(pageIndex)|\(modifiedAt.timeIntervalSince1970)"
     }
 
     static func nativeSinglePagePDF(
@@ -74,7 +74,7 @@ private enum PagesReaderPDFCache {
         contentMatchesTheme: Bool
     ) -> PDFDocument? {
         let key = nativePageKey(docID: docID, pageIndex: pageIndex, modifiedAt: modifiedAt)
-        if let cached = nativeSinglePages.object(forKey: key) {
+        if let cached = nativeSinglePages.object(forKey: key as NSString) {
             return cached
         }
         let data = PDFAndExportManager.renderSingleNativePagePDFData(
@@ -84,7 +84,7 @@ private enum PagesReaderPDFCache {
             contentMatchesTheme: contentMatchesTheme
         )
         guard !data.isEmpty, let pdf = PDFDocument(data: data) else { return nil }
-        nativeSinglePages.setObject(pdf, forKey: key)
+        nativeSinglePages.setObject(pdf, forKey: key as NSString)
         return pdf
     }
 }
@@ -1679,7 +1679,7 @@ private struct ReaderOverviewThumbnailCell: View {
         }
         .task(id: "\(document.id.uuidString)|\(pageIndex)|\(document.modifiedAt.timeIntervalSince1970)") {
             let key = PagesReaderPDFCache.nativePageKey(docID: document.id, pageIndex: pageIndex, modifiedAt: document.modifiedAt)
-            if let cached = PagesReaderPDFCache.overviewThumbnails.object(forKey: key) {
+            if let cached = PagesReaderPDFCache.overviewThumbnails.object(forKey: key as NSString) {
                 thumbImage = cached
                 return
             }
@@ -1696,10 +1696,15 @@ private struct ReaderOverviewThumbnailCell: View {
                     let size = CGSize(width: 190, height: 250)
                     let img: UIImage?
                     if let pdfName = page.pdfAssetFilename,
-                       let pdfIdx = page.pdfPageIndex,
-                       let sourcePDF = PagesReaderPDFCache.sourcePDF(forFilename: pdfName, assetDirectory: dir),
-                       let pdfPage = sourcePDF.page(at: pdfIdx) {
-                        img = pdfPage.thumbnail(of: size, for: .cropBox)
+                       let pdfIdx = page.pdfPageIndex {
+                        // Render through the serialized pipeline's own `PDFDocument`
+                        // instead of sharing `PagesReaderPDFCache.sourcePDF`, which the
+                        // main-thread `PDFView` also drives.
+                        img = VeritasThumbnailPipeline.shared.pdfThumbnailImage(
+                            at: PDFAndExportManager.resolveAssetURL(filename: pdfName, assetDirectory: dir),
+                            pageIndex: pdfIdx,
+                            size: size
+                        )
                     } else if let nativePDF = PagesReaderPDFCache.nativeSinglePagePDF(
                         docID: doc.id,
                         pageIndex: idx,
@@ -1713,7 +1718,7 @@ private struct ReaderOverviewThumbnailCell: View {
                         img = nil
                     }
                     if let img {
-                        PagesReaderPDFCache.overviewThumbnails.setObject(img, forKey: key)
+                        PagesReaderPDFCache.overviewThumbnails.setObject(img, forKey: key as NSString)
                     }
                     cont.resume(returning: img)
                 }
