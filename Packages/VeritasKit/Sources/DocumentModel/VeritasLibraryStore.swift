@@ -28,12 +28,19 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     public let thumbnailsDirectory: URL
     private let manifestURL: URL
     private let linksAndTagsIndexURL: URL
-    private let encoder: JSONEncoder
-    private let decoder: JSONDecoder
     private let ioQueue = DispatchQueue(label: "com.veritas.library.io", qos: .utility)
-    private var pendingDocSaves: [UUID: DispatchWorkItem] = [:]
+    private let ioQueueSpecificKey = DispatchSpecificKey<UInt8>()
+    private struct PendingDocSave {
+        let document: VeritasDocument
+        let workItem: DispatchWorkItem
+        let token: UUID
+    }
+    private var pendingDocSaves: [UUID: PendingDocSave] = [:]
+    private var pendingManifest: LibraryManifest?
     private var pendingManifestSave: DispatchWorkItem?
+    private var pendingManifestToken: UUID?
     private var pendingLinksTagsSave: DispatchWorkItem?
+    private var deferredLinksAndTagsRebuildScheduled = false
     private var cachedExcerptLinksByDocID: [UUID: [VeritasDeepLinkSource]] = [:]
     private let linksTagsLock = NSLock()
     private var cachedLinksAndTagsIndex: LinksAndTagsDiskIndex?
@@ -113,46 +120,69 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         self.manifestURL = base.appendingPathComponent("manifest.json")
         self.linksAndTagsIndexURL = base.appendingPathComponent("links_and_tags_index.json")
 
-        let enc = JSONEncoder()
-        enc.dateEncodingStrategy = .iso8601
-        self.encoder = enc
-
-        let dec = JSONDecoder()
-        dec.dateDecodingStrategy = .iso8601
-        self.decoder = dec
+        // Queue-specific marker lets nested flushes detect they already run on `ioQueue`
+        // and execute inline instead of deadlocking on a recursive `ioQueue.sync`.
+        ioQueue.setSpecific(key: ioQueueSpecificKey, value: 1)
 
         try? FileManager.default.createDirectory(at: notesDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: thumbnailsDirectory, withIntermediateDirectories: true)
     }
 
+    // MARK: - Thread-Safe Coders
+
+    // Foundation JSON coders are not thread-safe; `ioQueue`, the main thread, and
+    // background tasks all encode/decode here, so every call gets a fresh instance.
+    private func makeEncoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }
+
+    private func makeDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+
+    /// True while the calling thread is already executing work on `ioQueue`,
+    /// so nested flushes can run inline instead of calling `ioQueue.sync` (deadlock).
+    private var isExecutingOnIOQueue: Bool {
+        DispatchQueue.getSpecific(key: ioQueueSpecificKey) != nil
+    }
+
     public func loadManifestOrBootstrap() -> LibraryManifest {
         if let data = try? Data(contentsOf: manifestURL),
-           var loaded = try? decoder.decode(LibraryManifest.self, from: data) {
+           var loaded = try? makeDecoder().decode(LibraryManifest.self, from: data) {
             var didMutate = false
             // Guarantee a default "Welcome" folder exists and all active notes belong inside a folder
             if loaded.subjects.isEmpty {
                 loaded.subjects.append(LibrarySubject(name: "Welcome", colorHex: "#D33157", sortOrder: 0))
                 didMutate = true
             }
+            let validSubjectIDs = Set(loaded.subjects.map(\.id))
             if let fallbackSubjectID = loaded.subjects.first(where: { $0.name == "Welcome" })?.id ?? loaded.subjects.first?.id {
-                for i in loaded.summaries.indices where loaded.summaries[i].subjectId == nil && loaded.summaries[i].deletedAt == nil {
-                    loaded.summaries[i].subjectId = fallbackSubjectID
-                    didMutate = true
+                for i in loaded.summaries.indices where loaded.summaries[i].deletedAt == nil {
+                    let subjectID = loaded.summaries[i].subjectId
+                    // Imported/legacy notes can point at a deleted divider folder; re-home them
+                    // so they never become invisible in the library grid.
+                    if subjectID == nil || !validSubjectIDs.contains(subjectID!) {
+                        loaded.summaries[i].subjectId = fallbackSubjectID
+                        didMutate = true
+                    }
                 }
             }
-            // Purge items deleted over 30 days ago
+            // Purge items deleted over 30 days ago through the full deletion pipeline
+            // (pending saves, links/tags index, notifications), not a raw file unlink.
             let cutoff = Date().addingTimeInterval(-30 * 24 * 3600)
             let expiredIds = Set(loaded.summaries.compactMap { s in
                 (s.deletedAt != nil && s.deletedAt! < cutoff) ? s.id : nil
             })
             if !expiredIds.isEmpty {
                 for id in expiredIds {
-                    try? FileManager.default.removeItem(at: noteURL(for: id))
-                    removeThumbnails(for: id)
+                    try? deleteDocumentPermanently(id: id)
                 }
                 loaded.summaries.removeAll { expiredIds.contains($0.id) }
-                _ = cleanUpUnusedAssets()
                 didMutate = true
             }
             if didMutate {
@@ -191,7 +221,9 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         try ioQueue.sync {
             pendingManifestSave?.cancel()
             pendingManifestSave = nil
-            let data = try encoder.encode(manifest)
+            pendingManifest = nil
+            pendingManifestToken = nil
+            let data = try makeEncoder().encode(manifest)
             try data.write(to: manifestURL, options: .atomic)
         }
     }
@@ -201,10 +233,19 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         ioQueue.async { [weak self] in
             guard let self else { return }
             self.pendingManifestSave?.cancel()
+            self.pendingManifest = manifest
+            let token = UUID()
+            self.pendingManifestToken = token
             let item = DispatchWorkItem { [weak self] in
                 guard let self else { return }
-                if let data = try? self.encoder.encode(manifest) {
+                if let data = try? self.makeEncoder().encode(manifest) {
                     try? data.write(to: self.manifestURL, options: .atomic)
+                }
+                // Keep the pending snapshot in sync so `flushPendingSaves` never
+                // re-writes a manifest that is already on disk.
+                if self.pendingManifestToken == token {
+                    self.pendingManifest = nil
+                    self.pendingManifestToken = nil
                 }
             }
             self.pendingManifestSave = item
@@ -620,6 +661,9 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     /// Returns the number of files removed and bytes reclaimed for the Settings report.
     @discardableResult
     public func cleanUpUnusedAssets(additionalReferencedNames: Set<String> = []) -> (fileCount: Int, bytesFreed: Int64) {
+        // Persist debounced note edits first so freshly imported PDFs/images are
+        // referenced on disk before we decide which assets are orphans.
+        flushPendingSaves()
         let fm = FileManager.default
         var referenced = referencedAssetFilenames()
         referenced.formUnion(additionalReferencedNames)
@@ -667,7 +711,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         if let cached = cachedExcerptLinksByDocID[document.id] {
             oldLinks = cached
         } else if let data = try? Data(contentsOf: noteURL(for: document.id)),
-                  let prevDoc = try? decoder.decode(VeritasDocument.self, from: data) {
+                  let prevDoc = try? makeDecoder().decode(VeritasDocument.self, from: data) {
             oldLinks = prevDoc.effectiveOutgoingDeepLinkSources()
         } else {
             oldLinks = []
@@ -680,10 +724,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     public func saveDocument(_ document: VeritasDocument) throws {
         var affectedBacklinks: Set<UUID>?
         try ioQueue.sync {
-            pendingDocSaves[document.id]?.cancel()
+            pendingDocSaves[document.id]?.workItem.cancel()
             pendingDocSaves.removeValue(forKey: document.id)
             affectedBacklinks = detectBacklinkChangeLocked(for: document)
-            let data = try encoder.encode(document)
+            let data = try makeEncoder().encode(document)
             try data.write(to: noteURL(for: document.id), options: .atomic)
         }
         upsertLinksAndTagsEntry(for: document, immediateDiskSave: true)
@@ -702,10 +746,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         upsertLinksAndTagsEntry(for: document, immediateDiskSave: false)
         ioQueue.async { [weak self] in
             guard let self else { return }
-            self.pendingDocSaves[docID]?.cancel()
+            self.pendingDocSaves[docID]?.workItem.cancel()
             self.pendingDocSaves.removeValue(forKey: docID)
             if let affected = self.detectBacklinkChangeLocked(for: document), !affected.isEmpty {
-                if let data = try? self.encoder.encode(document) {
+                if let data = try? self.makeEncoder().encode(document) {
                     try? data.write(to: url, options: .atomic)
                 }
                 DispatchQueue.main.async {
@@ -713,20 +757,82 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                 }
                 return
             }
+            let token = UUID()
             let item = DispatchWorkItem { [weak self] in
                 guard let self else { return }
-                if let data = try? self.encoder.encode(document) {
+                if let data = try? self.makeEncoder().encode(document) {
                     try? data.write(to: url, options: .atomic)
                 }
+                // Drop our pending snapshot only if a newer schedule hasn't replaced it.
+                if self.pendingDocSaves[docID]?.token == token {
+                    self.pendingDocSaves.removeValue(forKey: docID)
+                }
             }
-            self.pendingDocSaves[docID] = item
+            self.pendingDocSaves[docID] = PendingDocSave(document: document, workItem: item, token: token)
             self.ioQueue.asyncAfter(deadline: .now() + adaptiveDebounce, execute: item)
         }
     }
 
+    /// Synchronously drains debounced writes so callers can never observe stale JSON on disk.
+    /// Pass a `noteID` to flush a single note, or `nil` to flush documents, the manifest,
+    /// and the links/tags index. Re-entrancy aware: safe to call from inside `ioQueue` work.
+    public func flushPendingSaves(for noteID: UUID? = nil) {
+        if isExecutingOnIOQueue {
+            flushPendingSavesLocked(for: noteID)
+        } else {
+            ioQueue.sync {
+                flushPendingSavesLocked(for: noteID)
+            }
+        }
+    }
+
+    /// Must only run while already executing on `ioQueue` (or inside a `ioQueue.sync` block).
+    private func flushPendingSavesLocked(for noteID: UUID?) {
+        if let noteID {
+            guard let pending = pendingDocSaves[noteID] else { return }
+            pending.workItem.cancel()
+            pendingDocSaves.removeValue(forKey: noteID)
+            if let data = try? makeEncoder().encode(pending.document) {
+                try? data.write(to: noteURL(for: noteID), options: .atomic)
+            }
+            return
+        }
+
+        let documents = pendingDocSaves
+        pendingDocSaves.removeAll()
+        for pending in documents.values {
+            pending.workItem.cancel()
+            if let data = try? makeEncoder().encode(pending.document) {
+                try? data.write(to: noteURL(for: pending.document.id), options: .atomic)
+            }
+        }
+
+        pendingManifestSave?.cancel()
+        pendingManifestSave = nil
+        if let manifest = pendingManifest {
+            pendingManifest = nil
+            pendingManifestToken = nil
+            if let data = try? makeEncoder().encode(manifest) {
+                try? data.write(to: manifestURL, options: .atomic)
+            }
+        }
+
+        pendingLinksTagsSave?.cancel()
+        pendingLinksTagsSave = nil
+        linksTagsLock.lock()
+        let indexSnapshot = cachedLinksAndTagsIndex
+        linksTagsLock.unlock()
+        if let indexSnapshot, let data = try? makeEncoder().encode(indexSnapshot) {
+            try? data.write(to: linksAndTagsIndexURL, options: .atomic)
+        }
+    }
+
     public func loadDocument(id: UUID) throws -> VeritasDocument {
+        // Flush first: reopening a note or opening it in Split View right after an
+        // edit must never read stale pre-edit JSON from disk.
+        flushPendingSaves(for: id)
         let data = try Data(contentsOf: noteURL(for: id))
-        var document = try decoder.decode(VeritasDocument.self, from: data)
+        var document = try makeDecoder().decode(VeritasDocument.self, from: data)
         // Self-heal ghost ink/shapes that older builds saved.
         document.sanitizeCanvasElements()
         let links = document.effectiveOutgoingDeepLinkSources()
@@ -972,7 +1078,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     }
 
     private func writeLinksAndTagsIndexToDisk(_ index: LinksAndTagsDiskIndex) {
-        if let data = try? encoder.encode(index) {
+        if let data = try? makeEncoder().encode(index) {
             try? data.write(to: linksAndTagsIndexURL, options: .atomic)
         }
     }
@@ -999,6 +1105,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                 if let snapshot {
                     self.writeLinksAndTagsIndexToDisk(snapshot)
                 }
+                self.pendingLinksTagsSave = nil
             }
             self.pendingLinksTagsSave = item
             self.ioQueue.asyncAfter(deadline: .now() + 0.5, execute: item)
@@ -1013,31 +1120,70 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         }
         linksTagsLock.unlock()
 
+        let diskIndex: LinksAndTagsDiskIndex? = {
+            guard let data = try? Data(contentsOf: linksAndTagsIndexURL),
+                  let decoded = try? makeDecoder().decode(LinksAndTagsDiskIndex.self, from: data),
+                  decoded.schemaVersion == Self.linksAndTagsIndexSchemaVersion else { return nil }
+            return decoded
+        }()
+
         let diskCount = noteFileCountOnDisk()
-        var resolved: LinksAndTagsDiskIndex?
-        if let data = try? Data(contentsOf: linksAndTagsIndexURL),
-           let decoded = try? decoder.decode(LinksAndTagsDiskIndex.self, from: data),
-           decoded.schemaVersion == Self.linksAndTagsIndexSchemaVersion,
-           decoded.entries.count == diskCount,
-           (expectedSummaryCount == nil || decoded.entries.count == expectedSummaryCount) {
-            resolved = decoded
+        if let diskIndex,
+           diskIndex.entries.count == diskCount,
+           (expectedSummaryCount == nil || diskIndex.entries.count == expectedSummaryCount) {
+            linksTagsLock.lock()
+            if let concurrent = cachedLinksAndTagsIndex {
+                linksTagsLock.unlock()
+                return concurrent
+            }
+            cachedLinksAndTagsIndex = diskIndex
+            linksTagsLock.unlock()
+            return diskIndex
         }
 
-        if resolved == nil {
-            let rebuilt = rebuildLinksAndTagsIndexFromDisk()
-            writeLinksAndTagsIndexToDisk(rebuilt)
-            resolved = rebuilt
+        if Thread.isMainThread {
+            // Never freeze the main thread rebuilding the entire library: serve the best
+            // available disk snapshot now and refresh via one deduplicated background rebuild.
+            scheduleDeferredLinksAndTagsRebuild()
+            return diskIndex ?? LinksAndTagsDiskIndex()
         }
 
-        let finalIndex = resolved!
+        let rebuilt = rebuildLinksAndTagsIndexFromDisk()
+        writeLinksAndTagsIndexToDisk(rebuilt)
         linksTagsLock.lock()
         if let concurrent = cachedLinksAndTagsIndex {
             linksTagsLock.unlock()
             return concurrent
         }
-        cachedLinksAndTagsIndex = finalIndex
+        cachedLinksAndTagsIndex = rebuilt
         linksTagsLock.unlock()
-        return finalIndex
+        return rebuilt
+    }
+
+    /// Kicks off a single background rebuild of the links/tags index when the main-thread
+    /// read path found a missing or stale disk cache.
+    private func scheduleDeferredLinksAndTagsRebuild() {
+        linksTagsLock.lock()
+        if deferredLinksAndTagsRebuildScheduled {
+            linksTagsLock.unlock()
+            return
+        }
+        deferredLinksAndTagsRebuildScheduled = true
+        linksTagsLock.unlock()
+
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            let rebuilt = self.rebuildLinksAndTagsIndexFromDisk()
+            self.linksTagsLock.lock()
+            self.cachedLinksAndTagsIndex = rebuilt
+            self.deferredLinksAndTagsRebuildScheduled = false
+            self.linksTagsLock.unlock()
+            self.writeLinksAndTagsIndexToDisk(rebuilt)
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: nil)
+                NotificationCenter.default.post(name: Notification.Name("VeritasPageTagsDidChange"), object: nil)
+            }
+        }
     }
 
     private func scheduleLinksAndTagsWarmup(expectedSummaryCount: Int) {
@@ -1054,7 +1200,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                 return
             }
             if let data = try? Data(contentsOf: self.linksAndTagsIndexURL),
-               let decoded = try? self.decoder.decode(LinksAndTagsDiskIndex.self, from: data),
+               let decoded = try? self.makeDecoder().decode(LinksAndTagsDiskIndex.self, from: data),
                decoded.schemaVersion == Self.linksAndTagsIndexSchemaVersion,
                decoded.entries.count == diskCount,
                decoded.entries.count == expectedSummaryCount {
@@ -1126,23 +1272,62 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     private func syncLinksAndTagsDeletionFlags(from summaries: [NoteCardSummary]) {
         let deletedByID = Dictionary(uniqueKeysWithValues: summaries.map { ($0.id.uuidString, $0.deletedAt != nil) })
-        var didMutate = false
+
         linksTagsLock.lock()
-        if var idx = cachedLinksAndTagsIndex {
-            for (key, isDel) in deletedByID {
-                if var entry = idx.entries[key], entry.isDeleted != isDel {
-                    entry.isDeleted = isDel
-                    idx.entries[key] = entry
+        if var index = cachedLinksAndTagsIndex {
+            var didMutate = false
+            var affectedNoteIDs = Set<UUID>()
+            for (key, isDeleted) in deletedByID {
+                if var entry = index.entries[key], entry.isDeleted != isDeleted {
+                    entry.isDeleted = isDeleted
+                    index.entries[key] = entry
+                    affectedNoteIDs.formUnion(entry.outgoingLinks.map(\.sourceNoteID))
                     didMutate = true
                 }
             }
             if didMutate {
-                cachedLinksAndTagsIndex = idx
+                cachedLinksAndTagsIndex = index
             }
+            linksTagsLock.unlock()
+
+            if didMutate {
+                scheduleLinksAndTagsIndexDiskPersist(immediate: false)
+                if !affectedNoteIDs.isEmpty {
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affectedNoteIDs)
+                    }
+                }
+            }
+            return
         }
         linksTagsLock.unlock()
-        if didMutate {
-            scheduleLinksAndTagsIndexDiskPersist(immediate: false)
+
+        // Cold cache (e.g. first launch): load/flip/persist off the main thread, then notify.
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            let loaded = self.ensureLinksAndTagsIndexLoaded()
+            self.linksTagsLock.lock()
+            var index = self.cachedLinksAndTagsIndex ?? loaded
+            var didMutate = false
+            var affectedNoteIDs = Set<UUID>()
+            for (key, isDeleted) in deletedByID {
+                if var entry = index.entries[key], entry.isDeleted != isDeleted {
+                    entry.isDeleted = isDeleted
+                    index.entries[key] = entry
+                    affectedNoteIDs.formUnion(entry.outgoingLinks.map(\.sourceNoteID))
+                    didMutate = true
+                }
+            }
+            if didMutate {
+                self.cachedLinksAndTagsIndex = index
+            }
+            self.linksTagsLock.unlock()
+            guard didMutate else { return }
+            self.writeLinksAndTagsIndexToDisk(index)
+            let affectedObject: Set<UUID>? = affectedNoteIDs.isEmpty ? nil : affectedNoteIDs
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affectedObject)
+            }
         }
     }
 
@@ -1198,13 +1383,13 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     public func deleteDocumentPermanently(id: UUID) throws {
         // Cancel any debounced write so a deleted note can't reappear after cleanup.
         let affected: Set<UUID>? = ioQueue.sync {
-            pendingDocSaves[id]?.cancel()
+            pendingDocSaves[id]?.workItem.cancel()
             pendingDocSaves.removeValue(forKey: id)
             if let prev = cachedExcerptLinksByDocID.removeValue(forKey: id) {
                 return prev.isEmpty ? nil : Set(prev.map(\.sourceNoteID))
             }
             if let data = try? Data(contentsOf: noteURL(for: id)),
-               let doc = try? decoder.decode(VeritasDocument.self, from: data) {
+               let doc = try? makeDecoder().decode(VeritasDocument.self, from: data) {
                 let links = doc.effectiveOutgoingDeepLinkSources()
                 return links.isEmpty ? nil : Set(links.map(\.sourceNoteID))
             }
