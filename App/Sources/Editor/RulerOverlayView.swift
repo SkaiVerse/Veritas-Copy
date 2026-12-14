@@ -56,6 +56,7 @@ public struct RulerOverlayView: View {
 
     @State private var dragStartCenter: CGPoint?
     @State private var compassBaseAngle: Double?
+    @State private var rotationGestureBaseAngle: Double?
     @State private var showAngleEditor = false
     @State private var angleInputText = ""
 
@@ -309,12 +310,13 @@ public struct RulerOverlayView: View {
         .simultaneousGesture(
             RotationGesture()
                 .onChanged { delta in
-                    if compassBaseAngle == nil { compassBaseAngle = angleDegrees }
-                    if let base = compassBaseAngle {
+                    onInteraction?()
+                    if rotationGestureBaseAngle == nil { rotationGestureBaseAngle = angleDegrees }
+                    if let base = rotationGestureBaseAngle {
                         angleDegrees = base + delta.degrees
                     }
                 }
-                .onEnded { _ in compassBaseAngle = nil }
+                .onEnded { _ in rotationGestureBaseAngle = nil }
         )
     }
 }

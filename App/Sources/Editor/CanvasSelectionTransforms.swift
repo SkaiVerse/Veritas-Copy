@@ -236,7 +236,7 @@ public enum CanvasSelectionTransforms {
         }
         if !selection.shapes.isEmpty {
             for s in doc.shapes where selection.shapes.contains(s.id) {
-                refs.append(SelectionElementRef(kind: .shape, id: s.id, rect: s.rect, groupID: s.groupID))
+                refs.append(SelectionElementRef(kind: .shape, id: s.id, rect: tightBoundingRect(for: s), groupID: s.groupID))
             }
         }
         if !selection.textBoxes.isEmpty {
@@ -506,6 +506,7 @@ public enum CanvasSelectionTransforms {
                 for n in doc.mindMaps[i].nodes.indices {
                     doc.mindMaps[i].nodes[n].position = doc.mindMaps[i].nodes[n].position + d
                 }
+                if let pg = reassignPage(mindMapBoundingRect(doc.mindMaps[i])) { doc.mindMaps[i].pageIndex = pg }
             }
             for i in doc.pins.indices {
                 guard let d = deltas[doc.pins[i].id] else { continue }
@@ -552,13 +553,16 @@ public enum CanvasSelectionTransforms {
         public var stickers: [StickerObject] = []
         public var mediaEmbeds: [MediaEmbedObject] = []
         public var tapes: [TapeStrip] = []
+        public var mindMaps: [VeritasMindMapObject] = []
+        public var pins: [VeritasPinObject] = []
         public var tables: [VeritasTableObject] = []
         public var pages: [VeritasPage] = []
 
         public var isEmpty: Bool {
             strokes.isEmpty && shapes.isEmpty && textBoxes.isEmpty &&
             images.isEmpty && stickers.isEmpty && mediaEmbeds.isEmpty &&
-            tapes.isEmpty && tables.isEmpty && pages.isEmpty
+            tapes.isEmpty && mindMaps.isEmpty && pins.isEmpty &&
+            tables.isEmpty && pages.isEmpty
         }
 
         public init() {}
@@ -587,6 +591,12 @@ public enum CanvasSelectionTransforms {
         }
         if !selection.tapes.isEmpty {
             snap.tapes = doc.tapes.filter { selection.tapes.contains($0.id) }
+        }
+        if !selection.mindMaps.isEmpty {
+            snap.mindMaps = doc.mindMaps.filter { selection.mindMaps.contains($0.id) }
+        }
+        if !selection.pins.isEmpty {
+            snap.pins = doc.pins.filter { selection.pins.contains($0.id) }
         }
         if !selection.tables.isEmpty {
             snap.tables = doc.tables.filter { selection.tables.contains($0.id) }
@@ -701,6 +711,28 @@ public enum CanvasSelectionTransforms {
                 if let pg = reassignPage(tapeBoundingRect(tape)) { doc.tapes[i].pageIndex = pg }
             }
         }
+        if !snapshot.mindMaps.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.mindMaps.map { ($0.id, $0) })
+            for i in doc.mindMaps.indices {
+                guard let base = byID[doc.mindMaps[i].id] else { continue }
+                var mapObject = base
+                for n in mapObject.nodes.indices {
+                    mapObject.nodes[n].position = map(mapObject.nodes[n].position)
+                }
+                doc.mindMaps[i] = mapObject
+                if let pg = reassignPage(mindMapBoundingRect(mapObject)) { doc.mindMaps[i].pageIndex = pg }
+            }
+        }
+        if !snapshot.pins.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.pins.map { ($0.id, $0) })
+            for i in doc.pins.indices {
+                guard let base = byID[doc.pins[i].id] else { continue }
+                var pin = base
+                pin.position = map(base.position)
+                doc.pins[i] = pin
+                if let pg = reassignPage(pinBoundingRect(pin)) { doc.pins[i].pageIndex = pg }
+            }
+        }
         if !snapshot.tables.isEmpty {
             let byID = Dictionary(uniqueKeysWithValues: snapshot.tables.map { ($0.id, $0) })
             for i in doc.tables.indices {
@@ -726,6 +758,7 @@ public enum CanvasSelectionTransforms {
                 doc.pages[i].height = max(1.0, scaled.height)
             }
         }
+        UniversalConnectorHelper.syncAttachedArrows(in: &doc, pageIndexForPoint: pageIndexForPoint)
     }
 
     // MARK: - Geometry helpers
@@ -1210,7 +1243,7 @@ public enum UniversalConnectorHelper {
             items.append((med.id, .mediaEmbed, med.rect, 0, med.zOrder))
         }
         for st in doc.stickers {
-            items.append((st.id, .sticker, st.rect, 0, st.zOrder))
+            items.append((st.id, .sticker, st.rect, st.rotation, st.zOrder))
         }
         for box in doc.textBoxes {
             items.append((box.id, .textBox, box.rect, 0, box.zOrder))

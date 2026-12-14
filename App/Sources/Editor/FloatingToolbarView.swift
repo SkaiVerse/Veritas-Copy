@@ -1050,15 +1050,15 @@ public struct FloatingToolbarView: View {
             }
         case .highlighter:
             if styleState.quickHighlighterColors.indices.contains(index) {
-                styleState.quickHighlighterColors[index] = ColorRGBA(r: color.r, g: color.g, b: color.b, a: 0.42)
+                styleState.quickHighlighterColors[index] = ColorRGBA(r: color.r, g: color.g, b: color.b, a: max(0.05, min(1.0, color.a)))
             }
         case .tape:
             if styleState.quickTapeColors.indices.contains(index) {
-                styleState.quickTapeColors[index] = ColorRGBA(r: color.r, g: color.g, b: color.b, a: 1.0)
+                styleState.quickTapeColors[index] = ColorRGBA(r: color.r, g: color.g, b: color.b, a: max(0.05, min(1.0, color.a)))
             }
         case .pointer:
             if styleState.quickPointerColors.indices.contains(index) {
-                styleState.quickPointerColors[index] = ColorRGBA(r: color.r, g: color.g, b: color.b, a: 1.0)
+                styleState.quickPointerColors[index] = ColorRGBA(r: color.r, g: color.g, b: color.b, a: max(0.05, min(1.0, color.a)))
             }
         }
     }
@@ -1353,6 +1353,7 @@ public struct FloatingToolbarView: View {
 
             // Fill Color button (24-color palette + No Fill, Tools.mp4 1:21)
             Button {
+                if let fill = styleState.shapeFillColor { shapeFillCustomColor = Color(rgba: fill) }
                 showShapeFillPopover.toggle()
             } label: {
                 ZStack {
@@ -1380,6 +1381,7 @@ public struct FloatingToolbarView: View {
 
             // Stroke Color/Width/Style button (Tools.mp4 1:17)
             Button {
+                shapeStrokeCustomColor = Color(rgba: styleState.shapeStrokeColor)
                 showShapeStrokePopover.toggle()
             } label: {
                 Circle()
@@ -2012,7 +2014,7 @@ public struct FloatingToolbarView: View {
     }
 
     private func displaySwatchColor(_ color: ColorRGBA) -> ColorRGBA {
-        if isDarkPaper && contentMatchesTheme && activeTool != .highlighter {
+        if isDarkPaper && contentMatchesTheme && activeTool != .highlighter && activeTool != .tape && activeTool != .pointer {
             return color.invertedForDarkPaper()
         }
         return color
