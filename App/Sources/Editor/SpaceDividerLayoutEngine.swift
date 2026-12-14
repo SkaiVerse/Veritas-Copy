@@ -204,8 +204,10 @@ enum SpaceDividerLayoutEngine {
             }
         }
 
+        let pagesSnapshot = doc.pages
+        let layoutMode = doc.layoutMode
         UniversalConnectorHelper.syncAttachedArrows(in: &doc) { pt in
-            pageIndex(forPoint: pt, in: doc)
+            pageIndex(forPoint: pt, pages: pagesSnapshot, layoutMode: layoutMode)
         }
 
         let appliedDelta = dragAmount * sign
@@ -744,10 +746,14 @@ enum SpaceDividerLayoutEngine {
     }
 
     private static func pageIndex(forPoint pt: Vec2, in doc: VeritasDocument) -> Int {
-        guard doc.layoutMode != .whiteboard, !doc.pages.isEmpty else { return 0 }
+        pageIndex(forPoint: pt, pages: doc.pages, layoutMode: doc.layoutMode)
+    }
+
+    private static func pageIndex(forPoint pt: Vec2, pages: [VeritasPage], layoutMode: CanvasLayoutMode) -> Int {
+        guard layoutMode != .whiteboard, !pages.isEmpty else { return 0 }
         var y = 0.0
-        for (idx, pg) in doc.pages.enumerated() {
-            if pt.y <= y + pg.height + (interPageGap * 0.5) || idx == doc.pages.count - 1 {
+        for (idx, pg) in pages.enumerated() {
+            if pt.y <= y + pg.height + (interPageGap * 0.5) || idx == pages.count - 1 {
                 return idx
             }
             y += pg.height + interPageGap
