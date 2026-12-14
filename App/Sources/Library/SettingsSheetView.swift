@@ -277,13 +277,17 @@ public struct SettingsSheetView: View {
                     } label: {
                         Label("Sync Now (Incremental)", systemImage: "arrow.clockwise")
                     }
+                    .disabled(backupManager.isBusy)
 
                     Button {
-                        let count = backupManager.restoreFromCloudFolder(into: store, conflictPolicy: .keepNewer)
-                        if count > 0 { onRestoreCompleted(count) }
+                        Task { @MainActor in
+                            let count = await backupManager.restoreFromCloudFolder(into: store, conflictPolicy: .keepNewer)
+                            if count > 0 { onRestoreCompleted(count) }
+                        }
                     } label: {
                         Label("Restore Missing / Newer from Connected Folder", systemImage: "square.and.arrow.down")
                     }
+                    .disabled(backupManager.isBusy)
 
                     Button("Turn Off Auto-Sync", role: .destructive) {
                         backupManager.clearBookmark()
@@ -320,27 +324,43 @@ public struct SettingsSheetView: View {
             }
 
             Section {
+                if backupManager.isBusy {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text(backupManager.statusMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Button {
-                    if let prepared = backupManager.preparePortableZipBackup(store: store) {
-                        pendingCloudBackupShareURL = prepared.url
+                    Task { @MainActor in
+                        if let prepared = await backupManager.preparePortableZipBackup(store: store) {
+                            pendingCloudBackupShareURL = prepared.url
+                        }
                     }
                 } label: {
                     Label("Export Portable Backup (.zip)...", systemImage: "archivebox.fill")
                 }
+                .disabled(backupManager.isBusy)
 
                 Button {
                     showArchiveConflictDialog = true
                 } label: {
                     Label("Restore from Portable Backup (.zip / .veritasbackup)...", systemImage: "arrow.down.doc")
                 }
+                .disabled(backupManager.isBusy)
 
                 Button {
-                    if let prepared = backupManager.prepareBackupStagingFolder(store: store) {
-                        pendingBackupExport = prepared
+                    Task { @MainActor in
+                        if let prepared = await backupManager.prepareBackupStagingFolder(store: store) {
+                            pendingBackupExport = prepared
+                        }
                     }
                 } label: {
                     Label("Export Backup Folder (Notes + Assets) to Files...", systemImage: "folder.badge.gearshape")
                 }
+                .disabled(backupManager.isBusy)
             } header: {
                 Text("Portable Single-File Backup")
             } footer: {
@@ -374,23 +394,29 @@ public struct SettingsSheetView: View {
                 }
 
                 Button {
-                    _ = backupManager.deduplicateExistingLibrary(store: store)
+                    Task { @MainActor in
+                        _ = await backupManager.deduplicateExistingLibrary(store: store)
+                    }
                 } label: {
                     Label("Deduplicate Existing Library", systemImage: "square.stack.3d.down.right")
                 }
+                .disabled(backupManager.isBusy)
 
                 Button {
                     if !manifest.settings.autoExportReadablePDFsOnBackup && breakdown.subjectsMirrorFileCount > 0 {
                         showSubjectsCleanupConfirm = true
                     } else {
-                        _ = backupManager.cleanUpUnusedAssetsAndMirrors(
-                            store: store,
-                            deleteSubjectsMirrors: !manifest.settings.autoExportReadablePDFsOnBackup
-                        )
+                        Task { @MainActor in
+                            _ = await backupManager.cleanUpUnusedAssetsAndMirrors(
+                                store: store,
+                                deleteSubjectsMirrors: !manifest.settings.autoExportReadablePDFsOnBackup
+                            )
+                        }
                     }
                 } label: {
                     Label("Clean Up Unused Assets & Mirrors", systemImage: "trash.slash")
                 }
+                .disabled(backupManager.isBusy)
 
                 if let ocrIndexer {
                     Button {
@@ -445,8 +471,8 @@ public struct SettingsSheetView: View {
                 Text("Deduplicate Existing Library moves older per-note PDF & media copies into shared Assets/<sha256>, updates notes, and deletes redundant duplicates.")
             }
         }
-        .onAppear {
-            backupManager.refreshStorageBreakdown(store: store)
+        .task {
+            await backupManager.refreshStorageBreakdown(store: store)
         }
         .confirmationDialog("Restore from Cloud Folder", isPresented: $showRestoreFolderConflictDialog, titleVisibility: .visible) {
             Button("Keep Newer Notes (Recommended)") {
@@ -478,10 +504,14 @@ public struct SettingsSheetView: View {
         }
         .confirmationDialog("Delete Unused Assets & Subjects/ Mirrors?", isPresented: $showSubjectsCleanupConfirm, titleVisibility: .visible) {
             Button("Delete Unused Assets & Subjects/ Mirrors", role: .destructive) {
-                _ = backupManager.cleanUpUnusedAssetsAndMirrors(store: store, deleteSubjectsMirrors: true)
+                Task { @MainActor in
+                    _ = await backupManager.cleanUpUnusedAssetsAndMirrors(store: store, deleteSubjectsMirrors: true)
+                }
             }
             Button("Delete Unused Assets Only") {
-                _ = backupManager.cleanUpUnusedAssetsAndMirrors(store: store, deleteSubjectsMirrors: false)
+                Task { @MainActor in
+                    _ = await backupManager.cleanUpUnusedAssetsAndMirrors(store: store, deleteSubjectsMirrors: false)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -490,26 +520,37 @@ public struct SettingsSheetView: View {
         .sheet(item: Binding(
             get: { pendingCloudBackupShareURL.map { ExportedLogItem(url: $0) } },
             set: { item in
-                if item == nil { pendingCloudBackupShareURL = nil }
+                if item == nil {
+                    pendingCloudBackupShareURL = nil
+                    FilesFolderBackupManager.cleanupTemporaryBackupArchives()
+                }
             }
         )) { item in
             SettingsLogShareSheet(activityItems: [item.url])
         }
         .sheet(isPresented: $showRestoreBackupFileSheet) {
             BackupArchiveImportPickerView { pickedURL in
-                let count = backupManager.restoreSingleFileCloudBackup(
-                    from: pickedURL,
-                    into: store,
-                    conflictPolicy: pendingRestoreConflictPolicy
-                )
-                if count > 0 {
-                    onRestoreCompleted(count)
+                Task { @MainActor in
+                    let count = await backupManager.restoreSingleFileCloudBackup(
+                        from: pickedURL,
+                        into: store,
+                        conflictPolicy: pendingRestoreConflictPolicy
+                    )
+                    if count > 0 {
+                        onRestoreCompleted(count)
+                    }
                 }
             }
         }
         .sheet(isPresented: Binding(
             get: { pendingBackupExport != nil },
-            set: { if !$0 { pendingBackupExport = nil } }
+            set: { isPresented in
+                if !isPresented {
+                    pendingBackupExport = nil
+                    backupManager.cleanupBackupStagingFolder()
+                    FilesFolderBackupManager.cleanupTemporaryBackupArchives()
+                }
+            }
         )) {
             if let exp = pendingBackupExport {
                 BackupExportPickerView(exportURL: exp.url) { picked in
