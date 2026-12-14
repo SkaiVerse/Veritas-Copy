@@ -116,9 +116,9 @@ fragment float4 inkFragmentShader(
         // Fine realistic graphite grain: crisp concentrated tip upright -> soft feathery charcoal shading tilted
         // Wrap infinite-whiteboard coordinates into a periodic domain so the
         // procedural graphite grain never degrades into float banding at large
-        // world positions (512pt tile, negatives normalized into [0, 512)).
-        float2 wp = fmod(in.worldPos, float2(512.0f));
-        wp = select(wp, wp + 512.0f, wp < 0.0f);
+        // world positions (16384pt tile, negatives normalized into [0, 16384)).
+        float2 wp = fmod(in.worldPos, float2(16384.0f));
+        wp = select(wp, wp + 16384.0f, wp < 0.0f);
         float2 wpR1 = float2(wp.x * 0.866025f - wp.y * 0.5f, wp.x * 0.5f + wp.y * 0.866025f);
         float2 wpR2 = float2(wp.x * 0.642788f + wp.y * 0.766044f, -wp.x * 0.766044f + wp.y * 0.642788f);
         float gMacro = valueNoise(wp * 0.95f);
