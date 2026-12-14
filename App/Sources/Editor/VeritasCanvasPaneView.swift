@@ -161,6 +161,7 @@ struct VeritasCanvasPaneView: View {
     @State var pdfHandleDragBaseAnchor: Vec2? = nil
     @State var lookupDictionaryItem: PDFDictionaryLookupItem? = nil
     @State var backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:]
+    @State var showLocalBacklinksPopover = false
     @State var hideNewNoteQuickBar = false
 
     @State var selectedShapeID: UUID?
@@ -1006,6 +1007,7 @@ struct VeritasCanvasPaneView: View {
                             case "sticker": selectedStickerID = itemID
                             case "media": selectedMediaEmbedID = itemID
                             case "pdf": selectedWhiteboardPDFPageID = itemID
+                            case "textbox": selectedTextBoxID = itemID
                             default: break
                             }
                         },
@@ -1030,9 +1032,16 @@ struct VeritasCanvasPaneView: View {
                             lassoSelectedPDFPageIDs = pdfPageIDs
                             recomputeLassoSelectionBounds()
                         },
+                        onSelectExcerptTextBoxes: { textBoxIDs in
+                            lassoSelectedTextBoxIDs = textBoxIDs
+                            recomputeLassoSelectionBounds()
+                        },
                         onClearItemSelection: {
                             focusPane()
+                            highlightedHitRect = nil
                             clearLassoSelection()
+                            selectedTextBoxID = nil
+                            editingTextBoxID = nil
                             selectedImageID = nil
                             selectedStickerID = nil
                             selectedMediaEmbedID = nil
@@ -1051,13 +1060,46 @@ struct VeritasCanvasPaneView: View {
                             ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
                         },
                         onStructureChanged: {
+                            highlightedHitRect = nil
+                            if let id = selectedImageID, !document.images.contains(where: { $0.id == id }) {
+                                selectedImageID = nil
+                            }
+                            if let id = selectedTextBoxID, !document.textBoxes.contains(where: { $0.id == id }) {
+                                selectedTextBoxID = nil
+                                editingTextBoxID = nil
+                            }
+                            if let id = selectedStickerID, !document.stickers.contains(where: { $0.id == id }) {
+                                selectedStickerID = nil
+                            }
+                            if let id = selectedMediaEmbedID, !document.mediaEmbeds.contains(where: { $0.id == id }) {
+                                selectedMediaEmbedID = nil
+                            }
+                            if let id = selectedWhiteboardPDFPageID, !document.pages.contains(where: { $0.id == id }) {
+                                selectedWhiteboardPDFPageID = nil
+                            }
+                            let validImageIDs = Set(document.images.map(\.id))
+                            lassoSelectedImageIDs.removeAll { !validImageIDs.contains($0) }
+                            let validBoxIDs = Set(document.textBoxes.map(\.id))
+                            lassoSelectedTextBoxIDs.removeAll { !validBoxIDs.contains($0) }
+                            let validStickerIDs = Set(document.stickers.map(\.id))
+                            lassoSelectedStickerIDs.removeAll { !validStickerIDs.contains($0) }
+                            let validMediaIDs = Set(document.mediaEmbeds.map(\.id))
+                            lassoSelectedMediaIDs.removeAll { !validMediaIDs.contains($0) }
+                            let validPageIDs = Set(document.pages.map(\.id))
+                            lassoSelectedPDFPageIDs.removeAll { !validPageIDs.contains($0) }
+                            recomputeLassoSelectionBounds()
                             spatialIndex.rebuild(from: document.strokes)
                             canvasStructureNonce += 1
+                            refreshBacklinks()
                         },
                         backlinksByPage: backlinksByPage,
                         onJumpToBacklink: { ref in
                             focusPane()
                             onJumpToBacklink(ref)
+                        },
+                        onOpenDeepLink: { link in
+                            focusPane()
+                            onOpenDeepLink(link)
                         },
                         drawerWidth: min(260, max(140, containerSize.width - 16 - insets.leading - insets.trailing)),
                         showTopHairline: insets.top > 0,
@@ -1140,25 +1182,26 @@ struct VeritasCanvasPaneView: View {
                 .buttonStyle(.plain)
             }
 
-            let badgeLinks = currentPageBacklinks
-            if !badgeLinks.isEmpty {
-                Button {
-                    focusPane()
-                    onOpenBacklinksPopover()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.uturn.backward.circle.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("\(badgeLinks.count)")
-                            .font(.system(size: 12, weight: .bold))
-                    }
-                    .foregroundStyle(palette.accentBadgeForeground)
-                    .padding(.horizontal, 10)
-                    .frame(height: 36)
-                    .background(palette.accentBadgeBackground, in: Capsule())
-                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+            let currentLinks = currentPageBacklinks
+            let totalBacklinkCount = backlinksByPage.values.reduce(0) { $0 + $1.count }
+            VeritasBacklinksToolbarButton(
+                currentCount: currentLinks.count,
+                totalCount: totalBacklinkCount,
+                palette: palette
+            ) {
+                focusPane()
+                showLocalBacklinksPopover.toggle()
+            }
+            .popover(isPresented: $showLocalBacklinksPopover) {
+                VeritasBacklinksPopoverView(
+                    backlinksByPage: backlinksByPage,
+                    currentPageIndex: currentPageIndex,
+                    isWhiteboard: document.layoutMode == .whiteboard,
+                    palette: palette
+                ) { ref in
+                    showLocalBacklinksPopover = false
+                    onJumpToBacklink(ref)
                 }
-                .buttonStyle(.plain)
             }
         }
         .fixedSize()
@@ -4640,6 +4683,10 @@ struct VeritasCanvasPaneView: View {
 
     var selectedCanvasItemKey: String? {
         if let id = selectedImageID { return "image:\(id.uuidString)" }
+        if let id = selectedTextBoxID,
+           document.textBoxes.first(where: { $0.id == id })?.deepLinkSource != nil {
+            return "textbox:\(id.uuidString)"
+        }
         if let id = selectedStickerID { return "sticker:\(id.uuidString)" }
         if let id = selectedMediaEmbedID { return "media:\(id.uuidString)" }
         if let id = selectedWhiteboardPDFPageID { return "pdf:\(id.uuidString)" }
@@ -4650,6 +4697,8 @@ struct VeritasCanvasPaneView: View {
         var keys = Set<String>()
         if let single = selectedCanvasItemKey { keys.insert(single) }
         keys.formUnion(lassoSelectedImageIDs.map { "image:\($0.uuidString)" })
+        let excerptBoxIDs = Set(document.textBoxes.filter { $0.deepLinkSource != nil }.map(\.id))
+        keys.formUnion(lassoSelectedTextBoxIDs.filter { excerptBoxIDs.contains($0) }.map { "textbox:\($0.uuidString)" })
         keys.formUnion(lassoSelectedStickerIDs.map { "sticker:\($0.uuidString)" })
         keys.formUnion(lassoSelectedMediaIDs.map { "media:\($0.uuidString)" })
         if document.layoutMode == .whiteboard {

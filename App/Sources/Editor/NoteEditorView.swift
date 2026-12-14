@@ -875,7 +875,7 @@ public struct NoteEditorView: View {
 
     @ViewBuilder
     private var topNavLeftCluster: some View {
-        let backlinks = backlinksBadgeLinks(for: activeSplitRole)
+        let summary = backlinksSummary(for: activeSplitRole)
         HStack(spacing: 6) {
             Button(action: dismissPrimaryEditor) {
                 Image(systemName: "chevron.left")
@@ -925,27 +925,15 @@ public struct NoteEditorView: View {
                 .help("Left Pane Pages & Media")
             }
 
-            if !backlinks.isEmpty {
-                Button {
-                    showBacklinksPopover.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.uturn.backward.circle.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("\(backlinks.count)")
-                            .font(.system(size: 12, weight: .bold))
-                    }
-                    .foregroundStyle(palette.accentBadgeForeground)
-                    .padding(.horizontal, 10)
-                    .frame(height: 36)
-                    .background(palette.accentBadgeBackground, in: Capsule())
-                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-                }
-                .buttonStyle(.plain)
-                .help("Pages citing this note")
-                .popover(isPresented: $showBacklinksPopover) {
-                    backlinksPopoverContent(for: activeSplitRole)
-                }
+            VeritasBacklinksToolbarButton(
+                currentCount: summary.currentCount,
+                totalCount: summary.totalCount,
+                palette: palette
+            ) {
+                showBacklinksPopover.toggle()
+            }
+            .popover(isPresented: $showBacklinksPopover) {
+                backlinksPopoverContent(for: activeSplitRole)
             }
         }
         .fixedSize()
@@ -1202,7 +1190,7 @@ public struct NoteEditorView: View {
             },
             isInfiniteCanvas: targetDoc.layoutMode == .whiteboard,
             selectedElementCount: targetState.selectedElementCount,
-            extraHorizontalNavReserve: isDualCanvasSplit ? 156 : 0,
+            extraHorizontalNavReserve: isDualCanvasSplit ? 164 : 24,
             keyObjectAnchorID: Binding(
                 get: { commandBus.state(for: targetRole).alignmentKeyObjectID },
                 set: { commandBus.handlers(for: targetRole)?.setAlignmentKeyObject?($0) }
@@ -1832,94 +1820,34 @@ public struct NoteEditorView: View {
 
     // MARK: - Backlinks, Deep Links & Cross-Pane Excerpts
 
-    private func backlinksBadgeLinks(for role: SplitPaneRole) -> [VeritasLibraryStore.VeritasBacklinkReference] {
+    private func backlinksSummary(for role: SplitPaneRole) -> (
+        allLinks: [VeritasLibraryStore.VeritasBacklinkReference],
+        currentPageLinks: [VeritasLibraryStore.VeritasBacklinkReference],
+        totalCount: Int,
+        currentCount: Int
+    ) {
         let st = commandBus.state(for: role)
         let targetDoc = (role == .secondary ? secondaryDocument : nil) ?? document
-        let pageLinks = st.backlinksByPage[st.currentPageIndex] ?? []
-        if !pageLinks.isEmpty { return pageLinks }
-        if targetDoc.layoutMode == .whiteboard {
-            return st.backlinksByPage.keys.sorted().flatMap { st.backlinksByPage[$0] ?? [] }
-        }
-        return []
+        let allLinks = st.backlinksByPage.keys.sorted().flatMap { st.backlinksByPage[$0] ?? [] }
+        let currentPageLinks = (targetDoc.layoutMode == .whiteboard)
+            ? allLinks
+            : (st.backlinksByPage[st.currentPageIndex] ?? [])
+        return (allLinks, currentPageLinks, allLinks.count, currentPageLinks.count)
     }
 
     @ViewBuilder
     private func backlinksPopoverContent(for role: SplitPaneRole) -> some View {
         let st = commandBus.state(for: role)
-        let currentPageLinks = st.backlinksByPage[st.currentPageIndex] ?? []
-        let otherPageIndices = st.backlinksByPage.keys.filter { $0 != st.currentPageIndex }.sorted()
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "arrow.uturn.backward.circle.fill")
-                    .foregroundStyle(palette.accentBlue)
-                Text("Backlinks")
-                    .font(.headline)
-                    .foregroundStyle(palette.primaryText)
-                Spacer()
-            }
-            Divider()
-            ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if !currentPageLinks.isEmpty {
-                        Text("Citing Page \(st.currentPageIndex + 1)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.secondaryText)
-                        ForEach(currentPageLinks) { ref in
-                            backlinkRowButton(ref)
-                        }
-                    }
-                    if !otherPageIndices.isEmpty {
-                        if !currentPageLinks.isEmpty { Divider() }
-                        ForEach(otherPageIndices, id: \.self) { pIdx in
-                            let refs = st.backlinksByPage[pIdx] ?? []
-                            if !refs.isEmpty {
-                                Text("Page \(pIdx + 1) Cited By")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(palette.secondaryText)
-                                ForEach(refs) { ref in
-                                    backlinkRowButton(ref)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .frame(maxHeight: 280)
-        }
-        .padding(14)
-        .frame(width: 290)
-    }
-
-    private func backlinkRowButton(_ ref: VeritasLibraryStore.VeritasBacklinkReference) -> some View {
-        Button {
+        let targetDoc = (role == .secondary ? secondaryDocument : nil) ?? document
+        VeritasBacklinksPopoverView(
+            backlinksByPage: st.backlinksByPage,
+            currentPageIndex: st.currentPageIndex,
+            isWhiteboard: targetDoc.layoutMode == .whiteboard,
+            palette: palette
+        ) { ref in
             showBacklinksPopover = false
             navigateToBacklink(ref)
-        } label: {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: ref.previewText == "Visual Excerpt" ? "photo" : "text.quote")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(palette.accentBlue)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ref.citingNoteTitle)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.primaryText)
-                        .lineLimit(1)
-                    Text("Excerpt on p.\(ref.citingPageIndex + 1)" + (ref.previewText.isEmpty ? "" : " • \(ref.previewText)"))
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryText)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(palette.secondaryText)
-            }
-            .padding(8)
-            .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.cardBorder, lineWidth: 1))
         }
-        .buttonStyle(.plain)
     }
 
     private func navigateToDeepLink(_ link: VeritasDeepLinkSource) {

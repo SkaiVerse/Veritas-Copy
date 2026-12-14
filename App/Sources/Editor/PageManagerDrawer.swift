@@ -35,6 +35,8 @@ public struct PageManagerDrawer: View {
     public let onStructureChanged: (() -> Void)?
     public let backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]]
     public let onJumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)?
+    public let onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)?
+    public let onSelectExcerptTextBoxes: (([UUID]) -> Void)?
     public var drawerWidth: CGFloat = 260
     public var showTopHairline: Bool = false
     public var showBottomHairline: Bool = false
@@ -129,6 +131,8 @@ public struct PageManagerDrawer: View {
         onStructureChanged: (() -> Void)? = nil,
         backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:],
         onJumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)? = nil,
+        onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil,
+        onSelectExcerptTextBoxes: (([UUID]) -> Void)? = nil,
         drawerWidth: CGFloat = 260,
         showTopHairline: Bool = false,
         showBottomHairline: Bool = false,
@@ -153,6 +157,8 @@ public struct PageManagerDrawer: View {
         self.onStructureChanged = onStructureChanged
         self.backlinksByPage = backlinksByPage
         self.onJumpToBacklink = onJumpToBacklink
+        self.onOpenDeepLink = onOpenDeepLink
+        self.onSelectExcerptTextBoxes = onSelectExcerptTextBoxes
         self.drawerWidth = drawerWidth
         self.showTopHairline = showTopHairline
         self.showBottomHairline = showBottomHairline
@@ -339,10 +345,93 @@ public struct PageManagerDrawer: View {
                     .listRowBackground(palette.cardBackground)
                 }
 
+                let linkedImageExcerpts = document.images.filter { $0.deepLinkSource != nil }
+                let linkedTextExcerpts = document.textBoxes.filter { $0.deepLinkSource != nil }
+                let linkedExcerptCount = linkedImageExcerpts.count + linkedTextExcerpts.count
+
+                if linkedExcerptCount > 0 {
+                    Section("Linked Excerpts (\(linkedExcerptCount))") {
+                        ForEach(linkedImageExcerpts) { img in
+                            if let link = img.deepLinkSource {
+                                let imgURL = assetDirectory.map { PDFAndExportManager.resolveAssetURL(filename: img.assetFilename, assetDirectory: $0) }
+                                let locLabel = isWhiteboard ? "Canvas" : "Page \(img.pageIndex + 1)"
+                                let baseSub = "From \(link.sourceNoteTitle) • p.\(link.sourcePageIndex + 1) • \(locLabel)"
+                                let sub = img.tags.isEmpty ? baseSub : "\(img.tags.joined(separator: " ")) • \(baseSub)"
+                                mediaRow(
+                                    icon: "photo.badge.arrow.down",
+                                    thumbnail: nil,
+                                    asyncThumbKey: imgURL.map { "img|\($0.path)" },
+                                    asyncThumbURL: imgURL,
+                                    deepLinkSource: link,
+                                    title: "Visual Excerpt",
+                                    subtitle: sub,
+                                    tags: img.tags,
+                                    rect: img.rect,
+                                    selectionKey: "image:\(img.id.uuidString)",
+                                    onTap: {
+                                        isHandlingDrawerTap = true
+                                        onSelectItemID?(img.id, "image")
+                                        onJumpToCanvasRect?(img.rect)
+                                        DispatchQueue.main.async { isHandlingDrawerTap = false }
+                                    },
+                                    onDelete: {
+                                        let key = "image:\(img.id.uuidString)"
+                                        onPushUndo?()
+                                        document.images.removeAll { $0.id == img.id }
+                                        selectedMediaKeys.remove(key)
+                                        finishMutation()
+                                    },
+                                    onEditTag: {
+                                        customTagDraft = ""
+                                        editingTagTarget = .image(img.id)
+                                    }
+                                )
+                                .popover(isPresented: Binding(
+                                    get: { editingTagTarget == .image(img.id) },
+                                    set: { if !$0 && editingTagTarget == .image(img.id) { editingTagTarget = nil } }
+                                )) {
+                                    tagPopoverView(for: .image(img.id))
+                                }
+                            }
+                        }
+                        ForEach(linkedTextExcerpts) { box in
+                            if let link = box.deepLinkSource {
+                                let cleaned = box.text
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                                    .replacingOccurrences(of: "\n", with: " ")
+                                let previewTitle = cleaned.isEmpty ? "Text Excerpt" : cleaned
+                                let locLabel = isWhiteboard ? "Canvas" : "Page \(box.pageIndex + 1)"
+                                mediaRow(
+                                    icon: "text.quote",
+                                    deepLinkSource: link,
+                                    title: previewTitle,
+                                    subtitle: "From \(link.sourceNoteTitle) • p.\(link.sourcePageIndex + 1) • \(locLabel)",
+                                    rect: box.rect,
+                                    selectionKey: "textbox:\(box.id.uuidString)",
+                                    onTap: {
+                                        isHandlingDrawerTap = true
+                                        onSelectItemID?(box.id, "textbox")
+                                        onJumpToCanvasRect?(box.rect)
+                                        DispatchQueue.main.async { isHandlingDrawerTap = false }
+                                    },
+                                    onDelete: {
+                                        let key = "textbox:\(box.id.uuidString)"
+                                        onPushUndo?()
+                                        document.textBoxes.removeAll { $0.id == box.id }
+                                        selectedMediaKeys.remove(key)
+                                        finishMutation()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                let regularImages = document.images.filter { $0.deepLinkSource == nil }
                 let whiteboardPDFPages = isWhiteboard
                     ? document.pages.enumerated().filter { $0.element.pdfAssetFilename != nil }
                     : []
-                let mediaCount = whiteboardPDFPages.count + document.images.count + document.stickers.count + document.mediaEmbeds.count
+                let mediaCount = whiteboardPDFPages.count + regularImages.count + document.stickers.count + document.mediaEmbeds.count
 
                 Section("Embedded Media (\(mediaCount))") {
                     if mediaCount == 0 {
@@ -405,7 +494,7 @@ public struct PageManagerDrawer: View {
                                 }
                             }
                         }
-                        ForEach(Array(document.images.enumerated()), id: \.element.id) { idx, img in
+                        ForEach(Array(regularImages.enumerated()), id: \.element.id) { idx, img in
                             let imgURL = assetDirectory.map { PDFAndExportManager.resolveAssetURL(filename: img.assetFilename, assetDirectory: $0) }
                             let imgBaseSub = isWhiteboard ? "Canvas Image • Tap to jump" : "Page \(img.pageIndex + 1) • Tap to jump"
                             let imgSub = img.tags.isEmpty ? imgBaseSub : "\(img.tags.joined(separator: " ")) • \(imgBaseSub)"
@@ -426,10 +515,11 @@ public struct PageManagerDrawer: View {
                                     DispatchQueue.main.async { isHandlingDrawerTap = false }
                                 },
                                 onDelete: {
+                                    let key = "image:\(img.id.uuidString)"
                                     onPushUndo?()
                                     document.images.removeAll { $0.id == img.id }
-                                    document.modifiedAt = Date()
-                                    onSaveDocument?()
+                                    selectedMediaKeys.remove(key)
+                                    finishMutation()
                                 },
                                 onEditTag: {
                                     customTagDraft = ""
@@ -788,6 +878,7 @@ public struct PageManagerDrawer: View {
         asyncThumbURL: URL? = nil,
         asyncPDFURL: URL? = nil,
         asyncPDFPageIndex: Int? = nil,
+        deepLinkSource: VeritasDeepLinkSource? = nil,
         title: String,
         subtitle: String,
         tags: [String] = [],
@@ -885,6 +976,18 @@ public struct PageManagerDrawer: View {
             .buttonStyle(.plain)
 
             if !isSelecting {
+                if let deepLinkSource, let onOpenDeepLink {
+                    Button {
+                        onInteraction?()
+                        onOpenDeepLink(deepLinkSource)
+                    } label: {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Jump to source p.\(deepLinkSource.sourcePageIndex + 1)")
+                }
                 if let onEditTag {
                     Button {
                         onEditTag()
@@ -921,6 +1024,14 @@ public struct PageManagerDrawer: View {
                 selectMediaWithPDFScope(key: selectionKey, replaceExisting: true, fromContextMenu: true)
             } label: {
                 Label("Select", systemImage: "checkmark.circle")
+            }
+            if let deepLinkSource, let onOpenDeepLink {
+                Button {
+                    onInteraction?()
+                    onOpenDeepLink(deepLinkSource)
+                } label: {
+                    Label("Jump to Source", systemImage: "arrow.up.right.square")
+                }
             }
             Button {
                 copyMediaWithPDFScope(keys: [selectionKey], fromContextMenu: true)
@@ -2293,6 +2404,9 @@ public struct PageManagerDrawer: View {
         if let id = uuid(from: key, prefix: "image:"), let obj = document.images.first(where: { $0.id == id }) {
             return (id, "image", obj.rect)
         }
+        if let id = uuid(from: key, prefix: "textbox:"), let obj = document.textBoxes.first(where: { $0.id == id }) {
+            return (id, "textbox", obj.rect)
+        }
         if let id = uuid(from: key, prefix: "sticker:"), let obj = document.stickers.first(where: { $0.id == id }) {
             return (id, "sticker", obj.rect)
         }
@@ -2309,6 +2423,7 @@ public struct PageManagerDrawer: View {
         isHandlingDrawerTap = true
         defer { DispatchQueue.main.async { isHandlingDrawerTap = false } }
         var imageIDs: [UUID] = []
+        var textBoxIDs: [UUID] = []
         var stickerIDs: [UUID] = []
         var mediaEmbedIDs: [UUID] = []
         var pdfPageIDs: [UUID] = []
@@ -2319,6 +2434,7 @@ public struct PageManagerDrawer: View {
             rects.append(item.rect)
             switch item.kind {
             case "image": imageIDs.append(item.id)
+            case "textbox": textBoxIDs.append(item.id)
             case "sticker": stickerIDs.append(item.id)
             case "media": mediaEmbedIDs.append(item.id)
             case "pdf": pdfPageIDs.append(item.id)
@@ -2326,7 +2442,7 @@ public struct PageManagerDrawer: View {
             }
         }
 
-        let totalCount = imageIDs.count + stickerIDs.count + mediaEmbedIDs.count + pdfPageIDs.count
+        let totalCount = imageIDs.count + textBoxIDs.count + stickerIDs.count + mediaEmbedIDs.count + pdfPageIDs.count
         guard totalCount > 0 else {
             onClearItemSelection?()
             return
@@ -2343,6 +2459,9 @@ public struct PageManagerDrawer: View {
 
         if let onSelectMediaItems {
             onSelectMediaItems(imageIDs, stickerIDs, mediaEmbedIDs, pdfPageIDs)
+            if !textBoxIDs.isEmpty {
+                onSelectExcerptTextBoxes?(textBoxIDs)
+            }
         } else if let focusKey = preferredFocusKey ?? selectedMediaKeys.first,
                   let item = resolveMediaItem(forKey: focusKey) {
             onSelectItemID?(item.id, item.kind)
@@ -2422,6 +2541,8 @@ public struct PageManagerDrawer: View {
         for key in keys {
             if let id = uuid(from: key, prefix: "image:"), let obj = document.images.first(where: { $0.id == id }) {
                 snap.images.append(obj); snap.sourcePageIndex = obj.pageIndex
+            } else if let id = uuid(from: key, prefix: "textbox:"), let obj = document.textBoxes.first(where: { $0.id == id }) {
+                snap.textBoxes.append(obj); snap.sourcePageIndex = obj.pageIndex
             } else if let id = uuid(from: key, prefix: "sticker:"), let obj = document.stickers.first(where: { $0.id == id }) {
                 snap.stickers.append(obj); snap.sourcePageIndex = obj.pageIndex
             } else if let id = uuid(from: key, prefix: "media:"), let obj = document.mediaEmbeds.first(where: { $0.id == id }) {
@@ -2442,7 +2563,7 @@ public struct PageManagerDrawer: View {
                 snap.sourcePageIndex = page.index
             }
         }
-        guard !(snap.images.isEmpty && snap.stickers.isEmpty && snap.mediaEmbeds.isEmpty && snap.pdfSnapshots.isEmpty) else { return false }
+        guard !(snap.images.isEmpty && snap.textBoxes.isEmpty && snap.stickers.isEmpty && snap.mediaEmbeds.isEmpty && snap.pdfSnapshots.isEmpty) else { return false }
         PageManagerClipboard.shared.mediaSnapshot = snap
         PageManagerClipboard.shared.pageSnapshots.removeAll()
         return true
@@ -2462,6 +2583,7 @@ public struct PageManagerDrawer: View {
 
     private func deleteMedia(keys: Set<String>) {
         let imageIDs = Set(keys.compactMap { uuid(from: $0, prefix: "image:") })
+        let textBoxIDs = Set(keys.compactMap { uuid(from: $0, prefix: "textbox:") })
         let stickerIDs = Set(keys.compactMap { uuid(from: $0, prefix: "sticker:") })
         let mediaIDs = Set(keys.compactMap { uuid(from: $0, prefix: "media:") })
         let pdfIDs = Set(keys.compactMap { uuid(from: $0, prefix: "pdf:") })
@@ -2469,6 +2591,7 @@ public struct PageManagerDrawer: View {
             NotificationCenter.default.post(name: .veritasStopMediaEmbed, object: Set([id]))
         }
         document.images.removeAll { imageIDs.contains($0.id) }
+        document.textBoxes.removeAll { textBoxIDs.contains($0.id) }
         document.stickers.removeAll { stickerIDs.contains($0.id) }
         document.mediaEmbeds.removeAll { mediaIDs.contains($0.id) }
         if !pdfIDs.isEmpty {
@@ -2524,6 +2647,12 @@ public struct PageManagerDrawer: View {
                 image.pageIndex = targetPage
                 image.rect.y += delta
                 doc.images.append(image)
+            }
+            for var box in media.textBoxes {
+                box.id = UUID()
+                box.pageIndex = targetPage
+                box.rect.y += delta
+                doc.textBoxes.append(box)
             }
             for var sticker in media.stickers {
                 sticker.id = UUID()
@@ -2843,6 +2972,7 @@ struct PageManagerPageSnapshot {
 
 struct PageManagerMediaSnapshot {
     var images: [VeritasImageObject] = []
+    var textBoxes: [NoteTextBox] = []
     var stickers: [StickerObject] = []
     var mediaEmbeds: [MediaEmbedObject] = []
     var pdfSnapshots: [PageManagerPageSnapshot] = []

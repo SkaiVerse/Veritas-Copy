@@ -418,3 +418,172 @@ enum UnifiedLayerSlotKind {
     case media(Int)
     case textBox(Int)
 }
+
+struct VeritasBacklinksToolbarButton: View {
+    let currentCount: Int
+    let totalCount: Int
+    let palette: VeritasThemePalette
+    let onTap: () -> Void
+
+    var body: some View {
+        let hasBacklinks = totalCount > 0
+        let badgeText = (currentCount > 0 && currentCount != totalCount)
+            ? "\(currentCount)/\(totalCount)"
+            : "\(totalCount)"
+        Button(action: onTap) {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.uturn.backward.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                if hasBacklinks {
+                    Text(badgeText)
+                        .font(.system(size: 12, weight: .bold))
+                }
+            }
+            .foregroundStyle(
+                hasBacklinks
+                    ? palette.accentBadgeForeground
+                    : palette.accentBadgeForeground.opacity(0.65)
+            )
+            .padding(.horizontal, hasBacklinks ? 10 : 0)
+            .frame(width: hasBacklinks ? nil : 36, height: 36)
+            .background(
+                hasBacklinks
+                    ? palette.accentBadgeBackground
+                    : palette.accentBadgeBackground.opacity(0.28),
+                in: Capsule()
+            )
+            .overlay(
+                Capsule().stroke(
+                    hasBacklinks ? Color.clear : palette.accentBadgeBackground.opacity(0.45),
+                    lineWidth: 1
+                )
+            )
+            .shadow(color: .black.opacity(hasBacklinks ? 0.18 : 0.08), radius: 6, y: 2)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Backlinks in this note")
+    }
+}
+
+struct VeritasBacklinksPopoverView: View {
+    let backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]]
+    let currentPageIndex: Int
+    let isWhiteboard: Bool
+    let palette: VeritasThemePalette
+    let onSelectRef: (VeritasLibraryStore.VeritasBacklinkReference) -> Void
+
+    var body: some View {
+        let allSortedPages = backlinksByPage.keys.sorted().filter { !(backlinksByPage[$0] ?? []).isEmpty }
+        let totalCount = allSortedPages.reduce(0) { $0 + (backlinksByPage[$1]?.count ?? 0) }
+        let currentPageLinks = isWhiteboard
+            ? allSortedPages.flatMap { backlinksByPage[$0] ?? [] }
+            : (backlinksByPage[currentPageIndex] ?? [])
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.uturn.backward.circle.fill")
+                    .foregroundStyle(palette.accentBlue)
+                Text("Backlinks")
+                    .font(.headline)
+                    .foregroundStyle(palette.primaryText)
+                Spacer()
+                if totalCount > 0 {
+                    Text("\(totalCount)")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(palette.accentBadgeForeground)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(palette.accentBadgeBackground, in: Capsule())
+                }
+            }
+            Divider()
+            if totalCount == 0 {
+                VStack(spacing: 6) {
+                    Image(systemName: "arrow.uturn.backward.circle")
+                        .font(.title3)
+                        .foregroundStyle(palette.secondaryText.opacity(0.65))
+                    Text("No backlinks yet")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(palette.primaryText)
+                    Text("Excerpts pulled from pages in this note into other notes will appear here.")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+            } else {
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !currentPageLinks.isEmpty {
+                            Text(isWhiteboard ? "This Canvas" : "This Page (Page \(currentPageIndex + 1))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.accentBlue)
+                            ForEach(currentPageLinks) { ref in
+                                rowButton(ref)
+                                    .id("cur-\(ref.id.uuidString)")
+                            }
+                        }
+                        if !allSortedPages.isEmpty {
+                            if !currentPageLinks.isEmpty {
+                                Divider()
+                            }
+                            Text("All Pages in This Note")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(palette.primaryText)
+                            ForEach(allSortedPages, id: \.self) { pIdx in
+                                let refs = backlinksByPage[pIdx] ?? []
+                                if !refs.isEmpty {
+                                    Text(isWhiteboard
+                                         ? "Canvas • \(refs.count) \(refs.count == 1 ? "link" : "links")"
+                                         : "Page \(pIdx + 1) • \(refs.count) \(refs.count == 1 ? "link" : "links")")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(palette.secondaryText)
+                                    ForEach(refs) { ref in
+                                        rowButton(ref)
+                                            .id("all-\(pIdx)-\(ref.id.uuidString)")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 320)
+            }
+        }
+        .padding(14)
+        .frame(width: 300)
+    }
+
+    private func rowButton(_ ref: VeritasLibraryStore.VeritasBacklinkReference) -> some View {
+        Button {
+            onSelectRef(ref)
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: ref.previewText == "Visual Excerpt" ? "photo" : "text.quote")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.accentBlue)
+                    .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ref.citingNoteTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(1)
+                    Text("Excerpt on p.\(ref.citingPageIndex + 1)" + (ref.previewText.isEmpty ? "" : " • \(ref.previewText)"))
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(palette.secondaryText)
+            }
+            .padding(8)
+            .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.cardBorder, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+}
