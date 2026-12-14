@@ -17,18 +17,54 @@ public final class SpatialStrokeIndex {
 
     private let maxItemsPerNode = 16
     private let maxDepth = 10
+    private let worldBounds: RectD
     private var root: Node
     private var strokesById: [UUID: InkStroke] = [:]
+    /// Strokes whose bounds never intersect `root.bounds` (e.g. pages beyond the fixed world height) so ink never vanishes.
+    private var overflowItems: [(id: UUID, bounds: RectD)] = []
+    /// Monotonic draw order so overlapping strokes keep exact Z-order across pan/zoom/subdivide.
+    private var insertionOrder: [UUID: Int] = [:]
+    private var nextOrder: Int = 0
 
     public init(worldBounds: RectD = RectD(x: -50_000, y: -50_000, width: 120_000, height: 120_000)) {
+        self.worldBounds = worldBounds
         self.root = Node(bounds: worldBounds, depth: 0)
     }
 
     public var count: Int { strokesById.count }
 
     public func rebuild(from strokes: [InkStroke]) {
-        root = Node(bounds: root.bounds, depth: 0)
+        // Expand the root to enclose every stroke (with generous padding) before inserting so deep pages are never dropped.
+        var bounds = worldBounds
+        if !strokes.isEmpty {
+            var minX = Double.infinity
+            var minY = Double.infinity
+            var maxX = -Double.infinity
+            var maxY = -Double.infinity
+            for s in strokes {
+                let b = s.bounds
+                minX = min(minX, b.minX)
+                minY = min(minY, b.minY)
+                maxX = max(maxX, b.maxX)
+                maxY = max(maxY, b.maxY)
+            }
+            if minX.isFinite && minY.isFinite && maxX.isFinite && maxY.isFinite {
+                let padding = max(max(maxX - minX, maxY - minY) * 0.10, 4_096.0)
+                let strokeBounds = RectD(
+                    x: minX - padding,
+                    y: minY - padding,
+                    width: (maxX - minX) + padding * 2.0,
+                    height: (maxY - minY) + padding * 2.0
+                )
+                bounds = bounds.union(strokeBounds)
+            }
+        }
+
+        root = Node(bounds: bounds, depth: 0)
         strokesById.removeAll(keepingCapacity: true)
+        overflowItems.removeAll(keepingCapacity: true)
+        insertionOrder.removeAll(keepingCapacity: true)
+        nextOrder = 0
         for s in strokes {
             insert(s)
         }
@@ -36,11 +72,21 @@ public final class SpatialStrokeIndex {
 
     public func insert(_ stroke: InkStroke) {
         strokesById[stroke.id] = stroke
-        insert(id: stroke.id, itemBounds: stroke.bounds, into: root)
+        insertionOrder[stroke.id] = nextOrder
+        nextOrder += 1
+        overflowItems.removeAll { $0.id == stroke.id }
+        if root.bounds.intersects(stroke.bounds) {
+            insert(id: stroke.id, itemBounds: stroke.bounds, into: root)
+        } else {
+            // Never silently drop out-of-world ink; keep it queryable outside the tree
+            overflowItems.append((stroke.id, stroke.bounds))
+        }
     }
 
     public func remove(id: UUID) {
         strokesById.removeValue(forKey: id)
+        insertionOrder.removeValue(forKey: id)
+        overflowItems.removeAll { $0.id == id }
         remove(id: id, from: root)
     }
 
@@ -52,7 +98,16 @@ public final class SpatialStrokeIndex {
         var result: [UUID] = []
         var seen: Set<UUID> = []
         query(rect: rect, node: root, result: &result, seen: &seen)
-        return result
+        for item in overflowItems where item.bounds.intersects(rect) {
+            if seen.insert(item.id).inserted {
+                result.append(item.id)
+            }
+        }
+        // Restore exact chronological draw order so overlapping strokes never swap Z-order
+        let ordered = result.enumerated().map { (order: insertionOrder[$1] ?? 0, index: $0, id: $1) }
+        return ordered
+            .sorted { $0.order == $1.order ? $0.index < $1.index : $0.order < $1.order }
+            .map { $0.id }
     }
 
     public func queryStrokes(in rect: RectD, pageIndex: Int? = nil) -> [InkStroke] {
@@ -161,7 +216,7 @@ public final class SpatialStrokeIndex {
             return [seg]
         }
         let chord = seg.p0.distance(to: seg.p1)
-        guard depth < 3, chord > max(5.0, hitRadius * 0.85) else {
+        guard depth < 6, chord > max(4.0, hitRadius * 0.65) else {
             return []
         }
         let (left, right) = bisectCubic(seg)
@@ -329,13 +384,14 @@ public final class SpatialStrokeIndex {
             }
             return
         }
-        var insertedIntoChild = false
-        for child in node.children! where child.bounds.intersects(itemBounds) {
-            insert(id: id, itemBounds: itemBounds, into: child)
-            insertedIntoChild = true
-        }
-        if !insertedIntoChild {
+        // Mirror subdivide's exact rule: never duplicate a wide item into 3-4 subtrees
+        let matching = node.children!.filter { $0.bounds.intersects(itemBounds) }
+        if matching.count > 2 || matching.isEmpty {
             node.items.append((id, itemBounds))
+        } else {
+            for child in matching {
+                insert(id: id, itemBounds: itemBounds, into: child)
+            }
         }
     }
 

@@ -221,11 +221,23 @@ public final class LiveInkStrokeBuilder {
     private var calligraphyWidthEMA: Double?
 
     private var safeZoom: Double { max(zoomScale, 0.25) }
+
+    /// Calligraphy & Pencil keep their own fairing baseline, fully isolated from the Ink Calibration HUD sliders.
+    private var isHUDIsolated: Bool { tool == .calligraphy || tool == .pencil }
+    /// Never let HUD stabilization at 0% disable calligraphy/pencil fairing.
+    private var effectiveStabilizationStrength: Double {
+        isHUDIsolated ? 0.35 : preset.stabilizationStrength
+    }
+    /// Wobble smoother stays off for HUD-isolated tools so predicted tips cannot jump.
+    private var effectiveEnableWobbleSmoother: Bool {
+        isHUDIsolated ? false : preset.enableWobbleSmoother
+    }
+
     private var resampleStep: Double {
         max(0.22, min(2.50, 1.25 / safeZoom))
     }
     private var smoothingHalfWidth: Double {
-        if tool == .calligraphy || tool == .pencil {
+        if isHUDIsolated {
             // Fixed clean baseline fairing decoupled from Ink Calibration HUD fountain stabilization
             return max(0.30, 5.5 / safeZoom)
         }
@@ -235,7 +247,7 @@ public final class LiveInkStrokeBuilder {
 
     /// Freeze delay strictly >= smoothing half-width + 1 resample step + macro/p3 margin (4 knots at 0%, 17 knots at 100%, zoom-invariant).
     private var dynamicLookahead: Int {
-        if tool == .calligraphy || tool == .pencil {
+        if isHUDIsolated {
             return max(4, Int(ceil((6.5 / safeZoom) / resampleStep)))
         }
         let sNorm = min(max(preset.stabilizationStrength, 0.0), 1.0)
@@ -372,7 +384,7 @@ public final class LiveInkStrokeBuilder {
     }
 
     public func appendCoalesced(_ samples: [StrokeInputSample]) {
-        if tool == .calligraphy || tool == .pencil {
+        if isHUDIsolated {
             pointFilter.updateParameters(minCutoff: 3.4, beta: 0.015, dCutoff: 2.0)
         } else {
             pointFilter.updateParameters(
@@ -387,13 +399,11 @@ public final class LiveInkStrokeBuilder {
         let cornerAnchorMinDist = max(0.08, min(0.90, 0.45 / z))
 
         for raw in samples {
-            let isHUDIsolated = (tool == .calligraphy || tool == .pencil)
-            let effectiveStab = isHUDIsolated ? 0.35 : preset.stabilizationStrength
             let filtered = pointFilter.filter(
                 sample: raw,
-                stabilizationStrength: effectiveStab,
+                stabilizationStrength: effectiveStabilizationStrength,
                 zoomScale: z,
-                enableWobbleSmoother: isHUDIsolated ? false : preset.enableWobbleSmoother,
+                enableWobbleSmoother: effectiveEnableWobbleSmoother,
                 wobbleTimeoutSeconds: preset.wobbleTimeoutSeconds,
                 wobbleSpeedFloor: preset.wobbleSpeedFloor,
                 wobbleSpeedCeiling: preset.wobbleSpeedCeiling
@@ -938,7 +948,7 @@ public final class LiveInkStrokeBuilder {
 
         let detected = detectAnchorsOnUnsmoothed()
         fairedSamples = applyArcLengthFairingFromUnsmoothed(
-            strength: preset.stabilizationStrength,
+            strength: effectiveStabilizationStrength,
             sortedAnchors: detected.sortedAnchors,
             arc: detected.arc,
             frozenPrefixCount: frozenVertexCount
@@ -991,9 +1001,9 @@ public final class LiveInkStrokeBuilder {
         for p in predictedSamples {
             let f = tempFilter.filter(
                 sample: p,
-                stabilizationStrength: preset.stabilizationStrength,
+                stabilizationStrength: effectiveStabilizationStrength,
                 zoomScale: safeZoom,
-                enableWobbleSmoother: preset.enableWobbleSmoother,
+                enableWobbleSmoother: effectiveEnableWobbleSmoother,
                 wobbleTimeoutSeconds: preset.wobbleTimeoutSeconds,
                 wobbleSpeedFloor: preset.wobbleSpeedFloor,
                 wobbleSpeedCeiling: preset.wobbleSpeedCeiling
@@ -1163,7 +1173,8 @@ public enum StrokeTessellator {
         dashPattern: InkDashPattern = .solid,
         baseWidth: Double = 3.1875,
         includeStartCap: Bool = true,
-        includeEndCap: Bool = true
+        includeEndCap: Bool = true,
+        initialArcLength: Double = 0.0
     ) -> [InkVertexData] {
         guard !segments.isEmpty else { return [] }
 
@@ -1196,7 +1207,12 @@ public enum StrokeTessellator {
             return discVerts
         }
 
-        let samples = flattenedSamples(from: segments, targetStep: targetStep, zoomScale: zoomScale)
+        let samples = flattenedSamples(
+            from: segments,
+            targetStep: targetStep,
+            zoomScale: zoomScale,
+            initialArcLength: initialArcLength
+        )
         let count = samples.count
         guard count >= 2 else { return [] }
 
@@ -1390,10 +1406,32 @@ public enum StrokeTessellator {
         return (acos(dStart) * 180.0 / .pi, acos(dEnd) * 180.0 / .pi)
     }
 
+    /// Approximate total arc length across cubic segments (flattened chord sum) so dash/dot phase can continue into predicted touches.
+    public static func approximateArcLength(of segments: [CubicInkSegment]) -> Double {
+        guard !segments.isEmpty else { return 0.0 }
+        var total = 0.0
+        for seg in segments {
+            let chord = seg.p0.distance(to: seg.p1)
+            let dev1 = seg.p0.distance(to: seg.cp1)
+            let dev2 = seg.cp2.distance(to: seg.p1)
+            let approxLen = max(chord, (chord + dev1 + dev2) * 0.65)
+            let steps = max(2, min(48, Int(ceil(approxLen / 0.75))))
+            var prev = seg.p0
+            for k in 1...steps {
+                let t = Double(k) / Double(steps)
+                let pt = evalCubic(seg.p0, seg.cp1, seg.cp2, seg.p1, t: t)
+                total += prev.distance(to: pt)
+                prev = pt
+            }
+        }
+        return total
+    }
+
     private static func flattenedSamples(
         from segments: [CubicInkSegment],
         targetStep: Double,
-        zoomScale: Double = 1.0
+        zoomScale: Double = 1.0,
+        initialArcLength: Double = 0.0
     ) -> [(pos: Vec2, width: Double, force: Double, alt: Double, az: Double, arc: Double)] {
         var rawSamples: [(pos: Vec2, width: Double, force: Double, alt: Double, az: Double)] = []
         for seg in segments {
@@ -1421,7 +1459,7 @@ public enum StrokeTessellator {
         var samples: [(pos: Vec2, width: Double, force: Double, alt: Double, az: Double, arc: Double)] = []
         samples.reserveCapacity(rawSamples.count)
         let dedupMin = max(0.015, min(0.16, 0.08 / max(zoomScale, 0.25)))
-        var totalArc: Double = 0
+        var totalArc: Double = max(initialArcLength, 0.0)
         for (idx, item) in rawSamples.enumerated() {
             if let prev = samples.last {
                 let d = prev.pos.distance(to: item.pos)

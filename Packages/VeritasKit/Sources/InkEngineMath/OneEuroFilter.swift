@@ -128,10 +128,16 @@ public struct TimeWindowWobbleSmoother: Sendable {
         durationSum += entry.dt
 
         while samples.count > 1 && samples[0].timestamp < (timestamp - winTimeout) {
-            let dropped = samples.removeFirst()
-            weightedPosSum = weightedPosSum - dropped.weightedMidPos
-            durationSum -= dropped.dt
+            _ = samples.removeFirst()
+            // The new head's weighted midpoint/dt describe the expired interval between the dropped
+            // point and this head, so remove them (and zero the head) to prevent eviction drift.
+            let newHead = samples[0]
+            weightedPosSum = weightedPosSum - newHead.weightedMidPos
+            durationSum -= newHead.dt
+            samples[0].weightedMidPos = .zero
+            samples[0].dt = 0
         }
+        durationSum = max(0, durationSum)
 
         let spanDt = timestamp - samples[0].timestamp
         guard durationSum > 1e-6, spanDt > 1e-6 else {
@@ -219,7 +225,7 @@ public struct StrokePointFilter2D: Sendable {
 
         // 1. Isotropic 2D One-Euro cutoff (single scalar 2D speed avoids axis-dependent squaring on circles/loops)
         let s = min(max(stabilizationStrength, 0.0), 1.0)
-        let adaptiveCutoff = max(4.5, minCutoff * (1.68 - s * 0.06))
+        let adaptiveCutoff = max(0.5, minCutoff * (1.68 - s * 0.06))
         let euroPoint: Vec2
         if let prevTime = lastPosTime {
             let dt = max(sample.timestamp - prevTime, 1.0 / 240.0)
