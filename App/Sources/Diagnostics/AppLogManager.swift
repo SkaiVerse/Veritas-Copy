@@ -94,8 +94,30 @@ public final class AppLogManager: @unchecked Sendable {
     public let crashHistoryURL: URL
 
     private var handlersInstalled = false
-    public private(set) var hasPreviousCrashReport = false
-    public private(set) var previousCrashSummary: String?
+    private let crashStateLock = NSLock()
+    private var storedHasPreviousCrashReport = false
+    private var storedPreviousCrashSummary: String?
+
+    /// Thread-safe read of the recovered-crash flag (`clearLogs()` may write concurrently).
+    public var hasPreviousCrashReport: Bool {
+        crashStateLock.lock()
+        defer { crashStateLock.unlock() }
+        return storedHasPreviousCrashReport
+    }
+
+    /// Thread-safe snapshot of the last recovered crash report, if any.
+    public var previousCrashSummary: String? {
+        crashStateLock.lock()
+        defer { crashStateLock.unlock() }
+        return storedPreviousCrashSummary
+    }
+
+    private func setCrashReportState(hasReport: Bool, summary: String?) {
+        crashStateLock.lock()
+        storedHasPreviousCrashReport = hasReport
+        storedPreviousCrashSummary = summary
+        crashStateLock.unlock()
+    }
 
     private let maxLogBytes = 1_500_000
 
@@ -165,7 +187,7 @@ public final class AppLogManager: @unchecked Sendable {
             actPtr.pointee.__sigaction_u.__sa_handler = veritasSignalHandler
             actPtr.pointee.sa_flags = SA_ONSTACK | SA_RESETHAND
 
-            for sig in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP] {
+            for sig in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE] {
                 if let sigactionFn, sigactionFn(sig, actPtr, nil) == 0 {
                     continue
                 }
@@ -280,8 +302,7 @@ public final class AppLogManager: @unchecked Sendable {
             try? "".write(to: logFileURL, atomically: true, encoding: .utf8)
             try? FileManager.default.removeItem(at: crashFileURL)
             try? FileManager.default.removeItem(at: crashHistoryURL)
-            hasPreviousCrashReport = false
-            previousCrashSummary = nil
+            setCrashReportState(hasReport: false, summary: nil)
         }
         log(.info, category: "APP", "Logs cleared by user.")
     }
@@ -294,8 +315,7 @@ public final class AppLogManager: @unchecked Sendable {
               !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return
         }
-        hasPreviousCrashReport = true
-        previousCrashSummary = raw
+        setCrashReportState(hasReport: true, summary: raw)
 
         let header = "\n[PREVIOUS CRASH RECOVERED AT STARTUP]\n\(raw)\n"
         if let data = header.data(using: .utf8) {
@@ -326,7 +346,10 @@ public final class AppLogManager: @unchecked Sendable {
                 // Ignore transient disk write failures
             }
         }
-        rotateIfOversized()
+        // Never block `logSync` callers (main thread) on a full-file rewrite.
+        queue.async { [weak self] in
+            self?.rotateIfOversized()
+        }
     }
 
     private func rotateIfOversized() {
@@ -338,7 +361,17 @@ public final class AppLogManager: @unchecked Sendable {
         }
         let keepCount = maxLogBytes / 2
         let tail = data.suffix(keepCount)
-        try? tail.write(to: logFileURL, options: .atomic)
+        // Slicing raw bytes can split a multi-byte UTF-8 scalar; start strictly
+        // after the first newline (0x0A) so the file stays decodable as UTF-8.
+        if let newlineIndex = tail.firstIndex(of: 0x0A) {
+            let remainder = tail[tail.index(after: newlineIndex)...]
+            try? Data(remainder).write(to: logFileURL, options: .atomic)
+        } else {
+            // No newline at all: decode leniently (invalid scalars become U+FFFD)
+            // rather than persisting a truncated UTF-8 sequence.
+            let text = String(decoding: tail, as: UTF8.self)
+            try? Data(text.utf8).write(to: logFileURL, options: .atomic)
+        }
     }
 
     private func hardwareModelIdentifier() -> String {

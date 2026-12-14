@@ -67,8 +67,9 @@ public struct ColorRGBA: Codable, Hashable, Sendable {
     }
 
     /// Guards dark-paper adaptation so inks that already contrast against native dark paper
-    /// are never double-inverted into invisible black-on-black.
-    public func adaptedForDarkPaper(preserveLightColors: Bool = false) -> ColorRGBA {
+    /// are never double-inverted into invisible black-on-black. Callers that explicitly need
+    /// light->dark flipping must opt in with `preserveLightColors: false`.
+    public func adaptedForDarkPaper(preserveLightColors: Bool = true) -> ColorRGBA {
         if preserveLightColors && relativeLuminance > 0.55 {
             return self
         }
@@ -554,7 +555,11 @@ public extension InkStroke {
                 hasGeometry = true
             }
         }
-        return hasVisibleWidth && hasGeometry
+        guard hasVisibleWidth else { return false }
+        // A deliberate single-tap dot (period, dot over an "i") is a zero-length
+        // segment carrying a real nib width. Keep it instead of silently deleting it.
+        let isIntentionalDot = baseWidth > 0.01
+        return hasGeometry || isIntentionalDot
     }
 }
 
@@ -597,6 +602,77 @@ public extension VeritasDocument {
         shapes.removeAll { !$0.isRenderableShape }
         for i in strokes.indices {
             strokes[i].recomputeBounds()
+        }
+
+        // Only elements that survived the ghost filter may remain connector targets.
+        let validShapeIDs = Set(shapes.map(\.id))
+        let validTextBoxIDs = Set(textBoxes.map(\.id))
+        let validImageIDs = Set(images.map(\.id))
+        let validStickerIDs = Set(stickers.map(\.id))
+        let validMediaEmbedIDs = Set(mediaEmbeds.map(\.id))
+        let validTableIDs = Set(tables.map(\.id))
+        let validPageIDs = Set(pages.map(\.id))
+        let maxPageIndex = max(0, pages.count - 1)
+
+        func isAvailableTarget(_ attachment: ArrowEndpointAttachment) -> Bool {
+            switch attachment.targetKind {
+            case .shape: return validShapeIDs.contains(attachment.targetID)
+            case .textBox: return validTextBoxIDs.contains(attachment.targetID)
+            case .image: return validImageIDs.contains(attachment.targetID)
+            case .sticker: return validStickerIDs.contains(attachment.targetID)
+            case .mediaEmbed: return validMediaEmbedIDs.contains(attachment.targetID)
+            case .table: return validTableIDs.contains(attachment.targetID)
+            case .whiteboardPDF: return validPageIDs.contains(attachment.targetID)
+            }
+        }
+
+        for i in shapes.indices {
+            if let start = shapes[i].startAttachment, !isAvailableTarget(start) {
+                shapes[i].startAttachment = nil
+            }
+            if let end = shapes[i].endAttachment, !isAvailableTarget(end) {
+                shapes[i].endAttachment = nil
+            }
+            if let parent = shapes[i].parentStickerID, !validStickerIDs.contains(parent) {
+                shapes[i].parentStickerID = nil
+            }
+            shapes[i].pageIndex = min(max(shapes[i].pageIndex, 0), maxPageIndex)
+        }
+
+        for i in strokes.indices {
+            if let parent = strokes[i].parentStickerID, !validStickerIDs.contains(parent) {
+                strokes[i].parentStickerID = nil
+            }
+            strokes[i].pageIndex = min(max(strokes[i].pageIndex, 0), maxPageIndex)
+        }
+
+        for i in textBoxes.indices {
+            if let parent = textBoxes[i].parentStickerID, !validStickerIDs.contains(parent) {
+                textBoxes[i].parentStickerID = nil
+            }
+            textBoxes[i].pageIndex = min(max(textBoxes[i].pageIndex, 0), maxPageIndex)
+        }
+
+        for i in tapes.indices {
+            tapes[i].pageIndex = min(max(tapes[i].pageIndex, 0), maxPageIndex)
+        }
+        for i in images.indices {
+            images[i].pageIndex = min(max(images[i].pageIndex, 0), maxPageIndex)
+        }
+        for i in stickers.indices {
+            stickers[i].pageIndex = min(max(stickers[i].pageIndex, 0), maxPageIndex)
+        }
+        for i in mediaEmbeds.indices {
+            mediaEmbeds[i].pageIndex = min(max(mediaEmbeds[i].pageIndex, 0), maxPageIndex)
+        }
+        for i in tables.indices {
+            tables[i].pageIndex = min(max(tables[i].pageIndex, 0), maxPageIndex)
+        }
+        for i in mindMaps.indices {
+            mindMaps[i].pageIndex = min(max(mindMaps[i].pageIndex, 0), maxPageIndex)
+        }
+        for i in pins.indices {
+            pins[i].pageIndex = min(max(pins[i].pageIndex, 0), maxPageIndex)
         }
     }
 }
@@ -1319,8 +1395,12 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         rect = try c.decode(RectD.self, forKey: .rect)
-        rows = try c.decode(Int.self, forKey: .rows)
-        columns = try c.decode(Int.self, forKey: .columns)
+        // Corrupted/legacy JSON can carry 0 or negative dimensions; always clamp so
+        // `rect.height / Double(rows)` and `0..<columns` can never divide by zero or crash.
+        let decodedRows = try c.decode(Int.self, forKey: .rows)
+        let decodedColumns = try c.decode(Int.self, forKey: .columns)
+        rows = max(1, decodedRows)
+        columns = max(1, decodedColumns)
         cells = try c.decode([VeritasTableCell].self, forKey: .cells)
         borderColor = try c.decode(ColorRGBA.self, forKey: .borderColor)
         borderWidth = try c.decode(Double.self, forKey: .borderWidth)
