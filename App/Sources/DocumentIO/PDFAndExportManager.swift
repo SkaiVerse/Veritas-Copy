@@ -546,9 +546,6 @@ public enum PDFAndExportManager {
         }
         let resolvedStickersDir = stickersDirectory
             ?? assetDirectory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Stickers", isDirectory: true)
-        // Live canvas keeps light-paper colors intact. Only dark paper with
-        // "Content matches theme" adapts ink so PDFs never export black-on-black.
-        let paperAdaptsInk = document.paperColor.isDarkPaper && contentMatchesTheme
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
         let hasAnyNonEmpty = skipBlankPages && document.pages.indices.contains { !isPageEmpty($0, in: document) }
         var sourcePDFCache: [String: PDFDocument] = [:]
@@ -2801,10 +2798,10 @@ public enum PDFAndExportManager {
             CGPoint(x: r.x, y: r.y + r.height),
             CGPoint(x: r.x + r.width, y: r.y + r.height)
         ].map { rotateNormalized($0, degrees: d) }
-        let minX = corners.map(\.x).min() ?? r.x
-        let minY = corners.map(\.y).min() ?? r.y
-        let maxX = corners.map(\.x).max() ?? (r.x + r.width)
-        let maxY = corners.map(\.y).max() ?? (r.y + r.height)
+        let minX = corners.map { Double($0.x) }.min() ?? r.x
+        let minY = corners.map { Double($0.y) }.min() ?? r.y
+        let maxX = corners.map { Double($0.x) }.max() ?? (r.x + r.width)
+        let maxY = corners.map { Double($0.y) }.max() ?? (r.y + r.height)
         return RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 

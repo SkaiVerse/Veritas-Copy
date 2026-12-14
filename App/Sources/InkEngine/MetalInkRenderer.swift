@@ -225,7 +225,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
 
     public func draw(in view: MTKView) {
         guard let drawable = view.currentDrawable,
-              let renderPass = view.currentRenderPassDescriptor,
+              let _ = view.currentRenderPassDescriptor,
               let cmdBuffer = commandQueue.makeCommandBuffer() else {
             return
         }
