@@ -249,6 +249,13 @@ public struct NoteEditorView: View {
                                 color: color
                             )
                         },
+                        onRemoveHighlightSelection: { pageIdx, lineRects in
+                            removeHighlightReaderSelection(
+                                role: pagesReaderTargetRole,
+                                pageIndex: pageIdx,
+                                lineRects: lineRects
+                            )
+                        },
                         onSearchInNote: { _ in
                             let role = pagesReaderTargetRole
                             exitPagesViewMode()
@@ -1796,6 +1803,32 @@ public struct NoteEditorView: View {
             )
             target.strokes.append(stroke)
         }
+        target.modifiedAt = Date()
+        if useSecondary {
+            secondaryDocument = target
+            store.scheduleSaveDocument(target, debounce: 0.15)
+        } else {
+            document = target
+            onSaveDocument(target)
+        }
+        readerSnapshotDoc = target
+        commandBus.handlers(for: role)?.rebuildSpatialAndSync?()
+    }
+
+    private func removeHighlightReaderSelection(
+        role: SplitPaneRole,
+        pageIndex: Int,
+        lineRects: [RectD]
+    ) {
+        let useSecondary = (role == .secondary && secondaryDocument != nil)
+        var target = useSecondary ? (secondaryDocument ?? document) : document
+        let idsToRemove = PagesReaderOverlay.matchingHighlightStrokeIDs(
+            in: target,
+            pageIndex: pageIndex,
+            lineRects: lineRects
+        )
+        guard !idsToRemove.isEmpty else { return }
+        target.strokes.removeAll { idsToRemove.contains($0.id) }
         target.modifiedAt = Date()
         if useSecondary {
             secondaryDocument = target

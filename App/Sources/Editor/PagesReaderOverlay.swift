@@ -124,6 +124,7 @@ struct PagesReaderOverlay: View {
     var isSplitOpen: Bool = false
     var defaultHighlightColor: ColorRGBA = .highlighterYellow
     var onHighlightSelection: ((_ pageIndex: Int, _ lineCanvasRects: [RectD], _ color: ColorRGBA) -> Void)? = nil
+    var onRemoveHighlightSelection: ((_ pageIndex: Int, _ lineCanvasRects: [RectD]) -> Void)? = nil
     var onSearchInNote: ((_ query: String) -> Void)? = nil
     var onCopyLinkedExcerpt: ((_ pageIndex: Int, _ canvasRect: RectD, _ selectedTextBoxIDs: Set<UUID>, _ text: String) -> Void)? = nil
     var onSendExcerptToPage: ((_ pageIndex: Int, _ canvasRect: RectD, _ selectedTextBoxIDs: Set<UUID>, _ text: String) -> Void)? = nil
@@ -1251,13 +1252,13 @@ struct PagesReaderOverlay: View {
             }
 
             if !unionRect.isNull {
-                let showAbove = unionRect.minY > 128
+                let showAbove = unionRect.minY > 120
                 let pillY = showAbove
-                    ? max(66, unionRect.minY - 36)
-                    : min(max(96, containerSize.height - 96), unionRect.maxY + 40)
-                let maxPillW = max(260, min(620, containerSize.width - 28))
-                let halfPill = min(220, maxPillW * 0.5)
-                let pillX = max(halfPill + 14, min(max(halfPill + 14, containerSize.width - halfPill - 14), unionRect.midX))
+                    ? max(62, unionRect.minY - 32)
+                    : min(max(92, containerSize.height - 92), unionRect.maxY + 34)
+                let maxPillW = max(220, containerSize.width - 28)
+                let safePad = min(155, maxPillW * 0.5)
+                let pillX = max(safePad + 14, min(max(safePad + 14, containerSize.width - safePad - 14), unionRect.midX))
 
                 readerSelectionPill(
                     sel: sel,
@@ -1299,6 +1300,29 @@ struct PagesReaderOverlay: View {
         .contentShape(Rectangle())
     }
 
+    static func matchingHighlightStrokeIDs(
+        in document: VeritasDocument,
+        pageIndex: Int,
+        lineRects: [RectD]
+    ) -> Set<UUID> {
+        guard !lineRects.isEmpty else { return [] }
+        var matched = Set<UUID>()
+        for stroke in document.strokes where stroke.tool == .highlighter && stroke.pageIndex == pageIndex {
+            let sb = stroke.bounds
+            for r in lineRects {
+                guard sb.intersects(r) else { continue }
+                let overlapX = min(sb.maxX, r.maxX) - max(sb.minX, r.minX)
+                guard overlapX >= min(6.0, r.width * 0.4) else { continue }
+                let overlapY = min(sb.maxY, r.maxY) - max(sb.minY, r.minY)
+                if abs(sb.midY - r.midY) <= max(r.height * 0.65, 8.0) || overlapY >= r.height * 0.45 {
+                    matched.insert(stroke.id)
+                    break
+                }
+            }
+        }
+        return matched
+    }
+
     private func readerSelectionPill(
         sel: ReaderTextSelection,
         activeText: String,
@@ -1312,189 +1336,222 @@ struct PagesReaderOverlay: View {
         let singleWordLookupTerm = words.first ?? ""
         let canLookUp = !singleWordLookupTerm.isEmpty && words.count <= 4
         let highlightRects = sel.highlightCanvasRects(for: selectionScope)
+        let hasExistingHighlight = !Self.matchingHighlightStrokeIDs(
+            in: document,
+            pageIndex: sel.pageIndex,
+            lineRects: highlightRects
+        ).isEmpty
 
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                Text(activeText)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(palette.primaryText)
-                    .lineLimit(1)
-                    .frame(maxWidth: 110)
+        let pillRow = HStack(spacing: 8) {
+            Button {
+                VeritasEditorClipboard.shared.copyPlainText(activeText)
+                showReaderToast("Copied text")
+                clearReaderSelection()
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+                    .labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.plain)
 
-                Button {
-                    VeritasEditorClipboard.shared.copyPlainText(activeText)
-                    showReaderToast("Copied text")
-                    clearReaderSelection()
-                } label: {
-                    Label("Copy", systemImage: "doc.on.doc")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.plain)
-
-                if let onHighlightSelection, !highlightRects.isEmpty {
-                    HStack(spacing: 3) {
-                        Button {
-                            let hl = defaultHighlightColor.withAlpha(max(0.28, min(0.65, defaultHighlightColor.a > 0.05 ? defaultHighlightColor.a : 0.42)))
-                            onHighlightSelection(sel.pageIndex, highlightRects, hl)
-                            showReaderToast("Highlighted")
-                            clearReaderSelection()
-                        } label: {
-                            Label("Highlight", systemImage: "highlighter")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color(rgba: defaultHighlightColor.withAlpha(1.0)))
-                        }
-                        .buttonStyle(.plain)
-
-                        Menu {
-                            let choices: [(String, ColorRGBA)] = [
-                                ("Yellow", ColorRGBA(r: 0.99, g: 0.88, b: 0.25, a: 0.42)),
-                                ("Green", ColorRGBA(r: 0.42, g: 0.87, b: 0.49, a: 0.40)),
-                                ("Blue", ColorRGBA(r: 0.36, g: 0.72, b: 0.98, a: 0.40)),
-                                ("Pink", ColorRGBA(r: 0.98, g: 0.50, b: 0.74, a: 0.40)),
-                                ("Orange", ColorRGBA(r: 0.99, g: 0.66, b: 0.28, a: 0.42))
-                            ]
-                            ForEach(choices, id: \.0) { label, color in
-                                Button {
-                                    onHighlightSelection(sel.pageIndex, highlightRects, color)
-                                    showReaderToast("Highlighted \(label)")
-                                    clearReaderSelection()
-                                } label: {
-                                    Label(label, systemImage: "highlighter")
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(palette.secondaryText)
-                                .frame(width: 16, height: 22)
-                        }
-                    }
-                }
-
-                if sel.customScreenRects == nil && (sel.hasLineOption || sel.hasParagraphOption) {
-                    Menu {
-                        Button {
-                            selectionScope = .word
-                        } label: {
-                            Label("Word", systemImage: selectionScope == .word ? "checkmark" : "textformat.abc")
-                        }
-                        if sel.hasLineOption {
-                            Button {
-                                selectionScope = .line
-                            } label: {
-                                Label("Line", systemImage: selectionScope == .line ? "checkmark" : "text.alignleft")
-                            }
-                        }
-                        if sel.hasParagraphOption {
-                            Button {
-                                selectionScope = .paragraph
-                            } label: {
-                                Label(sel.paragraphLabel, systemImage: selectionScope == .paragraph ? "checkmark" : "text.justify.leading")
-                            }
-                        }
-                    } label: {
-                        Text(sel.scopeDisplayTitle(for: selectionScope))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.accentBlue)
-                    }
-                }
-
-                if canLookUp {
+            if let onHighlightSelection, !highlightRects.isEmpty {
+                HStack(spacing: 2) {
                     Button {
-                        lookupDictionaryTerm = PDFDictionaryLookupItem(term: singleWordLookupTerm)
-                    } label: {
-                        Label("Look Up", systemImage: "book")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.accentBlue)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Menu {
-                    if isSplitOpen, let onSendExcerptToSplit {
-                        Button {
-                            onSendExcerptToSplit(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
-                            showReaderToast("Sent excerpt to Split Pane")
-                            clearReaderSelection()
-                        } label: {
-                            Label("Send to Split Pane", systemImage: "text.quote")
-                        }
-                        Divider()
-                    }
-                    if document.layoutMode != .whiteboard && document.pages.count > 1,
-                       let onSendExcerptToPage {
-                        Button {
-                            onSendExcerptToPage(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
-                            clearReaderSelection()
-                        } label: {
-                            Label("Send Excerpt to Page…", systemImage: "doc.on.doc")
-                        }
-                    }
-                    Button {
-                        onCopyLinkedExcerpt?(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
-                        showReaderToast("Copied linked excerpt")
+                        let hl = defaultHighlightColor.withAlpha(max(0.28, min(0.65, defaultHighlightColor.a > 0.05 ? defaultHighlightColor.a : 0.42)))
+                        onHighlightSelection(sel.pageIndex, highlightRects, hl)
+                        showReaderToast("Highlighted")
                         clearReaderSelection()
                     } label: {
-                        Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
+                        Image(systemName: "highlighter")
+                            .foregroundStyle(Color(rgba: defaultHighlightColor.withAlpha(1.0)))
+                            .frame(width: 20, height: 22)
                     }
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "arrow.up.right.doc.on.clipboard")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("Excerpt")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .foregroundStyle(palette.accentBadgeForeground)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(palette.accentBadgeBackground, in: Capsule())
-                }
+                    .buttonStyle(.plain)
+                    .help("Highlight")
 
-                Menu {
-                    Button {
-                        ReaderSpeechHelper.speak(activeText)
+                    Menu {
+                        let choices: [(String, ColorRGBA)] = [
+                            ("Yellow", ColorRGBA(r: 0.99, g: 0.88, b: 0.25, a: 0.42)),
+                            ("Green", ColorRGBA(r: 0.42, g: 0.87, b: 0.49, a: 0.40)),
+                            ("Blue", ColorRGBA(r: 0.36, g: 0.72, b: 0.98, a: 0.40)),
+                            ("Pink", ColorRGBA(r: 0.98, g: 0.50, b: 0.74, a: 0.40)),
+                            ("Orange", ColorRGBA(r: 0.99, g: 0.66, b: 0.28, a: 0.42))
+                        ]
+                        ForEach(choices, id: \.0) { label, color in
+                            Button {
+                                onHighlightSelection(sel.pageIndex, highlightRects, color)
+                                showReaderToast("Highlighted \(label)")
+                                clearReaderSelection()
+                            } label: {
+                                Label(label, systemImage: "highlighter")
+                            }
+                        }
+                        if hasExistingHighlight, let onRemoveHighlightSelection {
+                            Divider()
+                            Button(role: .destructive) {
+                                onRemoveHighlightSelection(sel.pageIndex, highlightRects)
+                                showReaderToast("Removed highlight")
+                                clearReaderSelection()
+                            } label: {
+                                Label("Remove Highlight", systemImage: "eraser")
+                            }
+                        }
                     } label: {
-                        Label("Speak", systemImage: "speaker.wave.2")
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(palette.secondaryText)
+                            .frame(width: 12, height: 22)
                     }
-                    if let q = activeText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-                       let url = URL(string: "https://www.google.com/search?q=\(q)") {
-                        Button {
-                            UIApplication.shared.open(url)
-                        } label: {
-                            Label("Search Web", systemImage: "safari")
-                        }
-                    }
-                    if let onSearchInNote {
-                        Button {
-                            onSearchInNote(activeText)
-                            clearReaderSelection()
-                        } label: {
-                            Label("Find in Note", systemImage: "magnifyingglass")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(palette.primaryText)
                 }
+            }
 
+            if hasExistingHighlight, let onRemoveHighlightSelection, !highlightRects.isEmpty {
                 Button {
+                    onRemoveHighlightSelection(sel.pageIndex, highlightRects)
+                    showReaderToast("Removed highlight")
                     clearReaderSelection()
                 } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(palette.secondaryText)
+                    Label("Unhighlight", systemImage: "eraser")
+                        .foregroundStyle(.red)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+
+            if sel.customScreenRects == nil && (sel.hasLineOption || sel.hasParagraphOption) {
+                Menu {
+                    Button {
+                        selectionScope = .word
+                    } label: {
+                        Label("Word", systemImage: selectionScope == .word ? "checkmark" : "textformat.abc")
+                    }
+                    if sel.hasLineOption {
+                        Button {
+                            selectionScope = .line
+                        } label: {
+                            Label("Line", systemImage: selectionScope == .line ? "checkmark" : "text.alignleft")
+                        }
+                    }
+                    if sel.hasParagraphOption {
+                        Button {
+                            selectionScope = .paragraph
+                        } label: {
+                            Label(sel.paragraphLabel, systemImage: selectionScope == .paragraph ? "checkmark" : "text.justify.leading")
+                        }
+                    }
+                } label: {
+                    Text(sel.scopeDisplayTitle(for: selectionScope))
+                        .foregroundStyle(palette.accentBlue)
+                }
+            }
+
+            if canLookUp {
+                Button {
+                    lookupDictionaryTerm = PDFDictionaryLookupItem(term: singleWordLookupTerm)
+                } label: {
+                    Label("Look Up", systemImage: "book")
+                        .foregroundStyle(palette.accentBlue)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Menu {
+                if isSplitOpen, let onSendExcerptToSplit {
+                    Button {
+                        onSendExcerptToSplit(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
+                        showReaderToast("Sent excerpt to Split Pane")
+                        clearReaderSelection()
+                    } label: {
+                        Label("Send to Split Pane", systemImage: "text.quote")
+                    }
+                    Divider()
+                }
+                if document.layoutMode != .whiteboard && document.pages.count > 1,
+                   let onSendExcerptToPage {
+                    Button {
+                        onSendExcerptToPage(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
+                        clearReaderSelection()
+                    } label: {
+                        Label("Send Excerpt to Page…", systemImage: "doc.on.doc")
+                    }
+                }
+                Button {
+                    onCopyLinkedExcerpt?(sel.pageIndex, activeCanvasRect, sel.selectedTextBoxIDs, activeText)
+                    showReaderToast("Copied linked excerpt")
+                    clearReaderSelection()
+                } label: {
+                    Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
+                }
+            } label: {
+                Image(systemName: "arrow.up.right.doc.on.clipboard")
+                    .foregroundStyle(palette.accentBlue)
+                    .frame(width: 20, height: 22)
+            }
+            .help("Linked Excerpt")
+
+            Menu {
+                Button {
+                    ReaderSpeechHelper.speak(activeText)
+                } label: {
+                    Label("Speak", systemImage: "speaker.wave.2")
+                }
+                if let q = activeText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                   let url = URL(string: "https://www.google.com/search?q=\(q)") {
+                    Button {
+                        UIApplication.shared.open(url)
+                    } label: {
+                        Label("Search Web", systemImage: "safari")
+                    }
+                }
+                if let onSearchInNote {
+                    Button {
+                        onSearchInNote(activeText)
+                        clearReaderSelection()
+                    } label: {
+                        Label("Find in Note", systemImage: "magnifyingglass")
+                    }
+                }
+                if hasExistingHighlight, let onRemoveHighlightSelection, !highlightRects.isEmpty {
+                    Divider()
+                    Button(role: .destructive) {
+                        onRemoveHighlightSelection(sel.pageIndex, highlightRects)
+                        showReaderToast("Removed highlight")
+                        clearReaderSelection()
+                    } label: {
+                        Label("Remove Highlight", systemImage: "eraser")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .foregroundStyle(palette.primaryText)
+                    .frame(width: 20, height: 22)
+            }
+
+            Button {
+                clearReaderSelection()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(palette.secondaryText)
+                    .frame(width: 18, height: 22)
+            }
+            .buttonStyle(.plain)
         }
-        .frame(maxWidth: maxPillWidth)
-        .fixedSize(horizontal: false, vertical: true)
+        .font(.system(size: 12, weight: .semibold))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+
+        return ViewThatFits(in: .horizontal) {
+            pillRow
+                .fixedSize()
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                pillRow
+            }
+            .frame(maxWidth: maxPillWidth)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.24), radius: 10, y: 3)
+        .shadow(color: .black.opacity(0.22), radius: 8, y: 2)
     }
 }
 
