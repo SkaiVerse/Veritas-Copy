@@ -427,8 +427,9 @@ struct VeritasCanvasPaneView: View {
 
     var body: some View {
         let _ = EditorOpenBreadcrumbs.recordCanvasEntry(docID: document.id, mode: document.layoutMode, paneRole: paneRole)
-        return GeometryReader { geo in
-            ZStack {
+        let geoContent = GeometryReader { geo in
+            attachPaneGeometryModifiers(
+                to: ZStack {
                 // 1. Opaque Paper Sheet Backing
                 LazyTypeErasedNode {
                     PaperBackgroundFillLayer(
@@ -638,7 +639,19 @@ struct VeritasCanvasPaneView: View {
                 .zIndex(42)
             }
             .coordinateSpace(name: paneRole.coordinateSpaceName)
-            .clipped()
+            .clipped(),
+                geo: geo
+            )
+        }
+        return attachPaneSyncAndBacklinkModifiers(to: attachPaneOverrideReconciliationModifiers(to: geoContent))
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+            .sheet(item: $lookupDictionaryItem) { item in
+                PDFDictionaryLookupSheet(term: item.term)
+            }
+    }
+
+    private func attachPaneGeometryModifiers<Content: View>(to content: Content, geo: GeometryProxy) -> some View {
+        content
             .onAppear {
                 containerSize = geo.size
                 let rootFrame = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
@@ -703,6 +716,10 @@ struct VeritasCanvasPaneView: View {
                     animated: true
                 )
             }
+    }
+
+    private func attachPaneOverrideReconciliationModifiers<Content: View>(to content: Content) -> some View {
+        content
             .onChange(of: document.shapes) { _, latestShapes in
                 guard !lassoCommittedShapeOverrides.isEmpty else { return }
                 let shapeByID = Dictionary(uniqueKeysWithValues: latestShapes.map { ($0.id, $0) })
@@ -755,6 +772,10 @@ struct VeritasCanvasPaneView: View {
                     }
                 }
             }
+    }
+
+    private func attachPaneSyncAndBacklinkModifiers<Content: View>(to content: Content) -> some View {
+        content
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active {
                     syncAndFlushSave()
@@ -776,11 +797,6 @@ struct VeritasCanvasPaneView: View {
                 syncLastViewportToDocument(size: containerSize)
                 store.scheduleSaveDocument(document, debounce: 0.15)
             }
-        }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
-        .sheet(item: $lookupDictionaryItem) { item in
-            PDFDictionaryLookupSheet(term: item.term)
-        }
     }
 
     // MARK: - Pane Chrome & Overlays (Drawer, Search, Scrubber, Mixed-Mode Own Chrome)

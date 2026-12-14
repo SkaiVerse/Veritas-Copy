@@ -120,7 +120,7 @@ enum SpaceDividerLayoutEngine {
         var dragAmount = abs(rawDelta)
         let horizontalAxis = direction.isHorizontal // vertical push (Down/Up)
 
-        var units = buildUnits(in: doc, scopedToPage: targetPage, direction: direction)
+        let units = buildUnits(in: doc, scopedToPage: targetPage, direction: direction)
         let activeIndices = units.indices.filter { idx in
             isOnActiveSide(unit: units[idx], direction: direction, dividerCoord: dividerCoord)
         }
