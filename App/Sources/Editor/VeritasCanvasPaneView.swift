@@ -97,6 +97,7 @@ struct VeritasCanvasPaneView: View {
     // MARK: - Per-Pane Isolated Canvas State
 
     @State var spaceDividerDirection: SpaceDividerDirection = .down
+    @State var spaceDividerMode: SpaceDividerMode = SpaceDividerPreferences.loadMode()
     @State var spaceDividerCanvasPoint: Vec2?
     @State var spaceDividerDragDelta: Double = 0
     @State var isDraggingSpaceDivider = false
@@ -1643,7 +1644,10 @@ struct VeritasCanvasPaneView: View {
             )
             .zIndex(36)
 
-            HStack(spacing: 6) {
+            let rawPillY = centerView.y - (horizontal ? 44 : 0) + (horizontal ? 0 : 54)
+            let safePillX = min(max(138, centerView.x), max(138, containerSize.width - 138))
+            let safePillY = min(max(78, rawPillY), max(78, containerSize.height - 54))
+            HStack(spacing: 5) {
                 HStack(spacing: 2) {
                     ForEach(SpaceDividerDirection.allCases) { dir in
                         Button {
@@ -1656,28 +1660,61 @@ struct VeritasCanvasPaneView: View {
                             Image(systemName: dir.systemImage)
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(spaceDividerDirection == dir ? .white : palette.primaryText)
-                                .frame(width: 26, height: 24)
+                                .frame(width: 24, height: 24)
                                 .background(
                                     spaceDividerDirection == dir ? palette.accentBlue : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 )
                         }
                         .buttonStyle(.plain)
+                        .help("Push \(dir.rawValue)")
                     }
                 }
-                Text(isSpaceDividerPushActive ? "Push \(spaceDividerDirection.rawValue)" : "Tap circle to push")
-                    .font(.system(size: 10, weight: .semibold))
+
+                Rectangle()
+                    .fill(palette.pillBorder)
+                    .frame(width: 1, height: 18)
+
+                HStack(spacing: 2) {
+                    ForEach(SpaceDividerMode.allCases) { mode in
+                        Button {
+                            focusPane()
+                            spaceDividerMode = mode
+                            SpaceDividerPreferences.saveMode(mode)
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: mode.systemImage)
+                                    .font(.system(size: 10, weight: .semibold))
+                                Text(mode.shortTitle)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(spaceDividerMode == mode ? .white : palette.primaryText)
+                            .padding(.horizontal, 6)
+                            .frame(height: 24)
+                            .background(
+                                spaceDividerMode == mode ? palette.accentBlue : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help(mode.rawValue)
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+
+                Text(isSpaceDividerPushActive ? "Active" : "Tap circle")
+                    .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(isSpaceDividerPushActive ? palette.accentBlue : palette.secondaryText)
-                    .padding(.trailing, 6)
+                    .lineLimit(1)
+                    .padding(.trailing, 5)
             }
+            .fixedSize(horizontal: true, vertical: true)
             .padding(3)
             .background(.ultraThickMaterial, in: Capsule())
             .overlay(Capsule().stroke(isSpaceDividerPushActive ? palette.accentBlue.opacity(0.6) : palette.pillBorder, lineWidth: 1))
             .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-            .position(
-                x: centerView.x,
-                y: centerView.y - (horizontal ? 42 : 0) + (horizontal ? 0 : 52)
-            )
+            .position(x: safePillX, y: safePillY)
             .zIndex(37)
         }
     }
