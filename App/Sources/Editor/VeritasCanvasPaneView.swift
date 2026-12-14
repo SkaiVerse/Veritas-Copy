@@ -140,7 +140,8 @@ struct VeritasCanvasPaneView: View {
     @State var liveWhiteboardPDFRect: (id: UUID, rect: RectD)?
     @State var committedWhiteboardPDFOverrides: [UUID: RectD] = [:]
     @State var pdfDragStartRect: RectD?
-    @State var liveStickerTransform: (id: UUID, rect: RectD)?
+    @State var liveStickerTransform: (id: UUID, rect: RectD, rotation: Double)?
+    @State var stickerRotateStartAngle: Double? = nil
     @State var committedStickerOverrides: [UUID: RectD] = [:]
     @State var committedTextBoxOverrides: [UUID: RectD] = [:]
     @State var directDraggedStickerID: UUID?
@@ -160,6 +161,8 @@ struct VeritasCanvasPaneView: View {
     @State var pdfSelectionStartAnchor: Vec2? = nil
     @State var pdfSelectionEndAnchor: Vec2? = nil
     @State var pdfHandleDragBaseAnchor: Vec2? = nil
+    @State var isDraggingSelectionAnchor: Bool = false
+    @GestureState var isPDFAnchorGestureActive: Bool = false
     @State var lookupDictionaryItem: PDFDictionaryLookupItem? = nil
     @State var backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:]
     @State var showLocalBacklinksPopover = false
@@ -2415,6 +2418,7 @@ struct VeritasCanvasPaneView: View {
         ForEach(document.stickers, id: \.id) { st in
             let committed = committedStickerOverrides[st.id]
             let baseRect = (liveStickerTransform?.id == st.id) ? liveStickerTransform!.rect : (committed ?? st.rect)
+            let activeRot = (liveStickerTransform?.id == st.id) ? liveStickerTransform!.rotation : st.rotation
             let isLassoMoving = committed == nil && Set(lassoSelectedStickerIDs).contains(st.id) && !st.isLocked
             let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
             let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
@@ -2447,7 +2451,7 @@ struct VeritasCanvasPaneView: View {
                                         let candidate = RectD(x: base.x + delta.x, y: base.y + delta.y, width: base.width, height: base.height)
                                         let clamped = clampedLiveCrossPageRect(candidate)
                                         let effectiveDelta = Vec2(clamped.x - base.x, clamped.y - base.y)
-                                        liveStickerTransform = (id: st.id, rect: clamped)
+                                        liveStickerTransform = (id: st.id, rect: clamped, rotation: st.rotation)
                                         if isPaperCanvasSticker(st) {
                                             directDraggedStickerID = st.id
                                             directStickerDragDelta = effectiveDelta
@@ -2504,14 +2508,70 @@ struct VeritasCanvasPaneView: View {
 
                     if isSel {
                         Rectangle()
-                            .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                            .stroke(st.isLocked ? Color.orange : palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
                             .allowsHitTesting(false)
-                        stickerResizeHandles(sticker: st, width: w, height: h)
+                        if !st.isLocked {
+                            stickerResizeHandles(sticker: st, width: w, height: h)
+                            stickerRotateKnob(
+                                sticker: st,
+                                width: w,
+                                height: h,
+                                centerScreen: CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+                            )
+                        }
                     }
                 }
+                .rotationEffect(.radians(activeRot))
                 .frame(width: w, height: h)
                 .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
             }
+        }
+    }
+
+    @ViewBuilder
+    func stickerRotateKnob(sticker: StickerObject, width: CGFloat, height: CGFloat, centerScreen: CGPoint) -> some View {
+        let stickerID = sticker.id
+        ZStack {
+            Rectangle()
+                .fill(palette.accentBlue.opacity(0.65))
+                .frame(width: 1.5, height: 14)
+                .position(x: width * 0.5, y: height + 21)
+                .allowsHitTesting(false)
+
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(palette.accentBlue)
+                .frame(width: 24, height: 24)
+                .background(Color.white, in: Circle())
+                .overlay(Circle().stroke(palette.accentBlue, lineWidth: 1.8))
+                .shadow(radius: 3)
+                .contentShape(Circle().inset(by: -10))
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .onChanged { val in
+                            focusPane()
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                            let currentSticker = document.stickers.first(where: { $0.id == stickerID }) ?? sticker
+                            if stickerRotateStartAngle == nil {
+                                pushUndoSnapshot()
+                                stickerRotateStartAngle = currentSticker.rotation
+                            }
+                            let dx = Double(val.location.x - centerScreen.x)
+                            let dy = Double(val.location.y - centerScreen.y)
+                            var rawAngle = atan2(dy, dx) - (.pi * 0.5)
+                            let step = Double.pi / 4.0
+                            let snapped = (rawAngle / step).rounded() * step
+                            if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) || abs(rawAngle - snapped) < 0.055 {
+                                rawAngle = snapped
+                            }
+                            let baseRect = (liveStickerTransform?.id == stickerID) ? liveStickerTransform!.rect : currentSticker.rect
+                            liveStickerTransform = (id: stickerID, rect: baseRect, rotation: rawAngle)
+                        }
+                        .onEnded { _ in
+                            commitDirectStickerRotate(stickerID: stickerID)
+                        }
+                )
+                .position(x: width * 0.5, y: height + 35)
         }
     }
 
@@ -2555,7 +2615,7 @@ struct VeritasCanvasPaneView: View {
                             movesMinY: corner.1 == 0,
                             pageIndex: pageIndex(at: Vec2(base.midX, base.midY))
                         )
-                        liveStickerTransform = (id: sticker.id, rect: bounded)
+                        liveStickerTransform = (id: sticker.id, rect: bounded, rotation: sticker.rotation)
                     }
                     .onEnded { _ in
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
@@ -3131,6 +3191,84 @@ struct VeritasCanvasPaneView: View {
                 if !isEditing {
                     Color.white.opacity(0.001)
                         .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 5, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+                                .onChanged { val in
+                                    focusPane()
+                                    if oppositePaneFrameForRootPoint(val.location) != nil, isSelectedBox, !box.isLocked {
+                                        if imageDragStartRect == nil {
+                                            imageDragStartRect = box.rect
+                                        }
+                                        if let base = imageDragStartRect,
+                                           let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                                            document.textBoxes[idx].rect = base
+                                        }
+                                        commandBus.crossPaneDragTarget = paneRole.opposite
+                                        commandBus.crossPaneDragKindLabel = "Drop to Pull Linked Text"
+                                        return
+                                    }
+                                    if commandBus.crossPaneDragTarget == paneRole.opposite {
+                                        commandBus.crossPaneDragTarget = nil
+                                    }
+                                    handleTextBoxDragChanged(
+                                        box: box,
+                                        isSelectedBox: isSelectedBox,
+                                        isEditing: false,
+                                        translation: val.translation
+                                    )
+                                }
+                                .onEnded { val in
+                                    if let oppFrame = oppositePaneFrameForRootPoint(val.location),
+                                       commandBus.crossPaneDragTarget == paneRole.opposite {
+                                        commandBus.crossPaneDragTarget = nil
+                                        if let base = imageDragStartRect,
+                                           let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
+                                            document.textBoxes[idx].rect = base
+                                        }
+                                        imageDragStartRect = nil
+                                        let localOpp = CGPoint(x: val.location.x - oppFrame.minX, y: val.location.y - oppFrame.minY)
+                                        let dropCanvasPt = commandBus.state(for: paneRole.opposite).viewport.viewToCanvas(localOpp)
+                                        pullExcerptToOppositePane(
+                                            kind: .extractedText,
+                                            explicitRect: box.rect,
+                                            explicitPageIndex: box.pageIndex,
+                                            explicitText: box.text,
+                                            explicitDropPoint: dropCanvasPt
+                                        )
+                                        return
+                                    }
+                                    if commandBus.crossPaneDragTarget == paneRole.opposite {
+                                        commandBus.crossPaneDragTarget = nil
+                                    }
+                                    handleTextBoxDragEnded(boxID: box.id)
+                                }
+                        )
+                        .simultaneousGesture(
+                            SpatialTapGesture(count: 2, coordinateSpace: .local)
+                                .onEnded { val in
+                                    focusPane()
+                                    if activeTool == .textBox || isSelectedBox {
+                                        let localCanvasPt = CGPoint(
+                                            x: max(0, min(canonicalW, val.location.x)),
+                                            y: max(0, min(canonicalH, val.location.y))
+                                        )
+                                        pendingTextBoxWordSelect = (box.id, RichTextWordSelectionTrigger(localPoint: localCanvasPt))
+                                        selectedShapeID = nil
+                                        selectedTextBoxID = box.id
+                                        editingTextBoxID = box.id
+                                    }
+                                }
+                        )
+                        .onTapGesture {
+                            if activeTool == .textBox {
+                                selectedShapeID = nil
+                                if isSelectedBox {
+                                    editingTextBoxID = box.id
+                                } else {
+                                    selectedTextBoxID = box.id
+                                }
+                            }
+                        }
                 }
             }
             .frame(width: canonicalW, height: canonicalH, alignment: .topLeading)
@@ -3176,85 +3314,6 @@ struct VeritasCanvasPaneView: View {
             }
         }
         .frame(width: w, height: h, alignment: .topLeading)
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 5, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
-                .onChanged { val in
-                    focusPane()
-                    if oppositePaneFrameForRootPoint(val.location) != nil, isSelectedBox, !isEditing, !box.isLocked {
-                        if imageDragStartRect == nil {
-                            imageDragStartRect = box.rect
-                        }
-                        if let base = imageDragStartRect,
-                           let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
-                            document.textBoxes[idx].rect = base
-                        }
-                        commandBus.crossPaneDragTarget = paneRole.opposite
-                        commandBus.crossPaneDragKindLabel = "Drop to Pull Linked Text"
-                        return
-                    }
-                    if commandBus.crossPaneDragTarget == paneRole.opposite {
-                        commandBus.crossPaneDragTarget = nil
-                    }
-                    handleTextBoxDragChanged(
-                        box: box,
-                        isSelectedBox: isSelectedBox,
-                        isEditing: isEditing,
-                        translation: val.translation
-                    )
-                }
-                .onEnded { val in
-                    if let oppFrame = oppositePaneFrameForRootPoint(val.location),
-                       commandBus.crossPaneDragTarget == paneRole.opposite {
-                        commandBus.crossPaneDragTarget = nil
-                        if let base = imageDragStartRect,
-                           let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }) {
-                            document.textBoxes[idx].rect = base
-                        }
-                        imageDragStartRect = nil
-                        let localOpp = CGPoint(x: val.location.x - oppFrame.minX, y: val.location.y - oppFrame.minY)
-                        let dropCanvasPt = commandBus.state(for: paneRole.opposite).viewport.viewToCanvas(localOpp)
-                        pullExcerptToOppositePane(
-                            kind: .extractedText,
-                            explicitRect: box.rect,
-                            explicitPageIndex: box.pageIndex,
-                            explicitText: box.text,
-                            explicitDropPoint: dropCanvasPt
-                        )
-                        return
-                    }
-                    if commandBus.crossPaneDragTarget == paneRole.opposite {
-                        commandBus.crossPaneDragTarget = nil
-                    }
-                    handleTextBoxDragEnded(boxID: box.id)
-                }
-        )
-        .simultaneousGesture(
-            SpatialTapGesture(count: 2, coordinateSpace: .local)
-                .onEnded { val in
-                    focusPane()
-                    if activeTool == .textBox || isSelectedBox || isEditing {
-                        let localCanvasPt = CGPoint(
-                            x: max(0, min(canonicalW, val.location.x / max(0.1, viewport.zoom))),
-                            y: max(0, min(canonicalH, val.location.y / max(0.1, viewport.zoom)))
-                        )
-                        pendingTextBoxWordSelect = (box.id, RichTextWordSelectionTrigger(localPoint: localCanvasPt))
-                        selectedShapeID = nil
-                        selectedTextBoxID = box.id
-                        editingTextBoxID = box.id
-                    }
-                }
-        )
-        .onTapGesture {
-            if activeTool == .textBox || isEditing {
-                selectedShapeID = nil
-                if isSelectedBox {
-                    editingTextBoxID = box.id
-                } else {
-                    selectedTextBoxID = box.id
-                }
-            }
-        }
         .allowsHitTesting(isEditing || isSelectedBox)
         .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
         .zIndex(box.zOrder)

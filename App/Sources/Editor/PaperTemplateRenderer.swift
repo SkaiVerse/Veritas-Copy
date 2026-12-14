@@ -16,7 +16,7 @@ public struct PaperCanvasUnderlayView: View {
     public let stickersDirectory: URL?
     public let liveShapeOverride: (id: UUID, rect: RectD, rotation: Double)?
     public let liveArrowOverride: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)?
-    public let liveStickerOverride: (id: UUID, rect: RectD)?
+    public let liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)?
     public let lassoShiftedShapeIDs: Set<UUID>
     public let lassoShiftedStickerIDs: Set<UUID>
     public let lassoShiftedTapeIDs: Set<UUID>
@@ -43,7 +43,7 @@ public struct PaperCanvasUnderlayView: View {
         stickersDirectory: URL? = nil,
         liveShapeOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         liveArrowOverride: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)? = nil,
-        liveStickerOverride: (id: UUID, rect: RectD)? = nil,
+        liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         lassoShiftedShapeIDs: Set<UUID> = [],
         lassoShiftedStickerIDs: Set<UUID> = [],
         lassoShiftedTapeIDs: Set<UUID> = [],
@@ -623,8 +623,10 @@ public struct PaperCanvasUnderlayView: View {
     private func drawSingleSticker(_ sticker: StickerObject, in ctx: inout GraphicsContext) {
         let committedRect = committedStickerOverrides[sticker.id]
         var effRect = committedRect ?? sticker.rect
+        var effRotation = sticker.rotation
         if let live = liveStickerOverride, live.id == sticker.id {
             effRect = live.rect
+            effRotation = live.rotation
         } else if committedRect == nil, lassoShiftedStickerIDs.contains(sticker.id), !sticker.isLocked {
             effRect.x += lassoDragTranslation.x
             effRect.y += lassoDragTranslation.y
@@ -669,9 +671,9 @@ public struct PaperCanvasUnderlayView: View {
 
         guard let uiImage else { return }
         ctx.drawLayer { layer in
-            if abs(sticker.rotation) > 1e-4 {
+            if abs(effRotation) > 1e-4 {
                 layer.translateBy(x: rect.midX, y: rect.midY)
-                layer.rotate(by: .radians(sticker.rotation))
+                layer.rotate(by: .radians(effRotation))
                 layer.translateBy(x: -rect.midX, y: -rect.midY)
             }
             layer.draw(Image(uiImage: uiImage), in: rect)

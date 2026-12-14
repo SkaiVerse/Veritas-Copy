@@ -908,7 +908,7 @@ public struct CanvasConnectorLiveOverrides {
     public var liveTextBoxOverride: (id: UUID, rect: RectD)? = nil
     public var committedTextBoxOverrides: [UUID: RectD] = [:]
     public var liveImageOverride: (id: UUID, rect: RectD)? = nil
-    public var liveStickerOverride: (id: UUID, rect: RectD)? = nil
+    public var liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
     public var committedStickerOverrides: [UUID: RectD] = [:]
     public var liveMediaOverride: (id: UUID, rect: RectD)? = nil
     public var liveTableOverride: (id: UUID, rect: RectD)? = nil
@@ -925,7 +925,7 @@ public struct CanvasConnectorLiveOverrides {
         liveTextBoxOverride: (id: UUID, rect: RectD)? = nil,
         committedTextBoxOverrides: [UUID: RectD] = [:],
         liveImageOverride: (id: UUID, rect: RectD)? = nil,
-        liveStickerOverride: (id: UUID, rect: RectD)? = nil,
+        liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         committedStickerOverrides: [UUID: RectD] = [:],
         liveMediaOverride: (id: UUID, rect: RectD)? = nil,
         liveTableOverride: (id: UUID, rect: RectD)? = nil,
@@ -1030,7 +1030,7 @@ public enum UniversalConnectorHelper {
 
         case .sticker:
             if let ov = overrides?.liveStickerOverride, ov.id == id {
-                return (ov.rect, 0)
+                return (ov.rect, ov.rotation)
             }
             guard let st = doc.stickers.first(where: { $0.id == id }) else { return nil }
             var r = overrides?.committedStickerOverrides[id] ?? st.rect
@@ -1043,7 +1043,7 @@ public enum UniversalConnectorHelper {
                     r.y += o.lassoTranslation.y
                 }
             }
-            return (r, 0)
+            return (r, st.rotation)
 
         case .mediaEmbed:
             if let ov = overrides?.liveMediaOverride, ov.id == id {

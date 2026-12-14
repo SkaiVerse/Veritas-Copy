@@ -220,6 +220,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         var isEditing = false
         var didRequestInitialFocus = false
         private var didPushUndoForSession = false
+        private var didTriggerNavigation = false
 
         init(_ parent: TableCellTextEditorView) {
             self.parent = parent
@@ -276,6 +277,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         }
 
         func handleNavigation(_ action: VeritasTableNavAction, from textView: UITextView) {
+            guard !didTriggerNavigation else { return }
+            didTriggerNavigation = true
             let latest = textView.text ?? ""
             if latest != parent.text {
                 if !didPushUndoForSession {

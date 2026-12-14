@@ -529,6 +529,7 @@ extension VeritasCanvasPaneView {
         liveShapeTransform = nil
         liveArrowTransform = nil
         liveStickerTransform = nil
+        stickerRotateStartAngle = nil
         liveWhiteboardPDFRect = nil
         lassoDragTranslationCanvas = .zero
 
@@ -2870,6 +2871,7 @@ extension VeritasCanvasPaneView {
         committedTextBoxOverrides.removeAll()
         committedWhiteboardPDFOverrides.removeAll()
         liveStickerTransform = nil
+        stickerRotateStartAngle = nil
         liveWhiteboardPDFRect = nil
         directDraggedStickerID = nil
         directStickerDragDelta = .zero
@@ -2886,6 +2888,7 @@ extension VeritasCanvasPaneView {
         committedTextBoxOverrides.removeAll()
         committedWhiteboardPDFOverrides.removeAll()
         liveStickerTransform = nil
+        stickerRotateStartAngle = nil
         liveWhiteboardPDFRect = nil
         directDraggedStickerID = nil
         directStickerDragDelta = .zero
@@ -3594,9 +3597,14 @@ extension VeritasCanvasPaneView {
             pdfSelectionLollipopHandle(barHeight: firstH, dotOnTop: true)
                 .position(x: startTL.x, y: startTL.y + firstH * 0.5 - 6)
                 .highPriorityGesture(
-                    DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    DragGesture(minimumDistance: 0, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .updating($isPDFAnchorGestureActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             focusPane()
+                            isDraggingSelectionAnchor = true
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                             if pdfHandleDragBaseAnchor == nil {
                                 pdfHandleDragBaseAnchor = pdfSelectionStartAnchor ?? selection.startAnchorCanvas
                             }
@@ -3621,6 +3629,15 @@ extension VeritasCanvasPaneView {
                         }
                         .onEnded { _ in
                             pdfHandleDragBaseAnchor = nil
+                            isDraggingSelectionAnchor = false
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                            if let cur = pdfWordSelection {
+                                let curRects = cur.lineRects.isEmpty ? [cur.canvasRect] : cur.lineRects
+                                if let f = curRects.first, let l = curRects.last {
+                                    pdfSelectionStartAnchor = Vec2(f.x + min(3.0, f.width * 0.2), f.midY)
+                                    pdfSelectionEndAnchor = Vec2(l.maxX - min(3.0, l.width * 0.2), l.midY)
+                                }
+                            }
                         }
                 )
 
@@ -3628,9 +3645,14 @@ extension VeritasCanvasPaneView {
             pdfSelectionLollipopHandle(barHeight: lastH, dotOnTop: false)
                 .position(x: endBR.x, y: endBR.y - lastH * 0.5 + 6)
                 .highPriorityGesture(
-                    DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    DragGesture(minimumDistance: 0, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .updating($isPDFAnchorGestureActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             focusPane()
+                            isDraggingSelectionAnchor = true
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                             if pdfHandleDragBaseAnchor == nil {
                                 pdfHandleDragBaseAnchor = pdfSelectionEndAnchor ?? selection.endAnchorCanvas
                             }
@@ -3655,8 +3677,29 @@ extension VeritasCanvasPaneView {
                         }
                         .onEnded { _ in
                             pdfHandleDragBaseAnchor = nil
+                            isDraggingSelectionAnchor = false
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                            if let cur = pdfWordSelection {
+                                let curRects = cur.lineRects.isEmpty ? [cur.canvasRect] : cur.lineRects
+                                if let f = curRects.first, let l = curRects.last {
+                                    pdfSelectionStartAnchor = Vec2(f.x + min(3.0, f.width * 0.2), f.midY)
+                                    pdfSelectionEndAnchor = Vec2(l.maxX - min(3.0, l.width * 0.2), l.midY)
+                                }
+                            }
                         }
                 )
+        }
+        .onChange(of: isPDFAnchorGestureActive) { _, active in
+            if !active {
+                isDraggingSelectionAnchor = false
+                pdfHandleDragBaseAnchor = nil
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            }
+        }
+        .onDisappear {
+            isDraggingSelectionAnchor = false
+            pdfHandleDragBaseAnchor = nil
+            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
         }
     }
 
@@ -3682,7 +3725,7 @@ extension VeritasCanvasPaneView {
                     .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
             }
         }
-        .frame(width: 40, height: stalkH + 22)
+        .frame(minWidth: 44, minHeight: max(44, stalkH + 24))
         .contentShape(Rectangle())
     }
 
@@ -6702,6 +6745,81 @@ extension VeritasCanvasPaneView {
         document.modifiedAt = Date()
         onSaveDocument(document)
         onShowToast("Detached from sticker")
+    }
+
+    func commitDirectStickerRotate(stickerID: UUID) {
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
+        if let fin = liveStickerTransform, fin.id == stickerID,
+           let idx = document.stickers.firstIndex(where: { $0.id == stickerID }) {
+            let startRot = stickerRotateStartAngle ?? document.stickers[idx].rotation
+            let deltaAngle = fin.rotation - startRot
+            let center = Vec2(document.stickers[idx].rect.midX, document.stickers[idx].rect.midY)
+
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                document.stickers[idx].rotation = fin.rotation
+                if isPaperCanvasSticker(document.stickers[idx]), abs(deltaAngle) > 1e-4 {
+                    let cosA = cos(deltaAngle)
+                    let sinA = sin(deltaAngle)
+                    @inline(__always)
+                    func rotatePt(_ pt: Vec2) -> Vec2 {
+                        let dx = pt.x - center.x
+                        let dy = pt.y - center.y
+                        return Vec2(center.x + dx * cosA - dy * sinA, center.y + dx * sinA + dy * cosA)
+                    }
+
+                    var strokesChanged = false
+                    for sIdx in document.strokes.indices where document.strokes[sIdx].parentStickerID == stickerID {
+                        strokesChanged = true
+                        for segIdx in document.strokes[sIdx].segments.indices {
+                            document.strokes[sIdx].segments[segIdx].p0 = rotatePt(document.strokes[sIdx].segments[segIdx].p0)
+                            document.strokes[sIdx].segments[segIdx].cp1 = rotatePt(document.strokes[sIdx].segments[segIdx].cp1)
+                            document.strokes[sIdx].segments[segIdx].cp2 = rotatePt(document.strokes[sIdx].segments[segIdx].cp2)
+                            document.strokes[sIdx].segments[segIdx].p1 = rotatePt(document.strokes[sIdx].segments[segIdx].p1)
+                        }
+                        document.strokes[sIdx].recomputeBounds()
+                    }
+                    if strokesChanged {
+                        spatialIndex.rebuild(from: document.strokes)
+                    }
+
+                    for shIdx in document.shapes.indices where document.shapes[shIdx].parentStickerID == stickerID && !document.shapes[shIdx].isLocked {
+                        let shCenter = Vec2(document.shapes[shIdx].rect.midX, document.shapes[shIdx].rect.midY)
+                        let newCenter = rotatePt(shCenter)
+                        document.shapes[shIdx].rect.x = newCenter.x - document.shapes[shIdx].rect.width * 0.5
+                        document.shapes[shIdx].rect.y = newCenter.y - document.shapes[shIdx].rect.height * 0.5
+                        document.shapes[shIdx].rotation += deltaAngle
+                        if let ls = document.shapes[shIdx].lineStart { document.shapes[shIdx].lineStart = rotatePt(ls) }
+                        if let le = document.shapes[shIdx].lineEnd { document.shapes[shIdx].lineEnd = rotatePt(le) }
+                        if let cp = document.shapes[shIdx].controlPoint { document.shapes[shIdx].controlPoint = rotatePt(cp) }
+                        for eIdx in document.shapes[shIdx].erasedPaths.indices {
+                            document.shapes[shIdx].erasedPaths[eIdx].points = document.shapes[shIdx].erasedPaths[eIdx].points.map(rotatePt)
+                        }
+                    }
+
+                    for tbIdx in document.textBoxes.indices where document.textBoxes[tbIdx].parentStickerID == stickerID && !document.textBoxes[tbIdx].isLocked {
+                        let tbCenter = Vec2(document.textBoxes[tbIdx].rect.midX, document.textBoxes[tbIdx].rect.midY)
+                        let newCenter = rotatePt(tbCenter)
+                        document.textBoxes[tbIdx].rect.x = newCenter.x - document.textBoxes[tbIdx].rect.width * 0.5
+                        document.textBoxes[tbIdx].rect.y = newCenter.y - document.textBoxes[tbIdx].rect.height * 0.5
+                    }
+                }
+                UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
+                document.modifiedAt = Date()
+            }
+            onSaveDocument(document)
+        }
+        stickerRotateStartAngle = nil
+        DispatchQueue.main.async {
+            if stickerRotateStartAngle == nil && liveStickerTransform?.id == stickerID {
+                liveStickerTransform = nil
+        stickerRotateStartAngle = nil
+            }
+        }
     }
 
     func commitDirectStickerChildDrag(stickerID: UUID, delta d: Vec2) {

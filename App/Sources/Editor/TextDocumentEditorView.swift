@@ -50,7 +50,11 @@ public struct TextDocumentEditorView: View {
     @State private var swatchDraftColor: Color = .blue
     @State private var selectedTableID: UUID?
     @State private var editingTableCell: VeritasTableCellSelection?
+    @State private var selectedTableRange: VeritasTableCellRange?
+    @State private var textDocRangeAnchorCell: (row: Int, col: Int)?
+    @GestureState private var isTextDocRangeDragActive = false
     @State private var showCellFillPopover = false
+    @State private var showMultiCellFillPopover = false
     @State private var selectedImageID: UUID?
     @State private var toastMessage: String?
     @State private var measuredTextHeight: CGFloat = 480
@@ -334,11 +338,27 @@ public struct TextDocumentEditorView: View {
             UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
         }
         .onDisappear {
+            textDocRangeAnchorCell = nil
             if !settings.keepScreenAwake {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
             onSaveDocument(document)
             ocrIndexer.indexEntireDocument(document)
+        }
+        .onChange(of: selectedTableID) { _, newID in
+            if newID == nil || selectedTableRange?.tableID != newID {
+                selectedTableRange = nil
+            }
+        }
+        .onChange(of: editingTableCell) { _, newCell in
+            if let cell = newCell {
+                selectedTableRange = VeritasTableCellRange(tableID: cell.tableID, anchorRow: cell.row, anchorCol: cell.col)
+            }
+        }
+        .onChange(of: isTextDocRangeDragActive) { _, active in
+            if !active {
+                textDocRangeAnchorCell = nil
+            }
         }
     }
 
@@ -418,6 +438,7 @@ public struct TextDocumentEditorView: View {
                     selectedImageID = nil
                     selectedTableID = nil
                     editingTableCell = nil
+                    selectedTableRange = nil
                     activeTappedLinkURL = nil
                     activeTappedLinkCharIndex = nil
                     showHeadingOutlineCard = false
@@ -1127,6 +1148,7 @@ public struct TextDocumentEditorView: View {
             .onTapGesture {
                 selectedTableID = nil
                 editingTableCell = nil
+                selectedTableRange = nil
                 selectedImageID = isSel ? nil : imgObj.id
             }
             .gesture(
@@ -1311,7 +1333,7 @@ public struct TextDocumentEditorView: View {
 
     @ViewBuilder
     private func movableTableObjectView(_ table: VeritasTableObject) -> some View {
-        let isSel = (selectedTableID == table.id || editingTableCell?.tableID == table.id)
+        let isSel = (selectedTableID == table.id || editingTableCell?.tableID == table.id || selectedTableRange?.tableID == table.id)
         let w = max(160, min(effectiveColumnWidth, CGFloat(table.rect.width)))
         let h = max(72, CGFloat(table.rect.height))
         let borderCol = isPaperDark ? Color.white.opacity(0.35) : Color.black.opacity(0.28)
@@ -1382,8 +1404,90 @@ public struct TextDocumentEditorView: View {
             .shadow(color: .black.opacity(isSel ? 0.16 : 0.06), radius: 5, y: 2)
 
             if isSel {
-                tableActionPillBar(table)
-                    .offset(y: -48)
+                let activeRange: VeritasTableCellRange? = {
+                    if let r = selectedTableRange, r.tableID == table.id {
+                        return r.clamped(rows: table.rows, columns: table.columns)
+                    }
+                    if let ec = editingTableCell, ec.tableID == table.id {
+                        return VeritasTableCellRange(tableID: table.id, anchorRow: ec.row, anchorCol: ec.col)
+                            .clamped(rows: table.rows, columns: table.columns)
+                    }
+                    return nil
+                }()
+
+                if let activeRange {
+                    let gridTopY: CGFloat = 22
+                    let gridH = max(50, h - gridTopY)
+                    let cellW = w / CGFloat(max(1, table.columns))
+                    let cellH = gridH / CGFloat(max(1, table.rows))
+                    let rx = CGFloat(activeRange.colRange.lowerBound) * cellW
+                    let ry = gridTopY + CGFloat(activeRange.rowRange.lowerBound) * cellH
+                    let rw = CGFloat(activeRange.colRange.count) * cellW
+                    let rh = CGFloat(activeRange.rowRange.count) * cellH
+                    let isAtBottomRightCorner = (activeRange.rowRange.upperBound == table.rows - 1 && activeRange.colRange.upperBound == table.columns - 1)
+                    let dotX = rx + rw - (isAtBottomRightCorner ? 9 : 0)
+                    let dotY = ry + rh - (isAtBottomRightCorner ? 9 : 0)
+
+                    if activeRange.isMultiCell {
+                        Rectangle()
+                            .fill(palette.accentBlue.opacity(0.18))
+                            .frame(width: rw, height: rh)
+                            .position(x: rx + rw * 0.5, y: ry + rh * 0.5)
+                            .allowsHitTesting(false)
+                    }
+                    Rectangle()
+                        .stroke(palette.accentBlue, lineWidth: activeRange.isMultiCell ? 2.0 : 1.5)
+                        .frame(width: rw, height: rh)
+                        .position(x: rx + rw * 0.5, y: ry + rh * 0.5)
+                        .allowsHitTesting(false)
+
+                    // Corner selection drag dot (Apple Numbers / Sheets style)
+                    ZStack {
+                        Color.clear.frame(width: 36, height: 36).contentShape(Rectangle())
+                        Circle()
+                            .fill(palette.accentBlue)
+                            .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                            .frame(width: 11, height: 11)
+                            .shadow(radius: 2)
+                    }
+                    .position(x: dotX, y: dotY)
+                    .highPriorityGesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .local)
+                            .updating($isTextDocRangeDragActive) { _, state, _ in
+                                state = true
+                            }
+                            .onChanged { val in
+                                if textDocRangeAnchorCell == nil {
+                                    textDocRangeAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
+                                }
+                                guard let anchor = textDocRangeAnchorCell else { return }
+                                let targetCol = max(0, min(table.columns - 1, Int(floor(val.location.x / max(1, cellW)))))
+                                let targetRow = max(0, min(table.rows - 1, Int(floor((val.location.y - gridTopY) / max(1, cellH)))))
+                                let nextRange = VeritasTableCellRange(
+                                    tableID: table.id,
+                                    anchorRow: anchor.row,
+                                    anchorCol: anchor.col,
+                                    extentRow: targetRow,
+                                    extentCol: targetCol
+                                )
+                                selectedTableRange = nextRange
+                                if nextRange.isMultiCell {
+                                    editingTableCell = nil
+                                }
+                            }
+                            .onEnded { _ in
+                                textDocRangeAnchorCell = nil
+                            }
+                    )
+                }
+
+                if let range = selectedTableRange, range.tableID == table.id, range.isMultiCell {
+                    textDocMultiCellActionPill(table: table, range: range)
+                        .offset(y: -48)
+                } else {
+                    tableActionPillBar(table)
+                        .offset(y: -48)
+                }
 
                 // Quick Notion-style "+" Column button on right edge
                 Button {
@@ -1489,8 +1593,19 @@ public struct TextDocumentEditorView: View {
                             let delIdx = (edCell != nil) ? targetRow : (table.rows - 1)
                             modifyTable(id: table.id) { $0.removeRow(at: delIdx) }
                             editingTableCell = nil
+                            selectedTableRange = nil
                         } label: {
                             Label(edCell != nil ? "Delete Row \(targetRow + 1)" : "Delete Bottom Row", systemImage: "minus.rectangle")
+                        }
+                    }
+                    if let range = selectedTableRange, range.tableID == table.id, range.isMultiCell,
+                       table.rows > range.rowRange.count {
+                        Button(role: .destructive) {
+                            modifyTable(id: table.id) { _ = VeritasTableRangeHelper.deleteSelectedRows(in: &$0, range: range) }
+                            editingTableCell = nil
+                            selectedTableRange = nil
+                        } label: {
+                            Label("Delete Selected Rows (\(range.rowRange.count))", systemImage: "minus.rectangle")
                         }
                     }
                 }
@@ -1529,8 +1644,19 @@ public struct TextDocumentEditorView: View {
                             let delIdx = (edCell != nil) ? targetCol : (table.columns - 1)
                             modifyTable(id: table.id) { $0.removeColumn(at: delIdx) }
                             editingTableCell = nil
+                            selectedTableRange = nil
                         } label: {
                             Label(edCell != nil ? "Delete Column \(targetCol + 1)" : "Delete Rightmost Column", systemImage: "minus.rectangle.portrait")
+                        }
+                    }
+                    if let range = selectedTableRange, range.tableID == table.id, range.isMultiCell,
+                       table.columns > range.colRange.count {
+                        Button(role: .destructive) {
+                            modifyTable(id: table.id) { _ = VeritasTableRangeHelper.deleteSelectedColumns(in: &$0, range: range) }
+                            editingTableCell = nil
+                            selectedTableRange = nil
+                        } label: {
+                            Label("Delete Selected Columns (\(range.colRange.count))", systemImage: "minus.rectangle.portrait")
                         }
                     }
                 }
@@ -1583,6 +1709,7 @@ public struct TextDocumentEditorView: View {
                 document.tables.removeAll { $0.id == table.id }
                 if selectedTableID == table.id { selectedTableID = nil }
                 if editingTableCell?.tableID == table.id { editingTableCell = nil }
+                if selectedTableRange?.tableID == table.id { selectedTableRange = nil }
                 document.modifiedAt = Date()
                 onSaveDocument(document)
             } label: {
@@ -1590,6 +1717,137 @@ public struct TextDocumentEditorView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.red)
                     .frame(width: 32, height: 32)
+            }
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(palette.primaryText)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(palette.pillBackground, in: Capsule())
+        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(0.20), radius: 8, y: 2)
+        .fixedSize()
+    }
+
+    private func textDocMultiCellActionPill(table: VeritasTableObject, range rawRange: VeritasTableCellRange) -> some View {
+        let range = rawRange.clamped(rows: table.rows, columns: table.columns)
+        let tableID = table.id
+        return HStack(spacing: 9) {
+            Text(range.displayBadge)
+                .font(.caption.weight(.bold).monospacedDigit())
+                .foregroundStyle(palette.accentBlue)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(palette.accentBlue.opacity(0.12), in: Capsule())
+
+            Button {
+                showMultiCellFillPopover.toggle()
+            } label: {
+                Image(systemName: "paintbrush.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 30, height: 32)
+            }
+            .popover(isPresented: $showMultiCellFillPopover) {
+                let swatchHexes = ["#00000000", "#FEF08A", "#BAE6FD", "#BBF7D0", "#FBCFE8", "#DDD6FE", "#FED7AA", "#E2E8F0", "#334155"]
+                HStack(spacing: 8) {
+                    ForEach(swatchHexes, id: \.self) { hex in
+                        Button {
+                            let color: ColorRGBA? = (hex == "#00000000") ? nil : ColorRGBA(hex: hex)
+                            modifyTable(id: tableID) { VeritasTableRangeHelper.applyFill(color, to: &$0, range: range) }
+                            showMultiCellFillPopover = false
+                        } label: {
+                            if hex == "#00000000" {
+                                Image(systemName: "slash.circle")
+                                    .font(.title3)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Circle()
+                                    .fill(Color(rgba: ColorRGBA(hex: hex)))
+                                    .frame(width: 24, height: 24)
+                                    .overlay(Circle().stroke(Color.primary.opacity(0.2), lineWidth: 1))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(12)
+            }
+
+            Button {
+                modifyTable(id: tableID) { VeritasTableRangeHelper.toggleBold(in: &$0, range: range) }
+            } label: {
+                Image(systemName: "bold")
+                    .font(.system(size: 14, weight: .bold))
+                    .frame(width: 28, height: 32)
+            }
+
+            Button {
+                modifyTable(id: tableID) { VeritasTableRangeHelper.cycleAlignment(in: &$0, range: range) }
+            } label: {
+                Image(systemName: "text.alignleft")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 28, height: 32)
+            }
+
+            Button {
+                _ = VeritasTableRangeHelper.copyTSV(from: table, range: range)
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 28, height: 32)
+            }
+
+            Button {
+                if let str = UIPasteboard.general.string, !str.isEmpty {
+                    modifyTable(id: tableID) { _ = VeritasTableRangeHelper.pasteTSV(str, into: &$0, startingAt: range) }
+                }
+            } label: {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 28, height: 32)
+            }
+
+            Button {
+                modifyTable(id: tableID) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
+            } label: {
+                Image(systemName: "eraser")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 28, height: 32)
+            }
+
+            Menu {
+                if table.rows > range.rowRange.count {
+                    Button(role: .destructive) {
+                        modifyTable(id: tableID) { _ = VeritasTableRangeHelper.deleteSelectedRows(in: &$0, range: range) }
+                        selectedTableRange = nil
+                    } label: {
+                        Label("Delete Selected Rows (\(range.rowRange.count))", systemImage: "minus.rectangle")
+                    }
+                }
+                if table.columns > range.colRange.count {
+                    Button(role: .destructive) {
+                        modifyTable(id: tableID) { _ = VeritasTableRangeHelper.deleteSelectedColumns(in: &$0, range: range) }
+                        selectedTableRange = nil
+                    } label: {
+                        Label("Delete Selected Columns (\(range.colRange.count))", systemImage: "minus.rectangle.portrait")
+                    }
+                }
+            } label: {
+                Image(systemName: "tablecells.badge.ellipsis")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 30, height: 32)
+            }
+            .disabled(table.rows <= range.rowRange.count && table.columns <= range.colRange.count)
+
+            Button {
+                selectedTableRange = nil
+                editingTableCell = nil
+            } label: {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(palette.accentBlue)
+                    .frame(width: 30, height: 32)
             }
         }
         .buttonStyle(.plain)
@@ -1660,6 +1918,11 @@ public struct TextDocumentEditorView: View {
                             },
                             updateSelection: { nextCell in
                                 editingTableCell = nextCell
+                                if let next = nextCell {
+                                    selectedTableRange = VeritasTableCellRange(tableID: next.tableID, anchorRow: next.row, anchorCol: next.col)
+                                } else {
+                                    selectedTableRange = nil
+                                }
                             }
                         )
                     }
@@ -1678,10 +1941,33 @@ public struct TextDocumentEditorView: View {
                     .background(cellFill)
                     .overlay(Rectangle().stroke(borderColor.opacity(0.65), lineWidth: 0.6))
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        selectedImageID = nil
-                        selectedTableID = table.id
-                        editingTableCell = VeritasTableCellSelection(tableID: table.id, row: row, col: col)
+                    .overlay {
+                        VeritasTableShiftTapOverlay { isShiftClick in
+                            selectedImageID = nil
+                            selectedTableID = table.id
+                            if isShiftClick {
+                                let anchor: (Int, Int) = {
+                                    if let cur = selectedTableRange, cur.tableID == table.id {
+                                        return (cur.anchorRow, cur.anchorCol)
+                                    }
+                                    if let ed = editingTableCell, ed.tableID == table.id {
+                                        return (ed.row, ed.col)
+                                    }
+                                    return (0, 0)
+                                }()
+                                editingTableCell = nil
+                                selectedTableRange = VeritasTableCellRange(
+                                    tableID: table.id,
+                                    anchorRow: anchor.0,
+                                    anchorCol: anchor.1,
+                                    extentRow: row,
+                                    extentCol: col
+                                ).clamped(rows: table.rows, columns: table.columns)
+                            } else {
+                                editingTableCell = VeritasTableCellSelection(tableID: table.id, row: row, col: col)
+                                selectedTableRange = VeritasTableCellRange(tableID: table.id, anchorRow: row, anchorCol: col)
+                            }
+                        }
                     }
             }
         }
