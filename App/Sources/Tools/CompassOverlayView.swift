@@ -356,7 +356,7 @@ public struct CompassOverlayView: View {
             let cp2 = Vec2(p1.x + k * r * sin(a1), p1.y - k * r * cos(a1))
             segs.append(CubicInkSegment(p0: p0, cp1: cp1, cp2: cp2, p1: p1, width0: w, width1: w))
         }
-        let toolToCommit: InkToolKind = (strokeTool == .highlighter || strokeTool == .pencil || strokeTool == .fountain || strokeTool == .pen) ? strokeTool : .pen
+        let toolToCommit: InkToolKind = strokeTool
         let stroke = InkStroke(
             tool: toolToCommit,
             dashPattern: dashPattern,

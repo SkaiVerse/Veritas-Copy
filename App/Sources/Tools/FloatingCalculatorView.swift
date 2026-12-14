@@ -292,8 +292,13 @@ public struct FloatingCalculatorView: View {
         switch key {
         case .digit(let ch):
             if justEvaluated {
-                expression = ""
-                displayValue = ch == "." ? "0." : ch
+                if ch == "." {
+                    expression = "0."
+                    displayValue = "0."
+                } else {
+                    expression = ""
+                    displayValue = ch
+                }
                 justEvaluated = false
                 return
             }
@@ -301,8 +306,10 @@ public struct FloatingCalculatorView: View {
                 let lastToken = currentLastNumberToken()
                 if lastToken.contains(".") { return }
                 if expression.isEmpty && displayValue == "0" {
+                    expression = "0."
                     displayValue = "0."
                 } else if displayValue == "0" && expression.isEmpty {
+                    expression = "0."
                     displayValue = "0."
                 } else if expression.last.map({ "+-×÷(".contains($0) }) == true {
                     expression += "0."
@@ -511,11 +518,27 @@ public struct FloatingCalculatorView: View {
             expression = replacement
             return
         }
-        while let last = expression.last, last.isNumber || last == "." || last == "-" {
-            expression.removeLast()
-            if expression.isEmpty || !expression.last!.isNumber { break }
+        let chars = Array(expression)
+        // 1) Trailing exponent digits
+        var j = chars.count
+        while j > 0, chars[j - 1].isNumber { j -= 1 }
+        if j < chars.count {
+            // 2) Exponent marker with optional sign: (e|E) [+|-] digits
+            if j - 1 >= 0, chars[j - 1] == "e" || chars[j - 1] == "E" {
+                if j - 2 >= 0, chars[j - 2].isNumber || chars[j - 2] == "." { j -= 1 }
+            } else if j - 2 >= 0, (chars[j - 2] == "e" || chars[j - 2] == "E"),
+                      j - 1 >= 0, chars[j - 1] == "+" || chars[j - 1] == "-" {
+                if j - 3 >= 0, chars[j - 3].isNumber || chars[j - 3] == "." { j -= 2 }
+            }
         }
-        expression += replacement
+        var start = j
+        // 3) Mantissa: digits and '.' before the exponent marker
+        while start > 0, chars[start - 1].isNumber || chars[start - 1] == "." { start -= 1 }
+        // 4) Optional leading unary '-' only at start or after an operator/'('
+        if start > 0, chars[start - 1] == "-" {
+            if start - 1 == 0 || "+-×÷*/^(".contains(chars[start - 2]) { start -= 1 }
+        }
+        expression = String(chars[0..<start]) + replacement
     }
 
     // MARK: - Recursive Descent Arithmetic Evaluator (+, -, ×, ÷, ^, parentheses)
@@ -600,6 +623,14 @@ public struct FloatingCalculatorView: View {
                 idx += 1
             }
             guard idx > start else { return nil }
+            // Optional scientific notation: e/E [sign] digits
+            if !isAtEnd && (chars[idx] == "e" || chars[idx] == "E") {
+                var k = idx + 1
+                if k < chars.count && (chars[k] == "+" || chars[k] == "-") { k += 1 }
+                let expStart = k
+                while k < chars.count && chars[k].isNumber { k += 1 }
+                if k > expStart { idx = k }
+            }
             return Double(String(chars[start..<idx]))
         }
     }

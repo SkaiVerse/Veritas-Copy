@@ -230,7 +230,7 @@ public struct RichTextBoxHostView: UIViewRepresentable {
             tv.text = text
         }
 
-        let styleSig = "\(fontFamily)|\(Int((fontSize * 10).rounded()))|\(Int((zoom * 100).rounded()))|\(Int(canvasWidth.rounded()))|\(isBold)|\(isItalic)|\(isUnderline)|\(textAlignmentRaw)|\(isRTL)|\(narrowMargins)|\(displayTextColor.r),\(displayTextColor.g),\(displayTextColor.b)"
+        let styleSig = "\(fontFamily)|\(Int((fontSize * 10).rounded()))|\(Int((zoom * 100).rounded()))|\(Int(canvasWidth.rounded()))|\(isBold)|\(isItalic)|\(isUnderline)|\(textAlignmentRaw)|\(isRTL)|\(narrowMargins)|\(displayTextColor.r),\(displayTextColor.g),\(displayTextColor.b),\(String(format: "%.3f", displayTextColor.a))"
         guard forceApply || coordinator.lastStyleSignature != styleSig else { return }
         coordinator.lastStyleSignature = styleSig
 
@@ -390,7 +390,10 @@ public struct RichTextBoxHostView: UIViewRepresentable {
         }
 
         @objc private func doneTapped() {
-            attachedTextView?.resignFirstResponder()
+            if attachedTextView?.isFirstResponder == true {
+                attachedTextView?.resignFirstResponder()
+                return
+            }
             parent.onCommit()
             parent.onEndEditing()
         }

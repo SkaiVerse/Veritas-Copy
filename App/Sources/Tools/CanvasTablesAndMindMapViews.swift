@@ -587,6 +587,7 @@ public struct VeritasTableOverlayLayer: View {
                         }
                     }
                     .onEnded { _ in
+                        guard dragStartRect != nil else { return }
                         dragStartRect = nil
                         document.modifiedAt = Date()
                         onSave()
@@ -753,6 +754,7 @@ public struct VeritasTableOverlayLayer: View {
                         }
                         .onEnded { _ in
                             VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                            guard dragStartRect != nil else { return }
                             dragStartRect = nil
                             document.modifiedAt = Date()
                             onSave()
@@ -1529,6 +1531,8 @@ public struct VeritasMindMapOverlayLayer: View {
         let isSel = (selectedNodeRef?.mapID == map.id && selectedNodeRef?.nodeID == node.id)
         let isRoot = (node.parentId == nil)
         let nodeColor = Color(rgba: node.color)
+        let isBright = node.color.relativeLuminance > 0.68
+        let nodeForeground: Color = isBright ? .black : .white
         let childCount = map.nodes.filter { $0.parentId == node.id }.count
         let cornerR: CGFloat = node.shapeStyle == 0 ? 999 : (node.shapeStyle == 2 ? 999 : 12 * viewport.zoom)
 
@@ -1540,7 +1544,7 @@ public struct VeritasMindMapOverlayLayer: View {
                         weight: isRoot ? .bold : .semibold,
                         design: .rounded
                     ))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(nodeForeground)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                 if node.isCollapsed && childCount > 0 {
@@ -1548,8 +1552,8 @@ public struct VeritasMindMapOverlayLayer: View {
                         .font(.caption2.bold())
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
-                        .background(Color.white.opacity(0.26), in: Capsule())
-                        .foregroundStyle(.white)
+                        .background(isBright ? Color.black.opacity(0.12) : Color.white.opacity(0.26), in: Capsule())
+                        .foregroundStyle(nodeForeground)
                 }
             }
             .padding(.horizontal, max(10, 14 * viewport.zoom))
@@ -1610,7 +1614,7 @@ public struct VeritasMindMapOverlayLayer: View {
                         }
                     }
                     .onEnded { _ in
-                        dragStartPositions.removeValue(forKey: node.id)
+                        guard dragStartPositions.removeValue(forKey: node.id) != nil else { return }
                         descendantBasePositions.removeValue(forKey: node.id)
                         document.modifiedAt = Date()
                         onSave()

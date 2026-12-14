@@ -1232,7 +1232,7 @@ public struct VeritasInlineVideoView: View {
                                         isScrubbing = true
                                         currentTime = newSec
                                         player.seek(to: CMTime(seconds: newSec, preferredTimescale: 600)) { _ in
-                                            isScrubbing = false
+                                            DispatchQueue.main.async { isScrubbing = false }
                                         }
                                         resetAutoHide()
                                     }
@@ -1362,6 +1362,9 @@ public struct VeritasInlineVideoView: View {
             }
         }
         .onAppear {
+            if player.currentItem == nil {
+                player.replaceCurrentItem(with: AVPlayerItem(url: videoURL))
+            }
             attachTimeObserver()
         }
         .onReceive(NotificationCenter.default.publisher(for: .veritasStopMediaEmbed)) { note in
@@ -1422,7 +1425,8 @@ public struct VeritasInlineVideoView: View {
     }
 
     private func seekBy(_ delta: Double) {
-        let target = max(0, min(max(duration, currentTime + delta), currentTime + delta))
+        let raw = currentTime + delta
+        let target = duration > 0 ? max(0, min(duration, raw)) : max(0, raw)
         currentTime = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
         resetAutoHide()

@@ -279,6 +279,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         func handleNavigation(_ action: VeritasTableNavAction, from textView: UITextView) {
             guard !didTriggerNavigation else { return }
             didTriggerNavigation = true
+            DispatchQueue.main.async { [weak self] in self?.didTriggerNavigation = false }
             let latest = textView.text ?? ""
             if latest != parent.text {
                 if !didPushUndoForSession {

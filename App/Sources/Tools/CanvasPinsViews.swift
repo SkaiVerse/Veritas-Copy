@@ -160,6 +160,7 @@ public struct CanvasPinsOverlayLayer: View {
                         .stroke(palette.pillBorder, lineWidth: 1)
                 )
                 .shadow(color: .black.opacity(0.32), radius: 16, y: 6)
+                .id(editID)
                 .position(cardPos)
                 .zIndex(100_020)
             }
