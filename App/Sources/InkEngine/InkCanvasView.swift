@@ -64,7 +64,10 @@ public final class VeritasFingerModifierTracker: ObservableObject {
     }
 
     /// True within `graceSeconds` of the last Shift-constrained interaction.
-    public func shouldSuppressTwoFingerTapUndo(graceSeconds: TimeInterval = 0.75) -> Bool {
+    /// Kept tight (0.22s) so the modifier pair's immediate lift is suppressed
+    /// without swallowing an intentional two-finger Undo tap made shortly after
+    /// a constrained shape/resize commits.
+    public func shouldSuppressTwoFingerTapUndo(graceSeconds: TimeInterval = 0.22) -> Bool {
         Date().timeIntervalSince(lastConstrainedInteractionAt) <= graceSeconds
     }
 
@@ -88,6 +91,23 @@ public final class VeritasFingerModifierTracker: ObservableObject {
             lastReportedShift = false
             isShiftHeldPublished = false
         }
+    }
+
+    /// Drops a listener when its canvas leaves the window. Once no live listeners
+    /// remain, the shared window recognizer is removed so the tracker never keeps
+    /// observing a detached window.
+    func detach(listener: InkCanvasView) {
+        listeners.remove(listener)
+        guard listeners.allObjects.isEmpty else { return }
+        if let window = attachedWindow, let rec = modifierRecognizer {
+            window.removeGestureRecognizer(rec)
+        }
+        modifierRecognizer = nil
+        attachedWindow = nil
+        activeDirectTouches.removeAllObjects()
+        activePencilTouches.removeAllObjects()
+        lastReportedShift = false
+        isShiftHeldPublished = false
     }
 
     func syncFromEvent(_ event: UIEvent?) {
@@ -391,6 +411,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private var tapePoints: [Vec2] = []
     private var pointerTrail: [Vec2] = []
     private var pointerFadeWorkItem: DispatchWorkItem?
+    private var pointerCleanupWorkItem: DispatchWorkItem?
     private var holdSnapWorkItem: DispatchWorkItem?
     private var holdFillWorkItem: DispatchWorkItem?
     private var lastHoldMotionAnchor: Vec2?
@@ -603,7 +624,11 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
-        VeritasFingerModifierTracker.shared.attach(to: window, listener: self)
+        if window == nil {
+            VeritasFingerModifierTracker.shared.detach(listener: self)
+        } else {
+            VeritasFingerModifierTracker.shared.attach(to: window, listener: self)
+        }
     }
 
     func modifierStateDidChange() {
@@ -639,6 +664,14 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         VeritasFingerModifierTracker.shared.handleTouchesBegan(touches, event: event)
+        // Recover from a dropped system touch-end (stale weak reference): a dead
+        // Pencil touch must never lock out pan/pinch/long-press or block a fresh
+        // stroke from starting.
+        if let stale = activePencilTouch,
+           stale.phase == .ended || stale.phase == .cancelled || stale.window == nil {
+            commitPartialOnCancelOrClear()
+            activePencilTouch = nil
+        }
         let pencilTouches = touches.filter { $0.type == .pencil }
         if !pencilTouches.isEmpty {
             if shouldResignFirstResponderOnTouch && activeTool != .textBox {
@@ -656,6 +689,18 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
         // Strict Finger-Pan Mode: finger touches only pan/pinch/tap (never draw strokes/lasso/tape)
         if settings.fingerPansOnly {
+            return
+        }
+
+        // A second direct touch arriving mid finger-draw must never smear the
+        // in-flight stroke across canvas coordinates. Shapes keep drawing (the
+        // extra finger is the Shift constraint modifier); every other finger
+        // tool flushes what it has so a following two-finger pan/pinch wins.
+        if activePencilTouch == nil, !isPencilHovering,
+           activeFingerDrawTouch != nil, activeTool != .shapes,
+           touches.contains(where: { $0.type == .direct }) {
+            commitPartialOnCancelOrClear()
+            activeFingerDrawTouch = nil
             return
         }
 
@@ -883,6 +928,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             activeDrawingPageBounds = nil
             pointerFadeWorkItem?.cancel()
             pointerFadeWorkItem = nil
+            pointerCleanupWorkItem?.cancel()
+            pointerCleanupWorkItem = nil
             pointerOverlayLayer.removeAnimation(forKey: "fadePointer")
             pointerOverlayLayer.opacity = 1.0
             pointerTrail = [first.position]
@@ -1082,12 +1129,6 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             self.lastHoldMotionAnchor = nil
             renderer.activeStrokeSnapshot = nil
 
-            if activeAudioOffsetProvider?() == nil,
-               finished.bounds.width < 12 && finished.bounds.height < 12,
-               let audioTime = findTappedAudioOffset(near: samples.last?.position ?? finished.segments.first?.p0, radius: 16.0) {
-                interactionDelegate?.canvasDidTapStrokeWithAudio(offsetSeconds: audioTime)
-                return
-            }
             let zoom = Double(renderer.viewport.zoom)
             let screenScale = Double(max(mtkView.contentScaleFactor, 1.0))
             let stats = InkWidthPhysics.widthMultiplierStats(for: finished)
@@ -1254,6 +1295,18 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             tapePoints.removeAll()
 
         case .pointer:
+            // The delayed cleanup below races with a new stroke/pointer session
+            // that starts within its 0.46s window, so track it as a cancellable
+            // work item and guard it against live touches.
+            pointerCleanupWorkItem?.cancel()
+            let cleanup = DispatchWorkItem { [weak self] in
+                guard let self, self.activePencilTouch == nil, self.activeFingerDrawTouch == nil else { return }
+                self.pointerTrail.removeAll()
+                self.pointerOverlayLayer.path = nil
+                self.pointerOverlayLayer.opacity = 1.0
+                self.pointerCleanupWorkItem = nil
+            }
+            pointerCleanupWorkItem = cleanup
             let item = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 let fade = CABasicAnimation(keyPath: "opacity")
@@ -1263,12 +1316,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 fade.isRemovedOnCompletion = true
                 self.pointerOverlayLayer.add(fade, forKey: "fadePointer")
                 self.pointerOverlayLayer.opacity = 0.0
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.46) { [weak self] in
-                    guard let self, self.activePencilTouch == nil else { return }
-                    self.pointerTrail.removeAll()
-                    self.pointerOverlayLayer.path = nil
-                    self.pointerOverlayLayer.opacity = 1.0
-                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.46, execute: cleanup)
             }
             pointerFadeWorkItem?.cancel()
             pointerFadeWorkItem = item
@@ -1385,6 +1433,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             isErasingActive = false
             interactionDelegate?.canvasDidEndEraseGesture()
         }
+        pointerCleanupWorkItem?.cancel()
+        pointerCleanupWorkItem = nil
         mtkView.setNeedsDisplay()
     }
 

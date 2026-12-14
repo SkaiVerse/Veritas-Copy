@@ -178,7 +178,12 @@ func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
         + document.tables.count
         + document.mindMaps.count
         + document.pins.count
-    return 8_192 + elementCount * 8 + (document.richBodyRTFData?.count ?? 0)
+    // Strokes carry far more memory than their pointer table entry: each stroke
+    // holds a segment array (≈64 B/segment) plus fixed overhead, so account for
+    // it explicitly or `trimUndoHistory` never enforces the 128 MB budget on
+    // stroke-heavy notes.
+    let strokeBytes = document.strokes.reduce(0) { $0 + 128 + $1.segments.count * 64 }
+    return 8_192 + elementCount * 8 + strokeBytes + (document.richBodyRTFData?.count ?? 0)
 }
 
 func trimUndoHistory<T>(_ stack: inout [T], estimatedBytes: (T) -> Int) {
@@ -289,6 +294,13 @@ public final class VeritasEditorClipboard {
     private var didAttemptLassoRestore = false
     private var didAttemptTextBoxRestore = false
     private var didAttemptExcerptRestore = false
+    // Per-payload snapshot of the system pasteboard changeCount at the moment we
+    // last read (or wrote) that payload. When the pasteboard changes underneath
+    // us the `didAttempt*Restore` latch is re-armed so a fresh external copy is
+    // picked up instead of staying permanently latched to `nil`.
+    private var lastLassoChangeCount: Int = -1
+    private var lastTextBoxChangeCount: Int = -1
+    private var lastExcerptChangeCount: Int = -1
     var lastTextDocCursorYByDocID: [UUID: Double] = [:]
     var lastCopiedChangeCount: Int = -1
     var lastInternalCopyKind: InternalPayloadKind = .none
@@ -304,8 +316,10 @@ public final class VeritasEditorClipboard {
     var linkedExcerptPayload: LinkedExcerptPayload? {
         get {
             if let cachedLinkedExcerpt { return cachedLinkedExcerpt }
-            guard !didAttemptExcerptRestore else { return nil }
+            let changeCount = UIPasteboard.general.changeCount
+            if didAttemptExcerptRestore && changeCount == lastExcerptChangeCount { return nil }
             didAttemptExcerptRestore = true
+            lastExcerptChangeCount = changeCount
             guard UIPasteboard.general.contains(pasteboardTypes: [Self.linkedExcerptPasteboardType]),
                   let data = UIPasteboard.general.data(forPasteboardType: Self.linkedExcerptPasteboardType),
                   let decoded = try? JSONDecoder().decode(LinkedExcerptPayload.self, from: data) else {
@@ -318,11 +332,15 @@ public final class VeritasEditorClipboard {
             cachedLinkedExcerpt = newValue
             if let newValue, let data = try? JSONEncoder().encode(newValue) {
                 UIPasteboard.general.setData(data, forPasteboardType: Self.linkedExcerptPasteboardType)
+                lastExcerptChangeCount = UIPasteboard.general.changeCount
             } else if newValue == nil {
-                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
-                    var item = item
-                    item.removeValue(forKey: Self.linkedExcerptPasteboardType)
-                    return item
+                if UIPasteboard.general.items.contains(where: { $0[Self.linkedExcerptPasteboardType] != nil }) {
+                    UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                        var item = item
+                        item.removeValue(forKey: Self.linkedExcerptPasteboardType)
+                        return item
+                    }
+                    lastExcerptChangeCount = UIPasteboard.general.changeCount
                 }
             }
         }
@@ -331,8 +349,10 @@ public final class VeritasEditorClipboard {
     var lassoPayload: LassoBundle? {
         get {
             if let cachedLasso { return cachedLasso }
-            guard !didAttemptLassoRestore else { return nil }
+            let changeCount = UIPasteboard.general.changeCount
+            if didAttemptLassoRestore && changeCount == lastLassoChangeCount { return nil }
             didAttemptLassoRestore = true
+            lastLassoChangeCount = changeCount
             guard UIPasteboard.general.contains(pasteboardTypes: [Self.lassoBundlePasteboardType]),
                   let data = UIPasteboard.general.data(forPasteboardType: Self.lassoBundlePasteboardType),
                   let decoded = try? JSONDecoder().decode(LassoBundle.self, from: data) else {
@@ -346,12 +366,16 @@ public final class VeritasEditorClipboard {
             if let newValue, let data = try? JSONEncoder().encode(newValue) {
                 UIPasteboard.general.setData(data, forPasteboardType: Self.lassoBundlePasteboardType)
                 lastCopiedChangeCount = UIPasteboard.general.changeCount
+                lastLassoChangeCount = UIPasteboard.general.changeCount
                 lastInternalCopyKind = .lasso
             } else if newValue == nil {
-                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
-                    var item = item
-                    item.removeValue(forKey: Self.lassoBundlePasteboardType)
-                    return item
+                if UIPasteboard.general.items.contains(where: { $0[Self.lassoBundlePasteboardType] != nil }) {
+                    UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                        var item = item
+                        item.removeValue(forKey: Self.lassoBundlePasteboardType)
+                        return item
+                    }
+                    lastLassoChangeCount = UIPasteboard.general.changeCount
                 }
             }
         }
@@ -360,8 +384,10 @@ public final class VeritasEditorClipboard {
     var textBoxPayload: NoteTextBox? {
         get {
             if let cachedTextBox { return cachedTextBox }
-            guard !didAttemptTextBoxRestore else { return nil }
+            let changeCount = UIPasteboard.general.changeCount
+            if didAttemptTextBoxRestore && changeCount == lastTextBoxChangeCount { return nil }
             didAttemptTextBoxRestore = true
+            lastTextBoxChangeCount = changeCount
             guard UIPasteboard.general.contains(pasteboardTypes: [Self.textBoxPasteboardType]),
                   let data = UIPasteboard.general.data(forPasteboardType: Self.textBoxPasteboardType),
                   let decoded = try? JSONDecoder().decode(NoteTextBox.self, from: data) else {
@@ -375,12 +401,16 @@ public final class VeritasEditorClipboard {
             if let newValue, let data = try? JSONEncoder().encode(newValue) {
                 UIPasteboard.general.setData(data, forPasteboardType: Self.textBoxPasteboardType)
                 lastCopiedChangeCount = UIPasteboard.general.changeCount
+                lastTextBoxChangeCount = UIPasteboard.general.changeCount
                 lastInternalCopyKind = .textBox
             } else if newValue == nil {
-                UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
-                    var item = item
-                    item.removeValue(forKey: Self.textBoxPasteboardType)
-                    return item
+                if UIPasteboard.general.items.contains(where: { $0[Self.textBoxPasteboardType] != nil }) {
+                    UIPasteboard.general.items = UIPasteboard.general.items.compactMap { item in
+                        var item = item
+                        item.removeValue(forKey: Self.textBoxPasteboardType)
+                        return item
+                    }
+                    lastTextBoxChangeCount = UIPasteboard.general.changeCount
                 }
             }
         }

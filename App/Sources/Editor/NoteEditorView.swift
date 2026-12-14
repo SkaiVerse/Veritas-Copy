@@ -1545,7 +1545,10 @@ public struct NoteEditorView: View {
             .sheet(item: Binding(
                 get: { sharePDFURL.map { ShareURLItem(url: $0) } },
                 set: { item in
-                    if item == nil { sharePDFURL = nil }
+                    if item == nil {
+                        if let url = sharePDFURL { try? FileManager.default.removeItem(at: url) }
+                        sharePDFURL = nil
+                    }
                 }
             )) { item in
                 ActivityShareSheet(activityItems: [item.url])
@@ -1627,8 +1630,11 @@ public struct NoteEditorView: View {
         onSaveDocument(currentPri)
         try? store.saveDocument(currentSec)
         document = currentSec
+        onSaveDocument(currentSec)
         secondaryDocument = currentPri
         focusedPane = focusedPane.opposite
+        splitHighlightJump = nil
+        if pagesViewMode != .editing { exitPagesViewMode() }
         ocrIndexer.indexEntireDocument(currentSec)
         ocrIndexer.indexEntireDocument(currentPri)
         showToast("Swapped split panes")
@@ -1811,6 +1817,8 @@ public struct NoteEditorView: View {
             document = target
             onSaveDocument(target)
         }
+        ThumbnailMemoryCache.shared.invalidate(noteID: target.id)
+        store.removeThumbnails(for: target.id)
         readerSnapshotDoc = target
         commandBus.handlers(for: role)?.rebuildSpatialAndSync?()
     }
@@ -1837,6 +1845,8 @@ public struct NoteEditorView: View {
             document = target
             onSaveDocument(target)
         }
+        ThumbnailMemoryCache.shared.invalidate(noteID: target.id)
+        store.removeThumbnails(for: target.id)
         readerSnapshotDoc = target
         commandBus.handlers(for: role)?.rebuildSpatialAndSync?()
     }
@@ -1852,9 +1862,12 @@ public struct NoteEditorView: View {
             stickersDirectory: store.stickersDirectory,
             contentMatchesTheme: settings.contentMatchesTheme
         )
-        let safeTitle = targetDoc.title.replacingOccurrences(of: "/", with: "-")
+        let trimmedTitle = targetDoc.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeTitle = (trimmedTitle.isEmpty ? "Untitled Note" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
         let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).pdf")
+        if let prior = sharePDFURL { try? FileManager.default.removeItem(at: prior) }
         do {
+            try? FileManager.default.removeItem(at: outURL)
             try data.write(to: outURL, options: .atomic)
             sharePDFURL = outURL
         } catch {
@@ -1869,8 +1882,11 @@ public struct NoteEditorView: View {
         let targetDir = store.assetDirectory(for: targetDoc.id)
         do {
             let data = try PDFAndExportManager.exportVeritasArchive(document: targetDoc, assetDirectory: targetDir)
-            let safeTitle = targetDoc.title.replacingOccurrences(of: "/", with: "-")
+            let trimmedTitle = targetDoc.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeTitle = (trimmedTitle.isEmpty ? "Untitled Note" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
             let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).veritas")
+            if let prior = sharePDFURL { try? FileManager.default.removeItem(at: prior) }
+            try? FileManager.default.removeItem(at: outURL)
             try data.write(to: outURL, options: .atomic)
             sharePDFURL = outURL
         } catch {
@@ -1900,6 +1916,7 @@ public struct NoteEditorView: View {
                         onSaveDocument(document)
                         focusedPane = .primary
                         document = loaded
+                        onSaveDocument(loaded)
                         ocrIndexer.indexEntireDocument(loaded)
                     }
                 },
@@ -2042,7 +2059,11 @@ public struct NoteEditorView: View {
         if let sec = secondaryDocument, sec.id == noteID {
             let nr = computeNormRect(in: sec)
             focusedPane = .secondary
-            splitHighlightJump = (nonce: UUID(), noteID: noteID, pageIndex: pageIndex, normRect: nr)
+            if let jumpHandler = commandBus.handlers(for: .secondary)?.jumpToSearchTarget {
+                jumpHandler(pageIndex, nr)
+            } else {
+                splitHighlightJump = (nonce: UUID(), noteID: noteID, pageIndex: pageIndex, normRect: nr)
+            }
             return
         }
 

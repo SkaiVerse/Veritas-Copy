@@ -88,6 +88,7 @@ fragment float4 inkFragmentShader(
         if (uniforms.dashMode < 1.5f) {
             // Dashed rounded-capsule SDF segments along arcLength
             float period = max(uniforms.dashWidth * 4.8f, 10.0f);
+            period = max(period, 2.0f * (r + featherCanvas) + 1.0f);
             float dashLen = max(uniforms.dashWidth * 2.6f, 5.2f);
             float halfBody = max((dashLen - 2.0f * r) * 0.5f, 0.0f);
             float shiftArc = in.arcLength + period * 0.5f;
@@ -99,6 +100,7 @@ fragment float4 inkFragmentShader(
         } else {
             // Dotted perfect anti-aliased circles at ANY zoom
             float period = max(uniforms.dashWidth * 2.6f, 5.5f);
+            period = max(period, 2.0f * (r + featherCanvas) + 1.0f);
             float shiftArc = in.arcLength + period * 0.5f;
             float phase = shiftArc - period * floor(shiftArc / period);
             float dx = abs(phase - period * 0.5f);
@@ -112,7 +114,11 @@ fragment float4 inkFragmentShader(
 
     if (uniforms.toolKind > 1.5f && uniforms.toolKind < 2.5f) {
         // Fine realistic graphite grain: crisp concentrated tip upright -> soft feathery charcoal shading tilted
-        float2 wp = in.worldPos;
+        // Wrap infinite-whiteboard coordinates into a periodic domain so the
+        // procedural graphite grain never degrades into float banding at large
+        // world positions (512pt tile, negatives normalized into [0, 512)).
+        float2 wp = fmod(in.worldPos, float2(512.0f));
+        wp = select(wp, wp + 512.0f, wp < 0.0f);
         float2 wpR1 = float2(wp.x * 0.866025f - wp.y * 0.5f, wp.x * 0.5f + wp.y * 0.866025f);
         float2 wpR2 = float2(wp.x * 0.642788f + wp.y * 0.766044f, -wp.x * 0.766044f + wp.y * 0.642788f);
         float gMacro = valueNoise(wp * 0.95f);
