@@ -195,7 +195,7 @@ public struct PaperCanvasUnderlayView: View {
 
             // Interleaved Elements sorted by unified zOrder (Images, Stickers, Shapes)
             if includeElements {
-                drawOrderedElements(in: &ctx)
+                drawOrderedElements(in: &ctx, viewSize: size)
             }
         }
         .allowsHitTesting(false)
@@ -262,6 +262,27 @@ public struct PaperCanvasUnderlayView: View {
                 }
                 x += screenStep
             }
+        } else if let period = Self.patternPanPeriodScreen(for: pattern, zoom: viewport.zoom) {
+            // Anchor lines/grids to `viewport.offset` modulo one full pattern period so infinite-canvas
+            // paper scrolls with the ink instead of staying frozen to the glass. The period is always a
+            // whole multiple of the drawn spacing, so wrapping the phase is never visible.
+            let phaseX = viewport.offset.x.truncatingRemainder(dividingBy: period)
+            let phaseY = viewport.offset.y.truncatingRemainder(dividingBy: period)
+            let anchoredRect = CGRect(
+                x: phaseX - period,
+                y: phaseY - period,
+                width: size.width + period * 2.0,
+                height: size.height + period * 2.0
+            )
+            drawPagePattern(
+                in: &ctx,
+                rect: anchoredRect,
+                pattern: pattern,
+                zoom: viewport.zoom,
+                patternColor: patternColor,
+                isDark: isDark,
+                marginNarrow: narrowMargins
+            )
         } else {
             drawPagePattern(
                 in: &ctx,
@@ -272,6 +293,21 @@ public struct PaperCanvasUnderlayView: View {
                 isDark: isDark,
                 marginNarrow: narrowMargins
             )
+        }
+    }
+
+    /// Screen-space pan modulus (points) that matches `drawPagePattern`'s spacing for each
+    /// infinite-canvas pattern, or `nil` for patterns that stay anchored to the viewport.
+    private static func patternPanPeriodScreen(for pattern: PaperTemplatePattern, zoom: CGFloat) -> CGFloat? {
+        switch pattern {
+        case .gridSmall: return max(6.0, 18.0 * zoom)
+        case .linesNarrow: return max(6.0, 20.0 * zoom)
+        case .linesCollege: return max(6.0, 25.0 * zoom)
+        case .linesWide: return max(6.0, 32.0 * zoom)
+        case .isometric: return max(8.0, 26.0 * zoom)
+        // Engineering grid pans on the major (every-5th) line so the thicker accents stay aligned.
+        case .gridEngineering: return max(6.0, 20.0 * zoom) * 5.0
+        default: return nil
         }
     }
 
@@ -326,8 +362,8 @@ public struct PaperCanvasUnderlayView: View {
                 ctx.stroke(marginPath, with: .color(Color.red.opacity(isDark ? 0.42 : 0.35)), lineWidth: max(0.8, 1.0 * zoom))
             }
 
-        case .gridSmall, .gridEngineering, .isometric:
-            let step = max(6.0, (pattern == .gridSmall ? 18.0 : 25.0) * zoom)
+        case .gridSmall:
+            let step = max(6.0, 18.0 * zoom)
             var x = rect.minX
             while x <= rect.maxX {
                 gridPath.move(to: CGPoint(x: x, y: rect.minY))
@@ -341,6 +377,73 @@ public struct PaperCanvasUnderlayView: View {
                 y += step
             }
             ctx.stroke(gridPath, with: .color(patternColor), lineWidth: max(0.5, 0.75 * zoom))
+
+        case .gridEngineering:
+            // Engineering pad: fine subdivision with a darker/thicker accent every 5th line.
+            let minor = max(6.0, 20.0 * zoom)
+            let majorEvery = 5
+            var minorPath = Path()
+            var majorPath = Path()
+            var col = 0
+            var x = rect.minX
+            while x <= rect.maxX {
+                if col % majorEvery == 0 {
+                    majorPath.move(to: CGPoint(x: x, y: rect.minY))
+                    majorPath.addLine(to: CGPoint(x: x, y: rect.maxY))
+                } else {
+                    minorPath.move(to: CGPoint(x: x, y: rect.minY))
+                    minorPath.addLine(to: CGPoint(x: x, y: rect.maxY))
+                }
+                col += 1
+                x += minor
+            }
+            var row = 0
+            var y = rect.minY
+            while y <= rect.maxY {
+                if row % majorEvery == 0 {
+                    majorPath.move(to: CGPoint(x: rect.minX, y: y))
+                    majorPath.addLine(to: CGPoint(x: rect.maxX, y: y))
+                } else {
+                    minorPath.move(to: CGPoint(x: rect.minX, y: y))
+                    minorPath.addLine(to: CGPoint(x: rect.maxX, y: y))
+                }
+                row += 1
+                y += minor
+            }
+            ctx.stroke(minorPath, with: .color(patternColor.opacity(0.62)), lineWidth: max(0.4, 0.6 * zoom))
+            ctx.stroke(majorPath, with: .color(patternColor), lineWidth: max(0.9, 1.1 * zoom))
+
+        case .isometric:
+            // True equilateral-triangle lattice: three line families at 30deg / 150deg / 90deg with equal
+            // perpendicular spacing. Clipped so diagonals never bleed past the page border.
+            let step = max(8.0, 26.0 * zoom)
+            let corners = [
+                CGPoint(x: rect.minX, y: rect.minY),
+                CGPoint(x: rect.maxX, y: rect.minY),
+                CGPoint(x: rect.maxX, y: rect.maxY),
+                CGPoint(x: rect.minX, y: rect.maxY)
+            ]
+            let familyRadians: [Double] = [Double.pi / 6.0, Double.pi * 5.0 / 6.0, Double.pi / 2.0]
+            let span = hypot(rect.width, rect.height) * 1.5 + step
+            ctx.drawLayer { layer in
+                layer.clip(to: Path(rect))
+                for radians in familyRadians {
+                    let dir = CGPoint(x: CGFloat(cos(radians)), y: CGFloat(sin(radians)))
+                    let normal = CGPoint(x: -dir.y, y: dir.x)
+                    let projections = corners.map { $0.x * normal.x + $0.y * normal.y }
+                    let minP = projections.min() ?? 0
+                    let maxP = projections.max() ?? 0
+                    var family = Path()
+                    var k = (minP / step).rounded(.down) * step
+                    while k <= maxP {
+                        let base = CGPoint(x: normal.x * k, y: normal.y * k)
+                        family.move(to: CGPoint(x: base.x - dir.x * span, y: base.y - dir.y * span))
+                        family.addLine(to: CGPoint(x: base.x + dir.x * span, y: base.y + dir.y * span))
+                        k += step
+                    }
+                    layer.stroke(family, with: .color(patternColor), lineWidth: max(0.5, 0.7 * zoom))
+                }
+            }
 
         case .music:
             let m = rect.width * 0.085
@@ -464,7 +567,7 @@ public struct PaperCanvasUnderlayView: View {
         }
     }
 
-    private func drawOrderedElements(in ctx: inout GraphicsContext) {
+    private func drawOrderedElements(in ctx: inout GraphicsContext, viewSize: CGSize) {
         enum OrderedKind {
             case image(VeritasImageObject)
             case sticker(StickerObject)
@@ -511,16 +614,32 @@ public struct PaperCanvasUnderlayView: View {
             items.append(.shape(sh))
         }
         items.sort { $0.zOrder < $1.zOrder }
+
+        // Viewport culling: skip decoding/drawing offscreen assets so the shared main-thread
+        // `imageCache` never thrashes on long notes.
+        let visibleScreenRect = CGRect(origin: .zero, size: viewSize).insetBy(dx: -140, dy: -140)
         for item in items {
             switch item {
             case .image(let img):
-                drawSingleEmbeddedImage(img, in: &ctx)
+                drawSingleEmbeddedImage(img, in: &ctx, visibleScreenRect: visibleScreenRect)
             case .sticker(let st):
-                drawSingleSticker(st, in: &ctx)
+                drawSingleSticker(st, in: &ctx, visibleScreenRect: visibleScreenRect)
             case .shape(let sh):
-                drawSingleShape(sh, in: &ctx)
+                drawSingleShape(sh, in: &ctx, visibleScreenRect: visibleScreenRect)
             }
         }
+    }
+
+    /// Axis-aligned screen bounds of a rotated rect so rotated elements are never culled early.
+    private func screenBoundsAABB(_ rect: CGRect, rotation: Double) -> CGRect {
+        guard abs(rotation) > 1e-4 else { return rect }
+        let c = CGFloat(cos(rotation))
+        let s = CGFloat(sin(rotation))
+        let hw = rect.width * 0.5
+        let hh = rect.height * 0.5
+        let ex = abs(hw * c) + abs(hh * s)
+        let ey = abs(hw * s) + abs(hh * c)
+        return CGRect(x: rect.midX - ex, y: rect.midY - ey, width: ex * 2.0, height: ey * 2.0)
     }
 
     // MARK: - Embedded Photos & Scanned Document Images
@@ -565,27 +684,12 @@ public struct PaperCanvasUnderlayView: View {
         return UIImage(contentsOfFile: url.path)
     }
 
-    private func drawEmbeddedImages(in ctx: inout GraphicsContext) {
-        guard !document.images.isEmpty else { return }
-        for imgObj in document.images {
-            drawSingleEmbeddedImage(imgObj, in: &ctx)
-        }
-    }
-
-    private func drawSingleEmbeddedImage(_ imgObj: VeritasImageObject, in ctx: inout GraphicsContext) {
+    private func drawSingleEmbeddedImage(
+        _ imgObj: VeritasImageObject,
+        in ctx: inout GraphicsContext,
+        visibleScreenRect: CGRect? = nil
+    ) {
         guard let assetDirectory else { return }
-        let fileURL = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
-        let cacheKey = fileURL.path as NSString
-        let uiImage: UIImage?
-        if let cached = Self.imageCache.object(forKey: cacheKey) {
-            uiImage = cached
-        } else if let loaded = Self.loadBoundedCanvasImage(at: fileURL) {
-            Self.imageCache.setObject(loaded, forKey: cacheKey, cost: Self.decodedImageByteCost(loaded))
-            uiImage = loaded
-        } else {
-            uiImage = nil
-        }
-        guard let uiImage else { return }
 
         var effRect = imgObj.rect
         if lassoShiftedImageIDs.contains(imgObj.id) {
@@ -599,6 +703,24 @@ public struct PaperCanvasUnderlayView: View {
             width: CGFloat(effRect.width) * viewport.zoom,
             height: CGFloat(effRect.height) * viewport.zoom
         )
+        if let visible = visibleScreenRect,
+           !visible.intersects(screenBoundsAABB(rect, rotation: imgObj.rotation)) {
+            return
+        }
+
+        let fileURL = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
+        let cacheKey = fileURL.path as NSString
+        let uiImage: UIImage?
+        if let cached = Self.imageCache.object(forKey: cacheKey) {
+            uiImage = cached
+        } else if let loaded = Self.loadBoundedCanvasImage(at: fileURL) {
+            Self.imageCache.setObject(loaded, forKey: cacheKey, cost: Self.decodedImageByteCost(loaded))
+            uiImage = loaded
+        } else {
+            uiImage = nil
+        }
+        guard let uiImage else { return }
+
         ctx.drawLayer { layer in
             if abs(imgObj.rotation) > 1e-4 {
                 layer.translateBy(x: rect.midX, y: rect.midY)
@@ -613,14 +735,11 @@ public struct PaperCanvasUnderlayView: View {
         }
     }
 
-    private func drawStickers(in ctx: inout GraphicsContext) {
-        guard !document.stickers.isEmpty else { return }
-        for sticker in document.stickers {
-            drawSingleSticker(sticker, in: &ctx)
-        }
-    }
-
-    private func drawSingleSticker(_ sticker: StickerObject, in ctx: inout GraphicsContext) {
+    private func drawSingleSticker(
+        _ sticker: StickerObject,
+        in ctx: inout GraphicsContext,
+        visibleScreenRect: CGRect? = nil
+    ) {
         let committedRect = committedStickerOverrides[sticker.id]
         var effRect = committedRect ?? sticker.rect
         var effRotation = sticker.rotation
@@ -638,6 +757,10 @@ public struct PaperCanvasUnderlayView: View {
             width: CGFloat(effRect.width) * viewport.zoom,
             height: CGFloat(effRect.height) * viewport.zoom
         )
+        if let visible = visibleScreenRect,
+           !visible.intersects(screenBoundsAABB(rect, rotation: effRotation)) {
+            return
+        }
 
         let uiImage: UIImage?
         if let customFile = sticker.customAssetFilename {
@@ -714,13 +837,11 @@ public struct PaperCanvasUnderlayView: View {
         return img
     }
 
-    private func drawShapes(in ctx: inout GraphicsContext) {
-        for rawShape in document.shapes {
-            drawSingleShape(rawShape, in: &ctx)
-        }
-    }
-
-    private func drawSingleShape(_ inputShape: ShapeObject, in ctx: inout GraphicsContext) {
+    private func drawSingleShape(
+        _ inputShape: ShapeObject,
+        in ctx: inout GraphicsContext,
+        visibleScreenRect: CGRect? = nil
+    ) {
         let rawShape = committedShapeOverrides[inputShape.id] ?? inputShape
         var shape = rawShape
         if let ov = liveShapeOverride, ov.id == shape.id {
@@ -795,6 +916,40 @@ public struct PaperCanvasUnderlayView: View {
             }
         }()
 
+        if let visible = visibleScreenRect {
+            let cullPad = max(24.0, lw * 6.0)
+            let bounds: CGRect
+            if shape.kind == .connector || shape.kind == .arrow {
+                let sPt = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+                let ePt = shape.lineEnd ?? Vec2(shape.rect.x + shape.rect.width, shape.rect.y + shape.rect.height)
+                let p1 = viewport.canvasToView(sPt)
+                let p2 = viewport.canvasToView(ePt)
+                var minX = min(p1.x, p2.x)
+                var maxX = max(p1.x, p2.x)
+                var minY = min(p1.y, p2.y)
+                var maxY = max(p1.y, p2.y)
+                if let ctrl = shape.controlPoint.map({ viewport.canvasToView($0) }) {
+                    minX = min(minX, ctrl.x)
+                    maxX = max(maxX, ctrl.x)
+                    minY = min(minY, ctrl.y)
+                    maxY = max(maxY, ctrl.y)
+                }
+                bounds = CGRect(x: minX, y: minY, width: max(1.0, maxX - minX), height: max(1.0, maxY - minY))
+            } else {
+                let tl = viewport.canvasToView(Vec2(shape.rect.x, shape.rect.y))
+                let rect = CGRect(
+                    x: tl.x,
+                    y: tl.y,
+                    width: CGFloat(shape.rect.width) * viewport.zoom,
+                    height: CGFloat(shape.rect.height) * viewport.zoom
+                )
+                bounds = screenBoundsAABB(rect, rotation: shape.rotation)
+            }
+            if !visible.insetBy(dx: -cullPad, dy: -cullPad).intersects(bounds) {
+                return
+            }
+        }
+
         let isHighlighterShape = (shape.toolKind == .highlighter)
         let isPencilShape = (shape.toolKind == .pencil)
         let pageHasPDF = document.pages.indices.contains(shape.pageIndex) && document.pages[shape.pageIndex].pdfAssetFilename != nil
@@ -802,6 +957,12 @@ public struct PaperCanvasUnderlayView: View {
         let resolvedStrokeRGBA = adaptsStroke
             ? shape.strokeColor.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper)
             : shape.strokeColor
+        let resolvedFillRGBA: ColorRGBA? = {
+            guard let fill = shape.fillColor else { return nil }
+            return adaptsStroke
+                ? fill.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper)
+                : fill
+        }()
         let strokeAlpha = resolvedStrokeRGBA.a
         let opaqueStrokeRGBA = ColorRGBA(r: resolvedStrokeRGBA.r, g: resolvedStrokeRGBA.g, b: resolvedStrokeRGBA.b, a: 1.0)
 
@@ -892,7 +1053,7 @@ public struct PaperCanvasUnderlayView: View {
                 }
                 inner.translateBy(x: -rect.width * 0.5, y: -rect.height * 0.5)
 
-                if let fill = shape.fillColor {
+                if let fill = resolvedFillRGBA {
                     inner.fill(path, with: .color(Color(rgba: fill)))
                 }
                 if shape.strokeWidth > 0 {
@@ -916,11 +1077,13 @@ public struct PaperCanvasUnderlayView: View {
 
                 if let label = shape.labelText, !label.isEmpty, shape.id != editingShapeLabelID {
                     let textCol: Color = {
-                        if let fill = shape.fillColor {
+                        if let fill = resolvedFillRGBA {
                             let lum = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b
                             return lum > 0.52 ? .black : .white
                         }
-                        return (isPaperDark && contentMatchesTheme) ? .white : .black
+                        // Shape labels over imported PDF pages must stay dark so they remain readable on
+                        // the page's own (usually light) paper rather than flipping to near-invisible white.
+                        return (isPaperDark && contentMatchesTheme && !pageHasPDF) ? .white : .black
                     }()
                     let inset = min(localRect.width * 0.16, 10 * viewport.zoom)
                     let textRect = localRect.insetBy(dx: inset, dy: max(4, inset * 0.8))
@@ -1157,55 +1320,6 @@ public struct PaperCanvasUnderlayView: View {
         tapeTileCache.setObject(img, forKey: key)
         return img
     }
-
-    private func drawTapes(in ctx: inout GraphicsContext) {
-        for tape in document.tapes {
-            let shift = lassoShiftedTapeIDs.contains(tape.id) ? lassoDragTranslation : .zero
-            let pts = tape.pathPoints.map { viewport.canvasToView($0 + shift) }
-            guard pts.count >= 2 else { continue }
-            let thickness = CGFloat(tape.thickness) * viewport.zoom
-
-            var path = Path()
-            path.move(to: pts[0])
-            if pts.count == 2 {
-                path.addLine(to: pts[1])
-            } else {
-                for i in 1..<(pts.count - 1) {
-                    let mid = CGPoint(x: (pts[i].x + pts[i + 1].x) * 0.5, y: (pts[i].y + pts[i + 1].y) * 0.5)
-                    path.addQuadCurve(to: mid, control: pts[i])
-                }
-                if let last = pts.last { path.addLine(to: last) }
-            }
-
-            if tape.isRevealed {
-                ctx.stroke(
-                    path,
-                    with: .color(Color(rgba: tape.color).opacity(0.18)),
-                    style: StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round, dash: [6 * viewport.zoom, 5 * viewport.zoom])
-                )
-                continue
-            }
-
-            if tape.pattern == .solid {
-                ctx.stroke(
-                    path,
-                    with: .color(Color(rgba: tape.color)),
-                    style: StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round)
-                )
-            } else {
-                let tileImg = Self.makeTapeTileImage(pattern: tape.pattern, baseColor: tape.color)
-                ctx.stroke(
-                    path,
-                    with: .tiledImage(
-                        Image(uiImage: tileImg),
-                        origin: viewport.offset,
-                        scale: max(0.25, viewport.zoom)
-                    ),
-                    style: StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round)
-                )
-            }
-        }
-    }
 }
 
 public struct TapeCanvasOverlayView: View {
@@ -1227,12 +1341,33 @@ public struct TapeCanvasOverlayView: View {
     }
 
     public var body: some View {
-        Canvas { ctx, _ in
+        Canvas { ctx, size in
+            let visibleScreenRect = CGRect(origin: .zero, size: size).insetBy(dx: -140, dy: -140)
             for tape in document.tapes {
                 let shift = lassoShiftedTapeIDs.contains(tape.id) ? lassoDragTranslation : .zero
                 let pts = tape.pathPoints.map { viewport.canvasToView($0 + shift) }
                 guard pts.count >= 2 else { continue }
                 let thickness = CGFloat(tape.thickness) * viewport.zoom
+
+                // Cull offscreen strips before building paths/tiled textures.
+                var minX = pts[0].x
+                var maxX = pts[0].x
+                var minY = pts[0].y
+                var maxY = pts[0].y
+                for pt in pts.dropFirst() {
+                    minX = min(minX, pt.x)
+                    maxX = max(maxX, pt.x)
+                    minY = min(minY, pt.y)
+                    maxY = max(maxY, pt.y)
+                }
+                let cullPad = thickness * 0.75 + 12.0
+                let tapeBounds = CGRect(
+                    x: minX - cullPad,
+                    y: minY - cullPad,
+                    width: max(1.0, maxX - minX + cullPad * 2.0),
+                    height: max(1.0, maxY - minY + cullPad * 2.0)
+                )
+                guard visibleScreenRect.intersects(tapeBounds) else { continue }
 
                 var path = Path()
                 path.move(to: pts[0])

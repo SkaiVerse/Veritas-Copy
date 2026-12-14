@@ -481,6 +481,11 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
 
         if let renderer = canvas.renderer {
             let isPaperDark = document.paperColor.isDarkPaper
+            // Only paged layouts map a stroke's pageIndex to a real PDF-backed page; `.whiteboard` always
+            // reports page 0, so feeding it here would stop adapting every stroke on a dark whiteboard.
+            let pdfPageIndices: Set<Int> = document.layoutMode == .whiteboard
+                ? []
+                : Set(document.pages.indices.filter { document.pages[$0].pdfAssetFilename != nil })
             let structureChanged = coordinator.lastStructureNonce != structureNonce
             let needsRedraw = (
                 coordinator.lastDocID != document.id ||
@@ -489,6 +494,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
                 coordinator.lastDarkPaper != isPaperDark ||
                 coordinator.lastContentMatchesTheme != settings.contentMatchesTheme ||
                 coordinator.lastHighlighterBehind != document.isHighlighterBehindText ||
+                coordinator.lastPDFPageIndices != pdfPageIndices ||
                 coordinator.lastSelectedIDs != selectedStrokeIDs ||
                 coordinator.lastTranslation != selectedStrokeTranslation ||
                 coordinator.lastViewport != viewportExternal ||
@@ -503,6 +509,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             coordinator.lastDarkPaper = isPaperDark
             coordinator.lastContentMatchesTheme = settings.contentMatchesTheme
             coordinator.lastHighlighterBehind = document.isHighlighterBehindText
+            coordinator.lastPDFPageIndices = pdfPageIndices
             coordinator.lastSelectedIDs = selectedStrokeIDs
             coordinator.lastTranslation = selectedStrokeTranslation
             coordinator.lastViewport = viewportExternal
@@ -512,6 +519,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             renderer.isNativeDarkPaper = isPaperDark
             renderer.contentMatchesTheme = settings.contentMatchesTheme
             renderer.isHighlighterBehindText = document.isHighlighterBehindText
+            renderer.pdfPageIndices = pdfPageIndices
             renderer.selectedStrokeIDs = selectedStrokeIDs
             if !canvas.isActivelyDraggingLasso {
                 renderer.selectedStrokeTranslation = selectedStrokeTranslation
@@ -539,6 +547,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         var lastDarkPaper: Bool = false
         var lastContentMatchesTheme: Bool = true
         var lastHighlighterBehind: Bool = true
+        var lastPDFPageIndices: Set<Int> = []
         var lastSelectedIDs: Set<UUID> = []
         var lastTranslation: Vec2 = .zero
         var lastViewport: CanvasViewportTransform = CanvasViewportTransform()

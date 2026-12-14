@@ -1631,6 +1631,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             mtkView.setNeedsDisplay()
             return
         }
+        renderer?.activeStrokePageIndex = builder.pageIndex
         renderer?.activeStrokeSnapshot = (
             tool: builder.tool,
             dash: builder.dashPattern,
