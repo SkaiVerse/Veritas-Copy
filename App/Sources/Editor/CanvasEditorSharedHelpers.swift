@@ -717,7 +717,7 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
 
     func updateUIView(_ uiView: PDFCanvasHostView, context: Context) {
         let pageSig = document.pages.map {
-            "\($0.id.uuidString)|\($0.pdfAssetFilename ?? "")|\($0.pdfPageIndex ?? -1)|\($0.originX ?? 0)|\($0.originY ?? 0)|\($0.width)|\($0.height)"
+            "\($0.id.uuidString)|\($0.pdfAssetFilename ?? "")|\($0.pdfPageIndex ?? -1)|\($0.originX ?? 0)|\($0.originY ?? 0)|\($0.width)|\($0.height)|\($0.rotationDegrees)"
         }
         let effectiveLassoTranslation = lassoShiftedPDFPageIDs.isEmpty ? Vec2.zero : lassoDragTranslation
         let c = context.coordinator
@@ -772,7 +772,14 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
     final class PDFCanvasHostView: UIView {
         var document: VeritasDocument?
         var viewport = CanvasViewportTransform()
-        var assetDirectory: URL?
+        var assetDirectory: URL? {
+            didSet {
+                guard assetDirectory != lastCachedAssetDir else { return }
+                cachedPDFDocs.removeAll()
+                lastCachedAssetDir = assetDirectory
+            }
+        }
+        private var lastCachedAssetDir: URL?
         var liveWhiteboardPDFTransform: (id: UUID, rect: RectD)?
         var committedWhiteboardPDFOverrides: [UUID: RectD] = [:]
         var lassoShiftedPDFPageIDs: Set<UUID> = []
@@ -782,12 +789,14 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
         private static let renderedPageCache: NSCache<NSString, UIImage> = {
             let c = NSCache<NSString, UIImage>()
             c.countLimit = 48
+            c.totalCostLimit = 96 * 1024 * 1024
             return c
         }()
 
         private static let latestPageCache: NSCache<NSString, UIImage> = {
             let c = NSCache<NSString, UIImage>()
             c.countLimit = 48
+            c.totalCostLimit = 96 * 1024 * 1024
             return c
         }()
 
@@ -881,8 +890,9 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                                 rcg.scaleBy(x: renderW / uprightW, y: -(renderH / uprightH))
                                 pdfPage.draw(with: .cropBox, to: rcg)
                             }
-                            Self.renderedPageCache.setObject(rendered, forKey: exactKey)
-                            Self.latestPageCache.setObject(rendered, forKey: latestKey)
+                            let cost = Int(renderW * renderH * 4)
+                            Self.renderedPageCache.setObject(rendered, forKey: exactKey, cost: cost)
+                            Self.latestPageCache.setObject(rendered, forKey: latestKey, cost: cost)
                             bitmap = rendered
                         }
 

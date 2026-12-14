@@ -194,6 +194,7 @@ extension VeritasCanvasPaneView {
     }
 
     func handlePaneDisappear() {
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
         syncLastViewportToDocument(size: containerSize)
         onSaveDocument(document)
         ocrIndexer.indexEntireDocument(document)
@@ -375,6 +376,9 @@ extension VeritasCanvasPaneView {
     func handleActiveToolChanged(_ newTool: ActiveEditorTool) {
         highlightedHitRect = nil
         isSpaceDividerPushActive = false
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        imageDragStartRect = nil
+        hasPushedImageMoveUndo = false
         if newTool == .addSpace {
             spaceDividerMode = SpaceDividerPreferences.loadMode()
             resetSpaceDividerPosition()
@@ -1209,6 +1213,14 @@ extension VeritasCanvasPaneView {
         }
         .padding(14)
         .frame(width: 248)
+        .onAppear {
+            hasPushedShapeStrokeUndo = false
+            hasPushedShapeStrokeOpacityUndo = false
+        }
+        .onDisappear {
+            hasPushedShapeStrokeUndo = false
+            hasPushedShapeStrokeOpacityUndo = false
+        }
     }
 
     func updateShapeKind(at idx: Int, kind: GeometricShapeKind, sides: Int?, cornerRadius: Double) {
@@ -1240,6 +1252,8 @@ extension VeritasCanvasPaneView {
         pushUndoSnapshot()
         var copy = document.shapes[idx]
         copy.id = UUID()
+        copy.startAttachment = nil
+        copy.endAttachment = nil
         copy.rect.x += 28
         copy.rect.y += 28
         if let ls = copy.lineStart, let le = copy.lineEnd {
@@ -1824,6 +1838,12 @@ extension VeritasCanvasPaneView {
         }
         .padding(14)
         .frame(width: 248)
+        .onAppear {
+            hasPushedTextOpacityUndo = false
+        }
+        .onDisappear {
+            hasPushedTextOpacityUndo = false
+        }
     }
 
     func shapeTextFormattingBar(shapeID: UUID) -> some View {
@@ -2608,6 +2628,18 @@ extension VeritasCanvasPaneView {
         }
         .frame(width: 264)
         .frame(maxHeight: hasShapes || hasTapes ? 460 : 320)
+        .onAppear {
+            hasPushedLassoStyleUndo = false
+            hasPushedLassoOpacityUndo = false
+            hasPushedLassoFillUndo = false
+            hasPushedLassoTapeWidthUndo = false
+        }
+        .onDisappear {
+            hasPushedLassoStyleUndo = false
+            hasPushedLassoOpacityUndo = false
+            hasPushedLassoFillUndo = false
+            hasPushedLassoTapeWidthUndo = false
+        }
     }
 
     var inNoteSearchPanel: some View {
@@ -2813,6 +2845,11 @@ extension VeritasCanvasPaneView {
             lassoStickerIDs: lassoSelectedStickerIDs,
             lassoMediaIDs: lassoSelectedMediaIDs,
             lassoTapeIDs: lassoSelectedTapeIDs,
+            lassoPDFPageIDs: lassoSelectedPDFPageIDs,
+            lassoMindMapIDs: lassoSelectedMindMapIDs,
+            lassoPinIDs: lassoSelectedPinIDs,
+            lassoTableIDs: lassoSelectedTableIDs,
+            lassoPDFRegion: lassoPDFRegion,
             lassoPolygon: lassoSelectionPolygon,
             lassoRect: lassoSelectionRect,
             estimatedBytes: veritasEstimatedUndoBytes(document)
@@ -2828,6 +2865,11 @@ extension VeritasCanvasPaneView {
         lassoSelectedStickerIDs = snap.lassoStickerIDs
         lassoSelectedMediaIDs = snap.lassoMediaIDs
         lassoSelectedTapeIDs = snap.lassoTapeIDs
+        lassoSelectedPDFPageIDs = snap.lassoPDFPageIDs
+        lassoSelectedMindMapIDs = snap.lassoMindMapIDs
+        lassoSelectedPinIDs = snap.lassoPinIDs
+        lassoSelectedTableIDs = snap.lassoTableIDs
+        lassoPDFRegion = snap.lassoPDFRegion
         lassoSelectionPolygon = snap.lassoPolygon
         lassoSelectionRect = snap.lassoRect
         lassoDragTranslationCanvas = .zero
@@ -3394,9 +3436,8 @@ extension VeritasCanvasPaneView {
         }
 
         if let hitBox = document.textBoxes.last(where: { effectiveTextHitRect(for: $0).insetBy(dx: -6, dy: -6).contains(canvasPt) }) {
-            if !document.audioTracks.isEmpty, let ts = hitBox.audioOffsetSeconds {
+            if !document.audioTracks.isEmpty, let ts = hitBox.audioOffsetSeconds, selectedTextBoxID != hitBox.id {
                 playFirstAudioTrack(seekTo: ts)
-                return
             }
             pendingPasteCanvasPoint = nil
             if let gid = hitBox.groupID {
@@ -4070,6 +4111,10 @@ extension VeritasCanvasPaneView {
         arrowDragStart = nil
         arrowPendingAttachments = nil
         arrowSnapIndicator = nil
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
         DispatchQueue.main.async {
             if arrowDragStart == nil && liveArrowTransform?.id == shapeID {
                 liveArrowTransform = nil
@@ -4654,7 +4699,10 @@ extension VeritasCanvasPaneView {
             for eIdx in document.shapes[i].erasedPaths.indices {
                 document.shapes[i].erasedPaths[eIdx].points = document.shapes[i].erasedPaths[eIdx].points.map { reflect($0) }
             }
-            document.shapes[i].rotation = -document.shapes[i].rotation
+            if let verts = document.shapes[i].customVertices {
+                document.shapes[i].customVertices = verts.map { horizontal ? Vec2(1.0 - $0.x, $0.y) : Vec2($0.x, 1.0 - $0.y) }
+            }
+            document.shapes[i].rotation = horizontal ? -document.shapes[i].rotation : (.pi - document.shapes[i].rotation)
         }
         let tpSet = Set(lassoSelectedTapeIDs)
         for i in document.tapes.indices where tpSet.contains(document.tapes[i].id) {
@@ -4665,6 +4713,7 @@ extension VeritasCanvasPaneView {
         if !lassoSelectionPolygon.isEmpty {
             lassoSelectionPolygon = lassoSelectionPolygon.map { reflect($0) }
         }
+        UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
         recomputeLassoSelectionBounds()
         spatialIndex.rebuild(from: document.strokes)
         document.modifiedAt = Date()
@@ -4719,6 +4768,7 @@ extension VeritasCanvasPaneView {
         if !lassoSelectionPolygon.isEmpty {
             lassoSelectionPolygon = lassoSelectionPolygon.map { rotPt($0) }
         }
+        UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
         recomputeLassoSelectionBounds()
         spatialIndex.rebuild(from: document.strokes)
         document.modifiedAt = Date()
@@ -4946,6 +4996,8 @@ extension VeritasCanvasPaneView {
         }
         for var sh in payload.shapes {
             sh.id = UUID()
+            sh.startAttachment = nil
+            sh.endAttachment = nil
             sh.groupID = remappedGroup(sh.groupID)
             sh.parentStickerID = sh.parentStickerID.flatMap { stickerIDMap[$0] }
             sh.rect.x += off.x; sh.rect.y += off.y
@@ -5090,6 +5142,12 @@ extension VeritasCanvasPaneView {
         if commitSave {
             spatialIndex.rebuild(from: document.strokes)
             onSaveDocument(document)
+        } else if !sSet.isEmpty {
+            for i in document.strokes.indices where sSet.contains(document.strokes[i].id) {
+                spatialIndex.remove(id: document.strokes[i].id)
+                spatialIndex.insert(document.strokes[i])
+            }
+            canvasStructureNonce += 1
         }
     }
 
@@ -5114,6 +5172,12 @@ extension VeritasCanvasPaneView {
         if commitSave {
             spatialIndex.rebuild(from: document.strokes)
             onSaveDocument(document)
+        } else if !sSet.isEmpty {
+            for i in document.strokes.indices where sSet.contains(document.strokes[i].id) {
+                spatialIndex.remove(id: document.strokes[i].id)
+                spatialIndex.insert(document.strokes[i])
+            }
+            canvasStructureNonce += 1
         }
     }
 
@@ -5230,6 +5294,8 @@ extension VeritasCanvasPaneView {
         for shape in document.shapes where shSet.contains(shape.id) {
             var copy = shape
             copy.id = UUID()
+            copy.startAttachment = nil
+            copy.endAttachment = nil
             copy.groupID = remappedGroup(shape.groupID)
             copy.parentStickerID = shape.parentStickerID.flatMap { stickerIDMap[$0] }
             copy.rect.x += offset.x; copy.rect.y += offset.y
@@ -5672,6 +5738,8 @@ extension VeritasCanvasPaneView {
         let box = lassoSelectionRect
         let targetPage = selected.first?.pageIndex ?? 0
         let lang = document.handwritingLanguage.replacingOccurrences(of: "_", with: "-")
+        let originalDocID = document.id
+        let strokeIDsToRemove = Set(selected.map(\.id))
 
         DispatchQueue.global(qos: .userInitiated).async {
             let pad = 36.0
@@ -5728,11 +5796,11 @@ extension VeritasCanvasPaneView {
             let joinedText = recognizedLines.joined(separator: "\n")
             DispatchQueue.main.async {
                 self.isConvertingHandwriting = false
+                guard self.document.id == originalDocID else { return }
                 if !joinedText.isEmpty {
                     self.pushUndoSnapshot()
-                    let ids = Set(self.lassoSelectedStrokeIDs)
-                    self.document.strokes.removeAll { ids.contains($0.id) }
-                    for id in ids { self.spatialIndex.remove(id: id) }
+                    self.document.strokes.removeAll { strokeIDsToRemove.contains($0.id) }
+                    for id in strokeIDsToRemove { self.spatialIndex.remove(id: id) }
                     var newBox = NoteTextBox(
                         rect: RectD(
                             x: box.x,
@@ -6836,6 +6904,7 @@ extension VeritasCanvasPaneView {
             document.strokes[i].recomputeBounds()
         }
         var shapeOv: [UUID: ShapeObject] = lassoCommittedShapeOverrides
+        var writtenShapeRects: [UUID: RectD] = [:]
         for i in document.shapes.indices where document.shapes[i].parentStickerID == stickerID && !document.shapes[i].isLocked {
             document.shapes[i].rect.x += d.x
             document.shapes[i].rect.y += d.y
@@ -6850,22 +6919,29 @@ extension VeritasCanvasPaneView {
                 document.shapes[i].erasedPaths[eIdx].points = document.shapes[i].erasedPaths[eIdx].points.map { $0 + d }
             }
             shapeOv[document.shapes[i].id] = document.shapes[i]
+            writtenShapeRects[document.shapes[i].id] = document.shapes[i].rect
         }
         lassoCommittedShapeOverrides = shapeOv
 
         var boxOv: [UUID: RectD] = committedTextBoxOverrides
+        var writtenBoxRects: [UUID: RectD] = [:]
         for i in document.textBoxes.indices where document.textBoxes[i].parentStickerID == stickerID && !document.textBoxes[i].isLocked {
             document.textBoxes[i].rect.x += d.x
             document.textBoxes[i].rect.y += d.y
             boxOv[document.textBoxes[i].id] = document.textBoxes[i].rect
+            writtenBoxRects[document.textBoxes[i].id] = document.textBoxes[i].rect
         }
         committedTextBoxOverrides = boxOv
         if strokesChanged {
             spatialIndex.rebuild(from: document.strokes)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            for id in shapeOv.keys { lassoCommittedShapeOverrides.removeValue(forKey: id) }
-            for id in boxOv.keys { committedTextBoxOverrides.removeValue(forKey: id) }
+            for (id, rect) in writtenShapeRects where lassoCommittedShapeOverrides[id]?.rect == rect {
+                lassoCommittedShapeOverrides.removeValue(forKey: id)
+            }
+            for (id, rect) in writtenBoxRects where committedTextBoxOverrides[id] == rect {
+                committedTextBoxOverrides.removeValue(forKey: id)
+            }
         }
     }
 

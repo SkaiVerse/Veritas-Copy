@@ -119,6 +119,11 @@ struct VeritasCanvasPaneView: View {
         let lassoStickerIDs: [UUID]
         let lassoMediaIDs: [UUID]
         let lassoTapeIDs: [UUID]
+        let lassoPDFPageIDs: [UUID]
+        let lassoMindMapIDs: [UUID]
+        let lassoPinIDs: [UUID]
+        let lassoTableIDs: [UUID]
+        let lassoPDFRegion: (pageIndex: Int, canvasRect: RectD)?
         let lassoPolygon: [Vec2]
         let lassoRect: RectD
         let estimatedBytes: Int
@@ -701,6 +706,30 @@ struct VeritasCanvasPaneView: View {
                 shapeDragStartRect = nil
                 shapeRotateStartAngle = nil
                 arrowDragStart = nil
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            }
+            .onChange(of: selectedImageID) { _, _ in
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                imageDragStartRect = nil
+                hasPushedImageMoveUndo = false
+            }
+            .onChange(of: selectedStickerID) { _, _ in
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                imageDragStartRect = nil
+                hasPushedImageMoveUndo = false
+            }
+            .onChange(of: selectedMediaEmbedID) { _, _ in
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                imageDragStartRect = nil
+                hasPushedImageMoveUndo = false
+            }
+            .onChange(of: selectedTextBoxID) { _, _ in
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                imageDragStartRect = nil
+                hasPushedImageMoveUndo = false
+            }
+            .onChange(of: selectedWhiteboardPDFPageID) { _, _ in
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
             }
             .onChange(of: settings.contentMatchesTheme) { _, _ in
                 syncDefaultColorsToThemeIfNeeded()
@@ -1840,6 +1869,7 @@ struct VeritasCanvasPaneView: View {
                 handleHoldShapeSnap(rawStroke: rawStroke)
             },
             onCommitHoldSnappedLine: { start, end, color, width, dashPattern, pageIdx in
+                focusPane()
                 commitHoldSnappedLine(
                     start: start,
                     end: end,
@@ -1865,7 +1895,6 @@ struct VeritasCanvasPaneView: View {
                 focusPane()
                 highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
-                pushUndoSnapshot()
                 hideNewNoteQuickBar = true
                 var effStart = lineStart
                 var effEnd = lineEnd
@@ -1911,6 +1940,7 @@ struct VeritasCanvasPaneView: View {
                     layoutMode: document.layoutMode
                 )
                 guard shape.isRenderableShape else { return }
+                pushUndoSnapshot()
                 document.shapes.append(shape)
                 appendPageIfTouchedLastPage(pageIndex: pIdx)
                 document.modifiedAt = Date()
@@ -2885,6 +2915,9 @@ struct VeritasCanvasPaneView: View {
                     }
                     .onEnded { _ in
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+                            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+                        }
                         imageDragStartRect = nil
                         UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
                         document.modifiedAt = Date()
@@ -4203,6 +4236,7 @@ struct VeritasCanvasPaneView: View {
                     DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
                         .onChanged { val in
                             focusPane()
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                             let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
                             if shapeRotateStartAngle == nil {
                                 pushUndoSnapshot()
@@ -4502,6 +4536,7 @@ struct VeritasCanvasPaneView: View {
                 DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
                     .onChanged { val in
                         focusPane()
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                         if arrowDragStart == nil {
                             pushUndoSnapshot()
                             arrowDragStart = (curStart, curEnd, curCtrl)
