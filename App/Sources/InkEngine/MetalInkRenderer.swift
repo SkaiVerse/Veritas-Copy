@@ -455,7 +455,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         hasClearedDrawable: inout Bool,
         hiTex: MTLTexture,
         highlighterStrokes: [InkStroke],
-        activeHighlight: (tool: InkToolKind, dash: InkDashPattern, color: ColorRGBA, baseWidth: Double, committed: [CubicInkSegment], predicted: [CubicInkSegment], colorMode: InkColorMode)?,
+        activeHighlight: (tool: InkToolKind, dash: InkDashPattern, color: ColorRGBA, baseWidth: Double, committed: [CubicInkSegment], predicted: [CubicInkSegment], colorMode: InkColorMode, authoredPaperDark: Bool)?,
         proj: simd_float4x4,
         projSelected: simd_float4x4
     ) {
