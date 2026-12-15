@@ -14,10 +14,36 @@ private enum TextDocUndoSource {
 
 /// One-shot Find & Replace commands routed from the search strip into the rich-text coordinator.
 private enum TextDocSearchCommand: Equatable {
-    case next
-    case previous
-    case replaceCurrent(String)
-    case replaceAll(String)
+    case replaceBody(Int, String)
+    case replaceAllBody(String)
+}
+
+/// A single match inside the rich-text body, with its flowing Y for document-order sorting.
+private struct TextDocBodyMatch: Equatable {
+    let range: NSRange
+    let y: CGFloat
+}
+
+/// A unified Find & Replace match across the rich-text body **and** interactive table cells.
+private struct TextDocSearchMatch: Equatable {
+    enum Kind: Equatable { case body, tableCell }
+    let kind: Kind
+    let y: CGFloat
+    /// Index into the body match list (only meaningful for `.body`).
+    let bodyIndex: Int
+    let bodyRange: NSRange?
+    let tableID: UUID?
+    let row: Int
+    let col: Int
+    /// Range of the match within the owning table cell's text (only for `.tableCell`).
+    let cellRange: NSRange?
+}
+
+/// The table cell currently highlighted as the active Find & Replace match.
+private struct TextDocSearchCellHighlight: Hashable {
+    let tableID: UUID
+    let row: Int
+    let col: Int
 }
 
 /// Request to convert a screen Y into a text character index (used when a floating object is switched
@@ -32,6 +58,8 @@ private struct TextDocAnchoredObject: Equatable {
     let id: UUID
     let charIndex: Int
     let height: CGFloat
+    /// Vertical breathing room above and below the object, matching the floating object's text gap.
+    let gap: CGFloat
 }
 
 public struct TextDocumentEditorView: View {
@@ -67,6 +95,10 @@ public struct TextDocumentEditorView: View {
     @State private var searchMatchCount = 0
     @State private var activeSearchMatch = 0
     @State private var searchActiveY: CGFloat = 0
+    @State private var bodySearchMatches: [TextDocBodyMatch] = []
+    @State private var activeBodyMatchIndex: Int = -1
+    @State private var activeSearchCell: TextDocSearchCellHighlight?
+    @State private var searchMatchedCells: [TextDocSearchCellHighlight] = []
     @State private var pendingSearchCommand: TextDocSearchCommand?
     @State private var searchCommandNonce: Int = 0
     @State private var activeCaretLocation: Int = 0
@@ -443,9 +475,8 @@ public struct TextDocumentEditorView: View {
                 resolvedAnchorIndices: $resolvedAnchorIndices,
                 pendingSearchCommand: $pendingSearchCommand,
                 searchCommandNonce: searchCommandNonce,
-                searchMatchCount: $searchMatchCount,
-                activeSearchMatch: $activeSearchMatch,
-                searchActiveY: $searchActiveY,
+                bodySearchMatches: $bodySearchMatches,
+                activeBodyMatchIndex: $activeBodyMatchIndex,
                 caretCharLocation: $activeCaretLocation,
                 commandNonce: textCommandNonce,
                 pendingCommand: $pendingTextCommand,
@@ -565,6 +596,17 @@ public struct TextDocumentEditorView: View {
                 scrollProxy.scrollTo("TextDocSearchMatchAnchor", anchor: .center)
             }
         }
+        .onChange(of: searchQuery) { _, _ in
+            activeSearchMatch = 0
+            refreshSearchMatches()
+        }
+        .onChange(of: bodySearchMatches) { _, _ in
+            refreshSearchMatches()
+        }
+        .onChange(of: document.tables) { _, _ in
+            guard !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            refreshSearchMatches()
+        }
         .onChange(of: resolvedAnchorIndices) { _, indices in
             guard !indices.isEmpty else { return }
             var changed = false
@@ -609,14 +651,29 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    /// Text gap around images/tables, shared by floating exclusion rects and anchored spacing so an
+    /// anchored object has exactly the same breathing room as a floating one.
+    private static let imageTextGap: Double = 8
+    private static let tableTextGap: Double = 10
+
     /// Anchored image/table specs handed to the rich-text view so it can derive their flowing Y.
     private var anchoredObjectSpecs: [TextDocAnchoredObject] {
         var specs: [TextDocAnchoredObject] = []
         for img in document.images where img.isAnchored {
-            specs.append(TextDocAnchoredObject(id: img.id, charIndex: img.anchorCharIndex ?? 0, height: CGFloat(max(40, img.rect.height))))
+            specs.append(TextDocAnchoredObject(
+                id: img.id,
+                charIndex: img.anchorCharIndex ?? 0,
+                height: CGFloat(max(40, img.rect.height)),
+                gap: CGFloat(Self.imageTextGap)
+            ))
         }
         for tbl in document.tables where tbl.isAnchored {
-            specs.append(TextDocAnchoredObject(id: tbl.id, charIndex: tbl.anchorCharIndex ?? 0, height: CGFloat(max(40, tbl.rect.height))))
+            specs.append(TextDocAnchoredObject(
+                id: tbl.id,
+                charIndex: tbl.anchorCharIndex ?? 0,
+                height: CGFloat(max(40, tbl.rect.height)),
+                gap: CGFloat(Self.tableTextGap)
+            ))
         }
         return specs
     }
@@ -637,7 +694,7 @@ public struct TextDocumentEditorView: View {
             case .wrapSquare:
                 rects.append(CGRect(x: max(0, img.rect.x - 8), y: max(0, img.rect.y - 6), width: img.rect.width + 16, height: img.rect.height + 12))
             case .breakText:
-                rects.append(CGRect(x: 0, y: max(0, img.rect.y - 8), width: colW, height: img.rect.height + 16))
+                rects.append(CGRect(x: 0, y: max(0, img.rect.y - Self.imageTextGap), width: colW, height: img.rect.height + Self.imageTextGap * 2))
             case .inFront:
                 break
             }
@@ -648,7 +705,7 @@ public struct TextDocumentEditorView: View {
             case .wrapSquare:
                 rects.append(CGRect(x: max(0, tbl.rect.x - 8), y: max(0, tbl.rect.y - 6), width: tbl.rect.width + 16, height: tbl.rect.height + 14))
             case .breakText:
-                rects.append(CGRect(x: 0, y: max(0, tbl.rect.y - 10), width: colW, height: tbl.rect.height + 20))
+                rects.append(CGRect(x: 0, y: max(0, tbl.rect.y - Self.tableTextGap), width: colW, height: tbl.rect.height + Self.tableTextGap * 2))
             case .inFront:
                 break
             }
@@ -915,7 +972,7 @@ public struct TextDocumentEditorView: View {
                         .fixedSize()
                 }
                 Button {
-                    dispatchSearch(.previous)
+                    searchStep(-1)
                 } label: {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 13, weight: .bold))
@@ -927,7 +984,7 @@ public struct TextDocumentEditorView: View {
                 .disabled(searchMatchCount == 0)
 
                 Button {
-                    dispatchSearch(.next)
+                    searchStep(1)
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 13, weight: .bold))
@@ -958,14 +1015,14 @@ public struct TextDocumentEditorView: View {
                     .textFieldStyle(.plain)
                     .font(.subheadline)
                 Button("Replace") {
-                    dispatchSearch(.replaceCurrent(replaceQuery))
+                    searchReplaceCurrent()
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.accentBlue)
                 .disabled(searchMatchCount == 0)
 
                 Button("Replace All") {
-                    dispatchSearch(.replaceAll(replaceQuery))
+                    searchReplaceAll()
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(palette.accentBlue)
@@ -983,6 +1040,180 @@ public struct TextDocumentEditorView: View {
     private func dispatchSearch(_ cmd: TextDocSearchCommand) {
         pendingSearchCommand = cmd
         searchCommandNonce &+= 1
+    }
+
+    // MARK: - Unified Find & Replace (rich-text body + table cells)
+
+    /// Every table-cell match for the current query, with a flowing Y for document-order sorting.
+    private var tableSearchMatches: [TextDocSearchMatch] {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return [] }
+        var matches: [TextDocSearchMatch] = []
+        for table in document.tables {
+            let headerHeight: CGFloat = 22
+            let gridHeight = max(50, CGFloat(table.rect.height) - headerHeight)
+            let cellHeight = gridHeight / CGFloat(max(1, table.rows))
+            let topY = displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored)
+            for cell in table.cells {
+                for range in searchRanges(in: cell.text, query: q) {
+                    let y = topY + headerHeight + (CGFloat(cell.row) + 0.5) * cellHeight
+                    matches.append(TextDocSearchMatch(
+                        kind: .tableCell,
+                        y: y,
+                        bodyIndex: -1,
+                        bodyRange: nil,
+                        tableID: table.id,
+                        row: cell.row,
+                        col: cell.col,
+                        cellRange: range
+                    ))
+                }
+            }
+        }
+        return matches
+    }
+
+    /// All matches (body + tables) ordered by their position down the document.
+    private var combinedSearchMatches: [TextDocSearchMatch] {
+        var matches: [TextDocSearchMatch] = bodySearchMatches.enumerated().map { index, match in
+            TextDocSearchMatch(
+                kind: .body,
+                y: match.y,
+                bodyIndex: index,
+                bodyRange: match.range,
+                tableID: nil,
+                row: 0,
+                col: 0,
+                cellRange: nil
+            )
+        }
+        matches.append(contentsOf: tableSearchMatches)
+        return matches.sorted { $0.y < $1.y }
+    }
+
+    private func searchRanges(in text: String, query: String) -> [NSRange] {
+        guard !text.isEmpty,
+              let regex = try? NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for: query), options: .caseInsensitive) else { return [] }
+        let ns = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
+    }
+
+    /// Re-derives the flat match list, clamps the active index and republishes count/scroll target.
+    private func refreshSearchMatches() {
+        let matches = combinedSearchMatches
+        searchMatchCount = matches.count
+        var seenCells = Set<TextDocSearchCellHighlight>()
+        var cells: [TextDocSearchCellHighlight] = []
+        for match in matches where match.kind == .tableCell {
+            guard let tableID = match.tableID else { continue }
+            let highlight = TextDocSearchCellHighlight(tableID: tableID, row: match.row, col: match.col)
+            if seenCells.insert(highlight).inserted { cells.append(highlight) }
+        }
+        searchMatchedCells = cells
+        guard !matches.isEmpty else {
+            activeSearchMatch = 0
+            activeBodyMatchIndex = -1
+            activeSearchCell = nil
+            return
+        }
+        activeSearchMatch = max(0, min(activeSearchMatch, matches.count - 1))
+        applyActiveSearchMatch(matches)
+    }
+
+    private func applyActiveSearchMatch(_ matches: [TextDocSearchMatch]) {
+        guard !matches.isEmpty else { return }
+        let match = matches[max(0, min(activeSearchMatch, matches.count - 1))]
+        if match.kind == .body {
+            activeBodyMatchIndex = match.bodyIndex
+            activeSearchCell = nil
+            if bodySearchMatches.indices.contains(match.bodyIndex) {
+                searchActiveY = bodySearchMatches[match.bodyIndex].y
+            } else {
+                searchActiveY = match.y
+            }
+        } else {
+            activeBodyMatchIndex = -1
+            if let tableID = match.tableID {
+                activeSearchCell = TextDocSearchCellHighlight(tableID: tableID, row: match.row, col: match.col)
+            }
+            searchActiveY = match.y
+        }
+    }
+
+    private func searchStep(_ delta: Int) {
+        let count = combinedSearchMatches.count
+        guard count > 0 else {
+            refreshSearchMatches()
+            return
+        }
+        activeSearchMatch = ((activeSearchMatch + delta) % count + count) % count
+        applyActiveSearchMatch(combinedSearchMatches)
+    }
+
+    private func searchReplaceCurrent() {
+        let matches = combinedSearchMatches
+        guard !matches.isEmpty else { return }
+        let match = matches[max(0, min(activeSearchMatch, matches.count - 1))]
+        if match.kind == .body {
+            dispatchSearch(.replaceBody(match.bodyIndex, replaceQuery))
+        } else if let tableID = match.tableID, let cellRange = match.cellRange {
+            replaceTableOccurrence(tableID: tableID, row: match.row, col: match.col, range: cellRange, replacement: replaceQuery)
+        }
+    }
+
+    private func searchReplaceAll() {
+        guard !combinedSearchMatches.isEmpty else { return }
+        // Body replacement runs through the rich-text coordinator (single text-undo step).
+        dispatchSearch(.replaceAllBody(replaceQuery))
+        // Table cells are separate model objects, so replace them here in one document-undo step.
+        replaceAllInTables()
+        activeSearchMatch = 0
+        refreshSearchMatches()
+    }
+
+    private func replaceTableOccurrence(tableID: UUID, row: Int, col: Int, range: NSRange, replacement: String) {
+        guard let tableIndex = document.tables.firstIndex(where: { $0.id == tableID }),
+              let cellIndex = document.tables[tableIndex].cells.firstIndex(where: { $0.row == row && $0.col == col }) else { return }
+        let ns = document.tables[tableIndex].cells[cellIndex].text as NSString
+        let location = max(0, min(range.location, ns.length))
+        let length = max(0, min(range.length, ns.length - location))
+        guard location + length <= ns.length else { return }
+        pushDocUndo()
+        document.tables[tableIndex].cells[cellIndex].text = ns.replacingCharacters(in: NSRange(location: location, length: length), with: replacement)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        refreshSearchMatches()
+    }
+
+    private func replaceAllInTables() {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty,
+              let regex = try? NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for: q), options: .caseInsensitive) else { return }
+        var updates: [(table: Int, cell: Int, text: String)] = []
+        for tableIndex in document.tables.indices {
+            for cellIndex in document.tables[tableIndex].cells.indices {
+                let text = document.tables[tableIndex].cells[cellIndex].text
+                guard !text.isEmpty else { continue }
+                let ns = text as NSString
+                let replaced = regex.stringByReplacingMatches(
+                    in: text,
+                    options: [],
+                    range: NSRange(location: 0, length: ns.length),
+                    withTemplate: NSRegularExpression.escapedTemplate(for: replaceQuery)
+                )
+                if replaced != text {
+                    updates.append((tableIndex, cellIndex, replaced))
+                }
+            }
+        }
+        guard !updates.isEmpty else { return }
+        pushDocUndo()
+        for update in updates {
+            document.tables[update.table].cells[update.cell].text = update.text
+        }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        refreshSearchMatches()
     }
 
     private var audioSyncBanner: some View {
@@ -1626,6 +1857,26 @@ public struct TextDocumentEditorView: View {
                     .stroke(isSel ? palette.accentBlue : borderCol, lineWidth: isSel ? 1.8 : 1.0)
             )
             .shadow(color: .black.opacity(isSel ? 0.16 : 0.06), radius: 5, y: 2)
+
+            // Find & Replace matches inside this table (the active one is drawn stronger).
+            let searchGridTopY: CGFloat = 22
+            let searchGridH = max(50, h - searchGridTopY)
+            let searchCellW = w / CGFloat(max(1, table.columns))
+            let searchCellH = searchGridH / CGFloat(max(1, table.rows))
+            ForEach(searchMatchedCells.filter { $0.tableID == table.id }, id: \.self) { searchCell in
+                let isActiveSearchCell = (activeSearchCell == searchCell)
+                Rectangle()
+                    .fill(isActiveSearchCell ? Color.orange.opacity(0.28) : Color.yellow.opacity(0.20))
+                    .overlay(
+                        Rectangle().stroke(Color.orange.opacity(isActiveSearchCell ? 1.0 : 0.55), lineWidth: isActiveSearchCell ? 2 : 1)
+                    )
+                    .frame(width: searchCellW, height: searchCellH)
+                    .position(
+                        x: (CGFloat(min(max(0, searchCell.col), max(0, table.columns - 1))) + 0.5) * searchCellW,
+                        y: searchGridTopY + (CGFloat(min(max(0, searchCell.row), max(0, table.rows - 1))) + 0.5) * searchCellH
+                    )
+                    .allowsHitTesting(false)
+            }
 
             if isSel {
                 let activeRange: VeritasTableCellRange? = {
@@ -3401,9 +3652,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var resolvedAnchorIndices: [UUID: Int]
     @Binding var pendingSearchCommand: TextDocSearchCommand?
     let searchCommandNonce: Int
-    @Binding var searchMatchCount: Int
-    @Binding var activeSearchMatch: Int
-    @Binding var searchActiveY: CGFloat
+    @Binding var bodySearchMatches: [TextDocBodyMatch]
+    @Binding var activeBodyMatchIndex: Int
     @Binding var caretCharLocation: Int
     let commandNonce: Int
     @Binding var pendingCommand: TextDocFormatCommand?
@@ -3541,6 +3791,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
             context.coordinator.refreshSearch(in: tv)
         }
 
+        if context.coordinator.lastActiveBodyMatchIndex != activeBodyMatchIndex {
+            context.coordinator.lastActiveBodyMatchIndex = activeBodyMatchIndex
+            context.coordinator.applySearchHighlights(in: tv)
+        }
+
         if !anchorRequests.isEmpty, context.coordinator.lastAnchorRequests != anchorRequests {
             context.coordinator.lastAnchorRequests = anchorRequests
             context.coordinator.handleAnchorRequests(anchorRequests, in: tv)
@@ -3601,8 +3856,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var lastAnchoredObjects: [TextDocAnchoredObject] = []
         var lastAnchorRequests: [TextDocAnchorRequest] = []
         var lastSearchCommandNonce: Int = -1
+        var lastActiveBodyMatchIndex: Int = -1
         private var searchMatchRanges: [NSRange] = []
-        private var searchActiveIndex: Int = 0
         private lazy var searchHighlightOverlay = TextDocSearchHighlightOverlay(frame: .zero)
         var isLocallyEditing = false
         var hasPendingAsyncRTFCommit = false
@@ -4079,9 +4334,17 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
             var resolved: [UUID: CGFloat] = [:]
             for obj in objects.sorted(by: { $0.charIndex < $1.charIndex }) {
-                let y = anchorTopOffset(charIndex: obj.charIndex, in: tv)
-                resolved[obj.id] = y
-                let rect = CGRect(x: 0, y: y, width: max(40, parent.columnWidth), height: max(0, obj.height))
+                // `anchorTopOffset` is the bottom of the anchor text line; the object is drawn `gap`
+                // below it and reserves `gap` of text padding above and below in the exclusion.
+                let anchorBottom = anchorTopOffset(charIndex: obj.charIndex, in: tv)
+                let gap = max(0, obj.gap)
+                resolved[obj.id] = anchorBottom + gap
+                let rect = CGRect(
+                    x: 0,
+                    y: anchorBottom,
+                    width: max(40, parent.columnWidth),
+                    height: max(0, obj.height) + gap * 2
+                )
                 tc.exclusionPaths.append(exclusionPath(for: rect, inset: tv.textContainerInset))
                 lm.ensureLayout(for: tc)
             }
@@ -4917,32 +5180,28 @@ private struct TextDocRichTextView: UIViewRepresentable {
             return regex.matches(in: tv.text ?? "", range: NSRange(location: 0, length: ns.length)).map(\.range)
         }
 
-        /// Publishes the find-bar state (match count, active index, scroll target) and repaints the
-        /// purely-visual highlight overlay. iOS has no `NSLayoutManager` temporary-attribute API
-        /// (it is AppKit-only), so the highlights are drawn by an overlay view instead of being
-        /// written into the text storage — search styling can still never reach the saved RTF.
+        /// Recomputes the body matches, repaints the purely-visual highlight overlay (iOS has no
+        /// `NSLayoutManager` temporary-attribute API, so highlights never touch the saved RTF) and
+        /// publishes each match with its flowing Y so the editor can merge body + table matches.
         func refreshSearch(in tv: UITextView) {
-            let ranges = matchRanges(in: tv)
-            searchMatchRanges = ranges
-            guard !ranges.isEmpty else {
-                searchActiveIndex = 0
-                applySearchHighlights([], in: tv)
-                publishSearch(count: 0, active: 0, y: 0)
-                return
-            }
-            searchActiveIndex = max(0, min(searchActiveIndex, ranges.count - 1))
+            searchMatchRanges = matchRanges(in: tv)
+            applySearchHighlights(in: tv)
+            publishBodyMatches(in: tv)
+        }
+
+        /// Repaints the highlight overlay, marking the active body match (if any) in orange.
+        func applySearchHighlights(in tv: UITextView) {
+            let active = parent.activeBodyMatchIndex
             var highlights: [(range: NSRange, isActive: Bool)] = []
-            highlights.reserveCapacity(ranges.count)
-            for (index, range) in ranges.enumerated() {
-                highlights.append((range: range, isActive: index == searchActiveIndex))
+            highlights.reserveCapacity(searchMatchRanges.count)
+            for (index, range) in searchMatchRanges.enumerated() {
+                highlights.append((range: range, isActive: index == active))
             }
-            applySearchHighlights(highlights, in: tv)
-            let y = anchorTopOffset(charIndex: ranges[searchActiveIndex].location, in: tv)
-            publishSearch(count: ranges.count, active: searchActiveIndex, y: y)
+            installSearchHighlightOverlay(in: tv, matches: highlights)
         }
 
         /// Installs/updates the highlight overlay under the text view's content and repaints it.
-        private func applySearchHighlights(_ matches: [(range: NSRange, isActive: Bool)], in tv: UITextView) {
+        private func installSearchHighlightOverlay(in tv: UITextView, matches: [(range: NSRange, isActive: Bool)]) {
             if searchHighlightOverlay.superview !== tv {
                 // Index 0 keeps the strip behind the glyphs, so the text stays fully legible.
                 tv.insertSubview(searchHighlightOverlay, at: 0)
@@ -4961,33 +5220,24 @@ private struct TextDocRichTextView: UIViewRepresentable {
             )
         }
 
-        private func publishSearch(count: Int, active: Int, y: CGFloat) {
+        /// Publishes each body match with its flowing Y for the editor's unified ordering.
+        private func publishBodyMatches(in tv: UITextView) {
+            let matches = searchMatchRanges.map { range in
+                TextDocBodyMatch(range: range, y: anchorTopOffset(charIndex: range.location, in: tv))
+            }
             DispatchQueue.main.async {
-                if self.parent.searchMatchCount != count { self.parent.searchMatchCount = count }
-                if self.parent.activeSearchMatch != active { self.parent.activeSearchMatch = active }
-                if abs(self.parent.searchActiveY - y) > 0.5 { self.parent.searchActiveY = y }
+                if self.parent.bodySearchMatches != matches {
+                    self.parent.bodySearchMatches = matches
+                }
             }
         }
 
         func performSearchCommand(_ cmd: TextDocSearchCommand, on tv: UITextView) {
             switch cmd {
-            case .next:
-                searchMatchRanges = matchRanges(in: tv)
-                guard !searchMatchRanges.isEmpty else { refreshSearch(in: tv); return }
-                searchActiveIndex = (searchActiveIndex + 1) % searchMatchRanges.count
-                refreshSearch(in: tv)
-
-            case .previous:
-                searchMatchRanges = matchRanges(in: tv)
-                guard !searchMatchRanges.isEmpty else { refreshSearch(in: tv); return }
-                searchActiveIndex = (searchActiveIndex - 1 + searchMatchRanges.count) % searchMatchRanges.count
-                refreshSearch(in: tv)
-
-            case .replaceCurrent(let replacement):
+            case .replaceBody(let index, let replacement):
                 let ranges = matchRanges(in: tv)
-                guard !ranges.isEmpty else { refreshSearch(in: tv); return }
-                let idx = max(0, min(searchActiveIndex, ranges.count - 1))
-                let range = ranges[idx]
+                guard ranges.indices.contains(index) else { refreshSearch(in: tv); return }
+                let range = ranges[index]
                 let attrs: [NSAttributedString.Key: Any]
                 if range.length > 0, range.location < tv.textStorage.length {
                     attrs = tv.textStorage.attributes(at: range.location, effectiveRange: nil)
@@ -4995,10 +5245,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     attrs = tv.typingAttributes
                 }
                 replaceWithUndo(in: tv, range: range, replacement: NSAttributedString(string: replacement, attributes: attrs))
-                searchActiveIndex = idx
                 refreshSearch(in: tv)
 
-            case .replaceAll(let replacement):
+            case .replaceAllBody(let replacement):
                 let ranges = matchRanges(in: tv)
                 guard !ranges.isEmpty else { refreshSearch(in: tv); return }
                 let base = NSAttributedString(attributedString: tv.attributedText ?? NSAttributedString(string: ""))
@@ -5008,7 +5257,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     range: NSRange(location: 0, length: tv.textStorage.length),
                     replacement: updated
                 )
-                searchActiveIndex = 0
                 refreshSearch(in: tv)
             }
         }
