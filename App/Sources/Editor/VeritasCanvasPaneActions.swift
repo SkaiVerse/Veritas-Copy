@@ -1981,12 +1981,36 @@ extension VeritasCanvasPaneView {
         !lassoSelectedTableIDs.isEmpty
     }
 
-    /// True when the lasso selection is exactly one sticker. That sticker already draws
-    /// its own rotate/resize box, so the generic lasso rectangle is hidden to avoid a
-    /// duplicate bounding box.
-    var lassoSelectionIsSingleSticker: Bool {
+    /// The single sticker that owns the entire lasso selection, or `nil`. The selection
+    /// may also contain that sticker's attached ink/text/shapes (they travel with it),
+    /// which still counts as a lone sticker. Used to show the sticker's own rotate/resize
+    /// box and to hide the generic lasso rectangle, so the Lasso tool looks identical to
+    /// tap-to-select for a lone sticker.
+    var lassoSelectionSingleStickerID: UUID? {
         let sets = currentLassoSelectionSets
-        return sets.count == 1 && sets.stickers.count == 1
+        guard sets.stickers.count == 1, let stickerID = sets.stickers.first else { return nil }
+        guard sets.images.isEmpty,
+              sets.mediaEmbeds.isEmpty,
+              sets.tapes.isEmpty,
+              sets.mindMaps.isEmpty,
+              sets.pins.isEmpty,
+              sets.tables.isEmpty,
+              sets.whiteboardPDFPages.isEmpty else { return nil }
+        // Only the sticker's own attached children may accompany it (they travel with it).
+        let childStrokeIDs = Set(document.strokes.lazy.filter { $0.parentStickerID == stickerID }.map(\.id))
+        let childShapeIDs = Set(document.shapes.lazy.filter { $0.parentStickerID == stickerID }.map(\.id))
+        let childBoxIDs = Set(document.textBoxes.lazy.filter { $0.parentStickerID == stickerID }.map(\.id))
+        guard sets.strokes.isSubset(of: childStrokeIDs),
+              sets.shapes.isSubset(of: childShapeIDs),
+              sets.textBoxes.isSubset(of: childBoxIDs) else { return nil }
+        return stickerID
+    }
+
+    /// True when the lasso selection resolves to one lone sticker (with or without its
+    /// attached children). That sticker already draws its own rotate/resize box, so the
+    /// generic lasso rectangle is hidden to avoid a duplicate bounding box.
+    var lassoSelectionIsSingleSticker: Bool {
+        lassoSelectionSingleStickerID != nil
     }
 
     /// Floating Lasso Capsule Menu with `+` / `−` selection modes
@@ -2221,34 +2245,38 @@ extension VeritasCanvasPaneView {
                 Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
             }
 
-            // 1. Add (+) / Subtract (−) selection modes (works INSIDE or OUTSIDE current selection!)
-            Button {
-                focusPane()
-                lassoCombineMode = (lassoCombineMode == .add) ? .replace : .add
-            } label: {
-                Image(systemName: "plus.circle\(lassoCombineMode == .add ? ".fill" : "")")
-                    .font(VeritasFloatingPillMetrics.iconFont)
-                    .foregroundStyle(lassoCombineMode == .add ? .white : palette.accentBlue)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(lassoCombineMode == .add ? palette.accentBlue : palette.cardBackground))
-            }
-            .buttonStyle(.plain)
-            .help("Add next lasso to selection")
+            // 1. Add (+) / Subtract (−) selection modes. These only make sense while the
+            // Lasso tool is active; tap-to-select (any other tool) hides them so the pill
+            // stays clean and identical no matter how the element was selected.
+            if activeTool == .lasso {
+                Button {
+                    focusPane()
+                    lassoCombineMode = (lassoCombineMode == .add) ? .replace : .add
+                } label: {
+                    Image(systemName: "plus.circle\(lassoCombineMode == .add ? ".fill" : "")")
+                        .font(VeritasFloatingPillMetrics.iconFont)
+                        .foregroundStyle(lassoCombineMode == .add ? .white : palette.accentBlue)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(lassoCombineMode == .add ? palette.accentBlue : palette.cardBackground))
+                }
+                .buttonStyle(.plain)
+                .help("Add next lasso to selection")
 
-            Button {
-                focusPane()
-                lassoCombineMode = (lassoCombineMode == .subtract) ? .replace : .subtract
-            } label: {
-                Image(systemName: "minus.circle\(lassoCombineMode == .subtract ? ".fill" : "")")
-                    .font(VeritasFloatingPillMetrics.iconFont)
-                    .foregroundStyle(lassoCombineMode == .subtract ? .white : .orange)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(lassoCombineMode == .subtract ? Color.orange : palette.cardBackground))
+                Button {
+                    focusPane()
+                    lassoCombineMode = (lassoCombineMode == .subtract) ? .replace : .subtract
+                } label: {
+                    Image(systemName: "minus.circle\(lassoCombineMode == .subtract ? ".fill" : "")")
+                        .font(VeritasFloatingPillMetrics.iconFont)
+                        .foregroundStyle(lassoCombineMode == .subtract ? .white : .orange)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(lassoCombineMode == .subtract ? Color.orange : palette.cardBackground))
+                }
+                .buttonStyle(.plain)
+                .help("Subtract next lasso from selection")
             }
-            .buttonStyle(.plain)
-            .help("Subtract next lasso from selection")
 
             if lassoPDFRegion != nil || (lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10) {
                 Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)

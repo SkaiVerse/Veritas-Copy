@@ -2438,6 +2438,9 @@ struct VeritasCanvasPaneView: View {
 
     @ViewBuilder
     var stickerOverlaysLayer: some View {
+        // Resolve the lone-sticker unit once per render (not per sticker) — it scans the
+        // whole lasso selection, so recomputing it inside the ForEach would be O(n·m).
+        let loneStickerID = lassoSelectionSingleStickerID
         ForEach(document.stickers, id: \.id) { st in
             let committed = committedStickerOverrides[st.id]
             let baseRect = (liveStickerTransform?.id == st.id) ? liveStickerTransform!.rect : (committed ?? st.rect)
@@ -2450,10 +2453,10 @@ struct VeritasCanvasPaneView: View {
             let h = CGFloat(baseRect.height) * viewport.zoom
             // A lone lasso/tap-selected sticker keeps its rotate/resize knobs (including the free-rotate
             // knob that spins attached text via `commitDirectStickerRotate`) even though tap-to-select
-            // now routes through the unified lasso selection.
+            // now routes through the unified lasso selection. A sticker whose attached children are the
+            // only other selected elements still counts as lone.
             let isLassoOnlySticker = selectedStickerID == nil
-                && currentLassoSelectionSets.count == 1
-                && lassoSelectedStickerIDs.first == st.id
+                && loneStickerID == st.id
             let isSel = (selectedStickerID == st.id) || isLassoOnlySticker
 
             if isSel {
@@ -2627,15 +2630,27 @@ struct VeritasCanvasPaneView: View {
                                     let startRot = stickerRotateStartAngle ?? currentSticker.rotation
                                     let center = Vec2(preview.stickers[pIdx].rect.midX, preview.stickers[pIdx].rect.midY)
                                     if isPaperCanvasSticker(preview.stickers[pIdx]) {
-                                        rotateStickerAttachedChildren(
+                                        let strokesChanged = rotateStickerAttachedChildren(
                                             in: &preview,
                                             stickerID: stickerID,
                                             deltaAngle: rawAngle - startRot,
                                             center: center
                                         )
+                                        // The Metal renderer draws committed ink from the spatial
+                                        // index, not `document.strokes`; mirror the rotated attached
+                                        // strokes into the index so the live rotation is visible
+                                        // immediately instead of only after the next commit/reload.
+                                        if strokesChanged {
+                                            for s in preview.strokes where s.parentStickerID == stickerID {
+                                                spatialIndex.updatePreservingOrder(s)
+                                            }
+                                        }
                                     }
                                     preview.stickers[pIdx].rotation = rawAngle
                                 }
+                                // Force the canvas to redraw this frame (change detection is keyed
+                                // on `modifiedAt`), so attached shapes/text update in lockstep too.
+                                preview.modifiedAt = Date()
                                 document = preview
                             }
                         }

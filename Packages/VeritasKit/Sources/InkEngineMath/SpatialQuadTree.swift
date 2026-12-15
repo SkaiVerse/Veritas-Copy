@@ -90,6 +90,25 @@ public final class SpatialStrokeIndex {
         remove(id: id, from: root)
     }
 
+    /// Updates a stroke's cached geometry/bounds **without changing its draw order**.
+    /// Used for live previews (e.g. rotating a paper sticker's attached ink) so the
+    /// Metal renderer reflects the movement immediately instead of after the next
+    /// commit/reload, while overlapping strokes keep their exact Z-order.
+    public func updatePreservingOrder(_ stroke: InkStroke) {
+        guard strokesById[stroke.id] != nil else {
+            insert(stroke)
+            return
+        }
+        strokesById[stroke.id] = stroke
+        overflowItems.removeAll { $0.id == stroke.id }
+        remove(id: stroke.id, from: root)
+        if root.bounds.intersects(stroke.bounds) {
+            insert(id: stroke.id, itemBounds: stroke.bounds, into: root)
+        } else {
+            overflowItems.append((stroke.id, stroke.bounds))
+        }
+    }
+
     public func stroke(for id: UUID) -> InkStroke? {
         strokesById[id]
     }
