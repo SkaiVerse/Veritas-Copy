@@ -589,6 +589,32 @@ public enum CanvasSelectionTransforms {
         Set(doc.strokes.filter { $0.bounds.y >= lineY - epsilon }.map(\.id))
     }
 
+    /// Vertical extent (`minY` … `maxY`) of every element that the Insert Space tool
+    /// would push when the rail sits at `lineY`. Used to clamp the rail against the very
+    /// top edge and to grow the page stack when content is pushed past the last page.
+    /// Returns `nil` when nothing sits below the rail.
+    public static func verticalExtentBelow(lineY: Double, in doc: VeritasDocument, epsilon: Double = 0.5) -> (minY: Double, maxY: Double)? {
+        var minY = Double.infinity
+        var maxY = -Double.infinity
+        func consider(_ rect: RectD) {
+            guard rect.y >= lineY - epsilon else { return }
+            minY = min(minY, rect.y)
+            maxY = max(maxY, rect.maxY)
+        }
+        for s in doc.strokes { consider(s.bounds) }
+        for sh in doc.shapes { consider(sh.rect) }
+        for b in doc.textBoxes { consider(b.rect) }
+        for img in doc.images { consider(img.rect) }
+        for st in doc.stickers { consider(st.rect) }
+        for em in doc.mediaEmbeds { consider(em.rect) }
+        for t in doc.tapes { consider(tapeBoundingRect(t)) }
+        for m in doc.mindMaps { consider(mindMapBoundingRect(m)) }
+        for p in doc.pins { consider(pinBoundingRect(p)) }
+        for tb in doc.tables { consider(tb.rect) }
+        guard minY.isFinite else { return nil }
+        return (minY, maxY)
+    }
+
     /// Translates every selected element by its own delta.
     private static func applyDeltas(
         _ deltas: [UUID: Vec2],

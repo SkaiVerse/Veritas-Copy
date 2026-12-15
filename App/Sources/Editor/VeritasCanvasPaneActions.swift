@@ -408,7 +408,7 @@ extension VeritasCanvasPaneView {
                 insertSpaceLineCanvasY = pending
             } else if insertSpaceLineCanvasY == nil {
                 let center = viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5))
-                insertSpaceLineCanvasY = center.y
+                insertSpaceLineCanvasY = insertSpaceTopLimitCanvasY.map { max(center.y, $0) } ?? center.y
             }
             insertSpacePendingPlaceY = nil
             insertSpaceHasDraggedOnce = false
@@ -429,10 +429,62 @@ extension VeritasCanvasPaneView {
         focusPane()
         longPressCanvasMenuPoint = nil
         resetInsertSpaceGestureState()
-        insertSpacePendingPlaceY = canvasPt.y
-        insertSpaceLineCanvasY = canvasPt.y
+        // Keep the rail on the page even when the press-and-hold landed above the top edge.
+        let placedY = insertSpaceTopLimitCanvasY.map { max(canvasPt.y, $0) } ?? canvasPt.y
+        insertSpacePendingPlaceY = placedY
+        insertSpaceLineCanvasY = placedY
         insertSpaceHasDraggedOnce = false
         activeTool = .insertSpace
+    }
+
+    /// Canvas Y of the top edge the Insert Space tool may not push content past — the
+    /// first page's top edge plus a small margin. `nil` on Infinite Canvas (unbounded).
+    var insertSpaceTopLimitCanvasY: Double? {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return nil }
+        return pageBoundsRect(forPageIndex: 0).y + 8.0
+    }
+
+    /// Builds the document state for an Insert Space drag: grows the page stack when the
+    /// shift pushes content past the last page's bottom edge, then translates everything
+    /// below `lineY`. The caller owns any top-edge clamping of `deltaY`.
+    func insertSpaceAppliedDocument(
+        base: VeritasDocument,
+        lineY: Double,
+        deltaY: Double,
+        includeStrokes: Bool
+    ) -> VeritasDocument {
+        var doc = base
+        if doc.layoutMode != .whiteboard,
+           !doc.pages.isEmpty,
+           let extent = CanvasSelectionTransforms.verticalExtentBelow(lineY: lineY, in: doc) {
+            // Dragging past the bottom edge of the last page adds pages so the moved
+            // content always lands on real paper.
+            let neededBottom = extent.maxY + deltaY + 8.0
+            while VeritasPageLayout.contentHeight(pages: doc.pages) < neededBottom {
+                appendInsertSpacePage(into: &doc)
+            }
+        }
+        let pageLayout = doc.pages
+        let pageIndexForPoint: ((Vec2) -> Int)? = doc.layoutMode == .whiteboard
+            ? nil
+            : { VeritasPageLayout.pageIndex(pages: pageLayout, atY: $0.y) }
+        CanvasSelectionTransforms.insertVerticalSpace(
+            in: &doc,
+            lineY: lineY,
+            deltaY: deltaY,
+            includeStrokes: includeStrokes,
+            pageIndexForPoint: pageIndexForPoint
+        )
+        return doc
+    }
+
+    /// Appends one page matching the current last page's size (or the paper size).
+    func appendInsertSpacePage(into doc: inout VeritasDocument) {
+        let last = doc.pages.last
+        let size = doc.paperSize.pointSize
+        let width = max(1.0, last.map { $0.width > 0 ? $0.width : size.width } ?? size.width)
+        let height = max(1.0, last.map { $0.height > 0 ? $0.height : size.height } ?? size.height)
+        doc.pages.append(VeritasPage(index: doc.pages.count, width: width, height: height))
     }
 
     /// Live handler for the Insert Space overlay's drag gesture. Pressing near the rail
@@ -450,10 +502,14 @@ extension VeritasCanvasPaneView {
 
         if !insertSpaceIsDragging {
             let zoom = max(Double(viewport.zoom), 0.05)
-            let grabbedExistingLine = insertSpaceLineCanvasY.map { abs(fingerCanvasY - $0) * zoom <= 48 } ?? false
+            let existingLine = insertSpaceLineCanvasY
+            let grabsLine = existingLine.map { abs(fingerCanvasY - $0) * zoom <= 48 } ?? false
+            // A fresh rail is clamped to the page's top edge; an existing one is grabbed
+            // exactly where it sits.
+            let placedY = insertSpaceTopLimitCanvasY.map { max(fingerCanvasY, $0) } ?? fingerCanvasY
             insertSpaceIsDragging = true
-            insertSpaceDragAnchorY = fingerCanvasY
-            insertSpaceDragStartLineY = grabbedExistingLine ? insertSpaceLineCanvasY : fingerCanvasY
+            insertSpaceDragAnchorY = grabsLine ? fingerCanvasY : placedY
+            insertSpaceDragStartLineY = grabsLine ? existingLine : placedY
             insertSpaceLineCanvasY = insertSpaceDragStartLineY
             insertSpaceDragBaseDocument = document
             insertSpaceShiftedStrokeIDs = CanvasSelectionTransforms.strokeIDsBelow(
@@ -470,7 +526,12 @@ extension VeritasCanvasPaneView {
         guard let anchorY = insertSpaceDragAnchorY,
               let startLineY = insertSpaceDragStartLineY,
               let base = insertSpaceDragBaseDocument else { return }
-        let delta = fingerCanvasY - anchorY
+        var delta = fingerCanvasY - anchorY
+        // Never let the rail — and therefore the content beneath it — cross the very top
+        // edge of the page stack (Infinite Canvas stays unbounded).
+        if let topLimit = insertSpaceTopLimitCanvasY {
+            delta = max(delta, topLimit - startLineY)
+        }
         // The rail follows the finger; it marks the top of the content it pushes.
         insertSpaceLineCanvasY = startLineY + delta
 
@@ -480,15 +541,9 @@ extension VeritasCanvasPaneView {
                 pushUndoSnapshot()
             }
             insertSpaceDidMutate = true
-            var doc = base
-            CanvasSelectionTransforms.insertVerticalSpace(
-                in: &doc,
-                lineY: startLineY,
-                deltaY: delta,
-                includeStrokes: false,
-                pageIndexForPoint: document.layoutMode == .whiteboard ? nil : { pageIndex(at: $0) }
-            )
-            document = doc
+            // Non-ink elements move via the document; ink is offset live through the Metal
+            // renderer and baked in on release.
+            document = insertSpaceAppliedDocument(base: base, lineY: startLineY, deltaY: delta, includeStrokes: false)
             insertSpaceLiveStrokeDelta = Vec2(0, delta)
         } else if insertSpaceDidPushUndo {
             // Dragged back to the exact origin: return to the clean pre-drag base.
@@ -512,18 +567,10 @@ extension VeritasCanvasPaneView {
             if didPush, !undoStack.isEmpty { undoStack.removeLast() }
             return
         }
-        // Bake the live ink translation (and re-confirm the element shifts) into the
-        // document in one pass, then rebuild the spatial index a single time.
+        // Re-apply from the pristine base with the ink included and any needed pages
+        // grown, so the committed document matches exactly what the drag previewed.
         if let base {
-            var doc = base
-            CanvasSelectionTransforms.insertVerticalSpace(
-                in: &doc,
-                lineY: startLineY ?? 0,
-                deltaY: deltaY,
-                includeStrokes: true,
-                pageIndexForPoint: document.layoutMode == .whiteboard ? nil : { pageIndex(at: $0) }
-            )
-            document = doc
+            document = insertSpaceAppliedDocument(base: base, lineY: startLineY ?? 0, deltaY: deltaY, includeStrokes: true)
         }
         document.modifiedAt = Date()
         spatialIndex.rebuild(from: document.strokes)
