@@ -8185,9 +8185,23 @@ extension VeritasCanvasPaneView {
 
     func longPressCanvasActionBar(at canvasPt: Vec2, containerSize: CGSize) -> some View {
         let pt = viewport.canvasToView(canvasPt)
-        let clampedX = min(max(130, pt.x), max(130, containerSize.width - 130))
-        let clampedY = max(72, pt.y - 46)
         let tagTarget = longPressTagTargetForPoint(at: canvasPt)
+        // Clamp against the bar's measured size: it can carry up to ten labelled actions, so the
+        // old fixed 130pt half-width let it hang past the pane edge (clipped in Split View).
+        let edge: CGFloat = 12
+        let maxHalfW = max(0, (containerSize.width - 2 * edge) * 0.5)
+        let maxHalfH = max(0, (containerSize.height - 2 * edge) * 0.5)
+        let halfW = min(maxHalfW, longPressMenuBarSize.width > 0 ? longPressMenuBarSize.width * 0.5 : 130)
+        let halfH = min(maxHalfH, longPressMenuBarSize.height > 0 ? longPressMenuBarSize.height * 0.5 : 24)
+        let minCenterX = edge + halfW
+        let maxCenterX = max(minCenterX, containerSize.width - edge - halfW)
+        let minCenterY = edge + halfH
+        let maxCenterY = max(minCenterY, containerSize.height - edge - halfH)
+        let clampedX = min(max(minCenterX, pt.x), maxCenterX)
+        let aboveY = pt.y - 46
+        let clampedY = aboveY >= minCenterY
+            ? min(aboveY, maxCenterY)
+            : min(max(minCenterY, pt.y + 24 + halfH), maxCenterY)
         return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             if canPasteClipboardContent {
                 Button {
@@ -8322,7 +8336,20 @@ extension VeritasCanvasPaneView {
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
+        // Keep the whole row on screen even when every action is available in a narrow Split pane
+        // (fits naturally, otherwise scrolls), then clamp it fully inside the pane.
+        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: VeritasFloatingMenuSizeKey.self, value: proxy.size)
+            }
+        )
         .position(x: clampedX, y: clampedY)
+        .onPreferenceChange(VeritasFloatingMenuSizeKey.self) { size in
+            if abs(size.width - longPressMenuBarSize.width) > 0.5 || abs(size.height - longPressMenuBarSize.height) > 0.5 {
+                longPressMenuBarSize = size
+            }
+        }
     }
 
 

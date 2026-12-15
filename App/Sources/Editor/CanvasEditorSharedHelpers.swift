@@ -1441,6 +1441,16 @@ enum StickerMiniCanvasAttachmentHelper {
     }
 }
 
+/// Reports the rendered size of a pane-hosted floating menu/flyout so its host can clamp it fully
+/// inside the pane, instead of assuming a fixed half-width that lets wide menus hang off-screen.
+struct VeritasFloatingMenuSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
+}
+
 // MARK: - Apple-HIG Floating Pill Tokens & Responsive Container
 
 /// Shared sizing tokens for every floating contextual action pill / menu on the canvas,

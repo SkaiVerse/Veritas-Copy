@@ -110,6 +110,16 @@ private enum ReaderSpeechHelper {
     }
 }
 
+/// Reports the rendered size of the reader's floating selection pill so its host can clamp it
+/// inside the window instead of assuming a fixed half-width.
+private struct ReaderPillSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
+}
+
 /// Full-screen reader used by Presentation and Reading Mode.
 /// Renders imported PDF pages directly via PDFKit for instant load of 500+ page documents,
 /// overlays Veritas strokes/annotations lazily per visible page, and adapts Reading Mode
@@ -140,6 +150,9 @@ struct PagesReaderOverlay: View {
     @State private var pdfViewBridge = ReaderPDFViewBridge()
     @State private var readerSelection: ReaderTextSelection?
     @State private var selectionScope: ReaderSelectionScope = .word
+    /// Measured size of the floating reader selection pill, used to clamp it fully inside the
+    /// window on both axes (a fixed half-width estimate could let a wide pill hang off-screen).
+    @State private var readerPillSize: CGSize = .zero
     @State private var isDraggingSelectionAnchor = false
     @GestureState private var isAnchorDragGestureActive = false
     @State private var readerHandleDragBasePoint: CGPoint?
@@ -1542,13 +1555,24 @@ struct PagesReaderOverlay: View {
             }
 
             if !unionRect.isNull {
-                let showAbove = unionRect.minY > 120
-                let pillY = showAbove
-                    ? max(62, unionRect.minY - 32)
-                    : min(max(92, containerSize.height - 92), unionRect.maxY + 34)
                 let maxPillW = max(220, containerSize.width - 28)
-                let safePad = min(155, maxPillW * 0.5)
-                let pillX = max(safePad + 14, min(max(safePad + 14, containerSize.width - safePad - 14), unionRect.midX))
+                let edge: CGFloat = 12
+                // Clamp against the pill's *measured* size (mirrors the mind-map node action bar).
+                // The fallback only applies on the very first layout pass, before the geometry
+                // preference arrives. This keeps the pill inside the window on every axis even for
+                // a wide row of actions, instead of assuming a fixed half-width.
+                let maxHalfW = max(0, (containerSize.width - 2 * edge) * 0.5)
+                let maxHalfH = max(0, (containerSize.height - 2 * edge) * 0.5)
+                let halfW = min(maxHalfW, readerPillSize.width > 0 ? readerPillSize.width * 0.5 : min(155, maxPillW * 0.5))
+                let halfH = min(maxHalfH, readerPillSize.height > 0 ? readerPillSize.height * 0.5 : 28)
+                let minCenterX = edge + halfW
+                let maxCenterX = max(minCenterX, containerSize.width - edge - halfW)
+                let minCenterY = edge + halfH
+                let maxCenterY = max(minCenterY, containerSize.height - edge - halfH)
+                let pillX = min(max(minCenterX, unionRect.midX), maxCenterX)
+                let aboveY = unionRect.minY - 14 - halfH
+                let belowY = unionRect.maxY + 14 + halfH
+                let pillY = min(max(minCenterY, aboveY >= minCenterY ? aboveY : belowY), maxCenterY)
 
                 readerSelectionPill(
                     sel: sel,
@@ -1556,10 +1580,20 @@ struct PagesReaderOverlay: View {
                     activeCanvasRect: activeCanvasRect,
                     maxPillWidth: maxPillW
                 )
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: ReaderPillSizeKey.self, value: proxy.size)
+                    }
+                )
                 .position(x: pillX, y: pillY)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onPreferenceChange(ReaderPillSizeKey.self) { size in
+            if abs(size.width - readerPillSize.width) > 0.5 || abs(size.height - readerPillSize.height) > 0.5 {
+                readerPillSize = size
+            }
+        }
     }
 
     @ViewBuilder

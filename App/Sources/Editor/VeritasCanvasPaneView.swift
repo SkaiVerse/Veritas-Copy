@@ -270,6 +270,8 @@ struct VeritasCanvasPaneView: View {
         nonmutating set { VeritasEditorClipboard.shared.lassoPayload = newValue }
     }
     @State var pendingPasteCanvasPoint: Vec2? = nil
+    /// Measured size of the floating paste pill, used to keep it fully inside the pane.
+    @State var floatingPastePillSize: CGSize = .zero
     @State var showLassoStylePopover = false
     @State var lassoStrokeWidthSlider: Double = 3.1875
     @State var lassoCustomColor: Color = .blue
@@ -339,6 +341,8 @@ struct VeritasCanvasPaneView: View {
     @State var editingTableCell: VeritasTableCellSelection?
     @State var selectedMindMapNodeRef: VeritasMindMapNodeSelection?
     @State var longPressCanvasMenuPoint: Vec2?
+    /// Measured size of the long-press canvas action bar, used to keep it fully inside the pane.
+    @State var longPressMenuBarSize: CGSize = .zero
 
     // MARK: Insert Space tool state
     /// Y of the horizontal insertion line in canvas coordinates (nil = none placed).
@@ -2214,6 +2218,20 @@ struct VeritasCanvasPaneView: View {
 
     func floatingPastePillView(pastePt: Vec2, containerSize: CGSize) -> some View {
         let screenPt = viewport.canvasToView(pastePt)
+        // Clamp against the pill's measured size so it always stays fully inside the pane (the old
+        // fixed 70pt half-width was smaller than the real pill and had no bottom bound).
+        let edge: CGFloat = 10
+        let halfW = floatingPastePillSize.width > 0 ? floatingPastePillSize.width * 0.5 : 70
+        let halfH = floatingPastePillSize.height > 0 ? floatingPastePillSize.height * 0.5 : 18
+        let cappedHalfW = min(max(0, (containerSize.width - 2 * edge) * 0.5), halfW)
+        let cappedHalfH = min(max(0, (containerSize.height - 2 * edge) * 0.5), halfH)
+        let minCenterX = edge + cappedHalfW
+        let maxCenterX = max(minCenterX, containerSize.width - edge - cappedHalfW)
+        let minCenterY = edge + cappedHalfH
+        let maxCenterY = max(minCenterY, containerSize.height - edge - cappedHalfH)
+        let aboveY = screenPt.y - 24
+        let belowY = screenPt.y + 24 + cappedHalfH
+        let pillY = aboveY >= minCenterY ? min(aboveY, maxCenterY) : min(max(minCenterY, belowY), maxCenterY)
         return HStack(spacing: 8) {
             Button {
                 pasteClipboardAtCanvasPoint(pastePt)
@@ -2237,10 +2255,20 @@ struct VeritasCanvasPaneView: View {
         .foregroundStyle(.white)
         .background(palette.accentBlue, in: Capsule())
         .shadow(radius: 8)
-        .position(
-            x: min(max(70, screenPt.x), max(70, containerSize.width - 70)),
-            y: max(54, screenPt.y - 24)
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: VeritasFloatingMenuSizeKey.self, value: proxy.size)
+            }
         )
+        .position(
+            x: min(max(minCenterX, screenPt.x), maxCenterX),
+            y: pillY
+        )
+        .onPreferenceChange(VeritasFloatingMenuSizeKey.self) { size in
+            if abs(size.width - floatingPastePillSize.width) > 0.5 || abs(size.height - floatingPastePillSize.height) > 0.5 {
+                floatingPastePillSize = size
+            }
+        }
         .zIndex(45)
     }
 
