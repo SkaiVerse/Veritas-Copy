@@ -767,7 +767,7 @@ public struct FloatingToolbarView: View {
                     ForEach(ToolbarToolStyleState.palette24Hex, id: \.self) { hex in
                         let keepAlpha = max(0.05, min(1.0, activeColor.a > 0.01 ? activeColor.a : alphaOverride))
                         let base = ColorRGBA(hex: hex, alpha: keepAlpha)
-                        let disp = InkColorMode.explicit(forColor: base) == .literal ? base : displaySwatchColor(base)
+                        let disp = base
                         let isSel = colorsMatch(base, activeColor)
                         Button {
                             onSelectRGBA(base)
@@ -831,7 +831,7 @@ public struct FloatingToolbarView: View {
                         }
                         HStack(spacing: 8) {
                             ForEach(Array(currentSwatches.enumerated()), id: \.offset) { idx, c in
-                                let disp = InkColorMode.explicit(forColor: c) == .literal ? c : displaySwatchColor(c)
+                                let disp = displaySwatchColor(c)
                                 Button {
                                     replaceSwatch(activeColor, at: idx, for: kind)
                                 } label: {
@@ -866,17 +866,16 @@ public struct FloatingToolbarView: View {
         applyDarkInversion: Bool
     ) -> some View {
         let isSelected = colorsMatch(color, selectedColor.wrappedValue)
-            && (kind != .ink || activeInkColorMode == .explicit(forColor: color))
-        let display = (applyDarkInversion && InkColorMode.explicit(forColor: color) != .literal) ? displaySwatchColor(color) : color
+        let display = applyDarkInversion ? displaySwatchColor(color) : color
         let isEditingThis = editingSwatchTarget == SwatchEditTarget(kind: kind, index: index)
         let alphaOverride = (kind == .highlighter) ? 0.42 : 1.0
 
         return Button {
-            // An explicit Black/White swatch renders literally; every other color keeps adaptive
-            // dark-paper behavior. A literal choice is never theme-inverted.
+            // Pinned quick swatches mirror the paper theme (Black ⇄ White), so they stay adaptive:
+            // tapping one draws exactly the colour the chip shows. Literal Black/White picks live
+            // in the full palette, which renders its colours verbatim.
             if kind == .ink {
-                let mode = InkColorMode.explicit(forColor: color)
-                if activeTool == .pencil { styleState.pencilColorMode = mode } else { styleState.penColorMode = mode }
+                if activeTool == .pencil { styleState.pencilColorMode = .adaptive } else { styleState.penColorMode = .adaptive }
             }
             selectedColor.wrappedValue = color
         } label: {
@@ -949,7 +948,7 @@ public struct FloatingToolbarView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
                     ForEach(ToolbarToolStyleState.palette24Hex, id: \.self) { hex in
                         let base = ColorRGBA(hex: hex, alpha: max(0.05, min(1.0, swatchAlpha)))
-                        let disp = (applyDarkInversion && InkColorMode.explicit(forColor: base) != .literal) ? displaySwatchColor(base) : base
+                        let disp = base
                         let isSel = colorsMatch(base, swatches(for: kind)[safe: index] ?? base)
                         Button {
                             replaceSwatch(base, at: index, for: kind)
@@ -2046,8 +2045,8 @@ public struct FloatingToolbarView: View {
         }
     }
 
-    /// Display color for the *current* ink selection: literal Black/White is shown verbatim
-    /// (never theme-inverted) so the swatch matches what will actually be drawn.
+    /// Display colour for the *current* ink selection: a literal Black/White pick is shown verbatim
+    /// (so it matches what will be drawn), every other selection mirrors the Black ⇄ White swap.
     private func displayActiveInkColor(_ color: ColorRGBA) -> ColorRGBA {
         if activeInkColorMode == .literal { return color }
         return displaySwatchColor(color)

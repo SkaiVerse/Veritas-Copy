@@ -1817,11 +1817,14 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             path.close()
         }
 
-        let displayStroke = (renderer.isDarkPaper && settings.contentMatchesTheme && activeColorMode != .literal)
+        let shapeAdaptsToPaper = renderer.isDarkPaper && settings.contentMatchesTheme
+        let displayStroke = shapeAdaptsToPaper
             ? activeColor.invertedForDarkPaper()
             : activeColor
         shapePreviewLayer.strokeColor = activeShapeHasStroke ? UIColor(rgba: displayStroke).cgColor : UIColor.systemBlue.withAlphaComponent(0.75).cgColor
-        shapePreviewLayer.fillColor = activeShapeFillColor.map { UIColor(rgba: $0).cgColor } ?? UIColor.clear.cgColor
+        shapePreviewLayer.fillColor = activeShapeFillColor.map {
+            UIColor(rgba: shapeAdaptsToPaper ? $0.adaptedForDarkPaper() : $0).cgColor
+        } ?? UIColor.clear.cgColor
         shapePreviewLayer.lineWidth = CGFloat(activeBaseWidth) * renderer.viewport.zoom
         shapePreviewLayer.lineDashPattern = activeDashPattern == .dashed ? [8, 6] : (activeDashPattern == .dotted ? [2, 5] : nil)
         shapePreviewLayer.path = path.cgPath

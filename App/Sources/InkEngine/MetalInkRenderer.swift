@@ -888,8 +888,9 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         isPDFPage: Bool = false,
         colorMode: InkColorMode? = nil
     ) -> StrokeUniformsGPU {
-        // Mirrors `InkStroke.displayColor(...)`: explicit literal Black/White (`colorMode == .literal`)
-        // is never theme-inverted, while legacy/adaptive strokes keep dark-paper adaptation.
+        // Mirrors `InkStroke.displayColor(...)`: Black and White are a mirrored pair that swaps
+        // exactly (Black ⇄ White) on dark paper; every other colour renders exactly as picked.
+        // An explicit literal Black/White pick (`colorMode == .literal`) stays verbatim.
         let displayColor: ColorRGBA
         if isDarkPaper && contentMatchesTheme && tool != .highlighter && !isPDFPage && colorMode != .literal {
             displayColor = color.adaptedForDarkPaper(preserveLightColors: isNativeDarkPaper)

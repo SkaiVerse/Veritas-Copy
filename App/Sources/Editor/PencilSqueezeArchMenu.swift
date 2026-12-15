@@ -540,12 +540,12 @@ public struct PencilSqueezeArchMenu: View {
             let ang = startDeg + stepDeg * Double(idx + 1)
             let pt = slotPosition(angleDeg: ang, center: center, radius: radius)
             let isSel = colorsMatch(raw, colorBinding.wrappedValue)
-            let disp = InkColorMode.explicit(forColor: raw) == .literal ? raw : displaySwatchColor(raw)
+            let disp = displaySwatchColor(raw)
             Button {
                 if activeTool == .pencil {
-                    styleState.pencilColorMode = InkColorMode.explicit(forColor: raw)
+                    styleState.pencilColorMode = .adaptive
                 } else if activeTool != .highlighter {
-                    styleState.penColorMode = InkColorMode.explicit(forColor: raw)
+                    styleState.penColorMode = .adaptive
                 }
                 colorBinding.wrappedValue = raw
                 showFullColorSwatchPopover = false
@@ -699,7 +699,7 @@ public struct PencilSqueezeArchMenu: View {
         }
     }
 
-    /// Literal Black/White stays verbatim; every other (adaptive) ink is theme-inverted for display.
+    /// A literal Black/White pick shows verbatim; adaptive selections mirror the Black ⇄ White swap.
     private func displayActiveInkColor(_ color: ColorRGBA) -> ColorRGBA {
         if activeInkColorMode == .literal { return color }
         return displaySwatchColor(color)

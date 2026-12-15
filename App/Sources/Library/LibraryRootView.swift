@@ -2892,7 +2892,7 @@ private struct VirtualFeedSinglePageCanvas: View {
                     let bx = CGFloat(box.rect.x - pageRect.x) * scale
                     let by = CGFloat(box.rect.y - pageRect.y) * scale
                     let bw = max(40, CGFloat(box.rect.width) * scale)
-                    let col = (isDarkPaper && contentMatchesTheme && box.color == .black) ? ColorRGBA.white : box.color
+                    let col = (isDarkPaper && contentMatchesTheme) ? box.color.adaptedForDarkPaper() : box.color
                     let resolved = ctx.resolve(
                         Text(box.text)
                             .font(.system(size: max(8, CGFloat(box.fontSize) * scale)))

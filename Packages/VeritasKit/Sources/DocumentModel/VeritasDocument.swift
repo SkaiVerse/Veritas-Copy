@@ -36,43 +36,31 @@ public struct ColorRGBA: Codable, Hashable, Sendable {
         0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
-    /// Dark-mode "Content matches theme" hue-preserving luminosity inversion
-    /// (pure black flips to crisp off-white while chromatic ink preserves hue).
+    /// Dark-paper **Black ⇄ White swap** used whenever content follows the theme.
+    ///
+    /// Black and White are treated as a mirrored pair: on dark paper a stored Black renders as
+    /// *exact* White and a stored White renders as *exact* Black. That keeps the pair legible in
+    /// both polarities while the stored (literal) colour is never mutated, so flipping the paper
+    /// back restores the original look. Every other colour — chromatic hues and mid greys — is
+    /// returned **exactly** as picked so the palette always shows the true colour.
     public func invertedForDarkPaper() -> ColorRGBA {
-        let luminance = relativeLuminance
-        if luminance < 0.08 {
-            return ColorRGBA(r: 0.96, g: 0.96, b: 0.97, a: a)
-        }
-        if luminance > 0.92 {
-            return ColorRGBA(r: 0.06, g: 0.06, b: 0.08, a: a)
-        }
         let maxC = max(r, max(g, b))
         let minC = min(r, min(g, b))
-        // Invert lightness slightly for achromatic grays while preserving chromatic saturation
-        if maxC - minC < 0.12 {
-            let v = max(0.08, min(0.95, 1.0 - luminance))
-            return ColorRGBA(r: v, g: v, b: v, a: a)
-        }
-        // Boost dark chromatic inks (e.g. deep navy) so they stay crisp & vivid on jet-black paper
-        if luminance < 0.34 {
-            let boost = min(1.85, 0.38 / max(luminance, 0.06))
-            return ColorRGBA(
-                r: min(1.0, r * boost + 0.08),
-                g: min(1.0, g * boost + 0.08),
-                b: min(1.0, b * boost + 0.08),
-                a: a
-            )
-        }
+        // Only the achromatic Black/White pair participates in the swap.
+        guard (maxC - minC) < 0.10 else { return self }
+        if maxC <= 0.25 { return ColorRGBA(r: 1, g: 1, b: 1, a: a) }
+        if minC >= 0.85 { return ColorRGBA(r: 0, g: 0, b: 0, a: a) }
         return self
     }
 
-    /// Guards dark-paper adaptation so inks that already contrast against native dark paper
-    /// are never double-inverted into invisible black-on-black. Callers that explicitly need
-    /// light->dark flipping must opt in with `preserveLightColors: false`.
+    /// Applies the Black ⇄ White theme swap.
+    ///
+    /// The historic `preserveLightColors` guard is accepted for source compatibility but is
+    /// intentionally ignored: White now mirrors to exact Black on dark paper (and back) instead of
+    /// being pinned to a single polarity, so a note written on White paper keeps reading correctly
+    /// after the paper theme is switched to a dark one.
     public func adaptedForDarkPaper(preserveLightColors: Bool = true) -> ColorRGBA {
-        if preserveLightColors && relativeLuminance > 0.55 {
-            return self
-        }
+        _ = preserveLightColors
         return invertedForDarkPaper()
     }
 
@@ -287,19 +275,23 @@ public struct CubicInkSegment: Codable, Hashable, Sendable {
     }
 }
 
-/// How a stroke's stored color relates to the document paper theme.
-/// `nil` / `.adaptive` (the default for every legacy note) keeps the existing
-/// "Content matches theme" dark-paper adaptation; `.literal` means the user explicitly
-/// chose literal Black/White and the exact color must be preserved verbatim.
+/// How a stroke's stored colour relates to the document paper theme.
+///
+/// `nil` / `.adaptive` is the default: Black and White are a mirrored pair that swaps exactly with
+/// the paper theme (stored Black renders exact White on dark paper and back), and every other
+/// colour renders exactly as picked.
+///
+/// `.literal` means the user explicitly picked that exact swatch (e.g. true Black from the full
+/// palette) and the stroke must keep rendering that exact colour on any paper.
+/// See `ColorRGBA.invertedForDarkPaper()`.
 public enum InkColorMode: String, Codable, Hashable, Sendable {
     case adaptive
     case literal
 }
 
 public extension InkColorMode {
-    /// Derives the ink color mode for an explicitly user-selected color. Pure Black / White
-    /// (achromatic with an extreme luminance) must render verbatim so an explicit choice is never
-    /// theme-inverted on dark paper; every other choice keeps the existing `.adaptive` behavior.
+    /// Derives the mode for an explicitly chosen colour: true-Black / White picks are `.literal`
+    /// (render verbatim), everything else stays `.adaptive`.
     static func explicit(forColor color: ColorRGBA) -> InkColorMode {
         let maxC = max(color.r, max(color.g, color.b))
         let minC = min(color.r, min(color.g, color.b))
@@ -409,10 +401,13 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
 }
 
 public extension InkStroke {
-    /// The color this stroke should actually render/display with, applying "Content matches theme"
-    /// dark-paper adaptation exactly once. A stroke explicitly drawn with a literal Black/White
-    /// swatch (`colorMode == .literal`) keeps its exact color; legacy / adaptive strokes
-    /// (`colorMode == nil`) adapt as before. Highlighter ink and imported PDF pages never adapt.
+    /// The color this stroke should actually render/display with, applying the Black ⇄ White
+    /// theme swap when the paper is dark and "Content matches theme" is on. Black and White are a
+    /// mirrored pair (stored Black renders exact White on dark paper and vice versa) while every
+    /// other colour renders exactly as picked — the stored colour itself is never mutated.
+    /// A stroke explicitly picked with a literal (`colorMode == .literal`) swatch keeps its exact
+    /// colour, so re-selecting Black from the full palette still draws true Black.
+    /// Highlighter ink and imported PDF pages never adapt.
     func displayColor(
         isDarkPaper: Bool,
         contentMatchesTheme: Bool,
