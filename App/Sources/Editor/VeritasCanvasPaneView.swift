@@ -174,6 +174,10 @@ struct VeritasCanvasPaneView: View {
     @State var pdfDragStartRect: RectD?
     @State var liveStickerTransform: (id: UUID, rect: RectD, rotation: Double)?
     @State var stickerRotateStartAngle: Double? = nil
+    /// The most recent live rotation angle of the sticker knob. Committed even when
+    /// `liveStickerTransform` has already been cleared, so the sticker's own rotation
+    /// and its attached children never fall out of sync.
+    @State var stickerRotateLiveAngle: Double? = nil
     /// Snapshot of the document captured when a Notes/Tape sticker rotation begins, so attached
     /// child previews can be re-derived each frame without accumulating rotation error.
     @State var stickerRotateBaseDocument: VeritasDocument? = nil
@@ -991,7 +995,19 @@ struct VeritasCanvasPaneView: View {
 
                 Spacer()
 
-                if let imgSelID = selectedImageID, document.images.contains(where: { $0.id == imgSelID }) {
+                if let pdfWord = pdfWordSelection {
+                    pdfWordSelectionActionPill(selection: pdfWord)
+                        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
+                        .padding(.horizontal, 12)
+                } else if hasLassoSelection {
+                    // Unified selection pill — it already folds in the per-type actions
+                    // (edit text, shape kind, open, lock, detach, layer order, rotate,
+                    // style …) for a lone element. It must win over the legacy per-type
+                    // pills so a single, combined menu is the only one ever shown,
+                    // however the element was selected (tap or lasso).
+                    lassoActionPill
+                        .padding(.horizontal, 12)
+                } else if let imgSelID = selectedImageID, document.images.contains(where: { $0.id == imgSelID }) {
                     imageSelectedActionPill(imageID: imgSelID)
                         .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
                         .padding(.horizontal, 12)
@@ -1016,13 +1032,6 @@ struct VeritasCanvasPaneView: View {
                 } else if let boxSelID = selectedTextBoxID, document.textBoxes.contains(where: { $0.id == boxSelID }), editingTextBoxID == nil {
                     textBoxSelectedActionPill(boxID: boxSelID)
                         .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
-                        .padding(.horizontal, 12)
-                } else if let pdfWord = pdfWordSelection {
-                    pdfWordSelectionActionPill(selection: pdfWord)
-                        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
-                        .padding(.horizontal, 12)
-                } else if hasLassoSelection {
-                    lassoActionPill
                         .padding(.horizontal, 12)
                 } else if shouldShowNewNoteQuickBar && (!isSplitOpen || isFocusedPane) {
                     newNoteQuickBar
@@ -2420,10 +2429,13 @@ struct VeritasCanvasPaneView: View {
                                 .onChanged { val in
                                     focusPane()
                                     guard !st.isLocked else { return }
-                                    selectedStickerID = st.id
-                                    selectedMediaEmbedID = nil
-                                    selectedImageID = nil
                                     if imageDragStartRect == nil {
+                                        // Keep the unified lasso selection as the single source
+                                        // of truth so the combined pill (not the legacy
+                                        // "Paper Sticker" pill) stays visible while dragging.
+                                        if selectedStickerID == nil && !Set(lassoSelectedStickerIDs).contains(st.id) {
+                                            selectElementAsLasso(stickerID: st.id)
+                                        }
                                         pushUndoSnapshot()
                                         imageDragStartRect = st.rect
                                     }
@@ -2435,7 +2447,11 @@ struct VeritasCanvasPaneView: View {
                                         let candidate = RectD(x: base.x + delta.x, y: base.y + delta.y, width: base.width, height: base.height)
                                         let clamped = clampedLiveCrossPageRect(candidate)
                                         let effectiveDelta = Vec2(clamped.x - base.x, clamped.y - base.y)
-                                        liveStickerTransform = (id: st.id, rect: clamped, rotation: st.rotation)
+                                        // Use the latest committed rotation (not the possibly
+                                        // stale ForEach snapshot) so a rotated sticker never
+                                        // snaps upright mid-drag.
+                                        let latestRot = document.stickers.first(where: { $0.id == st.id })?.rotation ?? st.rotation
+                                        liveStickerTransform = (id: st.id, rect: clamped, rotation: latestRot)
                                         if isPaperCanvasSticker(st) {
                                             directDraggedStickerID = st.id
                                             directStickerDragDelta = effectiveDelta
@@ -2479,7 +2495,9 @@ struct VeritasCanvasPaneView: View {
                         .simultaneousGesture(
                             LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
                                 .onEnded { _ in
-                                    selectedStickerID = st.id
+                                    if selectedStickerID == nil && !Set(lassoSelectedStickerIDs).contains(st.id) {
+                                        selectElementAsLasso(stickerID: st.id)
+                                    }
                                     longPressCanvasMenuPoint = Vec2(
                                         baseRect.midX,
                                         max(baseRect.y + 32, baseRect.midY - min(baseRect.height * 0.2, 60))
@@ -2488,10 +2506,16 @@ struct VeritasCanvasPaneView: View {
                         )
                         .onTapGesture {
                             focusPane()
-                            selectedImageID = nil
-                            selectedMediaEmbedID = nil
-                            selectedShapeID = nil
-                            selectedStickerID = isSel ? nil : st.id
+                            if selectedStickerID == st.id {
+                                // Migrate a legacy tap selection into the unified state on
+                                // the next interaction; a tap clears it.
+                                selectedStickerID = nil
+                                clearLassoSelection()
+                            } else if !isLassoOnlySticker {
+                                selectElementAsLasso(stickerID: st.id)
+                            }
+                            // A lone lasso-selected sticker stays selected on tap; tapping
+                            // empty canvas clears it.
                         }
 
                     if isSel {
@@ -2554,6 +2578,9 @@ struct VeritasCanvasPaneView: View {
                                 rawAngle = snapped
                             }
                             let baseRect = (liveStickerTransform?.id == stickerID) ? liveStickerTransform!.rect : currentSticker.rect
+                            // Track the live angle so `commitDirectStickerRotate` can always
+                            // persist it, even if `liveStickerTransform` is cleared first.
+                            stickerRotateLiveAngle = rawAngle
                             liveStickerTransform = (id: stickerID, rect: baseRect, rotation: rawAngle)
 
                             // Live-rotate attached children around the sticker's center so notes/shapes/ink
@@ -3473,8 +3500,10 @@ struct VeritasCanvasPaneView: View {
 
     @ViewBuilder
     var lassoSelectionOverlay: some View {
-        // C. Lasso Visual Selection Outline (always snug rectangular bounding/transform box around selected elements)
-        if let sRect = shiftedLassoRect {
+        // C. Lasso Visual Selection Outline (snug rectangular bounding/transform box around selected elements).
+        // A lone paper/sticker already draws its own rotate/resize box, so the generic
+        // box is suppressed for that case to guarantee only ONE bounding box is visible.
+        if let sRect = shiftedLassoRect, !lassoSelectionIsSingleSticker {
             let tl = viewport.canvasToView(Vec2(sRect.x, sRect.y))
             let w = max(14, CGFloat(sRect.width) * viewport.zoom)
             let h = max(14, CGFloat(sRect.height) * viewport.zoom)

@@ -1960,6 +1960,14 @@ extension VeritasCanvasPaneView {
         !lassoSelectedTableIDs.isEmpty
     }
 
+    /// True when the lasso selection is exactly one sticker. That sticker already draws
+    /// its own rotate/resize box, so the generic lasso rectangle is hidden to avoid a
+    /// duplicate bounding box.
+    var lassoSelectionIsSingleSticker: Bool {
+        let sets = currentLassoSelectionSets
+        return sets.count == 1 && sets.stickers.count == 1
+    }
+
     /// Floating Lasso Capsule Menu with `+` / `−` selection modes
     var lassoActionPill: some View {
         let pillMaxWidth = max(220, containerSize.width - 28)
@@ -4946,6 +4954,45 @@ extension VeritasCanvasPaneView {
             document.tapes[i].end = rotPt(document.tapes[i].end)
             document.tapes[i].points = document.tapes[i].points.map { rotPt($0) }
         }
+        let tbSet = Set(lassoSelectedTextBoxIDs)
+        for i in document.textBoxes.indices where tbSet.contains(document.textBoxes[i].id) && !document.textBoxes[i].isLocked {
+            let center = Vec2(document.textBoxes[i].rect.midX, document.textBoxes[i].rect.midY)
+            let movedCenter = rotPt(center)
+            document.textBoxes[i].rect.x = movedCenter.x - document.textBoxes[i].rect.width * 0.5
+            document.textBoxes[i].rect.y = movedCenter.y - document.textBoxes[i].rect.height * 0.5
+            document.textBoxes[i].rotation += radians
+        }
+        let imSet = Set(lassoSelectedImageIDs)
+        for i in document.images.indices where imSet.contains(document.images[i].id) {
+            let center = Vec2(document.images[i].rect.midX, document.images[i].rect.midY)
+            let movedCenter = rotPt(center)
+            document.images[i].rect.x = movedCenter.x - document.images[i].rect.width * 0.5
+            document.images[i].rect.y = movedCenter.y - document.images[i].rect.height * 0.5
+            document.images[i].rotation += radians
+        }
+        // Stickers rotate about their own rect center; attached ink/text/shapes that are
+        // NOT part of the selection follow the sticker so nothing is left behind.
+        let stSet = Set(lassoSelectedStickerIDs)
+        for i in document.stickers.indices where stSet.contains(document.stickers[i].id) && !document.stickers[i].isLocked {
+            let center = Vec2(document.stickers[i].rect.midX, document.stickers[i].rect.midY)
+            let movedCenter = rotPt(center)
+            document.stickers[i].rect.x = movedCenter.x - document.stickers[i].rect.width * 0.5
+            document.stickers[i].rect.y = movedCenter.y - document.stickers[i].rect.height * 0.5
+            document.stickers[i].rotation += radians
+            if isPaperCanvasSticker(document.stickers[i]) {
+                // Rotate attached children about the same lasso pivot the sticker uses,
+                // so a rigid sticker + its attached ink/text rotate together.
+                _ = rotateStickerAttachedChildren(
+                    in: &document,
+                    stickerID: document.stickers[i].id,
+                    deltaAngle: radians,
+                    center: Vec2(cx, cy),
+                    skipStrokeIDs: sSet,
+                    skipShapeIDs: shSet,
+                    skipTextBoxIDs: tbSet
+                )
+            }
+        }
         if !lassoSelectionPolygon.isEmpty {
             lassoSelectionPolygon = lassoSelectionPolygon.map { rotPt($0) }
         }
@@ -5713,9 +5760,15 @@ extension VeritasCanvasPaneView {
         let mmSet = Set(lassoSelectedMindMapIDs)
         let pinSet = Set(lassoSelectedPinIDs)
         let tableSet = Set(lassoSelectedTableIDs)
-        document.strokes.removeAll { sSet.contains($0.id) }
-        document.shapes.removeAll { shSet.contains($0.id) }
-        document.textBoxes.removeAll { tbSet.contains($0.id) }
+        document.strokes.removeAll { stroke in
+            sSet.contains(stroke.id) || (stroke.parentStickerID.map { stSet.contains($0) } ?? false)
+        }
+        document.shapes.removeAll { shape in
+            shSet.contains(shape.id) || (shape.parentStickerID.map { stSet.contains($0) } ?? false)
+        }
+        document.textBoxes.removeAll { box in
+            tbSet.contains(box.id) || (box.parentStickerID.map { stSet.contains($0) } ?? false)
+        }
         document.images.removeAll { imSet.contains($0.id) }
         document.stickers.removeAll { stSet.contains($0.id) }
         if !mSet.isEmpty {
@@ -6526,7 +6579,7 @@ extension VeritasCanvasPaneView {
         )
         document.stickers.append(obj)
         appendPageIfTouchedLastPage(pageIndex: obj.pageIndex)
-        selectedStickerID = obj.id
+        selectElementAsLasso(stickerID: obj.id)
         document.modifiedAt = Date()
         onSaveDocument(document)
         onShowToast("Inserted Sticker")
@@ -6554,7 +6607,7 @@ extension VeritasCanvasPaneView {
         )
         document.stickers.append(obj)
         appendPageIfTouchedLastPage(pageIndex: obj.pageIndex)
-        selectedStickerID = obj.id
+        selectElementAsLasso(stickerID: obj.id)
         document.modifiedAt = Date()
         onSaveDocument(document)
         onShowToast("Inserted Custom Sticker")
@@ -6848,11 +6901,10 @@ extension VeritasCanvasPaneView {
                                 }
                         }
 
-                        Rectangle()
-                            .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                            .allowsHitTesting(false)
-
                         if isSel {
+                            Rectangle()
+                                .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                                .allowsHitTesting(false)
                             whiteboardPDFResizeHandles(page: page, width: w, height: h)
                         }
                     }
@@ -7086,7 +7138,10 @@ extension VeritasCanvasPaneView {
         in doc: inout VeritasDocument,
         stickerID: UUID,
         deltaAngle: Double,
-        center: Vec2
+        center: Vec2,
+        skipStrokeIDs: Set<UUID> = [],
+        skipShapeIDs: Set<UUID> = [],
+        skipTextBoxIDs: Set<UUID> = []
     ) -> Bool {
         guard abs(deltaAngle) > 1e-5 else { return false }
         let cosA = cos(deltaAngle)
@@ -7099,7 +7154,8 @@ extension VeritasCanvasPaneView {
         }
 
         var strokesChanged = false
-        for sIdx in doc.strokes.indices where doc.strokes[sIdx].parentStickerID == stickerID {
+        for sIdx in doc.strokes.indices
+        where doc.strokes[sIdx].parentStickerID == stickerID && !skipStrokeIDs.contains(doc.strokes[sIdx].id) {
             strokesChanged = true
             for segIdx in doc.strokes[sIdx].segments.indices {
                 doc.strokes[sIdx].segments[segIdx].p0 = rotatePt(doc.strokes[sIdx].segments[segIdx].p0)
@@ -7110,7 +7166,10 @@ extension VeritasCanvasPaneView {
             doc.strokes[sIdx].recomputeBounds()
         }
 
-        for shIdx in doc.shapes.indices where doc.shapes[shIdx].parentStickerID == stickerID && !doc.shapes[shIdx].isLocked {
+        for shIdx in doc.shapes.indices
+        where doc.shapes[shIdx].parentStickerID == stickerID
+            && !doc.shapes[shIdx].isLocked
+            && !skipShapeIDs.contains(doc.shapes[shIdx].id) {
             let shCenter = Vec2(doc.shapes[shIdx].rect.midX, doc.shapes[shIdx].rect.midY)
             let newCenter = rotatePt(shCenter)
             doc.shapes[shIdx].rect.x = newCenter.x - doc.shapes[shIdx].rect.width * 0.5
@@ -7124,7 +7183,10 @@ extension VeritasCanvasPaneView {
             }
         }
 
-        for tbIdx in doc.textBoxes.indices where doc.textBoxes[tbIdx].parentStickerID == stickerID && !doc.textBoxes[tbIdx].isLocked {
+        for tbIdx in doc.textBoxes.indices
+        where doc.textBoxes[tbIdx].parentStickerID == stickerID
+            && !doc.textBoxes[tbIdx].isLocked
+            && !skipTextBoxIDs.contains(doc.textBoxes[tbIdx].id) {
             let tbCenter = Vec2(doc.textBoxes[tbIdx].rect.midX, doc.textBoxes[tbIdx].rect.midY)
             let newCenter = rotatePt(tbCenter)
             doc.textBoxes[tbIdx].rect.x = newCenter.x - doc.textBoxes[tbIdx].rect.width * 0.5
@@ -7141,16 +7203,25 @@ extension VeritasCanvasPaneView {
         if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
             VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
         }
-        if let fin = liveStickerTransform, fin.id == stickerID,
+        // Use the tracked live angle so the rotation is persisted even if
+        // `liveStickerTransform` was cleared before this commit ran. A pure tap
+        // (no onChanged) never set a start angle, so it is a no-op.
+        let finalAngle: Double? = {
+            guard stickerRotateStartAngle != nil else { return nil }
+            if let live = stickerRotateLiveAngle { return live }
+            if let live = liveStickerTransform?.rotation { return live }
+            return document.stickers.first(where: { $0.id == stickerID })?.rotation
+        }()
+        if let finalAngle,
            let idx = document.stickers.firstIndex(where: { $0.id == stickerID }) {
             let startRot = stickerRotateStartAngle ?? document.stickers[idx].rotation
-            let deltaAngle = fin.rotation - startRot
+            let deltaAngle = finalAngle - startRot
             let center = Vec2(document.stickers[idx].rect.midX, document.stickers[idx].rect.midY)
 
             var tx = Transaction()
             tx.disablesAnimations = true
             withTransaction(tx) {
-                document.stickers[idx].rotation = fin.rotation
+                document.stickers[idx].rotation = finalAngle
                 // When a base snapshot exists the live preview already rotated the children in
                 // place this gesture; only apply the (still missing) rotation when there was no
                 // preview (e.g. a tap-only flick that never fired onChanged).
@@ -7169,10 +7240,14 @@ extension VeritasCanvasPaneView {
                 UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
                 document.modifiedAt = Date()
             }
+            if Set(lassoSelectedStickerIDs).contains(stickerID) {
+                recomputeLassoSelectionBounds()
+            }
             onSaveDocument(document)
         }
         stickerRotateStartAngle = nil
         stickerRotateBaseDocument = nil
+        stickerRotateLiveAngle = nil
         DispatchQueue.main.async {
             if stickerRotateStartAngle == nil && liveStickerTransform?.id == stickerID {
                 liveStickerTransform = nil
