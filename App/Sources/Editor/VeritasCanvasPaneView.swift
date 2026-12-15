@@ -529,6 +529,16 @@ struct VeritasCanvasPaneView: View {
                     )
                 }
 
+                // 3.1 Page outline + subtly highlighted seam between pages, above
+                // imported PDFs so the page change stays visible on full-bleed PDFs.
+                LazyTypeErasedNode {
+                    PageBoundaryOverlay(
+                        document: document,
+                        palette: palette,
+                        viewport: viewport
+                    )
+                }
+
                 // 3a. Search / Excerpt Highlights
                 if highlightedHitRect != nil {
                     LazyTypeErasedNode {
@@ -1823,7 +1833,10 @@ struct VeritasCanvasPaneView: View {
                 appendPageIfTouchedLastPage(pageIndex: committedStroke.pageIndex)
                 document.modifiedAt = Date()
                 spatialIndex.insert(committedStroke)
-                scheduleOCRAndSave(pageIndex: committedStroke.pageIndex)
+                let touchedPages = pagesIntersecting(bounds: committedStroke.bounds)
+                scheduleOCRAndSave(
+                    pageIndices: touchedPages.isEmpty ? [committedStroke.pageIndex] : touchedPages
+                )
             },
             onHoldShapeSnap: { rawStroke in
                 focusPane()
@@ -3805,10 +3818,11 @@ struct VeritasCanvasPaneView: View {
                 newW = max(minW, newH * base.width / max(base.height, 1.0))
             }
         }
-        // Pages mode: keep the scaled selection inside the current page so the
-        // lasso resize can never push elements past the page boundary.
+        // Pages mode: keep the scaled selection inside the page column so the
+        // lasso resize can cross top/bottom seams but never push elements past
+        // the left/right page edges.
         if document.layoutMode != .whiteboard, !document.pages.isEmpty {
-            let bounds = pageBoundsRect(forPageIndex: pageIndex(at: Vec2(base.midX, base.midY)))
+            let bounds = pageColumnBounds(forPageIndex: pageIndex(at: Vec2(base.midX, base.midY)))
             let margin = 8.0
             let maxW = max(minW, corner.0 == 0 ? (anchor.x - (bounds.x + margin)) : ((bounds.maxX - margin) - anchor.x))
             let maxH = max(minH, corner.1 == 0 ? (anchor.y - (bounds.y + margin)) : ((bounds.maxY - margin) - anchor.y))
@@ -4286,10 +4300,11 @@ struct VeritasCanvasPaneView: View {
                                         movesMinY: spec.3,
                                         pageIndex: currentShape.pageIndex,
                                         minWidth: 20,
-                                        minHeight: 20
+                                        minHeight: 20,
+                                        boundsOverride: pageColumnBounds(forPageIndex: currentShape.pageIndex)
                                     )
                                 } else {
-                                    nextRect = clampedShapeRect(nextRect, within: pageBoundsRect(forPageIndex: currentShape.pageIndex))
+                                    nextRect = clampedShapeRect(nextRect, within: pageColumnBounds(forPageIndex: currentShape.pageIndex))
                                 }
                             }
                             liveShapeTransform = (shapeID, nextRect, currentShape.rotation)
@@ -4715,7 +4730,7 @@ struct VeritasCanvasPaneView: View {
                                 var nextEnd = base.end + delta
                                 var nextControl = base.control.map { $0 + delta }
                                 if document.layoutMode != .whiteboard {
-                                    let bounds = pageBoundsRect(forPageIndex: currentShape.pageIndex)
+                                    let bounds = pageColumnBounds(forPageIndex: currentShape.pageIndex)
                                     nextStart = clampedShapePoint(nextStart, within: bounds)
                                     nextEnd = clampedShapePoint(nextEnd, within: bounds)
                                     nextControl = nextControl.map { clampedShapePoint($0, within: bounds) }
@@ -4819,7 +4834,7 @@ struct VeritasCanvasPaneView: View {
                         if snapCand == nil,
                            document.layoutMode != .whiteboard,
                            let pageIdx = existingShape?.pageIndex {
-                            let bounds = pageBoundsRect(forPageIndex: pageIdx)
+                            let bounds = pageColumnBounds(forPageIndex: pageIdx)
                             if isStart { nextS = clampedShapePoint(nextS, within: bounds) }
                             else { nextE = clampedShapePoint(nextE, within: bounds) }
                             nextCtrl = nextCtrl.map { clampedShapePoint($0, within: bounds) }
@@ -4881,7 +4896,7 @@ struct VeritasCanvasPaneView: View {
                         : Vec2(targetMid.x * 2.0 - chordMid.x, targetMid.y * 2.0 - chordMid.y)
                     if document.layoutMode != .whiteboard,
                        let pageIdx = document.shapes.first(where: { $0.id == shapeID })?.pageIndex {
-                        nextCtrl = nextCtrl.map { clampedShapePoint($0, within: pageBoundsRect(forPageIndex: pageIdx)) }
+                        nextCtrl = nextCtrl.map { clampedShapePoint($0, within: pageColumnBounds(forPageIndex: pageIdx)) }
                     }
                     liveArrowTransform = (shapeID, base.start, base.end, nextCtrl)
                 }
@@ -4975,7 +4990,7 @@ struct VeritasCanvasPaneView: View {
                     var nextS = isStart ? (snapCand?.snappedPoint ?? rawTarget) : base.start
                     var nextE = isStart ? base.end : (snapCand?.snappedPoint ?? rawTarget)
                     if snapCand == nil, document.layoutMode != .whiteboard {
-                        let bounds = pageBoundsRect(forPageIndex: existing?.pageIndex ?? shape.pageIndex)
+                        let bounds = pageColumnBounds(forPageIndex: existing?.pageIndex ?? shape.pageIndex)
                         if isStart { nextS = clampedShapePoint(nextS, within: bounds) }
                         else { nextE = clampedShapePoint(nextE, within: bounds) }
                     }

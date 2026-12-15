@@ -789,6 +789,21 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         )
     }
 
+    /// Bounds any content created by dragging (ink strokes, shapes, tapes)
+    /// while drawing in a paged layout.
+    ///
+    /// Pages are stacked edge-to-edge (zero gap), so content is allowed to run
+    /// vertically across a page seam and continue onto the adjacent page — like
+    /// writing on one continuous sheet. It is still confined to the page column
+    /// horizontally, so nothing can spill past the left/right page edges, and
+    /// vertically to the first/last page so it can't run off the document.
+    private func drawingClampBounds(forSheet sheet: RectD) -> RectD {
+        guard layoutMode != .whiteboard, canvasContentHeight > 0 else { return sheet }
+        let bottom = canvasContentHeight
+        guard bottom > sheet.height else { return sheet }
+        return RectD(x: sheet.x, y: 0, width: sheet.width, height: bottom)
+    }
+
     private func clampSample(_ sample: StrokeInputSample, to rect: RectD?) -> StrokeInputSample {
         guard let rect else { return sample }
         let clamped = clampPoint(sample.position, to: rect)
@@ -827,7 +842,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     activeDrawingPageBounds = nil
                     return
                 }
-                activeDrawingPageBounds = sheet
+                activeDrawingPageBounds = drawingClampBounds(forSheet: sheet)
                 samples = samples.map { clampSample($0, to: sheet) }
             } else {
                 activeDrawingPageBounds = nil
@@ -870,7 +885,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     activeDrawingPageBounds = nil
                     return
                 }
-                activeDrawingPageBounds = sheet
+                activeDrawingPageBounds = drawingClampBounds(forSheet: sheet)
             } else {
                 activeDrawingPageBounds = nil
             }
@@ -919,7 +934,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     activeDrawingPageBounds = nil
                     return
                 }
-                activeDrawingPageBounds = sheet
+                activeDrawingPageBounds = drawingClampBounds(forSheet: sheet)
             } else {
                 activeDrawingPageBounds = nil
             }

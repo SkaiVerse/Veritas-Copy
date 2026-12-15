@@ -136,7 +136,6 @@ public struct PaperCanvasUnderlayView: View {
                                     marginNarrow: document.narrowMargins
                                 )
                             }
-                            ctx.stroke(Path(pageRect), with: .color(palette.cardBorder), lineWidth: 1.0)
                         }
 
                         cumulativeY += page.height + VeritasPageLayout.gap
@@ -1531,5 +1530,62 @@ public struct PaperBackgroundFillLayer: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Draws the page outline plus a lightly highlighted seam between consecutive
+/// pages in paged layouts (`.seamless` / `.singlePage`).
+///
+/// It is layered ABOVE imported PDF pages so the page change stays visible even
+/// when a PDF covers the page edge, and kept deliberately subtle — just enough
+/// to see where one page ends and the next begins.
+public struct PageBoundaryOverlay: View {
+    public let document: VeritasDocument
+    public let palette: VeritasThemePalette
+    public let viewport: CanvasViewportTransform
+
+    public init(document: VeritasDocument, palette: VeritasThemePalette, viewport: CanvasViewportTransform) {
+        self.document = document
+        self.palette = palette
+        self.viewport = viewport
+    }
+
+    private var seamColor: Color {
+        palette.accentBlue.opacity(document.paperColor.isDarkPaper ? 0.40 : 0.28)
+    }
+
+    public var body: some View {
+        Canvas { ctx, size in
+            guard document.layoutMode == .seamless || document.layoutMode == .singlePage,
+                  !document.pages.isEmpty else { return }
+            let viewBounds = CGRect(origin: .zero, size: size).insetBy(dx: -4, dy: -4)
+            var cumulativeY = 0.0
+            for (idx, page) in document.pages.enumerated() {
+                let origin = viewport.canvasToView(Vec2(0, cumulativeY))
+                let rect = CGRect(
+                    x: origin.x,
+                    y: origin.y,
+                    width: CGFloat(page.width) * viewport.zoom,
+                    height: CGFloat(page.height) * viewport.zoom
+                )
+                cumulativeY += page.height + VeritasPageLayout.gap
+
+                guard rect.intersects(viewBounds) else { continue }
+
+                // Everyday page outline.
+                ctx.stroke(Path(rect), with: .color(palette.cardBorder), lineWidth: 1.0)
+
+                // Interior seam: the shared edge with the next page, drawn a
+                // touch stronger so the page change is easy to spot.
+                if idx < document.pages.count - 1 {
+                    var seam = Path()
+                    seam.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+                    seam.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                    ctx.stroke(seam, with: .color(seamColor), lineWidth: 1.5)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .transaction { $0.animation = nil }
     }
 }

@@ -3444,6 +3444,20 @@ extension VeritasCanvasPaneView {
         return RectD(x: 0, y: cumulativeY, width: page.width, height: page.height)
     }
 
+    /// Cross-page drawing column for a page: the page width on X, but the full
+    /// page stack on Y. Used to clamp draggable content (ink, shapes, tapes,
+    /// images, stickers, embeds, tables, arrows, text boxes) so it may vertically
+    /// cross a page seam while never spilling past the left/right page edges.
+    func pageColumnBounds(forPageIndex idx: Int) -> RectD {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else {
+            return pageBoundsRect(forPageIndex: idx)
+        }
+        let page = pageBoundsRect(forPageIndex: idx)
+        let first = pageBoundsRect(forPageIndex: 0)
+        let last = pageBoundsRect(forPageIndex: document.pages.count - 1)
+        return RectD(x: page.x, y: first.y, width: page.width, height: last.maxY - first.y)
+    }
+
     /// Constrains a live lasso drag offset in Pages mode: keeps X inside the
     /// page width margins while letting Y travel freely across pages so users
     /// can drag selections between pages. Infinite Canvas is unbounded.
@@ -3472,30 +3486,11 @@ extension VeritasCanvasPaneView {
         return d
     }
 
-    /// Snaps a dropped lasso translation onto the target page nearest the
-    /// selection's center so elements always land fully on a page sheet
-    /// (never hanging off the outer page edges).
+    /// Final drop clamp for a lasso translation in Pages mode. Elements may
+    /// cross the top/bottom page seams but never leave the page column's
+    /// left/right edges, so this matches the live drag clamp exactly.
     func clampedLassoDropTranslation(_ translation: Vec2) -> Vec2 {
-        guard document.layoutMode != .whiteboard,
-              !document.pages.isEmpty,
-              lassoSelectionRect.width > 0,
-              lassoSelectionRect.height > 0 else { return translation }
-        var d = clampedLassoDragTranslation(translation)
-        let base = lassoSelectionRect
-        let targetPage = pageIndex(at: Vec2(base.midX + d.x, base.midY + d.y))
-        let bounds = pageBoundsRect(forPageIndex: targetPage)
-        let margin = 8.0
-        if base.width <= bounds.width - margin * 2.0 {
-            let minDX = (bounds.x + margin) - base.x
-            let maxDX = (bounds.maxX - margin) - base.maxX
-            d.x = min(max(d.x, minDX), maxDX)
-        }
-        if base.height <= bounds.height - margin * 2.0 {
-            let minDY = (bounds.y + margin) - base.y
-            let maxDY = (bounds.maxY - margin) - base.maxY
-            d.y = min(max(d.y, minDY), maxDY)
-        }
-        return d
+        clampedLassoDragTranslation(translation)
     }
 
     /// Live cross-page drag clamp (Pages mode): clamps X within page left/right
@@ -3532,7 +3527,9 @@ extension VeritasCanvasPaneView {
         } else {
             pIdx = pageIndex(at: Vec2(rect.midX, rect.midY))
         }
-        let bounds = pageBoundsRect(forPageIndex: pIdx)
+        // Column bounds: page width on X, full page stack on Y, so embeds may
+        // cross top/bottom page seams but never the left/right page edges.
+        let bounds = pageColumnBounds(forPageIndex: pIdx)
         let maxW = max(36.0, bounds.width - margin * 2.0)
         let maxH = max(36.0, bounds.height - margin * 2.0)
         var w = min(rect.width, maxW)
@@ -3562,7 +3559,9 @@ extension VeritasCanvasPaneView {
         margin: Double = 8.0
     ) -> RectD {
         guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return rect }
-        let bounds = pageBoundsRect(forPageIndex: pIdx)
+        // Column bounds: horizontal stays inside the page columns, vertical can
+        // span the whole page stack so a resize may cross top/bottom seams.
+        let bounds = pageColumnBounds(forPageIndex: pIdx)
         let left = max(bounds.x + margin, rect.x)
         let top = max(bounds.y + margin, rect.y)
         let right = min(bounds.maxX - margin, rect.maxX)
@@ -3582,10 +3581,11 @@ extension VeritasCanvasPaneView {
         pageIndex pIdx: Int,
         minWidth: Double = 28.0,
         minHeight: Double = 28.0,
-        margin: Double = 8.0
+        margin: Double = 8.0,
+        boundsOverride: RectD? = nil
     ) -> RectD {
         guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return rect }
-        let bounds = pageBoundsRect(forPageIndex: pIdx)
+        let bounds = boundsOverride ?? pageColumnBounds(forPageIndex: pIdx)
         let minAllowedX = bounds.x + margin
         let maxAllowedX = bounds.maxX - margin
         let minAllowedY = bounds.y + margin
@@ -3625,6 +3625,34 @@ extension VeritasCanvasPaneView {
     func scheduleOCRAndSave(pageIndex: Int) {
         onSaveDocument(document)
         ocrIndexer.scheduleIncrementalIndex(document: document, pageIndex: pageIndex)
+    }
+
+    /// Paged page indices whose vertical band intersects `bounds`. Empty for
+    /// whiteboard / text-document layouts (single logical page).
+    func pagesIntersecting(bounds: RectD) -> [Int] {
+        guard document.layoutMode == .seamless || document.layoutMode == .singlePage,
+              !document.pages.isEmpty else { return [] }
+        var result: [Int] = []
+        var top = 0.0
+        for (idx, page) in document.pages.enumerated() {
+            let bottom = top + page.height
+            if bounds.maxY > top && bounds.minY < bottom {
+                result.append(idx)
+            }
+            top = bottom + VeritasPageLayout.gap
+        }
+        return result
+    }
+
+    /// Saves once and re-indexes every page a freshly drawn item touches, so ink
+    /// that crosses a page seam is searchable on both pages.
+    func scheduleOCRAndSave(pageIndices: [Int]) {
+        let unique = Set(pageIndices).sorted()
+        guard !unique.isEmpty else { return }
+        onSaveDocument(document)
+        for idx in unique {
+            ocrIndexer.scheduleIncrementalIndex(document: document, pageIndex: idx)
+        }
     }
 
     // MARK: - Erase Shapes/Tapes & Clear All Tapes
@@ -4286,7 +4314,7 @@ extension VeritasCanvasPaneView {
                 var targetRect = fin.rect
                 if document.layoutMode != .whiteboard {
                     let targetPage = pageIndex(at: Vec2(fin.rect.midX, fin.rect.midY))
-                    let bounds = pageBoundsRect(forPageIndex: targetPage)
+                    let bounds = pageColumnBounds(forPageIndex: targetPage)
                     targetRect = clampedShapeRect(fin.rect, within: bounds)
                     document.shapes[idx].pageIndex = targetPage
                 }
@@ -4344,7 +4372,7 @@ extension VeritasCanvasPaneView {
                 var newControl: Vec2? = fin.control
                 if document.shapes[idx].startAttachment == nil && document.shapes[idx].endAttachment == nil,
                    document.layoutMode != .whiteboard {
-                    let bounds = pageBoundsRect(forPageIndex: document.shapes[idx].pageIndex)
+                    let bounds = pageColumnBounds(forPageIndex: document.shapes[idx].pageIndex)
                     newStart = clampedShapePoint(fin.start, within: bounds)
                     newEnd = clampedShapePoint(fin.end, within: bounds)
                     newControl = fin.control.map { clampedShapePoint($0, within: bounds) }

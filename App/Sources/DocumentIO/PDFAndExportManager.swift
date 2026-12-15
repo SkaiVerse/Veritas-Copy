@@ -244,15 +244,28 @@ public enum PDFAndExportManager {
     public static func isPageEmpty(_ pageIndex: Int, in document: VeritasDocument) -> Bool {
         guard document.pages.indices.contains(pageIndex) else { return true }
         if document.pages[pageIndex].pdfAssetFilename != nil { return false }
-        if document.strokes.contains(where: { $0.pageIndex == pageIndex }) { return false }
-        if document.shapes.contains(where: { $0.pageIndex == pageIndex }) { return false }
-        if document.tapes.contains(where: { $0.pageIndex == pageIndex }) { return false }
-        if document.textBoxes.contains(where: { $0.pageIndex == pageIndex }) { return false }
-        if document.images.contains(where: { $0.pageIndex == pageIndex }) { return false }
-        if document.stickers.contains(where: { $0.pageIndex == pageIndex }) { return false }
-        if document.mediaEmbeds.contains(where: { $0.pageIndex == pageIndex }) { return false }
-        if document.tables.contains(where: { $0.pageIndex == pageIndex }) { return false }
-        if document.mindMaps.contains(where: { $0.pageIndex == pageIndex }) { return false }
+        let band = pageBand(pageIndex, in: document)
+        func onPage(_ minY: Double, _ maxY: Double) -> Bool { maxY > band.top && minY < band.bottom }
+        if document.strokes.contains(where: { onPage($0.bounds.minY, $0.bounds.maxY) }) { return false }
+        if document.shapes.contains(where: { onPage($0.rect.minY, $0.rect.maxY) }) { return false }
+        if document.tapes.contains(where: { tape in
+            let pts = tape.pathPoints
+            guard let first = pts.first else { return false }
+            var lo = first.y, hi = first.y
+            for p in pts { lo = min(lo, p.y); hi = max(hi, p.y) }
+            return onPage(lo - tape.thickness, hi + tape.thickness)
+        }) { return false }
+        if document.textBoxes.contains(where: { onPage($0.rect.minY, $0.rect.maxY) }) { return false }
+        if document.images.contains(where: { onPage($0.rect.minY, $0.rect.maxY) }) { return false }
+        if document.stickers.contains(where: { onPage($0.rect.minY, $0.rect.maxY) }) { return false }
+        if document.mediaEmbeds.contains(where: { onPage($0.rect.minY, $0.rect.maxY) }) { return false }
+        if document.tables.contains(where: { onPage($0.rect.minY, $0.rect.maxY) }) { return false }
+        if document.mindMaps.contains(where: { map in
+            guard let first = map.nodes.first else { return false }
+            var lo = first.position.y, hi = first.position.y
+            for n in map.nodes { lo = min(lo, n.position.y); hi = max(hi, n.position.y) }
+            return onPage(lo - 40, hi + 40)
+        }) { return false }
         if document.pins.contains(where: { $0.pageIndex == pageIndex }) { return false }
         if pageIndex == 0 && document.layoutMode == .textDocument {
             if !document.richBodyPlainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -757,6 +770,10 @@ public enum PDFAndExportManager {
                     cg.rotate(by: CGFloat(extra) * .pi / 180.0)
                     cg.translateBy(x: -pageRect.midX, y: -pageRect.midY)
                 }
+                // Content may cross a seam onto this page; clip it to the sheet so
+                // the exported page stays a clean A4-sized page.
+                cg.saveGState()
+                cg.clip(to: pageRect)
                 drawPageForegroundElements(
                     pageIndex: idx,
                     pageRect: pageRect,
@@ -768,6 +785,7 @@ public enum PDFAndExportManager {
                     cg: cg,
                     pdfContext: ctx
                 )
+                cg.restoreGState()
                 if extra != 0 { cg.restoreGState() }
 
                 cumulativeY += page.height + VeritasPageLayout.gap
@@ -784,16 +802,40 @@ public enum PDFAndExportManager {
         return y
     }
 
+    /// Canvas-space vertical band of a page: `top` is the page's top edge and
+    /// `bottom` its bottom edge. Pages sit edge-to-edge, so content may cross a
+    /// seam; callers test element bands against this to render it on every page
+    /// it touches (each page clips it to its own sheet).
+    static func pageBand(_ pageIndex: Int, in document: VeritasDocument) -> (top: Double, bottom: Double) {
+        guard document.pages.indices.contains(pageIndex) else { return (0, 0) }
+        let top = pageCumulativeY(pageIndex, in: document)
+        return (top, top + document.pages[pageIndex].height)
+    }
+
     public static func pageHasForegroundAnnotations(_ pageIndex: Int, in document: VeritasDocument) -> Bool {
-        document.strokes.contains(where: { $0.pageIndex == pageIndex })
-            || document.shapes.contains(where: { $0.pageIndex == pageIndex })
-            || document.textBoxes.contains(where: { $0.pageIndex == pageIndex })
-            || document.images.contains(where: { $0.pageIndex == pageIndex })
-            || document.stickers.contains(where: { $0.pageIndex == pageIndex })
-            || document.mediaEmbeds.contains(where: { $0.pageIndex == pageIndex })
-            || document.tapes.contains(where: { $0.pageIndex == pageIndex })
-            || document.tables.contains(where: { $0.pageIndex == pageIndex })
-            || document.mindMaps.contains(where: { $0.pageIndex == pageIndex })
+        guard document.pages.indices.contains(pageIndex) else { return false }
+        let band = pageBand(pageIndex, in: document)
+        func onPage(_ minY: Double, _ maxY: Double) -> Bool { maxY > band.top && minY < band.bottom }
+        return document.strokes.contains(where: { onPage($0.bounds.minY, $0.bounds.maxY) })
+            || document.shapes.contains(where: { onPage($0.rect.minY, $0.rect.maxY) })
+            || document.textBoxes.contains(where: { onPage($0.rect.minY, $0.rect.maxY) })
+            || document.images.contains(where: { onPage($0.rect.minY, $0.rect.maxY) })
+            || document.stickers.contains(where: { onPage($0.rect.minY, $0.rect.maxY) })
+            || document.mediaEmbeds.contains(where: { onPage($0.rect.minY, $0.rect.maxY) })
+            || document.tapes.contains(where: { tape in
+                let pts = tape.pathPoints
+                guard let first = pts.first else { return false }
+                var lo = first.y, hi = first.y
+                for p in pts { lo = min(lo, p.y); hi = max(hi, p.y) }
+                return onPage(lo - tape.thickness, hi + tape.thickness)
+            })
+            || document.tables.contains(where: { onPage($0.rect.minY, $0.rect.maxY) })
+            || document.mindMaps.contains(where: { map in
+                guard let first = map.nodes.first else { return false }
+                var lo = first.position.y, hi = first.position.y
+                for n in map.nodes { lo = min(lo, n.position.y); hi = max(hi, n.position.y) }
+                return onPage(lo - 40, hi + 40)
+            })
     }
 
     /// Renders a single non-PDF (native paper template) page into a standalone 1-page PDF `Data`
@@ -826,6 +868,8 @@ public enum PDFAndExportManager {
                 isDark: document.paperColor.isDarkPaper,
                 narrowMargins: document.narrowMargins
             )
+            cg.saveGState()
+            cg.clip(to: pageRect)
             drawPageForegroundElements(
                 pageIndex: idx,
                 pageRect: pageRect,
@@ -837,6 +881,7 @@ public enum PDFAndExportManager {
                 cg: cg,
                 pdfContext: ctx
             )
+            cg.restoreGState()
         }
     }
 
@@ -868,15 +913,32 @@ public enum PDFAndExportManager {
         // native paper pages adapt stored ink colors for dark themes.
         let pageAdaptsInk = paperAdaptsInk && (page?.pdfAssetFilename == nil)
 
-        let pageStrokes = document.strokes.filter { includeAllPages || $0.pageIndex == idx }
-        let pageShapes = document.shapes.filter { includeAllPages || $0.pageIndex == idx }
-        let pageBoxes = document.textBoxes.filter { includeAllPages || $0.pageIndex == idx }
-        let pageImages = document.images.filter { includeAllPages || $0.pageIndex == idx }
-        let pageStickers = document.stickers.filter { includeAllPages || $0.pageIndex == idx }
-        let pageEmbeds = document.mediaEmbeds.filter { includeAllPages || $0.pageIndex == idx }
-        let pageTapes = document.tapes.filter { includeAllPages || $0.pageIndex == idx }
-        let pageTables = document.tables.filter { includeAllPages || $0.pageIndex == idx }
-        let pageMindMaps = document.mindMaps.filter { includeAllPages || $0.pageIndex == idx }
+        // Content may cross page seams, so include every element whose vertical
+        // band overlaps this page; each page clips it to its own sheet.
+        let band = pageBand(idx, in: document)
+        func onPage(_ minY: Double, _ maxY: Double) -> Bool {
+            includeAllPages || (maxY > band.top && minY < band.bottom)
+        }
+        let pageStrokes = document.strokes.filter { onPage($0.bounds.minY, $0.bounds.maxY) }
+        let pageShapes = document.shapes.filter { onPage($0.rect.minY, $0.rect.maxY) }
+        let pageBoxes = document.textBoxes.filter { onPage($0.rect.minY, $0.rect.maxY) }
+        let pageImages = document.images.filter { onPage($0.rect.minY, $0.rect.maxY) }
+        let pageStickers = document.stickers.filter { onPage($0.rect.minY, $0.rect.maxY) }
+        let pageEmbeds = document.mediaEmbeds.filter { onPage($0.rect.minY, $0.rect.maxY) }
+        let pageTapes = document.tapes.filter { tape in
+            let pts = tape.pathPoints
+            guard let first = pts.first else { return includeAllPages }
+            var lo = first.y, hi = first.y
+            for p in pts { lo = min(lo, p.y); hi = max(hi, p.y) }
+            return onPage(lo - tape.thickness, hi + tape.thickness)
+        }
+        let pageTables = document.tables.filter { onPage($0.rect.minY, $0.rect.maxY) }
+        let pageMindMaps = document.mindMaps.filter { map in
+            guard let first = map.nodes.first else { return includeAllPages }
+            var lo = first.position.y, hi = first.position.y
+            for n in map.nodes { lo = min(lo, n.position.y); hi = max(hi, n.position.y) }
+            return onPage(lo - 40, hi + 40)
+        }
 
         let inkZ = document.inkZOrder
 

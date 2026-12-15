@@ -380,7 +380,20 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             }
             return y
         }()
-        let pageStrokes = document.strokes.filter { $0.pageIndex == pageIndex }
+        // Index every stroke whose bounds overlap this page's vertical band, not
+        // just those whose stored `pageIndex` matches. A stroke may now run across
+        // a page seam onto the next page (and legacy notes can carry stale page
+        // indices), so overlapping bounds keep both pages searchable.
+        let pageStrokes: [InkStroke] = {
+            if document.layoutMode == .whiteboard {
+                return document.strokes.filter { $0.pageIndex == pageIndex }
+            }
+            let top = pageOriginY
+            let bottom = pageOriginY + page.height
+            return document.strokes.filter { stroke in
+                stroke.bounds.maxY > top && stroke.bounds.minY < bottom
+            }
+        }()
         let pageTexts = document.textBoxes.filter { $0.pageIndex == pageIndex }
 
         var snippets: [RecognizedPageSnippet] = []
