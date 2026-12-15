@@ -3050,7 +3050,7 @@ final class ThumbnailCancellationFlag: @unchecked Sendable {
 /// backfill. The drawing itself stays on `CachedNoteThumbnailView`.
 enum VeritasLibraryThumbnailRenderer {
     /// Bump when the thumbnail drawing code changes so cached PNGs invalidate.
-    static let renderVersion = 1
+    static let renderVersion = 2
 
     static func cacheKey(for card: NoteCardSummary, contentMatchesTheme: Bool) -> String {
         let modMs = Int64((card.modifiedAt.timeIntervalSince1970 * 1000.0).rounded())
@@ -3487,14 +3487,50 @@ struct CachedNoteThumbnailView: View {
             }
         }
 
-        // 4. Shapes.
+        // 4. Shapes & connectors.
         for sh in doc.shapes {
+            let strokeColor = UIColor(rgba: sh.strokeColor)
+            if sh.isConnectorLike {
+                let route: [Vec2]
+                if sh.kind == .orthogonalArrow {
+                    route = UniversalConnectorHelper.orthogonalRoute(for: sh)
+                } else {
+                    let s = sh.lineStart ?? Vec2(sh.rect.x, sh.rect.y)
+                    let e = sh.lineEnd ?? Vec2(sh.rect.maxX, sh.rect.maxY)
+                    route = [s, e]
+                }
+                guard route.count >= 2 else { continue }
+                let cgPoints = route.map { pt($0) }
+                cg.setStrokeColor(strokeColor.cgColor)
+                cg.setLineWidth(max(0.8, CGFloat(sh.strokeWidth * scale)))
+                cg.setLineCap(.round)
+                cg.setLineJoin(.round)
+                cg.beginPath()
+                cg.move(to: cgPoints[0])
+                for p in cgPoints.dropFirst() { cg.addLine(to: p) }
+                if (sh.kind == .arrow || sh.kind == .orthogonalArrow), cgPoints.count >= 2 {
+                    let a = cgPoints[cgPoints.count - 2]
+                    let b = cgPoints[cgPoints.count - 1]
+                    let dx = b.x - a.x
+                    let dy = b.y - a.y
+                    let len = hypot(dx, dy)
+                    if len > 1 {
+                        let ang = atan2(dy, dx)
+                        let head = min(max(3, CGFloat(sh.strokeWidth * scale) * 3.4), len * 0.45)
+                        cg.move(to: CGPoint(x: b.x - head * cos(ang - 0.52), y: b.y - head * sin(ang - 0.52)))
+                        cg.addLine(to: b)
+                        cg.addLine(to: CGPoint(x: b.x - head * cos(ang + 0.52), y: b.y - head * sin(ang + 0.52)))
+                    }
+                }
+                cg.strokePath()
+                continue
+            }
             let r = rect(sh.rect)
             if let fill = sh.fillColor {
                 cg.setFillColor(UIColor(rgba: fill).cgColor)
                 if sh.kind == .circle { cg.fillEllipse(in: r) } else { cg.fill(r) }
             }
-            cg.setStrokeColor(UIColor(rgba: sh.strokeColor).cgColor)
+            cg.setStrokeColor(strokeColor.cgColor)
             cg.setLineWidth(max(0.8, CGFloat(sh.strokeWidth * scale)))
             if sh.kind == .circle { cg.strokeEllipse(in: r) } else { cg.stroke(r) }
         }
@@ -3699,7 +3735,6 @@ struct CachedNoteThumbnailView: View {
 
             // 2. Render first ~250 strokes fitted into thumbnail box cleanly (supports whiteboards & large coordinates!)
             let pageStrokes = Array(doc.strokes.filter { $0.pageIndex == 0 }.prefix(250))
-            guard !pageStrokes.isEmpty else { return }
 
             let originX: Double
             let originY: Double
@@ -3721,6 +3756,57 @@ struct CachedNoteThumbnailView: View {
             }
 
             let hasPDF0 = doc.pages.first?.pdfAssetFilename != nil
+
+            // 2a. Shapes & connectors on page 0 (shapes-only thumbnails must not be skipped).
+            for sh in doc.shapes where sh.pageIndex == 0 {
+                let strokeCol = (!hasPDF0 && isPaperDark) ? sh.strokeColor.invertedForDarkPaper() : sh.strokeColor
+                if sh.isConnectorLike {
+                    let route = sh.kind == .orthogonalArrow
+                        ? UniversalConnectorHelper.orthogonalRoute(for: sh)
+                        : [sh.lineStart ?? Vec2(sh.rect.x, sh.rect.y), sh.lineEnd ?? Vec2(sh.rect.maxX, sh.rect.maxY)]
+                    guard route.count >= 2 else { continue }
+                    let pts = route.map { CGPoint(x: ($0.x - originX) * scale, y: ($0.y - originY) * scale) }
+                    cg.setStrokeColor(UIColor(rgba: strokeCol).cgColor)
+                    cg.setLineWidth(max(0.8, CGFloat(sh.strokeWidth * scale)))
+                    cg.setLineCap(.round)
+                    cg.setLineJoin(.round)
+                    cg.beginPath()
+                    cg.move(to: pts[0])
+                    for p in pts.dropFirst() { cg.addLine(to: p) }
+                    if (sh.kind == .arrow || sh.kind == .orthogonalArrow), pts.count >= 2 {
+                        let a = pts[pts.count - 2]
+                        let b = pts[pts.count - 1]
+                        let dx = b.x - a.x
+                        let dy = b.y - a.y
+                        let len = hypot(dx, dy)
+                        if len > 1 {
+                            let ang = atan2(dy, dx)
+                            let head = min(max(2.5, CGFloat(sh.strokeWidth * scale) * 3.4), len * 0.45)
+                            cg.move(to: CGPoint(x: b.x - head * cos(ang - 0.52), y: b.y - head * sin(ang - 0.52)))
+                            cg.addLine(to: b)
+                            cg.addLine(to: CGPoint(x: b.x - head * cos(ang + 0.52), y: b.y - head * sin(ang + 0.52)))
+                        }
+                    }
+                    cg.strokePath()
+                    continue
+                }
+                let r = CGRect(
+                    x: (sh.rect.x - originX) * scale,
+                    y: (sh.rect.y - originY) * scale,
+                    width: sh.rect.width * scale,
+                    height: sh.rect.height * scale
+                )
+                if let fill = sh.fillColor {
+                    let col = (!hasPDF0 && isPaperDark) ? fill.invertedForDarkPaper() : fill
+                    cg.setFillColor(UIColor(rgba: col).cgColor)
+                    if sh.kind == .circle { cg.fillEllipse(in: r) } else { cg.fill(r) }
+                }
+                cg.setStrokeColor(UIColor(rgba: strokeCol).cgColor)
+                cg.setLineWidth(max(0.8, CGFloat(sh.strokeWidth * scale)))
+                if sh.kind == .circle { cg.strokeEllipse(in: r) } else { cg.stroke(r) }
+            }
+
+            guard !pageStrokes.isEmpty else { return }
             cg.setLineCap(.round)
             cg.setLineJoin(.round)
             for s in pageStrokes {

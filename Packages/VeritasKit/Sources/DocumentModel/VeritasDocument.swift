@@ -437,15 +437,21 @@ public struct ArrowEndpointAttachment: Codable, Hashable, Sendable {
     public var targetID: UUID
     public var targetKind: ConnectorTargetKind
     public var anchor: ConnectorAnchorEdge
+    /// Optional precise anchor in the target's normalized local space (`-0.5...0.5` on each
+    /// axis, rotated by the target's rotation). Used for corner/vertex snapping while keeping
+    /// the coarse `anchor` enum for legacy decode. Optional → older notes decode cleanly.
+    public var normalizedAnchor: Vec2?
 
     public init(
         targetID: UUID,
         targetKind: ConnectorTargetKind,
-        anchor: ConnectorAnchorEdge = .auto
+        anchor: ConnectorAnchorEdge = .auto,
+        normalizedAnchor: Vec2? = nil
     ) {
         self.targetID = targetID
         self.targetKind = targetKind
         self.anchor = anchor
+        self.normalizedAnchor = normalizedAnchor
     }
 }
 
@@ -454,6 +460,8 @@ public struct ArrowEndpointAttachment: Codable, Hashable, Sendable {
 public enum GeometricShapeKind: String, Codable, CaseIterable, Sendable {
     case connector
     case arrow
+    /// Freeform-style orthogonal (90° elbow) connector with rounded bends and an arrowhead.
+    case orthogonalArrow
     case rectangle
     case circle
     case triangle
@@ -493,6 +501,10 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     public var lineStart: Vec2?
     public var lineEnd: Vec2?
     public var controlPoint: Vec2?
+    /// User-adjusted interior bend points (canvas space, excluding `lineStart`/`lineEnd`)
+    /// for `.orthogonalArrow` elbow routing. When nil (or no longer orthogonal) the route
+    /// is derived automatically from the endpoints.
+    public var orthogonalWaypoints: [Vec2]?
     /// Partial-eraser cutout strokes masking portions of this shape cleanly.
     public var erasedPaths: [ErasedMaskPath]
     /// Original ink tool that created a Hold-to-Snap shape (`.pen`, `.pencil`, `.highlighter`, etc.).
@@ -523,6 +535,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         lineStart: Vec2? = nil,
         lineEnd: Vec2? = nil,
         controlPoint: Vec2? = nil,
+        orthogonalWaypoints: [Vec2]? = nil,
         erasedPaths: [ErasedMaskPath] = [],
         toolKind: InkToolKind = .pen,
         zOrder: Double = -10.0,
@@ -548,6 +561,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         self.lineStart = lineStart
         self.lineEnd = lineEnd
         self.controlPoint = controlPoint
+        self.orthogonalWaypoints = orthogonalWaypoints
         self.erasedPaths = erasedPaths
         self.toolKind = toolKind
         self.zOrder = zOrder
@@ -560,7 +574,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, kind, rect, rotation, strokeColor, fillColor, strokeWidth, dashPattern
         case pageIndex, labelText, customVertices, polygonSides, cornerRadius, isLocked
-        case lineStart, lineEnd, controlPoint, erasedPaths, toolKind, zOrder, parentStickerID, groupID
+        case lineStart, lineEnd, controlPoint, orthogonalWaypoints, erasedPaths, toolKind, zOrder, parentStickerID, groupID
         case startAttachment, endAttachment
     }
 
@@ -583,6 +597,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         lineStart = try c.decodeIfPresent(Vec2.self, forKey: .lineStart)
         lineEnd = try c.decodeIfPresent(Vec2.self, forKey: .lineEnd)
         controlPoint = try c.decodeIfPresent(Vec2.self, forKey: .controlPoint)
+        orthogonalWaypoints = try c.decodeIfPresent([Vec2].self, forKey: .orthogonalWaypoints)
         erasedPaths = try c.decodeIfPresent([ErasedMaskPath].self, forKey: .erasedPaths) ?? []
         toolKind = try c.decodeIfPresent(InkToolKind.self, forKey: .toolKind) ?? .pen
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? -10.0
@@ -630,6 +645,12 @@ public extension InkStroke {
 }
 
 public extension ShapeObject {
+    /// Connector-style shapes carry world-space endpoints instead of an axis-aligned
+    /// content box: straight connectors, curved arrows, and orthogonal elbow arrows.
+    var isConnectorLike: Bool {
+        kind == .connector || kind == .arrow || kind == .orthogonalArrow
+    }
+
     /// Rejects degenerate, non-finite, or fully invisible shapes (the shape
     /// equivalent of a ghost stroke).
     var isRenderableShape: Bool {
@@ -645,7 +666,7 @@ public extension ShapeObject {
         let hasVisibleStroke = strokeWidth > 0.01 && strokeColor.a > 0.0001
         let hasVisibleFill = (fillColor?.a ?? 0) > 0.0001
         switch kind {
-        case .connector, .arrow:
+        case .connector, .arrow, .orthogonalArrow:
             let visible = hasVisibleStroke || hasVisibleFill
             if let start = lineStart, let end = lineEnd {
                 return visible && start.distance(to: end) > 0.01

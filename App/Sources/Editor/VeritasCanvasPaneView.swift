@@ -218,6 +218,8 @@ struct VeritasCanvasPaneView: View {
     @State var shapeRotateStartAngle: Double?
     @State var liveShapeTransform: (id: UUID, rect: RectD, rotation: Double)?
     @State var liveArrowTransform: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)?
+    @State var liveOrthogonalRoute: (id: UUID, points: [Vec2])?
+    @State var orthogonalSegmentDragStart: (shapeID: UUID, route: [Vec2], index: Int)?
     @State var arrowDragStart: (start: Vec2, end: Vec2, control: Vec2?)?
     @State var arrowPendingAttachments: (shapeID: UUID, start: ArrowEndpointAttachment?, end: ArrowEndpointAttachment?)? = nil
     @State var arrowSnapIndicator: UniversalConnectorHelper.SnapCandidate? = nil
@@ -642,6 +644,8 @@ struct VeritasCanvasPaneView: View {
                     .zIndex(100_010)
                 lassoSelectionOverlay
                     .zIndex(100_011)
+                loneUnifiedShapeHandlesOverlay
+                    .zIndex(100_012)
 
                 // 6. Full-Viewport Compass Ruler Overlay (focused pane only)
                 if showRulerAlongsideTools && (!isSplitOpen || isFocusedPane) {
@@ -1803,6 +1807,7 @@ struct VeritasCanvasPaneView: View {
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 liveArrowTransform = nil
+                liveOrthogonalRoute = nil
                 // A stroke that auto-appends a trailing page also changes page structure, so it
                 // needs the full snapshot; ordinary ink-only commits use the compact delta.
                 let touchesTrailingPage = document.layoutMode != .whiteboard
@@ -1845,6 +1850,7 @@ struct VeritasCanvasPaneView: View {
                 editingShapeLabelID = nil
                 liveShapeTransform = nil
                 liveArrowTransform = nil
+                liveOrthogonalRoute = nil
                 arrowDragStart = nil
                 onDismissSqueezeArchMenu()
             },
@@ -1858,7 +1864,9 @@ struct VeritasCanvasPaneView: View {
                 var effRect = rect
                 var startAtt: ArrowEndpointAttachment? = nil
                 var endAtt: ArrowEndpointAttachment? = nil
-                if (kind == .connector || kind == .arrow), let s0 = lineStart, let e0 = lineEnd {
+                var orthoWaypoints: [Vec2]? = nil
+                let isLineLikeKind = (kind == .connector || kind == .arrow || kind == .orthogonalArrow)
+                if isLineLikeKind, let s0 = lineStart, let e0 = lineEnd {
                     let snapTol = 14.0 / Double(max(viewport.zoom, 0.25))
                     let sCand = UniversalConnectorHelper.findSnapCandidate(at: s0, in: document, oppositeEndpoint: e0, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.85)
                     let eCand = UniversalConnectorHelper.findSnapCandidate(at: e0, in: document, oppositeEndpoint: sCand?.snappedPoint ?? s0, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.85)
@@ -1871,7 +1879,16 @@ struct VeritasCanvasPaneView: View {
                         endAtt = eCand.attachment
                     }
                     if let s = effStart, let e = effEnd {
-                        effRect = UniversalConnectorHelper.arrowBoundingRect(start: s, end: e, control: nil)
+                        if kind == .orthogonalArrow {
+                            let horizontalFirst = startAtt.map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
+                            let route = (startAtt != nil || endAtt != nil)
+                                ? OrthogonalConnectorRouter.anchoredRoute(start: s, end: e, horizontalFirst: horizontalFirst)
+                                : OrthogonalConnectorRouter.freeRoute(start: s, end: e)
+                            orthoWaypoints = OrthogonalConnectorRouter.interiorPoints(from: route)
+                            effRect = UniversalConnectorHelper.arrowBoundingRect(points: route)
+                        } else {
+                            effRect = UniversalConnectorHelper.arrowBoundingRect(start: s, end: e, control: nil)
+                        }
                     }
                 }
                 let pIdx = pageIndex(at: Vec2(effRect.midX, effRect.midY))
@@ -1884,8 +1901,10 @@ struct VeritasCanvasPaneView: View {
                     dashPattern: styleState.dashPattern,
                     pageIndex: pIdx,
                     polygonSides: kind == .hexagon ? 6 : nil,
+                    cornerRadius: kind == .orthogonalArrow ? OrthogonalConnectorRouter.defaultCornerRadius : 0,
                     lineStart: effStart,
                     lineEnd: effEnd,
+                    orthogonalWaypoints: orthoWaypoints,
                     toolKind: .pen,
                     zOrder: -10.0,
                     startAttachment: startAtt,
@@ -1921,6 +1940,7 @@ struct VeritasCanvasPaneView: View {
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 liveArrowTransform = nil
+                liveOrthogonalRoute = nil
                 hasPushedUndoInEraseGesture = false
                 didEraseMutateDocument = false
                 activePartialEraseMaskIndexByShape.removeAll()
@@ -2162,9 +2182,10 @@ struct VeritasCanvasPaneView: View {
         let tl = viewport.canvasToView(Vec2(r.x, r.y))
         let w = max(12, CGFloat(r.width) * viewport.zoom)
         let h = max(12, CGFloat(r.height) * viewport.zoom)
+        let activeNormalized = candidate.attachment.normalizedAnchor
         ZStack {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(palette.accentBlue.opacity(0.88), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                .stroke(Color.orange.opacity(0.90), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                 .frame(width: w + 6, height: h + 6)
                 .rotationEffect(.radians(candidate.targetRotation))
                 .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
@@ -2172,12 +2193,24 @@ struct VeritasCanvasPaneView: View {
             ForEach(0..<candidate.anchorEdgePoints.count, id: \.self) { idx in
                 let item = candidate.anchorEdgePoints[idx]
                 let pt = viewport.canvasToView(item.point)
-                let isActive = (candidate.attachment.anchor == item.edge)
+                let isActive = (activeNormalized == nil && candidate.attachment.anchor == item.edge)
                     || (candidate.attachment.anchor == .auto && item.point.distance(to: candidate.snappedPoint) < 1e-2)
                 Circle()
-                    .fill(isActive ? palette.accentBlue : Color.white)
-                    .overlay(Circle().stroke(isActive ? Color.white : palette.accentBlue, lineWidth: 2))
+                    .fill(isActive ? Color.orange : Color.white)
+                    .overlay(Circle().stroke(isActive ? Color.white : Color.orange, lineWidth: 2))
                     .frame(width: isActive ? 14 : 9, height: isActive ? 14 : 9)
+                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+                    .position(pt)
+            }
+
+            ForEach(0..<candidate.cornerPoints.count, id: \.self) { idx in
+                let item = candidate.cornerPoints[idx]
+                let pt = viewport.canvasToView(item.point)
+                let isActive = activeNormalized.map { $0.distance(to: item.normalized) < 1e-2 } ?? false
+                Circle()
+                    .fill(isActive ? Color.orange : Color.white)
+                    .overlay(Circle().stroke(isActive ? Color.white : Color.orange, lineWidth: 2))
+                    .frame(width: isActive ? 15 : 8, height: isActive ? 15 : 8)
                     .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
                     .position(pt)
             }
@@ -2205,6 +2238,7 @@ struct VeritasCanvasPaneView: View {
                     stickersDirectory: store.stickersDirectory,
                     liveShapeOverride: liveShapeTransform,
                     liveArrowOverride: liveArrowTransform,
+                    liveOrthogonalRoute: liveOrthogonalRoute,
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
@@ -2277,6 +2311,7 @@ struct VeritasCanvasPaneView: View {
                 stickersDirectory: store.stickersDirectory,
                 liveShapeOverride: liveShapeTransform,
                 liveArrowOverride: liveArrowTransform,
+                    liveOrthogonalRoute: liveOrthogonalRoute,
                 liveStickerOverride: liveStickerTransform,
                 lassoShiftedShapeIDs: lassoShiftedShapes,
                 lassoShiftedStickerIDs: shiftedStickers,
@@ -2322,6 +2357,7 @@ struct VeritasCanvasPaneView: View {
                     stickersDirectory: store.stickersDirectory,
                     liveShapeOverride: liveShapeTransform,
                     liveArrowOverride: liveArrowTransform,
+                    liveOrthogonalRoute: liveOrthogonalRoute,
                     lassoShiftedShapeIDs: lassoShiftedShapes,
                     lassoShiftedStickerIDs: shiftedStickers,
                     lassoShiftedTapeIDs: shiftedTapes,
@@ -2960,7 +2996,7 @@ struct VeritasCanvasPaneView: View {
                     let isLassoMoving = lassoShiftedShapes.contains(shape.id) && !shape.isLocked
                     let isSel = (selectedShapeID == shape.id)
                     let isEditingLabel = (editingShapeLabelID == shape.id)
-                    if shape.kind != .connector && shape.kind != .arrow {
+                    if !shape.isConnectorLike {
                         let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
                         let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
                         let liveOv = (liveShapeTransform?.id == shape.id) ? liveShapeTransform : nil
@@ -3088,7 +3124,7 @@ struct VeritasCanvasPaneView: View {
                                         .allowsHitTesting(false)
                                 } else {
                                     shapeResizeHandles(shape: shape, width: w, height: h)
-                                    if editingShapeLabelID != shapeID {
+                                    if editingShapeLabelID != shapeID && !VeritasFingerModifierTracker.shared.isActivelyResizingElement {
                                         shapeChainDirectionalHandles(shape: shape, width: w, height: h)
                                     }
                                     shapeRotateKnob(shape: shape, width: w, height: h, centerScreen: CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5))
@@ -4236,32 +4272,65 @@ struct VeritasCanvasPaneView: View {
     @ViewBuilder
     func shapeChainDirectionalHandles(shape: ShapeObject, width: CGFloat, height: CGFloat) -> some View {
         let shapeID = shape.id
-        let isRotatableClosed = shape.kind != .arrow && shape.kind != .connector
-        if isRotatableClosed {
-            let specs: [(ShapeChainDirection, String, CGFloat, CGFloat)] = [
-                (.up, "arrow.up", width * 0.5, -20),
-                (.right, "arrow.right", width + 20, height * 0.5),
-                (.down, "arrow.down", width * 0.5, height + 20),
-                (.left, "arrow.left", -20, height * 0.5)
+        if !shape.isConnectorLike {
+            let specs: [(ShapeChainDirection, CGFloat, CGFloat)] = [
+                (.up, width * 0.5, -24),
+                (.right, width + 24, height * 0.5),
+                (.down, width * 0.5, height + 24),
+                (.left, -24, height * 0.5)
             ]
+            let bottomScreenY = viewport.canvasToView(Vec2(shape.rect.midX, shape.rect.maxY)).y
+            let hideDown = bottomScreenY > containerSize.height - 132
             ForEach(Array(specs.enumerated()), id: \.offset) { _, spec in
-                if chainDirectionFits(shape: shape, direction: spec.0) {
+                if chainDirectionFits(shape: shape, direction: spec.0),
+                   !(spec.0 == .down && hideDown) {
                     Button {
                         chainNewShapeFrom(shapeID: shapeID, direction: spec.0)
                     } label: {
-                        Image(systemName: spec.1)
-                            .font(.system(size: 11, weight: .bold))
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 24, height: 24)
-                            .background(palette.accentBlue, in: Circle())
-                            .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                            .frame(width: 26, height: 26)
+                            .background(Color.orange, in: Circle())
+                            .overlay(Circle().stroke(Color.white, lineWidth: 1.6))
                             .shadow(color: .black.opacity(0.24), radius: 3, y: 1)
                     }
                     .buttonStyle(.plain)
-                    .contentShape(Circle().inset(by: -8))
-                    .position(x: spec.2, y: spec.3)
+                    .contentShape(Circle().inset(by: -10))
+                    .position(x: spec.1, y: spec.2)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    var loneUnifiedShapeHandlesOverlay: some View {
+        if selectedShapeID == nil,
+           editingShapeLabelID == nil,
+           let single = singleSelectedElement,
+           case .shape = single.kind,
+           let shape = document.shapes.first(where: { $0.id == single.id }) {
+            if shape.isConnectorLike {
+                arrowShapeOverlay(shape: shape, lassoShifted: true, forceHandles: true)
+            } else if !shape.isLocked {
+                loneShapeChainHandlesOverlay(shape: shape)
+            }
+        }
+    }
+
+    @ViewBuilder
+    func loneShapeChainHandlesOverlay(shape: ShapeObject) -> some View {
+        let shift = lassoDragTranslationCanvas
+        let tl = viewport.canvasToView(Vec2(shape.rect.x + shift.x, shape.rect.y + shift.y))
+        let w = CGFloat(shape.rect.width) * viewport.zoom
+        let h = CGFloat(shape.rect.height) * viewport.zoom
+        if !VeritasFingerModifierTracker.shared.isActivelyResizingElement {
+            ZStack {
+                shapeChainDirectionalHandles(shape: shape, width: w, height: h)
+            }
+            .rotationEffect(.radians(shape.rotation))
+            .frame(width: w, height: h)
+            .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
         }
     }
 
@@ -4313,7 +4382,7 @@ struct VeritasCanvasPaneView: View {
         }
     }
 
-    enum ShapeChainDirection {
+    enum ShapeChainDirection: Equatable {
         case up, right, down, left
     }
 
@@ -4364,26 +4433,35 @@ struct VeritasCanvasPaneView: View {
     }
 
     func chainNewShapeFrom(shapeID: UUID, direction: ShapeChainDirection) {
+        focusPane()
         guard let source = document.shapes.first(where: { $0.id == shapeID }),
-              source.kind != .arrow && source.kind != .connector,
+              !source.isConnectorLike,
+              !source.isLocked,
               chainDirectionFits(shape: source, direction: direction) else { return }
         pushUndoSnapshot()
 
         let localDir: Vec2
         let halfExtent: Double
+        let sourceEdge: ConnectorAnchorEdge
+        let targetEdge: ConnectorAnchorEdge
+        let horizontalFirst: Bool
         switch direction {
         case .up:
             localDir = Vec2(0, -1)
             halfExtent = source.rect.height * 0.5
+            sourceEdge = .top; targetEdge = .bottom; horizontalFirst = false
         case .right:
             localDir = Vec2(1, 0)
             halfExtent = source.rect.width * 0.5
+            sourceEdge = .right; targetEdge = .left; horizontalFirst = true
         case .down:
             localDir = Vec2(0, 1)
             halfExtent = source.rect.height * 0.5
+            sourceEdge = .bottom; targetEdge = .top; horizontalFirst = false
         case .left:
             localDir = Vec2(-1, 0)
             halfExtent = source.rect.width * 0.5
+            sourceEdge = .left; targetEdge = .right; horizontalFirst = true
         }
 
         let cosR = cos(source.rotation)
@@ -4393,27 +4471,11 @@ struct VeritasCanvasPaneView: View {
             localDir.x * sinR + localDir.y * cosR
         )
         let gap = 64.0
-        let sourceCenter = Vec2(
-            source.rect.x + source.rect.width * 0.5,
-            source.rect.y + source.rect.height * 0.5
-        )
+        let sourceCenter = Vec2(shapeMidX(source.rect), shapeMidY(source.rect))
         let arrowStart = sourceCenter + Vec2(dir.x * halfExtent, dir.y * halfExtent)
         let arrowEnd = arrowStart + Vec2(dir.x * gap, dir.y * gap)
         let newCenter = arrowEnd + Vec2(dir.x * halfExtent, dir.y * halfExtent)
 
-        let connector = ShapeObject(
-            kind: .arrow,
-            rect: arrowBoundingRect(start: arrowStart, end: arrowEnd, control: nil),
-            strokeColor: source.strokeColor,
-            fillColor: nil,
-            strokeWidth: max(2.0, source.strokeWidth),
-            dashPattern: source.dashPattern,
-            pageIndex: source.pageIndex,
-            lineStart: arrowStart,
-            lineEnd: arrowEnd,
-            toolKind: source.toolKind,
-            zOrder: source.zOrder - 0.1
-        )
         let newRect = RectD(
             x: newCenter.x - source.rect.width * 0.5,
             y: newCenter.y - source.rect.height * 0.5,
@@ -4444,13 +4506,66 @@ struct VeritasCanvasPaneView: View {
             layoutMode: document.layoutMode
         )
 
+        let startPt = UniversalConnectorHelper.anchorPoint(
+            on: source.rect,
+            rotation: source.rotation,
+            anchor: sourceEdge
+        )
+        let endPt = UniversalConnectorHelper.anchorPoint(
+            on: newRect,
+            rotation: source.rotation,
+            anchor: targetEdge
+        )
+        let route = OrthogonalConnectorRouter.anchoredRoute(
+            start: startPt,
+            end: endPt,
+            horizontalFirst: horizontalFirst
+        )
+        var connector = ShapeObject(
+            kind: .orthogonalArrow,
+            rect: UniversalConnectorHelper.arrowBoundingRect(points: route),
+            rotation: 0,
+            strokeColor: source.strokeColor,
+            fillColor: nil,
+            strokeWidth: max(2.0, source.strokeWidth),
+            dashPattern: source.dashPattern,
+            pageIndex: source.pageIndex,
+            cornerRadius: OrthogonalConnectorRouter.defaultCornerRadius,
+            lineStart: route.first,
+            lineEnd: route.last,
+            orthogonalWaypoints: OrthogonalConnectorRouter.interiorPoints(from: route),
+            toolKind: source.toolKind,
+            zOrder: source.zOrder - 0.1,
+            startAttachment: ArrowEndpointAttachment(
+                targetID: source.id,
+                targetKind: .shape,
+                anchor: sourceEdge
+            ),
+            endAttachment: ArrowEndpointAttachment(
+                targetID: nextShape.id,
+                targetKind: .shape,
+                anchor: targetEdge
+            )
+        )
+        StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
+            &connector,
+            in: document.stickers,
+            layoutMode: document.layoutMode
+        )
+
         document.shapes.append(connector)
         document.shapes.append(nextShape)
+        clearLassoSelection()
+        lassoSelectedShapeIDs = [nextShape.id]
+        recomputeLassoSelectionBounds()
         selectedShapeID = nextShape.id
         editingShapeLabelID = nil
         document.modifiedAt = Date()
         onSaveDocument(document)
     }
+
+    private func shapeMidX(_ rect: RectD) -> Double { rect.x + rect.width * 0.5 }
+    private func shapeMidY(_ rect: RectD) -> Double { rect.y + rect.height * 0.5 }
 
     func arrowBoundingRect(start: Vec2, end: Vec2, control: Vec2?) -> RectD {
         let pts = control.map { [start, end, $0] } ?? [start, end]
@@ -4470,7 +4585,7 @@ struct VeritasCanvasPaneView: View {
     }
 
     @ViewBuilder
-    func arrowShapeOverlay(shape: ShapeObject, lassoShifted: Bool) -> some View {
+    func arrowShapeOverlay(shape: ShapeObject, lassoShifted: Bool, forceHandles: Bool = false) -> some View {
         let shapeID = shape.id
         let shift = (lassoShifted && !shape.isLocked) ? lassoDragTranslationCanvas : .zero
         let liveOv = (liveArrowTransform?.id == shapeID) ? liveArrowTransform : nil
@@ -4478,23 +4593,59 @@ struct VeritasCanvasPaneView: View {
         let resolvedPts = (liveOv == nil && hasAttach)
             ? UniversalConnectorHelper.resolvedEndpoints(for: shape, in: document, overrides: activeConnectorOverrides)
             : nil
-        let baseStart = liveOv?.start ?? resolvedPts?.start ?? shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
-        let baseEnd = liveOv?.end ?? resolvedPts?.end ?? shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
-        let baseCtrl = (liveOv != nil) ? liveOv?.control : (resolvedPts != nil ? resolvedPts?.control : shape.controlPoint)
         let effShift = (resolvedPts != nil) ? Vec2.zero : shift
-        let sPt = baseStart + effShift
-        let ePt = baseEnd + effShift
-        let cPt = baseCtrl.map { $0 + effShift }
+        let isOrtho = (shape.kind == .orthogonalArrow)
+
+        let orthoRoute: [Vec2] = {
+            guard isOrtho else { return [] }
+            if let lor = liveOrthogonalRoute, lor.id == shapeID, lor.points.count >= 2 {
+                return lor.points
+            }
+            let storedStart = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+            let storedEnd = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+            var start = storedStart + effShift
+            var end = storedEnd + effShift
+            var interior = shape.orthogonalWaypoints.map { $0.map { $0 + effShift } }
+            if let resolvedPts {
+                start = resolvedPts.start
+                end = resolvedPts.end
+                let d = ((start - storedStart) + (end - storedEnd)) * 0.5
+                interior = shape.orthogonalWaypoints.map { $0.map { $0 + d } }
+            } else if let liveOv {
+                let d = liveOv.start - storedStart
+                start = liveOv.start
+                end = liveOv.end
+                interior = shape.orthogonalWaypoints.map { $0.map { $0 + d } }
+            }
+            let horizontalFirst = shape.startAttachment.map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
+            return OrthogonalConnectorRouter.route(
+                start: start,
+                end: end,
+                manualInterior: interior,
+                horizontalFirst: horizontalFirst,
+                usesAnchoredRoute: shape.startAttachment != nil || shape.endAttachment != nil
+            )
+        }()
+
+        let baseStart = orthoRoute.first ?? liveOv?.start ?? resolvedPts?.start ?? shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+        let baseEnd = orthoRoute.last ?? liveOv?.end ?? resolvedPts?.end ?? shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+        let baseCtrl = (liveOv != nil) ? liveOv?.control : (resolvedPts != nil ? resolvedPts?.control : shape.controlPoint)
+        let sPt = isOrtho ? baseStart : baseStart + effShift
+        let ePt = isOrtho ? baseEnd : baseEnd + effShift
+        let cPt = isOrtho ? nil : baseCtrl.map { $0 + effShift }
         let midCanvas = cPt.map { ($0 * 2.0 + sPt + ePt) * 0.25 } ?? (sPt + ePt) * 0.5
 
         let p1 = viewport.canvasToView(sPt)
         let p2 = viewport.canvasToView(ePt)
         let pCtrl = cPt.map { viewport.canvasToView($0) }
         let pMid = viewport.canvasToView(midCanvas)
-        let isSel = (selectedShapeID == shapeID)
-        let hitEnabled = isSel
-        let hitPath = arrowCurveHitPath(p1: p1, p2: p2, pCtrl: pCtrl)
-            .strokedPath(StrokeStyle(lineWidth: 28, lineCap: .round, lineJoin: .round))
+        let isSel = (selectedShapeID == shapeID) || forceHandles
+        let hitEnabled = (selectedShapeID == shapeID)
+        let baseHitPath: Path = isOrtho
+            ? OrthogonalConnectorRouter.polylinePath(orthoRoute, transform: { viewport.canvasToView($0) })
+            : arrowCurveHitPath(p1: p1, p2: p2, pCtrl: pCtrl)
+        let hitPath = baseHitPath.strokedPath(StrokeStyle(lineWidth: 28, lineCap: .round, lineJoin: .round))
+        let cornerRadius = CGFloat(max(0, shape.cornerRadius)) * viewport.zoom
 
         ZStack(alignment: .topLeading) {
             hitPath
@@ -4515,7 +4666,11 @@ struct VeritasCanvasPaneView: View {
                             guard (activeTool == .shapes || isSel), !currentShape.isLocked else { return }
                             selectedShapeID = shapeID
                             selectedTextBoxID = nil
-                            arrowPendingAttachments = (shapeID, nil, nil)
+                            if isOrtho {
+                                arrowPendingAttachments = (shapeID, shape.startAttachment, shape.endAttachment)
+                            } else {
+                                arrowPendingAttachments = (shapeID, nil, nil)
+                            }
                             arrowSnapIndicator = nil
                             if arrowDragStart == nil {
                                 pushUndoSnapshot()
@@ -4549,6 +4704,15 @@ struct VeritasCanvasPaneView: View {
                         .background(Color.orange, in: Circle())
                         .position(x: pMid.x, y: pMid.y)
                         .allowsHitTesting(false)
+                } else if isOrtho {
+                    orthogonalConnectorHandles(
+                        shapeID: shapeID,
+                        shape: shape,
+                        route: orthoRoute,
+                        p1: p1,
+                        p2: p2,
+                        cornerRadius: cornerRadius
+                    )
                 } else {
                     Path { guide in
                         guide.move(to: p1)
@@ -4690,6 +4854,146 @@ struct VeritasCanvasPaneView: View {
                 }
                 .onEnded { _ in
                     commitDirectArrowTransform(shapeID: shapeID)
+                }
+        )
+        .position(x: position.x, y: position.y)
+    }
+
+    @ViewBuilder
+    func orthogonalConnectorHandles(
+        shapeID: UUID,
+        shape: ShapeObject,
+        route: [Vec2],
+        p1: CGPoint,
+        p2: CGPoint,
+        cornerRadius: CGFloat
+    ) -> some View {
+        OrthogonalConnectorRouter.roundedPath(route, radius: cornerRadius, transform: { viewport.canvasToView($0) })
+            .stroke(Color.orange.opacity(0.30), style: StrokeStyle(lineWidth: 1.4, dash: [5, 4]))
+            .allowsHitTesting(false)
+
+        ForEach(Array(OrthogonalConnectorRouter.segmentMidpoints(route).enumerated()), id: \.offset) { index, pt in
+            orthogonalMidpointKnob(
+                shapeID: shapeID,
+                index: index,
+                position: viewport.canvasToView(pt),
+                shape: shape,
+                route: route
+            )
+        }
+        orthogonalEndpointKnob(shapeID: shapeID, isStart: true, position: p1, shape: shape, route: route)
+        orthogonalEndpointKnob(shapeID: shapeID, isStart: false, position: p2, shape: shape, route: route)
+    }
+
+    @ViewBuilder
+    func orthogonalEndpointKnob(
+        shapeID: UUID,
+        isStart: Bool,
+        position: CGPoint,
+        shape: ShapeObject,
+        route: [Vec2]
+    ) -> some View {
+        let existing = document.shapes.first(where: { $0.id == shapeID })
+        ZStack {
+            Circle()
+                .fill(Color.orange)
+                .frame(width: 16, height: 16)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 6, height: 6)
+        }
+        .overlay(Circle().stroke(Color.white, lineWidth: 1.8))
+        .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+        .contentShape(Circle().inset(by: -14))
+        .gesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                .onChanged { val in
+                    focusPane()
+                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                    if arrowDragStart == nil {
+                        pushUndoSnapshot()
+                        arrowDragStart = (
+                            route.first ?? shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y),
+                            route.last ?? shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY),
+                            nil
+                        )
+                    }
+                    guard let base = arrowDragStart else { return }
+                    let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
+                    let rawTarget = isStart ? (base.start + delta) : (base.end + delta)
+                    let oppositePt = isStart ? base.end : base.start
+                    let snapTol = 14.0 / Double(max(viewport.zoom, 0.25))
+                    let snapCand = UniversalConnectorHelper.findSnapCandidate(
+                        at: rawTarget,
+                        in: document,
+                        excludingShapeID: shapeID,
+                        oppositeEndpoint: oppositePt,
+                        edgeSnapRadius: snapTol,
+                        bodyMargin: snapTol * 0.85
+                    )
+                    arrowSnapIndicator = snapCand
+                    let curPending = (arrowPendingAttachments?.shapeID == shapeID) ? arrowPendingAttachments : nil
+                    let prevStartAtt = curPending?.start ?? existing?.startAttachment
+                    let prevEndAtt = curPending?.end ?? existing?.endAttachment
+                    arrowPendingAttachments = isStart
+                        ? (shapeID, snapCand?.attachment, prevEndAtt)
+                        : (shapeID, prevStartAtt, snapCand?.attachment)
+
+                    var nextS = isStart ? (snapCand?.snappedPoint ?? rawTarget) : base.start
+                    var nextE = isStart ? base.end : (snapCand?.snappedPoint ?? rawTarget)
+                    if snapCand == nil, document.layoutMode != .whiteboard {
+                        let bounds = pageBoundsRect(forPageIndex: existing?.pageIndex ?? shape.pageIndex)
+                        if isStart { nextS = clampedShapePoint(nextS, within: bounds) }
+                        else { nextE = clampedShapePoint(nextE, within: bounds) }
+                    }
+                    let fixedAtt = isStart ? prevEndAtt : prevStartAtt
+                    let hf = fixedAtt.map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
+                    let nextRoute = OrthogonalConnectorRouter.anchoredRoute(start: nextS, end: nextE, horizontalFirst: hf)
+                    liveArrowTransform = (shapeID, nextRoute.first ?? nextS, nextRoute.last ?? nextE, nil)
+                    liveOrthogonalRoute = (shapeID, nextRoute)
+                }
+                .onEnded { _ in
+                    commitDirectArrowTransform(shapeID: shapeID)
+                }
+        )
+        .position(x: position.x, y: position.y)
+    }
+
+    @ViewBuilder
+    func orthogonalMidpointKnob(
+        shapeID: UUID,
+        index: Int,
+        position: CGPoint,
+        shape: ShapeObject,
+        route: [Vec2]
+    ) -> some View {
+        ZStack {
+            Circle()
+                .fill(Color.orange)
+                .frame(width: 14, height: 14)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 5, height: 5)
+        }
+        .overlay(Circle().stroke(Color.white, lineWidth: 1.6))
+        .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
+        .contentShape(Circle().inset(by: -14))
+        .gesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                .onChanged { val in
+                    focusPane()
+                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                    if orthogonalSegmentDragStart == nil {
+                        pushUndoSnapshot()
+                        orthogonalSegmentDragStart = (shapeID, route, index)
+                    }
+                    guard let base = orthogonalSegmentDragStart else { return }
+                    let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
+                    let next = OrthogonalConnectorRouter.slideSegment(base.route, index: base.index, delta: delta)
+                    liveOrthogonalRoute = (shapeID, next)
+                }
+                .onEnded { _ in
+                    commitOrthogonalSegmentSlide(shapeID: shapeID)
                 }
         )
         .position(x: position.x, y: position.y)

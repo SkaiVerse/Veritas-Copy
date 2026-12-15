@@ -386,6 +386,7 @@ extension VeritasCanvasPaneView {
             editingShapeLabelID = nil
             liveShapeTransform = nil
             liveArrowTransform = nil
+            liveOrthogonalRoute = nil
             arrowDragStart = nil
         }
         if newTool != .textBox {
@@ -457,6 +458,7 @@ extension VeritasCanvasPaneView {
         committedWhiteboardPDFOverrides.removeAll()
         liveShapeTransform = nil
         liveArrowTransform = nil
+            liveOrthogonalRoute = nil
         liveStickerTransform = nil
         stickerRotateStartAngle = nil
         liveWhiteboardPDFRect = nil
@@ -621,6 +623,7 @@ extension VeritasCanvasPaneView {
             case .hexagon: return "hexagon"
             case .connector: return "line.diagonal"
             case .arrow: return "arrow.up.right"
+            case .orthogonalArrow: return "arrow.turn.down.right"
             case .rectangle: return "square"
             }
         }()
@@ -633,6 +636,7 @@ extension VeritasCanvasPaneView {
                 Button("Triangle") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .triangle, sides: nil, cornerRadius: 0) } }
                 Button("Diamond") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .diamond, sides: nil, cornerRadius: 0) } }
                 Button("Star") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .star, sides: nil, cornerRadius: 0) } }
+                Button("Elbow Arrow") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .orthogonalArrow, sides: nil, cornerRadius: OrthogonalConnectorRouter.defaultCornerRadius) } }
                 Divider()
                 Menu("Polygon Sides") {
                     ForEach([5, 6, 7, 8], id: \.self) { sides in
@@ -716,7 +720,7 @@ extension VeritasCanvasPaneView {
             }
             .buttonStyle(.plain)
 
-            if let shape, shape.kind != .arrow && shape.kind != .connector {
+            if let shape, !shape.isConnectorLike {
                 Button {
                     convertShapesToMindMap(rootShapeID: shapeID, explicitShapeIDs: nil)
                 } label: {
@@ -732,7 +736,7 @@ extension VeritasCanvasPaneView {
 
             // 6. More (To Mind Map, Mirror H/V, Lock, Layer Order)
             Menu {
-                if let shape, shape.kind != .arrow && shape.kind != .connector {
+                if let shape, !shape.isConnectorLike {
                     Button {
                         convertShapesToMindMap(rootShapeID: shapeID, explicitShapeIDs: nil)
                     } label: {
@@ -767,6 +771,7 @@ extension VeritasCanvasPaneView {
                         pushUndoSnapshot()
                         document.shapes[i].controlPoint = nil
                         liveArrowTransform = nil
+                        liveOrthogonalRoute = nil
                         document.modifiedAt = Date()
                         onSaveDocument(document)
                     }
@@ -883,6 +888,7 @@ extension VeritasCanvasPaneView {
                 editingShapeLabelID = nil
                 liveShapeTransform = nil
                 liveArrowTransform = nil
+            liveOrthogonalRoute = nil
                 arrowDragStart = nil
                 document.modifiedAt = Date()
                 onSaveDocument(document)
@@ -901,6 +907,7 @@ extension VeritasCanvasPaneView {
                 editingShapeLabelID = nil
                 liveShapeTransform = nil
                 liveArrowTransform = nil
+            liveOrthogonalRoute = nil
                 arrowDragStart = nil
                 onSaveDocument(document)
             } label: {
@@ -1185,7 +1192,18 @@ extension VeritasCanvasPaneView {
         document.shapes[idx].kind = kind
         document.shapes[idx].customVertices = nil
         document.shapes[idx].polygonSides = sides
-        document.shapes[idx].cornerRadius = cornerRadius
+        document.shapes[idx].cornerRadius = (kind == .orthogonalArrow && cornerRadius <= 0)
+            ? OrthogonalConnectorRouter.defaultCornerRadius
+            : cornerRadius
+        if kind == .orthogonalArrow {
+            if document.shapes[idx].lineStart == nil || document.shapes[idx].lineEnd == nil {
+                let r = document.shapes[idx].rect
+                document.shapes[idx].lineStart = Vec2(r.minX, r.minY)
+                document.shapes[idx].lineEnd = Vec2(r.maxX, r.maxY)
+            }
+        } else {
+            document.shapes[idx].orthogonalWaypoints = nil
+        }
         document.modifiedAt = Date()
         onSaveDocument(document)
     }
@@ -1219,6 +1237,9 @@ extension VeritasCanvasPaneView {
         }
         if let cp = copy.controlPoint {
             copy.controlPoint = cp + Vec2(28, 28)
+        }
+        if let way = copy.orthogonalWaypoints {
+            copy.orthogonalWaypoints = way.map { $0 + Vec2(28, 28) }
         }
         copy.isLocked = false
         document.shapes.append(copy)
@@ -2089,6 +2110,7 @@ extension VeritasCanvasPaneView {
                 Button("Triangle") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .triangle, sides: nil, cornerRadius: 0) } }
                 Button("Diamond") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .diamond, sides: nil, cornerRadius: 0) } }
                 Button("Star") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .star, sides: nil, cornerRadius: 0) } }
+                Button("Elbow Arrow") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .orthogonalArrow, sides: nil, cornerRadius: OrthogonalConnectorRouter.defaultCornerRadius) } }
             } label: {
                 Image(systemName: "square.on.circle")
                     .font(VeritasFloatingPillMetrics.iconFont)
@@ -2380,7 +2402,7 @@ extension VeritasCanvasPaneView {
             }
 
             let lassoConvertibleShapes = document.shapes.contains {
-                lassoSelectedShapeIDs.contains($0.id) && $0.kind != .arrow && $0.kind != .connector
+                lassoSelectedShapeIDs.contains($0.id) && !$0.isConnectorLike
             }
             if lassoConvertibleShapes {
                 Button {
@@ -3733,6 +3755,7 @@ extension VeritasCanvasPaneView {
         liveWhiteboardPDFRect = nil
         liveShapeTransform = nil
         liveArrowTransform = nil
+            liveOrthogonalRoute = nil
         clearLassoSelection()
 
         // Single tap only clears: the Paste pill is long-press-only (the
@@ -4285,7 +4308,22 @@ extension VeritasCanvasPaneView {
                 }
                 let finalStart = document.shapes[idx].lineStart ?? newStart
                 let finalEnd = document.shapes[idx].lineEnd ?? newEnd
-                document.shapes[idx].rect = arrowBoundingRect(start: finalStart, end: finalEnd, control: document.shapes[idx].controlPoint)
+                if document.shapes[idx].kind == .orthogonalArrow {
+                    if let live = liveOrthogonalRoute, live.id == shapeID, live.points.count >= 2 {
+                        document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: live.points)
+                    } else if let way = document.shapes[idx].orthogonalWaypoints, !way.isEmpty {
+                        let shifted = way.map { $0 + delta }
+                        document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.validatedRoute(
+                            start: finalStart,
+                            end: finalEnd,
+                            interior: shifted
+                        ) != nil ? shifted : nil
+                    }
+                    let route = UniversalConnectorHelper.orthogonalRoute(for: document.shapes[idx])
+                    document.shapes[idx].rect = UniversalConnectorHelper.arrowBoundingRect(points: route)
+                } else {
+                    document.shapes[idx].rect = arrowBoundingRect(start: finalStart, end: finalEnd, control: document.shapes[idx].controlPoint)
+                }
                 document.shapes[idx].pageIndex = pageIndex(at: (finalStart + finalEnd) * 0.5)
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &document.shapes[idx],
@@ -4306,6 +4344,39 @@ extension VeritasCanvasPaneView {
         DispatchQueue.main.async {
             if arrowDragStart == nil && liveArrowTransform?.id == shapeID {
                 liveArrowTransform = nil
+            }
+            if orthogonalSegmentDragStart == nil && liveOrthogonalRoute?.id == shapeID {
+                liveOrthogonalRoute = nil
+            }
+        }
+    }
+
+    /// Commits a live orthogonal segment slide (orange midpoint handle) as one undo step.
+    func commitOrthogonalSegmentSlide(shapeID: UUID) {
+        if let live = liveOrthogonalRoute, live.id == shapeID, live.points.count >= 2,
+           let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) {
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                document.shapes[idx].lineStart = live.points.first
+                document.shapes[idx].lineEnd = live.points.last
+                document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: live.points)
+                document.shapes[idx].rect = UniversalConnectorHelper.arrowBoundingRect(points: live.points)
+                if let s = live.points.first, let e = live.points.last {
+                    document.shapes[idx].pageIndex = pageIndex(at: (s + e) * 0.5)
+                }
+                document.modifiedAt = Date()
+            }
+            onSaveDocument(document)
+        }
+        orthogonalSegmentDragStart = nil
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+            VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+        }
+        DispatchQueue.main.async {
+            if orthogonalSegmentDragStart == nil && liveOrthogonalRoute?.id == shapeID {
+                liveOrthogonalRoute = nil
             }
         }
     }
@@ -4654,6 +4725,9 @@ extension VeritasCanvasPaneView {
                 if let cp = updatedDoc.shapes[i].controlPoint {
                     updatedDoc.shapes[i].controlPoint = cp + d
                 }
+                if let way = updatedDoc.shapes[i].orthogonalWaypoints {
+                    updatedDoc.shapes[i].orthogonalWaypoints = way.map { $0 + d }
+                }
                 for eIdx in updatedDoc.shapes[i].erasedPaths.indices {
                     updatedDoc.shapes[i].erasedPaths[eIdx].points = updatedDoc.shapes[i].erasedPaths[eIdx].points.map { $0 + d }
                 }
@@ -4885,6 +4959,9 @@ extension VeritasCanvasPaneView {
             if let cp = document.shapes[i].controlPoint {
                 document.shapes[i].controlPoint = reflect(cp)
             }
+            if let way = document.shapes[i].orthogonalWaypoints {
+                document.shapes[i].orthogonalWaypoints = way.map { reflect($0) }
+            }
             for eIdx in document.shapes[i].erasedPaths.indices {
                 document.shapes[i].erasedPaths[eIdx].points = document.shapes[i].erasedPaths[eIdx].points.map { reflect($0) }
             }
@@ -4942,6 +5019,10 @@ extension VeritasCanvasPaneView {
             }
             if let cp = document.shapes[i].controlPoint {
                 document.shapes[i].controlPoint = rotPt(cp)
+            }
+            if document.shapes[i].kind == .orthogonalArrow {
+                // Rotated elbows are no longer axis-aligned; let the router regenerate cleanly.
+                document.shapes[i].orthogonalWaypoints = nil
             }
             for eIdx in document.shapes[i].erasedPaths.indices {
                 document.shapes[i].erasedPaths[eIdx].points = document.shapes[i].erasedPaths[eIdx].points.map { rotPt($0) }
@@ -5235,6 +5316,9 @@ extension VeritasCanvasPaneView {
             }
             if let cp = sh.controlPoint {
                 sh.controlPoint = cp + off
+            }
+            if let way = sh.orthogonalWaypoints {
+                sh.orthogonalWaypoints = way.map { $0 + off }
             }
             for idx in sh.erasedPaths.indices {
                 sh.erasedPaths[idx].points = sh.erasedPaths[idx].points.map { $0 + off }
@@ -5537,6 +5621,9 @@ extension VeritasCanvasPaneView {
             }
             if let cp = copy.controlPoint {
                 copy.controlPoint = cp + offset
+            }
+            if let way = copy.orthogonalWaypoints {
+                copy.orthogonalWaypoints = way.map { $0 + offset }
             }
             for eIdx in copy.erasedPaths.indices {
                 copy.erasedPaths[eIdx].points = copy.erasedPaths[eIdx].points.map { $0 + offset }
@@ -6151,8 +6238,8 @@ extension VeritasCanvasPaneView {
     }
 
     func convertShapesToMindMap(rootShapeID: UUID?, explicitShapeIDs: Set<UUID>?) {
-        let closedShapes = document.shapes.filter { $0.kind != .arrow && $0.kind != .connector }
-        let connectors = document.shapes.filter { $0.kind == .arrow || $0.kind == .connector }
+        let closedShapes = document.shapes.filter { !$0.isConnectorLike }
+        let connectors = document.shapes.filter { $0.isConnectorLike }
         guard !closedShapes.isEmpty else { return }
 
         func pointToRectDistance(_ p: Vec2, _ r: RectD) -> Double {
@@ -7178,6 +7265,9 @@ extension VeritasCanvasPaneView {
             if let ls = doc.shapes[shIdx].lineStart { doc.shapes[shIdx].lineStart = rotatePt(ls) }
             if let le = doc.shapes[shIdx].lineEnd { doc.shapes[shIdx].lineEnd = rotatePt(le) }
             if let cp = doc.shapes[shIdx].controlPoint { doc.shapes[shIdx].controlPoint = rotatePt(cp) }
+            if doc.shapes[shIdx].kind == .orthogonalArrow {
+                doc.shapes[shIdx].orthogonalWaypoints = nil
+            }
             for eIdx in doc.shapes[shIdx].erasedPaths.indices {
                 doc.shapes[shIdx].erasedPaths[eIdx].points = doc.shapes[shIdx].erasedPaths[eIdx].points.map(rotatePt)
             }
@@ -7279,6 +7369,9 @@ extension VeritasCanvasPaneView {
             }
             if let cp = document.shapes[i].controlPoint {
                 document.shapes[i].controlPoint = cp + d
+            }
+            if let way = document.shapes[i].orthogonalWaypoints {
+                document.shapes[i].orthogonalWaypoints = way.map { $0 + d }
             }
             for eIdx in document.shapes[i].erasedPaths.indices {
                 document.shapes[i].erasedPaths[eIdx].points = document.shapes[i].erasedPaths[eIdx].points.map { $0 + d }

@@ -467,6 +467,7 @@ public enum CanvasSelectionTransforms {
                 if let ls = doc.shapes[i].lineStart { doc.shapes[i].lineStart = ls + d }
                 if let le = doc.shapes[i].lineEnd { doc.shapes[i].lineEnd = le + d }
                 if let cp = doc.shapes[i].controlPoint { doc.shapes[i].controlPoint = cp + d }
+                if let way = doc.shapes[i].orthogonalWaypoints { doc.shapes[i].orthogonalWaypoints = way.map { $0 + d } }
                 for eIdx in doc.shapes[i].erasedPaths.indices {
                     doc.shapes[i].erasedPaths[eIdx].points = doc.shapes[i].erasedPaths[eIdx].points.map { $0 + d }
                 }
@@ -662,6 +663,7 @@ public enum CanvasSelectionTransforms {
                 if let ls = base.lineStart { shape.lineStart = map(ls) }
                 if let le = base.lineEnd { shape.lineEnd = map(le) }
                 if let cp = base.controlPoint { shape.controlPoint = map(cp) }
+                if let way = base.orthogonalWaypoints { shape.orthogonalWaypoints = way.map { map($0) } }
                 for eIdx in shape.erasedPaths.indices {
                     shape.erasedPaths[eIdx].points = shape.erasedPaths[eIdx].points.map { map($0) }
                 }
@@ -886,8 +888,13 @@ public enum CanvasSelectionTransforms {
     }
 
     /// Tight axis-aligned canvas bounding rect for any shape, accounting for
-    /// `.arrow`/`.connector` endpoints (plus quadratic bend extremum) and closed-shape rotation.
+    /// connector endpoints/elbow waypoints (plus quadratic bend extremum) and closed-shape rotation.
     public static func tightBoundingRect(for shape: ShapeObject) -> RectD {
+        if shape.kind == .orthogonalArrow {
+            let route = UniversalConnectorHelper.orthogonalRoute(for: shape)
+            let pad = max(4.0, shape.strokeWidth * 0.6)
+            return RectD.bounding(points: route, padding: pad)
+        }
         if shape.kind == .arrow || shape.kind == .connector {
             let s = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
             let e = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
@@ -997,6 +1004,23 @@ public enum UniversalConnectorHelper {
         public let targetRect: RectD
         public let targetRotation: Double
         public let anchorEdgePoints: [(edge: ConnectorAnchorEdge, point: Vec2)]
+        public let cornerPoints: [(normalized: Vec2, point: Vec2)]
+
+        public init(
+            attachment: ArrowEndpointAttachment,
+            snappedPoint: Vec2,
+            targetRect: RectD,
+            targetRotation: Double,
+            anchorEdgePoints: [(edge: ConnectorAnchorEdge, point: Vec2)],
+            cornerPoints: [(normalized: Vec2, point: Vec2)] = []
+        ) {
+            self.attachment = attachment
+            self.snappedPoint = snappedPoint
+            self.targetRect = targetRect
+            self.targetRotation = targetRotation
+            self.anchorEdgePoints = anchorEdgePoints
+            self.cornerPoints = cornerPoints
+        }
     }
 
     public static func whiteboardPDFRect(for page: VeritasPage) -> RectD {
@@ -1140,12 +1164,39 @@ public enum UniversalConnectorHelper {
         }
     }
 
+    /// Four rotated corners expressed as normalized local anchors (`±0.5` on each axis).
+    public static func cornerAnchorPoints(for rect: RectD, rotation: Double = 0) -> [(normalized: Vec2, point: Vec2)] {
+        let corners: [Vec2] = [
+            Vec2(-0.5, -0.5),
+            Vec2(0.5, -0.5),
+            Vec2(0.5, 0.5),
+            Vec2(-0.5, 0.5)
+        ]
+        return corners.map { ($0, worldPoint(on: rect, rotation: rotation, normalized: $0)) }
+    }
+
+    /// Converts a normalized local anchor (`-0.5...0.5`) into world space, honoring rotation.
+    public static func worldPoint(on rect: RectD, rotation: Double, normalized: Vec2) -> Vec2 {
+        let lx = normalized.x * rect.width
+        let ly = normalized.y * rect.height
+        let cx = rect.midX
+        let cy = rect.midY
+        guard abs(rotation) > 1e-4 else { return Vec2(cx + lx, cy + ly) }
+        let cosR = cos(rotation)
+        let sinR = sin(rotation)
+        return Vec2(cx + lx * cosR - ly * sinR, cy + lx * sinR + ly * cosR)
+    }
+
     public static func anchorPoint(
         on rect: RectD,
         rotation: Double = 0,
         anchor: ConnectorAnchorEdge,
+        normalizedAnchor: Vec2? = nil,
         towards oppositePoint: Vec2? = nil
     ) -> Vec2 {
+        if let normalized = normalizedAnchor {
+            return worldPoint(on: rect, rotation: rotation, normalized: normalized)
+        }
         let anchors = edgeAnchorPoints(for: rect, rotation: rotation)
         switch anchor {
         case .top, .right, .bottom, .left:
@@ -1165,7 +1216,28 @@ public enum UniversalConnectorHelper {
         guard let geom = targetGeometry(id: attachment.targetID, kind: attachment.targetKind, in: doc, overrides: overrides) else {
             return nil
         }
-        return anchorPoint(on: geom.rect, rotation: geom.rotation, anchor: attachment.anchor, towards: oppositePoint)
+        return anchorPoint(
+            on: geom.rect,
+            rotation: geom.rotation,
+            anchor: attachment.anchor,
+            normalizedAnchor: attachment.normalizedAnchor,
+            towards: oppositePoint
+        )
+    }
+
+    /// Full orthogonal route for an `.orthogonalArrow` using its already-resolved endpoints.
+    public static func orthogonalRoute(for shape: ShapeObject) -> [Vec2] {
+        let start = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+        let end = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+        let horizontalFirst = shape.startAttachment
+            .map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
+        return OrthogonalConnectorRouter.route(
+            start: start,
+            end: end,
+            manualInterior: shape.orthogonalWaypoints,
+            horizontalFirst: horizontalFirst,
+            usesAnchoredRoute: shape.startAttachment != nil || shape.endAttachment != nil
+        )
     }
 
     public static func resolvedEndpoints(
@@ -1253,7 +1325,7 @@ public enum UniversalConnectorHelper {
         for img in doc.images {
             items.append((img.id, .image, img.rect, 0, img.zOrder))
         }
-        for sh in doc.shapes where sh.id != excludingShapeID && sh.kind != .arrow && sh.kind != .connector {
+        for sh in doc.shapes where sh.id != excludingShapeID && !sh.isConnectorLike {
             items.append((sh.id, .shape, sh.rect, sh.rotation, sh.zOrder))
         }
         if doc.layoutMode == .whiteboard {
@@ -1274,16 +1346,39 @@ public enum UniversalConnectorHelper {
             guard hitRect.contains(localPt) else { continue }
 
             let anchors = edgeAnchorPoints(for: item.rect, rotation: item.rotation)
-            if let nearestEdge = anchors.min(by: { $0.point.distance(to: point) < $1.point.distance(to: point) }),
-               nearestEdge.point.distance(to: point) <= edgeSnapRadius {
-                let att = ArrowEndpointAttachment(targetID: item.id, targetKind: item.kind, anchor: nearestEdge.edge)
-                return SnapCandidate(
-                    attachment: att,
-                    snappedPoint: nearestEdge.point,
-                    targetRect: item.rect,
-                    targetRotation: item.rotation,
-                    anchorEdgePoints: anchors
-                )
+            let corners = cornerAnchorPoints(for: item.rect, rotation: item.rotation)
+            let nearestEdge = anchors.min(by: { $0.point.distance(to: point) < $1.point.distance(to: point) })
+            let nearestCorner = corners.min(by: { $0.point.distance(to: point) < $1.point.distance(to: point) })
+            let edgeDist = nearestEdge?.point.distance(to: point) ?? .greatestFiniteMagnitude
+            let cornerDist = nearestCorner?.point.distance(to: point) ?? .greatestFiniteMagnitude
+            if min(edgeDist, cornerDist) <= edgeSnapRadius {
+                if cornerDist < edgeDist, let corner = nearestCorner {
+                    let att = ArrowEndpointAttachment(
+                        targetID: item.id,
+                        targetKind: item.kind,
+                        anchor: .auto,
+                        normalizedAnchor: corner.normalized
+                    )
+                    return SnapCandidate(
+                        attachment: att,
+                        snappedPoint: corner.point,
+                        targetRect: item.rect,
+                        targetRotation: item.rotation,
+                        anchorEdgePoints: anchors,
+                        cornerPoints: corners
+                    )
+                }
+                if let edge = nearestEdge {
+                    let att = ArrowEndpointAttachment(targetID: item.id, targetKind: item.kind, anchor: edge.edge)
+                    return SnapCandidate(
+                        attachment: att,
+                        snappedPoint: edge.point,
+                        targetRect: item.rect,
+                        targetRotation: item.rotation,
+                        anchorEdgePoints: anchors,
+                        cornerPoints: corners
+                    )
+                }
             }
 
             let autoPt = anchorPoint(on: item.rect, rotation: item.rotation, anchor: .auto, towards: oppositeEndpoint ?? point)
@@ -1293,7 +1388,8 @@ public enum UniversalConnectorHelper {
                 snappedPoint: autoPt,
                 targetRect: item.rect,
                 targetRotation: item.rotation,
-                anchorEdgePoints: anchors
+                anchorEdgePoints: anchors,
+                cornerPoints: corners
             )
         }
         return nil
@@ -1305,6 +1401,11 @@ public enum UniversalConnectorHelper {
         return RectD(x: b.x, y: b.y, width: max(16.0, b.width), height: max(16.0, b.height))
     }
 
+    public static func arrowBoundingRect(points: [Vec2]) -> RectD {
+        let b = RectD.bounding(points: points, padding: 6.0)
+        return RectD(x: b.x, y: b.y, width: max(16.0, b.width), height: max(16.0, b.height))
+    }
+
     /// Recomputes coordinates & bounding rects for all attached arrows in `doc`,
     /// preserving attachment links while detaching if the referenced target was removed.
     public static func syncAttachedArrows(
@@ -1312,7 +1413,7 @@ public enum UniversalConnectorHelper {
         pageIndexForPoint: ((Vec2) -> Int)? = nil
     ) {
         for i in doc.shapes.indices {
-            guard doc.shapes[i].kind == .arrow || doc.shapes[i].kind == .connector else { continue }
+            guard doc.shapes[i].isConnectorLike else { continue }
             var shape = doc.shapes[i]
             var didChangeAttachment = false
 
@@ -1331,17 +1432,30 @@ public enum UniversalConnectorHelper {
             let oldStart = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
             let oldEnd = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
             let resolved = resolvedEndpoints(for: shape, in: doc, overrides: nil)
+            let d = ((resolved.start - oldStart) + (resolved.end - oldEnd)) * 0.5
 
             shape.lineStart = resolved.start
             shape.lineEnd = resolved.end
             shape.controlPoint = resolved.control
-            shape.rect = arrowBoundingRect(start: resolved.start, end: resolved.end, control: resolved.control)
+            if shape.kind == .orthogonalArrow {
+                if let waypoints = shape.orthogonalWaypoints, !waypoints.isEmpty {
+                    let shifted = waypoints.map { $0 + d }
+                    shape.orthogonalWaypoints = OrthogonalConnectorRouter.validatedRoute(
+                        start: resolved.start,
+                        end: resolved.end,
+                        interior: shifted
+                    ) != nil ? shifted : nil
+                }
+                let route = orthogonalRoute(for: shape)
+                shape.rect = arrowBoundingRect(points: route)
+            } else {
+                shape.rect = arrowBoundingRect(start: resolved.start, end: resolved.end, control: resolved.control)
+            }
             if let pIdxFn = pageIndexForPoint {
                 let mid = (resolved.start + resolved.end) * 0.5
                 shape.pageIndex = pIdxFn(mid)
             }
             if !shape.erasedPaths.isEmpty {
-                let d = ((resolved.start - oldStart) + (resolved.end - oldEnd)) * 0.5
                 if abs(d.x) > 1e-4 || abs(d.y) > 1e-4 {
                     for eIdx in shape.erasedPaths.indices {
                         shape.erasedPaths[eIdx].points = shape.erasedPaths[eIdx].points.map { $0 + d }

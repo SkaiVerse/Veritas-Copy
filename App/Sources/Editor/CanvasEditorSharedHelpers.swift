@@ -1057,7 +1057,20 @@ enum CanvasShapeEraserHelper {
 
     static func shapeIntersectsEraseSegment(_ shape: ShapeObject, a: Vec2, b: Vec2, radius: Double) -> Bool {
         let hitR = radius + max(shape.strokeWidth * 0.5, 4.0)
-        if shape.kind == .connector || shape.kind == .arrow {
+        if shape.isConnectorLike {
+            if shape.kind == .orthogonalArrow {
+                let route = UniversalConnectorHelper.orthogonalRoute(for: shape)
+                guard route.count >= 2 else { return false }
+                let samples = max(2, Int(ceil(a.distance(to: b) / max(2.0, hitR * 0.5))))
+                for s in 0...samples {
+                    let tSeg = Double(s) / Double(samples)
+                    let q = Vec2(a.x + (b.x - a.x) * tSeg, a.y + (b.y - a.y) * tSeg)
+                    for k in 1..<route.count where HoldToSnapRecognizer.pointToSegmentDistance(q, route[k - 1], route[k]) <= hitR {
+                        return true
+                    }
+                }
+                return false
+            }
             let p1 = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
             let p2 = shape.lineEnd ?? Vec2(shape.rect.x + shape.rect.width, shape.rect.y + shape.rect.height)
             let samples = max(2, Int(ceil(a.distance(to: b) / max(2.0, hitR * 0.5))))
@@ -1174,15 +1187,24 @@ enum CanvasShapeEraserHelper {
 
         for shape in document.shapes.reversed() {
             let hitWidth = max(28.0 / zoomScale, shape.strokeWidth + 14.0)
-            if shape.kind == .connector || shape.kind == .arrow {
-                let p1 = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
-                let p2 = shape.lineEnd ?? Vec2(shape.rect.x + shape.rect.width, shape.rect.y + shape.rect.height)
-                let cgPath = CGMutablePath()
-                cgPath.move(to: CGPoint(x: p1.x, y: p1.y))
-                if let cp = shape.controlPoint {
-                    cgPath.addQuadCurve(to: CGPoint(x: p2.x, y: p2.y), control: CGPoint(x: cp.x, y: cp.y))
+            if shape.isConnectorLike {
+                let cgPath: CGPath
+                if shape.kind == .orthogonalArrow {
+                    cgPath = OrthogonalConnectorRouter.polylineCGPath(
+                        UniversalConnectorHelper.orthogonalRoute(for: shape),
+                        transform: { CGPoint(x: $0.x, y: $0.y) }
+                    )
                 } else {
-                    cgPath.addLine(to: CGPoint(x: p2.x, y: p2.y))
+                    let p1 = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+                    let p2 = shape.lineEnd ?? Vec2(shape.rect.x + shape.rect.width, shape.rect.y + shape.rect.height)
+                    let mutable = CGMutablePath()
+                    mutable.move(to: CGPoint(x: p1.x, y: p1.y))
+                    if let cp = shape.controlPoint {
+                        mutable.addQuadCurve(to: CGPoint(x: p2.x, y: p2.y), control: CGPoint(x: cp.x, y: cp.y))
+                    } else {
+                        mutable.addLine(to: CGPoint(x: p2.x, y: p2.y))
+                    }
+                    cgPath = mutable
                 }
                 let stroked = cgPath.copy(strokingWithWidth: CGFloat(hitWidth), lineCap: .round, lineJoin: .round, miterLimit: 4.0)
                 if stroked.contains(cgPt) {
@@ -1339,7 +1361,7 @@ enum StickerMiniCanvasAttachmentHelper {
         // never a world-space box by an additional `shape.rotation`.
         let boundsRect: RectD
         let boundsRotation: Double
-        if shape.kind == .connector || shape.kind == .arrow {
+        if shape.isConnectorLike {
             boundsRect = CanvasSelectionTransforms.tightBoundingRect(for: shape)
             boundsRotation = 0
         } else {

@@ -2096,6 +2096,7 @@ public struct PageManagerDrawer: View {
             if let p = shape.lineStart { shape.lineStart = p + offset }
             if let p = shape.lineEnd { shape.lineEnd = p + offset }
             if let p = shape.controlPoint { shape.controlPoint = p + offset }
+            if let way = shape.orthogonalWaypoints { shape.orthogonalWaypoints = way.map { $0 + offset } }
             for eIdx in shape.erasedPaths.indices {
                 shape.erasedPaths[eIdx].points = shape.erasedPaths[eIdx].points.map { $0 + offset }
             }
@@ -2180,6 +2181,7 @@ public struct PageManagerDrawer: View {
             if let p = doc.shapes[i].lineStart { doc.shapes[i].lineStart = Vec2(p.x, p.y + deltaY) }
             if let p = doc.shapes[i].lineEnd { doc.shapes[i].lineEnd = Vec2(p.x, p.y + deltaY) }
             if let p = doc.shapes[i].controlPoint { doc.shapes[i].controlPoint = Vec2(p.x, p.y + deltaY) }
+            if let way = doc.shapes[i].orthogonalWaypoints { doc.shapes[i].orthogonalWaypoints = way.map { Vec2($0.x, $0.y + deltaY) } }
             for eIdx in doc.shapes[i].erasedPaths.indices {
                 doc.shapes[i].erasedPaths[eIdx].points = doc.shapes[i].erasedPaths[eIdx].points.map { Vec2($0.x, $0.y + deltaY) }
             }
@@ -2291,6 +2293,7 @@ public struct PageManagerDrawer: View {
             if let p = doc.shapes[i].lineStart { doc.shapes[i].lineStart = Vec2(p.x, p.y + m.delta) }
             if let p = doc.shapes[i].lineEnd { doc.shapes[i].lineEnd = Vec2(p.x, p.y + m.delta) }
             if let p = doc.shapes[i].controlPoint { doc.shapes[i].controlPoint = Vec2(p.x, p.y + m.delta) }
+            if let way = doc.shapes[i].orthogonalWaypoints { doc.shapes[i].orthogonalWaypoints = way.map { Vec2($0.x, $0.y + m.delta) } }
             for eIdx in doc.shapes[i].erasedPaths.indices {
                 doc.shapes[i].erasedPaths[eIdx].points = doc.shapes[i].erasedPaths[eIdx].points.map { Vec2($0.x, $0.y + m.delta) }
             }
@@ -3366,8 +3369,44 @@ private struct PageDrawerThumbnailView: View {
                 }
             }
 
-            // 3. Shapes on this page
+            // 3. Shapes & connectors on this page
             for sh in pageShapes {
+                let strokeCol = (!hasPDF && isDarkPaper) ? sh.strokeColor.invertedForDarkPaper() : sh.strokeColor
+                if sh.isConnectorLike {
+                    let route: [Vec2]
+                    if sh.kind == .orthogonalArrow {
+                        route = UniversalConnectorHelper.orthogonalRoute(for: sh)
+                    } else {
+                        let s = sh.lineStart ?? Vec2(sh.rect.x, sh.rect.y)
+                        let e = sh.lineEnd ?? Vec2(sh.rect.maxX, sh.rect.maxY)
+                        route = [s, e]
+                    }
+                    guard route.count >= 2 else { continue }
+                    let pts = route.map { CGPoint(x: $0.x * scale, y: ($0.y - pageYOffset) * scale) }
+                    cg.setStrokeColor(UIColor(rgba: strokeCol).cgColor)
+                    cg.setLineWidth(max(0.75, CGFloat(sh.strokeWidth * scale)))
+                    cg.setLineCap(.round)
+                    cg.setLineJoin(.round)
+                    cg.beginPath()
+                    cg.move(to: pts[0])
+                    for p in pts.dropFirst() { cg.addLine(to: p) }
+                    if (sh.kind == .arrow || sh.kind == .orthogonalArrow), pts.count >= 2 {
+                        let a = pts[pts.count - 2]
+                        let b = pts[pts.count - 1]
+                        let dx = b.x - a.x
+                        let dy = b.y - a.y
+                        let len = hypot(dx, dy)
+                        if len > 1 {
+                            let ang = atan2(dy, dx)
+                            let head = min(max(2.5, CGFloat(sh.strokeWidth * scale) * 3.4), len * 0.45)
+                            cg.move(to: CGPoint(x: b.x - head * cos(ang - 0.52), y: b.y - head * sin(ang - 0.52)))
+                            cg.addLine(to: b)
+                            cg.addLine(to: CGPoint(x: b.x - head * cos(ang + 0.52), y: b.y - head * sin(ang + 0.52)))
+                        }
+                    }
+                    cg.strokePath()
+                    continue
+                }
                 let r = CGRect(
                     x: sh.rect.x * scale,
                     y: (sh.rect.y - pageYOffset) * scale,
@@ -3379,8 +3418,7 @@ private struct PageDrawerThumbnailView: View {
                     cg.setFillColor(UIColor(rgba: col).cgColor)
                     if sh.kind == .circle { cg.fillEllipse(in: r) } else { cg.fill(r) }
                 }
-                let col = (!hasPDF && isDarkPaper) ? sh.strokeColor.invertedForDarkPaper() : sh.strokeColor
-                cg.setStrokeColor(UIColor(rgba: col).cgColor)
+                cg.setStrokeColor(UIColor(rgba: strokeCol).cgColor)
                 cg.setLineWidth(max(0.75, CGFloat(sh.strokeWidth * scale)))
                 if sh.kind == .circle { cg.strokeEllipse(in: r) } else { cg.stroke(r) }
             }

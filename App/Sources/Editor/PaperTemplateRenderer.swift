@@ -16,6 +16,7 @@ public struct PaperCanvasUnderlayView: View {
     public let stickersDirectory: URL?
     public let liveShapeOverride: (id: UUID, rect: RectD, rotation: Double)?
     public let liveArrowOverride: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)?
+    public let liveOrthogonalRoute: (id: UUID, points: [Vec2])?
     public let liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)?
     public let lassoShiftedShapeIDs: Set<UUID>
     public let lassoShiftedStickerIDs: Set<UUID>
@@ -43,6 +44,7 @@ public struct PaperCanvasUnderlayView: View {
         stickersDirectory: URL? = nil,
         liveShapeOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         liveArrowOverride: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)? = nil,
+        liveOrthogonalRoute: (id: UUID, points: [Vec2])? = nil,
         liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         lassoShiftedShapeIDs: Set<UUID> = [],
         lassoShiftedStickerIDs: Set<UUID> = [],
@@ -69,6 +71,7 @@ public struct PaperCanvasUnderlayView: View {
         self.stickersDirectory = stickersDirectory
         self.liveShapeOverride = liveShapeOverride
         self.liveArrowOverride = liveArrowOverride
+        self.liveOrthogonalRoute = liveOrthogonalRoute
         self.liveStickerOverride = liveStickerOverride
         self.lassoShiftedShapeIDs = lassoShiftedShapeIDs
         self.lassoShiftedStickerIDs = lassoShiftedStickerIDs
@@ -844,7 +847,12 @@ public struct PaperCanvasUnderlayView: View {
     ) {
         let rawShape = committedShapeOverrides[inputShape.id] ?? inputShape
         var shape = rawShape
-        if let ov = liveShapeOverride, ov.id == shape.id {
+        if let lor = liveOrthogonalRoute, lor.id == shape.id,
+           shape.kind == .orthogonalArrow, lor.points.count >= 2 {
+            shape.lineStart = lor.points.first
+            shape.lineEnd = lor.points.last
+            shape.orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: lor.points)
+        } else if let ov = liveShapeOverride, ov.id == shape.id {
             if !shape.erasedPaths.isEmpty {
                 shape.erasedPaths = Self.transformErasedPaths(
                     shape.erasedPaths,
@@ -864,10 +872,13 @@ public struct PaperCanvasUnderlayView: View {
                     shape.erasedPaths[idx].points = shape.erasedPaths[idx].points.map { $0 + delta }
                 }
             }
+            if shape.kind == .orthogonalArrow, let way = shape.orthogonalWaypoints {
+                shape.orthogonalWaypoints = way.map { $0 + delta }
+            }
             shape.lineStart = aov.start
             shape.lineEnd = aov.end
             shape.controlPoint = aov.control
-        } else if (shape.kind == .connector || shape.kind == .arrow),
+        } else if shape.isConnectorLike,
                   (shape.startAttachment != nil || shape.endAttachment != nil) {
             let effOverrides = connectorOverrides ?? CanvasConnectorLiveOverrides(
                 shapeOverride: liveShapeOverride,
@@ -883,11 +894,16 @@ public struct PaperCanvasUnderlayView: View {
             )
             let resolved = UniversalConnectorHelper.resolvedEndpoints(for: rawShape, in: document, overrides: effOverrides)
             let oldStart = rawShape.lineStart ?? Vec2(rawShape.rect.x, rawShape.rect.y)
+            let oldEnd = rawShape.lineEnd ?? Vec2(rawShape.rect.maxX, rawShape.rect.maxY)
             let delta = resolved.start - oldStart
-            if !shape.erasedPaths.isEmpty && (resolved.end - (rawShape.lineEnd ?? oldStart)).distance(to: delta) < 1e-3 {
+            if !shape.erasedPaths.isEmpty && (resolved.end - oldEnd).distance(to: delta) < 1e-3 {
                 for idx in shape.erasedPaths.indices {
                     shape.erasedPaths[idx].points = shape.erasedPaths[idx].points.map { $0 + delta }
                 }
+            }
+            if shape.kind == .orthogonalArrow, let way = shape.orthogonalWaypoints, !way.isEmpty {
+                let shift = (delta + (resolved.end - oldEnd)) * 0.5
+                shape.orthogonalWaypoints = way.map { $0 + shift }
             }
             shape.lineStart = resolved.start
             shape.lineEnd = resolved.end
@@ -901,6 +917,9 @@ public struct PaperCanvasUnderlayView: View {
             }
             if let cp = shape.controlPoint {
                 shape.controlPoint = cp + lassoDragTranslation
+            }
+            if let way = shape.orthogonalWaypoints {
+                shape.orthogonalWaypoints = way.map { $0 + lassoDragTranslation }
             }
             for idx in shape.erasedPaths.indices {
                 shape.erasedPaths[idx].points = shape.erasedPaths[idx].points.map { $0 + lassoDragTranslation }
@@ -919,7 +938,22 @@ public struct PaperCanvasUnderlayView: View {
         if let visible = visibleScreenRect {
             let cullPad = max(24.0, lw * 6.0)
             let bounds: CGRect
-            if shape.kind == .connector || shape.kind == .arrow {
+            if shape.kind == .orthogonalArrow {
+                let pts = UniversalConnectorHelper.orthogonalRoute(for: shape).map { viewport.canvasToView($0) }
+                var minX = CGFloat.greatestFiniteMagnitude
+                var minY = CGFloat.greatestFiniteMagnitude
+                var maxX = -CGFloat.greatestFiniteMagnitude
+                var maxY = -CGFloat.greatestFiniteMagnitude
+                for p in pts {
+                    minX = min(minX, p.x); maxX = max(maxX, p.x)
+                    minY = min(minY, p.y); maxY = max(maxY, p.y)
+                }
+                if pts.isEmpty {
+                    bounds = .zero
+                } else {
+                    bounds = CGRect(x: minX, y: minY, width: max(1.0, maxX - minX), height: max(1.0, maxY - minY))
+                }
+            } else if shape.kind == .connector || shape.kind == .arrow {
                 let sPt = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
                 let ePt = shape.lineEnd ?? Vec2(shape.rect.x + shape.rect.width, shape.rect.y + shape.rect.height)
                 let p1 = viewport.canvasToView(sPt)
@@ -982,6 +1016,44 @@ public struct PaperCanvasUnderlayView: View {
                 }
                 layer.stroke(ePath, with: .color(.black), style: StrokeStyle(lineWidth: CGFloat(ep.radius * 2.0) * viewport.zoom, lineCap: .round, lineJoin: .round))
             }
+        }
+
+        if shape.kind == .orthogonalArrow {
+            let route = UniversalConnectorHelper.orthogonalRoute(for: shape)
+            guard route.count >= 2 else { return }
+            let radius = CGFloat(max(0, shape.cornerRadius)) * viewport.zoom
+            var combined = OrthogonalConnectorRouter.roundedPath(route, radius: radius, transform: { viewport.canvasToView($0) })
+            let last = viewport.canvasToView(route[route.count - 1])
+            let prev = viewport.canvasToView(route[route.count - 2])
+            let dx = last.x - prev.x
+            let dy = last.y - prev.y
+            let segLen = hypot(dx, dy)
+            if segLen > 4.0 {
+                let ang = atan2(dy, dx)
+                let headLen = min(CGFloat(shape.strokeWidth) * 3.8 * viewport.zoom, segLen * 0.45)
+                if headLen > 1.0 {
+                    combined.move(to: CGPoint(x: last.x - headLen * cos(ang - 0.52), y: last.y - headLen * sin(ang - 0.52)))
+                    combined.addLine(to: last)
+                    combined.addLine(to: CGPoint(x: last.x - headLen * cos(ang + 0.52), y: last.y - headLen * sin(ang + 0.52)))
+                }
+            }
+            let style = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round, dash: dashArr)
+            ctx.drawLayer { layer in
+                layer.opacity = strokeAlpha
+                if isPencilShape {
+                    let pencilTile = Self.makePencilTileImage(baseColor: opaqueStrokeRGBA)
+                    layer.stroke(
+                        combined,
+                        with: .tiledImage(Image(uiImage: pencilTile), origin: viewport.offset, scale: max(0.35, viewport.zoom * 0.5)),
+                        style: style
+                    )
+                    layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: lw * 0.52, lineCap: .round, lineJoin: .round, dash: dashArr))
+                } else {
+                    layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA)), style: style)
+                }
+                applyEraserMask(on: &layer)
+            }
+            return
         }
 
         if shape.kind == .connector || shape.kind == .arrow {
@@ -1239,6 +1311,13 @@ public struct PaperCanvasUnderlayView: View {
             path.move(to: CGPoint(x: p2.x - headLen * cos(-0.52), y: p2.y - headLen * sin(-0.52)))
             path.addLine(to: p2)
             path.addLine(to: CGPoint(x: p2.x - headLen * cos(0.52), y: p2.y - headLen * sin(0.52)))
+        case .orthogonalArrow:
+            // Fallback elbow used only by rect-space callers; the live canvas/export/thumbnails
+            // draw the real route from `orthogonalWaypoints`.
+            path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addLine(to: rect.origin)
         }
         return path
     }

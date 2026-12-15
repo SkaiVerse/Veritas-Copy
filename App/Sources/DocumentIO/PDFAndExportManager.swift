@@ -379,6 +379,7 @@ public enum PDFAndExportManager {
                 if let ls = document.shapes[idx].lineStart { document.shapes[idx].lineStart = Vec2(ls.x, ls.y + deltaY) }
                 if let le = document.shapes[idx].lineEnd { document.shapes[idx].lineEnd = Vec2(le.x, le.y + deltaY) }
                 if let cp = document.shapes[idx].controlPoint { document.shapes[idx].controlPoint = Vec2(cp.x, cp.y + deltaY) }
+                if let way = document.shapes[idx].orthogonalWaypoints { document.shapes[idx].orthogonalWaypoints = way.map { Vec2($0.x, $0.y + deltaY) } }
                 for epIdx in document.shapes[idx].erasedPaths.indices {
                     document.shapes[idx].erasedPaths[epIdx].points = document.shapes[idx].erasedPaths[epIdx].points.map { Vec2($0.x, $0.y + deltaY) }
                 }
@@ -2428,6 +2429,27 @@ public enum PDFAndExportManager {
                 }
             case .circle:
                 path.addEllipse(in: r)
+            case .orthogonalArrow:
+                let route = UniversalConnectorHelper.orthogonalRoute(for: shape)
+                if route.count >= 2 {
+                    let worldToPDF: (Vec2) -> CGPoint = { CGPoint(x: $0.x, y: $0.y + yShift) }
+                    let radius = CGFloat(max(0, shape.cornerRadius))
+                    path.addPath(OrthogonalConnectorRouter.roundedCGPath(route, radius: radius, transform: worldToPDF))
+                    let last = worldToPDF(route[route.count - 1])
+                    let prev = worldToPDF(route[route.count - 2])
+                    let dx = last.x - prev.x
+                    let dy = last.y - prev.y
+                    let segLen = hypot(dx, dy)
+                    if segLen > 4.0 {
+                        let ang = atan2(dy, dx)
+                        let headLen = min(CGFloat(shape.strokeWidth) * 3.8, segLen * 0.45)
+                        if headLen > 1.0 {
+                            path.move(to: CGPoint(x: last.x - headLen * cos(ang - 0.52), y: last.y - headLen * sin(ang - 0.52)))
+                            path.addLine(to: last)
+                            path.addLine(to: CGPoint(x: last.x - headLen * cos(ang + 0.52), y: last.y - headLen * sin(ang + 0.52)))
+                        }
+                    }
+                }
             case .connector, .arrow:
                 let sPt = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
                 let ePt = shape.lineEnd ?? Vec2(shape.rect.x + shape.rect.width, shape.rect.y + shape.rect.height)
@@ -2515,13 +2537,13 @@ public enum PDFAndExportManager {
 
         // Fill / stroke / label rotate together with the shape inside the transparency layer.
         cg.saveGState()
-        if shape.kind != .connector && shape.kind != .arrow && abs(shape.rotation) > 1e-4 {
+        if !shape.isConnectorLike && abs(shape.rotation) > 1e-4 {
             cg.translateBy(x: r.midX, y: r.midY)
             cg.rotate(by: CGFloat(shape.rotation))
             cg.translateBy(x: -r.midX, y: -r.midY)
         }
 
-        if let fill = shape.fillColor, shape.kind != .connector && shape.kind != .arrow {
+        if let fill = shape.fillColor, !shape.isConnectorLike {
             cg.addPath(path)
             let resolvedFill = invertColor ? fill.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark) : fill
             cg.setFillColor(UIColor(rgba: resolvedFill).cgColor)

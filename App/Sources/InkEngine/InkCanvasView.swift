@@ -240,7 +240,7 @@ public enum VeritasShapeConstraintHelper {
         end: Vec2,
         bounds: RectD? = nil
     ) -> Vec2 {
-        if kind == .connector || kind == .arrow {
+        if kind == .connector || kind == .arrow || kind == .orthogonalArrow {
             return snapEndpoint45(from: start, to: end, bounds: bounds)
         }
         let dx = end.x - start.x
@@ -1192,7 +1192,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 let h = abs(end.y - start.y)
                 if w > 8 || h > 8 {
                     let rect = RectD(x: minX, y: minY, width: max(12, w), height: max(12, h))
-                    if activeShapeKind == .connector || activeShapeKind == .arrow {
+                    if activeShapeKind == .connector || activeShapeKind == .arrow || activeShapeKind == .orthogonalArrow {
                         interactionDelegate?.canvasDidCreateInteractiveShape(
                             kind: activeShapeKind,
                             rect: rect,
@@ -1387,7 +1387,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         let h = abs(end.y - start.y)
         if w > 8 || h > 8 {
             let rect = RectD(x: min(start.x, end.x), y: min(start.y, end.y), width: max(12, w), height: max(12, h))
-            if activeShapeKind == .connector || activeShapeKind == .arrow {
+            if activeShapeKind == .connector || activeShapeKind == .arrow || activeShapeKind == .orthogonalArrow {
                 interactionDelegate?.canvasDidCreateInteractiveShape(
                     kind: activeShapeKind,
                     rect: rect,
@@ -1754,6 +1754,26 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             if len > 4.0 {
                 let ang = atan2(dy, dx)
                 let headLen = min(max(12.0, CGFloat(activeBaseWidth) * renderer.viewport.zoom * 3.8), len * 0.45)
+                let wing1 = CGPoint(x: pEnd.x - headLen * cos(ang - 0.52), y: pEnd.y - headLen * sin(ang - 0.52))
+                let wing2 = CGPoint(x: pEnd.x - headLen * cos(ang + 0.52), y: pEnd.y - headLen * sin(ang + 0.52))
+                path.move(to: wing1)
+                path.addLine(to: pEnd)
+                path.addLine(to: wing2)
+            }
+        case .orthogonalArrow:
+            let corner = CGPoint(x: pEnd.x, y: pStart.y)
+            path.move(to: pStart)
+            path.addLine(to: corner)
+            path.addLine(to: pEnd)
+            let dx = pEnd.x - corner.x
+            let dy = pEnd.y - corner.y
+            var ang = atan2(dy, dx)
+            if hypot(dx, dy) < 2.0 {
+                ang = atan2(pEnd.y - pStart.y, pEnd.x - pStart.x)
+            }
+            let len = hypot(pEnd.x - pStart.x, pEnd.y - pStart.y)
+            if len > 4.0 {
+                let headLen = min(CGFloat(activeBaseWidth) * renderer.viewport.zoom * 3.8, len * 0.45)
                 let wing1 = CGPoint(x: pEnd.x - headLen * cos(ang - 0.52), y: pEnd.y - headLen * sin(ang - 0.52))
                 let wing2 = CGPoint(x: pEnd.x - headLen * cos(ang + 0.52), y: pEnd.y - headLen * sin(ang + 0.52))
                 path.move(to: wing1)

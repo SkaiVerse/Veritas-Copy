@@ -1339,6 +1339,7 @@ public struct FloatingToolbarView: View {
                     switch kind {
                     case .connector: return "line.diagonal"
                     case .arrow: return "arrow.up.right"
+                    case .orthogonalArrow: return "arrow.turn.down.right"
                     case .rectangle: return "square"
                     case .circle: return "circle"
                     case .triangle: return "triangle"
