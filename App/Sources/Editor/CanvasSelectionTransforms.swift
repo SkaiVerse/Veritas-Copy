@@ -150,6 +150,96 @@ public enum CanvasSelectionTransforms {
         return u
     }
 
+    /// Live (mid-drag) bounding rect for the current selection.
+    ///
+    /// Ordinary elements translate uniformly by `translation`, but connector-like shapes
+    /// that are part of a chain resolve against their (optionally also moving) targets so
+    /// the box hugs the real route and never drifts away from an attached line/arrow while
+    /// its connected shapes stay put.
+    public static func liveSelectionBounds(
+        of doc: VeritasDocument,
+        selection: CanvasSelectionSets,
+        translation: Vec2,
+        overrides: CanvasConnectorLiveOverrides? = nil,
+        liveOrthogonalRoute: (id: UUID, points: [Vec2])? = nil,
+        liveArrowOverride: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)? = nil,
+        rectOverrides: [UUID: RectD] = [:]
+    ) -> RectD? {
+        let refs = elementRefs(of: doc, selection: selection)
+        guard !refs.isEmpty else { return nil }
+        func shifted(_ r: RectD) -> RectD {
+            RectD(x: r.x + translation.x, y: r.y + translation.y, width: r.width, height: r.height)
+        }
+        var union: RectD?
+        for ref in refs {
+            let rect: RectD
+            if ref.kind == .shape,
+               let s = doc.shapes.first(where: { $0.id == ref.id }),
+               s.isConnectorLike,
+               s.startAttachment != nil || s.endAttachment != nil {
+                rect = resolvedConnectorRect(
+                    for: s,
+                    in: doc,
+                    overrides: overrides,
+                    liveOrthogonalRoute: liveOrthogonalRoute,
+                    liveArrowOverride: liveArrowOverride
+                )
+            } else if ref.kind == .shape,
+                      let s = doc.shapes.first(where: { $0.id == ref.id }),
+                      s.isConnectorLike,
+                      let lor = liveOrthogonalRoute, lor.id == s.id, lor.points.count >= 2 {
+                let routeRect = RectD.bounding(points: lor.points, padding: max(4.0, s.strokeWidth * 0.6))
+                rect = shifted(routeRect)
+            } else if let override = rectOverrides[ref.id] {
+                rect = shifted(override)
+            } else {
+                rect = shifted(ref.rect)
+            }
+            union = union.map { $0.union(rect) } ?? rect
+        }
+        return union
+    }
+
+    /// Tight route rect of a chained connector after resolving its attachments (including
+    /// a live midpoint slide or endpoint/anchor drag that has not been committed yet).
+    private static func resolvedConnectorRect(
+        for shape: ShapeObject,
+        in doc: VeritasDocument,
+        overrides: CanvasConnectorLiveOverrides?,
+        liveOrthogonalRoute: (id: UUID, points: [Vec2])?,
+        liveArrowOverride: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)?
+    ) -> RectD {
+        if let lor = liveOrthogonalRoute, lor.id == shape.id, lor.points.count >= 2 {
+            return RectD.bounding(points: lor.points, padding: max(4.0, shape.strokeWidth * 0.6))
+        }
+        if let arrow = liveArrowOverride, arrow.id == shape.id {
+            if shape.kind == .orthogonalArrow {
+                let oldRoute = UniversalConnectorHelper.orthogonalRoute(for: shape)
+                let route = OrthogonalConnectorRouter.reorthogonalizedRoute(
+                    oldRoute: oldRoute,
+                    newStart: arrow.start,
+                    newEnd: arrow.end
+                ) ?? UniversalConnectorHelper.reroutedOrthogonal(for: shape, newStart: arrow.start, newEnd: arrow.end)
+                return RectD.bounding(points: route, padding: max(4.0, shape.strokeWidth * 0.6))
+            }
+            return UniversalConnectorHelper.arrowBoundingRect(start: arrow.start, end: arrow.end, control: arrow.control)
+        }
+        let resolved = UniversalConnectorHelper.resolvedEndpoints(for: shape, in: doc, overrides: overrides)
+        if shape.kind == .orthogonalArrow {
+            let route = UniversalConnectorHelper.reroutedOrthogonal(
+                for: shape,
+                newStart: resolved.start,
+                newEnd: resolved.end
+            )
+            return RectD.bounding(points: route, padding: max(4.0, shape.strokeWidth * 0.6))
+        }
+        return UniversalConnectorHelper.arrowBoundingRect(
+            start: resolved.start,
+            end: resolved.end,
+            control: resolved.control
+        )
+    }
+
     /// IDs and rects of all selected elements (ordered smallest-area-last so
     /// overlays / hit-testers can put smaller nested items on top).
     public static func selectedElementRects(of doc: VeritasDocument, selection: CanvasSelectionSets) -> [(id: UUID, rect: RectD)] {
@@ -1296,6 +1386,70 @@ public enum UniversalConnectorHelper {
         )
     }
 
+    /// Full orthogonal route for a connector whose endpoints resolved to `newStart`/`newEnd`,
+    /// preserving the existing bend pattern (stretched) instead of collapsing back to the
+    /// default route. Falls back to a fresh automatic route when the pattern can't be kept.
+    public static func reroutedOrthogonal(
+        for shape: ShapeObject,
+        newStart: Vec2,
+        newEnd: Vec2
+    ) -> [Vec2] {
+        let oldRoute = orthogonalRoute(for: shape)
+        if let reortho = OrthogonalConnectorRouter.reorthogonalizedRoute(
+            oldRoute: oldRoute,
+            newStart: newStart,
+            newEnd: newEnd
+        ) {
+            return reortho
+        }
+        let horizontalFirst = shape.startAttachment
+            .map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
+        return OrthogonalConnectorRouter.route(
+            start: newStart,
+            end: newEnd,
+            manualInterior: nil,
+            horizontalFirst: horizontalFirst,
+            usesAnchoredRoute: shape.startAttachment != nil || shape.endAttachment != nil
+        )
+    }
+
+    /// Removes connector-like shapes that belong to a chain (they carried at least one
+    /// endpoint attachment) whose attached target no longer exists, so deleting or
+    /// erasing a connected element takes its arrows with it. Free-standing arrows with no
+    /// attachments are preserved. Returns `true` when anything was removed.
+    @discardableResult
+    public static func removeConnectorsWithMissingTargets(in doc: inout VeritasDocument) -> Bool {
+        let shapeIDs = Set(doc.shapes.map(\.id))
+        let textBoxIDs = Set(doc.textBoxes.map(\.id))
+        let imageIDs = Set(doc.images.map(\.id))
+        let stickerIDs = Set(doc.stickers.map(\.id))
+        let mediaIDs = Set(doc.mediaEmbeds.map(\.id))
+        let tableIDs = Set(doc.tables.map(\.id))
+        let pdfPageIDs = Set(doc.pages.filter { $0.pdfAssetFilename != nil }.map(\.id))
+
+        func targetExists(_ attachment: ArrowEndpointAttachment) -> Bool {
+            switch attachment.targetKind {
+            case .shape: return shapeIDs.contains(attachment.targetID)
+            case .textBox: return textBoxIDs.contains(attachment.targetID)
+            case .image: return imageIDs.contains(attachment.targetID)
+            case .sticker: return stickerIDs.contains(attachment.targetID)
+            case .mediaEmbed: return mediaIDs.contains(attachment.targetID)
+            case .table: return tableIDs.contains(attachment.targetID)
+            case .whiteboardPDF: return pdfPageIDs.contains(attachment.targetID)
+            }
+        }
+
+        let before = doc.shapes.count
+        doc.shapes.removeAll { shape in
+            guard shape.isConnectorLike else { return false }
+            guard shape.startAttachment != nil || shape.endAttachment != nil else { return false }
+            if let s = shape.startAttachment, !targetExists(s) { return true }
+            if let e = shape.endAttachment, !targetExists(e) { return true }
+            return false
+        }
+        return doc.shapes.count != before
+    }
+
     public static func resolvedEndpoints(
         for shape: ShapeObject,
         in doc: VeritasDocument,
@@ -1487,6 +1641,7 @@ public enum UniversalConnectorHelper {
 
             let oldStart = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
             let oldEnd = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+            let oldRoute = shape.kind == .orthogonalArrow ? orthogonalRoute(for: shape) : []
             let resolved = resolvedEndpoints(for: shape, in: doc, overrides: nil)
             let d = ((resolved.start - oldStart) + (resolved.end - oldEnd)) * 0.5
 
@@ -1494,13 +1649,17 @@ public enum UniversalConnectorHelper {
             shape.lineEnd = resolved.end
             shape.controlPoint = resolved.control
             if shape.kind == .orthogonalArrow {
-                if let waypoints = shape.orthogonalWaypoints, !waypoints.isEmpty {
-                    let shifted = waypoints.map { $0 + d }
-                    shape.orthogonalWaypoints = OrthogonalConnectorRouter.validatedRoute(
-                        start: resolved.start,
-                        end: resolved.end,
-                        interior: shifted
-                    ) != nil ? shifted : nil
+                // Keep the user's bends: stretch the existing route to the new endpoints
+                // instead of resetting to a default Z whenever an attached shape moves.
+                if shape.orthogonalWaypoints?.isEmpty == false,
+                   let reortho = OrthogonalConnectorRouter.reorthogonalizedRoute(
+                       oldRoute: oldRoute,
+                       newStart: resolved.start,
+                       newEnd: resolved.end
+                   ) {
+                    shape.orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: reortho)
+                } else {
+                    shape.orthogonalWaypoints = nil
                 }
                 let route = orthogonalRoute(for: shape)
                 shape.rect = arrowBoundingRect(points: route)

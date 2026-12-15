@@ -422,13 +422,35 @@ struct VeritasCanvasPaneView: View {
     var showRulerAlongsideTools: Bool { showRulerPersistent }
 
     var shiftedLassoRect: RectD? {
-        guard hasLassoSelection, lassoSelectionRect.width > 0, lassoSelectionRect.height > 0 else { return nil }
-        return RectD(
-            x: lassoSelectionRect.x + lassoDragTranslationCanvas.x,
-            y: lassoSelectionRect.y + lassoDragTranslationCanvas.y,
-            width: lassoSelectionRect.width,
-            height: lassoSelectionRect.height
+        guard hasLassoSelection else { return nil }
+        let textOverrides: [UUID: RectD] = {
+            guard !lassoSelectedTextBoxIDs.isEmpty else { return [:] }
+            var map: [UUID: RectD] = [:]
+            for box in document.textBoxes where lassoSelectedTextBoxIDs.contains(box.id) {
+                map[box.id] = effectiveTextHitRect(for: box)
+            }
+            return map
+        }()
+        var union = CanvasSelectionTransforms.liveSelectionBounds(
+            of: document,
+            selection: currentLassoSelectionSets,
+            translation: lassoDragTranslationCanvas,
+            overrides: activeConnectorOverrides,
+            liveOrthogonalRoute: liveOrthogonalRoute,
+            liveArrowOverride: liveArrowTransform,
+            rectOverrides: textOverrides
         )
+        if let pdfReg = lassoPDFRegion {
+            let r = RectD(
+                x: pdfReg.canvasRect.x + lassoDragTranslationCanvas.x,
+                y: pdfReg.canvasRect.y + lassoDragTranslationCanvas.y,
+                width: pdfReg.canvasRect.width,
+                height: pdfReg.canvasRect.height
+            )
+            union = union.map { $0.union(r) } ?? r
+        }
+        guard let rect = union, rect.width > 0, rect.height > 0 else { return nil }
+        return rect
     }
 
     var shiftedLassoPolygon: [Vec2] {
@@ -3471,6 +3493,7 @@ struct VeritasCanvasPaneView: View {
                             let isEmptyText = latestText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             if isEmptyText {
                                 document.textBoxes.removeAll { $0.id == closedID }
+                                UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                                 if selectedTextBoxID == closedID { selectedTextBoxID = nil }
                                 highlightedHitRect = nil
                             } else if let idx = document.textBoxes.firstIndex(where: { $0.id == closedID }) {
@@ -4813,27 +4836,41 @@ struct VeritasCanvasPaneView: View {
             }
             let storedStart = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
             let storedEnd = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
-            var start = storedStart + effShift
-            var end = storedEnd + effShift
-            var interior = shape.orthogonalWaypoints.map { $0.map { $0 + effShift } }
+            let horizontalFirst = shape.startAttachment.map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
+            let usesAnchored = shape.startAttachment != nil || shape.endAttachment != nil
+            // Old route drives the preserved bend pattern for the re-orthogonalized route below.
+            let oldRoute = OrthogonalConnectorRouter.route(
+                start: storedStart,
+                end: storedEnd,
+                manualInterior: shape.orthogonalWaypoints,
+                horizontalFirst: horizontalFirst,
+                usesAnchoredRoute: usesAnchored
+            )
+            let start: Vec2
+            let end: Vec2
             if let resolvedPts {
                 start = resolvedPts.start
                 end = resolvedPts.end
-                let d = ((start - storedStart) + (end - storedEnd)) * 0.5
-                interior = shape.orthogonalWaypoints.map { $0.map { $0 + d } }
             } else if let liveOv {
-                let d = liveOv.start - storedStart
                 start = liveOv.start
                 end = liveOv.end
-                interior = shape.orthogonalWaypoints.map { $0.map { $0 + d } }
+            } else {
+                start = storedStart + effShift
+                end = storedEnd + effShift
             }
-            let horizontalFirst = shape.startAttachment.map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
+            if let reortho = OrthogonalConnectorRouter.reorthogonalizedRoute(
+                oldRoute: oldRoute,
+                newStart: start,
+                newEnd: end
+            ) {
+                return reortho
+            }
             return OrthogonalConnectorRouter.route(
                 start: start,
                 end: end,
-                manualInterior: interior,
+                manualInterior: nil,
                 horizontalFirst: horizontalFirst,
-                usesAnchoredRoute: shape.startAttachment != nil || shape.endAttachment != nil
+                usesAnchoredRoute: usesAnchored
             )
         }()
 

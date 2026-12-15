@@ -378,6 +378,7 @@ public struct PageManagerDrawer: View {
                                         let key = "image:\(img.id.uuidString)"
                                         onPushUndo?()
                                         document.images.removeAll { $0.id == img.id }
+                                        UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                                         selectedMediaKeys.remove(key)
                                         finishMutation()
                                     },
@@ -418,6 +419,7 @@ public struct PageManagerDrawer: View {
                                         let key = "textbox:\(box.id.uuidString)"
                                         onPushUndo?()
                                         document.textBoxes.removeAll { $0.id == box.id }
+                                        UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                                         selectedMediaKeys.remove(key)
                                         finishMutation()
                                     }
@@ -518,6 +520,7 @@ public struct PageManagerDrawer: View {
                                     let key = "image:\(img.id.uuidString)"
                                     onPushUndo?()
                                     document.images.removeAll { $0.id == img.id }
+                                    UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                                     selectedMediaKeys.remove(key)
                                     finishMutation()
                                 },
@@ -560,6 +563,7 @@ public struct PageManagerDrawer: View {
                                 onDelete: {
                                     onPushUndo?()
                                     document.stickers.removeAll { $0.id == st.id }
+                                    UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                                     document.modifiedAt = Date()
                                     onSaveDocument?()
                                 },
@@ -601,6 +605,7 @@ public struct PageManagerDrawer: View {
                                     NotificationCenter.default.post(name: .veritasStopMediaEmbed, object: Set([emb.id]))
                                     onPushUndo?()
                                     document.mediaEmbeds.removeAll { $0.id == emb.id }
+                                    UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                                     document.modifiedAt = Date()
                                     onSaveDocument?()
                                 },
@@ -1339,6 +1344,7 @@ public struct PageManagerDrawer: View {
         doc.tables.removeAll { removedIndices.contains($0.pageIndex) }
         doc.mindMaps.removeAll { removedIndices.contains($0.pageIndex) }
         doc.pins.removeAll { removedIndices.contains($0.pageIndex) }
+        UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &doc)
 
         var oldToNew: [Int: Int] = [:]
         var newYOffsets: [Int: Double] = [:]
@@ -1398,6 +1404,7 @@ public struct PageManagerDrawer: View {
         doc.tables.removeAll { indices.contains($0.pageIndex) }
         doc.mindMaps.removeAll { indices.contains($0.pageIndex) }
         doc.pins.removeAll { indices.contains($0.pageIndex) }
+        UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &doc)
         document = doc
         finishMutation()
     }
@@ -2606,6 +2613,7 @@ public struct PageManagerDrawer: View {
         document.textBoxes.removeAll { textBoxIDs.contains($0.id) }
         document.stickers.removeAll { stickerIDs.contains($0.id) }
         document.mediaEmbeds.removeAll { mediaIDs.contains($0.id) }
+        UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
         if !pdfIDs.isEmpty {
             deleteWhiteboardPDFPages(ids: pdfIDs)
         } else {
@@ -2625,6 +2633,7 @@ public struct PageManagerDrawer: View {
             finishMutation()
             return
         }
+        UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &doc)
         for i in doc.pages.indices { doc.pages[i].index = i }
         document = doc
         onPagesRemovedFrom?(doc.pages.count)

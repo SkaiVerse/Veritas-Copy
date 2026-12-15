@@ -1041,6 +1041,7 @@ extension VeritasCanvasPaneView {
             Button(role: .destructive) {
                 pushUndoSnapshot()
                 document.shapes.removeAll { $0.id == shapeID }
+                UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                 selectedShapeID = nil
                 editingShapeLabelID = nil
                 liveShapeTransform = nil
@@ -1449,6 +1450,7 @@ extension VeritasCanvasPaneView {
                 UIPasteboard.general.string = currentBox.text
                 pushUndoSnapshot()
                 document.textBoxes.removeAll { $0.id == boxID }
+                UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                 selectedTextBoxID = nil
                 editingTextBoxID = nil
                 pendingTextBoxWordSelect = nil
@@ -1613,6 +1615,7 @@ extension VeritasCanvasPaneView {
             Button(role: .destructive) {
                 pushUndoSnapshot()
                 document.textBoxes.removeAll { $0.id == boxID }
+                UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                 selectedTextBoxID = nil
                 editingTextBoxID = nil
                 pendingTextBoxWordSelect = nil
@@ -3833,6 +3836,7 @@ extension VeritasCanvasPaneView {
             }
         )
         if mutated || didTouch {
+            UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
             if let selID = selectedShapeID, !document.shapes.contains(where: { $0.id == selID }) {
                 selectedShapeID = nil
                 editingShapeLabelID = nil
@@ -4535,6 +4539,9 @@ extension VeritasCanvasPaneView {
                     newEnd = clampedShapePoint(fin.end, within: bounds)
                     newControl = fin.control.map { clampedShapePoint($0, within: bounds) }
                 }
+                let oldOrthoRoute = document.shapes[idx].kind == .orthogonalArrow
+                    ? UniversalConnectorHelper.orthogonalRoute(for: document.shapes[idx])
+                    : []
                 document.shapes[idx].lineStart = newStart
                 document.shapes[idx].lineEnd = newEnd
                 document.shapes[idx].controlPoint = newControl
@@ -4549,13 +4556,15 @@ extension VeritasCanvasPaneView {
                 if document.shapes[idx].kind == .orthogonalArrow {
                     if let live = liveOrthogonalRoute, live.id == shapeID, live.points.count >= 2 {
                         document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: live.points)
-                    } else if let way = document.shapes[idx].orthogonalWaypoints, !way.isEmpty {
-                        let shifted = way.map { $0 + delta }
-                        document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.validatedRoute(
-                            start: finalStart,
-                            end: finalEnd,
-                            interior: shifted
-                        ) != nil ? shifted : nil
+                    } else if document.shapes[idx].orthogonalWaypoints?.isEmpty == false,
+                              let reortho = OrthogonalConnectorRouter.reorthogonalizedRoute(
+                                  oldRoute: oldOrthoRoute,
+                                  newStart: finalStart,
+                                  newEnd: finalEnd
+                              ) {
+                        document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: reortho)
+                    } else {
+                        document.shapes[idx].orthogonalWaypoints = nil
                     }
                     let route = UniversalConnectorHelper.orthogonalRoute(for: document.shapes[idx])
                     document.shapes[idx].rect = UniversalConnectorHelper.arrowBoundingRect(points: route)
@@ -6117,6 +6126,7 @@ extension VeritasCanvasPaneView {
             ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: document.pages.count)
         }
         spatialIndex.rebuild(from: document.strokes)
+        UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
         UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
         clearLassoSelection()
         highlightedHitRect = nil
@@ -6754,6 +6764,7 @@ extension VeritasCanvasPaneView {
             Button("Delete", role: .destructive) {
                 pushUndoSnapshot()
                 document.images.removeAll { $0.id == imageID }
+                UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                 selectedImageID = nil
                 highlightedHitRect = nil
                 pdfWordSelection = nil
@@ -7808,6 +7819,7 @@ extension VeritasCanvasPaneView {
                 document.strokes.removeAll { $0.parentStickerID == stickerID }
                 document.shapes.removeAll { $0.parentStickerID == stickerID }
                 document.textBoxes.removeAll { $0.parentStickerID == stickerID }
+                UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                 spatialIndex.rebuild(from: document.strokes)
                 selectedStickerID = nil
                 document.modifiedAt = Date()
@@ -7867,6 +7879,7 @@ extension VeritasCanvasPaneView {
                 pushUndoSnapshot()
                 NotificationCenter.default.post(name: .veritasStopMediaEmbed, object: Set([embedID]))
                 document.mediaEmbeds.removeAll { $0.id == embedID }
+                UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                 selectedMediaEmbedID = nil
                 document.modifiedAt = Date()
                 onSaveDocument(document)

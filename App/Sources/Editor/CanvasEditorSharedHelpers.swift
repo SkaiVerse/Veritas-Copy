@@ -1021,6 +1021,9 @@ enum CanvasShapeEraserHelper {
             var shapeHit = false
             let remainingShapes = doc.shapes.filter { shape in
                 guard !shape.isLocked else { return true }
+                // Chained connectors (attached to a shape/object) are not erasable — they
+                // disappear only when the element they connect to is deleted.
+                if shape.isChainLocked { return true }
                 if shapeIntersectsEraseSegment(shape, a: a, b: b, radius: radius) {
                     shapeHit = true
                     return false
@@ -1037,6 +1040,7 @@ enum CanvasShapeEraserHelper {
             for i in doc.shapes.indices {
                 let shape = doc.shapes[i]
                 guard !shape.isLocked else { continue }
+                if shape.isChainLocked { continue }
                 if shapeIntersectsEraseSegment(shape, a: a, b: b, radius: radius) {
                     beforeFirstMutation()
                     if let activeMaskIdx = activeMasks[shape.id],

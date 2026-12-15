@@ -646,6 +646,13 @@ public extension ShapeObject {
         kind == .connector || kind == .arrow || kind == .orthogonalArrow
     }
 
+    /// True when this connector is part of a chain — at least one endpoint is attached to
+    /// another canvas element. Chained connectors follow their targets (and re-route when
+    /// those move) instead of being freely dragged or erased on their own.
+    var isChainLocked: Bool {
+        isConnectorLike && (startAttachment != nil || endAttachment != nil)
+    }
+
     /// Rejects degenerate, non-finite, or fully invisible shapes (the shape
     /// equivalent of a ghost stroke).
     var isRenderableShape: Bool {

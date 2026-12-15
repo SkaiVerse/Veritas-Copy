@@ -900,9 +900,19 @@ public struct PaperCanvasUnderlayView: View {
                     shape.erasedPaths[idx].points = shape.erasedPaths[idx].points.map { $0 + delta }
                 }
             }
-            if shape.kind == .orthogonalArrow, let way = shape.orthogonalWaypoints, !way.isEmpty {
-                let shift = (delta + (resolved.end - oldEnd)) * 0.5
-                shape.orthogonalWaypoints = way.map { $0 + shift }
+            if shape.kind == .orthogonalArrow, shape.orthogonalWaypoints?.isEmpty == false {
+                // Preserve the drawn bends: re-orthogonalize the existing route to the
+                // resolved endpoints instead of collapsing to the default Z mid-drag.
+                let oldRoute = UniversalConnectorHelper.orthogonalRoute(for: shape)
+                if let reortho = OrthogonalConnectorRouter.reorthogonalizedRoute(
+                    oldRoute: oldRoute,
+                    newStart: resolved.start,
+                    newEnd: resolved.end
+                ) {
+                    shape.orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: reortho)
+                } else {
+                    shape.orthogonalWaypoints = nil
+                }
             }
             shape.lineStart = resolved.start
             shape.lineEnd = resolved.end

@@ -60,6 +60,70 @@ public enum OrthogonalConnectorRouter {
         return freeRoute(start: start, end: end, preferHorizontalFirst: horizontalFirst)
     }
 
+    /// Rebuilds an orthogonal route for the same bend pattern when the endpoints move.
+    ///
+    /// Used when a connector is part of a chain: moving/resizing an attached shape must
+    /// *stretch* the existing bends rather than collapse them back to the default route.
+    /// The original interior bends keep their stored positions; only the final horizontal
+    /// and vertical runs extend to reach `newEnd`. Returns `nil` when the pattern cannot
+    /// be preserved (for example a straight one-segment route that now needs a corner).
+    public static func reorthogonalizedRoute(
+        oldRoute: [Vec2],
+        newStart: Vec2,
+        newEnd: Vec2
+    ) -> [Vec2]? {
+        guard oldRoute.count >= 2 else { return nil }
+        guard newStart.x.isFinite, newStart.y.isFinite, newEnd.x.isFinite, newEnd.y.isFinite else { return nil }
+        let k = oldRoute.count - 1
+        if k == 1 {
+            // A single straight run can only stay straight while it remains axis-aligned.
+            if abs(newStart.y - newEnd.y) < epsilon || abs(newStart.x - newEnd.x) < epsilon {
+                return cleaned([newStart, newEnd])
+            }
+            return nil
+        }
+
+        // Orientation of each old segment (`true` = horizontal). `cleaned()` guarantees
+        // strict H/V alternation, so anything else is not attributable to a pattern.
+        var horizontal: [Bool] = []
+        horizontal.reserveCapacity(k)
+        for i in 0..<k {
+            let a = oldRoute[i], b = oldRoute[i + 1]
+            horizontal.append(abs(a.y - b.y) <= abs(a.x - b.x))
+        }
+        for i in 1..<k where horizontal[i] == horizontal[i - 1] { return nil }
+
+        // Each segment carries one free coordinate (the destination's coordinate along the
+        // segment axis). Keeping them preserves the drawn shape.
+        var freeX = [Double](repeating: .nan, count: k)
+        var freeY = [Double](repeating: .nan, count: k)
+        for i in 0..<k {
+            let dst = oldRoute[i + 1]
+            if horizontal[i] { freeX[i] = dst.x } else { freeY[i] = dst.y }
+        }
+        // Absorb the endpoint delta on the last run of each axis so the route terminates
+        // exactly on `newEnd` while every earlier bend keeps its position.
+        if let lastH = (0..<k).last(where: { horizontal[$0] }) { freeX[lastH] = newEnd.x }
+        if let lastV = (0..<k).last(where: { !horizontal[$0] }) { freeY[lastV] = newEnd.y }
+
+        var pts: [Vec2] = [newStart]
+        var cur = newStart
+        for i in 0..<k {
+            if horizontal[i] {
+                let x = freeX[i].isNaN ? cur.x : freeX[i]
+                cur = Vec2(x, cur.y)
+            } else {
+                let y = freeY[i].isNaN ? cur.y : freeY[i]
+                cur = Vec2(cur.x, y)
+            }
+            pts.append(cur)
+        }
+        guard let last = pts.last, last.distance(to: newEnd) < 1.0 else { return nil }
+        let result = cleaned(pts)
+        guard result.count >= 2, isOrthogonal(result) else { return nil }
+        return result
+    }
+
     public static func validatedRoute(start: Vec2, end: Vec2, interior: [Vec2]) -> [Vec2]? {
         let full = cleaned([start] + interior + [end])
         guard full.count >= 2 else { return nil }

@@ -1021,6 +1021,7 @@ public struct VeritasTableOverlayLayer: View {
             Button(role: .destructive) {
                 onPushUndo()
                 document.tables.removeAll { $0.id == table.id }
+                UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
                 selectedTableID = nil
                 editingCell = nil
                 selectedCellRange = nil
