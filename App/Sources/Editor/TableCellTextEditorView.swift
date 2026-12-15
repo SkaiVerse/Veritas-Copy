@@ -126,9 +126,15 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         tv.onNavCommand = { [weak coordinator = context.coordinator] action in
             coordinator?.handleNavigation(action, from: tv)
         }
-        applyStyling(to: tv)
+        applyStyling(to: tv, rewriteStorage: true)
         if tv.text != text {
             tv.attributedText = buildAttributedText(text)
+        }
+        // Park the caret at the *end* of a pre-filled cell immediately, before the async
+        // first-responder hop. Otherwise a keystroke that lands between focus and that hop is
+        // inserted at offset 0 and the rest of the word is typed in front of it.
+        if !text.isEmpty, tv.selectedRange.location == 0 {
+            tv.selectedRange = NSRange(location: (text as NSString).length, length: 0)
         }
         context.coordinator.lastKnownText = text
         return tv
@@ -147,12 +153,18 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         let coordinator = context.coordinator
         guard !coordinator.isCommittingLocalChange else { return }
 
-        applyStyling(to: uiView)
+        // While this cell is the *live* editor (first responder, or mid-autocorrection) the text
+        // view is the single source of truth. Reloading its storage — `attributedText = …` or the
+        // `textColor` / `textAlignment` convenience setters — makes UIKit reset the selection to
+        // offset 0, and every following keystroke is then inserted *before* the previous one
+        // ("Formula" → "OrmulaF"). So in that state only caret-safe properties are synced.
+        let isLiveEditing = uiView.isFirstResponder || uiView.markedTextRange != nil
+        applyStyling(to: uiView, rewriteStorage: !isLiveEditing)
 
         // Prefer the coordinator's own last-committed value so a self-originated keystroke is never
         // mistaken for an external mutation (which would rewrite text storage and reset the caret).
         let committed = coordinator.lastKnownText ?? uiView.text ?? ""
-        if !coordinator.isEditing {
+        if !isLiveEditing {
             if (uiView.text ?? "") != text {
                 // Capture the caret before the rewrite so a background/external update never
                 // leaves a non-empty cell parked at offset 0.
@@ -165,13 +177,21 @@ public struct TableCellTextEditorView: UIViewRepresentable {
             }
         } else if text != committed, uiView.markedTextRange == nil {
             // Genuine external mutation while editing (e.g. Split View / programmatic edit): apply
-            // it but keep the exact caret/selection instead of clamping to 0.
+            // it but keep the exact caret/selection instead of clamping to 0. A caret that was
+            // parked at the end follows the new end of the text.
             let captured = capturedSelection(in: uiView)
+            let wasAtEnd = captured.start == captured.end
+                && captured.start == (uiView.text as NSString).length
             coordinator.isApplyingProgrammaticText = true
             uiView.attributedText = buildAttributedText(text)
             coordinator.isApplyingProgrammaticText = false
             coordinator.lastKnownText = text
-            restoreSelection(start: captured.start, end: captured.end, in: uiView)
+            if wasAtEnd {
+                let end = (text as NSString).length
+                restoreSelection(start: end, end: end, in: uiView)
+            } else {
+                restoreSelection(start: captured.start, end: captured.end, in: uiView)
+            }
         }
 
         if !context.coordinator.didRequestInitialFocus, uiView.window != nil, !uiView.isFirstResponder {
@@ -244,24 +264,41 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         NSAttributedString(string: value, attributes: styleAttributes())
     }
 
-    private func applyStyling(to tv: TableCellUITextView) {
-        let attrs = styleAttributes()
-        tv.typingAttributes = attrs
-        tv.textContainerInset = UIEdgeInsets(
+    /// - Parameter rewriteStorage: pass `false` while this cell is the live editor. When `false`
+    ///   an existing style change is applied *in place* (`textStorage.setAttributes`), which never
+    ///   moves the caret or cancels marked text. Re-assigning `attributedText` (or the `textColor` /
+    ///   `textAlignment` convenience setters) reloads the storage and resets the caret to offset 0.
+    private func applyStyling(to tv: TableCellUITextView, rewriteStorage: Bool) {
+        let insets = UIEdgeInsets(
             top: verticalInset,
             left: horizontalInset,
             bottom: verticalInset,
             right: horizontalInset
         )
-        let styleKey = "\(Int((max(10, fontSize) * 10).rounded()))|\(isBold)|\(isItalic)|\(isUnderline)|\(isStrikethrough)|\(textAlignment.rawValue)"
-        if tv.lastAppliedStyleKey != styleKey {
-            tv.lastAppliedStyleKey = styleKey
+        if tv.textContainerInset != insets {
+            tv.textContainerInset = insets
+        }
+        // Nothing about the cell's styling changed: leave the live text view completely untouched.
+        // (Touching `typingAttributes`/`attributedText` on every SwiftUI pass is exactly what used
+        // to reset a mid-typing caret.)
+        let styleKey = "\(Int((max(10, fontSize) * 10).rounded()))|\(isBold)|\(isItalic)|\(isUnderline)|\(isStrikethrough)|\(textAlignment.rawValue)|\(textColor.description)"
+        guard tv.lastAppliedStyleKey != styleKey else { return }
+        // A style change that lands mid-autocorrection is retried after the marked text commits:
+        // touching the storage (or `typingAttributes`) during composition cancels it.
+        if tv.markedTextRange != nil { return }
+        tv.lastAppliedStyleKey = styleKey
+        let attrs = styleAttributes()
+        tv.typingAttributes = attrs
+        if rewriteStorage, !tv.isFirstResponder {
             let captured = capturedSelection(in: tv)
             tv.attributedText = buildAttributedText(tv.text ?? "")
             restoreSelection(start: captured.start, end: captured.end, in: tv)
-        } else {
-            tv.textColor = textColor
-            tv.textAlignment = textAlignment
+        } else if tv.textStorage.length > 0 {
+            // Attribute-only edit: the caret, selection and marked text are all preserved.
+            let full = NSRange(location: 0, length: tv.textStorage.length)
+            tv.textStorage.beginEditing()
+            tv.textStorage.setAttributes(attrs, range: full)
+            tv.textStorage.endEditing()
         }
     }
 
@@ -394,13 +431,17 @@ public final class TableCellUITextView: UITextView {
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil && !isFirstResponder {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.window != nil, !self.isFirstResponder else { return }
-                self.becomeFirstResponder()
-                let end = self.endOfDocument
-                self.selectedTextRange = self.textRange(from: end, to: end)
-            }
+        guard window != nil, !isFirstResponder else { return }
+        // Place the caret at the end *synchronously* too: `becomeFirstResponder()` below hops a
+        // runloop turn, and a keystroke that arrives in that window would otherwise be inserted at
+        // offset 0 in front of the existing cell text.
+        let initialEnd = endOfDocument
+        selectedTextRange = textRange(from: initialEnd, to: initialEnd)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.window != nil, !self.isFirstResponder else { return }
+            self.becomeFirstResponder()
+            let end = self.endOfDocument
+            self.selectedTextRange = self.textRange(from: end, to: end)
         }
     }
 
