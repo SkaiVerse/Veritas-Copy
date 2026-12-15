@@ -888,7 +888,10 @@ extension VeritasCanvasPaneView {
             } label: {
                 let sw = shape?.strokeWidth ?? 0
                 let sc = shape?.strokeColor ?? .black
-                let dispCol = (isPageBackgroundDark(atPageIndex: shape?.pageIndex ?? currentPageIndex) && settings.contentMatchesTheme) ? sc.invertedForDarkPaper() : sc
+                let dispCol = shape?.displayStrokeColor(
+                    isDarkPaper: isPageBackgroundDark(atPageIndex: shape?.pageIndex ?? currentPageIndex),
+                    contentMatchesTheme: settings.contentMatchesTheme
+                ) ?? sc
                 Circle()
                     .stroke(sw > 0 ? Color(rgba: dispCol) : Color.red, lineWidth: 2.4)
                     .frame(width: 20, height: 20)
@@ -1155,6 +1158,7 @@ extension VeritasCanvasPaneView {
                         if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) {
                             pushUndoSnapshot()
                             document.shapes[i].fillColor = ColorRGBA(r: col.r, g: col.g, b: col.b, a: actionShapeFillOpacity)
+                            document.shapes[i].authoredPaperDark = document.paperColor.isDarkPaper
                             document.modifiedAt = Date()
                             onSaveDocument(document)
                         }
@@ -1213,6 +1217,7 @@ extension VeritasCanvasPaneView {
                     ui.getRed(&r, green: &g, blue: &b, alpha: &a)
                     pushUndoSnapshot()
                     document.shapes[i].fillColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: actionShapeFillOpacity)
+                    document.shapes[i].authoredPaperDark = document.paperColor.isDarkPaper
                     document.modifiedAt = Date()
                     onSaveDocument(document)
                 }
@@ -1418,6 +1423,7 @@ extension VeritasCanvasPaneView {
         pushUndoSnapshot()
         if let color {
             document.shapes[idx].strokeColor = color
+            document.shapes[idx].authoredPaperDark = document.paperColor.isDarkPaper
             if document.shapes[idx].strokeWidth <= 0 { document.shapes[idx].strokeWidth = 3.1875 }
         }
         if let width { document.shapes[idx].strokeWidth = width }
@@ -1711,7 +1717,9 @@ extension VeritasCanvasPaneView {
         let currentRTL = current?.isRTL ?? false
         let currentColor = current?.color ?? canonicalDefaultInkForCurrentTheme()
         let pageForBox = current?.pageIndex ?? currentPageIndex
-        let displayCol = (isPageBackgroundDark(atPageIndex: pageForBox) && settings.contentMatchesTheme) ? currentColor.invertedForDarkPaper() : currentColor
+        let isDarkBoxPage = isPageBackgroundDark(atPageIndex: pageForBox)
+        let displayCol = current?.displayColor(isDarkPaper: isDarkBoxPage, contentMatchesTheme: settings.contentMatchesTheme)
+            ?? currentColor.resolvedForPaper(isDarkPaper: isDarkBoxPage, contentMatchesTheme: settings.contentMatchesTheme, authoredPaperDark: nil)
 
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -1956,6 +1964,7 @@ extension VeritasCanvasPaneView {
                         if let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) {
                             pushUndoSnapshot()
                             document.textBoxes[i].color = col.withAlpha(actionTextOpacity)
+                            document.textBoxes[i].authoredPaperDark = document.paperColor.isDarkPaper
                             document.modifiedAt = Date()
                             onSaveDocument(document)
                         }
@@ -2011,6 +2020,7 @@ extension VeritasCanvasPaneView {
                     ui.getRed(&r, green: &g, blue: &b, alpha: &a)
                     pushUndoSnapshot()
                     document.textBoxes[i].color = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: actionTextOpacity)
+                    document.textBoxes[i].authoredPaperDark = document.paperColor.isDarkPaper
                     document.modifiedAt = Date()
                     onSaveDocument(document)
                 }
@@ -3614,6 +3624,7 @@ extension VeritasCanvasPaneView {
             zOrder: resolvedZOrder,
             parentStickerID: nil
         )
+        newBox.authoredPaperDark = isPageBackgroundDark(atPageIndex: newBox.pageIndex)
         // Strict sticker rule: only stamp the parent when the whole new box sits inside the
         // tapped sticker (the sticker is behind it by construction via `resolvedZOrder`).
         if let ownerSticker,
@@ -5522,6 +5533,7 @@ extension VeritasCanvasPaneView {
                 narrowMargins: document.narrowMargins,
                 pageIndex: clamped.pageIndex
             )
+            newBox.authoredPaperDark = isPageBackgroundDark(atPageIndex: clamped.pageIndex)
             StickerMiniCanvasAttachmentHelper.attachTextBoxIfEligible(
                 &newBox,
                 in: document.stickers,
@@ -5714,16 +5726,16 @@ extension VeritasCanvasPaneView {
     func recolorLassoSelection(_ newColor: ColorRGBA) {
         pushUndoSnapshot()
         let canonical = canonicalColorForStorage(newColor)
-        // An explicit Black/White recolor stays literal (never theme-inverted); other colors adapt.
-        let strokeColorMode: InkColorMode? = InkColorMode.explicit(forColor: canonical) == .literal ? .literal : nil
         let sSet = Set(lassoSelectedStrokeIDs)
         for i in document.strokes.indices where sSet.contains(document.strokes[i].id) {
             document.strokes[i].color = canonical
-            document.strokes[i].colorMode = strokeColorMode
+            document.strokes[i].colorMode = nil
+            document.strokes[i].authoredPaperDark = document.paperColor.isDarkPaper
         }
         let shSet = Set(lassoSelectedShapeIDs)
         for i in document.shapes.indices where shSet.contains(document.shapes[i].id) {
             document.shapes[i].strokeColor = canonical
+            document.shapes[i].authoredPaperDark = document.paperColor.isDarkPaper
         }
         let tpSet = Set(lassoSelectedTapeIDs)
         for i in document.tapes.indices where tpSet.contains(document.tapes[i].id) {
@@ -5797,6 +5809,7 @@ extension VeritasCanvasPaneView {
         let shSet = Set(lassoSelectedShapeIDs)
         for i in document.shapes.indices where shSet.contains(document.shapes[i].id) {
             document.shapes[i].fillColor = fillColor
+            document.shapes[i].authoredPaperDark = document.paperColor.isDarkPaper
         }
         document.modifiedAt = Date()
         onSaveDocument(document)
@@ -6309,6 +6322,7 @@ extension VeritasCanvasPaneView {
                 )
             }
             if var shape {
+                shape.authoredPaperDark = document.paperColor.isDarkPaper
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &shape,
                     in: document.stickers,
@@ -6334,6 +6348,8 @@ extension VeritasCanvasPaneView {
             onShowToast("Snapped Shape")
         } else {
             var keptStroke = rawStroke
+            keptStroke.colorMode = nil
+            keptStroke.authoredPaperDark = document.paperColor.isDarkPaper
             StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                 &keptStroke,
                 in: document.stickers,
@@ -6389,7 +6405,8 @@ extension VeritasCanvasPaneView {
             lineEnd: end,
             toolKind: currentToolKind,
             zOrder: ownerSticker.map { max(-10.0, $0.zOrder + 0.25) } ?? -10.0,
-            parentStickerID: ownerSticker?.id
+            parentStickerID: ownerSticker?.id,
+            authoredPaperDark: document.paperColor.isDarkPaper
         )
         document.shapes.append(shape)
         selectedTextBoxID = nil
@@ -6417,6 +6434,7 @@ extension VeritasCanvasPaneView {
             pushUndoSnapshot()
             let fill = ColorRGBA(r: activeInkColor.r, g: activeInkColor.g, b: activeInkColor.b, a: 1.0)
             document.shapes[idx].fillColor = fill
+            document.shapes[idx].authoredPaperDark = document.paperColor.isDarkPaper
             document.modifiedAt = Date()
             onSaveDocument(document)
             onShowToast("Shape Filled")
@@ -6510,6 +6528,7 @@ extension VeritasCanvasPaneView {
                         audioOffsetSeconds: selected.compactMap(\.audioOffsetSeconds).first,
                         parentStickerID: selected.compactMap(\.parentStickerID).first
                     )
+                    newBox.authoredPaperDark = self.isPageBackgroundDark(atPageIndex: targetPage)
                     if let pid = newBox.parentStickerID,
                        let st = self.document.stickers.first(where: { $0.id == pid }) {
                         newBox.zOrder = max(newBox.zOrder, max(self.document.inkZOrder + 0.5, st.zOrder + 0.5))
@@ -8540,22 +8559,16 @@ extension VeritasCanvasPaneView {
         if box.deepLinkSource != nil {
             return isDarkBG ? .white : ColorRGBA(r: 0.08, g: 0.09, b: 0.11, a: 1.0)
         }
-        if !isDarkBG {
-            return box.color
-        }
-        if settings.contentMatchesTheme {
-            return box.color.adaptedForDarkPaper(preserveLightColors: true)
-        }
-        return box.color
+        return box.color.resolvedForPaper(
+            isDarkPaper: isDarkBG,
+            contentMatchesTheme: settings.contentMatchesTheme,
+            authoredPaperDark: box.authoredPaperDark
+        )
     }
 
     func contrastingTextColorForStorage(atPageIndex pageIndex: Int) -> ColorRGBA {
-        let isDarkBG = isPageBackgroundDark(atPageIndex: pageIndex)
-        if isDarkBG && settings.contentMatchesTheme {
-            // Inverted storage renders `.black` as bright crisp white on dark paper
-            return .black
-        }
-        return isDarkBG ? .white : .black
+        // Text now renders literally, so return the readable colour for this page directly.
+        isPageBackgroundDark(atPageIndex: pageIndex) ? .white : .black
     }
 
     func canonicalDefaultInkForCurrentTheme() -> ColorRGBA {
@@ -8570,6 +8583,17 @@ extension VeritasCanvasPaneView {
     func syncDefaultColorsToThemeIfNeeded() {
         // Single source of truth (shared with NoteEditorView). Never clobbers an explicit literal
         // Black/White choice, and treats pen & pencil independently.
+        styleState = VeritasInkThemeDefaultSync.synced(
+            styleState,
+            isDarkPaper: document.paperColor.isDarkPaper,
+            contentMatchesTheme: settings.contentMatchesTheme
+        )
+    }
+
+    /// Auto-switches the selected Black ⇄ White (pen, pencil, shape stroke/fill, pinned quick
+    /// swatches) when the paper polarity actually changes, so the active chip and pinned palette
+    /// follow the canvas. The mirror is reversible, so flipping the paper back restores everything.
+    func flipSelectionColorsForPaperChange() {
         styleState = VeritasInkThemeDefaultSync.synced(
             styleState,
             isDarkPaper: document.paperColor.isDarkPaper,

@@ -996,15 +996,15 @@ public struct PaperCanvasUnderlayView: View {
         let isHighlighterShape = (shape.toolKind == .highlighter)
         let isPencilShape = (shape.toolKind == .pencil)
         let pageHasPDF = document.pages.indices.contains(shape.pageIndex) && document.pages[shape.pageIndex].pdfAssetFilename != nil
-        let adaptsStroke = isPaperDark && contentMatchesTheme && !isHighlighterShape && !pageHasPDF
+        let adaptsStroke = contentMatchesTheme && !isHighlighterShape && !pageHasPDF
         let resolvedStrokeRGBA = adaptsStroke
-            ? shape.strokeColor.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper)
+            ? shape.displayStrokeColor(isDarkPaper: isPaperDark, contentMatchesTheme: true)
             : shape.strokeColor
         let resolvedFillRGBA: ColorRGBA? = {
-            guard let fill = shape.fillColor else { return nil }
+            guard shape.fillColor != nil else { return nil }
             return adaptsStroke
-                ? fill.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper)
-                : fill
+                ? shape.displayFillColor(isDarkPaper: isPaperDark, contentMatchesTheme: true)
+                : shape.fillColor
         }()
         let strokeAlpha = resolvedStrokeRGBA.a
         let opaqueStrokeRGBA = ColorRGBA(r: resolvedStrokeRGBA.r, g: resolvedStrokeRGBA.g, b: resolvedStrokeRGBA.b, a: 1.0)

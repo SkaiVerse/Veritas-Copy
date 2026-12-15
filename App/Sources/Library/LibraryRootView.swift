@@ -3122,7 +3122,7 @@ private struct VirtualFeedSinglePageCanvas: View {
                     let bx = CGFloat(box.rect.x - pageRect.x) * scale
                     let by = CGFloat(box.rect.y - pageRect.y) * scale
                     let bw = max(40, CGFloat(box.rect.width) * scale)
-                    let col = (isDarkPaper && contentMatchesTheme) ? box.color.adaptedForDarkPaper() : box.color
+                    let col = box.displayColor(isDarkPaper: isDarkPaper, contentMatchesTheme: contentMatchesTheme)
                     let resolved = ctx.resolve(
                         Text(box.text)
                             .font(.system(size: max(8, CGFloat(box.fontSize) * scale)))
@@ -3989,7 +3989,7 @@ struct CachedNoteThumbnailView: View {
 
             // 2a. Shapes & connectors on page 0 (shapes-only thumbnails must not be skipped).
             for sh in doc.shapes where sh.pageIndex == 0 {
-                let strokeCol = (!hasPDF0 && isPaperDark) ? sh.strokeColor.invertedForDarkPaper() : sh.strokeColor
+                let strokeCol = hasPDF0 ? sh.strokeColor : sh.displayStrokeColor(isDarkPaper: isPaperDark, contentMatchesTheme: true)
                 if sh.isConnectorLike {
                     let route = sh.kind == .orthogonalArrow
                         ? UniversalConnectorHelper.orthogonalRoute(for: sh)
@@ -4027,7 +4027,7 @@ struct CachedNoteThumbnailView: View {
                     height: sh.rect.height * scale
                 )
                 if let fill = sh.fillColor {
-                    let col = (!hasPDF0 && isPaperDark) ? fill.invertedForDarkPaper() : fill
+                    let col = hasPDF0 ? fill : (sh.displayFillColor(isDarkPaper: isPaperDark, contentMatchesTheme: true) ?? fill)
                     cg.setFillColor(UIColor(rgba: col).cgColor)
                     if sh.kind == .circle { cg.fillEllipse(in: r) } else { cg.fill(r) }
                 }

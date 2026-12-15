@@ -862,11 +862,11 @@ struct VeritasCanvasPaneView: View {
             .onChange(of: selectedWhiteboardPDFPageID) { _, _ in
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
             }
-            .onChange(of: settings.contentMatchesTheme) { _, _ in
-                syncDefaultColorsToThemeIfNeeded()
+            .onChange(of: settings.contentMatchesTheme) { oldVal, newVal in
+                if oldVal != newVal { flipSelectionColorsForPaperChange() }
             }
-            .onChange(of: document.paperColor) { _, _ in
-                syncDefaultColorsToThemeIfNeeded()
+            .onChange(of: document.paperColor) { oldVal, newVal in
+                if oldVal.isDarkPaper != newVal.isDarkPaper { flipSelectionColorsForPaperChange() }
             }
             .onChange(of: splitHighlightJump?.nonce) { _, _ in
                 guard let jump = splitHighlightJump,
@@ -1726,14 +1726,14 @@ struct VeritasCanvasPaneView: View {
                 switch activeTool {
                 case .pencil:
                     styleState.pencilColor = picked
-                    styleState.pencilColorMode = InkColorMode.explicit(forColor: picked)
+                    styleState.pencilColorMode = InkColorMode.adaptive
                 case .highlighter:
                     let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleState.highlighterColor.a)
                     styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
                 case .shapes: styleState.shapeStrokeColor = picked
                 default:
                     styleState.penColor = picked
-                    styleState.penColorMode = InkColorMode.explicit(forColor: picked)
+                    styleState.penColorMode = InkColorMode.adaptive
                 }
             },
             onClearAllTapes: {
@@ -1882,7 +1882,10 @@ struct VeritasCanvasPaneView: View {
                     layoutMode: document.layoutMode
                 )
                 guard committedStroke.isRenderableInk else { return }
-                committedStroke.colorMode = (activeInkColorMode == .literal) ? .literal : nil
+                committedStroke.colorMode = nil
+                // Remember the paper polarity this stroke was drawn on: it renders literally now
+                // and only mirrors if the paper theme is switched later.
+                committedStroke.authoredPaperDark = document.paperColor.isDarkPaper
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 liveArrowTransform = nil
@@ -1990,7 +1993,8 @@ struct VeritasCanvasPaneView: View {
                     toolKind: .pen,
                     zOrder: -10.0,
                     startAttachment: startAtt,
-                    endAttachment: endAtt
+                    endAttachment: endAtt,
+                    authoredPaperDark: document.paperColor.isDarkPaper
                 )
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &shape,
@@ -4731,7 +4735,8 @@ struct VeritasCanvasPaneView: View {
             isLocked: false,
             toolKind: source.toolKind,
             zOrder: source.zOrder,
-            parentStickerID: source.parentStickerID
+            parentStickerID: source.parentStickerID,
+            authoredPaperDark: source.authoredPaperDark
         )
         StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
             &nextShape,
@@ -4778,7 +4783,8 @@ struct VeritasCanvasPaneView: View {
                 targetID: nextShape.id,
                 targetKind: .shape,
                 anchor: targetEdge
-            )
+            ),
+            authoredPaperDark: source.authoredPaperDark
         )
         StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
             &connector,

@@ -912,6 +912,9 @@ public enum PDFAndExportManager {
         // Imported PDF pages already carry their own paper colors, so only
         // native paper pages adapt stored ink colors for dark themes.
         let pageAdaptsInk = paperAdaptsInk && (page?.pdfAssetFilename == nil)
+        // Black/White content resolves against its authored paper polarity on every native page,
+        // so it flips correctly in exports even when the note is viewed on the other polarity.
+        let pageResolvesTheme = contentMatchesTheme && (page?.pdfAssetFilename == nil)
 
         // Content may cross page seams, so include every element whose vertical
         // band overlaps this page; each page clips it to its own sheet.
@@ -1049,7 +1052,7 @@ public enum PDFAndExportManager {
                 drawShape(
                     shape,
                     yShift: yShift,
-                    invertColor: pageAdaptsInk,
+                    invertColor: pageResolvesTheme,
                     preserveLightOnNativeDark: document.paperColor.isDarkPaper,
                     in: cg
                 )
@@ -1070,7 +1073,7 @@ public enum PDFAndExportManager {
                     drawStroke(
                         stroke,
                         yShift: yShift,
-                        invertColor: pageAdaptsInk && stroke.colorMode != .literal,
+                        invertColor: pageResolvesTheme && stroke.colorMode != .literal,
                         preserveLightOnNativeDark: document.paperColor.isDarkPaper,
                         in: cg
                     )
@@ -1147,7 +1150,7 @@ public enum PDFAndExportManager {
 
                 var attrs: [NSAttributedString.Key: Any] = [
                     .font: finalFont,
-                    .foregroundColor: UIColor(rgba: pageAdaptsInk ? box.color.adaptedForDarkPaper(preserveLightColors: document.paperColor.isDarkPaper) : box.color),
+                    .foregroundColor: UIColor(rgba: pageResolvesTheme ? box.displayColor(isDarkPaper: document.paperColor.isDarkPaper, contentMatchesTheme: true) : box.color),
                     .paragraphStyle: para
                 ]
                 if box.isUnderline {
@@ -2607,7 +2610,13 @@ public enum PDFAndExportManager {
 
         if let fill = shape.fillColor, !shape.isConnectorLike {
             cg.addPath(path)
-            let resolvedFill = invertColor ? fill.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark) : fill
+            let resolvedFill = invertColor
+                ? fill.resolvedForPaper(
+                    isDarkPaper: preserveLightOnNativeDark,
+                    contentMatchesTheme: true,
+                    authoredPaperDark: shape.authoredPaperDark
+                )
+                : fill
             cg.setFillColor(UIColor(rgba: resolvedFill).cgColor)
             cg.fillPath()
         }
@@ -2617,7 +2626,11 @@ public enum PDFAndExportManager {
                 ? ColorRGBA(r: shape.strokeColor.r, g: shape.strokeColor.g, b: shape.strokeColor.b, a: 1.0)
                 : shape.strokeColor
             if invertColor && shape.toolKind != .highlighter {
-                drawCol = drawCol.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark)
+                drawCol = drawCol.resolvedForPaper(
+                    isDarkPaper: preserveLightOnNativeDark,
+                    contentMatchesTheme: true,
+                    authoredPaperDark: shape.authoredPaperDark
+                )
             }
             if shape.toolKind == .pencil {
                 let tile = PaperCanvasUnderlayView.makePencilTileImage(baseColor: drawCol)
@@ -2644,7 +2657,13 @@ public enum PDFAndExportManager {
             // matching PaperTemplateRenderer, instead of always using the stroke color.
             let labelCol: ColorRGBA = {
                 if let rawFill = shape.fillColor {
-                    let fill = invertColor ? rawFill.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark) : rawFill
+                    let fill = invertColor
+                        ? rawFill.resolvedForPaper(
+                            isDarkPaper: preserveLightOnNativeDark,
+                            contentMatchesTheme: true,
+                            authoredPaperDark: shape.authoredPaperDark
+                        )
+                        : rawFill
                     return fill.relativeLuminance > 0.52 ? .black : .white
                 }
                 return invertColor ? .white : .black
@@ -2719,8 +2738,8 @@ public enum PDFAndExportManager {
     ) {
         cg.setLineCap(.round)
         cg.setLineJoin(.round)
-        var color = (invertColor && stroke.tool != .highlighter)
-            ? stroke.color.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark)
+        var color = invertColor
+            ? stroke.displayColor(isDarkPaper: preserveLightOnNativeDark, contentMatchesTheme: true)
             : stroke.color
         if let overrideAlpha { color = color.withAlpha(overrideAlpha) }
         let baseWidth = CGFloat(max(0.5, stroke.baseWidth))
@@ -2791,7 +2810,11 @@ public enum PDFAndExportManager {
         // Optional fill (e.g. closed highlighter strokes) honoring `stroke.fillColor`.
         if let fill = stroke.fillColor, fill.a > 0.01 {
             let resolvedFill = (invertColor && stroke.tool != .highlighter)
-                ? fill.adaptedForDarkPaper(preserveLightColors: preserveLightOnNativeDark)
+                ? fill.resolvedForPaper(
+                    isDarkPaper: preserveLightOnNativeDark,
+                    contentMatchesTheme: true,
+                    authoredPaperDark: stroke.authoredPaperDark
+                )
                 : fill
             let fillPath = CGMutablePath()
             if appendSegments(to: fillPath) {
@@ -3106,6 +3129,9 @@ public enum PDFAndExportManager {
             }
 
             let invertInk = (pdfPageRef == nil) && isDarkPaper && contentMatchesTheme
+            // Black/White resolves against its authored polarity on native pages regardless of the
+            // current paper, so a note exported on the other polarity still reads correctly.
+            let resolvesTheme = (pdfPageRef == nil) && contentMatchesTheme
 
             // 2. Images (with rotation)
             for imgObj in document.images where imgObj.rect.intersects(regionRect) {
@@ -3161,12 +3187,12 @@ public enum PDFAndExportManager {
 
             // 5. Shapes
             for shape in document.shapes where shape.rect.intersects(regionRect) {
-                drawShape(shape, yShift: 0, invertColor: invertInk, preserveLightOnNativeDark: isDarkPaper, in: cg)
+                drawShape(shape, yShift: 0, invertColor: resolvesTheme, preserveLightOnNativeDark: isDarkPaper, in: cg)
             }
 
             // 6. Foreground ink strokes
             for stroke in regionStrokes where stroke.tool != .highlighter {
-                drawStroke(stroke, yShift: 0, invertColor: invertInk && stroke.colorMode != .literal, preserveLightOnNativeDark: isDarkPaper, in: cg)
+                drawStroke(stroke, yShift: 0, invertColor: resolvesTheme, preserveLightOnNativeDark: isDarkPaper, in: cg)
             }
 
             // 7. Tapes
@@ -3217,8 +3243,8 @@ public enum PDFAndExportManager {
                 case 2: para.alignment = .right
                 default: para.alignment = box.isRTL ? .right : .left
                 }
-                let txtCol = invertInk
-                    ? box.color.adaptedForDarkPaper(preserveLightColors: isDarkPaper)
+                let txtCol = resolvesTheme
+                    ? box.displayColor(isDarkPaper: isDarkPaper, contentMatchesTheme: true)
                     : box.color
                 var attrs: [NSAttributedString.Key: Any] = [
                     .font: finalFont,

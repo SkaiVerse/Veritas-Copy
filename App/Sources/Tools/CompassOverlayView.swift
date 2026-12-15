@@ -103,9 +103,8 @@ public struct CompassOverlayView: View {
             x: (centerScreen.x + handleScreen.x) * 0.5,
             y: (centerScreen.y + handleScreen.y) * 0.5
         )
-        let displayInkRGBA: ColorRGBA = (isDarkPaper && contentMatchesTheme && strokeTool != .highlighter)
-            ? strokeColor.invertedForDarkPaper()
-            : strokeColor
+        // The compass is a live drawing tool on the current paper, so preview the literal ink.
+        let displayInkRGBA: ColorRGBA = strokeColor
 
         ZStack(alignment: .topLeading) {
             // Dashed circle perimeter preview (non-blocking pass-through outside handles)

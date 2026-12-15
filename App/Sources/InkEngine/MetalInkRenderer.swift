@@ -132,7 +132,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         baseWidth: Double,
         committed: [CubicInkSegment],
         predicted: [CubicInkSegment],
-        colorMode: InkColorMode
+        colorMode: InkColorMode,
+        authoredPaperDark: Bool
     )?
     public var searchHighlightRect: RectD?
 
@@ -764,7 +765,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             alphaOverride: alphaOverride,
             alphaMultiplier: alphaMultiplier,
             isPDFPage: pdfPageIndices.contains(stroke.pageIndex),
-            colorMode: stroke.colorMode
+            colorMode: stroke.colorMode,
+            authoredPaperDark: stroke.authoredPaperDark
         )
         encoder.setVertexBuffer(mesh.buffer, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<StrokeUniformsGPU>.stride, index: 1)
@@ -780,7 +782,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             baseWidth: Double,
             committed: [CubicInkSegment],
             predicted: [CubicInkSegment],
-            colorMode: InkColorMode
+            colorMode: InkColorMode,
+            authoredPaperDark: Bool
         ),
         encoder: MTLRenderCommandEncoder,
         proj: simd_float4x4,
@@ -806,7 +809,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
                 includeEndCap: !hasPred,
                 alphaMultiplier: 1.0,
                 isPDFPage: isPDFPage,
-                colorMode: active.colorMode
+                colorMode: active.colorMode,
+                authoredPaperDark: active.authoredPaperDark
             )
         }
         if hasPred {
@@ -824,6 +828,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
                 alphaMultiplier: 0.45,
                 isPDFPage: isPDFPage,
                 colorMode: active.colorMode,
+                authoredPaperDark: active.authoredPaperDark,
                 initialArcLength: predictedArc
             )
         }
@@ -843,6 +848,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         alphaMultiplier: Float = 1.0,
         isPDFPage: Bool = false,
         colorMode: InkColorMode? = nil,
+        authoredPaperDark: Bool? = nil,
         initialArcLength: Double = 0.0
     ) {
         let verts = autoreleasepool {
@@ -869,7 +875,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             alphaOverride: alphaOverride,
             alphaMultiplier: alphaMultiplier,
             isPDFPage: isPDFPage,
-            colorMode: colorMode
+            colorMode: colorMode,
+            authoredPaperDark: authoredPaperDark
         )
         encoder.setVertexBuffer(upload.buffer, offset: upload.offset, index: 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<StrokeUniformsGPU>.stride, index: 1)
@@ -886,14 +893,19 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         alphaOverride: Float?,
         alphaMultiplier: Float = 1.0,
         isPDFPage: Bool = false,
-        colorMode: InkColorMode? = nil
+        colorMode: InkColorMode? = nil,
+        authoredPaperDark: Bool? = nil
     ) -> StrokeUniformsGPU {
-        // Mirrors `InkStroke.displayColor(...)`: Black and White are a mirrored pair that swaps
-        // exactly (Black ⇄ White) on dark paper; every other colour renders exactly as picked.
-        // An explicit literal Black/White pick (`colorMode == .literal`) stays verbatim.
+        // Mirrors `InkStroke.displayColor(...)`: a stroke drawn on the current paper polarity
+        // renders literally; Black/White ink only mirrors when the paper polarity has changed
+        // since it was authored. Legacy strokes (`nil`) keep the "mirror on dark paper" rule.
         let displayColor: ColorRGBA
-        if isDarkPaper && contentMatchesTheme && tool != .highlighter && !isPDFPage && colorMode != .literal {
-            displayColor = color.adaptedForDarkPaper(preserveLightColors: isNativeDarkPaper)
+        if contentMatchesTheme && tool != .highlighter && !isPDFPage && colorMode != .literal {
+            displayColor = color.resolvedForPaper(
+                isDarkPaper: isDarkPaper,
+                contentMatchesTheme: true,
+                authoredPaperDark: authoredPaperDark
+            )
         } else {
             displayColor = color
         }

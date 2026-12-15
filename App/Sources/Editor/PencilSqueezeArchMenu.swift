@@ -685,10 +685,9 @@ public struct PencilSqueezeArchMenu: View {
     }
 
     private func displaySwatchColor(_ color: ColorRGBA) -> ColorRGBA {
-        if isDarkPaper && contentMatchesTheme && activeTool != .highlighter {
-            return color.invertedForDarkPaper()
-        }
-        return color
+        // Chips show the exact stored colour; the Black ⇄ White auto-switch happens on the stored
+        // quick-swatch colours when the paper polarity changes.
+        color
     }
 
     private var activeInkColorMode: InkColorMode {
@@ -699,10 +698,9 @@ public struct PencilSqueezeArchMenu: View {
         }
     }
 
-    /// A literal Black/White pick shows verbatim; adaptive selections mirror the Black ⇄ White swap.
+    /// The active chip shows exactly the stored selection (auto-switched with the paper polarity).
     private func displayActiveInkColor(_ color: ColorRGBA) -> ColorRGBA {
-        if activeInkColorMode == .literal { return color }
-        return displaySwatchColor(color)
+        color
     }
 
     private func colorsMatch(_ a: ColorRGBA, _ b: ColorRGBA) -> Bool {

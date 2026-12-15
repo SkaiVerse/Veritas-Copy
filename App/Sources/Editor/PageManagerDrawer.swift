@@ -3380,7 +3380,7 @@ private struct PageDrawerThumbnailView: View {
 
             // 3. Shapes & connectors on this page
             for sh in pageShapes {
-                let strokeCol = (!hasPDF && isDarkPaper) ? sh.strokeColor.invertedForDarkPaper() : sh.strokeColor
+                let strokeCol = hasPDF ? sh.strokeColor : sh.displayStrokeColor(isDarkPaper: isDarkPaper, contentMatchesTheme: true)
                 if sh.isConnectorLike {
                     let route: [Vec2]
                     if sh.kind == .orthogonalArrow {
@@ -3423,7 +3423,7 @@ private struct PageDrawerThumbnailView: View {
                     height: sh.rect.height * scale
                 )
                 if let fill = sh.fillColor {
-                    let col = (!hasPDF && isDarkPaper) ? fill.invertedForDarkPaper() : fill
+                    let col = hasPDF ? fill : (sh.displayFillColor(isDarkPaper: isDarkPaper, contentMatchesTheme: true) ?? fill)
                     cg.setFillColor(UIColor(rgba: col).cgColor)
                     if sh.kind == .circle { cg.fillEllipse(in: r) } else { cg.fill(r) }
                 }

@@ -1710,7 +1710,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             baseWidth: builder.baseWidth,
             committed: builder.currentCommittedSegments(),
             predicted: builder.currentPredictedSegments(),
-            colorMode: activeColorMode
+            colorMode: activeColorMode,
+            authoredPaperDark: renderer?.isDarkPaper ?? false
         )
         mtkView.setNeedsDisplay()
     }
@@ -1838,13 +1839,11 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             path.close()
         }
 
-        let shapeAdaptsToPaper = renderer.isDarkPaper && settings.contentMatchesTheme
-        let displayStroke = shapeAdaptsToPaper
-            ? activeColor.invertedForDarkPaper()
-            : activeColor
-        shapePreviewLayer.strokeColor = activeShapeHasStroke ? UIColor(rgba: displayStroke).cgColor : UIColor.systemBlue.withAlphaComponent(0.75).cgColor
+        // Live preview: the shape is being drawn on the current paper, so its colours render
+        // literally (authored == current polarity) — no theme mirror while previewing.
+        shapePreviewLayer.strokeColor = activeShapeHasStroke ? UIColor(rgba: activeColor).cgColor : UIColor.systemBlue.withAlphaComponent(0.75).cgColor
         shapePreviewLayer.fillColor = activeShapeFillColor.map {
-            UIColor(rgba: shapeAdaptsToPaper ? $0.adaptedForDarkPaper() : $0).cgColor
+            UIColor(rgba: $0).cgColor
         } ?? UIColor.clear.cgColor
         shapePreviewLayer.lineWidth = CGFloat(activeBaseWidth) * renderer.viewport.zoom
         shapePreviewLayer.lineDashPattern = activeDashPattern == .dashed ? [8, 6] : (activeDashPattern == .dotted ? [2, 5] : nil)
@@ -1863,10 +1862,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         path.move(to: pStart)
         path.addLine(to: pEnd)
 
-        let displayStroke = (renderer.isDarkPaper && settings.contentMatchesTheme && line.toolKind != .highlighter)
-            ? line.color.invertedForDarkPaper()
-            : line.color
-        shapePreviewLayer.strokeColor = UIColor(rgba: displayStroke).cgColor
+        // Hold-to-snap preview also renders literally (drawn on the current paper).
+        shapePreviewLayer.strokeColor = UIColor(rgba: line.color).cgColor
         shapePreviewLayer.fillColor = UIColor.clear.cgColor
         let lw = CGFloat(line.baseWidth) * renderer.viewport.zoom
         shapePreviewLayer.lineWidth = lw
@@ -1963,14 +1960,15 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             let displayHoverCol: UIColor
             if activeTool == .eraser {
                 displayHoverCol = renderer.isDarkPaper ? UIColor.white.withAlphaComponent(0.85) : UIColor.darkGray.withAlphaComponent(0.85)
-            } else if renderer.isDarkPaper {
-                let adapted = (renderer.contentMatchesTheme && activeTool != .highlighter && activeColorMode != .literal)
-                    ? activeColor.invertedForDarkPaper()
-                    : activeColor
-                let lum = 0.2126 * adapted.r + 0.7152 * adapted.g + 0.0722 * adapted.b
-                displayHoverCol = lum < 0.25 ? UIColor.white.withAlphaComponent(0.88) : UIColor(rgba: adapted).withAlphaComponent(0.85)
             } else {
-                displayHoverCol = UIColor(rgba: activeColor).withAlphaComponent(0.75)
+                // Ink renders literally now; only the cursor ring itself needs a contrast guard.
+                let ink = activeColor
+                let lum = 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b
+                if renderer.isDarkPaper && lum < 0.25 {
+                    displayHoverCol = UIColor.white.withAlphaComponent(0.88)
+                } else {
+                    displayHoverCol = UIColor(rgba: ink).withAlphaComponent(renderer.isDarkPaper ? 0.85 : 0.75)
+                }
             }
             hoverPreviewLayer.strokeColor = displayHoverCol.cgColor
             hoverPreviewLayer.lineWidth = renderer.isDarkPaper ? 1.5 : 1.25

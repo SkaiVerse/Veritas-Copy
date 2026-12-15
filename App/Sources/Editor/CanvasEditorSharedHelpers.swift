@@ -1470,23 +1470,62 @@ enum VeritasFloatingPillMetrics {
 
 // MARK: - Theme-Default Ink Sync (Light ⇄ Dark Paper)
 
-/// Black and White are a **mirrored pair** now handled entirely at display time: a stored Black
-/// renders exact White on a dark paper and exact Black again on a light paper. Because the stored
-/// (literal) colour is never mutated, the theme flip is fully reversible and the swatch chips
-/// mirror the same swap, so there is nothing left to rewrite here.
+/// Existing ink/shape/text keeps its own authored paper polarity, so it flips on its own when the
+/// paper theme changes. The **active selection** and the **pinned quick-swatch palette** are
+/// normalised to the current paper polarity: flipping the paper from white to black switches a
+/// selected Black to White (and a pinned Black chip to White) so what you see matches what the next
+/// stroke draws. The mirror is reversible, so flipping back restores the original colours.
 ///
 /// Kept as a single shared entry point so both the note editor and the canvas pane keep calling it.
 enum VeritasInkThemeDefaultSync {
-    /// Returns `styleState` unchanged: the Black ⇄ White swap is applied when drawing/displaying,
-    /// so the selected colour (and its literal stored value) survives every theme change.
+    /// Normalises the selected colours to the note's paper polarity. `selectionPaperDark` remembers
+    /// the polarity the selection was last normalised for, so this is idempotent (safe to call from
+    /// both the editor and a split pane, and on appear/note-switch) and `nil` is treated as a
+    /// legacy light-paper selection.
     static func synced(
         _ styleState: ToolbarToolStyleState,
         isDarkPaper: Bool,
         contentMatchesTheme: Bool
     ) -> ToolbarToolStyleState {
-        _ = isDarkPaper
-        _ = contentMatchesTheme
-        return styleState
+        guard contentMatchesTheme else { return styleState }
+        let previous = styleState.selectionPaperDark ?? false
+        guard previous != isDarkPaper else {
+            guard styleState.selectionPaperDark != isDarkPaper else { return styleState }
+            var normalised = styleState
+            normalised.selectionPaperDark = isDarkPaper
+            return normalised
+        }
+        return flippedForPaperChange(styleState, toPolarity: isDarkPaper)
+    }
+
+    /// Idempotent wrapper used by the paper-polarity `onChange` handlers.
+    static func syncedForPaperPolarity(
+        _ styleState: ToolbarToolStyleState,
+        isDarkPaper: Bool
+    ) -> ToolbarToolStyleState {
+        synced(styleState, isDarkPaper: isDarkPaper, contentMatchesTheme: true)
+    }
+
+    /// Flips Black ⇄ White across the selections and the pinned quick swatches. Chromatic colours
+    /// are untouched by the exact mirror, and the operation is reversible.
+    static func flippedForPaperChange(
+        _ styleState: ToolbarToolStyleState,
+        toPolarity isDarkPaper: Bool
+    ) -> ToolbarToolStyleState {
+        var updated = styleState
+        updated.penColor = updated.penColor.invertedForDarkPaper()
+        updated.pencilColor = updated.pencilColor.invertedForDarkPaper()
+        updated.shapeStrokeColor = updated.shapeStrokeColor.invertedForDarkPaper()
+        if let fill = updated.shapeFillColor {
+            updated.shapeFillColor = fill.invertedForDarkPaper()
+        }
+        // Pinned quick swatches auto-switch Black ⇄ White with the paper (exact mirror, reversible).
+        updated.quickPenColors = updated.quickPenColors.map { $0.invertedForDarkPaper() }
+        updated.quickHighlighterColors = updated.quickHighlighterColors.map { $0.invertedForDarkPaper() }
+        updated.quickTapeColors = updated.quickTapeColors.map { $0.invertedForDarkPaper() }
+        updated.quickPointerColors = updated.quickPointerColors.map { $0.invertedForDarkPaper() }
+        updated.selectionPaperDark = isDarkPaper
+        return updated
     }
 }
 

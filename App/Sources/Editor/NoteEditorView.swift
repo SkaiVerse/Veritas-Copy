@@ -1246,14 +1246,14 @@ public struct NoteEditorView: View {
                 switch activeTool {
                 case .pencil:
                     styleState.pencilColor = picked
-                    styleState.pencilColorMode = InkColorMode.explicit(forColor: picked)
+                    styleState.pencilColorMode = InkColorMode.adaptive
                 case .highlighter:
                     let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleState.highlighterColor.a)
                     styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
                 case .shapes: styleState.shapeStrokeColor = picked
                 default:
                     styleState.penColor = picked
-                    styleState.penColorMode = InkColorMode.explicit(forColor: picked)
+                    styleState.penColorMode = InkColorMode.adaptive
                 }
             },
             onClearAllTapes: {
@@ -1351,14 +1351,14 @@ public struct NoteEditorView: View {
                     switch activeTool {
                     case .pencil:
                         styleState.pencilColor = picked
-                        styleState.pencilColorMode = InkColorMode.explicit(forColor: picked)
+                        styleState.pencilColorMode = InkColorMode.adaptive
                     case .highlighter:
                         let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleState.highlighterColor.a)
                         styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
                     case .shapes: styleState.shapeStrokeColor = picked
                     default:
                         styleState.penColor = picked
-                        styleState.penColorMode = InkColorMode.explicit(forColor: picked)
+                        styleState.penColorMode = InkColorMode.adaptive
                     }
                 },
                 onSqueezeToggle: {
@@ -1388,11 +1388,11 @@ public struct NoteEditorView: View {
                 }
                 syncDefaultColorsToThemeIfNeeded()
             }
-            .onChange(of: settings.contentMatchesTheme) { _, _ in
-                syncDefaultColorsToThemeIfNeeded()
+            .onChange(of: settings.contentMatchesTheme) { oldVal, newVal in
+                if oldVal != newVal { flipSelectionColorsForPaperChange() }
             }
-            .onChange(of: document.paperColor) { _, _ in
-                syncDefaultColorsToThemeIfNeeded()
+            .onChange(of: document.paperColor) { oldVal, newVal in
+                if oldVal.isDarkPaper != newVal.isDarkPaper { flipSelectionColorsForPaperChange() }
             }
             .onChange(of: showRulerPersistent) { _, shown in
                 guard shown else { return }
@@ -1983,6 +1983,16 @@ public struct NoteEditorView: View {
         styleState = VeritasInkThemeDefaultSync.synced(
             styleState,
             isDarkPaper: activeFocusedDocument.paperColor.isDarkPaper,
+            contentMatchesTheme: settings.contentMatchesTheme
+        )
+    }
+
+    /// Auto-switches the selected Black ⇄ White when the paper polarity actually changes, so the
+    /// active chip follows the canvas. Already-drawn ink keeps its own authored polarity.
+    private func flipSelectionColorsForPaperChange() {
+        styleState = VeritasInkThemeDefaultSync.synced(
+            styleState,
+            isDarkPaper: document.paperColor.isDarkPaper,
             contentMatchesTheme: settings.contentMatchesTheme
         )
     }

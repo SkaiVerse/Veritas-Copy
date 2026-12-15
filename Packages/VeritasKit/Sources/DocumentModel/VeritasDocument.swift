@@ -36,32 +36,54 @@ public struct ColorRGBA: Codable, Hashable, Sendable {
         0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
-    /// Dark-paper **Black ⇄ White swap** used whenever content follows the theme.
-    ///
-    /// Black and White are treated as a mirrored pair: on dark paper a stored Black renders as
-    /// *exact* White and a stored White renders as *exact* Black. That keeps the pair legible in
-    /// both polarities while the stored (literal) colour is never mutated, so flipping the paper
-    /// back restores the original look. Every other colour — chromatic hues and mid greys — is
-    /// returned **exactly** as picked so the palette always shows the true colour.
-    public func invertedForDarkPaper() -> ColorRGBA {
+    /// `true` for the pure / near-pure Black & White pair that mirrors with the paper theme.
+    /// Very dark near-black ink (including the default pencil charcoal) counts as Black; mid and
+    /// light grays (e.g. `#48484A`, `#D1D1D6`) are **not** included, so the palette keeps them exact.
+    public var isThemeSwapInk: Bool {
         let maxC = max(r, max(g, b))
         let minC = min(r, min(g, b))
-        // Only the achromatic Black/White pair participates in the swap.
-        guard (maxC - minC) < 0.10 else { return self }
-        if maxC <= 0.25 { return ColorRGBA(r: 1, g: 1, b: 1, a: a) }
-        if minC >= 0.85 { return ColorRGBA(r: 0, g: 0, b: 0, a: a) }
+        guard (maxC - minC) < 0.06 else { return false }
+        return maxC <= 0.25 || minC >= 0.92
+    }
+
+    /// Exact **Black ⇄ White mirror** of the neutral pair; every other colour is returned unchanged.
+    ///
+    /// Black maps to *exact* White and White to *exact* Black so the pair stays legible in both
+    /// polarities, and the value is its own inverse (mirroring twice restores the original).
+    public func invertedForDarkPaper() -> ColorRGBA {
+        guard isThemeSwapInk else { return self }
+        if min(r, min(g, b)) >= 0.92 { return ColorRGBA(r: 0, g: 0, b: 0, a: a) }
+        if max(r, max(g, b)) <= 0.25 { return ColorRGBA(r: 1, g: 1, b: 1, a: a) }
         return self
     }
 
-    /// Applies the Black ⇄ White theme swap.
+    /// Applies the Black ⇄ White theme mirror.
     ///
     /// The historic `preserveLightColors` guard is accepted for source compatibility but is
-    /// intentionally ignored: White now mirrors to exact Black on dark paper (and back) instead of
-    /// being pinned to a single polarity, so a note written on White paper keeps reading correctly
-    /// after the paper theme is switched to a dark one.
+    /// intentionally ignored: White mirrors to exact Black and back, so a note keeps reading
+    /// correctly after the paper theme is switched.
     public func adaptedForDarkPaper(preserveLightColors: Bool = true) -> ColorRGBA {
         _ = preserveLightColors
         return invertedForDarkPaper()
+    }
+
+    /// Resolves the colour to **render** for the current paper polarity.
+    ///
+    /// A colour is mirrored only when the current paper polarity differs from the polarity it was
+    /// authored on. That means a freshly picked Black always draws Black (literal), while existing
+    /// Black/White content flips to the opposite tone as soon as the paper theme changes — and
+    /// flips back when it changes again. Chromatic colours and mid greys never change.
+    ///
+    /// `authoredPaperDark == nil` is the legacy case (content generated before this field existed);
+    /// it keeps the historic "mirror on dark paper" behaviour so old notes look unchanged.
+    public func resolvedForPaper(
+        isDarkPaper: Bool,
+        contentMatchesTheme: Bool,
+        authoredPaperDark: Bool?
+    ) -> ColorRGBA {
+        guard contentMatchesTheme, isThemeSwapInk else { return self }
+        let authored = authoredPaperDark ?? false
+        return authored == isDarkPaper ? self : invertedForDarkPaper()
     }
 
     public func withAlpha(_ alpha: Double) -> ColorRGBA {
@@ -319,6 +341,10 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
     public var bounds: RectD
     /// Optional literal-color intent; `nil` behaves as `.adaptive` for backwards compatibility.
     public var colorMode: InkColorMode?
+    /// Paper polarity this stroke was drawn on (`nil` for legacy notes). Black/White ink only
+    /// mirrors when the current paper polarity differs from this value, so a fresh pick draws
+    /// literally while older ink swaps to contrast when the paper theme changes.
+    public var authoredPaperDark: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -334,7 +360,8 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         parentStickerID: UUID? = nil,
         groupID: UUID? = nil,
         segments: [CubicInkSegment],
-        colorMode: InkColorMode? = nil
+        colorMode: InkColorMode? = nil,
+        authoredPaperDark: Bool? = nil
     ) {
         self.id = id
         self.tool = tool
@@ -351,12 +378,13 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         self.segments = segments
         self.bounds = Self.computeBounds(segments: segments, baseWidth: baseWidth)
         self.colorMode = colorMode
+        self.authoredPaperDark = authoredPaperDark
     }
 
     enum CodingKeys: String, CodingKey {
         case id, tool, dashPattern, color, fillColor, baseWidth, nibAngle
         case pageIndex, createdAtMs, audioOffsetSeconds, parentStickerID, groupID
-        case segments, bounds, colorMode
+        case segments, bounds, colorMode, authoredPaperDark
     }
 
     public init(from decoder: Decoder) throws {
@@ -376,6 +404,7 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         segments = try c.decodeIfPresent([CubicInkSegment].self, forKey: .segments) ?? []
         bounds = try c.decodeIfPresent(RectD.self, forKey: .bounds) ?? Self.computeBounds(segments: segments, baseWidth: baseWidth)
         colorMode = try c.decodeIfPresent(InkColorMode.self, forKey: .colorMode)
+        authoredPaperDark = try c.decodeIfPresent(Bool.self, forKey: .authoredPaperDark)
     }
 
     public mutating func recomputeBounds() {
@@ -401,12 +430,13 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
 }
 
 public extension InkStroke {
-    /// The color this stroke should actually render/display with, applying the Black ⇄ White
-    /// theme swap when the paper is dark and "Content matches theme" is on. Black and White are a
-    /// mirrored pair (stored Black renders exact White on dark paper and vice versa) while every
-    /// other colour renders exactly as picked — the stored colour itself is never mutated.
-    /// A stroke explicitly picked with a literal (`colorMode == .literal`) swatch keeps its exact
-    /// colour, so re-selecting Black from the full palette still draws true Black.
+    /// The color this stroke should actually render/display with.
+    ///
+    /// A stroke drawn on the current paper polarity renders **literally** (fresh Black draws exact
+    /// Black). When the paper polarity later changes, neutral Black/White ink mirrors to the
+    /// opposite extreme so it keeps contrasting. Chromatic colours never change. Legacy strokes
+    /// (`authoredPaperDark == nil`) keep the historic "mirror on dark paper" behaviour.
+    /// A stroke explicitly frozen with `colorMode == .literal` never mirrors.
     /// Highlighter ink and imported PDF pages never adapt.
     func displayColor(
         isDarkPaper: Bool,
@@ -414,9 +444,14 @@ public extension InkStroke {
         isNativeDarkPaper: Bool = true,
         isPDFPage: Bool = false
     ) -> ColorRGBA {
-        guard isDarkPaper, contentMatchesTheme, tool != .highlighter, !isPDFPage else { return color }
+        guard contentMatchesTheme, tool != .highlighter, !isPDFPage else { return color }
         if colorMode == .literal { return color }
-        return color.adaptedForDarkPaper(preserveLightColors: isNativeDarkPaper)
+        _ = isNativeDarkPaper
+        return color.resolvedForPaper(
+            isDarkPaper: isDarkPaper,
+            contentMatchesTheme: true,
+            authoredPaperDark: authoredPaperDark
+        )
     }
 }
 
@@ -511,6 +546,9 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     public var groupID: UUID?
     public var startAttachment: ArrowEndpointAttachment?
     public var endAttachment: ArrowEndpointAttachment?
+    /// Paper polarity this shape was drawn on (`nil` for legacy shapes). Its Black/White stroke
+    /// and fill mirror only when the current paper polarity differs from this value.
+    public var authoredPaperDark: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -537,7 +575,8 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         parentStickerID: UUID? = nil,
         groupID: UUID? = nil,
         startAttachment: ArrowEndpointAttachment? = nil,
-        endAttachment: ArrowEndpointAttachment? = nil
+        endAttachment: ArrowEndpointAttachment? = nil,
+        authoredPaperDark: Bool? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -564,13 +603,14 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         self.groupID = groupID
         self.startAttachment = startAttachment
         self.endAttachment = endAttachment
+        self.authoredPaperDark = authoredPaperDark
     }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, rect, rotation, strokeColor, fillColor, strokeWidth, dashPattern
         case pageIndex, labelText, customVertices, polygonSides, cornerRadius, isLocked
         case lineStart, lineEnd, controlPoint, orthogonalWaypoints, erasedPaths, toolKind, zOrder, parentStickerID, groupID
-        case startAttachment, endAttachment
+        case startAttachment, endAttachment, authoredPaperDark
     }
 
     public init(from decoder: Decoder) throws {
@@ -600,10 +640,31 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
         startAttachment = try c.decodeIfPresent(ArrowEndpointAttachment.self, forKey: .startAttachment)
         endAttachment = try c.decodeIfPresent(ArrowEndpointAttachment.self, forKey: .endAttachment)
+        authoredPaperDark = try c.decodeIfPresent(Bool.self, forKey: .authoredPaperDark)
     }
 }
 
 // MARK: - Ghost element defence
+
+public extension ShapeObject {
+    /// Black/White stroke colour resolved for the current paper polarity.
+    func displayStrokeColor(isDarkPaper: Bool, contentMatchesTheme: Bool) -> ColorRGBA {
+        strokeColor.resolvedForPaper(
+            isDarkPaper: isDarkPaper,
+            contentMatchesTheme: contentMatchesTheme,
+            authoredPaperDark: authoredPaperDark
+        )
+    }
+
+    /// Black/White fill colour resolved for the current paper polarity.
+    func displayFillColor(isDarkPaper: Bool, contentMatchesTheme: Bool) -> ColorRGBA? {
+        fillColor?.resolvedForPaper(
+            isDarkPaper: isDarkPaper,
+            contentMatchesTheme: contentMatchesTheme,
+            authoredPaperDark: authoredPaperDark
+        )
+    }
+}
 
 public extension InkStroke {
     /// True only when the stroke carries drawable geometry with finite
@@ -900,6 +961,9 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
     /// In-plane rotation (radians) applied about the box center. Defaults to 0 for every legacy note.
     /// Used so text attached to a rotated sticker (`parentStickerID`) rotates with it.
     public var rotation: Double
+    /// Paper polarity this text box was authored on (`nil` for legacy boxes). Black/White text
+    /// mirrors only when the current paper polarity differs from this value.
+    public var authoredPaperDark: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -923,7 +987,8 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         parentStickerID: UUID? = nil,
         deepLinkSource: VeritasDeepLinkSource? = nil,
         groupID: UUID? = nil,
-        rotation: Double = 0
+        rotation: Double = 0,
+        authoredPaperDark: Bool? = nil
     ) {
         self.id = id
         self.rect = rect
@@ -947,13 +1012,14 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         self.deepLinkSource = deepLinkSource
         self.groupID = groupID
         self.rotation = rotation
+        self.authoredPaperDark = authoredPaperDark
     }
 
     enum CodingKeys: String, CodingKey {
         case id, rect, text, fontFamily, fontSize, color, isBold, isItalic, isUnderline
         case textAlignmentRaw, isRTL, narrowMargins, isDocumentFlow, pageIndex
         case cornerRadius, isLocked, audioOffsetSeconds, zOrder, parentStickerID, deepLinkSource, groupID
-        case rotation
+        case rotation, authoredPaperDark
     }
 
     public init(from decoder: Decoder) throws {
@@ -980,6 +1046,18 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         deepLinkSource = try c.decodeIfPresent(VeritasDeepLinkSource.self, forKey: .deepLinkSource)
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
         rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0
+        authoredPaperDark = try c.decodeIfPresent(Bool.self, forKey: .authoredPaperDark)
+    }
+}
+
+public extension NoteTextBox {
+    /// Black/White text colour resolved for the current paper polarity.
+    func displayColor(isDarkPaper: Bool, contentMatchesTheme: Bool) -> ColorRGBA {
+        color.resolvedForPaper(
+            isDarkPaper: isDarkPaper,
+            contentMatchesTheme: contentMatchesTheme,
+            authoredPaperDark: authoredPaperDark
+        )
     }
 }
 

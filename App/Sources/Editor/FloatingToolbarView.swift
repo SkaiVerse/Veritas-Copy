@@ -83,6 +83,10 @@ public struct ToolbarToolStyleState: Codable, Equatable {
 
     public var quickPointerColors: [ColorRGBA] = ToolbarToolStyleState.defaultQuickPointerColors
 
+    /// Paper polarity the current selection colours were last synced to. `nil` for legacy installs;
+    /// used to make the Black ⇄ White auto-switch idempotent across the editor + split panes.
+    public var selectionPaperDark: Bool?
+
     public static let palette24Hex: [String] = [
         "#FFD60A", "#FF9F0A", "#FF375F", "#FF2D55", "#AF52DE", "#5E5CE6", "#006FFF", "#32ADE6",
         "#64D2FF", "#30D158", "#60BA46", "#A2845E", "#FFFFFF", "#D1D1D6", "#8E8E93", "#48484A",
@@ -99,6 +103,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
         case tapeColor, tapeThickness, tapePattern
         case pointerColor, pointerWidth, pointerHasTail
         case quickPenColors, quickHighlighterColors, quickTapeColors, quickPointerColors
+        case selectionPaperDark
     }
 
     public init(from decoder: Decoder) throws {
@@ -131,6 +136,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
         quickHighlighterColors = try c.decodeIfPresent([ColorRGBA].self, forKey: .quickHighlighterColors) ?? Self.defaultQuickHighlighterColors
         quickTapeColors = try c.decodeIfPresent([ColorRGBA].self, forKey: .quickTapeColors) ?? Self.defaultQuickTapeColors
         quickPointerColors = try c.decodeIfPresent([ColorRGBA].self, forKey: .quickPointerColors) ?? Self.defaultQuickPointerColors
+        selectionPaperDark = try c.decodeIfPresent(Bool.self, forKey: .selectionPaperDark)
     }
 }
 
@@ -1115,8 +1121,7 @@ public struct FloatingToolbarView: View {
                     alphaOverride: activeTool == .highlighter ? 0.42 : 1.0,
                     onSelectRGBA: { pickedRGBA in
                         if paletteKind == .ink {
-                            let mode = InkColorMode.explicit(forColor: pickedRGBA)
-                            if activeTool == .pencil { styleState.pencilColorMode = mode } else { styleState.penColorMode = mode }
+                            if activeTool == .pencil { styleState.pencilColorMode = .adaptive } else { styleState.penColorMode = .adaptive }
                         }
                         selectedColor.wrappedValue = pickedRGBA
                     },
@@ -1127,8 +1132,7 @@ public struct FloatingToolbarView: View {
                         let keepAlpha = max(0.05, min(1.0, selectedColor.wrappedValue.a > 0.01 ? selectedColor.wrappedValue.a : (activeTool == .highlighter ? 0.42 : 1.0)))
                         let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: keepAlpha)
                         if paletteKind == .ink {
-                            let mode = InkColorMode.explicit(forColor: picked)
-                            if activeTool == .pencil { styleState.pencilColorMode = mode } else { styleState.penColorMode = mode }
+                            if activeTool == .pencil { styleState.pencilColorMode = .adaptive } else { styleState.penColorMode = .adaptive }
                         }
                         selectedColor.wrappedValue = picked
                         onColorPickCustom(newColor)
@@ -2033,11 +2037,11 @@ public struct FloatingToolbarView: View {
         activeTool == .pen || activeTool == .fountain || activeTool == .calligraphy
     }
 
+    /// Swatch chips always show the exact stored colour. The Black ⇄ White auto-switch happens on the
+    /// *stored* quick-swatch colours when the paper polarity changes (see
+    /// `VeritasInkThemeDefaultSync.flippedForPaperChange`), so display needs no mirroring.
     private func displaySwatchColor(_ color: ColorRGBA) -> ColorRGBA {
-        if isDarkPaper && contentMatchesTheme && activeTool != .highlighter && activeTool != .tape && activeTool != .pointer {
-            return color.invertedForDarkPaper()
-        }
-        return color
+        color
     }
 
     /// Whether the active pen/pencil ink was explicitly chosen as a literal Black/White swatch.
@@ -2049,11 +2053,10 @@ public struct FloatingToolbarView: View {
         }
     }
 
-    /// Display colour for the *current* ink selection: a literal Black/White pick is shown verbatim
-    /// (so it matches what will be drawn), every other selection mirrors the Black ⇄ White swap.
+    /// The active chip shows exactly the stored selection; the selection itself is auto-switched
+    /// when the paper polarity changes, so the chip always matches what the next stroke draws.
     private func displayActiveInkColor(_ color: ColorRGBA) -> ColorRGBA {
-        if activeInkColorMode == .literal { return color }
-        return displaySwatchColor(color)
+        color
     }
 
     private func colorsMatch(_ a: ColorRGBA, _ b: ColorRGBA) -> Bool {

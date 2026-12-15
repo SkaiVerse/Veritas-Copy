@@ -210,7 +210,9 @@ public final class SpatialStrokeIndex {
                         audioOffsetSeconds: stroke.audioOffsetSeconds,
                         parentStickerID: stroke.parentStickerID,
                         groupID: stroke.groupID,
-                        segments: run
+                        segments: run,
+                        colorMode: stroke.colorMode,
+                        authoredPaperDark: stroke.authoredPaperDark
                     )
                     if sub.isRenderableInk {
                         added.append(sub)
