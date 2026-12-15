@@ -3339,6 +3339,53 @@ private final class WordUndoTextView: UITextView {
     }
 }
 
+/// Purely-visual highlight strip for the Text Document find bar. iOS exposes no `NSLayoutManager`
+/// temporary-attribute API (those members live on AppKit only), so match highlights are painted
+/// here instead: translucent rounded rects derived from the layout manager's glyph rects. Because
+/// nothing is written to the text storage, search styling can never be serialized into saved RTF.
+private final class TextDocSearchHighlightOverlay: UIView {
+    var matches: [(range: NSRange, isActive: Bool)] = [] {
+        didSet { setNeedsDisplay() }
+    }
+    weak var textView: UITextView?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isOpaque = false
+        backgroundColor = .clear
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Never intercept touches: the text view underneath must keep full editing/selection control.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+
+    override func draw(_ rect: CGRect) {
+        guard let tv = textView, !matches.isEmpty else { return }
+        let lm = tv.layoutManager
+        let tc = tv.textContainer
+        let inset = tv.textContainerInset
+        for match in matches {
+            guard match.range.length > 0, NSMaxRange(match.range) <= tv.textStorage.length else { continue }
+            let glyphRange = lm.glyphRange(forCharacterRange: match.range, actualCharacterRange: nil)
+            let fill = match.isActive
+                ? UIColor.systemOrange.withAlphaComponent(0.55)
+                : UIColor.systemYellow.withAlphaComponent(0.40)
+            lm.enumerateEnclosingRects(
+                forGlyphRange: glyphRange,
+                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                in: tc
+            ) { enclosing, _ in
+                let r = enclosing.offsetBy(dx: inset.left, dy: inset.top).insetBy(dx: -1.5, dy: -1.0)
+                fill.setFill()
+                UIBezierPath(roundedRect: r, cornerRadius: 3).fill()
+            }
+        }
+    }
+}
+
 private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var rtfData: Data?
     @Binding var plainText: String
@@ -3556,6 +3603,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var lastSearchCommandNonce: Int = -1
         private var searchMatchRanges: [NSRange] = []
         private var searchActiveIndex: Int = 0
+        private lazy var searchHighlightOverlay = TextDocSearchHighlightOverlay(frame: .zero)
         var isLocallyEditing = false
         var hasPendingAsyncRTFCommit = false
         var savedSelectionRange: NSRange = NSRange(location: 0, length: 0)
@@ -4869,31 +4917,48 @@ private struct TextDocRichTextView: UIViewRepresentable {
             return regex.matches(in: tv.text ?? "", range: NSRange(location: 0, length: ns.length)).map(\.range)
         }
 
-        /// Applies purely-visual highlights via the layout manager's temporary attributes so search
-        /// styling can never be serialized into the saved RTF, and publishes the match count,
-        /// active index and scroll target back to the search strip.
+        /// Publishes the find-bar state (match count, active index, scroll target) and repaints the
+        /// purely-visual highlight overlay. iOS has no `NSLayoutManager` temporary-attribute API
+        /// (it is AppKit-only), so the highlights are drawn by an overlay view instead of being
+        /// written into the text storage — search styling can still never reach the saved RTF.
         func refreshSearch(in tv: UITextView) {
-            let lm = tv.layoutManager
-            let full = NSRange(location: 0, length: tv.textStorage.length)
-            lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full)
-
             let ranges = matchRanges(in: tv)
             searchMatchRanges = ranges
             guard !ranges.isEmpty else {
                 searchActiveIndex = 0
+                applySearchHighlights([], in: tv)
                 publishSearch(count: 0, active: 0, y: 0)
                 return
             }
             searchActiveIndex = max(0, min(searchActiveIndex, ranges.count - 1))
+            var highlights: [(range: NSRange, isActive: Bool)] = []
+            highlights.reserveCapacity(ranges.count)
             for (index, range) in ranges.enumerated() {
-                let isActive = index == searchActiveIndex
-                let color = isActive
-                    ? UIColor.systemOrange.withAlphaComponent(0.55)
-                    : UIColor.systemYellow.withAlphaComponent(0.40)
-                lm.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
+                highlights.append((range: range, isActive: index == searchActiveIndex))
             }
+            applySearchHighlights(highlights, in: tv)
             let y = anchorTopOffset(charIndex: ranges[searchActiveIndex].location, in: tv)
             publishSearch(count: ranges.count, active: searchActiveIndex, y: y)
+        }
+
+        /// Installs/updates the highlight overlay under the text view's content and repaints it.
+        private func applySearchHighlights(_ matches: [(range: NSRange, isActive: Bool)], in tv: UITextView) {
+            if searchHighlightOverlay.superview !== tv {
+                // Index 0 keeps the strip behind the glyphs, so the text stays fully legible.
+                tv.insertSubview(searchHighlightOverlay, at: 0)
+            }
+            searchHighlightOverlay.textView = tv
+            searchHighlightOverlay.matches = matches
+            let lm = tv.layoutManager
+            let tc = tv.textContainer
+            let used = lm.usedRect(for: tc)
+            let inset = tv.textContainerInset
+            searchHighlightOverlay.frame = CGRect(
+                x: 0,
+                y: 0,
+                width: max(1, max(tv.contentSize.width, tv.bounds.width)),
+                height: max(1, max(tv.contentSize.height, used.maxY + inset.top + inset.bottom))
+            )
         }
 
         private func publishSearch(count: Int, active: Int, y: CGFloat) {

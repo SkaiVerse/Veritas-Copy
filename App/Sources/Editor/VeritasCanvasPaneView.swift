@@ -2224,7 +2224,7 @@ struct VeritasCanvasPaneView: View {
     func insertSpaceOverlayLayer(containerSize: CGSize) -> some View {
         let lineY = insertSpaceLineCanvasY
             ?? viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)).y
-        let viewY = viewport.canvasToView(Vec2(x: 0, y: lineY)).y
+        let viewY = viewport.canvasToView(Vec2(0, lineY)).y
         let lineColor = Color(rgba: styleState.tapeColor)
         let showHint = !insertSpaceIsDragging && !insertSpaceHasDraggedOnce
 
