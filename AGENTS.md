@@ -23,7 +23,7 @@
 - `App/Sources/Editor/NoteEditorView.swift`: Top-level editor shell, Split View host (`.primary`/`.secondary`), unified toolbar/Squeeze Arch chrome, `PagesReaderOverlay` host, and exporter/import triggers.
 - `App/Sources/Editor/SplitPaneCommandBus.swift`: Cross-pane `SplitPaneRole`, `SplitPaneCommandBus`, `PaneCommandHandlers`, `veritasUndoHistoryLimit` (`250`) / `veritasUndoMemoryBudgetBytes` (`128 MB`), `IsolatedEditorNode`, and `LazyTypeErasedNode`.
 - `App/Sources/Editor/VeritasCanvasPaneView.swift` & `VeritasCanvasPaneActions.swift`: Reusable single/split canvas pane view, element overlays, PDF word/anchor selection, lasso transforms, and undo/redo (`EditorUndoSnapshot`).
-- `App/Sources/Editor/SpaceDividerLayoutEngine.swift` & `CanvasSelectionTransforms.swift`: Multi-page layout math (`16 pt` vertical page gap), `UniversalConnectorHelper` arrow attachments, and lasso group transforms.
+- `App/Sources/Editor/CanvasSelectionTransforms.swift`: `UniversalConnectorHelper` arrow attachments and lasso group/rotate/scale transforms (multi-page layout uses the fixed `16 pt` vertical page gap).
 - `App/Sources/InkEngine/InkCanvasView.swift` & `MetalInkRenderer.swift`: 240Hz UIKit touch/Pencil recognizer, `VeritasFingerModifierTracker`, two-finger pan/pinch & Shift-hold tracking, and Metal ink rendering.
 - `App/Sources/Editor/PaperTemplateRenderer.swift`: CoreGraphics page/template renderer (`PaperCanvasUnderlayView`), bounded `imageCache` (`64 MB`, `48` items, ImageIO downsampling).
 - `App/Sources/Editor/PagesReaderOverlay.swift`: Responsive Book Reading & Presentation viewer (`ReaderSpreadContainerView`, lazy source `PDFDocument` + per-page `ReaderAnnotationOverlayView`, PDF link taps, draggable selection anchors, compact action pill).

@@ -604,10 +604,6 @@ public struct FloatingToolbarView: View {
             activeTool = .pan
         }
 
-        toolButton(.addSpace, icon: .addSpace, underline: palette.accentBlue, isActive: activeTool == .addSpace) {
-            activeTool = .addSpace
-        }
-
         alignmentBarButton
 
         actionButton(icon: .audioMic, isActive: isRecordingAudio, tintOverride: isRecordingAudio ? .red : nil, help: isRecordingAudio ? "Stop Recording" : "Record Audio") {
@@ -2438,7 +2434,6 @@ private extension ActiveEditorTool {
         case .pointer: return "Laser Pointer"
         case .tape: return "Tape"
         case .pan: return "Pan Canvas"
-        case .addSpace: return "Add Space"
         }
     }
 }

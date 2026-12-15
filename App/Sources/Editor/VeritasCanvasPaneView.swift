@@ -96,13 +96,6 @@ struct VeritasCanvasPaneView: View {
 
     // MARK: - Per-Pane Isolated Canvas State
 
-    @State var spaceDividerDirection: SpaceDividerDirection = .down
-    @State var spaceDividerMode: SpaceDividerMode = SpaceDividerPreferences.loadMode()
-    @State var spaceDividerCanvasPoint: Vec2?
-    @State var spaceDividerDragDelta: Double = 0
-    @State var isDraggingSpaceDivider = false
-    @State var isSpaceDividerPushActive = false
-
     @State var viewport = CanvasViewportTransform(offset: CGPoint(x: 80, y: 92), zoom: 1.0)
     @State var currentPageIndex: Int = 0
     @State var spatialIndex = SpatialStrokeIndex()
@@ -311,6 +304,10 @@ struct VeritasCanvasPaneView: View {
 
     @State var selectedTextBoxID: UUID?
     @State var editingTextBoxID: UUID?
+    /// One-shot list-format command (checklist / bullet / numbered) dispatched from the
+    /// full-width text formatting bar into the active `RichTextBoxHostView` so the prefix is
+    /// toggled at the caret's line instead of blindly appended to the end of the text.
+    @State var textBoxListCommand: RichTextListCommand?
     var copiedTextBoxPayload: NoteTextBox? {
         get { VeritasEditorClipboard.shared.textBoxPayload }
         nonmutating set { VeritasEditorClipboard.shared.textBoxPayload = newValue }
@@ -340,7 +337,7 @@ struct VeritasCanvasPaneView: View {
         switch activeTool {
         case .pencil: return styleState.pencilColor
         case .highlighter: return styleState.highlighterColor
-        case .eraser, .shapes, .lasso, .textBox, .tape, .pointer, .pan, .ruler, .addSpace:
+        case .eraser, .shapes, .lasso, .textBox, .tape, .pointer, .pan, .ruler:
             return styleState.penColor
         case .pen, .fountain, .calligraphy:
             return styleState.penColor
@@ -684,11 +681,6 @@ struct VeritasCanvasPaneView: View {
                     .zIndex(48)
                 }
 
-                // 6c. Add Space Divider Overlay (enabled in BOTH Single & Split View on focused pane)
-                if activeTool == .addSpace && (!isSplitOpen || isFocusedPane) {
-                    spaceDividerOverlay(containerSize: geo.size)
-                }
-
                 // 7. Per-Pane Chrome, Action Pills, Search, Audio Bar, Zoom Pill, Scrubber, Jump & Page Drawer
                 LazyTypeErasedNode {
                     paneChromeLayer(containerSize: geo.size)
@@ -789,6 +781,9 @@ struct VeritasCanvasPaneView: View {
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
             }
             .onChange(of: settings.contentMatchesTheme) { _, _ in
+                syncDefaultColorsToThemeIfNeeded()
+            }
+            .onChange(of: document.paperColor) { _, _ in
                 syncDefaultColorsToThemeIfNeeded()
             }
             .onChange(of: splitHighlightJump?.nonce) { _, _ in
@@ -1718,188 +1713,6 @@ struct VeritasCanvasPaneView: View {
     }
 
 
-    @ViewBuilder
-    func spaceDividerOverlay(containerSize: CGSize) -> some View {
-        if activeTool == .addSpace, let base = spaceDividerCanvasPoint {
-            let horizontal = spaceDividerDirection.isHorizontal
-            let pageRect = pageBoundsRect(forPageIndex: currentPageIndex)
-            let liveY = base.y + (horizontal ? spaceDividerDragDelta : 0)
-            let liveX = base.x + (horizontal ? 0 : spaceDividerDragDelta)
-            let isWhiteboard = document.layoutMode == .whiteboard
-            let viewCenter = viewport.viewToCanvas(
-                CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)
-            )
-            let centerCanvas = Vec2(
-                horizontal ? (isWhiteboard ? viewCenter.x : pageRect.x + pageRect.width * 0.5) : liveX,
-                horizontal ? liveY : (isWhiteboard ? viewCenter.y : pageRect.y + pageRect.height * 0.5)
-            )
-            let centerView = viewport.canvasToView(centerCanvas)
-            let lineLength = isWhiteboard
-                ? (horizontal ? containerSize.width : containerSize.height)
-                : CGFloat(horizontal ? pageRect.width : pageRect.height) * viewport.zoom
-
-            let dividerColor = isSpaceDividerPushActive ? palette.accentBlue : palette.secondaryText
-            ZStack {
-                if isSpaceDividerPushActive {
-                    Capsule()
-                        .fill(dividerColor.opacity(isDraggingSpaceDivider ? 0.96 : 0.78))
-                        .frame(width: horizontal ? max(60, lineLength) : 3, height: horizontal ? 3 : max(60, lineLength))
-                        .shadow(color: dividerColor.opacity(0.35), radius: 4, y: horizontal ? 2 : 0)
-                } else {
-                    Path { p in
-                        if horizontal {
-                            p.move(to: CGPoint(x: 0, y: 22))
-                            p.addLine(to: CGPoint(x: max(60, lineLength), y: 22))
-                        } else {
-                            p.move(to: CGPoint(x: 22, y: 0))
-                            p.addLine(to: CGPoint(x: 22, y: max(60, lineLength)))
-                        }
-                    }
-                    .stroke(dividerColor.opacity(0.82), style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
-                }
-                ZStack {
-                    if isSpaceDividerPushActive {
-                        Circle()
-                            .stroke(palette.accentBlue.opacity(0.38), lineWidth: 6)
-                            .frame(width: 34, height: 34)
-                    }
-                    Circle()
-                        .fill(isSpaceDividerPushActive ? palette.accentBlue : palette.pillBackground)
-                        .frame(width: 28, height: 28)
-                        .overlay(
-                            Circle()
-                                .stroke(isSpaceDividerPushActive ? Color.white.opacity(0.92) : palette.pillBorder, lineWidth: 2)
-                        )
-                        .shadow(color: .black.opacity(0.24), radius: 4, y: 2)
-                    Image(systemName: isSpaceDividerPushActive
-                          ? spaceDividerDirection.systemImage
-                          : (horizontal ? "line.3.horizontal" : "line.3.vertical"))
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(isSpaceDividerPushActive ? .white : palette.pillIcon)
-                }
-                .contentShape(Circle())
-                .onTapGesture {
-                    focusPane()
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        isSpaceDividerPushActive.toggle()
-                        spaceDividerDragDelta = 0
-                        isDraggingSpaceDivider = false
-                    }
-                }
-            }
-            .frame(width: horizontal ? max(60, lineLength) : 44, height: horizontal ? 44 : max(60, lineLength))
-            .contentShape(Rectangle())
-            .position(centerView)
-            .gesture(
-                DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
-                    .onChanged { value in
-                        focusPane()
-                        isDraggingSpaceDivider = true
-                        let zoom = Double(max(viewport.zoom, 0.05))
-                        let rawDelta = (horizontal ? Double(value.translation.height) : Double(value.translation.width)) / zoom
-                        if !isSpaceDividerPushActive {
-                            spaceDividerDragDelta = rawDelta
-                        } else {
-                            switch spaceDividerDirection {
-                            case .down, .right:
-                                spaceDividerDragDelta = max(0, rawDelta)
-                            case .up, .left:
-                                spaceDividerDragDelta = min(0, rawDelta)
-                            }
-                        }
-                    }
-                    .onEnded { _ in
-                        if isSpaceDividerPushActive {
-                            commitSpaceDividerDrag()
-                        } else {
-                            if let base = spaceDividerCanvasPoint {
-                                spaceDividerCanvasPoint = Vec2(
-                                    base.x + (horizontal ? 0 : spaceDividerDragDelta),
-                                    base.y + (horizontal ? spaceDividerDragDelta : 0)
-                                )
-                            }
-                            spaceDividerDragDelta = 0
-                            isDraggingSpaceDivider = false
-                        }
-                    }
-            )
-            .zIndex(36)
-
-            let rawPillY = centerView.y - (horizontal ? 44 : 0) + (horizontal ? 0 : 54)
-            let safePillX = min(max(138, centerView.x), max(138, containerSize.width - 138))
-            let safePillY = min(max(78, rawPillY), max(78, containerSize.height - 54))
-            HStack(spacing: 5) {
-                HStack(spacing: 2) {
-                    ForEach(SpaceDividerDirection.allCases) { dir in
-                        Button {
-                            focusPane()
-                            spaceDividerDirection = dir
-                            if !isSpaceDividerPushActive {
-                                resetSpaceDividerPosition()
-                            }
-                        } label: {
-                            Image(systemName: dir.systemImage)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(spaceDividerDirection == dir ? .white : palette.primaryText)
-                                .frame(width: 24, height: 24)
-                                .background(
-                                    spaceDividerDirection == dir ? palette.accentBlue : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help("Push \(dir.rawValue)")
-                    }
-                }
-
-                Rectangle()
-                    .fill(palette.pillBorder)
-                    .frame(width: 1, height: 18)
-
-                HStack(spacing: 2) {
-                    ForEach(SpaceDividerMode.allCases) { mode in
-                        Button {
-                            focusPane()
-                            spaceDividerMode = mode
-                            SpaceDividerPreferences.saveMode(mode)
-                        } label: {
-                            HStack(spacing: 3) {
-                                Image(systemName: mode.systemImage)
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text(mode.shortTitle)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(spaceDividerMode == mode ? .white : palette.primaryText)
-                            .padding(.horizontal, 6)
-                            .frame(height: 24)
-                            .background(
-                                spaceDividerMode == mode ? palette.accentBlue : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .help(mode.rawValue)
-                    }
-                }
-                .fixedSize(horizontal: true, vertical: false)
-
-                Text(isSpaceDividerPushActive ? "Active" : "Tap circle")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(isSpaceDividerPushActive ? palette.accentBlue : palette.secondaryText)
-                    .lineLimit(1)
-                    .padding(.trailing, 5)
-            }
-            .fixedSize(horizontal: true, vertical: true)
-            .padding(3)
-            .background(.ultraThickMaterial, in: Capsule())
-            .overlay(Capsule().stroke(isSpaceDividerPushActive ? palette.accentBlue.opacity(0.6) : palette.pillBorder, lineWidth: 1))
-            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-            .position(x: safePillX, y: safePillY)
-            .zIndex(37)
-        }
-    }
-
     func inkCanvasLayerView(containerWidth: CGFloat) -> some View {
         InkCanvasViewRepresentable(
             document: $document,
@@ -2590,7 +2403,13 @@ struct VeritasCanvasPaneView: View {
             let tl = viewport.canvasToView(Vec2(baseRect.x + dxCanvas, baseRect.y + dyCanvas))
             let w = CGFloat(baseRect.width) * viewport.zoom
             let h = CGFloat(baseRect.height) * viewport.zoom
-            let isSel = (selectedStickerID == st.id)
+            // A lone lasso/tap-selected sticker keeps its rotate/resize knobs (including the free-rotate
+            // knob that spins attached text via `commitDirectStickerRotate`) even though tap-to-select
+            // now routes through the unified lasso selection.
+            let isLassoOnlySticker = selectedStickerID == nil
+                && currentLassoSelectionSets.count == 1
+                && lassoSelectedStickerIDs.first == st.id
+            let isSel = (selectedStickerID == st.id) || isLassoOnlySticker
 
             if isSel {
                 ZStack {
@@ -3357,6 +3176,7 @@ struct VeritasCanvasPaneView: View {
                     displayTextColor: displayCol,
                     showInputAccessoryToolbar: false,
                     wordSelectionTrigger: activeWordTrigger,
+                    listCommand: (isEditing && textBoxListCommand?.boxID == box.id) ? textBoxListCommand : nil,
                     onMeasuredCanvasHeight: { measuredH in
                         guard editingTextBoxID == box.id,
                               let idx = document.textBoxes.firstIndex(where: { $0.id == box.id }),
@@ -3518,6 +3338,7 @@ struct VeritasCanvasPaneView: View {
             }
         }
         .frame(width: w, height: h, alignment: .topLeading)
+        .rotationEffect(.radians(box.rotation))
         .allowsHitTesting(isEditing || isSelectedBox)
         .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
         .zIndex(box.zOrder)
@@ -3600,6 +3421,56 @@ struct VeritasCanvasPaneView: View {
         }
     }
 
+    /// Direct-drag on the selection body is enabled only for the Lasso tool. Every other tool (ink,
+    /// shape/tape creation, eraser, laser pointer, ruler, pan, text-box placement) must receive the
+    /// drag itself, so its gesture is never intercepted; the `[Move]` handle remains the drag
+    /// affordance there. Tap-to-select itself still works under every tool via the canvas tap recognizer.
+    var allowsDirectLassoSelectionDrag: Bool {
+        guard activeTool == .lasso else { return false }
+        // While a text box / shape label is being edited, touches must reach the editor instead.
+        return editingTextBoxID == nil && editingShapeLabelID == nil
+    }
+
+    /// Shared drag gesture for moving the current lasso selection, used by both the `[Move]` grab
+    /// handle and direct finger/Pencil drags anywhere inside the selection bounding rect.
+    var lassoSelectionMoveGesture: some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
+            .onChanged { val in
+                focusPane()
+                if oppositePaneFrameForRootPoint(val.location) != nil {
+                    lassoDragTranslationCanvas = .zero
+                    commandBus.crossPaneDragTarget = paneRole.opposite
+                    commandBus.crossPaneDragKindLabel = "Drop to Pull Linked Excerpt"
+                    return
+                }
+                if commandBus.crossPaneDragTarget == paneRole.opposite {
+                    commandBus.crossPaneDragTarget = nil
+                }
+                lassoDragTranslationCanvas = clampedLassoDragTranslation(Vec2(
+                    Double(val.translation.width / viewport.zoom),
+                    Double(val.translation.height / viewport.zoom)
+                ))
+            }
+            .onEnded { val in
+                if let oppFrame = oppositePaneFrameForRootPoint(val.location),
+                   commandBus.crossPaneDragTarget == paneRole.opposite {
+                    commandBus.crossPaneDragTarget = nil
+                    lassoDragTranslationCanvas = .zero
+                    let localOpp = CGPoint(x: val.location.x - oppFrame.minX, y: val.location.y - oppFrame.minY)
+                    let dropCanvasPt = commandBus.state(for: paneRole.opposite).viewport.viewToCanvas(localOpp)
+                    pullExcerptToOppositePane(
+                        kind: .visualSnapshot,
+                        explicitDropPoint: dropCanvasPt
+                    )
+                    return
+                }
+                if commandBus.crossPaneDragTarget == paneRole.opposite {
+                    commandBus.crossPaneDragTarget = nil
+                }
+                commitLassoTranslation()
+            }
+    }
+
     @ViewBuilder
     var lassoSelectionOverlay: some View {
         // C. Lasso Visual Selection Outline (always snug rectangular bounding/transform box around selected elements)
@@ -3618,6 +3489,22 @@ struct VeritasCanvasPaneView: View {
                 .allowsHitTesting(false)
                 .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
 
+            // Direct finger/Pencil drag anywhere inside the selection moves the whole selection, so the
+            // user no longer has to grab the tiny [Move] handle. A plain tap is forwarded to the normal
+            // tap-to-select path (Key Object locking, re-selection, …). Corner handles sit above this.
+            // Gated to neutral selection tools so active ink/shape creation is never intercepted.
+            if allowsDirectLassoSelectionDrag {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .frame(width: w, height: h)
+                    .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+                    .gesture(lassoSelectionMoveGesture)
+                    .onTapGesture(coordinateSpace: .named(paneRole.coordinateSpaceName)) { point in
+                        focusPane()
+                        handleFingerSingleTapOnCanvas(at: viewport.viewToCanvas(point))
+                    }
+            }
+
             // Compact bounded grab handle at top-left edge so touch OR Pencil can also drag cleanly
             HStack(spacing: 4) {
                 Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
@@ -3631,43 +3518,7 @@ struct VeritasCanvasPaneView: View {
             .background(palette.accentBadgeBackground, in: Capsule())
             .shadow(radius: 4)
             .contentShape(Capsule())
-            .gesture(
-                DragGesture(minimumDistance: 2, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
-                    .onChanged { val in
-                        focusPane()
-                        if oppositePaneFrameForRootPoint(val.location) != nil {
-                            lassoDragTranslationCanvas = .zero
-                            commandBus.crossPaneDragTarget = paneRole.opposite
-                            commandBus.crossPaneDragKindLabel = "Drop to Pull Linked Excerpt"
-                            return
-                        }
-                        if commandBus.crossPaneDragTarget == paneRole.opposite {
-                            commandBus.crossPaneDragTarget = nil
-                        }
-                        lassoDragTranslationCanvas = clampedLassoDragTranslation(Vec2(
-                            Double(val.translation.width / viewport.zoom),
-                            Double(val.translation.height / viewport.zoom)
-                        ))
-                    }
-                    .onEnded { val in
-                        if let oppFrame = oppositePaneFrameForRootPoint(val.location),
-                           commandBus.crossPaneDragTarget == paneRole.opposite {
-                            commandBus.crossPaneDragTarget = nil
-                            lassoDragTranslationCanvas = .zero
-                            let localOpp = CGPoint(x: val.location.x - oppFrame.minX, y: val.location.y - oppFrame.minY)
-                            let dropCanvasPt = commandBus.state(for: paneRole.opposite).viewport.viewToCanvas(localOpp)
-                            pullExcerptToOppositePane(
-                                kind: .visualSnapshot,
-                                explicitDropPoint: dropCanvasPt
-                            )
-                            return
-                        }
-                        if commandBus.crossPaneDragTarget == paneRole.opposite {
-                            commandBus.crossPaneDragTarget = nil
-                        }
-                        commitLassoTranslation()
-                    }
-            )
+            .gesture(lassoSelectionMoveGesture)
             .position(x: tl.x + 36, y: max(26, tl.y - 16))
 
             // Corner resize anchors (same handle visuals as element transforms):

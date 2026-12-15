@@ -280,7 +280,6 @@ public enum ActiveEditorTool: String, CaseIterable {
     case pointer
     case tape
     case pan
-    case addSpace
 }
 
 public enum EraserMode: String, CaseIterable {
@@ -943,7 +942,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
             interactionDelegate?.canvasDidTapTextCanvas(at: first.position)
 
-        case .ruler, .pan, .addSpace:
+        case .ruler, .pan:
             activeDrawingPageBounds = nil
         }
     }

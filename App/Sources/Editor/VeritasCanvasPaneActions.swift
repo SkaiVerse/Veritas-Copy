@@ -375,18 +375,9 @@ extension VeritasCanvasPaneView {
 
     func handleActiveToolChanged(_ newTool: ActiveEditorTool) {
         highlightedHitRect = nil
-        isSpaceDividerPushActive = false
         VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
         imageDragStartRect = nil
         hasPushedImageMoveUndo = false
-        if newTool == .addSpace {
-            spaceDividerMode = SpaceDividerPreferences.loadMode()
-            resetSpaceDividerPosition()
-        } else {
-            spaceDividerCanvasPoint = nil
-            spaceDividerDragDelta = 0
-            isDraggingSpaceDivider = false
-        }
         if [.pen, .fountain, .pencil, .calligraphy, .highlighter].contains(newTool) {
             previousInkTool = newTool
         }
@@ -406,72 +397,6 @@ extension VeritasCanvasPaneView {
         }
         if newTool != .lasso && newTool != .shapes {
             selectedImageID = nil
-        }
-    }
-
-    func resetSpaceDividerPosition() {
-        if document.layoutMode == .whiteboard, containerSize.width > 1, containerSize.height > 1 {
-            let center = viewport.viewToCanvas(
-                CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)
-            )
-            spaceDividerCanvasPoint = center
-        } else {
-            let rect = pageBoundsRect(forPageIndex: currentPageIndex)
-            spaceDividerCanvasPoint = Vec2(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5)
-        }
-        spaceDividerDragDelta = 0
-        isDraggingSpaceDivider = false
-        isSpaceDividerPushActive = false
-    }
-
-    func commitSpaceDividerDrag() {
-        guard activeTool == .addSpace,
-              isSpaceDividerPushActive,
-              let base = spaceDividerCanvasPoint else {
-            spaceDividerDragDelta = 0
-            isDraggingSpaceDivider = false
-            return
-        }
-        let rawDelta = spaceDividerDragDelta
-        spaceDividerDragDelta = 0
-        isDraggingSpaceDivider = false
-        switch spaceDividerDirection {
-        case .down, .right:
-            guard rawDelta >= 2.0 else { return }
-        case .up, .left:
-            guard rawDelta <= -2.0 else { return }
-        }
-
-        var updated = document
-        let horizontal = spaceDividerDirection.isHorizontal
-        let dividerCoord = horizontal ? base.y : base.x
-        let result = SpaceDividerLayoutEngine.applySpaceDividerPush(
-            to: &updated,
-            direction: spaceDividerDirection,
-            mode: spaceDividerMode,
-            dividerCoord: dividerCoord,
-            rawDelta: rawDelta,
-            currentPageIndex: currentPageIndex
-        )
-        guard result.didMutate else {
-            if !result.toastMessage.isEmpty {
-                onShowToast(result.toastMessage)
-            }
-            return
-        }
-
-        pushUndoSnapshot()
-        updated.modifiedAt = Date()
-        document = updated
-        spatialIndex.rebuild(from: updated.strokes)
-        canvasStructureNonce += 1
-        onSaveDocument(updated)
-        spaceDividerCanvasPoint = Vec2(
-            horizontal ? base.x : base.x + result.appliedDividerDelta,
-            horizontal ? base.y + result.appliedDividerDelta : base.y
-        )
-        if !result.toastMessage.isEmpty {
-            onShowToast(result.toastMessage)
         }
     }
 
@@ -1712,10 +1637,8 @@ extension VeritasCanvasPaneView {
 
                 Group {
                     Button {
-                        guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
-                        let sep = document.textBoxes[i].text.isEmpty || document.textBoxes[i].text.hasSuffix("\n") ? "" : "\n"
-                        document.textBoxes[i].text += "\(sep)☐ "
-                        onSaveDocument(document)
+                        // Toggle a checklist prefix on the caret's line of the active text box.
+                        textBoxListCommand = RichTextListCommand(kind: .checklist, boxID: boxID)
                     } label: {
                         Image(systemName: "checkmark.circle")
                             .frame(minWidth: 38, minHeight: 38)
@@ -1723,10 +1646,7 @@ extension VeritasCanvasPaneView {
                     }
                     .buttonStyle(.plain)
                     Button {
-                        guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
-                        let sep = document.textBoxes[i].text.isEmpty || document.textBoxes[i].text.hasSuffix("\n") ? "" : "\n"
-                        document.textBoxes[i].text += "\(sep)• "
-                        onSaveDocument(document)
+                        textBoxListCommand = RichTextListCommand(kind: .bullet, boxID: boxID)
                     } label: {
                         Image(systemName: "list.bullet")
                             .frame(minWidth: 38, minHeight: 38)
@@ -1734,10 +1654,7 @@ extension VeritasCanvasPaneView {
                     }
                     .buttonStyle(.plain)
                     Button {
-                        guard let i = document.textBoxes.firstIndex(where: { $0.id == boxID }) else { return }
-                        let sep = document.textBoxes[i].text.isEmpty || document.textBoxes[i].text.hasSuffix("\n") ? "" : "\n"
-                        document.textBoxes[i].text += "\(sep)1. "
-                        onSaveDocument(document)
+                        textBoxListCommand = RichTextListCommand(kind: .numbered, boxID: boxID)
                     } label: {
                         Image(systemName: "list.number")
                             .frame(minWidth: 38, minHeight: 38)
@@ -2071,8 +1988,209 @@ extension VeritasCanvasPaneView {
         .padding(.bottom, 6)
     }
 
+    /// Per-type actions surfaced inside the unified lasso pill for a lone selected element, restoring
+    /// parity with the former per-type pills (Edit Text / Edit Label / shape kind / Open / PDF
+    /// Duplicate / Lock). Everything else (style, fill, layer order, delete, duplicate, excerpt,
+    /// detach, mind-map convert) already lives in the shared lasso pill.
+    func singleHasActions(_ kind: LassoSingleKind) -> Bool {
+        switch kind {
+        case .textBox, .shape, .media, .pdfPage, .sticker: return true
+        default: return false
+        }
+    }
+
+    @ViewBuilder
+    func singleElementActionButtons(_ single: (kind: LassoSingleKind, id: UUID)) -> some View {
+        switch single.kind {
+        case .textBox:
+            Button {
+                focusPane()
+                selectedShapeID = nil
+                // Only drive the editor; leaving `selectedTextBoxID` nil keeps the unified lasso pill
+                // (not the legacy text-box pill) as the one and only action bar.
+                editingTextBoxID = single.id
+            } label: {
+                Label("Edit Text", systemImage: "textformat.abc")
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                    .fixedSize(horizontal: true, vertical: true)
+            }
+            .buttonStyle(.plain)
+            .help("Edit this text box")
+
+            // The remaining text-box pill actions (text wrap, corners, detach, lock) folded in so a
+            // tapped text box loses nothing versus the former per-type pill.
+            Menu {
+                Button(((document.textBoxes.first(where: { $0.id == single.id })?.rect.width ?? 0) > 340)
+                       ? "Disable Text Wrap (Compact Card)"
+                       : "Enable Text Wrap (Full Width)") {
+                    guard let i = document.textBoxes.firstIndex(where: { $0.id == single.id }) else { return }
+                    pushUndoSnapshot()
+                    if document.textBoxes[i].rect.width > 340 {
+                        document.textBoxes[i].rect.width = max(180, min(260, document.textBoxes[i].rect.width * 0.52))
+                    } else {
+                        let pageW = document.layoutMode == .whiteboard
+                            ? 760.0
+                            : (document.pages.indices.contains(document.textBoxes[i].pageIndex) ? document.pages[document.textBoxes[i].pageIndex].width : 612.0)
+                        let margin = document.narrowMargins ? 24.0 : 42.0
+                        document.textBoxes[i].rect.width = document.layoutMode == .whiteboard ? 640.0 : max(240, pageW - document.textBoxes[i].rect.x - margin)
+                    }
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                }
+                Button(((document.textBoxes.first(where: { $0.id == single.id })?.cornerRadius ?? 0) > 0.5) ? "Square Corners" : "Round Corners") {
+                    guard let i = document.textBoxes.firstIndex(where: { $0.id == single.id }) else { return }
+                    pushUndoSnapshot()
+                    document.textBoxes[i].cornerRadius = document.textBoxes[i].cornerRadius > 0.5 ? 0 : 12
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                }
+                if document.textBoxes.first(where: { $0.id == single.id })?.parentStickerID != nil {
+                    Button("Detach from Sticker") {
+                        guard let i = document.textBoxes.firstIndex(where: { $0.id == single.id }) else { return }
+                        pushUndoSnapshot()
+                        document.textBoxes[i].parentStickerID = nil
+                        document.modifiedAt = Date()
+                        onSaveDocument(document)
+                    }
+                }
+                Button(((document.textBoxes.first(where: { $0.id == single.id })?.isLocked ?? false) ? "Unlock Text Box" : "Lock Text Box")) {
+                    guard let i = document.textBoxes.firstIndex(where: { $0.id == single.id }) else { return }
+                    pushUndoSnapshot()
+                    document.textBoxes[i].isLocked.toggle()
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(VeritasFloatingPillMetrics.iconFont)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("More text box actions")
+
+        case .shape:
+            Menu {
+                Button("Circle") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .circle, sides: nil, cornerRadius: 0) } }
+                Button("Rectangle") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .rectangle, sides: nil, cornerRadius: 0) } }
+                Button("Rounded Rectangle") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .rectangle, sides: nil, cornerRadius: 16) } }
+                Button("Triangle") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .triangle, sides: nil, cornerRadius: 0) } }
+                Button("Diamond") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .diamond, sides: nil, cornerRadius: 0) } }
+                Button("Star") { if let i = document.shapes.firstIndex(where: { $0.id == single.id }) { updateShapeKind(at: i, kind: .star, sides: nil, cornerRadius: 0) } }
+            } label: {
+                Image(systemName: "square.on.circle")
+                    .font(VeritasFloatingPillMetrics.iconFont)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Change shape")
+
+            Button {
+                focusPane()
+                selectedTextBoxID = nil
+                // Drive the label editor without selecting the shape, so the lasso pill stays the only
+                // action bar before/during/after label editing.
+                editingShapeLabelID = single.id
+            } label: {
+                Image(systemName: "textformat.abc")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Edit text inside shape")
+
+        case .media:
+            if let current = document.mediaEmbeds.first(where: { $0.id == single.id }) {
+                Button {
+                    focusPane()
+                    openMediaEmbed(current)
+                } label: {
+                    Label("Open", systemImage: "play.rectangle")
+                        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .fixedSize(horizontal: true, vertical: true)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    focusPane()
+                    guard let i = document.mediaEmbeds.firstIndex(where: { $0.id == single.id }) else { return }
+                    pushUndoSnapshot()
+                    document.mediaEmbeds[i].isLocked.toggle()
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                } label: {
+                    Image(systemName: (document.mediaEmbeds.first(where: { $0.id == single.id })?.isLocked ?? false) ? "lock.open" : "lock")
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Lock / unlock media card")
+            }
+
+        case .pdfPage:
+            Button {
+                focusPane()
+                guard let current = document.pages.first(where: { $0.id == single.id }) else { return }
+                pushUndoSnapshot()
+                var copy = current
+                copy.id = UUID()
+                copy.index = document.pages.count
+                copy.originX = (current.originX ?? 0.0) + 28.0
+                copy.originY = (current.originY ?? 0.0) + 28.0
+                document.pages.append(copy)
+                document.modifiedAt = Date()
+                onSaveDocument(document)
+                selectElementAsLasso(pdfPageID: copy.id)
+            } label: {
+                Image(systemName: "plus.square.on.square")
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Duplicate PDF page")
+
+        case .sticker:
+            Button {
+                focusPane()
+                guard let i = document.stickers.firstIndex(where: { $0.id == single.id }) else { return }
+                pushUndoSnapshot()
+                document.stickers[i].isLocked.toggle()
+                document.modifiedAt = Date()
+                onSaveDocument(document)
+            } label: {
+                Image(systemName: (document.stickers.first(where: { $0.id == single.id })?.isLocked ?? false) ? "lock.open" : "lock")
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Lock / unlock sticker")
+
+        default:
+            EmptyView()
+        }
+    }
+
     var lassoActionPillRow: some View {
         HStack(spacing: VeritasFloatingPillMetrics.spacing) {
+            // Single-element type actions: fold the few per-type pill actions (Edit Text / Edit Label
+            // / shape kind / Open / PDF Duplicate / Lock) into the unified lasso pill so tap-to-select
+            // loses nothing vs. the former per-type pills.
+            if let single = singleSelectedElement, singleHasActions(single.kind) {
+                singleElementActionButtons(single)
+                Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
+            }
+
             // 1. Add (+) / Subtract (−) selection modes (works INSIDE or OUTSIDE current selection!)
             Button {
                 focusPane()
@@ -3469,11 +3587,15 @@ extension VeritasCanvasPaneView {
     }
 
     /// Tight actual text bounding box (avoids falsely selecting invisible trailing blank margins of flow textboxes).
+    /// Fully rotation-aware: the tight rect is rotated about the box center and returned as its AABB,
+    /// so a rotated (e.g. sticker-attached) text box stays selectable and draggable.
     func effectiveTextHitRect(for box: NoteTextBox) -> RectD {
         let lines = box.text.components(separatedBy: .newlines)
         let longestChars = max(4, lines.map(\.count).max() ?? 4)
         let approxWidth = min(box.rect.width, max(54.0, Double(longestChars) * box.fontSize * 0.56 + 16.0))
-        return RectD(x: box.rect.x, y: box.rect.y, width: approxWidth, height: max(24.0, box.rect.height))
+        let tight = RectD(x: box.rect.x, y: box.rect.y, width: approxWidth, height: max(24.0, box.rect.height))
+        guard abs(box.rotation) > 1e-4 else { return tight }
+        return tight.rotatedBounds(by: box.rotation, around: Vec2(box.rect.midX, box.rect.midY))
     }
 
     // MARK: - Lasso Completion, Move, Recolor, Duplicate, Cut/Copy/Paste, Mirror, Rotate, Convert
@@ -3481,6 +3603,12 @@ extension VeritasCanvasPaneView {
     // MARK: - Finger-Only Hit Selection, Release Anti-Flicker & Tape Bounds Helpers
 
     func handleFingerSingleTapOnCanvas(at canvasPt: Vec2) {
+        // Guardrail: never unify-select during an in-flight element drag/resize. Active ink drawing
+        // and shape creation use pan gestures that never reach this single-finger tap callback, so
+        // both Split View panes keep their existing drawing behavior intact.
+        guard !VeritasFingerModifierTracker.shared.isActivelyResizingElement,
+              directDraggedStickerID == nil else { return }
+
         highlightedHitRect = nil
         pdfWordSelection = nil
         pdfWordExpandedToLine = false
@@ -3504,25 +3632,22 @@ extension VeritasCanvasPaneView {
             }
         }
 
-        // Priority: Images -> TextBoxes -> Shapes (outline/label/filled) -> Stickers -> Media Embeds
+        // Priority: Images -> TextBoxes -> Shapes (outline/label/filled) -> Stickers -> Media Embeds.
+        // Every hit routes through `selectElementAsLasso` so tap-to-select yields the exact same
+        // selection state (and lasso action pill + direct-drag movement) as the Lasso tool.
         if let hitImg = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) }) {
             pendingPasteCanvasPoint = nil
             if let gid = hitImg.groupID {
                 selectGroupAsLasso(gid)
                 return
             }
-            clearLassoSelection()
-            selectedShapeID = nil
-            selectedTextBoxID = nil
-            selectedStickerID = nil
-            selectedMediaEmbedID = nil
-            selectedWhiteboardPDFPageID = nil
-            selectedImageID = hitImg.id
+            selectElementAsLasso(imageID: hitImg.id)
             return
         }
 
         if let hitBox = document.textBoxes.last(where: { effectiveTextHitRect(for: $0).insetBy(dx: -6, dy: -6).contains(canvasPt) }) {
-            if !document.audioTracks.isEmpty, let ts = hitBox.audioOffsetSeconds, selectedTextBoxID != hitBox.id {
+            if !document.audioTracks.isEmpty, let ts = hitBox.audioOffsetSeconds,
+               !lassoSelectedTextBoxIDs.contains(hitBox.id) {
                 playFirstAudioTrack(seekTo: ts)
             }
             pendingPasteCanvasPoint = nil
@@ -3530,13 +3655,7 @@ extension VeritasCanvasPaneView {
                 selectGroupAsLasso(gid)
                 return
             }
-            clearLassoSelection()
-            selectedShapeID = nil
-            selectedImageID = nil
-            selectedStickerID = nil
-            selectedMediaEmbedID = nil
-            selectedWhiteboardPDFPageID = nil
-            selectedTextBoxID = hitBox.id
+            selectElementAsLasso(textBoxID: hitBox.id)
             return
         }
 
@@ -3546,13 +3665,7 @@ extension VeritasCanvasPaneView {
                 selectGroupAsLasso(gid)
                 return
             }
-            clearLassoSelection()
-            selectedTextBoxID = nil
-            selectedImageID = nil
-            selectedStickerID = nil
-            selectedMediaEmbedID = nil
-            selectedWhiteboardPDFPageID = nil
-            selectedShapeID = hitShapeID
+            selectElementAsLasso(shapeID: hitShapeID)
             return
         }
 
@@ -3562,13 +3675,7 @@ extension VeritasCanvasPaneView {
                 selectGroupAsLasso(gid)
                 return
             }
-            clearLassoSelection()
-            selectedShapeID = nil
-            selectedTextBoxID = nil
-            selectedImageID = nil
-            selectedMediaEmbedID = nil
-            selectedWhiteboardPDFPageID = nil
-            selectedStickerID = hitSticker.id
+            selectElementAsLasso(stickerID: hitSticker.id)
             return
         }
 
@@ -3578,13 +3685,7 @@ extension VeritasCanvasPaneView {
                 selectGroupAsLasso(gid)
                 return
             }
-            clearLassoSelection()
-            selectedShapeID = nil
-            selectedTextBoxID = nil
-            selectedImageID = nil
-            selectedStickerID = nil
-            selectedWhiteboardPDFPageID = nil
-            selectedMediaEmbedID = hitMedia.id
+            selectElementAsLasso(mediaID: hitMedia.id)
             return
         }
 
@@ -3599,21 +3700,13 @@ extension VeritasCanvasPaneView {
                let pad = 12.0 / max(Double(viewport.zoom), 0.25)
                return whiteboardPDFRect(for: page).insetBy(dx: -pad, dy: -pad).contains(canvasPt)
            }) {
-            if selectedWhiteboardPDFPageID != hitPDF.id {
-                pendingPasteCanvasPoint = nil
-                if let gid = hitPDF.groupID {
-                    selectGroupAsLasso(gid)
-                    return
-                }
-                clearLassoSelection()
-                selectedShapeID = nil
-                selectedTextBoxID = nil
-                selectedImageID = nil
-                selectedStickerID = nil
-                selectedMediaEmbedID = nil
-                selectedWhiteboardPDFPageID = hitPDF.id
+            pendingPasteCanvasPoint = nil
+            if let gid = hitPDF.groupID {
+                selectGroupAsLasso(gid)
                 return
             }
+            selectElementAsLasso(pdfPageID: hitPDF.id)
+            return
         }
 
         // Blank canvas tap: deselect everything, and ONLY toggle Paste pill when nothing was selected
@@ -5518,6 +5611,72 @@ extension VeritasCanvasPaneView {
         recomputeLassoSelectionBounds()
     }
 
+    /// Unifies tap-to-select with the Lasso tool: selecting a single object populates the SAME lasso
+    /// selection sets, so the identical lasso action pill and direct-drag movement appear instead of a
+    /// separate per-type pill. Callers pass exactly one non-nil element. Only invoked on a finger
+    /// single-tap, i.e. never while actively drawing ink / creating shapes.
+    func selectElementAsLasso(
+        strokeID: UUID? = nil,
+        shapeID: UUID? = nil,
+        textBoxID: UUID? = nil,
+        imageID: UUID? = nil,
+        stickerID: UUID? = nil,
+        mediaID: UUID? = nil,
+        pdfPageID: UUID? = nil,
+        tapeID: UUID? = nil,
+        tableID: UUID? = nil,
+        mindMapID: UUID? = nil,
+        pinID: UUID? = nil
+    ) {
+        clearLassoSelection()
+        selectedShapeID = nil
+        editingShapeLabelID = nil
+        selectedTextBoxID = nil
+        editingTextBoxID = nil
+        selectedImageID = nil
+        selectedStickerID = nil
+        selectedMediaEmbedID = nil
+        selectedWhiteboardPDFPageID = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedMindMapNodeRef = nil
+        editingPinID = nil
+        lassoSelectedStrokeIDs = strokeID.map { [$0] } ?? []
+        lassoSelectedShapeIDs = shapeID.map { [$0] } ?? []
+        lassoSelectedTextBoxIDs = textBoxID.map { [$0] } ?? []
+        lassoSelectedImageIDs = imageID.map { [$0] } ?? []
+        lassoSelectedStickerIDs = stickerID.map { [$0] } ?? []
+        lassoSelectedMediaIDs = mediaID.map { [$0] } ?? []
+        lassoSelectedPDFPageIDs = pdfPageID.map { [$0] } ?? []
+        lassoSelectedTapeIDs = tapeID.map { [$0] } ?? []
+        lassoSelectedTableIDs = tableID.map { [$0] } ?? []
+        lassoSelectedMindMapIDs = mindMapID.map { [$0] } ?? []
+        lassoSelectedPinIDs = pinID.map { [$0] } ?? []
+        lassoSelectionPolygon = []
+        recomputeLassoSelectionBounds()
+    }
+
+    /// Identifies a lone selected element so the unified lasso pill can surface the few type-specific
+    /// actions (Edit Text / Edit Label / Open / PDF page / Lock) that used to live in per-type pills.
+    enum LassoSingleKind { case stroke, shape, textBox, image, sticker, media, tape, table, pdfPage, mindMap, pin }
+
+    var singleSelectedElement: (kind: LassoSingleKind, id: UUID)? {
+        let sel = currentLassoSelectionSets
+        guard sel.count == 1 else { return nil }
+        if let id = sel.strokes.first { return (.stroke, id) }
+        if let id = sel.shapes.first { return (.shape, id) }
+        if let id = sel.textBoxes.first { return (.textBox, id) }
+        if let id = sel.images.first { return (.image, id) }
+        if let id = sel.stickers.first { return (.sticker, id) }
+        if let id = sel.mediaEmbeds.first { return (.media, id) }
+        if let id = sel.tapes.first { return (.tape, id) }
+        if let id = sel.tables.first { return (.table, id) }
+        if let id = sel.whiteboardPDFPages.first { return (.pdfPage, id) }
+        if let id = sel.mindMaps.first { return (.mindMap, id) }
+        if let id = sel.pins.first { return (.pin, id) }
+        return nil
+    }
+
     func groupPrimaryLassoSelection() {
         let sel = currentLassoSelectionSets
         guard sel.count >= 2 else { return }
@@ -6970,6 +7129,8 @@ extension VeritasCanvasPaneView {
             let newCenter = rotatePt(tbCenter)
             doc.textBoxes[tbIdx].rect.x = newCenter.x - doc.textBoxes[tbIdx].rect.width * 0.5
             doc.textBoxes[tbIdx].rect.y = newCenter.y - doc.textBoxes[tbIdx].rect.height * 0.5
+            // Orbit + spin the attached text so it rotates in lockstep with the sticker.
+            doc.textBoxes[tbIdx].rotation += deltaAngle
         }
 
         return strokesChanged
@@ -7866,22 +8027,13 @@ extension VeritasCanvasPaneView {
     }
 
     func syncDefaultColorsToThemeIfNeeded() {
-        // Never clobber an explicit literal Black/White selection chosen by the user.
-        guard styleState.penColorMode != .literal else { return }
-        let isDarkPage = document.paperColor.isDarkPaper
-        if isDarkPage && settings.contentMatchesTheme {
-            if styleState.penColor == .white {
-                styleState.penColor = .black
-            }
-        } else if isDarkPage && !settings.contentMatchesTheme {
-            if styleState.penColor == .black {
-                styleState.penColor = .white
-            }
-        } else {
-            if styleState.penColor == .white {
-                styleState.penColor = .black
-            }
-        }
+        // Single source of truth (shared with NoteEditorView). Never clobbers an explicit literal
+        // Black/White choice, and treats pen & pencil independently.
+        styleState = VeritasInkThemeDefaultSync.synced(
+            styleState,
+            isDarkPaper: document.paperColor.isDarkPaper,
+            contentMatchesTheme: settings.contentMatchesTheme
+        )
     }
 
     func refreshBacklinks() {

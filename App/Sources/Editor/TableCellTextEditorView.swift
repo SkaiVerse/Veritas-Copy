@@ -139,40 +139,39 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         uiView.onNavCommand = { [weak coordinator = context.coordinator] action in
             coordinator?.handleNavigation(action, from: uiView)
         }
+
+        // A re-entrant pass while a local keystroke is committing (the first-edit undo push can
+        // pump SwiftUI before the binding write lands) must never rewrite storage/attributes or
+        // move the caret: while committing, the live text view is the source of truth. This guard
+        // runs *before* `applyStyling` so a mid-keystroke restyle can never reset the caret either.
+        let coordinator = context.coordinator
+        guard !coordinator.isCommittingLocalChange else { return }
+
         applyStyling(to: uiView)
 
         // Prefer the coordinator's own last-committed value so a self-originated keystroke is never
         // mistaken for an external mutation (which would rewrite text storage and reset the caret).
-        let coordinator = context.coordinator
-        // A re-entrant pass while a local keystroke is committing (the first-edit undo push can
-        // pump SwiftUI before the binding write lands) must never rewrite storage or move the
-        // caret: while committing, the live text view is the source of truth.
-        guard !coordinator.isCommittingLocalChange else { return }
         let committed = coordinator.lastKnownText ?? uiView.text ?? ""
         if !coordinator.isEditing {
             if (uiView.text ?? "") != text {
                 // Capture the caret before the rewrite so a background/external update never
                 // leaves a non-empty cell parked at offset 0.
-                let selection = uiView.selectedTextRange
-                let selStart = selection.map { uiView.offset(from: uiView.beginningOfDocument, to: $0.start) } ?? 0
-                let selEnd = selection.map { uiView.offset(from: uiView.beginningOfDocument, to: $0.end) } ?? selStart
+                let captured = capturedSelection(in: uiView)
                 coordinator.isApplyingProgrammaticText = true
                 uiView.attributedText = buildAttributedText(text)
                 coordinator.isApplyingProgrammaticText = false
                 coordinator.lastKnownText = text
-                restoreSelection(start: selStart, end: selEnd, in: uiView)
+                restoreSelection(start: captured.start, end: captured.end, in: uiView)
             }
         } else if text != committed, uiView.markedTextRange == nil {
             // Genuine external mutation while editing (e.g. Split View / programmatic edit): apply
             // it but keep the exact caret/selection instead of clamping to 0.
-            let selection = uiView.selectedTextRange
-            let selStart = selection.map { uiView.offset(from: uiView.beginningOfDocument, to: $0.start) } ?? 0
-            let selEnd = selection.map { uiView.offset(from: uiView.beginningOfDocument, to: $0.end) } ?? selStart
+            let captured = capturedSelection(in: uiView)
             coordinator.isApplyingProgrammaticText = true
             uiView.attributedText = buildAttributedText(text)
             coordinator.isApplyingProgrammaticText = false
             coordinator.lastKnownText = text
-            restoreSelection(start: selStart, end: selEnd, in: uiView)
+            restoreSelection(start: captured.start, end: captured.end, in: uiView)
         }
 
         if !context.coordinator.didRequestInitialFocus, uiView.window != nil, !uiView.isFirstResponder {
@@ -184,6 +183,17 @@ public struct TableCellTextEditorView: UIViewRepresentable {
                 uiView.selectedTextRange = uiView.textRange(from: end, to: end)
             }
         }
+    }
+
+    /// Captures the caret/selection offsets before an `attributedText` rewrite. A `nil`
+    /// `selectedTextRange` (e.g. a just-created, not-yet-focused field) falls back to the *end* of
+    /// the text — never offset 0 — so a non-empty cell is never parked at the start.
+    private func capturedSelection(in tv: TableCellUITextView) -> (start: Int, end: Int) {
+        let length = (tv.text as NSString).length
+        guard let selection = tv.selectedTextRange else { return (length, length) }
+        let start = tv.offset(from: tv.beginningOfDocument, to: selection.start)
+        let end = tv.offset(from: tv.beginningOfDocument, to: selection.end)
+        return (start, end)
     }
 
     /// Restores a captured caret/selection after a programmatic `attributedText` rewrite without
@@ -246,11 +256,9 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         let styleKey = "\(Int((max(10, fontSize) * 10).rounded()))|\(isBold)|\(isItalic)|\(isUnderline)|\(isStrikethrough)|\(textAlignment.rawValue)"
         if tv.lastAppliedStyleKey != styleKey {
             tv.lastAppliedStyleKey = styleKey
-            let selection = tv.selectedTextRange
-            let selStart = selection.map { tv.offset(from: tv.beginningOfDocument, to: $0.start) } ?? 0
-            let selEnd = selection.map { tv.offset(from: tv.beginningOfDocument, to: $0.end) } ?? selStart
+            let captured = capturedSelection(in: tv)
             tv.attributedText = buildAttributedText(tv.text ?? "")
-            restoreSelection(start: selStart, end: selEnd, in: tv)
+            restoreSelection(start: captured.start, end: captured.end, in: tv)
         } else {
             tv.textColor = textColor
             tv.textAlignment = textAlignment

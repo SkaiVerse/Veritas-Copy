@@ -12,6 +12,28 @@ public struct RichTextWordSelectionTrigger: Equatable {
     }
 }
 
+/// The three rich-text line prefixes offered by the canvas text formatting bar.
+public enum RichTextListKind: Equatable, Sendable {
+    case checklist
+    case bullet
+    case numbered
+}
+
+/// One-shot command that toggles a list prefix on the caret's current line inside a
+/// `RichTextBoxHostView`. `nonce` makes each dispatch unique so repeated taps still apply, and
+/// `boxID` scopes it to the target text box so a stale command can never hit a later edit.
+public struct RichTextListCommand: Equatable {
+    public let nonce: UUID
+    public let kind: RichTextListKind
+    public let boxID: UUID?
+
+    public init(nonce: UUID = UUID(), kind: RichTextListKind, boxID: UUID? = nil) {
+        self.nonce = nonce
+        self.kind = kind
+        self.boxID = boxID
+    }
+}
+
 /// UIKit UITextView wrapper supporting continuous Word-style line flow across canvas width,
 /// automatic virtual keyboard activation, hardware keyboard typing, and rich text formatting.
 public struct RichTextBoxHostView: UIViewRepresentable {
@@ -32,6 +54,7 @@ public struct RichTextBoxHostView: UIViewRepresentable {
     public let displayTextColor: ColorRGBA
     public let showInputAccessoryToolbar: Bool
     public let wordSelectionTrigger: RichTextWordSelectionTrigger?
+    public let listCommand: RichTextListCommand?
     public let onMeasuredCanvasHeight: ((Double) -> Void)?
     public let onCommit: () -> Void
     public let onEndEditing: () -> Void
@@ -54,6 +77,7 @@ public struct RichTextBoxHostView: UIViewRepresentable {
         displayTextColor: ColorRGBA,
         showInputAccessoryToolbar: Bool = false,
         wordSelectionTrigger: RichTextWordSelectionTrigger? = nil,
+        listCommand: RichTextListCommand? = nil,
         onMeasuredCanvasHeight: ((Double) -> Void)? = nil,
         onCommit: @escaping () -> Void,
         onEndEditing: @escaping () -> Void
@@ -75,6 +99,7 @@ public struct RichTextBoxHostView: UIViewRepresentable {
         self.displayTextColor = displayTextColor
         self.showInputAccessoryToolbar = showInputAccessoryToolbar
         self.wordSelectionTrigger = wordSelectionTrigger
+        self.listCommand = listCommand
         self.onMeasuredCanvasHeight = onMeasuredCanvasHeight
         self.onCommit = onCommit
         self.onEndEditing = onEndEditing
@@ -170,6 +195,19 @@ public struct RichTextBoxHostView: UIViewRepresentable {
                 Self.selectWord(at: pendingTrigger.localPoint, in: uiView)
             }
         }
+
+        // One-shot checklist / bullet / numbered toggle from the canvas text formatting bar.
+        if let command = listCommand, command != context.coordinator.lastListCommand {
+            context.coordinator.lastListCommand = command
+            let coordinator = context.coordinator
+            DispatchQueue.main.async { [weak uiView] in
+                guard let uiView, uiView.window != nil else { return }
+                if !uiView.isFirstResponder {
+                    _ = uiView.becomeFirstResponder()
+                }
+                coordinator.applyListCommand(command.kind, to: uiView)
+            }
+        }
     }
 
     private static func selectWord(at localPoint: CGPoint, in tv: UITextView) {
@@ -216,6 +254,34 @@ public struct RichTextBoxHostView: UIViewRepresentable {
             baseFont = UIFont(descriptor: desc, size: sz)
         }
         return baseFont
+    }
+
+    /// Typing attributes mirroring `applyProperties`, used when a list prefix is inserted/toggled so
+    /// subsequent typing keeps the box's font, color, alignment and underline styling.
+    func listTypingAttributes() -> [NSAttributedString.Key: Any] {
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byWordWrapping
+        if isCentered {
+            para.alignment = .center
+        } else if isRTL {
+            para.alignment = .right
+        } else {
+            switch textAlignmentRaw {
+            case 1: para.alignment = .center
+            case 2: para.alignment = .right
+            default: para.alignment = .left
+            }
+        }
+        para.baseWritingDirection = isRTL ? .rightToLeft : .leftToRight
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: resolvedUIFont(),
+            .foregroundColor: UIColor(rgba: displayTextColor),
+            .paragraphStyle: para
+        ]
+        if isUnderline {
+            attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
+        return attrs
     }
 
     private func applyProperties(to tv: UITextView, coordinator: Coordinator, forceApply: Bool) {
@@ -284,6 +350,7 @@ public struct RichTextBoxHostView: UIViewRepresentable {
         var lastStyleSignature: String = ""
         var lastReportedHeight: Double = 0
         var lastWordSelectionTrigger: RichTextWordSelectionTrigger? = nil
+        var lastListCommand: RichTextListCommand? = nil
         private weak var attachedTextView: UITextView?
 
         init(parent: RichTextBoxHostView) {
@@ -319,6 +386,97 @@ public struct RichTextBoxHostView: UIViewRepresentable {
                 self.parent.onCommit()
                 self.parent.onEndEditing()
             }
+        }
+
+        // MARK: - List Prefix Toggling (checklist / bullet / numbered)
+
+        /// Toggles the checklist / bullet / numbered prefix on the caret's current line, keeping the
+        /// caret relative to the typed text. Dispatched from the canvas text formatting bar.
+        func applyListCommand(_ kind: RichTextListKind, to tv: UITextView) {
+            let text = tv.text ?? ""
+            let ns = text as NSString
+            let caret: Int = {
+                guard let range = tv.selectedTextRange else { return ns.length }
+                return tv.offset(from: tv.beginningOfDocument, to: range.start)
+            }()
+            let clamped = max(0, min(caret, ns.length))
+            var lineStart = 0, lineEnd = 0, contentsEnd = 0
+            ns.getLineStart(&lineStart, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: clamped, length: 0))
+            let lineRange = NSRange(location: lineStart, length: max(0, contentsEnd - lineStart))
+            let line = ns.substring(with: lineRange)
+            let existing = Self.detectListPrefix(in: line)
+            let newPrefix: String
+            if existing.kind == kind {
+                newPrefix = ""                                   // same list tapped again → toggle off
+            } else {
+                newPrefix = Self.listPrefix(for: kind, lineStart: lineStart, in: ns)
+            }
+            let removed = min(existing.length, (line as NSString).length)
+            let rest = (line as NSString).substring(from: removed)
+            let newLine = newPrefix + rest
+            guard newLine != line else { return }
+
+            tv.typingAttributes = parent.listTypingAttributes()
+            tv.textStorage.replaceCharacters(in: lineRange, with: newLine)
+            let insertedRange = NSRange(location: lineRange.location, length: (newLine as NSString).length)
+            if insertedRange.length > 0,
+               NSMaxRange(insertedRange) <= tv.textStorage.length {
+                tv.textStorage.addAttributes(parent.listTypingAttributes(), range: insertedRange)
+            }
+            tv.typingAttributes = parent.listTypingAttributes()
+            let delta = newPrefix.count - removed
+            let newCaret = max(0, min((tv.text as NSString).length, clamped + delta))
+            tv.selectedRange = NSRange(location: newCaret, length: 0)
+            parent.text = tv.text ?? ""
+            parent.onCommit()
+        }
+
+        /// Detects a leading checklist / bullet / numbered prefix on a single line.
+        static func detectListPrefix(in line: String) -> (kind: RichTextListKind?, length: Int) {
+            let ns = line as NSString
+            for variant in ["☐ ", "☐", "[ ] ", "[x] ", "▢ "] where ns.hasPrefix(variant) {
+                return (.checklist, variant.count)
+            }
+            for variant in ["• ", "•", "- ", "* ", "· ", "◦ ", "○ "] where ns.hasPrefix(variant) {
+                return (.bullet, variant.count)
+            }
+            var idx = 0
+            while idx < ns.length {
+                let ch = ns.character(at: idx)
+                if ch >= 48 && ch <= 57 { idx += 1 } else { break }
+            }
+            if idx > 0 {
+                let suffix = ns.substring(from: idx)
+                if suffix.hasPrefix(". ") { return (.numbered, idx + 2) }
+                if suffix.hasPrefix(".") { return (.numbered, idx + 1) }
+            }
+            return (nil, 0)
+        }
+
+        /// The prefix to insert for `kind`; numbered lists continue the run of preceding numbered lines.
+        static func listPrefix(for kind: RichTextListKind, lineStart: Int, in ns: NSString) -> String {
+            switch kind {
+            case .checklist: return "☐ "
+            case .bullet: return "• "
+            case .numbered: return numberedPrefix(lineStart: lineStart, in: ns)
+            }
+        }
+
+        private static func numberedPrefix(lineStart: Int, in ns: NSString) -> String {
+            var count = 0
+            var cursor = lineStart
+            while cursor > 0, count < 999 {
+                var start = 0, end = 0, prevContentsEnd = 0
+                ns.getLineStart(&start, end: &end, contentsEnd: &prevContentsEnd, for: NSRange(location: cursor - 1, length: 0))
+                let prevLine = ns.substring(with: NSRange(location: start, length: max(0, prevContentsEnd - start)))
+                if detectListPrefix(in: prevLine).kind == .numbered {
+                    count += 1
+                    cursor = start
+                } else {
+                    break
+                }
+            }
+            return "\(count + 1). "
         }
 
         func buildAccessoryToolbar(for textView: UITextView) -> UIView {

@@ -430,25 +430,6 @@ public final class VeritasEditorClipboard {
     }
 }
 
-/// Insert-space divider direction shown by the Add Space tool.
-enum SpaceDividerDirection: String, CaseIterable, Identifiable {
-    case down = "Down"
-    case up = "Up"
-    case right = "Right"
-    case left = "Left"
-
-    var id: String { rawValue }
-    var isHorizontal: Bool { self == .down || self == .up }
-    var systemImage: String {
-        switch self {
-        case .down: return "arrow.down.to.line"
-        case .up: return "arrow.up.to.line"
-        case .right: return "arrow.right.to.line"
-        case .left: return "arrow.left.to.line"
-        }
-    }
-}
-
 enum LayerOrderAction {
     case bringForward, bringToFront, sendBackward, sendToBack
 }

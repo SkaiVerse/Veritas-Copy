@@ -177,6 +177,27 @@ public struct RectD: Codable, Hashable, Sendable {
             height: (maxY - minY) + padding * 2
         )
     }
+
+    /// Axis-aligned bounding box that fully encloses this rect after rotating it by `angle` radians
+    /// about `pivot` (defaults to this rect's center). Used for hit-testing and selection bounds of
+    /// rotated objects so a rotated box stays fully selectable/draggable.
+    public func rotatedBounds(by angle: Double, around pivot: Vec2? = nil) -> RectD {
+        guard abs(angle) > 1e-5 else { return self }
+        let c = pivot ?? Vec2(midX, midY)
+        let cosA = cos(angle)
+        let sinA = sin(angle)
+        let corners = [
+            Vec2(minX, minY),
+            Vec2(maxX, minY),
+            Vec2(maxX, maxY),
+            Vec2(minX, maxY)
+        ].map { p -> Vec2 in
+            let dx = p.x - c.x
+            let dy = p.y - c.y
+            return Vec2(c.x + dx * cosA - dy * sinA, c.y + dx * sinA + dy * cosA)
+        }
+        return RectD.bounding(points: corners)
+    }
 }
 
 // MARK: - Ink Tools & Stroke Data Model
@@ -846,6 +867,9 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
     /// Optional cross-note deep link pointing back to the source note/page/region this excerpt came from.
     public var deepLinkSource: VeritasDeepLinkSource?
     public var groupID: UUID?
+    /// In-plane rotation (radians) applied about the box center. Defaults to 0 for every legacy note.
+    /// Used so text attached to a rotated sticker (`parentStickerID`) rotates with it.
+    public var rotation: Double
 
     public init(
         id: UUID = UUID(),
@@ -868,7 +892,8 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         zOrder: Double = 10.0,
         parentStickerID: UUID? = nil,
         deepLinkSource: VeritasDeepLinkSource? = nil,
-        groupID: UUID? = nil
+        groupID: UUID? = nil,
+        rotation: Double = 0
     ) {
         self.id = id
         self.rect = rect
@@ -891,12 +916,14 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         self.parentStickerID = parentStickerID
         self.deepLinkSource = deepLinkSource
         self.groupID = groupID
+        self.rotation = rotation
     }
 
     enum CodingKeys: String, CodingKey {
         case id, rect, text, fontFamily, fontSize, color, isBold, isItalic, isUnderline
         case textAlignmentRaw, isRTL, narrowMargins, isDocumentFlow, pageIndex
         case cornerRadius, isLocked, audioOffsetSeconds, zOrder, parentStickerID, deepLinkSource, groupID
+        case rotation
     }
 
     public init(from decoder: Decoder) throws {
@@ -922,6 +949,7 @@ public struct NoteTextBox: Identifiable, Codable, Hashable, Sendable {
         parentStickerID = try c.decodeIfPresent(UUID.self, forKey: .parentStickerID)
         deepLinkSource = try c.decodeIfPresent(VeritasDeepLinkSource.self, forKey: .deepLinkSource)
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0
     }
 }
 

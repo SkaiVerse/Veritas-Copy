@@ -241,7 +241,9 @@ public enum CanvasSelectionTransforms {
         }
         if !selection.textBoxes.isEmpty {
             for b in doc.textBoxes where selection.textBoxes.contains(b.id) {
-                refs.append(SelectionElementRef(kind: .textBox, id: b.id, rect: b.rect, groupID: b.groupID))
+                // Selection bounds use the rotated AABB so a rotated (e.g. sticker-attached) text
+                // box stays fully enclosed and selectable.
+                refs.append(SelectionElementRef(kind: .textBox, id: b.id, rect: b.rect.rotatedBounds(by: b.rotation), groupID: b.groupID))
             }
         }
         if !selection.images.isEmpty {
@@ -1047,7 +1049,7 @@ public enum UniversalConnectorHelper {
                     r.y += o.lassoTranslation.y
                 }
             }
-            return (r, 0)
+            return (r, box.rotation)
 
         case .image:
             if let ov = overrides?.liveImageOverride, ov.id == id {

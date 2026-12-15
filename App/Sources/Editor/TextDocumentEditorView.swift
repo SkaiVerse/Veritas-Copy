@@ -1980,7 +1980,7 @@ public struct TextDocumentEditorView: View {
                     horizontalInset: 6,
                     verticalInset: 5,
                     onBeginFirstEdit: {
-                        pushDocUndo()
+                        pushDocUndoDeferringRender()
                     },
                     onCommit: {
                         document.modifiedAt = Date()
@@ -2239,6 +2239,23 @@ public struct TextDocumentEditorView: View {
         if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
         docRedoStack.removeAll()
         docRedoTimeline.removeAll()
+    }
+
+    /// First-keystroke table-cell undo capture. Snapshots the pre-edit document *synchronously* so
+    /// Undo restores the empty cell, but publishes the stack/timeline append on the next runloop so
+    /// the `@State` write can never pump SwiftUI mid-keystroke and move the cell caret (the
+    /// `"Formula"` → `"OrmulaF"` bug). Paired with `TableCellTextEditorView`'s
+    /// `isCommittingLocalChange` guard, `updateUIView` therefore never resets the caret while typing.
+    private func pushDocUndoDeferringRender() {
+        let snapshot = document
+        DispatchQueue.main.async {
+            self.docUndoStack.append(snapshot)
+            trimUndoHistory(&self.docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
+            self.docUndoTimeline.append(.document)
+            if self.docUndoTimeline.count > veritasUndoHistoryLimit * 2 { self.docUndoTimeline.removeFirst() }
+            self.docRedoStack.removeAll()
+            self.docRedoTimeline.removeAll()
+        }
     }
 
     private func performUndo() {

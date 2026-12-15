@@ -1391,6 +1391,9 @@ public struct NoteEditorView: View {
             .onChange(of: settings.contentMatchesTheme) { _, _ in
                 syncDefaultColorsToThemeIfNeeded()
             }
+            .onChange(of: document.paperColor) { _, _ in
+                syncDefaultColorsToThemeIfNeeded()
+            }
             .onChange(of: showRulerPersistent) { _, shown in
                 guard shown else { return }
                 let st = commandBus.state(for: activeSplitRole)
@@ -1975,18 +1978,13 @@ public struct NoteEditorView: View {
     }
 
     private func syncDefaultColorsToThemeIfNeeded() {
-        // Never clobber an explicit literal Black/White selection chosen by the user for pen or pencil.
-        guard styleState.penColorMode != .literal, styleState.pencilColorMode != .literal else { return }
-        let isDark = activeFocusedDocument.paperColor.isDarkPaper && settings.contentMatchesTheme
-        if isDark {
-            if styleState.penColor == .black {
-                styleState.penColor = .white
-            }
-        } else {
-            if styleState.penColor == .white {
-                styleState.penColor = .black
-            }
-        }
+        // Single source of truth (shared with the canvas pane). Never clobbers an explicit literal
+        // Black/White choice, and treats pen & pencil independently.
+        styleState = VeritasInkThemeDefaultSync.synced(
+            styleState,
+            isDarkPaper: activeFocusedDocument.paperColor.isDarkPaper,
+            contentMatchesTheme: settings.contentMatchesTheme
+        )
     }
 
     private func showToast(_ msg: String) {

@@ -1414,6 +1414,65 @@ enum VeritasFloatingPillMetrics {
     static func maxPillWidth(paneWidth: CGFloat) -> CGFloat { max(220, paneWidth - 24) }
 }
 
+// MARK: - Theme-Default Ink Sync (Light ⇄ Dark Paper)
+
+/// Keeps the *default* (non-literal) pen & pencil swatch colors legible whenever the paper theme
+/// flips between Light and Dark. Explicit `.literal` Black/White choices are never touched, and
+/// drawing itself stays 100% literal (a Black stroke always draws true Black). Pen and pencil are
+/// treated independently so a literal choice on one never blocks syncing the other.
+enum VeritasInkThemeDefaultSync {
+    /// Returns `styleState` with the active pen/pencil swatch matched to the new paper contrast:
+    /// dark paper defaults to White and light paper defaults to Black. With "Content matches theme"
+    /// enabled on dark paper, adaptive ink is already *displayed* inverted (stored black → crisp
+    /// white), so only a stale stored white is corrected there to keep the swatch reading white.
+    static func synced(
+        _ styleState: ToolbarToolStyleState,
+        isDarkPaper: Bool,
+        contentMatchesTheme: Bool
+    ) -> ToolbarToolStyleState {
+        var updated = styleState
+        if updated.penColorMode != .literal {
+            updated.penColor = themedDefault(
+                updated.penColor,
+                isDarkPaper: isDarkPaper,
+                contentMatchesTheme: contentMatchesTheme
+            )
+        }
+        if updated.pencilColorMode != .literal {
+            updated.pencilColor = themedDefault(
+                updated.pencilColor,
+                isDarkPaper: isDarkPaper,
+                contentMatchesTheme: contentMatchesTheme
+            )
+        }
+        return updated
+    }
+
+    private static func themedDefault(
+        _ color: ColorRGBA,
+        isDarkPaper: Bool,
+        contentMatchesTheme: Bool
+    ) -> ColorRGBA {
+        if isDarkPaper && contentMatchesTheme {
+            // Adaptive black already renders as white here; only fix a leftover stored white.
+            return isNeutral(color, near: 1.0) ? .black : color
+        }
+        if isDarkPaper {
+            return isNeutral(color, near: 0.0) ? .white : color
+        }
+        return isNeutral(color, near: 1.0) ? .black : color
+    }
+
+    /// Achromatic (near-grayscale) match against a target luminance (0 = black, 1 = white),
+    /// tolerant of alpha and swatch rounding so a genuinely-picked Black/White is recognized.
+    private static func isNeutral(_ color: ColorRGBA, near target: Double) -> Bool {
+        let maxC = max(color.r, max(color.g, color.b))
+        let minC = min(color.r, min(color.g, color.b))
+        guard (maxC - minC) < 0.06 else { return false }
+        return abs(maxC - target) < 0.08
+    }
+}
+
 extension View {
     /// Keeps a wide floating pill from clipping off-screen or overlapping toolbar chrome in narrow
     /// Split View panes: fits at its natural (single-line) size first, otherwise scrolls

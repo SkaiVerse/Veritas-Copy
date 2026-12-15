@@ -1424,6 +1424,14 @@ public struct VeritasTableOverlayLayer: View {
     }
 }
 
+/// Reports the widest mind-map node action bar so its horizontal clamp can use the real width.
+private struct MindMapActionBarWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 /// Interactive canvas Mind Map renderer and node editor (cubic Bezier connectors + draggable topic bubbles).
 public struct VeritasMindMapOverlayLayer: View {
     @Binding public var document: VeritasDocument
@@ -1444,6 +1452,9 @@ public struct VeritasMindMapOverlayLayer: View {
     @State private var editingNodeTitle = ""
     @State private var showEditNodeAlert = false
     @State private var showNodeColorPopover = false
+    /// Measured width of the currently-selected node's floating action bar, used to clamp it to the
+    /// pane edges by its *real* half-width (instead of a pane-width estimate that pinned it to center).
+    @State private var nodeActionBarWidth: CGFloat = 0
 
     public init(
         document: Binding<VeritasDocument>,
@@ -1510,6 +1521,9 @@ public struct VeritasMindMapOverlayLayer: View {
                     mindMapNodeBubble(map: map, node: node)
                 }
             }
+        }
+        .onPreferenceChange(MindMapActionBarWidthKey.self) { width in
+            if abs(width - nodeActionBarWidth) > 0.5 { nodeActionBarWidth = width }
         }
         .alert("Edit Mind Map Topic", isPresented: $showEditNodeAlert) {
             TextField("Topic", text: $editingNodeTitle)
@@ -1642,10 +1656,17 @@ public struct VeritasMindMapOverlayLayer: View {
             )
 
             if isSel {
-                let maxW = VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width)
-                let halfW = maxW * 0.5
-                let clampedX = min(max(pos.x, halfW), max(halfW, containerSize.width - halfW))
+                // Clamp by the bar's *measured* half-width so it only shifts when it would clip past
+                // the pane edges (a fixed pane-width estimate pinned it to the horizontal center).
+                let halfW = nodeActionBarWidth > 0 ? nodeActionBarWidth * 0.5 : 150
+                let upper = max(halfW, containerSize.width - halfW)
+                let clampedX = min(max(pos.x, halfW), upper)
                 nodeActionBar(map: map, node: node)
+                    .background(
+                        GeometryReader { proxy in
+                            Color.clear.preference(key: MindMapActionBarWidthKey.self, value: proxy.size.width)
+                        }
+                    )
                     .offset(x: clampedX - pos.x, y: -(24 * viewport.zoom + 30))
             }
         }
