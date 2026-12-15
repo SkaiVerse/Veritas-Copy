@@ -557,9 +557,12 @@ public struct NoteEditorView: View {
             },
             onSaveDocument: { updated in
                 if role == .secondary {
-                    ThumbnailMemoryCache.shared.invalidate(noteID: updated.id)
-                    store.removeThumbnails(for: updated.id)
                     store.scheduleSaveDocument(updated, debounce: 0.35)
+                    LibraryThumbnailWarmScheduler.shared.scheduleIdleWarm(
+                        document: updated,
+                        store: store,
+                        contentMatchesTheme: settings.contentMatchesTheme
+                    )
                 } else {
                     onSaveDocument(updated)
                 }
@@ -682,9 +685,12 @@ public struct NoteEditorView: View {
                 },
                 onSaveDocument: { updated in
                     if role == .secondary {
-                        ThumbnailMemoryCache.shared.invalidate(noteID: updated.id)
-                        store.removeThumbnails(for: updated.id)
                         store.scheduleSaveDocument(updated, debounce: 0.35)
+                        LibraryThumbnailWarmScheduler.shared.scheduleIdleWarm(
+                            document: updated,
+                            store: store,
+                            contentMatchesTheme: settings.contentMatchesTheme
+                        )
                     } else {
                         onSaveDocument(updated)
                     }
@@ -1677,9 +1683,12 @@ public struct NoteEditorView: View {
             mutate(&sec)
             sec.modifiedAt = Date()
             secondaryDocument = sec
-            ThumbnailMemoryCache.shared.invalidate(noteID: sec.id)
-            store.removeThumbnails(for: sec.id)
             store.scheduleSaveDocument(sec, debounce: 0.20)
+            LibraryThumbnailWarmScheduler.shared.scheduleIdleWarm(
+                document: sec,
+                store: store,
+                contentMatchesTheme: settings.contentMatchesTheme
+            )
         } else {
             mutate(&document)
             document.modifiedAt = Date()
@@ -1825,8 +1834,11 @@ public struct NoteEditorView: View {
             document = target
             onSaveDocument(target)
         }
-        ThumbnailMemoryCache.shared.invalidate(noteID: target.id)
-        store.removeThumbnails(for: target.id)
+        LibraryThumbnailWarmScheduler.shared.scheduleIdleWarm(
+            document: target,
+            store: store,
+            contentMatchesTheme: settings.contentMatchesTheme
+        )
         readerSnapshotDoc = target
         commandBus.handlers(for: role)?.rebuildSpatialAndSync?()
     }
@@ -1853,8 +1865,11 @@ public struct NoteEditorView: View {
             document = target
             onSaveDocument(target)
         }
-        ThumbnailMemoryCache.shared.invalidate(noteID: target.id)
-        store.removeThumbnails(for: target.id)
+        LibraryThumbnailWarmScheduler.shared.scheduleIdleWarm(
+            document: target,
+            store: store,
+            contentMatchesTheme: settings.contentMatchesTheme
+        )
         readerSnapshotDoc = target
         commandBus.handlers(for: role)?.rebuildSpatialAndSync?()
     }
@@ -2113,7 +2128,11 @@ public struct NoteEditorView: View {
             if ok {
                 secondaryDocument = sec
                 try? store.saveDocument(sec)
-                ThumbnailMemoryCache.shared.invalidate(noteID: sec.id)
+                LibraryThumbnailWarmScheduler.shared.warmNow(
+                    document: sec,
+                    store: store,
+                    contentMatchesTheme: settings.contentMatchesTheme
+                )
                 commandBus.handlers(for: .primary)?.rebuildSpatialAndSync?()
                 showToast("Excerpt sent with deep link")
             }

@@ -181,16 +181,26 @@ public struct VeritasApp: App {
 
     private func saveUpdatedDocument(_ doc: VeritasDocument, immediate: Bool = false) {
         syncSummary(for: doc)
-        ThumbnailMemoryCache.shared.invalidate(noteID: doc.id)
+        let contentMatchesTheme = manifest.settings.contentMatchesTheme
         if immediate {
             try? store.saveDocument(doc)
-            store.removeThumbnails(for: doc.id)
             try? store.saveManifest(manifest)
+            // Stale-while-revalidate: the previous thumbnail stays visible until the fresh
+            // render overwrites memory + disk, so closing never flashes a spinner.
+            LibraryThumbnailWarmScheduler.shared.warmNow(
+                document: doc,
+                store: store,
+                contentMatchesTheme: contentMatchesTheme
+            )
             backupManager.scheduleAutoSync(store: store, delay: 1.5)
         } else {
-            store.removeThumbnails(for: doc.id)
             store.scheduleSaveDocument(doc, debounce: 0.25)
             store.scheduleSaveManifest(manifest, debounce: 0.65)
+            LibraryThumbnailWarmScheduler.shared.scheduleIdleWarm(
+                document: doc,
+                store: store,
+                contentMatchesTheme: contentMatchesTheme
+            )
             backupManager.scheduleAutoSync(store: store, delay: 6.0)
         }
     }

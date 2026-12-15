@@ -99,6 +99,9 @@ public struct LibraryRootView: View {
     @State private var selectedTemplatePaperColor: PaperThemeColor = .white
     @State private var coverPickerCard: NoteCardSummary?
     @State private var libraryShareURLs: [URL]?
+    @State private var libraryShareTempRoot: URL?
+    @State private var isBatchExporting = false
+    @State private var batchExportProgress: BatchExportProgress?
     @State private var allTaggedPages: [VeritasLibraryStore.VeritasTaggedPageRef] = []
     @State private var feedDrawTool: VirtualFeedDrawTool = .browse
     @State private var tagFeedRefreshNonce: Int = 0
@@ -147,6 +150,15 @@ public struct LibraryRootView: View {
 
     private var activeNotes: [NoteCardSummary] {
         manifest.summaries.filter { $0.deletedAt == nil }
+    }
+
+    /// True only when every selected note is a Text Document. Mixed or handwriting-only
+    /// selections hide the RTF/Markdown batch formats.
+    private var allSelectedNotesAreTextDocuments: Bool {
+        guard !selectedNoteIDs.isEmpty else { return false }
+        return selectedNoteIDs.allSatisfy { id in
+            manifest.summaries.first(where: { $0.id == id })?.isTextDocument ?? false
+        }
     }
 
     private var filteredNotes: [NoteCardSummary] {
@@ -329,10 +341,41 @@ public struct LibraryRootView: View {
         } message: {
             Text(importErrorAlertMessage ?? "")
         }
+        .overlay(alignment: .bottom) {
+            if isBatchExporting, let progress = batchExportProgress {
+                HStack(spacing: 10) {
+                    ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                        .frame(width: 120)
+                    Text(progress.total > 0 ? "Exporting \(progress.done) of \(progress.total)…" : "Exporting…")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(palette.cardBackground, in: Capsule())
+                .overlay(Capsule().stroke(palette.cardBorder, lineWidth: 1))
+                .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+                .padding(.bottom, 24)
+                .transition(.opacity)
+                .allowsHitTesting(false)
+            }
+        }
         .onAppear {
             triggerGlobalSearchNow()
             backfillMissingTextDocFlagsIfNeeded()
             refreshTaggedPages()
+        }
+        .task {
+            // Background backfill of missing disk thumbnails. This task is cancelled
+            // automatically when the library disappears (i.e. a note editor opens), so
+            // it never competes with active canvas rendering.
+            let summaries = manifest.summaries.filter { $0.deletedAt == nil }
+            await VeritasLibraryThumbnailRenderer.backfill(
+                summaries: summaries,
+                store: store,
+                contentMatchesTheme: manifest.settings.contentMatchesTheme
+            )
         }
         .onChange(of: manifest.summaries.count) { _, _ in
             refreshTaggedPages()
@@ -771,6 +814,49 @@ public struct LibraryRootView: View {
                                     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(palette.cardBorder, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
+
+                            Menu {
+                                Button {
+                                    batchExportSelectedNotes(format: .pdf)
+                                } label: {
+                                    Label("PDF (.pdf)", systemImage: "doc.richtext")
+                                }
+                                Button {
+                                    batchExportSelectedNotes(format: .veritas)
+                                } label: {
+                                    Label("Veritas Archive (.veritas)", systemImage: "doc.zipper")
+                                }
+                                Button {
+                                    batchExportSelectedNotes(format: .png)
+                                } label: {
+                                    Label("Images (.png)", systemImage: "photo.on.rectangle")
+                                }
+                                // Text formats only when every selected note is a text document.
+                                if allSelectedNotesAreTextDocuments {
+                                    Divider()
+                                    Button {
+                                        batchExportSelectedNotes(format: .rtf)
+                                    } label: {
+                                        Label("Document (.rtf)", systemImage: "doc.text")
+                                    }
+                                    Button {
+                                        batchExportSelectedNotes(format: .markdown)
+                                    } label: {
+                                        Label("Markdown (.md)", systemImage: "doc.plaintext")
+                                    }
+                                }
+                            } label: {
+                                Label("Export", systemImage: "square.and.arrow.up")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(palette.primaryText)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(palette.cardBorder, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isBatchExporting)
 
                             Button(role: .destructive) {
                                 batchMoveToTrash()
@@ -1951,8 +2037,11 @@ public struct LibraryRootView: View {
         if let idx = manifest.summaries.firstIndex(where: { $0.id == noteID }) {
             manifest.summaries[idx] = NoteCardSummary(from: doc)
         }
-        ThumbnailMemoryCache.shared.invalidate(noteID: noteID)
-        store.removeThumbnails(for: noteID)
+        LibraryThumbnailWarmScheduler.shared.warmNow(
+            document: doc,
+            store: store,
+            contentMatchesTheme: manifest.settings.contentMatchesTheme
+        )
         persistManifest()
     }
 
@@ -1960,6 +2049,13 @@ public struct LibraryRootView: View {
         case pdf, veritas, png, rtf, markdown
     }
 
+    private struct BatchExportProgress {
+        var done: Int
+        var total: Int
+    }
+
+    /// Single-note context-menu export. Writes into a unique temp root so the shared
+    /// cleanup can remove the whole directory when the share sheet dismisses.
     private func exportNoteFromLibrary(card: NoteCardSummary, format: LibraryExportFormat) {
         guard let doc = try? store.loadDocument(id: card.id) else {
             importErrorAlertMessage = "Could not load note for export."
@@ -1967,74 +2063,216 @@ public struct LibraryRootView: View {
         }
         // Remove temp files from a prior share before writing new ones.
         deleteLibraryShareTempFiles()
-        let assetDir = store.assetDirectory(for: doc.id)
-        let trimmedTitle = doc.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let safeTitle = (trimmedTitle.isEmpty ? "Untitled Note" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VeritasExport-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        } catch {
+            importErrorAlertMessage = "Export failed: \(error.localizedDescription)"
+            return
+        }
+
+        var usedNames = Set<String>()
+        let baseName = Self.uniqueExportBaseName(doc.title, usedNames: &usedNames)
+        let urls = Self.writeExportedFiles(
+            document: doc,
+            format: format,
+            baseName: baseName,
+            assetDirectory: store.assetDirectory(for: doc.id),
+            stickersDirectory: store.stickersDirectory,
+            contentMatchesTheme: manifest.settings.contentMatchesTheme,
+            into: root
+        )
+
+        guard !urls.isEmpty else {
+            switch format {
+            case .rtf:
+                importErrorAlertMessage = "Could not export text document as RTF."
+            case .markdown:
+                importErrorAlertMessage = "Could not export text document as Markdown."
+            case .png:
+                importErrorAlertMessage = "This note has no non-empty pages to export as images."
+            default:
+                importErrorAlertMessage = "Export produced no files."
+            }
+            try? FileManager.default.removeItem(at: root)
+            return
+        }
+
+        libraryShareTempRoot = root
+        libraryShareURLs = urls
+    }
+
+    /// Batch export of every currently selected (non-trashed) note. Each note renders in
+    /// its own `autoreleasepool` inside a detached task, so large `.png` batches don't
+    /// spike RAM on the main thread.
+    private func batchExportSelectedNotes(format: LibraryExportFormat) {
+        guard !isBatchExporting else { return }
+        let ids = selectedNoteIDs.filter { id in
+            manifest.summaries.first(where: { $0.id == id })?.deletedAt == nil
+        }
+        guard !ids.isEmpty else {
+            importErrorAlertMessage = "Select at least one note to export."
+            return
+        }
+        // Clear any previous share payload before writing new files.
+        deleteLibraryShareTempFiles()
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VeritasExport-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        } catch {
+            importErrorAlertMessage = "Export failed: \(error.localizedDescription)"
+            return
+        }
+
+        isBatchExporting = true
+        batchExportProgress = BatchExportProgress(done: 0, total: ids.count)
+
+        let storeRef = store
+        let stickersDirectory = store.stickersDirectory
+        let contentMatchesTheme = manifest.settings.contentMatchesTheme
+
+        Task { @MainActor in
+            var producedURLs: [URL] = []
+            var usedNames = Set<String>()
+            var failureMessage: String?
+
+            for (index, id) in ids.enumerated() {
+                if Task.isCancelled {
+                    failureMessage = "Export cancelled."
+                    break
+                }
+                let title = manifest.summaries.first(where: { $0.id == id })?.title ?? ""
+                let baseName = LibraryRootView.uniqueExportBaseName(title, usedNames: &usedNames)
+                let urls = await Task.detached(priority: .userInitiated) {
+                    autoreleasepool { () -> [URL] in
+                        guard let doc = try? storeRef.loadDocument(id: id) else { return [] }
+                        return LibraryRootView.writeExportedFiles(
+                            document: doc,
+                            format: format,
+                            baseName: baseName,
+                            assetDirectory: storeRef.assetDirectory(for: id),
+                            stickersDirectory: stickersDirectory,
+                            contentMatchesTheme: contentMatchesTheme,
+                            into: root
+                        )
+                    }
+                }.value
+                producedURLs.append(contentsOf: urls)
+                batchExportProgress = BatchExportProgress(done: index + 1, total: ids.count)
+            }
+
+            isBatchExporting = false
+            batchExportProgress = nil
+
+            if Task.isCancelled {
+                failureMessage = failureMessage ?? "Export cancelled."
+            }
+            if failureMessage == nil && producedURLs.isEmpty {
+                failureMessage = format == .png
+                    ? "No notes had non-empty pages to export as images."
+                    : "Export produced no files."
+            }
+
+            if let failureMessage {
+                try? FileManager.default.removeItem(at: root)
+                importErrorAlertMessage = failureMessage
+            } else {
+                libraryShareTempRoot = root
+                libraryShareURLs = producedURLs
+            }
+        }
+    }
+
+    /// Builds an export payload for one note into `directory`. Non-throwing: returns an
+    /// empty array on failure so callers can report a format-specific message.
+    private static func writeExportedFiles(
+        document doc: VeritasDocument,
+        format: LibraryExportFormat,
+        baseName: String,
+        assetDirectory: URL,
+        stickersDirectory: URL,
+        contentMatchesTheme: Bool,
+        into directory: URL
+    ) -> [URL] {
         do {
             switch format {
             case .rtf:
-                guard let rtf = PDFAndExportManager.exportTextDocumentRTF(document: doc) else {
-                    importErrorAlertMessage = "Could not export text document as RTF."
-                    return
-                }
-                let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).rtf")
+                guard let rtf = PDFAndExportManager.exportTextDocumentRTF(document: doc) else { return [] }
+                let outURL = directory.appendingPathComponent("\(baseName).rtf")
                 try rtf.write(to: outURL, options: .atomic)
-                libraryShareURLs = [outURL]
+                return [outURL]
             case .markdown:
-                guard let mdData = PDFAndExportManager.exportTextDocumentMarkdown(document: doc) else {
-                    importErrorAlertMessage = "Could not export text document as Markdown."
-                    return
-                }
-                let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).md")
+                guard let mdData = PDFAndExportManager.exportTextDocumentMarkdown(document: doc) else { return [] }
+                let outURL = directory.appendingPathComponent("\(baseName).md")
                 try mdData.write(to: outURL, options: .atomic)
-                libraryShareURLs = [outURL]
+                return [outURL]
             case .pdf:
                 let data = PDFAndExportManager.exportVectorPDF(
                     document: doc,
-                    assetDirectory: assetDir,
-                    stickersDirectory: store.stickersDirectory,
-                    contentMatchesTheme: manifest.settings.contentMatchesTheme
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: stickersDirectory,
+                    contentMatchesTheme: contentMatchesTheme
                 )
-                let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).pdf")
+                let outURL = directory.appendingPathComponent("\(baseName).pdf")
                 try data.write(to: outURL, options: .atomic)
-                libraryShareURLs = [outURL]
+                return [outURL]
             case .veritas:
-                let data = try PDFAndExportManager.exportVeritasArchive(document: doc, assetDirectory: assetDir)
-                let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).veritas")
+                let data = try PDFAndExportManager.exportVeritasArchive(document: doc, assetDirectory: assetDirectory)
+                let outURL = directory.appendingPathComponent("\(baseName).veritas")
                 try data.write(to: outURL, options: .atomic)
-                libraryShareURLs = [outURL]
+                return [outURL]
             case .png:
                 let imgs = PDFAndExportManager.exportPageImages(
                     document: doc,
-                    assetDirectory: assetDir,
-                    stickersDirectory: store.stickersDirectory,
-                    contentMatchesTheme: manifest.settings.contentMatchesTheme
+                    assetDirectory: assetDirectory,
+                    stickersDirectory: stickersDirectory,
+                    contentMatchesTheme: contentMatchesTheme
                 )
                 var urls: [URL] = []
                 for (idx, data) in imgs.enumerated() {
                     let suffix = imgs.count > 1 ? "_Page\(idx + 1)" : ""
-                    let u = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle)\(suffix).png")
+                    let u = directory.appendingPathComponent("\(baseName)\(suffix).png")
                     try data.write(to: u, options: .atomic)
                     urls.append(u)
                 }
-                if urls.isEmpty {
-                    importErrorAlertMessage = "This note has no non-empty pages to export as images."
-                } else {
-                    libraryShareURLs = urls
-                }
+                return urls
             }
         } catch {
-            importErrorAlertMessage = "Export failed: \(error.localizedDescription)"
+            return []
         }
     }
 
-    /// Removes the transient export files backing the share sheet. `libraryShareURLs`
-    /// point at `temporaryDirectory`; without this they accumulate after each export.
-    private func deleteLibraryShareTempFiles() {
-        guard let urls = libraryShareURLs else { return }
-        for url in urls {
-            try? FileManager.default.removeItem(at: url)
+    /// Sanitises a note title into a unique, filesystem-safe export base name.
+    private static func uniqueExportBaseName(_ rawTitle: String, usedNames: inout Set<String>) -> String {
+        let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = (trimmed.isEmpty ? "Untitled Note" : trimmed).replacingOccurrences(of: "/", with: "-")
+        var candidate = base
+        var n = 2
+        while usedNames.contains(candidate) {
+            candidate = "\(base) \(n)"
+            n += 1
         }
+        usedNames.insert(candidate)
+        return candidate
+    }
+
+    /// Removes the transient export files/directory backing the share sheet. Called on
+    /// share-sheet dismissal, on a new export, and on error/cancellation.
+    private func deleteLibraryShareTempFiles() {
+        if let urls = libraryShareURLs {
+            for url in urls {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        if let root = libraryShareTempRoot,
+           root.path.hasPrefix(FileManager.default.temporaryDirectory.path) {
+            try? FileManager.default.removeItem(at: root)
+        }
+        libraryShareTempRoot = nil
     }
 
     private func applyRename() {
@@ -2050,8 +2288,11 @@ public struct LibraryRootView: View {
             doc.title = clean
             doc.modifiedAt = now
             try? store.saveDocument(doc)
-            ThumbnailMemoryCache.shared.invalidate(noteID: targetID)
-            store.removeThumbnails(for: targetID)
+            LibraryThumbnailWarmScheduler.shared.warmNow(
+                document: doc,
+                store: store,
+                contentMatchesTheme: manifest.settings.contentMatchesTheme
+            )
             ocrIndexer.indexEntireDocument(doc)
         }
         renameTargetID = nil
@@ -2307,8 +2548,11 @@ public struct LibraryRootView: View {
                                     manifest.summaries[idx] = NoteCardSummary(from: updatedDoc)
                                     persistManifest()
                                 }
-                                ThumbnailMemoryCache.shared.invalidate(noteID: updatedDoc.id)
-                                store.removeThumbnails(for: updatedDoc.id)
+                                LibraryThumbnailWarmScheduler.shared.scheduleIdleWarm(
+                                    document: updatedDoc,
+                                    store: store,
+                                    contentMatchesTheme: manifest.settings.contentMatchesTheme
+                                )
                             }
                         )
                     }
@@ -2722,19 +2966,58 @@ final class ThumbnailMemoryCache: @unchecked Sendable {
     static let shared = ThumbnailMemoryCache()
     private let cache = NSCache<NSString, UIImage>()
     private let lock = NSLock()
-    private var keysByNote: [UUID: Set<String>] = [:]
+    /// Keys per note, most-recently-stored last, so a stale stand-in can be served
+    /// (stale-while-revalidate) until a fresh render lands.
+    private var keysByNote: [UUID: [String]] = [:]
+    private var memoryObserver: (any NSObjectProtocol)?
+
+    private init() {
+        cache.countLimit = 300
+        cache.totalCostLimit = 80 * 1_048_576
+        memoryObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.removeAll()
+        }
+    }
 
     func image(for key: String) -> UIImage? {
         cache.object(forKey: key as NSString)
     }
 
-    func store(_ img: UIImage, for key: String, noteID: UUID) {
+    /// Any still-cached image for `noteID` (the most recent one), used as a
+    /// stale stand-in while a newer render is revalidated.
+    func latestImage(for noteID: UUID) -> UIImage? {
         lock.lock()
-        var set = keysByNote[noteID] ?? []
-        set.insert(key)
-        keysByNote[noteID] = set
+        let keys = keysByNote[noteID] ?? []
         lock.unlock()
-        cache.setObject(img, forKey: key as NSString)
+        for key in keys.reversed() {
+            if let img = cache.object(forKey: key as NSString) { return img }
+        }
+        return nil
+    }
+
+    func store(_ img: UIImage, for key: String, noteID: UUID) {
+        let cost = Int(img.size.width * img.scale * img.size.height * img.scale * 4)
+        cache.setObject(img, forKey: key as NSString, cost: cost)
+        lock.lock()
+        var keys = keysByNote[noteID] ?? []
+        keys.removeAll { $0 == key }
+        keys.append(key)
+        if keys.count > 8 { keys.removeFirst(keys.count - 8) }
+        keysByNote[noteID] = keys
+        lock.unlock()
+    }
+
+    /// Drops every cached variant for `noteID` except the freshly-rendered `key`.
+    func prune(noteID: UUID, keeping key: String) {
+        lock.lock()
+        let stale = (keysByNote[noteID] ?? []).filter { $0 != key }
+        keysByNote[noteID] = [key]
+        lock.unlock()
+        for k in stale { cache.removeObject(forKey: k as NSString) }
     }
 
     func invalidate(noteID: UUID) {
@@ -2745,9 +3028,222 @@ final class ThumbnailMemoryCache: @unchecked Sendable {
             cache.removeObject(forKey: k as NSString)
         }
     }
+
+    func removeAll() {
+        cache.removeAllObjects()
+        lock.lock()
+        keysByNote.removeAll()
+        lock.unlock()
+    }
 }
 
-private struct CachedNoteThumbnailView: View {
+/// Cheap, lock-guarded flag bridging Swift Concurrency cancellation into the bounded
+/// `OperationQueue` (whose operations cannot observe `Task.isCancelled` directly).
+final class ThumbnailCancellationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    func cancel() { lock.lock(); cancelled = true; lock.unlock() }
+    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+}
+
+/// Library thumbnail cache keying, pre-warming (stale-while-revalidate), and background
+/// backfill. The drawing itself stays on `CachedNoteThumbnailView`.
+enum VeritasLibraryThumbnailRenderer {
+    /// Bump when the thumbnail drawing code changes so cached PNGs invalidate.
+    static let renderVersion = 1
+
+    static func cacheKey(for card: NoteCardSummary, contentMatchesTheme: Bool) -> String {
+        let modMs = Int64((card.modifiedAt.timeIntervalSince1970 * 1000.0).rounded())
+        return "\(card.id.uuidString)_\(modMs)_\(themeVariantTag(for: card, contentMatchesTheme: contentMatchesTheme))_v\(renderVersion)"
+    }
+
+    static func themeVariantTag(for card: NoteCardSummary, contentMatchesTheme: Bool) -> String {
+        let coverSignature: String
+        if let c = card.coverSpec {
+            coverSignature = "\(c.style.rawValue)_\(c.cloth.rawValue)_\(c.primaryInk.rawValue)_\(c.secondaryInk.rawValue)_\(c.seed)_\(c.customImageFilename ?? "")"
+        } else {
+            coverSignature = "none"
+        }
+        return "\(card.paperColor.rawValue)_\(coverSignature)_\(contentMatchesTheme ? "a" : "r")"
+    }
+
+    /// Short, filesystem-safe, deterministic disk variant for the full cache key.
+    /// The key (and therefore the file name) folds in `modifiedAt`, so a present
+    /// file is always the fresh one — no modification-date comparison needed.
+    static func diskVariant(forKey key: String) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in key.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x0000_0100_0000_01b3
+        }
+        return "t\(String(hash, radix: 16))"
+    }
+
+    /// Deletes every disk thumbnail for `noteID` except `keeping`. A file modified
+    /// **after** `keeping` (a newer render that finished first) is left alone so a
+    /// cancelled older render can never clobber the freshest thumbnail.
+    static func pruneStaleDiskThumbnails(noteID: UUID, keeping: URL, store: VeritasLibraryStore) {
+        let prefix = noteID.uuidString
+        let keep = keeping.lastPathComponent
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
+        let keepDate = (try? keeping.resourceValues(forKeys: keys).contentModificationDate) ?? .distantPast
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: store.thumbnailsDirectory,
+            includingPropertiesForKeys: Array(keys)
+        ) else { return }
+        for file in files where file.lastPathComponent.hasPrefix(prefix) && file.lastPathComponent != keep {
+            let fileDate = (try? file.resourceValues(forKeys: keys).contentModificationDate) ?? .distantPast
+            if fileDate > keepDate { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// Renders and caches a note's thumbnail off the main thread **without clearing the
+    /// existing one first** (stale-while-revalidate). Memory is overwritten and the new
+    /// disk file is written atomically, and only then are stale variants pruned.
+    @discardableResult
+    static func warm(
+        document: VeritasDocument,
+        store: VeritasLibraryStore,
+        contentMatchesTheme: Bool,
+        priority: VeritasThumbnailPriority = .normal
+    ) async -> UIImage? {
+        let card = NoteCardSummary(from: document)
+        let key = cacheKey(for: card, contentMatchesTheme: contentMatchesTheme)
+        if let hit = ThumbnailMemoryCache.shared.image(for: key) { return hit }
+
+        let noteID = card.id
+        let thumbURL = store.thumbnailURL(for: noteID, variant: diskVariant(forKey: key))
+        let storeRef = store
+        let matchesTheme = contentMatchesTheme
+        let docSnapshot = document
+        let flag = ThumbnailCancellationFlag()
+
+        return await withTaskCancellationHandler {
+            await VeritasThumbnailPipeline.shared.enqueueRender(
+                key: "lib|\(key)",
+                priority: priority,
+                isCancelled: { flag.isCancelled }
+            ) {
+                if let hit = ThumbnailMemoryCache.shared.image(for: key) { return hit }
+                let rendered = CachedNoteThumbnailView.renderThumbnailImage(
+                    doc: docSnapshot,
+                    store: storeRef,
+                    contentMatchesTheme: matchesTheme
+                )
+                // If this pre-warm was cancelled (coalesced away or the editor opened),
+                // don't overwrite/prune a possibly-fresher cache entry.
+                if flag.isCancelled { return rendered }
+                // Overwrite memory + write the new disk file BEFORE pruning stale variants
+                // so a card never flashes a spinner on save/close.
+                ThumbnailMemoryCache.shared.store(rendered, for: key, noteID: noteID)
+                if let png = rendered.pngData() {
+                    try? png.write(to: thumbURL, options: .atomic)
+                }
+                pruneStaleDiskThumbnails(noteID: noteID, keeping: thumbURL, store: storeRef)
+                ThumbnailMemoryCache.shared.prune(noteID: noteID, keeping: key)
+                return rendered
+            }
+        } onCancel: {
+            flag.cancel()
+        }
+    }
+
+    /// Low-priority launch backfill: renders disk thumbnails for active notes that have no
+    /// fresh one yet. Runs off the main actor and yields the moment its task is cancelled
+    /// (e.g. when a note editor opens and the library view goes away).
+    static func backfill(
+        summaries: [NoteCardSummary],
+        store: VeritasLibraryStore,
+        contentMatchesTheme: Bool
+    ) async {
+        // Let the visible grid claim render slots first.
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        for summary in summaries {
+            guard !Task.isCancelled else { return }
+            let key = cacheKey(for: summary, contentMatchesTheme: contentMatchesTheme)
+            if ThumbnailMemoryCache.shared.image(for: key) != nil { continue }
+            let url = store.thumbnailURL(for: summary.id, variant: diskVariant(forKey: key))
+            if FileManager.default.fileExists(atPath: url.path) { continue }
+            guard let doc = try? store.loadDocument(id: summary.id) else { continue }
+            guard !Task.isCancelled else { return }
+            _ = await warm(
+                document: doc,
+                store: store,
+                contentMatchesTheme: contentMatchesTheme,
+                priority: .background
+            )
+        }
+    }
+}
+
+/// Coalesces thumbnail pre-warms triggered by saves so a burst of edits plus the final
+/// close produces at most one idle render and one immediate close render.
+final class LibraryThumbnailWarmScheduler: @unchecked Sendable {
+    static let shared = LibraryThumbnailWarmScheduler()
+    private let lock = NSLock()
+    private var pending: Task<Void, Never>?
+
+    private init() {}
+
+    /// Coalesced idle warm for debounced saves.
+    func scheduleIdleWarm(
+        document: VeritasDocument,
+        store: VeritasLibraryStore,
+        contentMatchesTheme: Bool,
+        delay: TimeInterval = 1.2
+    ) {
+        let storeRef = store
+        let docSnapshot = document
+        let matchesTheme = contentMatchesTheme
+        lock.lock()
+        pending?.cancel()
+        pending = Task(priority: .utility) {
+            if delay > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            }
+            if Task.isCancelled { return }
+            _ = await VeritasLibraryThumbnailRenderer.warm(
+                document: docSnapshot,
+                store: storeRef,
+                contentMatchesTheme: matchesTheme,
+                priority: .background
+            )
+        }
+        lock.unlock()
+    }
+
+    /// Immediate warm for editor close / final save.
+    func warmNow(
+        document: VeritasDocument,
+        store: VeritasLibraryStore,
+        contentMatchesTheme: Bool
+    ) {
+        let storeRef = store
+        let docSnapshot = document
+        let matchesTheme = contentMatchesTheme
+        lock.lock()
+        pending?.cancel()
+        pending = Task(priority: .userInitiated) {
+            _ = await VeritasLibraryThumbnailRenderer.warm(
+                document: docSnapshot,
+                store: storeRef,
+                contentMatchesTheme: matchesTheme,
+                priority: .userInitiated
+            )
+        }
+        lock.unlock()
+    }
+
+    func cancel() {
+        lock.lock()
+        pending?.cancel()
+        pending = nil
+        lock.unlock()
+    }
+}
+
+struct CachedNoteThumbnailView: View {
     let card: NoteCardSummary
     let store: VeritasLibraryStore
     let contentMatchesTheme: Bool
@@ -2756,25 +3252,37 @@ private struct CachedNoteThumbnailView: View {
     @State private var renderedCacheKey: String = ""
     @State private var loadFailed = false
 
-    private var coverSignature: String {
-        guard let c = card.coverSpec else { return "none" }
-        return "\(c.style.rawValue)_\(c.cloth.rawValue)_\(c.primaryInk.rawValue)_\(c.secondaryInk.rawValue)_\(c.seed)_\(c.customImageFilename ?? "")"
-    }
-
-    private var themeVariantTag: String {
-        "\(card.paperColor.rawValue)_\(coverSignature)_\(contentMatchesTheme ? "a" : "r")"
-    }
-
     private var cacheKey: String {
-        let modMs = Int64((card.modifiedAt.timeIntervalSince1970 * 1000.0).rounded())
-        return "\(card.id.uuidString)_\(modMs)_\(themeVariantTag)"
+        VeritasLibraryThumbnailRenderer.cacheKey(for: card, contentMatchesTheme: contentMatchesTheme)
     }
 
+    init(card: NoteCardSummary, store: VeritasLibraryStore, contentMatchesTheme: Bool) {
+        self.card = card
+        self.store = store
+        self.contentMatchesTheme = contentMatchesTheme
+        // Memory-cache only: no main-thread disk I/O on first render.
+        let key = VeritasLibraryThumbnailRenderer.cacheKey(for: card, contentMatchesTheme: contentMatchesTheme)
+        if let mem = ThumbnailMemoryCache.shared.image(for: key) {
+            _renderedImage = State(initialValue: mem)
+            _renderedCacheKey = State(initialValue: key)
+        } else {
+            // Stale stand-in (if any) so a fresh key never blanks the card on first paint.
+            _renderedImage = State(initialValue: ThumbnailMemoryCache.shared.latestImage(for: card.id))
+            _renderedCacheKey = State(initialValue: "")
+        }
+        _loadFailed = State(initialValue: false)
+    }
+
+    /// Fresh image when we have it, otherwise the previous one stands in
+    /// (stale-while-revalidate) so a save/close never flashes a spinner.
     private var currentCachedImage: UIImage? {
         if let renderedImage, renderedCacheKey == cacheKey {
             return renderedImage
         }
-        return ThumbnailMemoryCache.shared.image(for: cacheKey)
+        if let mem = ThumbnailMemoryCache.shared.image(for: cacheKey) {
+            return mem
+        }
+        return renderedImage
     }
 
     var body: some View {
@@ -2797,8 +3305,9 @@ private struct CachedNoteThumbnailView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ProgressView().controlSize(.mini)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Static placeholder (the paper backdrop already sits behind this view);
+                // deliberately not a `ProgressView`, so nothing spins indefinitely.
+                Color.clear
             }
         }
         .task(id: cacheKey) {
@@ -2815,42 +3324,47 @@ private struct CachedNoteThumbnailView: View {
             return
         }
 
-        let thumbURL = store.thumbnailURL(for: card.id, variant: themeVariantTag)
+        let thumbURL = store.thumbnailURL(for: card.id, variant: VeritasLibraryThumbnailRenderer.diskVariant(forKey: key))
         let noteID = card.id
-        let modifiedAt = card.modifiedAt
         let cardSnapshot = card
         let storeRef = store
         let matchesTheme = contentMatchesTheme
+        let flag = ThumbnailCancellationFlag()
 
-        let img: UIImage? = await VeritasThumbnailPipeline.shared.enqueueRender(key: "lib|\(key)") {
-            // Re-check memory inside bounded queue in case an earlier operation just populated it.
-            if let hit = ThumbnailMemoryCache.shared.image(for: key) {
-                return hit
-            }
-            // Fast path: check paper-theme-specific disk PNG if newer than card.modifiedAt
-            if let attrs = try? FileManager.default.attributesOfItem(atPath: thumbURL.path),
-               let modDate = attrs[.modificationDate] as? Date,
-               modDate >= modifiedAt,
-               let diskImg = UIImage(contentsOfFile: thumbURL.path) {
-                ThumbnailMemoryCache.shared.store(diskImg, for: key, noteID: noteID)
-                return diskImg
-            }
-            var loadedDoc = try? storeRef.loadDocument(id: noteID)
-            if loadedDoc == nil {
-                Thread.sleep(forTimeInterval: 0.12)
-                loadedDoc = try? storeRef.loadDocument(id: noteID)
-            }
-            let rendered: UIImage
-            if let doc = loadedDoc {
-                rendered = CachedNoteThumbnailView.renderThumbnailImage(doc: doc, store: storeRef, contentMatchesTheme: matchesTheme)
-                if let png = rendered.pngData() {
-                    try? png.write(to: thumbURL, options: .atomic)
+        let img: UIImage? = await withTaskCancellationHandler {
+            await VeritasThumbnailPipeline.shared.enqueueRender(
+                key: "lib|\(key)",
+                priority: .userInitiated,
+                isCancelled: { flag.isCancelled }
+            ) {
+                // Re-check memory inside bounded queue in case an earlier operation just populated it.
+                if let hit = ThumbnailMemoryCache.shared.image(for: key) {
+                    return hit
                 }
-            } else {
-                rendered = CachedNoteThumbnailView.renderSummaryFallbackThumbnail(card: cardSnapshot, store: storeRef)
+                // Disk fast path: the file name encodes `modifiedAt`, so presence == freshness.
+                if let diskImg = UIImage(contentsOfFile: thumbURL.path) {
+                    ThumbnailMemoryCache.shared.store(diskImg, for: key, noteID: noteID)
+                    return diskImg
+                }
+                var loadedDoc = try? storeRef.loadDocument(id: noteID)
+                if loadedDoc == nil {
+                    Thread.sleep(forTimeInterval: 0.12)
+                    loadedDoc = try? storeRef.loadDocument(id: noteID)
+                }
+                let rendered: UIImage
+                if let doc = loadedDoc {
+                    rendered = CachedNoteThumbnailView.renderThumbnailImage(doc: doc, store: storeRef, contentMatchesTheme: matchesTheme)
+                    if let png = rendered.pngData() {
+                        try? png.write(to: thumbURL, options: .atomic)
+                    }
+                } else {
+                    rendered = CachedNoteThumbnailView.renderSummaryFallbackThumbnail(card: cardSnapshot, store: storeRef)
+                }
+                ThumbnailMemoryCache.shared.store(rendered, for: key, noteID: noteID)
+                return rendered
             }
-            ThumbnailMemoryCache.shared.store(rendered, for: key, noteID: noteID)
-            return rendered
+        } onCancel: {
+            flag.cancel()
         }
 
         if let img {
@@ -2861,7 +3375,7 @@ private struct CachedNoteThumbnailView: View {
         }
     }
 
-    nonisolated private static func renderSummaryFallbackThumbnail(
+    nonisolated static func renderSummaryFallbackThumbnail(
         card: NoteCardSummary,
         store: VeritasLibraryStore
     ) -> UIImage {
@@ -2896,7 +3410,7 @@ private struct CachedNoteThumbnailView: View {
     /// Full-canvas overview for Infinite Canvas notes: union-fits every element
     /// (strokes, shapes, images, stickers, embeds, text boxes, tapes, imported
     /// PDF pages) and draws it zoomed out like a canvas minimap.
-    nonisolated private static func drawWhiteboardOverview(
+    nonisolated static func drawWhiteboardOverview(
         doc: VeritasDocument,
         cg: CGContext,
         size: CGSize,
@@ -3049,7 +3563,7 @@ private struct CachedNoteThumbnailView: View {
         }
     }
 
-    nonisolated private static func renderThumbnailImage(
+    nonisolated static func renderThumbnailImage(
         doc: VeritasDocument,
         store: VeritasLibraryStore,
         contentMatchesTheme: Bool

@@ -23,7 +23,22 @@ public final class VeritasThumbnailPipeline: @unchecked Sendable {
     private var pdfLocksByPath: [String: NSLock] = [:]
     private let pdfCache = NSCache<NSString, PDFDocument>()
     private let callbacksLock = NSLock()
-    private var activeContinuations: [String: [CheckedContinuation<UIImage?, Never>]] = [:]
+
+    /// One queued/executing render for a `String` key plus everyone awaiting it.
+    /// Reference type so a later (`userInitiated`) waiter can bump the shared
+    /// operation's `queuePriority` and so late joins are never lost.
+    private final class RenderEntry: @unchecked Sendable {
+        var waiters: [RenderWaiter]
+        weak var operation: Operation?
+        init(waiters: [RenderWaiter]) { self.waiters = waiters }
+    }
+
+    private struct RenderWaiter {
+        let continuation: CheckedContinuation<UIImage?, Never>
+        let isCancelled: @Sendable () -> Bool
+    }
+
+    private var activeRenders: [String: RenderEntry] = [:]
 
     private init() {
         pdfCache.countLimit = 24
@@ -151,25 +166,75 @@ public final class VeritasThumbnailPipeline: @unchecked Sendable {
     /// Every awaited caller is guaranteed to receive the result when the render finishes,
     /// without blocking any Swift Concurrency cooperative thread.
     public func enqueueRender(key: String, work: @escaping @Sendable () -> UIImage?) async -> UIImage? {
+        await enqueueRender(key: key, priority: .normal, isCancelled: { false }, work: work)
+    }
+
+    /// Priority- and cancellation-aware variant. A higher-priority waiter joining an
+    /// already-queued render bumps the shared operation's `queuePriority`; the render is
+    /// skipped only when **every** waiter has cancelled. Late joins are captured before
+    /// the continuations are drained, so no waiter is ever dropped.
+    public func enqueueRender(
+        key: String,
+        priority: VeritasThumbnailPriority,
+        isCancelled: @escaping @Sendable () -> Bool = { false },
+        work: @escaping @Sendable () -> UIImage?
+    ) async -> UIImage? {
         await withCheckedContinuation { continuation in
             callbacksLock.lock()
-            if activeContinuations[key] != nil {
-                activeContinuations[key]?.append(continuation)
+            if let existing = activeRenders[key] {
+                existing.waiters.append(RenderWaiter(continuation: continuation, isCancelled: isCancelled))
+                if let operation = existing.operation,
+                   priority.queuePriority.rawValue > operation.queuePriority.rawValue {
+                    operation.queuePriority = priority.queuePriority
+                }
                 callbacksLock.unlock()
                 return
             }
-            activeContinuations[key] = [continuation]
+            let entry = RenderEntry(waiters: [RenderWaiter(continuation: continuation, isCancelled: isCancelled)])
+            let operation = BlockOperation()
+            operation.queuePriority = priority.queuePriority
+            entry.operation = operation
+            activeRenders[key] = entry
             callbacksLock.unlock()
 
-            renderQueue.addOperation {
-                let image = work()
+            operation.addExecutionBlock { [weak self] in
+                guard let self else { return }
                 self.callbacksLock.lock()
-                let waiters = self.activeContinuations.removeValue(forKey: key) ?? []
+                let anyAlive = entry.waiters.contains { !$0.isCancelled() }
                 self.callbacksLock.unlock()
+
+                let image: UIImage? = anyAlive ? work() : nil
+
+                // Drain under the same lock that guards appends so a late joiner
+                // is either included here or starts a fresh entry of its own.
+                self.callbacksLock.lock()
+                if self.activeRenders[key] === entry {
+                    self.activeRenders.removeValue(forKey: key)
+                }
+                let waiters = entry.waiters
+                self.callbacksLock.unlock()
+
                 for waiter in waiters {
-                    waiter.resume(returning: image)
+                    waiter.continuation.resume(returning: image)
                 }
             }
+            renderQueue.addOperation(operation)
+        }
+    }
+}
+
+/// Relative scheduling priority for queued thumbnail renders. Visible library cards
+/// use `.userInitiated` so they preempt background pre-warms for the same key.
+public enum VeritasThumbnailPriority: Sendable {
+    case background
+    case normal
+    case userInitiated
+
+    var queuePriority: Operation.QueuePriority {
+        switch self {
+        case .background: return .veryLow
+        case .normal: return .normal
+        case .userInitiated: return .high
         }
     }
 }
