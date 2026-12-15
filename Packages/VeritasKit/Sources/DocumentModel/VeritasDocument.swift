@@ -695,6 +695,7 @@ public extension VeritasDocument {
         let validTableIDs = Set(tables.map(\.id))
         let validPageIDs = Set(pages.map(\.id))
         let maxPageIndex = max(0, pages.count - 1)
+        let plainTextLength = (richBodyPlainText as NSString).length
 
         func isAvailableTarget(_ attachment: ArrowEndpointAttachment) -> Bool {
             switch attachment.targetKind {
@@ -740,6 +741,9 @@ public extension VeritasDocument {
         }
         for i in images.indices {
             images[i].pageIndex = min(max(images[i].pageIndex, 0), maxPageIndex)
+            if let anchor = images[i].anchorCharIndex {
+                images[i].anchorCharIndex = min(max(0, anchor), plainTextLength)
+            }
         }
         for i in stickers.indices {
             stickers[i].pageIndex = min(max(stickers[i].pageIndex, 0), maxPageIndex)
@@ -749,6 +753,9 @@ public extension VeritasDocument {
         }
         for i in tables.indices {
             tables[i].pageIndex = min(max(tables[i].pageIndex, 0), maxPageIndex)
+            if let anchor = tables[i].anchorCharIndex {
+                tables[i].anchorCharIndex = min(max(0, anchor), plainTextLength)
+            }
         }
         for i in mindMaps.indices {
             mindMaps[i].pageIndex = min(max(mindMaps[i].pageIndex, 0), maxPageIndex)
@@ -975,6 +982,19 @@ public enum TextFlowWrapMode: String, Codable, CaseIterable, Sendable {
     case inFront
 }
 
+/// How a rich-text-document image/table is positioned on the flowing page.
+///
+/// - `.floating` (the historic behaviour, and the default for every legacy note) keeps the object
+///   pinned to its stored `rect`, so it stays put when text above it grows or shrinks.
+/// - `.anchored` binds the object to a surrounding text position via `anchorCharIndex`: inserting
+///   or deleting text above the anchor shifts the object down or up with the flow of the document.
+///
+/// Decoded with a `.floating` fallback so older `.veritas.json` notes always load.
+public enum TextObjectPlacement: String, Codable, CaseIterable, Sendable {
+    case floating
+    case anchored
+}
+
 /// An embedded raster photo, scanned page image, or PNG/JPEG asset placed on a note canvas.
 public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
@@ -984,10 +1004,18 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     public var pageIndex: Int
     public var zOrder: Double
     public var textWrapMode: TextFlowWrapMode
+    /// Floating vs. text-anchored placement inside a `textDocument` note. Legacy notes decode as
+    /// `.floating`, preserving their exact stored geometry.
+    public var placement: TextObjectPlacement
+    /// UTF-16 character index into the document's plain text that this object follows while
+    /// `placement == .anchored`. `nil` for floating objects.
+    public var anchorCharIndex: Int?
     /// Optional cross-note deep link pointing back to the source note/page/region this excerpt came from.
     public var deepLinkSource: VeritasDeepLinkSource?
     public var tags: [String]
     public var groupID: UUID?
+
+    public var isAnchored: Bool { placement == .anchored && anchorCharIndex != nil }
 
     public init(
         id: UUID = UUID(),
@@ -997,6 +1025,8 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         pageIndex: Int = 0,
         zOrder: Double = -20.0,
         textWrapMode: TextFlowWrapMode = .wrapSquare,
+        placement: TextObjectPlacement = .floating,
+        anchorCharIndex: Int? = nil,
         deepLinkSource: VeritasDeepLinkSource? = nil,
         tags: [String] = [],
         groupID: UUID? = nil
@@ -1008,13 +1038,15 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         self.pageIndex = pageIndex
         self.zOrder = zOrder
         self.textWrapMode = textWrapMode
+        self.placement = placement
+        self.anchorCharIndex = anchorCharIndex
         self.deepLinkSource = deepLinkSource
         self.tags = tags
         self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode, deepLinkSource, tags, groupID
+        case id, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode, placement, anchorCharIndex, deepLinkSource, tags, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -1026,6 +1058,8 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? -20.0
         textWrapMode = try c.decodeIfPresent(TextFlowWrapMode.self, forKey: .textWrapMode) ?? .wrapSquare
+        placement = try c.decodeIfPresent(TextObjectPlacement.self, forKey: .placement) ?? .floating
+        anchorCharIndex = try c.decodeIfPresent(Int.self, forKey: .anchorCharIndex)
         deepLinkSource = try c.decodeIfPresent(VeritasDeepLinkSource.self, forKey: .deepLinkSource)
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
@@ -1434,7 +1468,15 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     public var zOrder: Double
     public var isLocked: Bool
     public var textWrapMode: TextFlowWrapMode
+    /// Floating vs. text-anchored placement inside a `textDocument` note. Legacy notes decode as
+    /// `.floating`, preserving their exact stored geometry.
+    public var placement: TextObjectPlacement
+    /// UTF-16 character index into the document's plain text that this table follows while
+    /// `placement == .anchored`. `nil` for floating tables.
+    public var anchorCharIndex: Int?
     public var groupID: UUID?
+
+    public var isAnchored: Bool { placement == .anchored && anchorCharIndex != nil }
 
     public init(
         id: UUID = UUID(),
@@ -1448,6 +1490,8 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         zOrder: Double = 12.0,
         isLocked: Bool = false,
         textWrapMode: TextFlowWrapMode = .breakText,
+        placement: TextObjectPlacement = .floating,
+        anchorCharIndex: Int? = nil,
         groupID: UUID? = nil
     ) {
         self.id = id
@@ -1473,11 +1517,13 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         self.zOrder = zOrder
         self.isLocked = isLocked
         self.textWrapMode = textWrapMode
+        self.placement = placement
+        self.anchorCharIndex = anchorCharIndex
         self.groupID = groupID
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, rect, rows, columns, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, groupID
+        case id, rect, rows, columns, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, placement, anchorCharIndex, groupID
     }
 
     public init(from decoder: Decoder) throws {
@@ -1497,6 +1543,8 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? 12.0
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
         textWrapMode = try c.decodeIfPresent(TextFlowWrapMode.self, forKey: .textWrapMode) ?? .breakText
+        placement = try c.decodeIfPresent(TextObjectPlacement.self, forKey: .placement) ?? .floating
+        anchorCharIndex = try c.decodeIfPresent(Int.self, forKey: .anchorCharIndex)
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
     }
 
@@ -2159,6 +2207,10 @@ public struct LibrarySubject: Identifiable, Codable, Hashable, Sendable {
     public var name: String
     public var colorHex: String
     public var dividerId: UUID?
+    /// Optional parent subject for nested (hierarchical) folders. `nil` means a top-level folder
+    /// inside its divider. Decoded as `nil` for every pre-nesting library, so flat folders and
+    /// existing saved manifests load with zero migration.
+    public var parentSubjectId: UUID?
     public var sortOrder: Int
 
     public init(
@@ -2166,14 +2218,19 @@ public struct LibrarySubject: Identifiable, Codable, Hashable, Sendable {
         name: String,
         colorHex: String = "#D33157",
         dividerId: UUID? = nil,
+        parentSubjectId: UUID? = nil,
         sortOrder: Int = 0
     ) {
         self.id = id
         self.name = name
         self.colorHex = colorHex
         self.dividerId = dividerId
+        self.parentSubjectId = parentSubjectId
         self.sortOrder = sortOrder
     }
+
+    /// True when this subject is nested inside another subject folder.
+    public var isNested: Bool { parentSubjectId != nil }
 }
 
 public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {

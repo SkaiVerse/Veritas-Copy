@@ -161,6 +161,14 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                 didMutate = true
             }
             let validSubjectIDs = Set(loaded.subjects.map(\.id))
+            // Repair stale/orphaned nested-folder parents so every folder still renders in the sidebar.
+            for i in loaded.subjects.indices {
+                if let parent = loaded.subjects[i].parentSubjectId,
+                   parent == loaded.subjects[i].id || !validSubjectIDs.contains(parent) {
+                    loaded.subjects[i].parentSubjectId = nil
+                    didMutate = true
+                }
+            }
             if let fallbackSubjectID = loaded.subjects.first(where: { $0.name == "Welcome" })?.id ?? loaded.subjects.first?.id {
                 for i in loaded.summaries.indices where loaded.summaries[i].deletedAt == nil {
                     let subjectID = loaded.summaries[i].subjectId
@@ -1378,6 +1386,95 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             }
         }
         return refs.sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+
+    // MARK: - Global Tag Management
+
+    /// Normalizes and de-duplicates a raw tag list (order preserving).
+    private static func normalizedUniqueTags(_ raw: [String]) -> [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for tag in raw {
+            guard let norm = normalizePageTag(tag) else { continue }
+            if seen.insert(norm).inserted { out.append(norm) }
+        }
+        return out
+    }
+
+    /// Loads every note on disk and applies `transform` to its in-memory tags, persisting only the
+    /// documents that actually changed. Returns the number of affected notes.
+    @discardableResult
+    private func mutateTagsAcrossLibrary(_ transform: (inout VeritasDocument) -> Bool) -> Int {
+        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        var affected = 0
+        for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
+            let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
+            guard let id = UUID(uuidString: rawID), var doc = try? loadDocument(id: id) else { continue }
+            if transform(&doc) {
+                doc.modifiedAt = Date()
+                try? saveDocument(doc)
+                affected += 1
+            }
+        }
+        if affected > 0 {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: Notification.Name("VeritasPageTagsDidChange"), object: nil)
+            }
+        }
+        return affected
+    }
+
+    /// Renames a tag everywhere (used for both Rename and Merge). When `newTag` already exists on an
+    /// item this combines the two tags into one canonical `#tag`. Returns the number of notes changed.
+    @discardableResult
+    public func renameLibraryTag(from oldTag: String, to newTag: String) -> Int {
+        guard let oldNorm = Self.normalizePageTag(oldTag),
+              let newNorm = Self.normalizePageTag(newTag),
+              oldNorm != newNorm else { return 0 }
+        return mutateTagsAcrossLibrary { doc in
+            var changed = false
+            func rewrite(_ tags: inout [String]) {
+                guard tags.contains(where: { Self.normalizePageTag($0) == oldNorm }) else { return }
+                let replaced = tags.map { tag -> String in
+                    Self.normalizePageTag(tag) == oldNorm ? newNorm : tag
+                }
+                let deduped = Self.normalizedUniqueTags(replaced)
+                if deduped != tags {
+                    tags = deduped
+                    changed = true
+                }
+            }
+            for i in doc.pages.indices { rewrite(&doc.pages[i].tags) }
+            for i in doc.images.indices { rewrite(&doc.images[i].tags) }
+            for i in doc.stickers.indices { rewrite(&doc.stickers[i].tags) }
+            for i in doc.mediaEmbeds.indices { rewrite(&doc.mediaEmbeds[i].tags) }
+            return changed
+        }
+    }
+
+    /// Removes every occurrence of the supplied tags across the whole library.
+    @discardableResult
+    public func deleteLibraryTags(_ tags: [String]) -> Int {
+        let targets = Set(tags.compactMap { Self.normalizePageTag($0) })
+        guard !targets.isEmpty else { return 0 }
+        return mutateTagsAcrossLibrary { doc in
+            var changed = false
+            func strip(_ list: inout [String]) {
+                let filtered = list.filter { tag in
+                    guard let norm = Self.normalizePageTag(tag) else { return false }
+                    return !targets.contains(norm)
+                }
+                if filtered.count != list.count {
+                    list = filtered
+                    changed = true
+                }
+            }
+            for i in doc.pages.indices { strip(&doc.pages[i].tags) }
+            for i in doc.images.indices { strip(&doc.images[i].tags) }
+            for i in doc.stickers.indices { strip(&doc.stickers[i].tags) }
+            for i in doc.mediaEmbeds.indices { strip(&doc.mediaEmbeds[i].tags) }
+            return changed
+        }
     }
 
     public func deleteDocumentPermanently(id: UUID) throws {

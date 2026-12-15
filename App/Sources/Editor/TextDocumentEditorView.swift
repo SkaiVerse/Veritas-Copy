@@ -12,6 +12,28 @@ private enum TextDocUndoSource {
     case document
 }
 
+/// One-shot Find & Replace commands routed from the search strip into the rich-text coordinator.
+private enum TextDocSearchCommand: Equatable {
+    case next
+    case previous
+    case replaceCurrent(String)
+    case replaceAll(String)
+}
+
+/// Request to convert a screen Y into a text character index (used when a floating object is switched
+/// to follow-text mode so it keeps its on-screen position).
+private struct TextDocAnchorRequest: Equatable {
+    let objectID: UUID
+    let y: CGFloat
+}
+
+/// A text-anchored image/table measured by the rich-text view to derive its flowing Y position.
+private struct TextDocAnchoredObject: Equatable {
+    let id: UUID
+    let charIndex: Int
+    let height: CGFloat
+}
+
 public struct TextDocumentEditorView: View {
     @Binding public var document: VeritasDocument
     @Binding public var settings: VeritasSettings
@@ -41,6 +63,16 @@ public struct TextDocumentEditorView: View {
     @State private var showCalculator = false
     @State private var showSearchBar = false
     @State private var searchQuery = ""
+    @State private var replaceQuery = ""
+    @State private var searchMatchCount = 0
+    @State private var activeSearchMatch = 0
+    @State private var searchActiveY: CGFloat = 0
+    @State private var pendingSearchCommand: TextDocSearchCommand?
+    @State private var searchCommandNonce: Int = 0
+    @State private var activeCaretLocation: Int = 0
+    @State private var anchoredYById: [UUID: CGFloat] = [:]
+    @State private var anchorResolutionRequests: [TextDocAnchorRequest] = []
+    @State private var resolvedAnchorIndices: [UUID: Int] = [:]
     @State private var docUndoStack: [VeritasDocument] = []
     @State private var docRedoStack: [VeritasDocument] = []
     @State private var docUndoTimeline: [TextDocUndoSource] = []
@@ -405,6 +437,16 @@ public struct TextDocumentEditorView: View {
                 searchQuery: searchQuery,
                 columnWidth: effectiveColumnWidth,
                 exclusionRects: computeTextExclusionRects(),
+                anchoredObjects: anchoredObjectSpecs,
+                anchoredYById: $anchoredYById,
+                anchorRequests: $anchorResolutionRequests,
+                resolvedAnchorIndices: $resolvedAnchorIndices,
+                pendingSearchCommand: $pendingSearchCommand,
+                searchCommandNonce: searchCommandNonce,
+                searchMatchCount: $searchMatchCount,
+                activeSearchMatch: $activeSearchMatch,
+                searchActiveY: $searchActiveY,
+                caretCharLocation: $activeCaretLocation,
                 commandNonce: textCommandNonce,
                 pendingCommand: $pendingTextCommand,
                 styleSnapshot: $activeStyleSnapshot,
@@ -502,6 +544,13 @@ public struct TextDocumentEditorView: View {
                 )
                 .zIndex(50)
             }
+
+            // Scroll target used when stepping through Find & Replace matches.
+            Color.clear
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
+                .position(x: 1, y: max(1, searchActiveY))
+                .id("TextDocSearchMatchAnchor")
         }
         .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
         .coordinateSpace(name: "TextDocStageSpace")
@@ -511,13 +560,79 @@ public struct TextDocumentEditorView: View {
         .onChange(of: slashMenuState == nil) { _, isNil in
             if isNil { slashHighlightedIndex = 0 }
         }
+        .onChange(of: searchActiveY) { _, _ in
+            withAnimation(.easeInOut(duration: 0.16)) {
+                scrollProxy.scrollTo("TextDocSearchMatchAnchor", anchor: .center)
+            }
+        }
+        .onChange(of: resolvedAnchorIndices) { _, indices in
+            guard !indices.isEmpty else { return }
+            var changed = false
+            for (id, charIndex) in indices {
+                if let i = document.images.firstIndex(where: { $0.id == id }) {
+                    document.images[i].placement = .anchored
+                    document.images[i].anchorCharIndex = charIndex
+                    changed = true
+                } else if let t = document.tables.firstIndex(where: { $0.id == id }) {
+                    document.tables[t].placement = .anchored
+                    document.tables[t].anchorCharIndex = charIndex
+                    changed = true
+                }
+            }
+            resolvedAnchorIndices = [:]
+            anchorResolutionRequests.removeAll()
+            if changed {
+                document.modifiedAt = Date()
+                store.scheduleSaveDocument(document, debounce: 0.4)
+            }
+        }
+        .onChange(of: anchoredYById) { _, map in
+            guard !map.isEmpty else { return }
+            var changed = false
+            for (id, y) in map {
+                let newY = Double(y)
+                if let i = document.images.firstIndex(where: { $0.id == id }), document.images[i].isAnchored {
+                    if abs(document.images[i].rect.y - newY) > 0.5 {
+                        document.images[i].rect.y = newY
+                        changed = true
+                    }
+                } else if let t = document.tables.firstIndex(where: { $0.id == id }), document.tables[t].isAnchored {
+                    if abs(document.tables[t].rect.y - newY) > 0.5 {
+                        document.tables[t].rect.y = newY
+                        changed = true
+                    }
+                }
+            }
+            if changed {
+                store.scheduleSaveDocument(document, debounce: 0.5)
+            }
+        }
+    }
+
+    /// Anchored image/table specs handed to the rich-text view so it can derive their flowing Y.
+    private var anchoredObjectSpecs: [TextDocAnchoredObject] {
+        var specs: [TextDocAnchoredObject] = []
+        for img in document.images where img.isAnchored {
+            specs.append(TextDocAnchoredObject(id: img.id, charIndex: img.anchorCharIndex ?? 0, height: CGFloat(max(40, img.rect.height))))
+        }
+        for tbl in document.tables where tbl.isAnchored {
+            specs.append(TextDocAnchoredObject(id: tbl.id, charIndex: tbl.anchorCharIndex ?? 0, height: CGFloat(max(40, tbl.rect.height))))
+        }
+        return specs
+    }
+
+    /// On-screen top Y for an object: live rect while dragging, resolved flowing Y when anchored.
+    private func displayTopY(id: UUID, modelY: Double, isAnchored: Bool) -> CGFloat {
+        if dragBaseRectByID[id] != nil { return CGFloat(modelY) }
+        if isAnchored { return anchoredYById[id] ?? CGFloat(modelY) }
+        return CGFloat(modelY)
     }
 
     private func computeTextExclusionRects() -> [CGRect] {
         var rects: [CGRect] = []
         let colW = effectiveColumnWidth
 
-        for img in document.images {
+        for img in document.images where !img.isAnchored {
             switch img.textWrapMode {
             case .wrapSquare:
                 rects.append(CGRect(x: max(0, img.rect.x - 8), y: max(0, img.rect.y - 6), width: img.rect.width + 16, height: img.rect.height + 12))
@@ -528,7 +643,7 @@ public struct TextDocumentEditorView: View {
             }
         }
 
-        for tbl in document.tables {
+        for tbl in document.tables where !tbl.isAnchored {
             switch tbl.textWrapMode {
             case .wrapSquare:
                 rects.append(CGRect(x: max(0, tbl.rect.x - 8), y: max(0, tbl.rect.y - 6), width: tbl.rect.width + 16, height: tbl.rect.height + 14))
@@ -735,9 +850,14 @@ public struct TextDocumentEditorView: View {
 
                     Button {
                         showSearchBar.toggle()
-                        if !showSearchBar { searchQuery = "" }
+                        if !showSearchBar {
+                            searchQuery = ""
+                            replaceQuery = ""
+                            searchMatchCount = 0
+                            activeSearchMatch = 0
+                        }
                     } label: {
-                        Label("Search in Note", systemImage: "magnifyingglass")
+                        Label("Search in Document", systemImage: "magnifyingglass")
                     }
 
                     Button {
@@ -778,26 +898,79 @@ public struct TextDocumentEditorView: View {
     // MARK: - Search & Audio Banners
 
     private var inNoteSearchStrip: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(palette.secondaryText)
-            TextField("Search text in document...", text: $searchQuery)
-                .textFieldStyle(.plain)
-                .font(.subheadline)
-            if !searchQuery.isEmpty {
-                let matches = countSearchMatches(searchQuery)
-                Text("\(matches) match\(matches == 1 ? "" : "es")")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(palette.accentBlue)
-            }
-            Button {
-                searchQuery = ""
-                showSearchBar = false
-            } label: {
-                Image(systemName: "xmark.circle.fill")
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
                     .foregroundStyle(palette.secondaryText)
+                TextField("Search text in document...", text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.subheadline)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !searchQuery.isEmpty {
+                    Text(searchMatchCount == 0 ? "No matches" : "\(min(activeSearchMatch + 1, searchMatchCount))/\(searchMatchCount)")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(searchMatchCount == 0 ? palette.secondaryText : palette.accentBlue)
+                        .monospacedDigit()
+                        .fixedSize()
+                }
+                Button {
+                    dispatchSearch(.previous)
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(palette.secondaryText)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(searchMatchCount == 0)
+
+                Button {
+                    dispatchSearch(.next)
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(palette.secondaryText)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(searchMatchCount == 0)
+
+                Button {
+                    searchQuery = ""
+                    replaceQuery = ""
+                    searchMatchCount = 0
+                    activeSearchMatch = 0
+                    showSearchBar = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(palette.secondaryText)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.2.squarepath")
+                    .foregroundStyle(palette.secondaryText)
+                TextField("Replace with...", text: $replaceQuery)
+                    .textFieldStyle(.plain)
+                    .font(.subheadline)
+                Button("Replace") {
+                    dispatchSearch(.replaceCurrent(replaceQuery))
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.accentBlue)
+                .disabled(searchMatchCount == 0)
+
+                Button("Replace All") {
+                    dispatchSearch(.replaceAll(replaceQuery))
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.accentBlue)
+                .disabled(searchMatchCount == 0)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -805,6 +978,11 @@ public struct TextDocumentEditorView: View {
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .padding(.horizontal, 24)
         .padding(.bottom, 6)
+    }
+
+    private func dispatchSearch(_ cmd: TextDocSearchCommand) {
+        pendingSearchCommand = cmd
+        searchCommandNonce &+= 1
     }
 
     private var audioSyncBanner: some View {
@@ -1148,7 +1326,7 @@ public struct TextDocumentEditorView: View {
         let w = max(90, min(effectiveColumnWidth, CGFloat(imgObj.rect.width)))
         let h = max(70, CGFloat(imgObj.rect.height))
         let cx = CGFloat(imgObj.rect.x) + w * 0.5
-        let cy = CGFloat(imgObj.rect.y) + h * 0.5
+        let cy = displayTopY(id: imgObj.id, modelY: imgObj.rect.y, isAnchored: imgObj.isAnchored) + h * 0.5
 
         ZStack(alignment: .topLeading) {
             Group {
@@ -1196,6 +1374,10 @@ public struct TextDocumentEditorView: View {
                     }
                     .onEnded { _ in
                         dragBaseRectByID.removeValue(forKey: imgObj.id)
+                        if let idx = document.images.firstIndex(where: { $0.id == imgObj.id }),
+                           document.images[idx].isAnchored {
+                            anchorResolutionRequests.append(TextDocAnchorRequest(objectID: imgObj.id, y: CGFloat(document.images[idx].rect.y)))
+                        }
                         document.modifiedAt = Date()
                         onSaveDocument(document)
                     }
@@ -1270,6 +1452,19 @@ public struct TextDocumentEditorView: View {
 
     private func photoActionPill(_ imgObj: VeritasImageObject) -> some View {
         HStack(spacing: 8) {
+            Button {
+                setImagePlacement(id: imgObj.id, placement: imgObj.isAnchored ? .floating : .anchored)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: imgObj.isAnchored ? "text.alignleft" : "square.on.square")
+                    Text(imgObj.isAnchored ? "Anchored" : "Floating")
+                        .font(.caption2.weight(.semibold))
+                }
+            }
+            .help(imgObj.isAnchored ? "Switch to Floating (free position)" : "Follow Text (anchored)")
+
+            Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
+
             Menu {
                 Button {
                     setImageWrapMode(id: imgObj.id, mode: .wrapSquare)
@@ -1364,7 +1559,7 @@ public struct TextDocumentEditorView: View {
         let borderCol = isPaperDark ? Color.white.opacity(0.35) : Color.black.opacity(0.28)
         let bgFill = isPaperDark ? Color(white: 0.14).opacity(0.95) : Color.white.opacity(0.96)
         let cx = CGFloat(table.rect.x) + w * 0.5
-        let cy = CGFloat(table.rect.y) + h * 0.5
+        let cy = displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored) + h * 0.5
 
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
@@ -1406,6 +1601,10 @@ public struct TextDocumentEditorView: View {
                         }
                         .onEnded { _ in
                             dragBaseRectByID.removeValue(forKey: table.id)
+                            if let idx = document.tables.firstIndex(where: { $0.id == table.id }),
+                               document.tables[idx].isAnchored {
+                                anchorResolutionRequests.append(TextDocAnchorRequest(objectID: table.id, y: CGFloat(document.tables[idx].rect.y)))
+                            }
                             document.modifiedAt = Date()
                             onSaveDocument(document)
                         }
@@ -1719,6 +1918,18 @@ public struct TextDocumentEditorView: View {
                     tableCellFillPicker(tableID: table.id, row: ed.row, col: ed.col)
                 }
             }
+
+            Button {
+                setTablePlacement(id: table.id, placement: table.isAnchored ? .floating : .anchored)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: table.isAnchored ? "text.alignleft" : "square.on.square")
+                    Text(table.isAnchored ? "Anchored" : "Floating")
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .frame(minHeight: VeritasFloatingPillMetrics.minTap)
+            }
+            .help(table.isAnchored ? "Switch to Floating (free position)" : "Follow Text (anchored)")
 
             Menu {
                 Button {
@@ -2468,6 +2679,8 @@ public struct TextDocumentEditorView: View {
                 rect: RectD(x: 0, y: max(24.0, Double(activeCursorY + 16)), width: w, height: h),
                 pageIndex: 0,
                 textWrapMode: .breakText,
+                placement: .anchored,
+                anchorCharIndex: activeCaretLocation,
                 deepLinkSource: payload.source
             )
             document.images.append(imgObj)
@@ -2510,7 +2723,9 @@ public struct TextDocumentEditorView: View {
             rows: 3,
             columns: 3,
             pageIndex: 0,
-            textWrapMode: .breakText
+            textWrapMode: .breakText,
+            placement: .anchored,
+            anchorCharIndex: activeCaretLocation
         )
         document.tables.append(tbl)
         selectedTableID = tbl.id
@@ -2518,7 +2733,7 @@ public struct TextDocumentEditorView: View {
         editingTableCell = VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
         document.modifiedAt = Date()
         onSaveDocument(document)
-        showToast("Inserted 3×3 table")
+        showToast("Inserted 3×3 table (follows text)")
     }
 
     private func modifyTable(id: UUID, _ mutate: (inout VeritasTableObject) -> Void) {
@@ -2533,6 +2748,49 @@ public struct TextDocumentEditorView: View {
         guard let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
         pushDocUndo()
         document.images[idx].textWrapMode = mode
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    /// Switches an image between floating (free) and text-anchored (follows text) placement.
+    private func setImagePlacement(id: UUID, placement: TextObjectPlacement) {
+        guard let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
+        pushDocUndo()
+        if placement == .anchored {
+            document.images[idx].placement = .anchored
+            // Resolve the on-screen position back into a text character index so it doesn't jump.
+            let y = anchoredYById[id] ?? CGFloat(document.images[idx].rect.y)
+            anchorResolutionRequests.append(TextDocAnchorRequest(objectID: id, y: y))
+            showToast("Image now follows the text")
+        } else {
+            if let resolved = anchoredYById[id] {
+                document.images[idx].rect.y = Double(resolved)
+            }
+            document.images[idx].placement = .floating
+            document.images[idx].anchorCharIndex = nil
+            showToast("Image floats freely")
+        }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    /// Switches a table between floating (free) and text-anchored (follows text) placement.
+    private func setTablePlacement(id: UUID, placement: TextObjectPlacement) {
+        guard let idx = document.tables.firstIndex(where: { $0.id == id }) else { return }
+        pushDocUndo()
+        if placement == .anchored {
+            document.tables[idx].placement = .anchored
+            let y = anchoredYById[id] ?? CGFloat(document.tables[idx].rect.y)
+            anchorResolutionRequests.append(TextDocAnchorRequest(objectID: id, y: y))
+            showToast("Table now follows the text")
+        } else {
+            if let resolved = anchoredYById[id] {
+                document.tables[idx].rect.y = Double(resolved)
+            }
+            document.tables[idx].placement = .floating
+            document.tables[idx].anchorCharIndex = nil
+            showToast("Table floats freely")
+        }
         document.modifiedAt = Date()
         onSaveDocument(document)
     }
@@ -2598,14 +2856,6 @@ public struct TextDocumentEditorView: View {
             audioManager.startRecording(in: assetDirectory)
             showToast("Recording started")
         }
-    }
-
-    private func countSearchMatches(_ query: String) -> Int {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return 0 }
-        let hay = ([document.title, document.richBodyPlainText] + document.tables.flatMap { $0.cells.map { $0.text } })
-            .joined(separator: "\n")
-        return hay.lowercased().components(separatedBy: q.lowercased()).count - 1
     }
 
     private func formatClock(_ secs: Double) -> String {
@@ -3095,7 +3345,19 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let isPaperDark: Bool
     let searchQuery: String
     let columnWidth: CGFloat
+    /// Exclusion rects for **floating** objects only. Text-anchored objects are laid out by the
+    /// coordinator itself (see `syncAnchoredObjects`).
     let exclusionRects: [CGRect]
+    let anchoredObjects: [TextDocAnchoredObject]
+    @Binding var anchoredYById: [UUID: CGFloat]
+    @Binding var anchorRequests: [TextDocAnchorRequest]
+    @Binding var resolvedAnchorIndices: [UUID: Int]
+    @Binding var pendingSearchCommand: TextDocSearchCommand?
+    let searchCommandNonce: Int
+    @Binding var searchMatchCount: Int
+    @Binding var activeSearchMatch: Int
+    @Binding var searchActiveY: CGFloat
+    @Binding var caretCharLocation: Int
     let commandNonce: Int
     @Binding var pendingCommand: TextDocFormatCommand?
     @Binding var styleSnapshot: TextDocStyleSnapshot
@@ -3182,7 +3444,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         context.coordinator.attachedTextView = tv
         loadInitialAttributedText(into: tv, coordinator: context.coordinator)
-        context.coordinator.applyExclusionRects(exclusionRects, to: tv)
+        context.coordinator.recomputeHeightAndHeadings(for: tv)
         DispatchQueue.main.async {
             context.coordinator.recomputeHeightAndHeadings(for: tv)
             context.coordinator.syncUndoRedoState(from: tv)
@@ -3202,9 +3464,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark)
         }
 
-        if context.coordinator.lastExclusionRects != exclusionRects {
+        if context.coordinator.lastExclusionRects != exclusionRects || context.coordinator.lastAnchoredObjects != anchoredObjects {
             context.coordinator.lastExclusionRects = exclusionRects
-            context.coordinator.applyExclusionRects(exclusionRects, to: tv)
+            context.coordinator.lastAnchoredObjects = anchoredObjects
             context.coordinator.recomputeHeightAndHeadings(for: tv)
         }
 
@@ -3229,7 +3491,20 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         if context.coordinator.lastSearchQuery != searchQuery {
             context.coordinator.lastSearchQuery = searchQuery
-            context.coordinator.highlightSearch(query: searchQuery, in: tv)
+            context.coordinator.refreshSearch(in: tv)
+        }
+
+        if !anchorRequests.isEmpty, context.coordinator.lastAnchorRequests != anchorRequests {
+            context.coordinator.lastAnchorRequests = anchorRequests
+            context.coordinator.handleAnchorRequests(anchorRequests, in: tv)
+        }
+
+        if context.coordinator.lastSearchCommandNonce != searchCommandNonce, let cmd = pendingSearchCommand {
+            context.coordinator.lastSearchCommandNonce = searchCommandNonce
+            context.coordinator.performSearchCommand(cmd, on: tv)
+            DispatchQueue.main.async {
+                self.pendingSearchCommand = nil
+            }
         }
     }
 
@@ -3276,6 +3551,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var lastSavedRTFData: Data?
         var lastSearchQuery: String = ""
         var lastExclusionRects: [CGRect] = []
+        var lastAnchoredObjects: [TextDocAnchoredObject] = []
+        var lastAnchorRequests: [TextDocAnchorRequest] = []
+        var lastSearchCommandNonce: Int = -1
+        private var searchMatchRanges: [NSRange] = []
+        private var searchActiveIndex: Int = 0
         var isLocallyEditing = false
         var hasPendingAsyncRTFCommit = false
         var savedSelectionRange: NSRange = NSRange(location: 0, length: 0)
@@ -3727,17 +4007,72 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
-        func applyExclusionRects(_ rects: [CGRect], to tv: UITextView) {
-            let paths = rects.map { r -> UIBezierPath in
-                let adj = CGRect(
-                    x: max(0, r.origin.x - tv.textContainerInset.left),
-                    y: max(0, r.origin.y - tv.textContainerInset.top),
-                    width: r.width,
-                    height: r.height
-                )
-                return UIBezierPath(rect: adj)
+        /// Builds a text-container exclusion path from a rect expressed in view coordinates.
+        private func exclusionPath(for r: CGRect, inset: UIEdgeInsets) -> UIBezierPath {
+            let adj = CGRect(
+                x: max(0, r.origin.x - inset.left),
+                y: max(0, r.origin.y - inset.top),
+                width: r.width,
+                height: r.height
+            )
+            return UIBezierPath(rect: adj)
+        }
+
+        /// Lays out floating exclusions first, then resolves each text-anchored object's flowing Y in
+        /// document order — appending its own full-width exclusion as it goes so multiple anchored
+        /// objects stack cleanly instead of overlapping. Adding/deleting text above an anchor moves
+        /// every object below it with the flow. Publishes resolved Y back to SwiftUI for positioning.
+        func syncAnchoredObjects(_ objects: [TextDocAnchoredObject], floatingRects: [CGRect], in tv: UITextView) {
+            let tc = tv.textContainer
+            let lm = tv.layoutManager
+            tc.size = CGSize(width: max(260, parent.columnWidth), height: .greatestFiniteMagnitude)
+            tc.exclusionPaths = floatingRects.map { exclusionPath(for: $0, inset: tv.textContainerInset) }
+            lm.ensureLayout(for: tc)
+
+            var resolved: [UUID: CGFloat] = [:]
+            for obj in objects.sorted(by: { $0.charIndex < $1.charIndex }) {
+                let y = anchorTopOffset(charIndex: obj.charIndex, in: tv)
+                resolved[obj.id] = y
+                let rect = CGRect(x: 0, y: y, width: max(40, parent.columnWidth), height: max(0, obj.height))
+                tc.exclusionPaths.append(exclusionPath(for: rect, inset: tv.textContainerInset))
+                lm.ensureLayout(for: tc)
             }
-            tv.textContainer.exclusionPaths = paths
+            lm.ensureLayout(for: tc)
+            DispatchQueue.main.async {
+                if self.parent.anchoredYById != resolved {
+                    self.parent.anchoredYById = resolved
+                }
+            }
+        }
+
+        /// View-coordinate top Y of the text position `charIndex`.
+        private func anchorTopOffset(charIndex: Int, in tv: UITextView) -> CGFloat {
+            let storage = tv.textStorage
+            guard storage.length > 0 else { return tv.textContainerInset.top }
+            let clamped = max(0, min(charIndex, storage.length - 1))
+            let glyphRange = tv.layoutManager.glyphRange(forCharacterRange: NSRange(location: clamped, length: 1), actualCharacterRange: nil)
+            let rect = tv.layoutManager.boundingRect(forGlyphRange: glyphRange, in: tv.textContainer)
+            return max(0, rect.maxY + tv.textContainerInset.top)
+        }
+
+        /// Character index nearest a view-coordinate Y (used when anchoring a floating object).
+        private func anchorCharIndex(forY y: CGFloat, in tv: UITextView) -> Int {
+            let storage = tv.textStorage
+            guard storage.length > 0 else { return 0 }
+            let localY = max(0, y - tv.textContainerInset.top)
+            let glyphIndex = tv.layoutManager.glyphIndex(for: CGPoint(x: 2, y: localY), in: tv.textContainer)
+            let charIndex = tv.layoutManager.characterIndexForGlyph(at: glyphIndex)
+            return max(0, min(charIndex, storage.length))
+        }
+
+        func handleAnchorRequests(_ requests: [TextDocAnchorRequest], in tv: UITextView) {
+            var resolved: [UUID: Int] = [:]
+            for req in requests {
+                resolved[req.objectID] = anchorCharIndex(forY: req.y, in: tv)
+            }
+            DispatchQueue.main.async {
+                self.parent.resolvedAnchorIndices.merge(resolved) { _, new in new }
+            }
         }
 
         func execute(_ cmd: TextDocFormatCommand, on tv: UITextView) {
@@ -4520,19 +4855,120 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
-        func highlightSearch(query: String, in tv: UITextView) {
-            let storage = tv.textStorage
-            let full = NSRange(location: 0, length: storage.length)
-            storage.beginEditing()
-            storage.removeAttribute(.backgroundColor, range: full)
-            let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !q.isEmpty, let regex = try? NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for: q), options: .caseInsensitive) {
-                let matches = regex.matches(in: tv.text ?? "", range: full)
-                for m in matches {
-                    storage.addAttribute(.backgroundColor, value: UIColor.systemYellow.withAlphaComponent(0.45), range: m.range)
-                }
+        // MARK: - Find & Replace (temporary, non-persistent highlights)
+
+        private func searchRegex() -> NSRegularExpression? {
+            let q = parent.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !q.isEmpty else { return nil }
+            return try? NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for: q), options: .caseInsensitive)
+        }
+
+        private func matchRanges(in tv: UITextView) -> [NSRange] {
+            guard let regex = searchRegex() else { return [] }
+            let ns = (tv.text ?? "") as NSString
+            return regex.matches(in: tv.text ?? "", range: NSRange(location: 0, length: ns.length)).map(\.range)
+        }
+
+        /// Applies purely-visual highlights via the layout manager's temporary attributes so search
+        /// styling can never be serialized into the saved RTF, and publishes the match count,
+        /// active index and scroll target back to the search strip.
+        func refreshSearch(in tv: UITextView) {
+            let lm = tv.layoutManager
+            let full = NSRange(location: 0, length: tv.textStorage.length)
+            lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full)
+
+            let ranges = matchRanges(in: tv)
+            searchMatchRanges = ranges
+            guard !ranges.isEmpty else {
+                searchActiveIndex = 0
+                publishSearch(count: 0, active: 0, y: 0)
+                return
             }
-            storage.endEditing()
+            searchActiveIndex = max(0, min(searchActiveIndex, ranges.count - 1))
+            for (index, range) in ranges.enumerated() {
+                let isActive = index == searchActiveIndex
+                let color = isActive
+                    ? UIColor.systemOrange.withAlphaComponent(0.55)
+                    : UIColor.systemYellow.withAlphaComponent(0.40)
+                lm.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
+            }
+            let y = anchorTopOffset(charIndex: ranges[searchActiveIndex].location, in: tv)
+            publishSearch(count: ranges.count, active: searchActiveIndex, y: y)
+        }
+
+        private func publishSearch(count: Int, active: Int, y: CGFloat) {
+            DispatchQueue.main.async {
+                if self.parent.searchMatchCount != count { self.parent.searchMatchCount = count }
+                if self.parent.activeSearchMatch != active { self.parent.activeSearchMatch = active }
+                if abs(self.parent.searchActiveY - y) > 0.5 { self.parent.searchActiveY = y }
+            }
+        }
+
+        func performSearchCommand(_ cmd: TextDocSearchCommand, on tv: UITextView) {
+            switch cmd {
+            case .next:
+                searchMatchRanges = matchRanges(in: tv)
+                guard !searchMatchRanges.isEmpty else { refreshSearch(in: tv); return }
+                searchActiveIndex = (searchActiveIndex + 1) % searchMatchRanges.count
+                refreshSearch(in: tv)
+
+            case .previous:
+                searchMatchRanges = matchRanges(in: tv)
+                guard !searchMatchRanges.isEmpty else { refreshSearch(in: tv); return }
+                searchActiveIndex = (searchActiveIndex - 1 + searchMatchRanges.count) % searchMatchRanges.count
+                refreshSearch(in: tv)
+
+            case .replaceCurrent(let replacement):
+                let ranges = matchRanges(in: tv)
+                guard !ranges.isEmpty else { refreshSearch(in: tv); return }
+                let idx = max(0, min(searchActiveIndex, ranges.count - 1))
+                let range = ranges[idx]
+                let attrs: [NSAttributedString.Key: Any]
+                if range.length > 0, range.location < tv.textStorage.length {
+                    attrs = tv.textStorage.attributes(at: range.location, effectiveRange: nil)
+                } else {
+                    attrs = tv.typingAttributes
+                }
+                replaceWithUndo(in: tv, range: range, replacement: NSAttributedString(string: replacement, attributes: attrs))
+                searchActiveIndex = idx
+                refreshSearch(in: tv)
+
+            case .replaceAll(let replacement):
+                let ranges = matchRanges(in: tv)
+                guard !ranges.isEmpty else { refreshSearch(in: tv); return }
+                let base = NSAttributedString(attributedString: tv.attributedText ?? NSAttributedString(string: ""))
+                let updated = replacingMatches(in: base, ranges: ranges, with: replacement)
+                replaceWithUndo(
+                    in: tv,
+                    range: NSRange(location: 0, length: tv.textStorage.length),
+                    replacement: updated
+                )
+                searchActiveIndex = 0
+                refreshSearch(in: tv)
+            }
+        }
+
+        /// Rebuilds an attributed string with every match range replaced, preserving each match's
+        /// surrounding attributes so bold/italic/link formatting survives a Replace All.
+        private func replacingMatches(in attr: NSAttributedString, ranges: [NSRange], with replacement: String) -> NSAttributedString {
+            guard !ranges.isEmpty else { return attr }
+            let result = NSMutableAttributedString()
+            var cursor = 0
+            for range in ranges {
+                guard range.location >= cursor, NSMaxRange(range) <= attr.length else { continue }
+                if range.location > cursor {
+                    result.append(attr.attributedSubstring(from: NSRange(location: cursor, length: range.location - cursor)))
+                }
+                let attrs: [NSAttributedString.Key: Any] = range.length > 0 && range.location < attr.length
+                    ? attr.attributes(at: range.location, effectiveRange: nil)
+                    : [:]
+                result.append(NSAttributedString(string: replacement, attributes: attrs))
+                cursor = NSMaxRange(range)
+            }
+            if cursor < attr.length {
+                result.append(attr.attributedSubstring(from: NSRange(location: cursor, length: attr.length - cursor)))
+            }
+            return result
         }
 
         private func resolveUIFont(family: String, size: CGFloat, bold: Bool, italic: Bool) -> UIFont {
@@ -4598,6 +5034,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             DispatchQueue.main.async {
                 if abs(self.parent.cursorY - yVal) > 4 {
                     self.parent.cursorY = yVal
+                }
+                if self.parent.caretCharLocation != loc {
+                    self.parent.caretCharLocation = loc
                 }
                 if self.parent.slashState != foundSlash {
                     self.parent.slashState = foundSlash
@@ -4689,9 +5128,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     )
                 )
             }
-            if !lastSearchQuery.isEmpty {
-                rtfCopy.removeAttribute(.backgroundColor, range: NSRange(location: 0, length: rtfCopy.length))
-            }
             let plain = rtfCopy.string.replacingOccurrences(of: VeritasDividerAttachment.tokenString, with: "---")
             let data = try? rtfCopy.data(
                 from: NSRange(location: 0, length: rtfCopy.length),
@@ -4710,6 +5146,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func recomputeHeightAndHeadings(for tv: UITextView) {
             let lm = tv.layoutManager
             let tc = tv.textContainer
+            // Re-resolve text-anchored objects against the current text so they flow with edits.
+            syncAnchoredObjects(parent.anchoredObjects, floatingRects: parent.exclusionRects, in: tv)
             tc.size = CGSize(width: max(260, parent.columnWidth), height: .greatestFiniteMagnitude)
             lm.ensureLayout(for: tc)
             let used = lm.usedRect(for: tc)
@@ -4758,6 +5196,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     self.parent.headings = foundHeadings
                 }
             }
+            refreshSearch(in: tv)
         }
     }
 }

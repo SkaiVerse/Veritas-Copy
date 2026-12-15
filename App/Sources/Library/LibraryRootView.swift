@@ -87,9 +87,15 @@ public struct LibraryRootView: View {
     @State private var newSubjectName = ""
     @State private var newSubjectColorHex = VeritasThemePalette.subjectColorsHex[0]
     @State private var newSubjectDividerID: UUID?
+    @State private var newSubjectParentID: UUID?
 
     @State private var showNewDividerAlert = false
     @State private var newDividerName = ""
+
+    @State private var renameSubjectID: UUID?
+    @State private var renameSubjectDraft = ""
+    @State private var collapsedSubjectIDs: Set<UUID> = []
+    @State private var showTagManager = false
 
     @State private var renameTargetID: UUID?
     @State private var renameTitleDraft = ""
@@ -182,7 +188,11 @@ public struct LibraryRootView: View {
         case .templates, .tagFeed:
             break
         case .subject(let subjID):
-            list = list.filter { $0.subjectId == subjID }
+            let visibleSubjectIDs = subjectDescendants(of: subjID).union([subjID])
+            list = list.filter { card in
+                guard let sid = card.subjectId else { return false }
+                return visibleSubjectIDs.contains(sid)
+            }
         }
 
         // 2. Search filter on titles
@@ -273,6 +283,16 @@ public struct LibraryRootView: View {
             )
             .frame(minWidth: 700, minHeight: 520)
         }
+        .sheet(isPresented: $showTagManager) {
+            LibraryTagManagerView(
+                store: store,
+                palette: palette,
+                onChanged: {
+                    refreshTaggedPages()
+                }
+            )
+            .frame(minWidth: 460, minHeight: 540)
+        }
         .sheet(isPresented: $showUniversalImportPicker) {
             UniversalFileImportPicker { urls in
                 importExternalURLs(urls)
@@ -307,12 +327,15 @@ public struct LibraryRootView: View {
             Button("Cancel", role: .cancel) {
                 newSubjectName = ""
                 newSubjectDividerID = nil
+                newSubjectParentID = nil
             }
             Button("Create") {
                 createSubject()
             }
         } message: {
-            Text("Create a color-coded subject folder to organize notes offline.")
+            Text(newSubjectParentID == nil
+                 ? "Create a color-coded subject folder to organize notes offline."
+                 : "Create a nested subfolder inside the selected subject.")
         }
         .alert("New Divider", isPresented: $showNewDividerAlert) {
             TextField("Divider Name", text: $newDividerName)
@@ -322,6 +345,18 @@ public struct LibraryRootView: View {
             }
         } message: {
             Text("Group subjects inside a collapsible sidebar divider.")
+        }
+        .alert("Rename Folder", isPresented: Binding(
+            get: { renameSubjectID != nil },
+            set: { if !$0 { renameSubjectID = nil } }
+        )) {
+            TextField("Folder Name", text: $renameSubjectDraft)
+            Button("Cancel", role: .cancel) { renameSubjectID = nil }
+            Button("Save") {
+                applySubjectRename()
+            }
+        } message: {
+            Text("Rename this folder. Nested subfolders and notes stay in place.")
         }
         .alert("Rename Note", isPresented: Binding(
             get: { renameTargetID != nil },
@@ -475,33 +510,51 @@ public struct LibraryRootView: View {
                     sidebarNavRow(title: "Templates", icon: "square.grid.2x2", count: nil, dest: .templates)
 
                     // Page Tags & Virtual Study Feeds
-                    if !tagCountsSummary.isEmpty {
+                    HStack(spacing: 6) {
                         Button {
                             withAnimation(.easeInOut(duration: 0.18)) {
                                 isPageTagsCollapsed.toggle()
                             }
                         } label: {
                             HStack(spacing: 6) {
+                                Image(systemName: isPageTagsCollapsed ? "chevron.right" : "chevron.down")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(palette.secondaryText)
                                 Text("Page Tags")
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(palette.secondaryText)
                                     .textCase(.uppercase)
-                                Spacer()
-                                Text("\(tagCountsSummary.count)")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(palette.secondaryText)
-                                Image(systemName: isPageTagsCollapsed ? "chevron.right" : "chevron.down")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(palette.secondaryText)
                             }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .padding(.horizontal, 18)
-                        .padding(.top, 12)
-                        .padding(.bottom, 2)
+                        Spacer()
+                        Text("\(tagCountsSummary.count)")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(palette.secondaryText)
+                        Button {
+                            showTagManager = true
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(palette.secondaryText)
+                                .frame(width: 22, height: 22)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Manage Tags: Rename, Merge or Bulk-Delete")
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 12)
+                    .padding(.bottom, 2)
 
-                        if !isPageTagsCollapsed {
+                    if !isPageTagsCollapsed {
+                        if tagCountsSummary.isEmpty {
+                            Text("No tags yet")
+                                .font(.system(size: 12))
+                                .foregroundStyle(palette.secondaryText)
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 4)
+                        } else {
                             ForEach(tagCountsSummary, id: \.tag) { item in
                                 sidebarNavRow(
                                     title: item.tag,
@@ -513,6 +566,27 @@ public struct LibraryRootView: View {
                         }
                     }
 
+                    Button {
+                        showTagManager = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "tag.circle")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(palette.accentBlue)
+                                .frame(width: 22)
+                            Text("Manage Tags")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(palette.primaryText)
+                            Spacer()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                        .padding(.horizontal, 10)
+                    }
+                    .buttonStyle(.plain)
+
                     // Folders header + Create Subject / Divider menu
                     HStack {
                         Text("Folders")
@@ -523,6 +597,7 @@ public struct LibraryRootView: View {
                         Menu {
                             Button {
                                 newSubjectDividerID = nil
+                                newSubjectParentID = nil
                                 newSubjectColorHex = VeritasThemePalette.subjectColorsHex.randomElement() ?? "#D33157"
                                 showNewSubjectAlert = true
                             } label: {
@@ -544,10 +619,8 @@ public struct LibraryRootView: View {
                     .padding(.top, 16)
                     .padding(.bottom, 4)
 
-                    // Unassigned Top-level Subjects
-                    ForEach(manifest.subjects.filter { $0.dividerId == nil }.sorted { $0.sortOrder < $1.sortOrder }) { subject in
-                        subjectSidebarRow(subject)
-                    }
+                    // Unassigned Top-level Subjects (recursive, collapsible nested folders)
+                    subjectTreeRows(parentID: nil, dividerID: nil, depth: 0)
 
                     // Collapsible Dividers with nested Subjects
                     ForEach($manifest.dividers) { $divider in
@@ -574,6 +647,7 @@ public struct LibraryRootView: View {
 
                                 Button {
                                     newSubjectDividerID = divider.id
+                                    newSubjectParentID = nil
                                     newSubjectColorHex = VeritasThemePalette.subjectColorsHex.randomElement() ?? "#006FFF"
                                     showNewSubjectAlert = true
                                 } label: {
@@ -592,10 +666,7 @@ public struct LibraryRootView: View {
                             }
 
                             if !divider.isCollapsed {
-                                ForEach(manifest.subjects.filter { $0.dividerId == divider.id }.sorted { $0.sortOrder < $1.sortOrder }) { sub in
-                                    subjectSidebarRow(sub)
-                                        .padding(.leading, 12)
-                                }
+                                subjectTreeRows(parentID: nil, dividerID: divider.id, depth: 1)
                             }
                         }
                     }
@@ -640,51 +711,132 @@ public struct LibraryRootView: View {
         .buttonStyle(.plain)
     }
 
-    private func subjectSidebarRow(_ subject: LibrarySubject) -> some View {
+    /// Recursively renders a subject folder and its nested subfolders. Returns `AnyView` so the
+    /// transparent recursion terminates the opaque return type.
+    private func subjectTreeRows(parentID: UUID?, dividerID: UUID?, depth: Int) -> AnyView {
+        let validIDs = Set(manifest.subjects.map(\.id))
+        let children = manifest.subjects
+            .filter { subject in
+                if parentID == nil {
+                    guard subject.dividerId == dividerID else { return false }
+                    // Roots are folders with no parent, or folders pointing at a missing parent
+                    // (imported/legacy data) so nothing can silently disappear from the sidebar.
+                    return subject.parentSubjectId == nil || !validIDs.contains(subject.parentSubjectId!)
+                }
+                return subject.parentSubjectId == parentID
+            }
+            .sorted { $0.sortOrder < $1.sortOrder }
+        return AnyView(
+            ForEach(children) { subject in
+                VStack(alignment: .leading, spacing: 2) {
+                    subjectSidebarRow(
+                        subject,
+                        depth: depth,
+                        hasChildren: manifest.subjects.contains { $0.parentSubjectId == subject.id },
+                        dividerID: dividerID
+                    )
+                    if !collapsedSubjectIDs.contains(subject.id) {
+                        subjectTreeRows(parentID: subject.id, dividerID: dividerID, depth: depth + 1)
+                    }
+                }
+            }
+        )
+    }
+
+    private func subjectSidebarRow(
+        _ subject: LibrarySubject,
+        depth: Int = 0,
+        hasChildren: Bool = false,
+        dividerID: UUID? = nil
+    ) -> some View {
         let selected = (sidebarDestination == .subject(subject.id)) && globalSearchQuery.isEmpty
-        let noteCount = activeNotes.filter { $0.subjectId == subject.id }.count
+        let visibleSubjectIDs = subjectDescendants(of: subject.id).union([subject.id])
+        let noteCount = activeNotes.filter { card in
+            guard let sid = card.subjectId else { return false }
+            return visibleSubjectIDs.contains(sid)
+        }.count
         let subjectColor = Color(hex: subject.colorHex)
         let rowFill: Color = {
             guard selected else { return .clear }
             return manifest.settings.colorfulFolders ? subjectColor.opacity(palette.isDark ? 0.34 : 0.16) : palette.sidebarSelectedRow
         }()
+        let isCollapsed = collapsedSubjectIDs.contains(subject.id)
 
-        return Button {
-            globalSearchQuery = ""
-            globalSearchHits = []
-            lastSelectedSubjectID = subject.id
-            sidebarDestination = .subject(subject.id)
-        } label: {
-            HStack(spacing: 10) {
-                Circle()
-                    .fill(subjectColor)
-                    .frame(width: 9, height: 9)
-                Text(subject.name)
-                    .font(.system(size: 14, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(palette.primaryText)
-                    .lineLimit(1)
-                Spacer()
-                Text("\(noteCount)")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.secondaryText)
+        return HStack(spacing: 0) {
+            // Expand/collapse disclosure control for nested subfolders.
+            if hasChildren {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        if isCollapsed {
+                            collapsedSubjectIDs.remove(subject.id)
+                        } else {
+                            collapsedSubjectIDs.insert(subject.id)
+                        }
+                    }
+                } label: {
+                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(palette.secondaryText)
+                        .frame(width: 18, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Color.clear.frame(width: 18, height: 30)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(rowFill)
-            )
-            .contentShape(Rectangle())
-            .padding(.horizontal, 10)
+
+            Button {
+                globalSearchQuery = ""
+                globalSearchHits = []
+                lastSelectedSubjectID = subject.id
+                sidebarDestination = .subject(subject.id)
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: hasChildren ? "folder.fill" : "folder")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(subjectColor)
+                    Text(subject.name)
+                        .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(1)
+                    Spacer()
+                    Text("\(noteCount)")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.secondaryText)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(rowFill)
+                )
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
+        .padding(.leading, CGFloat(depth) * 14)
+        .padding(.horizontal, 10)
         .dropDestination(for: String.self) { droppedIDs, _ in
             guard let idString = droppedIDs.first, let noteUUID = UUID(uuidString: idString) else { return false }
             assignNote(noteID: noteUUID, toSubject: subject.id)
             return true
         }
         .contextMenu {
+            Button {
+                renameSubjectID = subject.id
+                renameSubjectDraft = subject.name
+            } label: {
+                Label("Rename Folder", systemImage: "pencil")
+            }
+            Button {
+                newSubjectDividerID = dividerID
+                newSubjectParentID = subject.id
+                newSubjectColorHex = VeritasThemePalette.subjectColorsHex.randomElement() ?? "#006FFF"
+                showNewSubjectAlert = true
+            } label: {
+                Label("New Subfolder", systemImage: "folder.badge.plus")
+            }
             Menu("Subject Color") {
                 ForEach(VeritasThemePalette.subjectColorsHex, id: \.self) { hex in
                     Button(hex) {
@@ -695,11 +847,40 @@ public struct LibraryRootView: View {
                     }
                 }
             }
+            Menu("Move Under") {
+                Button("Top Level") { moveSubject(id: subject.id, toParent: nil) }
+                ForEach(movableParentCandidates(for: subject.id)) { candidate in
+                    Button(candidate.name) { moveSubject(id: subject.id, toParent: candidate.id) }
+                }
+            }
             Button("Delete Subject", role: .destructive) {
                 deleteSubject(id: subject.id)
             }
         }
     }
+
+    /// Every subject nested (directly or transitively) beneath `rootID`.
+    private func subjectDescendants(of rootID: UUID) -> Set<UUID> {
+        var result: Set<UUID> = []
+        var frontier: [UUID] = [rootID]
+        while let current = frontier.popLast() {
+            for child in manifest.subjects where child.parentSubjectId == current {
+                if result.insert(child.id).inserted {
+                    frontier.append(child.id)
+                }
+            }
+        }
+        return result
+    }
+
+    /// Candidate parent folders a subject may be moved under without creating a cycle.
+    private func movableParentCandidates(for subjectID: UUID) -> [LibrarySubject] {
+        let blocked = subjectDescendants(of: subjectID).union([subjectID])
+        return manifest.subjects
+            .filter { !blocked.contains($0.id) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
 
     // MARK: - Main Workspace Area
 
@@ -1922,17 +2103,48 @@ public struct LibraryRootView: View {
     private func createSubject() {
         let clean = newSubjectName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
+        let parentID = newSubjectParentID
+        // New folders sort after their siblings so the sidebar order stays stable.
+        let siblingTop = manifest.subjects
+            .filter { $0.parentSubjectId == parentID && $0.dividerId == newSubjectDividerID }
+            .map(\.sortOrder)
         let s = LibrarySubject(
             name: clean,
             colorHex: newSubjectColorHex,
             dividerId: newSubjectDividerID,
-            sortOrder: manifest.subjects.count
+            parentSubjectId: parentID,
+            sortOrder: (siblingTop.max() ?? -1) + 1
         )
         manifest.subjects.append(s)
+        if let parentID { collapsedSubjectIDs.remove(parentID) }
         lastSelectedSubjectID = s.id
         sidebarDestination = .subject(s.id)
         newSubjectName = ""
         newSubjectDividerID = nil
+        newSubjectParentID = nil
+        persistManifest()
+    }
+
+    private func applySubjectRename() {
+        guard let id = renameSubjectID else { return }
+        let clean = renameSubjectDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        renameSubjectID = nil
+        guard !clean.isEmpty, let idx = manifest.subjects.firstIndex(where: { $0.id == id }) else { return }
+        manifest.subjects[idx].name = clean
+        persistManifest()
+    }
+
+    /// Reparents a folder. Refuses moves that would create a cycle (into itself or a descendant).
+    private func moveSubject(id: UUID, toParent newParentID: UUID?) {
+        guard let idx = manifest.subjects.firstIndex(where: { $0.id == id }) else { return }
+        if newParentID == id { return }
+        if let newParentID, subjectDescendants(of: id).contains(newParentID) { return }
+        // Adopt the new parent's divider so nested folders stay grouped consistently.
+        if let newParentID, let parent = manifest.subjects.first(where: { $0.id == newParentID }) {
+            manifest.subjects[idx].dividerId = parent.dividerId
+        }
+        manifest.subjects[idx].parentSubjectId = newParentID
+        if let newParentID { collapsedSubjectIDs.remove(newParentID) }
         persistManifest()
     }
 
@@ -1945,12 +2157,30 @@ public struct LibraryRootView: View {
     }
 
     private func deleteSubject(id: UUID) {
-        manifest.subjects.removeAll { $0.id == id }
-        for idx in manifest.summaries.indices where manifest.summaries[idx].subjectId == id {
-            manifest.summaries[idx].subjectId = nil
+        guard let subject = manifest.subjects.first(where: { $0.id == id }) else { return }
+        let newParent = subject.parentSubjectId
+        // Re-home direct child folders to the deleted folder's parent so no subfolder is orphaned.
+        for idx in manifest.subjects.indices where manifest.subjects[idx].parentSubjectId == id {
+            manifest.subjects[idx].parentSubjectId = newParent
         }
+        // Collect notes in this folder before re-homing them (to the parent, or Unfiled at the root).
+        let affectedNoteIDs = manifest.summaries
+            .filter { $0.subjectId == id }
+            .map(\.id)
+        for idx in manifest.summaries.indices where manifest.summaries[idx].subjectId == id {
+            manifest.summaries[idx].subjectId = newParent
+        }
+        manifest.subjects.removeAll { $0.id == id }
+        collapsedSubjectIDs.remove(id)
         if case .subject(let cur) = sidebarDestination, cur == id {
-            sidebarDestination = .allNotes
+            sidebarDestination = newParent.map { LibrarySidebarDestination.subject($0) } ?? .allNotes
+        }
+        // Keep each moved note document's stored subject in sync with the manifest.
+        for noteID in affectedNoteIDs {
+            if var doc = try? store.loadDocument(id: noteID) {
+                doc.subjectId = newParent
+                try? store.saveDocument(doc)
+            }
         }
         persistManifest()
     }
