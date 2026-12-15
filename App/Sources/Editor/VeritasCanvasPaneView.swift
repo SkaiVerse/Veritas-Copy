@@ -2739,7 +2739,7 @@ struct VeritasCanvasPaneView: View {
             let tl = viewport.canvasToView(Vec2(embed.rect.x + dxCanvas, embed.rect.y + dyCanvas))
             let w = CGFloat(embed.rect.width) * viewport.zoom
             let h = CGFloat(embed.rect.height) * viewport.zoom
-            let isSel = (selectedMediaEmbedID == embed.id)
+            let isSel = (selectedMediaEmbedID == embed.id) || Set(lassoSelectedMediaIDs).contains(embed.id)
             let handlePad: CGFloat = 18
 
             ZStack(alignment: .topLeading) {
@@ -2782,7 +2782,9 @@ struct VeritasCanvasPaneView: View {
                         DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
                             .onChanged { val in
                                 focusPane()
-                                guard isSel, !embed.isLocked else { return }
+                                // Only the header bar drags the embed. The article/video body below
+                                // stays fully interactive (scroll / navigate / play).
+                                guard !embed.isLocked else { return }
                                 if imageDragStartRect == nil {
                                     pushUndoSnapshot()
                                     imageDragStartRect = embed.rect
@@ -2810,6 +2812,20 @@ struct VeritasCanvasPaneView: View {
                                 UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
                                 document.modifiedAt = Date()
                                 onSaveDocument(document)
+                            }
+                    )
+                    .onTapGesture {
+                        focusPane()
+                        selectElementAsLasso(mediaID: embed.id)
+                    }
+                    .simultaneousGesture(
+                        LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                            .onEnded { _ in
+                                selectElementAsLasso(mediaID: embed.id)
+                                longPressCanvasMenuPoint = Vec2(
+                                    embed.rect.midX,
+                                    max(embed.rect.y + 32, embed.rect.midY - min(embed.rect.height * 0.2, 60))
+                                )
                             }
                     )
 
@@ -2866,16 +2882,6 @@ struct VeritasCanvasPaneView: View {
                 }
                 .frame(width: w, height: h)
                 .clipShape(RoundedRectangle(cornerRadius: 12 * viewport.zoom, style: .continuous))
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
-                        .onEnded { _ in
-                            guard isSel else { return }
-                            longPressCanvasMenuPoint = Vec2(
-                                embed.rect.midX,
-                                max(embed.rect.y + 32, embed.rect.midY - min(embed.rect.height * 0.2, 60))
-                            )
-                        }
-                )
                 .background(
                     RoundedRectangle(cornerRadius: 12 * viewport.zoom, style: .continuous)
                         .fill(palette.cardBackground)
@@ -2896,7 +2902,8 @@ struct VeritasCanvasPaneView: View {
                 }
             }
             .frame(width: w + handlePad * 2, height: h + handlePad * 2)
-            .allowsHitTesting(isSel)
+            // The card is always hit-testable so the inline article/video body can scroll,
+            // navigate, and play. Only the header bar moves the embed.
             .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
             .zIndex(embed.zOrder)
         }
@@ -3552,9 +3559,10 @@ struct VeritasCanvasPaneView: View {
     @ViewBuilder
     var lassoSelectionOverlay: some View {
         // C. Lasso Visual Selection Outline (snug rectangular bounding/transform box around selected elements).
-        // A lone paper/sticker already draws its own rotate/resize box, so the generic
-        // box is suppressed for that case to guarantee only ONE bounding box is visible.
-        if let sRect = shiftedLassoRect, !lassoSelectionIsSingleSticker {
+        // A lone paper/sticker or media embed already draws its own box; the inline
+        // article/video must also stay touch-interactive, so the generic lasso rectangle
+        // (and its transparent drag layer) is suppressed for those cases.
+        if let sRect = shiftedLassoRect, !lassoSelectionIsSingleSticker, !lassoSelectionIsSingleMediaEmbed {
             let tl = viewport.canvasToView(Vec2(sRect.x, sRect.y))
             let w = max(14, CGFloat(sRect.width) * viewport.zoom)
             let h = max(14, CGFloat(sRect.height) * viewport.zoom)

@@ -2014,6 +2014,15 @@ extension VeritasCanvasPaneView {
         lassoSelectionSingleStickerID != nil
     }
 
+    /// True when the lasso selection is exactly one media embed (article/video). The card
+    /// draws its own border/resize handles, and its inline body must stay interactive
+    /// (scroll/navigate/play), so the generic lasso rectangle (whose transparent drag
+    /// layer would otherwise swallow touches) is hidden.
+    var lassoSelectionIsSingleMediaEmbed: Bool {
+        let sets = currentLassoSelectionSets
+        return sets.count == 1 && sets.mediaEmbeds.count == 1
+    }
+
     /// Floating Lasso Capsule Menu with `+` / `−` selection modes
     var lassoActionPill: some View {
         let pillMaxWidth = max(220, containerSize.width - 28)
