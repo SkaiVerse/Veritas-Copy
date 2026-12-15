@@ -2782,9 +2782,10 @@ struct VeritasCanvasPaneView: View {
                         DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
                             .onChanged { val in
                                 focusPane()
-                                // Only the header bar drags the embed. The article/video body below
-                                // stays fully interactive (scroll / navigate / play).
-                                guard !embed.isLocked else { return }
+                                // The header only moves the embed once it is explicitly selected
+                                // (tap the header, or Lasso-select it). Panning, writing, erasing
+                                // and other tools never drag the embed.
+                                guard isSel, !embed.isLocked else { return }
                                 if imageDragStartRect == nil {
                                     pushUndoSnapshot()
                                     imageDragStartRect = embed.rect
@@ -2828,6 +2829,12 @@ struct VeritasCanvasPaneView: View {
                                 )
                             }
                     )
+                    // The header only intercepts touches once the embed is selected. When it
+                    // isn't, taps/drags fall through to the canvas so panning, writing and
+                    // erasing behave normally and never drag the embed. A canvas tap still
+                    // selects the embed (so you can then drag it by the header), exactly like
+                    // Lasso-selecting it.
+                    .allowsHitTesting(isSel)
 
                     Divider().overlay(palette.cardBorder)
 
@@ -2885,6 +2892,7 @@ struct VeritasCanvasPaneView: View {
                 .background(
                     RoundedRectangle(cornerRadius: 12 * viewport.zoom, style: .continuous)
                         .fill(palette.cardBackground)
+                        .allowsHitTesting(false)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 12 * viewport.zoom, style: .continuous)
@@ -2892,6 +2900,7 @@ struct VeritasCanvasPaneView: View {
                             isSel ? (embed.isLocked ? Color.orange : palette.accentBlue) : palette.cardBorder,
                             lineWidth: isSel ? 2.2 : 1
                         )
+                        .allowsHitTesting(false)
                 )
                 .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
                 .position(x: handlePad + w * 0.5, y: handlePad + h * 0.5)
@@ -2902,8 +2911,9 @@ struct VeritasCanvasPaneView: View {
                 }
             }
             .frame(width: w + handlePad * 2, height: h + handlePad * 2)
-            // The card is always hit-testable so the inline article/video body can scroll,
-            // navigate, and play. Only the header bar moves the embed.
+            // The body stays hit-testable so the inline article/video can scroll, navigate and
+            // play. The header bar only intercepts touches (and moves the embed) while the
+            // embed is selected.
             .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
             .zIndex(embed.zOrder)
         }
