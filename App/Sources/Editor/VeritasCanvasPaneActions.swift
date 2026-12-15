@@ -3299,6 +3299,8 @@ extension VeritasCanvasPaneView {
         committedWhiteboardPDFOverrides.removeAll()
         liveStickerTransform = nil
         stickerRotateStartAngle = nil
+        stickerRotateBaseDocument = nil
+        stickerRotateAttachedStrokes = []
         liveWhiteboardPDFRect = nil
         directDraggedStickerID = nil
         directStickerDragDelta = .zero
@@ -7453,6 +7455,67 @@ extension VeritasCanvasPaneView {
         onShowToast("Detached from sticker")
     }
 
+    /// Rotates one stroke's cubic segments around `center` by `deltaAngle` and refreshes its
+    /// bounds. Used by the sticker's live rotation to mirror attached ink into the spatial index
+    /// without copying or re-rendering the whole document every frame.
+    func rotatedCopy(of stroke: InkStroke, deltaAngle: Double, center: Vec2) -> InkStroke {
+        guard abs(deltaAngle) > 1e-6 else { return stroke }
+        var s = stroke
+        let cosA = cos(deltaAngle)
+        let sinA = sin(deltaAngle)
+        @inline(__always) func rot(_ p: Vec2) -> Vec2 {
+            let dx = p.x - center.x
+            let dy = p.y - center.y
+            return Vec2(center.x + dx * cosA - dy * sinA, center.y + dx * sinA + dy * cosA)
+        }
+        for k in s.segments.indices {
+            s.segments[k].p0 = rot(s.segments[k].p0)
+            s.segments[k].cp1 = rot(s.segments[k].cp1)
+            s.segments[k].cp2 = rot(s.segments[k].cp2)
+            s.segments[k].p1 = rot(s.segments[k].p1)
+        }
+        s.recomputeBounds()
+        return s
+    }
+
+    /// Detaches every element whose `parentStickerID` is `stickerID` but whose center has left the
+    /// sticker (it was resized/moved away, or the element drifted off). Keeps a sticker's
+    /// attachments honest: something that is visibly *not* on the sticker must not travel with it.
+    /// Returns whether anything changed.
+    @discardableResult
+    func detachElementsNoLongerOnSticker(stickerID: UUID) -> Bool {
+        guard let sticker = document.stickers.first(where: { $0.id == stickerID }),
+              isPaperCanvasSticker(sticker) else { return false }
+        var changed = false
+        for i in document.strokes.indices where document.strokes[i].parentStickerID == stickerID {
+            if !StickerMiniCanvasAttachmentHelper.stickerContainsCenter(document.strokes[i].bounds, sticker: sticker) {
+                document.strokes[i].parentStickerID = nil
+                changed = true
+            }
+        }
+        for i in document.shapes.indices where document.shapes[i].parentStickerID == stickerID {
+            if !StickerMiniCanvasAttachmentHelper.stickerContainsCenter(document.shapes[i].rect, sticker: sticker) {
+                document.shapes[i].parentStickerID = nil
+                changed = true
+            }
+        }
+        for i in document.textBoxes.indices where document.textBoxes[i].parentStickerID == stickerID {
+            if !StickerMiniCanvasAttachmentHelper.stickerContainsCenter(document.textBoxes[i].rect, sticker: sticker) {
+                document.textBoxes[i].parentStickerID = nil
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    /// Re-syncs a paper sticker's "mini-canvas" attachments after its geometry changed (drag or
+    /// resize): elements now fully resting on the sticker attach, and elements whose center has
+    /// left the sticker detach.
+    func reconcileStickerAttachments(stickerID: UUID) {
+        attachElementsUnderDraggedSticker(stickerID: stickerID)
+        _ = detachElementsNoLongerOnSticker(stickerID: stickerID)
+    }
+
     /// Rotates every element attached (via `parentStickerID`) to `stickerID` by `deltaAngle`
     /// around `center`, in place. Shared by the live preview and the final commit so the committed
     /// geometry exactly matches what the user saw (no post-rotation snap). Returns whether any
@@ -7574,6 +7637,7 @@ extension VeritasCanvasPaneView {
         }
         stickerRotateStartAngle = nil
         stickerRotateBaseDocument = nil
+        stickerRotateAttachedStrokes = []
         stickerRotateLiveAngle = nil
         DispatchQueue.main.async {
             if stickerRotateStartAngle == nil && liveStickerTransform?.id == stickerID {

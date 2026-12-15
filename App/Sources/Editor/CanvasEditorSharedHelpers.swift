@@ -388,6 +388,10 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     /// Incremented by the host after structural page edits (reorder/delete) so
     /// `applyConfig` can force an immediate Metal redraw of the rebuilt stroke set.
     var structureNonce: Int = 0
+    /// Incremented by the host during a live preview that mutates only the spatial index (e.g. a
+    /// Notes sticker's ink-only rotation) so `applyConfig` forces a Metal redraw without the
+    /// document's `modifiedAt` changing.
+    var liveInkNonce: Int = 0
 
     let onViewportChange: (CanvasViewportTransform) -> Void
     let onCommitStroke: (InkStroke) -> Void
@@ -492,6 +496,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
                 ? []
                 : Set(document.pages.indices.filter { document.pages[$0].pdfAssetFilename != nil })
             let structureChanged = coordinator.lastStructureNonce != structureNonce
+            let liveInkChanged = coordinator.lastLiveInkNonce != liveInkNonce
             let needsRedraw = (
                 coordinator.lastDocID != document.id ||
                 coordinator.lastDocModifiedAt != document.modifiedAt ||
@@ -504,9 +509,11 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
                 coordinator.lastTranslation != selectedStrokeTranslation ||
                 coordinator.lastViewport != viewportExternal ||
                 coordinator.lastAudioHighlight != audioPlaybackHighlightTime ||
-                structureChanged
+                structureChanged ||
+                liveInkChanged
             )
             coordinator.lastStructureNonce = structureNonce
+            coordinator.lastLiveInkNonce = liveInkNonce
             coordinator.lastDocID = document.id
             coordinator.lastDocModifiedAt = document.modifiedAt
             let strokeCountChanged = (coordinator.lastStrokeCount != document.strokes.count)
@@ -558,6 +565,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         var lastViewport: CanvasViewportTransform = CanvasViewportTransform()
         var lastAudioHighlight: Double? = nil
         var lastStructureNonce: Int = 0
+        var lastLiveInkNonce: Int = 0
 
         init(parent: InkCanvasViewRepresentable) {
             self.parent = parent
@@ -1303,6 +1311,23 @@ enum StickerMiniCanvasAttachmentHelper {
             if !local.contains(Vec2(lx, ly)) { return false }
         }
         return true
+    }
+
+    /// Whether the element's center lies inside the sticker's rotated frame. Used to re-validate an
+    /// existing attachment: content whose center has left the sticker (it was resized or moved away,
+    /// or the element drifted off) detaches, while content resting on the sticker stays attached
+    /// even when its ink brushes the sticker's edge. A rect's center is invariant under the
+    /// element's own rotation, so no per-element rotation term is needed.
+    static func stickerContainsCenter(_ rect: RectD, sticker: StickerObject) -> Bool {
+        let scx = sticker.rect.midX
+        let scy = sticker.rect.midY
+        let cosS = cos(-sticker.rotation)
+        let sinS = sin(-sticker.rotation)
+        let dx = rect.midX - scx
+        let dy = rect.midY - scy
+        let lx = scx + dx * cosS - dy * sinS
+        let ly = scy + dx * sinS + dy * cosS
+        return sticker.rect.contains(Vec2(lx, ly))
     }
 
     /// The frontmost paper sticker that (a) lies strictly behind the element in z-order and

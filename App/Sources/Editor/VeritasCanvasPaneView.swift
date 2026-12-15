@@ -179,8 +179,19 @@ struct VeritasCanvasPaneView: View {
     /// and its attached children never fall out of sync.
     @State var stickerRotateLiveAngle: Double? = nil
     /// Snapshot of the document captured when a Notes/Tape sticker rotation begins, so attached
-    /// child previews can be re-derived each frame without accumulating rotation error.
+    /// child previews can be re-derived each frame without accumulating rotation error. Only used
+    /// when the sticker also carries attached shapes/text boxes.
     @State var stickerRotateBaseDocument: VeritasDocument? = nil
+    /// Base copies of a paper sticker's attached ink, captured once when a rotate gesture begins.
+    /// The live rotation re-derives every frame from these (so it never drifts) and mirrors the
+    /// result straight into `spatialIndex`, letting Metal redraw the rotating handwriting without
+    /// copying or re-rendering the whole document every frame — which is what made rotating a
+    /// Notes sticker sluggish on large multi-page notes.
+    @State var stickerRotateAttachedStrokes: [InkStroke] = []
+    /// Bumped every frame of that ink-only live rotation to force the Metal canvas to redraw
+    /// (its change detection is otherwise keyed on `document.modifiedAt`, which that path leaves
+    /// untouched until the gesture commits).
+    @State var liveInkRotationNonce: Int = 0
     @State var committedStickerOverrides: [UUID: RectD] = [:]
     @State var committedTextBoxOverrides: [UUID: RectD] = [:]
     @State var directDraggedStickerID: UUID?
@@ -1823,6 +1834,7 @@ struct VeritasCanvasPaneView: View {
                 editingTableCell != nil
             ),
             structureNonce: canvasStructureNonce,
+            liveInkNonce: liveInkRotationNonce,
             onViewportChange: { newViewport in
                 focusPane()
                 pendingPasteCanvasPoint = nil
@@ -2589,6 +2601,12 @@ struct VeritasCanvasPaneView: View {
                                             selectElementAsLasso(stickerID: st.id)
                                         }
                                         pushUndoSnapshot()
+                                        if isPaperCanvasSticker(st) {
+                                            // Clean up stale attachments *before* the children are
+                                            // dragged along, so something that is not actually on the
+                                            // sticker stays put instead of travelling with it.
+                                            _ = detachElementsNoLongerOnSticker(stickerID: st.id)
+                                        }
                                         imageDragStartRect = st.rect
                                     }
                                     if let base = imageDragStartRect {
@@ -2628,7 +2646,10 @@ struct VeritasCanvasPaneView: View {
                                             commitDirectStickerChildDrag(stickerID: draggedID, delta: directStickerDragDelta)
                                             if let movedSticker = document.stickers.first(where: { $0.id == draggedID }),
                                                isPaperCanvasSticker(movedSticker) {
-                                                attachElementsUnderDraggedSticker(stickerID: draggedID)
+                                                // Attach what the sticker now rests on, and detach
+                                                // anything it has pulled clear of, so an element
+                                                // visibly off the sticker stops travelling with it.
+                                                reconcileStickerAttachments(stickerID: draggedID)
                                             }
                                         }
                                         directDraggedStickerID = nil
@@ -2719,7 +2740,29 @@ struct VeritasCanvasPaneView: View {
                             if stickerRotateStartAngle == nil {
                                 pushUndoSnapshot()
                                 stickerRotateStartAngle = currentSticker.rotation
-                                stickerRotateBaseDocument = hasAttachedMiniCanvasItems(stickerID: stickerID) ? document : nil
+                                // Drop any attached element that is no longer actually on the
+                                // sticker before previewing, so ink/shapes tucked just off its
+                                // edge never swing around the sticker when it spins.
+                                _ = detachElementsNoLongerOnSticker(stickerID: stickerID)
+                                if isPaperCanvasSticker(currentSticker) {
+                                    let hasShapeOrBoxChildren = (
+                                        document.shapes.contains { $0.parentStickerID == stickerID && !$0.isLocked } ||
+                                        document.textBoxes.contains { $0.parentStickerID == stickerID && !$0.isLocked }
+                                    )
+                                    if hasShapeOrBoxChildren {
+                                        stickerRotateAttachedStrokes = []
+                                        stickerRotateBaseDocument = document
+                                    } else {
+                                        // Ink-only children: rotate them purely in the spatial
+                                        // index (Metal redraws them live) and leave the document
+                                        // untouched until commit — the fast path.
+                                        stickerRotateAttachedStrokes = document.strokes.filter { $0.parentStickerID == stickerID }
+                                        stickerRotateBaseDocument = nil
+                                    }
+                                } else {
+                                    stickerRotateAttachedStrokes = []
+                                    stickerRotateBaseDocument = hasAttachedMiniCanvasItems(stickerID: stickerID) ? document : nil
+                                }
                             }
                             let dx = Double(val.location.x - centerScreen.x)
                             let dy = Double(val.location.y - centerScreen.y)
@@ -2737,7 +2780,21 @@ struct VeritasCanvasPaneView: View {
 
                             // Live-rotate attached children around the sticker's center so notes/shapes/ink
                             // never "snap" into place once the gesture ends.
-                            if let baseDoc = stickerRotateBaseDocument {
+                            if !stickerRotateAttachedStrokes.isEmpty {
+                                // Fast path (sticker carries only ink): mirror the rotated attached ink
+                                // into the spatial index and ask Metal for a redraw. The document is left
+                                // untouched, so rotating a sticker full of handwriting no longer copies or
+                                // re-renders every element each frame.
+                                let startRot = stickerRotateStartAngle ?? currentSticker.rotation
+                                let center = Vec2(currentSticker.rect.midX, currentSticker.rect.midY)
+                                let delta = rawAngle - startRot
+                                for base in stickerRotateAttachedStrokes {
+                                    spatialIndex.updatePreservingOrder(
+                                        rotatedCopy(of: base, deltaAngle: delta, center: center)
+                                    )
+                                }
+                                liveInkRotationNonce &+= 1
+                            } else if let baseDoc = stickerRotateBaseDocument {
                                 var preview = baseDoc
                                 if let pIdx = preview.stickers.firstIndex(where: { $0.id == stickerID }) {
                                     let startRot = stickerRotateStartAngle ?? currentSticker.rotation
@@ -2826,6 +2883,11 @@ struct VeritasCanvasPaneView: View {
                                let idx = document.stickers.firstIndex(where: { $0.id == sticker.id }) {
                                 committedStickerOverrides[sticker.id] = fin.rect
                                 document.stickers[idx].rect = fin.rect
+                                // Resizing changes which elements still fit on the sticker:
+                                // re-sync attachments so anything it has shrunk away from detaches.
+                                if isPaperCanvasSticker(document.stickers[idx]) {
+                                    reconcileStickerAttachments(stickerID: sticker.id)
+                                }
                             }
                             imageDragStartRect = nil
                             liveStickerTransform = nil
