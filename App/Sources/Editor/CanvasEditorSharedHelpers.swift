@@ -335,7 +335,7 @@ enum VeritasDeepLinkExcerptHelper {
         guard doc.layoutMode != .whiteboard, !doc.pages.isEmpty else { return 0 }
         var cumulativeY = 0.0
         for (idx, page) in doc.pages.enumerated() {
-            let nextY = cumulativeY + page.height + 16.0
+            let nextY = cumulativeY + page.height + VeritasPageLayout.gap
             if pt.y < nextY || idx == doc.pages.count - 1 {
                 return idx
             }
@@ -466,6 +466,9 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.existingTapes = existingTapes
         canvas.layoutMode = layoutMode
         canvas.basePageWidth = basePageWidth
+        canvas.canvasContentHeight = (layoutMode == .whiteboard || layoutMode == .textDocument)
+            ? 0
+            : VeritasPageLayout.contentHeight(pages: document.pages)
         canvas.activeRulerGeometry = activeRulerGeometry
         canvas.activeCompassGeometry = activeCompassGeometry
         canvas.calibrationPreset = calibrationPreset
@@ -910,7 +913,7 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                         }
                     }
                 }
-                cumulativeY += page.height + 16.0
+                cumulativeY += page.height + VeritasPageLayout.gap
             }
         }
     }

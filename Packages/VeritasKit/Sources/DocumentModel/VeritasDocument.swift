@@ -1884,6 +1884,10 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     public var lastViewportX: Double?
     public var lastViewportY: Double?
     public var lastViewportZoom: Double?
+    /// Page-layout schema the stored canvas coordinates were written against.
+    /// `nil` / `0` = legacy 16 pt inter-page gap; `1` = zero-gap joined pages.
+    /// Drives the one-time coordinate migration in `migratePageGapIfNeeded()`.
+    public var pageLayoutVersion: Int?
 
     public init(
         id: UUID = UUID(),
@@ -1920,7 +1924,8 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         inkZOrder: Double = 0.0,
         lastViewportX: Double? = nil,
         lastViewportY: Double? = nil,
-        lastViewportZoom: Double? = nil
+        lastViewportZoom: Double? = nil,
+        pageLayoutVersion: Int? = VeritasPageLayout.currentSchemaVersion
     ) {
         self.id = id
         self.title = title
@@ -1967,6 +1972,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         self.lastViewportX = lastViewportX
         self.lastViewportY = lastViewportY
         self.lastViewportZoom = lastViewportZoom
+        self.pageLayoutVersion = pageLayoutVersion
     }
 
     enum CodingKeys: String, CodingKey {
@@ -1977,6 +1983,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         case pages, strokes, shapes, tapes, textBoxes, images, stickers, mediaEmbeds, audioTracks
         case tables, mindMaps, pins, richBodyRTFData, richBodyPlainText
         case coverSpec, inkZOrder, lastViewportX, lastViewportY, lastViewportZoom
+        case pageLayoutVersion
     }
 
     public init(from decoder: Decoder) throws {
@@ -2016,6 +2023,8 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         lastViewportX = try c.decodeIfPresent(Double.self, forKey: .lastViewportX)
         lastViewportY = try c.decodeIfPresent(Double.self, forKey: .lastViewportY)
         lastViewportZoom = try c.decodeIfPresent(Double.self, forKey: .lastViewportZoom)
+        pageLayoutVersion = try c.decodeIfPresent(Int.self, forKey: .pageLayoutVersion)
+        migratePageGapIfNeeded()
     }
 
     /// Outgoing deep-link excerpt references carried by images and text boxes in this note.
@@ -2026,6 +2035,106 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     /// Outgoing deep-link excerpt references only while the note is active (not trashed).
     public func effectiveOutgoingDeepLinkSources() -> [VeritasDeepLinkSource] {
         deletedAt == nil ? outgoingDeepLinkSources() : []
+    }
+}
+
+// MARK: - Page-Gap Coordinate Migration
+
+public extension VeritasDocument {
+    /// One-time coordinate migration for paged notes written while pages were
+    /// separated by `VeritasPageLayout.legacyGap`.
+    ///
+    /// Element geometry is stored in absolute canvas coordinates, so content on
+    /// page `p` sat `legacyGap * p` points lower than it does in the zero-gap
+    /// layout. Shifting each element up by exactly that amount keeps it aligned
+    /// with its own page. Guarded by `pageLayoutVersion`, so it is idempotent and
+    /// safe to run on every decode (including `.veritasbackup` restores).
+    mutating func migratePageGapIfNeeded() {
+        guard (pageLayoutVersion ?? 0) < VeritasPageLayout.currentSchemaVersion else { return }
+
+        let perPageShift = VeritasPageLayout.legacyGap
+        let isPaged = (layoutMode == .seamless || layoutMode == .singlePage)
+
+        if isPaged && perPageShift != 0 {
+            func dy(forPage pageIndex: Int) -> Double {
+                -perPageShift * Double(max(0, pageIndex))
+            }
+
+            for i in strokes.indices {
+                let d = dy(forPage: strokes[i].pageIndex)
+                guard d != 0, !strokes[i].segments.isEmpty else { continue }
+                for s in strokes[i].segments.indices {
+                    strokes[i].segments[s].p0.y += d
+                    strokes[i].segments[s].cp1.y += d
+                    strokes[i].segments[s].cp2.y += d
+                    strokes[i].segments[s].p1.y += d
+                }
+                strokes[i].recomputeBounds()
+            }
+
+            for i in shapes.indices {
+                let d = dy(forPage: shapes[i].pageIndex)
+                guard d != 0 else { continue }
+                shapes[i].rect.y += d
+                if var vertices = shapes[i].customVertices {
+                    for j in vertices.indices { vertices[j].y += d }
+                    shapes[i].customVertices = vertices
+                }
+                if var start = shapes[i].lineStart { start.y += d; shapes[i].lineStart = start }
+                if var end = shapes[i].lineEnd { end.y += d; shapes[i].lineEnd = end }
+                if var control = shapes[i].controlPoint { control.y += d; shapes[i].controlPoint = control }
+                if var waypoints = shapes[i].orthogonalWaypoints {
+                    for j in waypoints.indices { waypoints[j].y += d }
+                    shapes[i].orthogonalWaypoints = waypoints
+                }
+                for j in shapes[i].erasedPaths.indices {
+                    for k in shapes[i].erasedPaths[j].points.indices {
+                        shapes[i].erasedPaths[j].points[k].y += d
+                    }
+                }
+            }
+
+            for i in tapes.indices {
+                let d = dy(forPage: tapes[i].pageIndex)
+                guard d != 0 else { continue }
+                tapes[i].start.y += d
+                tapes[i].end.y += d
+                for j in tapes[i].points.indices { tapes[i].points[j].y += d }
+            }
+
+            for i in textBoxes.indices { textBoxes[i].rect.y += dy(forPage: textBoxes[i].pageIndex) }
+            for i in images.indices { images[i].rect.y += dy(forPage: images[i].pageIndex) }
+            for i in stickers.indices { stickers[i].rect.y += dy(forPage: stickers[i].pageIndex) }
+            for i in mediaEmbeds.indices { mediaEmbeds[i].rect.y += dy(forPage: mediaEmbeds[i].pageIndex) }
+            for i in tables.indices { tables[i].rect.y += dy(forPage: tables[i].pageIndex) }
+
+            for i in mindMaps.indices {
+                let d = dy(forPage: mindMaps[i].pageIndex)
+                guard d != 0 else { continue }
+                for j in mindMaps[i].nodes.indices { mindMaps[i].nodes[j].position.y += d }
+            }
+
+            for i in pins.indices { pins[i].position.y += dy(forPage: pins[i].pageIndex) }
+
+            // The saved viewport centre is also stored in canvas coordinates.
+            // Re-map it through the page it sat on in the legacy layout so deep
+            // notes reopen at the same relative position.
+            if let centerY = lastViewportY {
+                var legacyTop = 0.0
+                var legacyPage = 0
+                for (idx, page) in pages.enumerated() {
+                    let nextTop = legacyTop + page.height + perPageShift
+                    if centerY < nextTop || idx == pages.count - 1 {
+                        legacyPage = idx
+                        break
+                    }
+                    legacyTop = nextTop
+                }
+                lastViewportY = centerY + dy(forPage: legacyPage)
+            }
+        }
+
+        pageLayoutVersion = VeritasPageLayout.currentSchemaVersion
     }
 }
 

@@ -1239,7 +1239,7 @@ public struct PageManagerDrawer: View {
             snap.pdfSnapshots.append(
                 PageManagerPageSnapshot(
                     page: page,
-                    yOffset: offsets[page.index] ?? (Double(page.index) * (page.height + 16.0)),
+                    yOffset: offsets[page.index] ?? (Double(page.index) * (page.height + VeritasPageLayout.gap)),
                     strokes: [],
                     shapes: [],
                     textBoxes: [],
@@ -1263,7 +1263,7 @@ public struct PageManagerDrawer: View {
     private func snapshot(for page: VeritasPage, yOffsets: [Int: Double]) -> PageManagerPageSnapshot {
         PageManagerPageSnapshot(
             page: page,
-            yOffset: yOffsets[page.index] ?? (Double(page.index) * (page.height + 16.0)),
+            yOffset: yOffsets[page.index] ?? (Double(page.index) * (page.height + VeritasPageLayout.gap)),
             strokes: document.strokes.filter { $0.pageIndex == page.index },
             shapes: document.shapes.filter { $0.pageIndex == page.index },
             textBoxes: document.textBoxes.filter { $0.pageIndex == page.index },
@@ -1347,7 +1347,7 @@ public struct PageManagerDrawer: View {
         var cleanPages: [VeritasPage] = []
         for (oldIndex, page) in oldPages.enumerated() {
             if ids.contains(page.id) {
-                removedHeightBefore += page.height + 16.0
+                removedHeightBefore += page.height + VeritasPageLayout.gap
                 continue
             }
             oldToNew[oldIndex] = newIndex
@@ -1860,7 +1860,7 @@ public struct PageManagerDrawer: View {
         pageContent: [Int: PageDrawerPageContent],
         isInsideFolder: Bool
     ) -> some View {
-        let yOff = yOffsets[page.index] ?? (Double(page.index) * (page.height + 16.0))
+        let yOff = yOffsets[page.index] ?? (Double(page.index) * (page.height + VeritasPageLayout.gap))
         let content = pageContent[page.index] ?? PageDrawerPageContent()
         let isSelected = selectedPageIDs.contains(page.id)
         let titleText: String = {
@@ -2044,8 +2044,8 @@ public struct PageManagerDrawer: View {
         let offsets = computePageYOffsets()
         var insertY = insertIdx < doc.pages.count
             ? (offsets[insertIdx] ?? 0)
-            : doc.pages.reduce(0.0) { $0 + $1.height + 16.0 }
-        let deltaY = snapshots.reduce(0.0) { $0 + $1.page.height + 16.0 }
+            : doc.pages.reduce(0.0) { $0 + $1.height + VeritasPageLayout.gap }
+        let deltaY = snapshots.reduce(0.0) { $0 + $1.page.height + VeritasPageLayout.gap }
         shiftContent(fromPageIndex: insertIdx, deltaPages: snapshots.count, deltaY: deltaY, into: &doc)
 
         for (offset, snap) in snapshots.enumerated() {
@@ -2054,7 +2054,7 @@ public struct PageManagerDrawer: View {
             newPage.index = insertIdx + offset
             doc.pages.insert(newPage, at: insertIdx + offset)
             appendPageContent(snap, pageIndex: newPage.index, offset: Vec2(0, insertY - snap.yOffset), into: &doc)
-            insertY += newPage.height + 16.0
+            insertY += newPage.height + VeritasPageLayout.gap
         }
         document = doc
         finishMutation(newCurrentPage: insertIdx)
@@ -2246,7 +2246,7 @@ public struct PageManagerDrawer: View {
         var runY = 0.0
         for (idx, page) in remaining.enumerated() {
             newOffsets[idx] = runY
-            runY += page.height + 16.0
+            runY += page.height + VeritasPageLayout.gap
         }
         var newIndexByOldIndex: [Int: Int] = [:]
         var oldIndexByID: [UUID: Int] = [:]
@@ -2564,7 +2564,7 @@ public struct PageManagerDrawer: View {
                     snap.pdfSnapshots.append(
                         PageManagerPageSnapshot(
                             page: page,
-                            yOffset: snap.pageYOffsets[page.index] ?? (Double(page.index) * (page.height + 16.0)),
+                            yOffset: snap.pageYOffsets[page.index] ?? (Double(page.index) * (page.height + VeritasPageLayout.gap)),
                             strokes: [], shapes: [], textBoxes: [], images: [], stickers: [],
                             mediaEmbeds: [], tapes: [], tables: [], mindMaps: [], pins: []
                         )
@@ -2875,7 +2875,7 @@ public struct PageManagerDrawer: View {
         // stale `page.index` stored on old or imported documents.
         for (pos, p) in document.pages.enumerated() {
             map[pos] = runY
-            runY += p.height + 16.0
+            runY += p.height + VeritasPageLayout.gap
         }
         return map
     }

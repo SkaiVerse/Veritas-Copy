@@ -342,7 +342,7 @@ public enum PDFAndExportManager {
                 importedPages[i].index = startIdx + i
                 importedPages[i].originX = startX
                 importedPages[i].originY = runY
-                runY += importedPages[i].height + 16.0
+                runY += importedPages[i].height + VeritasPageLayout.gap
             }
             document.pages.append(contentsOf: importedPages)
             return startIdx
@@ -360,7 +360,7 @@ public enum PDFAndExportManager {
         }
 
         let deltaPages = importedPages.count
-        let deltaY = importedPages.reduce(0.0) { $0 + $1.height + 16.0 }
+        let deltaY = importedPages.reduce(0.0) { $0 + $1.height + VeritasPageLayout.gap }
 
         if insertIdx < document.pages.count {
             for idx in document.strokes.indices where document.strokes[idx].pageIndex >= insertIdx {
@@ -682,7 +682,7 @@ public enum PDFAndExportManager {
             for (idx, page) in document.pages.enumerated() {
                 let pageH = page.height
                 if skipBlankPages && hasAnyNonEmpty && isPageEmpty(idx, in: document) {
-                    cumulativeY += pageH + 16.0
+                    cumulativeY += pageH + VeritasPageLayout.gap
                     continue
                 }
                 let pageRect = CGRect(x: 0, y: 0, width: page.width, height: page.height)
@@ -770,7 +770,7 @@ public enum PDFAndExportManager {
                 )
                 if extra != 0 { cg.restoreGState() }
 
-                cumulativeY += page.height + 16.0
+                cumulativeY += page.height + VeritasPageLayout.gap
             }
         }
     }
@@ -779,7 +779,7 @@ public enum PDFAndExportManager {
         var y = 0.0
         for i in 0..<pageIndex {
             guard i < document.pages.count else { break }
-            y += document.pages[i].height + 16.0
+            y += document.pages[i].height + VeritasPageLayout.gap
         }
         return y
     }
@@ -2851,7 +2851,7 @@ public enum PDFAndExportManager {
         }
         var cumY = 0.0
         for i in 0..<pageIndex {
-            cumY += document.pages[i].height + 16.0
+            cumY += document.pages[i].height + VeritasPageLayout.gap
         }
         return RectD(x: 0, y: cumY, width: page.width, height: page.height)
     }

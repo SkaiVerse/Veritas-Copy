@@ -260,7 +260,8 @@ extension VeritasCanvasPaneView {
         let oy = size.height * 0.45 - CGFloat(cy) * z
         viewport = clampedViewport(
             CanvasViewportTransform(offset: CGPoint(x: ox, y: oy), zoom: z),
-            containerWidth: size.width
+            containerWidth: size.width,
+            containerHeight: size.height
         )
         if document.layoutMode != .whiteboard {
             currentPageIndex = pageIndex(at: Vec2(cx, cy))
@@ -3033,7 +3034,7 @@ extension VeritasCanvasPaneView {
         currentPageIndex = pageIndex
         var yOffset = 0.0
         for i in 0..<pageIndex {
-            yOffset += document.pages[i].height + 16.0
+            yOffset += document.pages[i].height + VeritasPageLayout.gap
         }
         let p = document.pages[pageIndex]
         let hitRect = RectD(
@@ -3230,7 +3231,7 @@ extension VeritasCanvasPaneView {
         onShowToast("Returned to Origin")
     }
 
-    func clampedViewport(_ vp: CanvasViewportTransform, containerWidth: CGFloat) -> CanvasViewportTransform {
+    func clampedViewport(_ vp: CanvasViewportTransform, containerWidth: CGFloat, containerHeight: CGFloat? = nil) -> CanvasViewportTransform {
         guard document.layoutMode != .whiteboard, containerWidth > 60 else { return vp }
         let baseW = CGFloat(document.pages.first?.width ?? document.paperSize.pointSize.width)
         let scaledW = max(100, baseW) * vp.zoom
@@ -3241,6 +3242,19 @@ extension VeritasCanvasPaneView {
             let minX = containerWidth - scaledW - 24.0
             let maxX: CGFloat = 24.0
             out.offset.x = min(max(out.offset.x, minX), maxX)
+        }
+        let viewH = containerHeight ?? containerSize.height
+        if viewH > 60 {
+            let contentH = VeritasPageLayout.contentHeight(pages: document.pages)
+            if contentH > 0 {
+                let clampedY = VeritasPageLayout.clampedVerticalOffset(
+                    Double(out.offset.y),
+                    contentHeight: contentH,
+                    zoom: Double(vp.zoom),
+                    viewportHeight: Double(viewH)
+                )
+                out.offset.y = CGFloat(clampedY)
+            }
         }
         return out
     }
@@ -3275,7 +3289,7 @@ extension VeritasCanvasPaneView {
             viewport.zoom = max(0.55, (size.width - 40.0) / baseW)
         }
         let cx = centeredOffsetX(for: size.width, zoom: viewport.zoom)
-        viewport = clampedViewport(CanvasViewportTransform(offset: CGPoint(x: cx, y: 76), zoom: viewport.zoom), containerWidth: size.width)
+        viewport = clampedViewport(CanvasViewportTransform(offset: CGPoint(x: cx, y: 76), zoom: viewport.zoom), containerWidth: size.width, containerHeight: size.height)
     }
 
     /// Returns exact paper sheet bounds for non-whiteboard documents (`nil` for whiteboard or outside paper).
@@ -3287,7 +3301,7 @@ extension VeritasCanvasPaneView {
             if rect.contains(canvasPoint) {
                 return rect
             }
-            cumulativeY += page.height + 16.0
+            cumulativeY += page.height + VeritasPageLayout.gap
         }
         return nil
     }
@@ -3401,7 +3415,7 @@ extension VeritasCanvasPaneView {
         guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return 0 }
         var cumulativeY = 0.0
         for (idx, page) in document.pages.enumerated() {
-            let nextY = cumulativeY + page.height + 16.0
+            let nextY = cumulativeY + page.height + VeritasPageLayout.gap
             if canvasPoint.y < nextY || idx == document.pages.count - 1 {
                 return idx
             }
@@ -3415,7 +3429,7 @@ extension VeritasCanvasPaneView {
         let safeIdx = max(0, min(idx, document.pages.count - 1))
         var cumulativeY = 0.0
         for i in 0..<safeIdx {
-            cumulativeY += document.pages[i].height + 16.0
+            cumulativeY += document.pages[i].height + VeritasPageLayout.gap
         }
         let page = document.pages[safeIdx]
         return RectD(x: 0, y: cumulativeY, width: page.width, height: page.height)
@@ -3450,7 +3464,8 @@ extension VeritasCanvasPaneView {
     }
 
     /// Snaps a dropped lasso translation onto the target page nearest the
-    /// selection's center so elements never land in the 16pt inter-page gap.
+    /// selection's center so elements always land fully on a page sheet
+    /// (never hanging off the outer page edges).
     func clampedLassoDropTranslation(_ translation: Vec2) -> Vec2 {
         guard document.layoutMode != .whiteboard,
               !document.pages.isEmpty,
@@ -3585,7 +3600,7 @@ extension VeritasCanvasPaneView {
         currentPageIndex = index
         var yOffset = 0.0
         for i in 0..<index {
-            yOffset += document.pages[i].height + 16.0
+            yOffset += document.pages[i].height + VeritasPageLayout.gap
         }
         let cx = centeredOffsetX(for: containerSize.width)
         let target = CGPoint(x: cx, y: 76 - CGFloat(yOffset) * viewport.zoom)
@@ -6602,7 +6617,7 @@ extension VeritasCanvasPaneView {
                 : max(0, min(currentPageIndex, max(0, document.pages.count - 1)))
             var cumulativeY = 0.0
             for i in 0..<targetPage {
-                cumulativeY += document.pages[i].height + 16.0
+                cumulativeY += document.pages[i].height + VeritasPageLayout.gap
             }
             let pageW = document.pages.indices.contains(targetPage) ? document.pages[targetPage].width : 612.0
             let pageH = document.pages.indices.contains(targetPage) ? document.pages[targetPage].height : 792.0
@@ -6832,7 +6847,8 @@ extension VeritasCanvasPaneView {
         let cy = size.height * 0.45 - CGFloat(rect.midY) * targetZoom
         let targetVP = clampedViewport(
             CanvasViewportTransform(offset: CGPoint(x: cx, y: cy), zoom: targetZoom),
-            containerWidth: size.width
+            containerWidth: size.width,
+            containerHeight: size.height
         )
         if animated {
             withAnimation(.easeOut(duration: 0.25)) {
@@ -6855,7 +6871,7 @@ extension VeritasCanvasPaneView {
         }
         var cumY = 0.0
         for i in 0..<index {
-            cumY += document.pages[i].height + 16.0
+            cumY += document.pages[i].height + VeritasPageLayout.gap
         }
         return RectD(x: 0.0, y: cumY, width: page.width, height: page.height)
     }
@@ -7671,7 +7687,8 @@ extension VeritasCanvasPaneView {
         withAnimation(.easeInOut(duration: 0.28)) {
             viewport = clampedViewport(
                 CanvasViewportTransform(offset: CGPoint(x: ox, y: oy), zoom: targetZoom),
-                containerWidth: containerSize.width
+                containerWidth: containerSize.width,
+                containerHeight: containerSize.height
             )
         }
         if document.layoutMode != .whiteboard {

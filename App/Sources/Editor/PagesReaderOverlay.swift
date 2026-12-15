@@ -938,7 +938,7 @@ struct PagesReaderOverlay: View {
         var y = 0.0
         for i in 0..<pageIndex {
             guard i < document.pages.count else { break }
-            y += document.pages[i].height + 16.0
+            y += document.pages[i].height + VeritasPageLayout.gap
         }
         let p = (pageIndex >= 0 && pageIndex < document.pages.count) ? document.pages[pageIndex] : VeritasPage(index: pageIndex)
         return RectD(x: 0, y: y, width: p.width, height: p.height)

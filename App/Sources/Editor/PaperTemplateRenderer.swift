@@ -139,7 +139,7 @@ public struct PaperCanvasUnderlayView: View {
                             ctx.stroke(Path(pageRect), with: .color(palette.cardBorder), lineWidth: 1.0)
                         }
 
-                        cumulativeY += page.height + 16.0
+                        cumulativeY += page.height + VeritasPageLayout.gap
                     }
                 }
             }
@@ -191,7 +191,7 @@ public struct PaperCanvasUnderlayView: View {
                             ctx.stroke(Path(roundedRect: highlightRect, cornerRadius: 4), with: .color(colors.stroke), lineWidth: 2.5)
                             break
                         }
-                        cumulativeY += page.height + 16.0
+                        cumulativeY += page.height + VeritasPageLayout.gap
                     }
                 }
             }
@@ -1526,7 +1526,7 @@ public struct PaperBackgroundFillLayer: View {
                     if pageRect.intersects(CGRect(origin: .zero, size: size)) {
                         ctx.fill(Path(pageRect), with: .color(effectivePaperBackground))
                     }
-                    cumulativeY += page.height + 16.0
+                    cumulativeY += page.height + VeritasPageLayout.gap
                 }
             }
         }

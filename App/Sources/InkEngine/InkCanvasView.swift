@@ -367,6 +367,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public var existingTapes: [TapeStrip] = []
     public var layoutMode: CanvasLayoutMode = .seamless
     public var basePageWidth: Double = 612.0
+    /// Total height of the stacked pages in canvas space. Used to keep the page
+    /// on screen instead of letting it scroll entirely off the viewport.
+    public var canvasContentHeight: Double = 0
 
     public var calibrationPreset: InkCalibrationPreset = .veritasDefault
     public var settings: VeritasSettings = VeritasSettings()
@@ -1969,6 +1972,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public func clampedViewport(_ vp: CanvasViewportTransform) -> CanvasViewportTransform {
         guard layoutMode != .whiteboard else { return vp }
         let viewW = max(bounds.width, 1)
+        let viewH = max(bounds.height, 1)
         let scaledW = CGFloat(max(basePageWidth, 100.0)) * vp.zoom
         var out = vp
         if scaledW <= viewW - 12.0 {
@@ -1977,6 +1981,15 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             let minX = viewW - scaledW - 24.0
             let maxX: CGFloat = 24.0
             out.offset.x = min(max(out.offset.x, minX), maxX)
+        }
+        if canvasContentHeight > 0, viewH > 60 {
+            let clampedY = VeritasPageLayout.clampedVerticalOffset(
+                Double(out.offset.y),
+                contentHeight: canvasContentHeight,
+                zoom: Double(vp.zoom),
+                viewportHeight: Double(viewH)
+            )
+            out.offset.y = CGFloat(clampedY)
         }
         return out
     }

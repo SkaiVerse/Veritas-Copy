@@ -364,7 +364,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         guard document.layoutMode != .whiteboard, pageIndex > 0 else { return 0.0 }
         var y = 0.0
         for i in 0..<min(pageIndex, document.pages.count) {
-            y += document.pages[i].height + 16.0
+            y += document.pages[i].height + VeritasPageLayout.gap
         }
         return y
     }
@@ -376,7 +376,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             guard document.layoutMode != .whiteboard, pageIndex > 0 else { return 0.0 }
             var y = 0.0
             for i in 0..<pageIndex {
-                y += document.pages[i].height + 16.0
+                y += document.pages[i].height + VeritasPageLayout.gap
             }
             return y
         }()
