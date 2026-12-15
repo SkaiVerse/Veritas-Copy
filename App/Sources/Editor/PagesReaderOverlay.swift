@@ -147,6 +147,21 @@ struct PagesReaderOverlay: View {
     @State private var readerToastMessage: String?
     @State private var readerToastTask: Task<Void, Never>?
 
+    // Reading Mode pinch-to-zoom & pan (1.0 == fit-to-screen).
+    @State private var readerZoom: CGFloat = 1
+    @State private var readerZoomBase: CGFloat = 1
+    @State private var readerPanBase: CGSize = .zero
+    @State private var isReaderPanning = false
+    @GestureState private var isReaderPinchGestureActive = false
+    @State private var suppressReaderSwipeUntil: Date = .distantPast
+
+    // PDF Table of Contents (outline) drawer.
+    @State private var showOutline = false
+    @State private var outlineNodes: [ReaderOutlineNode] = []
+    @State private var outlineBuilt = false
+
+    private static let readerMaxZoom: CGFloat = 5.0
+
     private var pageCount: Int { max(document.pages.count, 1) }
     private var safePage: Int { max(0, min(currentPage, pageCount - 1)) }
 
@@ -212,11 +227,36 @@ struct PagesReaderOverlay: View {
                                 )
                         )
                         .gesture(
-                            DragGesture(minimumDistance: 24, coordinateSpace: .local)
-                                .onEnded { value in
+                            // While zoomed in, a drag pans the page instead of turning it;
+                            // at fit scale the original horizontal page-turn swipe is kept.
+                            DragGesture(minimumDistance: 20, coordinateSpace: .local)
+                                .onChanged { value in
                                     guard mode == .reading,
+                                          readerZoom > 1.001,
+                                          !isReaderPinchGestureActive,
                                           !isDraggingSelectionAnchor,
                                           !isAnchorDragGestureActive else { return }
+                                    if !isReaderPanning {
+                                        isReaderPanning = true
+                                        readerPanBase = pdfViewBridge.containerView?.currentPan ?? .zero
+                                    }
+                                    let proposed = CGSize(
+                                        width: readerPanBase.width + value.translation.width,
+                                        height: readerPanBase.height + value.translation.height
+                                    )
+                                    pdfViewBridge.containerView?.setPan(proposed)
+                                    refreshReaderSelectionScreenRects()
+                                }
+                                .onEnded { value in
+                                    isReaderPanning = false
+                                    guard mode == .reading,
+                                          !isDraggingSelectionAnchor,
+                                          !isAnchorDragGestureActive,
+                                          Date() >= suppressReaderSwipeUntil else { return }
+                                    if readerZoom > 1.001 {
+                                        refreshReaderSelectionScreenRects()
+                                        return
+                                    }
                                     let dx = value.translation.width
                                     let dy = value.translation.height
                                     guard abs(dx) > abs(dy) * 1.15 else { return }
@@ -228,6 +268,34 @@ struct PagesReaderOverlay: View {
                                     } else {
                                         goToPreviousPageOrSpread(isTwoPageSpread: isTwoPageSpread)
                                     }
+                                }
+                        )
+                        .simultaneousGesture(
+                            MagnifyGesture(minimumScaleDelta: 0.01)
+                                .updating($isReaderPinchGestureActive) { _, state, _ in
+                                    state = true
+                                }
+                                .onChanged { value in
+                                    guard mode == .reading else { return }
+                                    isReaderPanning = false
+                                    suppressReaderSwipeUntil = Date().addingTimeInterval(0.35)
+                                    let target = min(
+                                        Self.readerMaxZoom,
+                                        max(1, readerZoomBase * value.magnification)
+                                    )
+                                    readerZoom = target
+                                    pdfViewBridge.containerView?.setZoom(target)
+                                    refreshReaderSelectionScreenRects()
+                                }
+                                .onEnded { _ in
+                                    guard mode == .reading else { return }
+                                    readerZoomBase = readerZoom
+                                    if readerZoom <= 1.02 {
+                                        readerZoom = 1
+                                        readerZoomBase = 1
+                                        pdfViewBridge.containerView?.resetZoom()
+                                    }
+                                    refreshReaderSelectionScreenRects()
                                 }
                         )
                 }
@@ -281,6 +349,10 @@ struct PagesReaderOverlay: View {
                     overview(isTwoPageSpread: isTwoPageSpread)
                 }
 
+                if showOutline {
+                    outlineDrawer(isTwoPageSpread: isTwoPageSpread, containerWidth: geo.size.width)
+                }
+
                 // Hardware keyboard left/right arrow navigation even when chrome is auto-hidden
                 HStack(spacing: 0) {
                     Button("") { goToPreviousPageOrSpread(isTwoPageSpread: isTwoPageSpread) }
@@ -295,6 +367,7 @@ struct PagesReaderOverlay: View {
             .coordinateSpace(name: "PagesReaderSpace")
             .onChange(of: isTwoPageSpread) { _, _ in
                 clearReaderSelection()
+                resetReaderZoom()
             }
             .onChange(of: geo.size) { _, _ in
                 if readerSelection != nil {
@@ -307,6 +380,7 @@ struct PagesReaderOverlay: View {
         }
         .onChange(of: currentPage) { _, _ in
             clearReaderSelection()
+            resetReaderZoom()
             if showChrome {
                 scheduleAutoHide()
             }
@@ -356,6 +430,16 @@ struct PagesReaderOverlay: View {
                 } icon: {
                     ToolbarVectorIcon.pointer
                         .scaleEffect(0.85)
+                }
+
+                if mode == .reading && readerZoom > 1.001 {
+                    chromeButton("arrow.up.left.and.arrow.down.right", help: "Reset Zoom") {
+                        resetReaderZoom()
+                    }
+                }
+
+                if mode == .reading && hasPDFPages {
+                    chromeButton("list.bullet.indent", help: "Table of Contents") { openOutline() }
                 }
 
                 chromeButton("square.grid.2x2", help: "Page Overview") { showOverview = true }
@@ -486,6 +570,212 @@ struct PagesReaderOverlay: View {
         }
         .transition(.opacity)
         .zIndex(30)
+    }
+
+    // MARK: - PDF Table of Contents (Outline Drawer)
+
+    private var hasPDFPages: Bool {
+        document.pages.contains { $0.pdfAssetFilename?.isEmpty == false }
+    }
+
+    private func openOutline() {
+        if !outlineBuilt {
+            outlineBuilt = true
+            outlineNodes = buildReaderOutline()
+        }
+        withAnimation(.easeInOut(duration: 0.18)) {
+            showOutline = true
+        }
+    }
+
+    /// Reads each source PDF's embedded outline (`PDFOutline`) and maps every
+    /// destination PDF page back to the note's page index, so tapping an entry
+    /// jumps straight to that page. Notes built from several PDFs are grouped.
+    private func buildReaderOutline() -> [ReaderOutlineNode] {
+        var orderedFilenames: [String] = []
+        var seenFilenames = Set<String>()
+        for page in document.pages {
+            guard let name = page.pdfAssetFilename, !name.isEmpty else { continue }
+            if seenFilenames.insert(name).inserted { orderedFilenames.append(name) }
+        }
+        guard !orderedFilenames.isEmpty else { return [] }
+
+        var perFile: [(name: String, display: String, nodes: [ReaderOutlineNode])] = []
+
+        for (fileIdx, filename) in orderedFilenames.enumerated() {
+            guard let pdfDoc = PagesReaderPDFCache.sourcePDF(forFilename: filename, assetDirectory: assetDirectory),
+                  let root = pdfDoc.outlineRoot,
+                  root.numberOfChildren > 0 else { continue }
+
+            let filePageOffsets = document.pages.enumerated()
+                .filter { $0.element.pdfAssetFilename == filename }
+                .map { $0.offset }
+            let firstFilePage = filePageOffsets.first
+
+            func veritasIndex(forPDFIndex pdfIdx: Int) -> Int? {
+                if let exact = document.pages.firstIndex(where: {
+                    $0.pdfAssetFilename == filename && $0.pdfPageIndex == pdfIdx
+                }) {
+                    return exact
+                }
+                // Fallback for notes whose pages were trimmed/reordered: walk the
+                // file's contiguous page run sequentially when it still lines up.
+                if let first = firstFilePage {
+                    let seq = first + pdfIdx
+                    if seq >= 0, seq < document.pages.count,
+                       document.pages[seq].pdfAssetFilename == filename {
+                        return seq
+                    }
+                }
+                return nil
+            }
+
+            func pdfPageIndex(for outline: PDFOutline) -> Int? {
+                let destination = outline.destination
+                    ?? (outline.action as? PDFActionGoTo)?.destination
+                guard let destPage = destination?.page else { return nil }
+                let idx = pdfDoc.index(for: destPage)
+                return idx == NSNotFound ? nil : idx
+            }
+
+            var budget = 1500
+
+            func makeNode(from outline: PDFOutline, path: String) -> ReaderOutlineNode? {
+                guard budget > 0 else { return nil }
+                budget -= 1
+
+                let label = (outline.label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let mapped = pdfPageIndex(for: outline).flatMap { veritasIndex(forPDFIndex: $0) }
+
+                var children: [ReaderOutlineNode] = []
+                let childCount = outline.numberOfChildren
+                if childCount > 0 {
+                    for i in 0..<childCount {
+                        guard budget > 0, let child = outline.child(at: i),
+                              let childNode = makeNode(from: child, path: "\(path).\(i)") else { continue }
+                        children.append(childNode)
+                    }
+                }
+
+                if label.isEmpty && mapped == nil && children.isEmpty { return nil }
+                return ReaderOutlineNode(
+                    id: path,
+                    title: label,
+                    pageIndex: mapped,
+                    children: children
+                )
+            }
+
+            var nodes: [ReaderOutlineNode] = []
+            let rootCount = root.numberOfChildren
+            for i in 0..<rootCount {
+                guard budget > 0, let child = root.child(at: i),
+                      let node = makeNode(from: child, path: "\(fileIdx).\(i)") else { continue }
+                nodes.append(node)
+            }
+            guard !nodes.isEmpty else { continue }
+
+            let displayName = document.pages.first(where: { $0.pdfAssetFilename == filename })?
+                .pdfDisplayName?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            perFile.append((name: filename, display: (displayName?.isEmpty == false ? displayName! : filename), nodes: nodes))
+        }
+
+        if perFile.count > 1 {
+            return perFile.map { file in
+                ReaderOutlineNode(id: "file-\(file.name)", title: file.display, pageIndex: nil, children: file.nodes)
+            }
+        }
+        return perFile.first?.nodes ?? []
+    }
+
+    @ViewBuilder
+    private func outlineDrawer(isTwoPageSpread: Bool, containerWidth: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "list.bullet.indent")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.accentBlue)
+                    Text("Contents")
+                        .font(.headline)
+                        .foregroundStyle(palette.primaryText)
+                    Spacer(minLength: 8)
+                    chromeButton("xmark") { showOutline = false }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 10)
+
+                Divider().opacity(0.35)
+
+                if outlineNodes.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "list.bullet.indent")
+                            .font(.system(size: 30))
+                            .foregroundStyle(palette.secondaryText)
+                        Text("No table of contents")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.primaryText)
+                        Text("This PDF doesn't include an embedded outline.")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryText)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 44)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 1) {
+                            ForEach(outlineNodes) { node in
+                                ReaderOutlineRow(
+                                    node: node,
+                                    palette: palette,
+                                    depth: 0,
+                                    initiallyExpanded: true
+                                ) { pageIndex in
+                                    showOutline = false
+                                    clearReaderSelection()
+                                    goTo(pageIndex)
+                                    showReaderToast("Page \(pageIndex + 1)")
+                                }
+                            }
+                        }
+                        .padding(.vertical, 8)
+                    }
+                }
+            }
+            .frame(width: min(360, max(240, containerWidth * 0.86)))
+            .frame(maxHeight: 620)
+            .background(palette.pillBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(palette.pillBorder, lineWidth: 1))
+            .shadow(color: .black.opacity(0.28), radius: 16, y: 6)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, isTwoPageSpread ? 26 : 18)
+        .padding(.vertical, 44)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            Color.black.opacity(0.38)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { showOutline = false }
+        )
+        .transition(.opacity)
+        .zIndex(32)
+    }
+
+    // MARK: - Zoom Helpers
+
+    private func resetReaderZoom() {
+        readerZoom = 1
+        readerZoomBase = 1
+        readerPanBase = .zero
+        isReaderPanning = false
+        pdfViewBridge.containerView?.resetZoom()
     }
 
     // MARK: - Navigation & Chrome Behavior
@@ -1639,6 +1929,96 @@ private struct ReaderTextSelection {
     }
 }
 
+private struct ReaderOutlineNode: Identifiable {
+    let id: String
+    let title: String
+    let pageIndex: Int?
+    let children: [ReaderOutlineNode]
+}
+
+private struct ReaderOutlineRow: View {
+    let node: ReaderOutlineNode
+    let palette: VeritasThemePalette
+    let depth: Int
+    let onSelect: (Int) -> Void
+
+    @State private var isExpanded: Bool
+
+    init(
+        node: ReaderOutlineNode,
+        palette: VeritasThemePalette,
+        depth: Int,
+        initiallyExpanded: Bool = false,
+        onSelect: @escaping (Int) -> Void
+    ) {
+        self.node = node
+        self.palette = palette
+        self.depth = depth
+        self.onSelect = onSelect
+        _isExpanded = State(initialValue: initiallyExpanded)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                if node.children.isEmpty {
+                    Color.clear.frame(width: 18, height: 18)
+                } else {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) { isExpanded.toggle() }
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(palette.secondaryText)
+                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isExpanded ? "Collapse" : "Expand")
+                }
+
+                Button {
+                    if let pageIndex = node.pageIndex { onSelect(pageIndex) }
+                } label: {
+                    Text(node.title.isEmpty ? "Untitled" : node.title)
+                        .font(.system(size: 14, weight: depth == 0 ? .semibold : .regular))
+                        .foregroundStyle(node.pageIndex != nil ? palette.primaryText : palette.secondaryText)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(node.pageIndex == nil)
+
+                if let pageIndex = node.pageIndex {
+                    Text("\(pageIndex + 1)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(palette.secondaryText)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(palette.pillBorder.opacity(0.22), in: Capsule())
+                }
+            }
+            .padding(.leading, 12 + CGFloat(depth) * 14)
+            .padding(.trailing, 12)
+            .padding(.vertical, 6)
+
+            if isExpanded {
+                ForEach(node.children) { child in
+                    ReaderOutlineRow(
+                        node: child,
+                        palette: palette,
+                        depth: depth + 1,
+                        initiallyExpanded: false,
+                        onSelect: onSelect
+                    )
+                }
+            }
+        }
+    }
+}
+
 private final class ReaderPDFViewBridge {
     weak var containerView: ReaderSpreadContainerView?
 
@@ -1740,6 +2120,12 @@ private final class ReaderAnnotationOverlayView: UIView {
     private var assetDirectory: URL?
     private var contentMatchesTheme: Bool = true
 
+    /// Where the (zoomed) PDF page's top-left sits relative to this view's bounds,
+    /// and how large the whole page renders. When zoomed in the overlay is clipped
+    /// to the visible viewport, so drawing is offset by `pageOriginInOverlay`.
+    private var pageOriginInOverlay: CGPoint = .zero
+    private var pageDisplaySize: CGSize = .zero
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
@@ -1764,6 +2150,16 @@ private final class ReaderAnnotationOverlayView: UIView {
         setNeedsDisplay()
     }
 
+    func updateRenderGeometry(pageOrigin: CGPoint, displaySize: CGSize) {
+        guard pageOrigin.x.isFinite, pageOrigin.y.isFinite,
+              displaySize.width.isFinite, displaySize.height.isFinite else { return }
+        if pageOriginInOverlay != pageOrigin || pageDisplaySize != displaySize {
+            pageOriginInOverlay = pageOrigin
+            pageDisplaySize = displaySize
+            setNeedsDisplay()
+        }
+    }
+
     override func draw(_ rect: CGRect) {
         guard let cg = UIGraphicsGetCurrentContext(),
               let document,
@@ -1775,9 +2171,15 @@ private final class ReaderAnnotationOverlayView: UIView {
         let pageW = max(1.0, page.width)
         let pageH = max(1.0, page.height)
 
+        let displaySize = (pageDisplaySize.width > 1 && pageDisplaySize.height > 1)
+            ? pageDisplaySize
+            : bounds.size
+        let origin = (pageDisplaySize.width > 1) ? pageOriginInOverlay : .zero
+
         cg.saveGState()
         cg.clip(to: bounds)
-        cg.scaleBy(x: bounds.width / CGFloat(pageW), y: bounds.height / CGFloat(pageH))
+        cg.translateBy(x: origin.x, y: origin.y)
+        cg.scaleBy(x: displaySize.width / CGFloat(pageW), y: displaySize.height / CGFloat(pageH))
         PDFAndExportManager.drawPageForegroundElements(
             pageIndex: pageIndex,
             pageRect: CGRect(x: 0, y: 0, width: pageW, height: pageH),
@@ -1818,6 +2220,42 @@ private final class ReaderSpreadContainerView: UIView {
     private var lastLayoutSize: CGSize = .zero
     private var needsScaleRefit: Bool = true
 
+    /// Reading Mode zoom/pan, expressed relative to fit-to-screen (1.0 == fit).
+    private static let maxZoom: CGFloat = 5
+    private var zoom: CGFloat = 1
+    private var pan: CGSize = .zero
+    private var lastAppliedZoom: CGFloat = 1
+
+    var isZoomedIn: Bool { zoom > 1.001 }
+
+    /// Sets the zoom multiplier (1.0 == fit-to-screen). The layout scales the
+    /// current spread about the container center; drag pans from there.
+    func setZoom(_ newZoom: CGFloat) {
+        let clamped = max(1, min(Self.maxZoom, newZoom))
+        zoom = clamped
+        if clamped <= 1.001 {
+            zoom = 1
+            pan = .zero
+        }
+        setNeedsLayout()
+    }
+
+    /// Absolute pan offset (used by the gesture layer to rebase a fresh drag).
+    var currentPan: CGSize { pan }
+
+    func setPan(_ newPan: CGSize) {
+        guard isZoomedIn, newPan.width.isFinite, newPan.height.isFinite else { return }
+        pan = newPan
+        setNeedsLayout()
+    }
+
+    func resetZoom() {
+        guard zoom != 1 || pan != .zero else { return }
+        zoom = 1
+        pan = .zero
+        setNeedsLayout()
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         setupViews()
@@ -1829,6 +2267,7 @@ private final class ReaderSpreadContainerView: UIView {
     }
 
     private func setupViews() {
+        clipsToBounds = true
         for pv in [leftPDFView, rightPDFView] {
             pv.displayMode = .singlePage
             pv.displayDirection = .horizontal
@@ -1997,6 +2436,15 @@ private final class ReaderSpreadContainerView: UIView {
 
         guard bounds.width > 1, bounds.height > 1 else { return }
 
+        // 1. Base fit-to-screen layout (zoom == 1), in container coordinates.
+        var leftBase = CGRect.zero
+        var rightBase = CGRect.zero
+        var spineBase = CGRect.zero
+        var placeholderBase = CGRect.zero
+        var showSpine = false
+        var showRight = false
+        var showPlaceholder = false
+
         if isTwoPageSpread {
             let padX: CGFloat = 14
             let padY: CGFloat = 12
@@ -2005,24 +2453,19 @@ private final class ReaderSpreadContainerView: UIView {
             let halfW = floor(usableW * 0.5)
             let availH = max(80, bounds.height - padY * 2)
 
-            leftPDFView.frame = CGRect(x: padX, y: padY, width: halfW, height: availH)
-            spineView.frame = CGRect(x: padX + halfW, y: padY, width: spineW, height: availH)
-            spineView.isHidden = false
-            spineGradient.frame = spineView.bounds
-            spineHairline.frame = CGRect(x: floor(spineView.bounds.width * 0.5), y: 0, width: 1, height: spineView.bounds.height)
+            leftBase = CGRect(x: padX, y: padY, width: halfW, height: availH)
+            spineBase = CGRect(x: padX + halfW, y: padY, width: spineW, height: availH)
+            showSpine = true
 
             let rightX = padX + halfW + spineW
             let rightW = max(40, bounds.width - rightX - padX)
             let hasRight = displayedRightIndex >= 0 && displayedRightIndex < (document?.pages.count ?? 0)
 
             if hasRight {
-                rightPDFView.frame = CGRect(x: rightX, y: padY, width: rightW, height: availH)
-                rightPDFView.isHidden = false
-                rightPlaceholderView.isHidden = true
+                rightBase = CGRect(x: rightX, y: padY, width: rightW, height: availH)
+                showRight = true
             } else {
-                rightPDFView.isHidden = true
-                rightPlaceholderView.isHidden = false
-                rightOverlayView.isHidden = true
+                showPlaceholder = true
                 let leftAspect: CGFloat = {
                     guard let doc = document,
                           displayedLeftIndex >= 0,
@@ -2032,7 +2475,7 @@ private final class ReaderSpreadContainerView: UIView {
                 }()
                 let fitW = min(rightW, availH * leftAspect)
                 let fitH = fitW / leftAspect
-                rightPlaceholderView.frame = CGRect(
+                placeholderBase = CGRect(
                     x: rightX + (rightW - fitW) * 0.5,
                     y: padY + (availH - fitH) * 0.5,
                     width: fitW,
@@ -2042,14 +2485,70 @@ private final class ReaderSpreadContainerView: UIView {
         } else {
             let insetX: CGFloat = isPresentation ? 0 : 8
             let insetY: CGFloat = isPresentation ? 0 : 8
-            leftPDFView.frame = bounds.insetBy(dx: insetX, dy: insetY)
-            spineView.isHidden = true
-            rightPDFView.isHidden = true
-            rightOverlayView.isHidden = true
-            rightPlaceholderView.isHidden = true
+            leftBase = bounds.insetBy(dx: insetX, dy: insetY)
         }
 
-        if sizeChanged || needsScaleRefit {
+        // 2. Scale the layout about the container center by `zoom`, then clamp the
+        //    pan so the zoomed pages always cover the viewport (no background gaps).
+        let zoomChanged = zoom != lastAppliedZoom
+        lastAppliedZoom = zoom
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let z = max(1, zoom)
+
+        func scaled(_ rect: CGRect) -> CGRect {
+            CGRect(
+                x: center.x + (rect.minX - center.x) * z,
+                y: center.y + (rect.minY - center.y) * z,
+                width: rect.width * z,
+                height: rect.height * z
+            )
+        }
+
+        if z > 1.001 {
+            var content = scaled(leftBase)
+            if showRight { content = content.union(scaled(rightBase)) }
+            let minPanX = bounds.maxX - content.maxX
+            let maxPanX = bounds.minX - content.minX
+            let minPanY = bounds.maxY - content.maxY
+            let maxPanY = bounds.minY - content.minY
+            pan = CGSize(
+                width: minPanX <= maxPanX ? min(max(pan.width, minPanX), maxPanX) : (bounds.midX - content.midX),
+                height: minPanY <= maxPanY ? min(max(pan.height, minPanY), maxPanY) : (bounds.midY - content.midY)
+            )
+        } else {
+            pan = .zero
+        }
+
+        func placed(_ rect: CGRect) -> CGRect {
+            scaled(rect).offsetBy(dx: pan.width, dy: pan.height)
+        }
+
+        // 3. Apply the transformed frames.
+        leftPDFView.frame = placed(leftBase)
+
+        if showSpine {
+            spineView.isHidden = false
+            spineView.frame = placed(spineBase)
+            spineGradient.frame = spineView.bounds
+            spineHairline.frame = CGRect(x: floor(spineView.bounds.width * 0.5), y: 0, width: 1, height: spineView.bounds.height)
+        } else {
+            spineView.isHidden = true
+        }
+
+        if showRight {
+            rightPDFView.frame = placed(rightBase)
+            rightPDFView.isHidden = false
+            rightPlaceholderView.isHidden = true
+        } else {
+            rightPDFView.isHidden = true
+            rightOverlayView.isHidden = true
+            rightPlaceholderView.isHidden = !showPlaceholder
+            if showPlaceholder {
+                rightPlaceholderView.frame = placed(placeholderBase)
+            }
+        }
+
+        if sizeChanged || needsScaleRefit || zoomChanged {
             needsScaleRefit = false
             refitScales()
         }
@@ -2065,6 +2564,7 @@ private final class ReaderSpreadContainerView: UIView {
             let fit = pv.scaleFactorForSizeToFit
             if fit.isFinite && fit > 0.01 {
                 pv.minScaleFactor = fit
+                pv.maxScaleFactor = max(pv.maxScaleFactor, fit * 4)
                 pv.scaleFactor = fit
             }
             pv.layoutIfNeeded()
@@ -2082,13 +2582,28 @@ private final class ReaderSpreadContainerView: UIView {
               let page = pdfView.currentPage else { return }
         let crop = page.bounds(for: .cropBox)
         let inPV = pdfView.convert(crop, from: page)
-        let inContainer = convert(inPV, from: pdfView)
-        if inContainer.width > 4, inContainer.height > 4, inContainer.origin.x.isFinite, inContainer.origin.y.isFinite {
-            if overlayView.frame != inContainer {
-                overlayView.frame = inContainer
-                overlayView.setNeedsDisplay()
-            }
+        let pageInContainer = convert(inPV, from: pdfView)
+        guard pageInContainer.width.isFinite, pageInContainer.height.isFinite,
+              pageInContainer.origin.x.isFinite, pageInContainer.origin.y.isFinite else { return }
+
+        // Clip the overlay to the visible viewport so a zoomed-in page never
+        // allocates an off-screen backing store larger than the screen.
+        let visible = pageInContainer.intersection(bounds)
+        guard !visible.isNull, visible.width > 1, visible.height > 1 else {
+            overlayView.frame = .zero
+            return
         }
+
+        if overlayView.frame != visible {
+            overlayView.frame = visible
+        }
+        overlayView.updateRenderGeometry(
+            pageOrigin: CGPoint(
+                x: pageInContainer.minX - visible.minX,
+                y: pageInContainer.minY - visible.minY
+            ),
+            displaySize: pageInContainer.size
+        )
     }
 
     func hitTestPage(at containerPoint: CGPoint) -> (pdfView: PDFView, pdfPage: PDFPage, pageIndex: Int)? {
