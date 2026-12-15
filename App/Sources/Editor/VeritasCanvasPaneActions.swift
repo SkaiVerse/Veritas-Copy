@@ -563,6 +563,7 @@ extension VeritasCanvasPaneView {
             StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                 &doc.strokes[i],
                 in: doc.stickers,
+                inkZOrder: doc.inkZOrder,
                 layoutMode: doc.layoutMode,
                 excluding: selectionStickerIDs
             )
@@ -3192,7 +3193,7 @@ extension VeritasCanvasPaneView {
             resolvedZOrder = 10.0
         }
 
-        let newBox = NoteTextBox(
+        var newBox = NoteTextBox(
             rect: RectD(x: startX, y: startY, width: flowWidth, height: 42.0),
             text: "",
             fontFamily: document.defaultFontFamily,
@@ -3204,8 +3205,14 @@ extension VeritasCanvasPaneView {
             pageIndex: targetPage,
             audioOffsetSeconds: audioManager.isRecording ? audioManager.currentTimeSeconds : nil,
             zOrder: resolvedZOrder,
-            parentStickerID: ownerSticker?.id
+            parentStickerID: nil
         )
+        // Strict sticker rule: only stamp the parent when the whole new box sits inside the
+        // tapped sticker (the sticker is behind it by construction via `resolvedZOrder`).
+        if let ownerSticker,
+           StickerMiniCanvasAttachmentHelper.stickerFullyContains(newBox.rect, rotation: 0, sticker: ownerSticker) {
+            newBox.parentStickerID = ownerSticker.id
+        }
         pushUndoSnapshot()
         hideNewNoteQuickBar = true
         document.textBoxes.append(newBox)
@@ -4528,6 +4535,7 @@ extension VeritasCanvasPaneView {
                 StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                     &updatedDoc.strokes[i],
                     in: updatedDoc.stickers,
+                    inkZOrder: updatedDoc.inkZOrder,
                     layoutMode: updatedDoc.layoutMode,
                     excluding: movedStickerIDs
                 )
@@ -5068,6 +5076,7 @@ extension VeritasCanvasPaneView {
             StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                 &s,
                 in: document.stickers,
+                inkZOrder: document.inkZOrder,
                 layoutMode: document.layoutMode,
                 excluding: Set(newStickerIDs)
             )
@@ -5732,6 +5741,7 @@ extension VeritasCanvasPaneView {
             StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                 &keptStroke,
                 in: document.stickers,
+                inkZOrder: document.inkZOrder,
                 layoutMode: document.layoutMode
             )
             pushUndoSnapshot()
@@ -5763,8 +5773,14 @@ extension VeritasCanvasPaneView {
             default: return .fountain
             }
         }()
-        let ownerSticker = owningPaperSticker(for: (start + end) * 0.5, pageIndex: pageIndex)
-            ?? owningPaperSticker(for: start, pageIndex: pageIndex)
+        let ownerSticker = StickerMiniCanvasAttachmentHelper.owningPaperSticker(
+            forRect: rect,
+            rotation: 0,
+            elementZOrder: -10.0,
+            pageIndex: pageIndex,
+            in: document.stickers,
+            layoutMode: document.layoutMode
+        )
         let shape = ShapeObject(
             kind: .connector,
             rect: rect,
@@ -7071,6 +7087,7 @@ extension VeritasCanvasPaneView {
             StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                 &updated.strokes[i],
                 in: updated.stickers,
+                inkZOrder: updated.inkZOrder,
                 layoutMode: updated.layoutMode
             )
             if updated.strokes[i].parentStickerID != before { changed = true }

@@ -809,8 +809,11 @@ struct VeritasCanvasPaneView: View {
 
     /// Lifts the rich-text formatting bar above a docked iPadOS keyboard.
     /// Only full-width, bottom-anchored keyboards count as "docked"; floating keyboards placed
-    /// mid-screen are ignored. We subtract the bottom safe-area inset so the keyboard's own
-    /// home-indicator strip is never counted twice (which would over-lift the bar).
+    /// mid-screen are ignored. The editor already ignores the bottom safe area
+    /// (`NoteEditorView.ignoresSafeArea(.all, edges: .bottom)`) and this pane ignores the keyboard
+    /// safe area, so `geo.frame(in: .global).maxY` is the physical window bottom. The keyboard's
+    /// end frame (which includes the shortcut/predictive bar) is therefore measured against it
+    /// directly, plus a few points of breathing room so the bar never clips the shortcut bar.
     private func updateKeyboardDockedOverlap(note: Notification, geo: GeometryProxy) {
         guard let frameValue = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else {
             if keyboardDockedOverlap != 0 {
@@ -827,8 +830,8 @@ struct VeritasCanvasPaneView: View {
         let newOverlap: CGFloat
         if isDocked {
             let paneFrame = geo.frame(in: .global)
-            let safeBottom = window?.safeAreaInsets.bottom ?? 0
-            newOverlap = max(0, (paneFrame.maxY - endFrame.minY) - safeBottom)
+            let breathingRoom: CGFloat = 8
+            newOverlap = max(0, (paneFrame.maxY - endFrame.minY) + breathingRoom)
         } else {
             newOverlap = 0
         }
@@ -1966,6 +1969,7 @@ struct VeritasCanvasPaneView: View {
                 StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
                     &committedStroke,
                     in: document.stickers,
+                    inkZOrder: document.inkZOrder,
                     layoutMode: document.layoutMode
                 )
                 guard committedStroke.isRenderableInk else { return }

@@ -1245,35 +1245,81 @@ enum StickerMiniCanvasAttachmentHelper {
         }
     }
 
+    /// Whether every one of the element's (optionally rotated) bounding-box corners lies inside the
+    /// sticker's unrotated local frame. The sticker is tested in its own `rect` space, so `rotation`
+    /// is the element's own rotation about its rect center. Pass `0` for bounds that are already
+    /// world-space / axis-aligned (ink strokes, arrows and connectors) so corners are never rotated
+    /// twice.
+    static func stickerFullyContains(
+        _ rect: RectD,
+        rotation: Double,
+        sticker: StickerObject,
+        epsilon: Double = 0.5
+    ) -> Bool {
+        let cx = rect.midX
+        let cy = rect.midY
+        let hw = rect.width * 0.5
+        let hh = rect.height * 0.5
+        let cosE = cos(rotation)
+        let sinE = sin(rotation)
+        let corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)].map { (lx, ly) in
+            Vec2(cx + lx * cosE - ly * sinE, cy + lx * sinE + ly * cosE)
+        }
+        let scx = sticker.rect.midX
+        let scy = sticker.rect.midY
+        let cosS = cos(-sticker.rotation)
+        let sinS = sin(-sticker.rotation)
+        let local = sticker.rect.insetBy(dx: -epsilon, dy: -epsilon)
+        for p in corners {
+            let dx = p.x - scx
+            let dy = p.y - scy
+            let lx = scx + dx * cosS - dy * sinS
+            let ly = scy + dx * sinS + dy * cosS
+            if !local.contains(Vec2(lx, ly)) { return false }
+        }
+        return true
+    }
+
+    /// The frontmost paper sticker that (a) lies strictly behind the element in z-order and
+    /// (b) fully contains the element's rotated bounds on the same page. Partial overlap,
+    /// center-only hits, and stickers drawn in front of the element are all rejected.
     static func owningPaperSticker(
         forRect rect: RectD,
+        rotation: Double,
+        elementZOrder: Double,
         pageIndex: Int,
         in stickers: [StickerObject],
         layoutMode: CanvasLayoutMode,
         excluding: Set<UUID> = []
     ) -> StickerObject? {
-        let mid = Vec2(rect.midX, rect.midY)
-        let area = max(rect.width * rect.height, 1.0)
-        return stickers.reversed().first { st in
-            guard !excluding.contains(st.id), isPaperCanvasSticker(st) else { return false }
-            if layoutMode != .whiteboard && st.pageIndex != pageIndex { return false }
-            if st.rect.contains(mid) { return true }
-            let ix = max(0.0, min(st.rect.maxX, rect.maxX) - max(st.rect.x, rect.x))
-            let iy = max(0.0, min(st.rect.maxY, rect.maxY) - max(st.rect.y, rect.y))
-            return (ix * iy) >= area * 0.35
-        }
+        stickers
+            .filter { st in
+                !excluding.contains(st.id)
+                    && isPaperCanvasSticker(st)
+                    && st.zOrder < elementZOrder
+                    && (layoutMode == .whiteboard || st.pageIndex == pageIndex)
+            }
+            .sorted { $0.zOrder > $1.zOrder }
+            .first { stickerFullyContains(rect, rotation: rotation, sticker: $0) }
     }
 
     static func attachStrokeIfEligible(
         _ stroke: inout InkStroke,
         in stickers: [StickerObject],
+        inkZOrder: Double,
         layoutMode: CanvasLayoutMode,
         excluding: Set<UUID> = []
     ) {
         if hasActiveSticker(stroke.parentStickerID, in: stickers) { return }
-        let startPt = stroke.segments.first?.p0 ?? Vec2(stroke.bounds.midX, stroke.bounds.midY)
-        if let owner = owningPaperSticker(for: startPt, pageIndex: stroke.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
-            ?? owningPaperSticker(forRect: stroke.bounds, pageIndex: stroke.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding) {
+        if let owner = owningPaperSticker(
+            forRect: stroke.bounds,
+            rotation: 0,
+            elementZOrder: inkZOrder,
+            pageIndex: stroke.pageIndex,
+            in: stickers,
+            layoutMode: layoutMode,
+            excluding: excluding
+        ) {
             stroke.parentStickerID = owner.id
         } else if stroke.parentStickerID != nil {
             stroke.parentStickerID = nil
@@ -1287,18 +1333,28 @@ enum StickerMiniCanvasAttachmentHelper {
         excluding: Set<UUID> = []
     ) {
         if hasActiveSticker(shape.parentStickerID, in: stickers) { return }
-        let owner: StickerObject?
-        if shape.kind == .connector || shape.kind == .arrow,
-           let ls = shape.lineStart,
-           let le = shape.lineEnd {
-            let mid = (ls + le) * 0.5
-            owner = owningPaperSticker(for: mid, pageIndex: shape.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
-                ?? owningPaperSticker(for: ls, pageIndex: shape.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
-                ?? owningPaperSticker(for: le, pageIndex: shape.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
+        // Connectors/arrows carry world-space endpoints (their `tightBoundingRect` is already an
+        // axis-aligned world-space box), so they are tested with `rotation: 0`. Every other shape
+        // is an unrotated rect rotated about its center, so only that rect's corners are rotated —
+        // never a world-space box by an additional `shape.rotation`.
+        let boundsRect: RectD
+        let boundsRotation: Double
+        if shape.kind == .connector || shape.kind == .arrow {
+            boundsRect = CanvasSelectionTransforms.tightBoundingRect(for: shape)
+            boundsRotation = 0
         } else {
-            owner = owningPaperSticker(forRect: shape.rect, pageIndex: shape.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding)
+            boundsRect = shape.rect
+            boundsRotation = shape.rotation
         }
-        if let owner {
+        if let owner = owningPaperSticker(
+            forRect: boundsRect,
+            rotation: boundsRotation,
+            elementZOrder: shape.zOrder,
+            pageIndex: shape.pageIndex,
+            in: stickers,
+            layoutMode: layoutMode,
+            excluding: excluding
+        ) {
             shape.parentStickerID = owner.id
             shape.zOrder = max(shape.zOrder, owner.zOrder + 0.25)
         } else if shape.parentStickerID != nil {
@@ -1314,7 +1370,15 @@ enum StickerMiniCanvasAttachmentHelper {
         excluding: Set<UUID> = []
     ) {
         if hasActiveSticker(box.parentStickerID, in: stickers) { return }
-        if let owner = owningPaperSticker(forRect: box.rect, pageIndex: box.pageIndex, in: stickers, layoutMode: layoutMode, excluding: excluding) {
+        if let owner = owningPaperSticker(
+            forRect: box.rect,
+            rotation: 0,
+            elementZOrder: box.zOrder,
+            pageIndex: box.pageIndex,
+            in: stickers,
+            layoutMode: layoutMode,
+            excluding: excluding
+        ) {
             box.parentStickerID = owner.id
             box.zOrder = max(box.zOrder, max(inkZOrder + 0.5, owner.zOrder + 0.5))
         } else if box.parentStickerID != nil {

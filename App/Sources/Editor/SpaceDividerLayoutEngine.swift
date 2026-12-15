@@ -120,26 +120,9 @@ enum SpaceDividerLayoutEngine {
         var dragAmount = abs(rawDelta)
         let horizontalAxis = direction.isHorizontal // vertical push (Down/Up)
 
-        var units = buildUnits(in: doc, scopedToPage: targetPage, direction: direction)
-        var activeIndices = units.indices.filter { idx in
+        let units = buildUnits(in: doc, scopedToPage: targetPage, direction: direction)
+        let activeIndices = units.indices.filter { idx in
             isOnActiveSide(unit: units[idx], direction: direction, dividerCoord: dividerCoord)
-        }
-
-        // Smart Push Up across page boundaries: include units on the current page AND every page
-        // above it so the push flows into free space on adjacent pages instead of stalling at the
-        // current page's top margin. (Down/Right/Left keep their existing single-page scope;
-        // downward overflow is re-homed by `cascadePagesOverflow`.)
-        if mode == .smartPush, !isWhiteboard, direction == .up, let page = targetPage {
-            let crossPageUnits = buildUnits(in: doc, scopedToPage: nil, direction: .up)
-            let crossPageActive = crossPageUnits.indices.filter { idx in
-                let u = crossPageUnits[idx]
-                guard isOnActiveSide(unit: u, direction: .up, dividerCoord: dividerCoord) else { return false }
-                return u.pageIndices.contains(where: { $0 <= page })
-            }
-            if !crossPageActive.isEmpty {
-                units = crossPageUnits
-                activeIndices = crossPageActive
-            }
         }
 
         guard !activeIndices.isEmpty else {
@@ -174,11 +157,14 @@ enum SpaceDividerLayoutEngine {
                 return SpaceDividerResult(didMutate: false, appliedDividerDelta: 0, toastMessage: "")
             }
 
-            if !isWhiteboard, !doc.pages.isEmpty, direction == .up {
-                // Allow the push to travel across page boundaries; clamp only against the topmost
-                // page's top margin so no element ever leaves the page stack.
-                let topRect = pageBounds(in: doc, pageIndex: 0)
-                let orientedTopLimit = -(topRect.y + pageMargin)
+            if !isWhiteboard, !doc.pages.isEmpty, let page = targetPage, direction == .up, page == 0 {
+                // Page 0 is the top of the page stack, so Smart Push Up doubles as its own
+                // overflow sink: clamp so page-0 content absorbs gaps down to the 16pt breathing
+                // space and stops cleanly at the page-0 top margin. For `targetPage > 0` the push
+                // is left uncapped here and `cascadePagesOverflowUpward` re-homes overflow onto
+                // the page above (with page 0 as the terminal, margin-clamped page).
+                let pRect = pageBounds(in: doc, pageIndex: page)
+                let orientedTopLimit = -(pRect.y + pageMargin)
                 dragAmount = clampedUpwardSmartDragAmount(
                     bands: bands,
                     requestedDrag: dragAmount,
@@ -833,6 +819,18 @@ enum SpaceDividerLayoutEngine {
             }
 
             p = prevPage
+        }
+
+        // Terminal strict-margin clamp: page 0 has no page above it, so any content pushed past
+        // its top margin is nudged back inside. The `targetPage > 0` path relies on this because
+        // its push is intentionally left uncapped before the cascade runs.
+        let page0TopLimit = pageBounds(in: doc, pageIndex: 0).y + pageMargin
+        let page0Units = buildUnits(in: doc, scopedToPage: 0, direction: .up)
+        if let minY = page0Units.map({ $0.bounds.minY }).min(), minY < page0TopLimit {
+            let dy = page0TopLimit - minY
+            for u in page0Units {
+                translateUnitMembers(u.members, dx: 0, dy: dy, newPage: 0, in: &doc)
+            }
         }
     }
 
