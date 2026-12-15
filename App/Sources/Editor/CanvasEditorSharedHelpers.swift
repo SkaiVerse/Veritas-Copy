@@ -1329,14 +1329,19 @@ enum StickerMiniCanvasAttachmentHelper {
 /// text-document, and reader surfaces. Keeps tap targets, glyphs, and labels consistent with
 /// Apple iPadOS proportions (36–40pt targets, 15–17pt symbols, 13–14pt labels).
 enum VeritasFloatingPillMetrics {
-    static let minTap: CGFloat = 38
-    static let iconSize: CGFloat = 16
+    /// Minimum row height for any floating action pill (Apple HIG / Prodrafts proportions).
+    static let minHeight: CGFloat = 44
+    /// Pointer / tap-target frame for a single icon button inside a pill.
+    static let minTap: CGFloat = 40
+    static let iconSize: CGFloat = 17
     static let iconWeight: Font.Weight = .semibold
-    static let labelSize: CGFloat = 13
+    static let labelSize: CGFloat = 15
     static let labelWeight: Font.Weight = .semibold
-    static let horizontalPadding: CGFloat = 14
-    static let verticalPadding: CGFloat = 8
-    static let spacing: CGFloat = 8
+    static let horizontalPadding: CGFloat = 16
+    static let verticalPadding: CGFloat = 6
+    static let spacing: CGFloat = 14
+    /// Height of the subtle 1pt vertical separators between action groups.
+    static let dividerHeight: CGFloat = 22
 
     static var iconFont: Font { .system(size: iconSize, weight: iconWeight) }
     static var labelFont: Font { .system(size: labelSize, weight: labelWeight) }

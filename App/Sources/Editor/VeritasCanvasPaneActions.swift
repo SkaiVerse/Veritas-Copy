@@ -671,7 +671,7 @@ extension VeritasCanvasPaneView {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(VeritasFloatingPillMetrics.iconFont)
                 Text(title)
                     .font(.system(size: 14, weight: .medium))
             }
@@ -698,7 +698,7 @@ extension VeritasCanvasPaneView {
             case .rectangle: return "square"
             }
         }()
-        return HStack(spacing: 10) {
+        return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             // 1. Shape Switcher + Polygon Sides (5 / 6 / 7 / 8)
             Menu {
                 Button("Circle") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .circle, sides: nil, cornerRadius: 0) } }
@@ -715,8 +715,8 @@ extension VeritasCanvasPaneView {
                 }
             } label: {
                 Image(systemName: kindSymbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 38, height: 38)
+                    .font(VeritasFloatingPillMetrics.iconFont)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
 
@@ -736,7 +736,7 @@ extension VeritasCanvasPaneView {
                             .rotationEffect(.degrees(-45))
                     }
                 }
-                .frame(width: 38, height: 38)
+                .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -758,7 +758,7 @@ extension VeritasCanvasPaneView {
                 Circle()
                     .stroke(sw > 0 ? Color(rgba: dispCol) : Color.red, lineWidth: 2.4)
                     .frame(width: 20, height: 20)
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -772,7 +772,7 @@ extension VeritasCanvasPaneView {
             } label: {
                 Image(systemName: "textformat.abc")
                     .font(.system(size: 16, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -785,7 +785,7 @@ extension VeritasCanvasPaneView {
             } label: {
                 Image(systemName: "plus.square.on.square")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -797,7 +797,7 @@ extension VeritasCanvasPaneView {
                     Image(systemName: "point.3.connected.trianglepath.dotted")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(palette.accentBlue)
-                        .frame(width: 38, height: 38)
+                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -884,7 +884,7 @@ extension VeritasCanvasPaneView {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 16, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
 
@@ -962,9 +962,9 @@ extension VeritasCanvasPaneView {
                 onSaveDocument(document)
             } label: {
                 Image(systemName: "trash")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(VeritasFloatingPillMetrics.iconFont)
                     .foregroundStyle(.red)
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -979,15 +979,16 @@ extension VeritasCanvasPaneView {
                 onSaveDocument(document)
             } label: {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 38, height: 38)
+                    .font(.system(size: VeritasFloatingPillMetrics.iconSize, weight: .bold))
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
         .foregroundStyle(palette.pillIcon)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(radius: 10)
@@ -999,11 +1000,11 @@ extension VeritasCanvasPaneView {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Shape Fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") { showShapeActionFillPopover = false }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
@@ -1088,7 +1089,7 @@ extension VeritasCanvasPaneView {
                 showShapeActionFillPopover = false
             } label: {
                 Text("No Fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.15)))
@@ -1116,7 +1117,7 @@ extension VeritasCanvasPaneView {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Stroke Width")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Slider(
                     value: Binding(
@@ -1233,7 +1234,7 @@ extension VeritasCanvasPaneView {
                 showShapeActionStrokePopover = false
             } label: {
                 Text("No Stroke")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.15)))
@@ -1304,14 +1305,14 @@ extension VeritasCanvasPaneView {
     func textBoxSelectedActionPill(boxID: UUID) -> some View {
         let currentBox = document.textBoxes.first(where: { $0.id == boxID })
         let hasWideFlow = (currentBox?.rect.width ?? 0) > 340
-        return HStack(spacing: 10) {
+        return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             // 1. Style / Edit Formatting
             Button {
                 if let currentBox { editingTextBoxID = currentBox.id }
             } label: {
                 Image(systemName: "textformat")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 38, height: 38)
+                    .font(VeritasFloatingPillMetrics.iconFont)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1332,7 +1333,7 @@ extension VeritasCanvasPaneView {
             } label: {
                 Image(systemName: "plus.square.on.square")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1354,7 +1355,7 @@ extension VeritasCanvasPaneView {
             } label: {
                 Image(systemName: "scissors")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1368,7 +1369,7 @@ extension VeritasCanvasPaneView {
             } label: {
                 Image(systemName: "doc.on.doc")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1389,7 +1390,7 @@ extension VeritasCanvasPaneView {
                 } label: {
                     Image(systemName: "doc.on.clipboard")
                         .font(.system(size: 15, weight: .medium))
-                        .frame(width: 38, height: 38)
+                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1449,7 +1450,7 @@ extension VeritasCanvasPaneView {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 16, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
 
@@ -1516,9 +1517,9 @@ extension VeritasCanvasPaneView {
                 onSaveDocument(document)
             } label: {
                 Image(systemName: "trash")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(VeritasFloatingPillMetrics.iconFont)
                     .foregroundStyle(.red)
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1529,15 +1530,16 @@ extension VeritasCanvasPaneView {
                 editingTextBoxID = nil
             } label: {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 38, height: 38)
+                    .font(.system(size: VeritasFloatingPillMetrics.iconSize, weight: .bold))
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
         .foregroundStyle(palette.pillIcon)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(radius: 10)
@@ -1757,7 +1759,7 @@ extension VeritasCanvasPaneView {
                         onSaveDocument(document)
                     } label: {
                         Text(currentRTL ? "RTL" : "LTR")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                             .lineLimit(1)
                             .fixedSize()
                             .padding(.horizontal, 8)
@@ -1792,11 +1794,11 @@ extension VeritasCanvasPaneView {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Text Color")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") { showTextActionColorPopover = false }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
                 ForEach(ToolbarToolStyleState.palette24Hex, id: \.self) { hex in
@@ -2046,14 +2048,16 @@ extension VeritasCanvasPaneView {
         return ViewThatFits(in: .horizontal) {
             lassoActionPillRow
                 .fixedSize(horizontal: true, vertical: true)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+                .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+                .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 lassoActionPillRow
                     .fixedSize(horizontal: true, vertical: true)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+                    .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+                    .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
             }
             .frame(maxWidth: pillMaxWidth)
             .fixedSize(horizontal: false, vertical: true)
@@ -2067,14 +2071,14 @@ extension VeritasCanvasPaneView {
     }
 
     var lassoActionPillRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             // 1. Add (+) / Subtract (−) selection modes (works INSIDE or OUTSIDE current selection!)
             Button {
                 focusPane()
                 lassoCombineMode = (lassoCombineMode == .add) ? .replace : .add
             } label: {
                 Image(systemName: "plus.circle\(lassoCombineMode == .add ? ".fill" : "")")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(VeritasFloatingPillMetrics.iconFont)
                     .foregroundStyle(lassoCombineMode == .add ? .white : palette.accentBlue)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
@@ -2088,7 +2092,7 @@ extension VeritasCanvasPaneView {
                 lassoCombineMode = (lassoCombineMode == .subtract) ? .replace : .subtract
             } label: {
                 Image(systemName: "minus.circle\(lassoCombineMode == .subtract ? ".fill" : "")")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(VeritasFloatingPillMetrics.iconFont)
                     .foregroundStyle(lassoCombineMode == .subtract ? .white : .orange)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
@@ -2098,7 +2102,7 @@ extension VeritasCanvasPaneView {
             .help("Subtract next lasso from selection")
 
             if lassoPDFRegion != nil || (lassoSelectionRect.width >= 10 && lassoSelectionRect.height >= 10) {
-                Divider().frame(height: 18)
+                Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
 
                 Menu {
                     if isSplitOpen {
@@ -2142,7 +2146,7 @@ extension VeritasCanvasPaneView {
                         Image(systemName: "arrow.up.right.doc.on.clipboard")
                             .font(.system(size: 13, weight: .semibold))
                         Text("Excerpt")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                             .lineLimit(1)
                     }
                     .foregroundStyle(palette.accentBadgeForeground)
@@ -2155,7 +2159,7 @@ extension VeritasCanvasPaneView {
                 .help("Pull or copy linked excerpt")
             }
 
-            Divider().frame(height: 18)
+            Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
 
             // 2. Style Popover (24 Color Swatches + Stroke Width + Shape Fill + Tape Design)
             Button {
@@ -2183,7 +2187,7 @@ extension VeritasCanvasPaneView {
             } label: {
                 Image(systemName: "paintbrush")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2195,7 +2199,7 @@ extension VeritasCanvasPaneView {
             Button { duplicateLassoSelection() } label: {
                 Image(systemName: "plus.square.on.square")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2204,7 +2208,7 @@ extension VeritasCanvasPaneView {
             Button { cutLassoSelection() } label: {
                 Image(systemName: "scissors")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2213,7 +2217,7 @@ extension VeritasCanvasPaneView {
             Button { copyLassoSelection() } label: {
                 Image(systemName: "doc.on.doc")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2223,7 +2227,7 @@ extension VeritasCanvasPaneView {
                 Button { pasteLassoSelection() } label: {
                     Image(systemName: "doc.on.clipboard")
                         .font(.system(size: 15, weight: .medium))
-                        .frame(width: 38, height: 38)
+                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -2235,7 +2239,7 @@ extension VeritasCanvasPaneView {
                         Image(systemName: "rectangle.on.rectangle.slash")
                             .font(.system(size: 13, weight: .semibold))
                         Text("Detach")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                             .lineLimit(1)
                     }
                     .foregroundStyle(.orange)
@@ -2259,7 +2263,7 @@ extension VeritasCanvasPaneView {
                         Image(systemName: "point.3.connected.trianglepath.dotted")
                             .font(.system(size: 13, weight: .semibold))
                         Text("Mind Map")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                             .lineLimit(1)
                     }
                     .foregroundStyle(palette.accentBlue)
@@ -2281,7 +2285,7 @@ extension VeritasCanvasPaneView {
                         Image(systemName: "rectangle.3.group")
                             .font(.system(size: 13, weight: .semibold))
                         Text("Group")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                             .lineLimit(1)
                     }
                     .foregroundStyle(palette.accentBlue)
@@ -2299,7 +2303,7 @@ extension VeritasCanvasPaneView {
                         Image(systemName: "rectangle.3.group.fill")
                             .font(.system(size: 13, weight: .semibold))
                         Text("Ungroup")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                             .lineLimit(1)
                     }
                     .foregroundStyle(.orange)
@@ -2316,7 +2320,7 @@ extension VeritasCanvasPaneView {
             Button { rotateLassoSelection(by: .pi * 0.5) } label: {
                 Image(systemName: "rotate.right")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2366,16 +2370,16 @@ extension VeritasCanvasPaneView {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
 
             // 9. Delete
             Button(role: .destructive) { deleteLassoSelection() } label: {
                 Image(systemName: "trash")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(VeritasFloatingPillMetrics.iconFont)
                     .foregroundStyle(.red)
-                    .frame(width: 38, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2383,8 +2387,8 @@ extension VeritasCanvasPaneView {
             // 10. Deselect
             Button { clearLassoSelection() } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 38, height: 38)
+                    .font(.system(size: VeritasFloatingPillMetrics.iconSize, weight: .bold))
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2405,11 +2409,11 @@ extension VeritasCanvasPaneView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("Style Selection")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Done") { showLassoStylePopover = false }
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                 }
 
                 if hasStrokesOrShapes {
@@ -2514,13 +2518,13 @@ extension VeritasCanvasPaneView {
 
                     HStack {
                         Text("Shape Fill")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("No Fill") {
                             recolorLassoShapeFill(nil)
                         }
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     }
 
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
@@ -2588,7 +2592,7 @@ extension VeritasCanvasPaneView {
                     Divider()
 
                     Text("Tape Design")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                         .foregroundStyle(.secondary)
 
                     let previewColor = activeTape?.color ?? styleState.tapeColor
@@ -2716,7 +2720,7 @@ extension VeritasCanvasPaneView {
                         cycleSearchHit(delta: -1)
                     } label: {
                         Image(systemName: "chevron.up")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
@@ -2725,7 +2729,7 @@ extension VeritasCanvasPaneView {
                         cycleSearchHit(delta: 1)
                     } label: {
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
@@ -2750,7 +2754,7 @@ extension VeritasCanvasPaneView {
                     showInNoteSearch = false
                     highlightedHitRect = nil
                 }
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -3905,9 +3909,9 @@ extension VeritasCanvasPaneView {
             && activeText.split(whereSeparator: { $0.isWhitespace }).count <= 3
             && UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: singleWordLookupTerm)
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             Text(activeText)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
                 .lineLimit(1)
                 .frame(maxWidth: 140)
@@ -3920,7 +3924,7 @@ extension VeritasCanvasPaneView {
                 pdfSelectionEndAnchor = nil
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             }
             .buttonStyle(.plain)
 
@@ -3928,7 +3932,7 @@ extension VeritasCanvasPaneView {
                 highlightSelectedPDFText(selection)
             } label: {
                 Label("Highlight", systemImage: "highlighter")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     .foregroundStyle(Color.yellow)
             }
             .buttonStyle(.plain)
@@ -3945,7 +3949,7 @@ extension VeritasCanvasPaneView {
                     }
                 } label: {
                     Text(pdfWordExpandedToLine ? "Word" : "Line")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                         .foregroundStyle(palette.accentBlue)
                 }
                 .buttonStyle(.plain)
@@ -3956,7 +3960,7 @@ extension VeritasCanvasPaneView {
                     lookupDictionaryItem = PDFDictionaryLookupItem(term: singleWordLookupTerm)
                 } label: {
                     Label("Look Up", systemImage: "book")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                         .foregroundStyle(palette.accentBlue)
                 }
                 .buttonStyle(.plain)
@@ -4043,8 +4047,9 @@ extension VeritasCanvasPaneView {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(radius: 8)
@@ -6120,9 +6125,9 @@ extension VeritasCanvasPaneView {
     }
 
     func imageSelectedActionPill(imageID: UUID) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             Text("Image")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
                 .lineLimit(1)
                 .fixedSize()
@@ -6187,7 +6192,7 @@ extension VeritasCanvasPaneView {
                 }
             } label: {
                 Image(systemName: "square.3.layers.3d")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     .foregroundStyle(palette.pillIcon)
             }
 
@@ -6201,18 +6206,19 @@ extension VeritasCanvasPaneView {
                 onSaveDocument(document)
                 ocrIndexer.syncImagesImmediately(document: document)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
 
             Button("Done") {
                 selectedImageID = nil
                 onSaveDocument(document)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             .buttonStyle(.borderedProminent)
-            .controlSize(.mini)
+            .controlSize(.large)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(radius: 8)
@@ -6745,9 +6751,9 @@ extension VeritasCanvasPaneView {
 
     func whiteboardPDFSelectedActionPill(pageID: UUID) -> some View {
         let current = document.pages.first(where: { $0.id == pageID })
-        return HStack(spacing: 12) {
+        return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             Text("PDF Page \((current?.pdfPageIndex ?? 0) + 1)")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
 
             Button {
@@ -6777,18 +6783,19 @@ extension VeritasCanvasPaneView {
                 document.modifiedAt = Date()
                 onSaveDocument(document)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
 
             Button("Done") {
                 selectedWhiteboardPDFPageID = nil
                 onSaveDocument(document)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             .buttonStyle(.borderedProminent)
-            .controlSize(.mini)
+            .controlSize(.large)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(radius: 8)
@@ -7101,9 +7108,9 @@ extension VeritasCanvasPaneView {
     func stickerSelectedActionPill(stickerID: UUID) -> some View {
         let currentSticker = document.stickers.first(where: { $0.id == stickerID })
         let hasAttached = hasAttachedMiniCanvasItems(stickerID: stickerID)
-        return HStack(spacing: 12) {
+        return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             Text(currentSticker.map { isPaperCanvasSticker($0) } == true ? "Paper Sticker" : "Sticker")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
 
             if hasAttached {
@@ -7111,7 +7118,7 @@ extension VeritasCanvasPaneView {
                     detachMiniCanvasItems(fromStickerID: stickerID)
                 } label: {
                     Label("Detach Text", systemImage: "rectangle.on.rectangle.slash")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                         .foregroundStyle(.orange)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -7143,7 +7150,7 @@ extension VeritasCanvasPaneView {
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     .foregroundStyle(palette.pillIcon)
             }
             Button("Delete", role: .destructive) {
@@ -7157,17 +7164,18 @@ extension VeritasCanvasPaneView {
                 document.modifiedAt = Date()
                 onSaveDocument(document)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             Button("Done") {
                 selectedStickerID = nil
                 onSaveDocument(document)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             .buttonStyle(.borderedProminent)
-            .controlSize(.mini)
+            .controlSize(.large)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(radius: 8)
@@ -7176,15 +7184,15 @@ extension VeritasCanvasPaneView {
 
     func mediaEmbedSelectedActionPill(embedID: UUID) -> some View {
         let current = document.mediaEmbeds.first(where: { $0.id == embedID })
-        return HStack(spacing: 12) {
+        return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             Text(current?.kind == .webArticle ? "Web Article" : "Video")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
             if let current {
                 Button("Open") {
                     openMediaEmbed(current)
                 }
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             }
             Menu {
                 Button((current?.isLocked ?? false) ? "Unlock Card" : "Lock Card") {
@@ -7203,7 +7211,7 @@ extension VeritasCanvasPaneView {
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                     .foregroundStyle(palette.pillIcon)
             }
             Button("Delete", role: .destructive) {
@@ -7214,17 +7222,18 @@ extension VeritasCanvasPaneView {
                 document.modifiedAt = Date()
                 onSaveDocument(document)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             Button("Done") {
                 selectedMediaEmbedID = nil
                 onSaveDocument(document)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             .buttonStyle(.borderedProminent)
-            .controlSize(.mini)
+            .controlSize(.large)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(radius: 8)
@@ -7405,7 +7414,7 @@ extension VeritasCanvasPaneView {
                         toggleLongPressTag(tag, target: target)
                     } label: {
                         Text(tag)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                             .foregroundStyle(active ? palette.accentBadgeForeground : palette.primaryText)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
@@ -7429,7 +7438,7 @@ extension VeritasCanvasPaneView {
                                     Image(systemName: "xmark.circle.fill")
                                         .font(.caption2)
                                 }
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
                                 .foregroundStyle(palette.accentBadgeForeground)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
@@ -7450,7 +7459,7 @@ extension VeritasCanvasPaneView {
         let clampedX = min(max(130, pt.x), max(130, containerSize.width - 130))
         let clampedY = max(72, pt.y - 46)
         let tagTarget = longPressTagTargetForPoint(at: canvasPt)
-        return HStack(spacing: 12) {
+        return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             if canPasteClipboardContent {
                 Button {
                     longPressCanvasMenuPoint = nil
@@ -7566,7 +7575,7 @@ extension VeritasCanvasPaneView {
             }
             .buttonStyle(.plain)
         }
-        .font(.system(size: 14, weight: .semibold))
+        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
         .foregroundStyle(palette.primaryText)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

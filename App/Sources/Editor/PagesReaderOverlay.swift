@@ -1342,7 +1342,7 @@ struct PagesReaderOverlay: View {
             lineRects: highlightRects
         ).isEmpty
 
-        let pillRow = HStack(spacing: 8) {
+        let pillRow = HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             Button {
                 VeritasEditorClipboard.shared.copyPlainText(activeText)
                 showReaderToast("Copied text")
@@ -1363,7 +1363,7 @@ struct PagesReaderOverlay: View {
                     } label: {
                         Image(systemName: "highlighter")
                             .foregroundStyle(Color(rgba: defaultHighlightColor.withAlpha(1.0)))
-                            .frame(width: 28, height: 28)
+                            .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     }
                     .buttonStyle(.plain)
                     .help("Highlight")
@@ -1399,7 +1399,7 @@ struct PagesReaderOverlay: View {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(palette.secondaryText)
-                            .frame(width: 20, height: 28)
+                            .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                     }
                 }
             }
@@ -1483,7 +1483,7 @@ struct PagesReaderOverlay: View {
             } label: {
                 Image(systemName: "arrow.up.right.doc.on.clipboard")
                     .foregroundStyle(palette.accentBlue)
-                    .frame(width: 28, height: 28)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
             }
             .help("Linked Excerpt")
 
@@ -1522,7 +1522,7 @@ struct PagesReaderOverlay: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .foregroundStyle(palette.primaryText)
-                    .frame(width: 28, height: 28)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
             }
 
             Button {
@@ -1531,13 +1531,14 @@ struct PagesReaderOverlay: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(palette.secondaryText)
-                    .frame(width: 26, height: 28)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
             }
             .buttonStyle(.plain)
         }
-        .font(.system(size: 14, weight: .semibold))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .font(VeritasFloatingPillMetrics.labelFont)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
 
         return ViewThatFits(in: .horizontal) {
             pillRow

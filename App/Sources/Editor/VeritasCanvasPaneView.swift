@@ -2580,8 +2580,8 @@ struct VeritasCanvasPaneView: View {
             let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
             let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
             let tl = viewport.canvasToView(Vec2(baseRect.x + dxCanvas, baseRect.y + dyCanvas))
-            let w = max(28, CGFloat(baseRect.width) * viewport.zoom)
-            let h = max(28, CGFloat(baseRect.height) * viewport.zoom)
+            let w = CGFloat(baseRect.width) * viewport.zoom
+            let h = CGFloat(baseRect.height) * viewport.zoom
             let isSel = (selectedStickerID == st.id)
 
             if isSel {
@@ -2832,45 +2832,45 @@ struct VeritasCanvasPaneView: View {
             let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
             let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
             let tl = viewport.canvasToView(Vec2(embed.rect.x + dxCanvas, embed.rect.y + dyCanvas))
-            let w = max(140, CGFloat(embed.rect.width) * viewport.zoom)
-            let h = max(92, CGFloat(embed.rect.height) * viewport.zoom)
+            let w = CGFloat(embed.rect.width) * viewport.zoom
+            let h = CGFloat(embed.rect.height) * viewport.zoom
             let isSel = (selectedMediaEmbedID == embed.id)
             let handlePad: CGFloat = 18
 
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     // Dedicated header drag bar — padded clear of corner resize handles so dragging never conflicts
-                    HStack(spacing: 6) {
+                    HStack(spacing: 6 * viewport.zoom) {
                         Image(systemName: embed.kind == .webArticle ? "globe" : "play.rectangle.fill")
-                            .font(.system(size: max(11, 13 * min(1.2, viewport.zoom))))
+                            .font(.system(size: max(0.5, 13 * viewport.zoom)))
                             .foregroundStyle(palette.accentBlue)
                         Text(embed.title)
-                            .font(.system(size: max(10, 12 * min(1.2, viewport.zoom)), weight: .semibold))
+                            .font(.system(size: max(0.5, 12 * viewport.zoom), weight: .semibold))
                             .foregroundStyle(palette.primaryText)
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         if !embed.isLocked {
                             Capsule()
                                 .fill(palette.secondaryText.opacity(0.35))
-                                .frame(width: 26, height: 4)
+                                .frame(width: 26 * viewport.zoom, height: 4 * viewport.zoom)
                         }
                         if isSel {
                             Button {
                                 openMediaEmbed(embed)
                             } label: {
                                 Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: max(0.5, 11 * viewport.zoom), weight: .semibold))
                                     .foregroundStyle(palette.accentBlue)
-                                    .frame(width: 26, height: 24)
+                                    .frame(width: 26 * viewport.zoom, height: 24 * viewport.zoom)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.leading, isSel ? 20 : 10)
-                    .padding(.trailing, isSel ? 20 : 10)
-                    .padding(.vertical, 9)
-                    .frame(minHeight: 34)
+                    .padding(.leading, CGFloat(isSel ? 20 : 10) * viewport.zoom)
+                    .padding(.trailing, CGFloat(isSel ? 20 : 10) * viewport.zoom)
+                    .padding(.vertical, 9 * viewport.zoom)
+                    .frame(minHeight: 34 * viewport.zoom)
                     .background(palette.cardBackground)
                     .contentShape(Rectangle())
                     .highPriorityGesture(
@@ -2913,7 +2913,7 @@ struct VeritasCanvasPaneView: View {
                     // Inline Web Reader OR Inline Video Player with auto-hiding media controls
                     Group {
                         if embed.kind == .webArticle {
-                            if let urlStr = embed.urlString, let url = URL(string: urlStr), h >= 120 {
+                            if let urlStr = embed.urlString, let url = URL(string: urlStr), embed.rect.height >= 120 {
                                 // Render the article at a fixed logical size (matching the unzoomed
                                 // card's canvas width) and let the canvas transform scale it. This
                                 // keeps responsive CSS from reflowing on every pinch-zoom tick.
@@ -2960,7 +2960,7 @@ struct VeritasCanvasPaneView: View {
                     .clipped()
                 }
                 .frame(width: w, height: h)
-                .clipShape(RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 12 * viewport.zoom, style: .continuous))
                 .simultaneousGesture(
                     LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
                         .onEnded { _ in
@@ -2972,11 +2972,11 @@ struct VeritasCanvasPaneView: View {
                         }
                 )
                 .background(
-                    RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous)
+                    RoundedRectangle(cornerRadius: 12 * viewport.zoom, style: .continuous)
                         .fill(palette.cardBackground)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12 * min(1.3, viewport.zoom), style: .continuous)
+                    RoundedRectangle(cornerRadius: 12 * viewport.zoom, style: .continuous)
                         .stroke(
                             isSel ? (embed.isLocked ? Color.orange : palette.accentBlue) : palette.cardBorder,
                             lineWidth: isSel ? 2.2 : 1
@@ -3113,8 +3113,8 @@ struct VeritasCanvasPaneView: View {
                         let activeRect = liveOv?.rect ?? shape.rect
                         let activeRot = liveOv?.rotation ?? shape.rotation
                         let tl = viewport.canvasToView(Vec2(activeRect.x + dxCanvas, activeRect.y + dyCanvas))
-                        let w = max(24, CGFloat(activeRect.width) * viewport.zoom)
-                        let h = max(24, CGFloat(activeRect.height) * viewport.zoom)
+                        let w = CGFloat(activeRect.width) * viewport.zoom
+                        let h = CGFloat(activeRect.height) * viewport.zoom
 
                         ZStack {
                             Color.white.opacity(0.001)
@@ -3212,7 +3212,7 @@ struct VeritasCanvasPaneView: View {
                                 .clipped()
                             } else if isSel && (shape.labelText ?? "").isEmpty {
                                 Text("Add text")
-                                    .font(.system(size: max(10, 13 * viewport.zoom)))
+                                    .font(.system(size: max(0.5, 13 * viewport.zoom)))
                                     .foregroundStyle(palette.secondaryText)
                                     .onTapGesture {
                                         editingShapeLabelID = shapeID
@@ -3945,8 +3945,8 @@ struct VeritasCanvasPaneView: View {
             let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
             let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
             let tl = viewport.canvasToView(Vec2(imgObj.rect.x + dxCanvas, imgObj.rect.y + dyCanvas))
-            let w = max(32, CGFloat(imgObj.rect.width) * viewport.zoom)
-            let h = max(32, CGFloat(imgObj.rect.height) * viewport.zoom)
+            let w = CGFloat(imgObj.rect.width) * viewport.zoom
+            let h = CGFloat(imgObj.rect.height) * viewport.zoom
 
             ZStack {
                 Color.white.opacity(0.001)

@@ -80,6 +80,7 @@ public struct CanvasPinsOverlayLayer: View {
                             .lineLimit(1)
                     }
                 }
+                .scaleEffect(viewport.zoom)
                 .position(screenPos)
                 .contentShape(Rectangle().size(width: 60, height: 52))
                 .onTapGesture {
@@ -251,9 +252,9 @@ public struct PinsFloatingPanel: View {
                     withAnimation(.easeInOut(duration: 0.16)) { isPresented = false }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: VeritasFloatingPillMetrics.iconSize, weight: .bold))
                         .foregroundStyle(palette.pillIcon)
-                        .frame(width: 38, height: 38)
+                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                         .background(palette.cardBorder.opacity(0.35), in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -268,9 +269,9 @@ public struct PinsFloatingPanel: View {
                     onAddPinAtCenter()
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: VeritasFloatingPillMetrics.iconSize, weight: .bold))
                         .foregroundStyle(palette.accentBlue)
-                        .frame(width: 38, height: 38)
+                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                 }
                 .buttonStyle(.plain)
             }
@@ -408,14 +409,14 @@ public struct EditPinPopoverCard: View {
                         onDuplicate()
                     } label: {
                         Image(systemName: "doc.on.doc")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(VeritasFloatingPillMetrics.iconFont)
                             .foregroundStyle(.primary)
-                            .frame(width: 38, height: 38)
+                            .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                             .background(cardSurface, in: Circle())
                     }
                     .buttonStyle(.plain)
                 } else {
-                    Color.clear.frame(width: 38, height: 38)
+                    Color.clear.frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                 }
 
                 Spacer()
@@ -427,9 +428,9 @@ public struct EditPinPopoverCard: View {
                     onDone()
                 } label: {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: VeritasFloatingPillMetrics.iconSize, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
+                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                         .background(palette.accentBlue, in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -500,7 +501,7 @@ public struct EditPinPopoverCard: View {
                         } label: {
                             Image(systemName: icon)
                                 .font(.system(size: 16, weight: .medium))
-                                .frame(width: 38, height: 38)
+                                .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
                                 .background(
                                     isSel ? Color.primary.opacity(0.16) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)

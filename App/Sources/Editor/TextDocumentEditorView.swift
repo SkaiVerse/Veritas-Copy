@@ -1294,7 +1294,7 @@ public struct TextDocumentEditorView: View {
                 }
             }
 
-            Divider().frame(height: 16)
+            Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
 
             Button { alignImage(id: imgObj.id, alignment: 0) } label: {
                 Image(systemName: "arrow.left.to.line")
@@ -1306,7 +1306,7 @@ public struct TextDocumentEditorView: View {
                 Image(systemName: "arrow.right.to.line")
             }
 
-            Divider().frame(height: 16)
+            Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
 
             Button {
                 let payload = makeImageExcerptPayload(imgObj)
@@ -1328,7 +1328,7 @@ public struct TextDocumentEditorView: View {
                 .help("Send Excerpt to Split Pane")
             }
 
-            Divider().frame(height: 16)
+            Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
 
             Button(role: .destructive) {
                 pushDocUndo()
@@ -1342,10 +1342,11 @@ public struct TextDocumentEditorView: View {
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 14, weight: .semibold))
+        .font(VeritasFloatingPillMetrics.labelFont)
         .foregroundStyle(palette.primaryText)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .veritasFloatingPillContainer(maxWidth: max(220, effectiveColumnWidth - 24))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
@@ -1651,7 +1652,7 @@ public struct TextDocumentEditorView: View {
                 Label("Row", systemImage: "rectangle.split.1x2")
                     .font(.system(size: 13, weight: .semibold))
                     .padding(.horizontal, 8)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: VeritasFloatingPillMetrics.minTap)
                     .background(Color.primary.opacity(0.08), in: Capsule())
             }
 
@@ -1702,7 +1703,7 @@ public struct TextDocumentEditorView: View {
                 Label("Column", systemImage: "rectangle.split.2x1")
                     .font(.system(size: 13, weight: .semibold))
                     .padding(.horizontal, 8)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: VeritasFloatingPillMetrics.minTap)
                     .background(Color.primary.opacity(0.08), in: Capsule())
             }
 
@@ -1739,7 +1740,7 @@ public struct TextDocumentEditorView: View {
                 Text(wrapModeLabel(table.textWrapMode))
                     .font(.system(size: 13, weight: .semibold))
                     .padding(.horizontal, 6)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: VeritasFloatingPillMetrics.minTap)
             }
 
             Button(role: .destructive) {
@@ -1774,15 +1775,16 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "checklist")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 34, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
             }
             .help("Select multiple individual cells")
         }
         .buttonStyle(.plain)
-        .font(.system(size: 14, weight: .semibold))
+        .font(VeritasFloatingPillMetrics.labelFont)
         .foregroundStyle(palette.primaryText)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .veritasFloatingPillContainer(maxWidth: max(220, effectiveColumnWidth - 24))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
@@ -1852,7 +1854,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "bold")
                     .font(.system(size: 14, weight: .bold))
-                    .frame(width: 34, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
             }
 
             Button {
@@ -1860,7 +1862,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "text.alignleft")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 34, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
             }
 
             Button {
@@ -1868,7 +1870,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "doc.on.doc")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 34, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
             }
 
             Button {
@@ -1878,7 +1880,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "doc.on.clipboard")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 34, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
             }
 
             Button {
@@ -1886,7 +1888,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "eraser")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 34, height: 38)
+                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
             }
 
             Menu {
@@ -1927,10 +1929,11 @@ public struct TextDocumentEditorView: View {
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 14, weight: .semibold))
+        .font(VeritasFloatingPillMetrics.labelFont)
         .foregroundStyle(palette.primaryText)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
+        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
+        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
         .veritasFloatingPillContainer(maxWidth: max(220, effectiveColumnWidth - 24))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))

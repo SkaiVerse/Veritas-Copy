@@ -907,7 +907,7 @@ public struct PaperCanvasUnderlayView: View {
             }
         }
 
-        let lw = max(1.5, CGFloat(shape.strokeWidth) * viewport.zoom)
+        let lw = CGFloat(shape.strokeWidth) * viewport.zoom
         let dashArr: [CGFloat] = {
             switch shape.dashPattern {
             case .solid: return []
@@ -1026,7 +1026,7 @@ public struct PaperCanvasUnderlayView: View {
                         with: .tiledImage(Image(uiImage: pencilTile), origin: viewport.offset, scale: max(0.35, viewport.zoom * 0.5)),
                         style: style
                     )
-                    layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: max(1.0, lw * 0.52), lineCap: .round, lineJoin: .round, dash: dashArr))
+                    layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: lw * 0.52, lineCap: .round, lineJoin: .round, dash: dashArr))
                 } else {
                     layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA)), style: style)
                 }
@@ -1068,7 +1068,7 @@ public struct PaperCanvasUnderlayView: View {
                         if isPencilShape {
                             let pencilTile = Self.makePencilTileImage(baseColor: opaqueStrokeRGBA)
                             strokeInner.stroke(path, with: .tiledImage(Image(uiImage: pencilTile), origin: .zero, scale: max(0.35, viewport.zoom * 0.5)), style: style)
-                            strokeInner.stroke(path, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: max(1.0, style.lineWidth * 0.52), lineCap: .round, lineJoin: .round, dash: dashArr))
+                            strokeInner.stroke(path, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: style.lineWidth * 0.52, lineCap: .round, lineJoin: .round, dash: dashArr))
                         } else {
                             strokeInner.stroke(path, with: .color(Color(rgba: opaqueStrokeRGBA)), style: style)
                         }
@@ -1090,7 +1090,7 @@ public struct PaperCanvasUnderlayView: View {
                     if textRect.width > 8 && textRect.height > 8 {
                         inner.clip(to: path)
                         let styledText = Text(label)
-                            .font(.system(size: max(9, 14 * viewport.zoom), weight: .medium))
+                            .font(.system(size: max(0.5, 14 * viewport.zoom), weight: .medium))
                             .foregroundColor(textCol)
                         let resolved = inner.resolve(styledText)
                         let measured = resolved.measure(in: textRect.size)
