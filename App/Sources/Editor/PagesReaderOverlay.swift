@@ -1363,7 +1363,7 @@ struct PagesReaderOverlay: View {
                     } label: {
                         Image(systemName: "highlighter")
                             .foregroundStyle(Color(rgba: defaultHighlightColor.withAlpha(1.0)))
-                            .frame(width: 20, height: 22)
+                            .frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
                     .help("Highlight")
@@ -1399,7 +1399,7 @@ struct PagesReaderOverlay: View {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(palette.secondaryText)
-                            .frame(width: 12, height: 22)
+                            .frame(width: 20, height: 28)
                     }
                 }
             }
@@ -1483,7 +1483,7 @@ struct PagesReaderOverlay: View {
             } label: {
                 Image(systemName: "arrow.up.right.doc.on.clipboard")
                     .foregroundStyle(palette.accentBlue)
-                    .frame(width: 20, height: 22)
+                    .frame(width: 28, height: 28)
             }
             .help("Linked Excerpt")
 
@@ -1522,7 +1522,7 @@ struct PagesReaderOverlay: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .foregroundStyle(palette.primaryText)
-                    .frame(width: 20, height: 22)
+                    .frame(width: 28, height: 28)
             }
 
             Button {
@@ -1531,11 +1531,11 @@ struct PagesReaderOverlay: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(palette.secondaryText)
-                    .frame(width: 18, height: 22)
+                    .frame(width: 26, height: 28)
             }
             .buttonStyle(.plain)
         }
-        .font(.system(size: 12, weight: .semibold))
+        .font(.system(size: 14, weight: .semibold))
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
 

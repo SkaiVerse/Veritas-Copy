@@ -251,9 +251,9 @@ public struct PinsFloatingPanel: View {
                     withAnimation(.easeInOut(duration: 0.16)) { isPresented = false }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(palette.pillIcon)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 38, height: 38)
                         .background(palette.cardBorder.opacity(0.35), in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -268,9 +268,9 @@ public struct PinsFloatingPanel: View {
                     onAddPinAtCenter()
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(palette.accentBlue)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 38, height: 38)
                 }
                 .buttonStyle(.plain)
             }
@@ -410,12 +410,12 @@ public struct EditPinPopoverCard: View {
                         Image(systemName: "doc.on.doc")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.primary)
-                            .frame(width: 34, height: 34)
+                            .frame(width: 38, height: 38)
                             .background(cardSurface, in: Circle())
                     }
                     .buttonStyle(.plain)
                 } else {
-                    Color.clear.frame(width: 34, height: 34)
+                    Color.clear.frame(width: 38, height: 38)
                 }
 
                 Spacer()
@@ -429,7 +429,7 @@ public struct EditPinPopoverCard: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 38, height: 38)
                         .background(palette.accentBlue, in: Circle())
                 }
                 .buttonStyle(.plain)

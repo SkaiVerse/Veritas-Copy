@@ -181,12 +181,19 @@ struct VeritasCanvasPaneView: View {
     @State var pdfDragStartRect: RectD?
     @State var liveStickerTransform: (id: UUID, rect: RectD, rotation: Double)?
     @State var stickerRotateStartAngle: Double? = nil
+    /// Snapshot of the document captured when a Notes/Tape sticker rotation begins, so attached
+    /// child previews can be re-derived each frame without accumulating rotation error.
+    @State var stickerRotateBaseDocument: VeritasDocument? = nil
     @State var committedStickerOverrides: [UUID: RectD] = [:]
     @State var committedTextBoxOverrides: [UUID: RectD] = [:]
     @State var directDraggedStickerID: UUID?
     @State var directStickerDragDelta: Vec2 = .zero
     @State var imageDragStartRect: RectD?
     @State var hasPushedImageMoveUndo = false
+    /// Extra bottom padding (screen pts) needed to keep the rich-text formatting bar clear of a
+    /// docked iPadOS keyboard. Zero while no keyboard is up or while a floating keyboard is
+    /// positioned mid-screen (we only lift for full-width, bottom-anchored keyboards).
+    @State var keyboardDockedOverlap: CGFloat = 0
 
     @State var showInNoteSearch = false
     @State var searchQuery = ""
@@ -736,6 +743,14 @@ struct VeritasCanvasPaneView: View {
                 registerCommandBusHandlers()
                 publishToolbarState(paneSize: geo.size)
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+                updateKeyboardDockedOverlap(note: note, geo: geo)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                if keyboardDockedOverlap != 0 {
+                    withAnimation(.easeOut(duration: 0.22)) { keyboardDockedOverlap = 0 }
+                }
+            }
             .onChange(of: toolbarSyncSignature) { _, _ in
                 publishToolbarState(paneSize: geo.size)
             }
@@ -790,6 +805,50 @@ struct VeritasCanvasPaneView: View {
                     animated: true
                 )
             }
+    }
+
+    /// Lifts the rich-text formatting bar above a docked iPadOS keyboard.
+    /// Only full-width, bottom-anchored keyboards count as "docked"; floating keyboards placed
+    /// mid-screen are ignored. We subtract the bottom safe-area inset so the keyboard's own
+    /// home-indicator strip is never counted twice (which would over-lift the bar).
+    private func updateKeyboardDockedOverlap(note: Notification, geo: GeometryProxy) {
+        guard let frameValue = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else {
+            if keyboardDockedOverlap != 0 {
+                withAnimation(.easeOut(duration: 0.22)) { keyboardDockedOverlap = 0 }
+            }
+            return
+        }
+        let endFrame = frameValue.cgRectValue
+        let window = Self.activeKeyWindow()
+        let windowBounds = window?.bounds ?? CGRect(origin: .zero, size: geo.size)
+        let isDocked = (window != nil)
+            && endFrame.width >= windowBounds.width - 1
+            && endFrame.maxY >= windowBounds.height - 1
+        let newOverlap: CGFloat
+        if isDocked {
+            let paneFrame = geo.frame(in: .global)
+            let safeBottom = window?.safeAreaInsets.bottom ?? 0
+            newOverlap = max(0, (paneFrame.maxY - endFrame.minY) - safeBottom)
+        } else {
+            newOverlap = 0
+        }
+        guard abs(newOverlap - keyboardDockedOverlap) > 0.5 else { return }
+        withAnimation(.easeOut(duration: 0.22)) { keyboardDockedOverlap = newOverlap }
+    }
+
+    private static func activeKeyWindow() -> UIWindow? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }
+    }
+
+    /// Bottom clearance for the text/shape formatting bars: normally the docked-toolbar
+    /// clearance, but lifted above a docked keyboard while typing. Uses `max` so a short
+    /// keyboard (or a floating one near the bottom) can never pull the bar downward.
+    private func formatterBottomPadding(insets: PaneChromeInsets) -> CGFloat {
+        let base = (!hostsOwnChrome && insets.bottom > 0) ? insets.bottom + 4 : 0
+        return max(base, keyboardDockedOverlap)
     }
 
     private func attachPaneOverrideReconciliationModifiers<Content: View>(to content: Content) -> some View {
@@ -936,22 +995,37 @@ struct VeritasCanvasPaneView: View {
 
                 if let imgSelID = selectedImageID, document.images.contains(where: { $0.id == imgSelID }) {
                     imageSelectedActionPill(imageID: imgSelID)
+                        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
+                        .padding(.horizontal, 12)
                 } else if let stSelID = selectedStickerID, document.stickers.contains(where: { $0.id == stSelID }) {
                     stickerSelectedActionPill(stickerID: stSelID)
+                        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
+                        .padding(.horizontal, 12)
                 } else if let embSelID = selectedMediaEmbedID, document.mediaEmbeds.contains(where: { $0.id == embSelID }) {
                     mediaEmbedSelectedActionPill(embedID: embSelID)
+                        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
+                        .padding(.horizontal, 12)
                 } else if let pdfSelID = selectedWhiteboardPDFPageID,
                           document.layoutMode == .whiteboard,
                           document.pages.contains(where: { $0.id == pdfSelID && $0.pdfAssetFilename != nil }) {
                     whiteboardPDFSelectedActionPill(pageID: pdfSelID)
+                        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
+                        .padding(.horizontal, 12)
                 } else if let selID = selectedShapeID, document.shapes.contains(where: { $0.id == selID }), editingShapeLabelID == nil {
                     shapeSelectedActionPill(shapeID: selID)
+                        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
+                        .padding(.horizontal, 12)
                 } else if let boxSelID = selectedTextBoxID, document.textBoxes.contains(where: { $0.id == boxSelID }), editingTextBoxID == nil {
                     textBoxSelectedActionPill(boxID: boxSelID)
+                        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
+                        .padding(.horizontal, 12)
                 } else if let pdfWord = pdfWordSelection {
                     pdfWordSelectionActionPill(selection: pdfWord)
+                        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
+                        .padding(.horizontal, 12)
                 } else if hasLassoSelection {
                     lassoActionPill
+                        .padding(.horizontal, 12)
                 } else if shouldShowNewNoteQuickBar && (!isSplitOpen || isFocusedPane) {
                     newNoteQuickBar
                 }
@@ -1017,10 +1091,10 @@ struct VeritasCanvasPaneView: View {
 
                 if let editID = editingTextBoxID, document.textBoxes.contains(where: { $0.id == editID }) {
                     fullWidthTextFormattingBar(boxID: editID)
-                        .padding(.bottom, (!hostsOwnChrome && insets.bottom > 0) ? insets.bottom + 4 : 0)
+                        .padding(.bottom, formatterBottomPadding(insets: insets))
                 } else if let shapeEditID = editingShapeLabelID, document.shapes.contains(where: { $0.id == shapeEditID }) {
                     shapeTextFormattingBar(shapeID: shapeEditID)
-                        .padding(.bottom, (!hostsOwnChrome && insets.bottom > 0) ? insets.bottom + 4 : 0)
+                        .padding(.bottom, formatterBottomPadding(insets: insets))
                 }
             }
 
@@ -2557,6 +2631,10 @@ struct VeritasCanvasPaneView: View {
                                         }
                                         if let draggedID = directDraggedStickerID {
                                             commitDirectStickerChildDrag(stickerID: draggedID, delta: directStickerDragDelta)
+                                            if let movedSticker = document.stickers.first(where: { $0.id == draggedID }),
+                                               isPaperCanvasSticker(movedSticker) {
+                                                attachElementsUnderDraggedSticker(stickerID: draggedID)
+                                            }
                                         }
                                         directDraggedStickerID = nil
                                         directStickerDragDelta = .zero
@@ -2638,6 +2716,7 @@ struct VeritasCanvasPaneView: View {
                             if stickerRotateStartAngle == nil {
                                 pushUndoSnapshot()
                                 stickerRotateStartAngle = currentSticker.rotation
+                                stickerRotateBaseDocument = hasAttachedMiniCanvasItems(stickerID: stickerID) ? document : nil
                             }
                             let dx = Double(val.location.x - centerScreen.x)
                             let dy = Double(val.location.y - centerScreen.y)
@@ -2649,6 +2728,26 @@ struct VeritasCanvasPaneView: View {
                             }
                             let baseRect = (liveStickerTransform?.id == stickerID) ? liveStickerTransform!.rect : currentSticker.rect
                             liveStickerTransform = (id: stickerID, rect: baseRect, rotation: rawAngle)
+
+                            // Live-rotate attached children around the sticker's center so notes/shapes/ink
+                            // never "snap" into place once the gesture ends.
+                            if let baseDoc = stickerRotateBaseDocument {
+                                var preview = baseDoc
+                                if let pIdx = preview.stickers.firstIndex(where: { $0.id == stickerID }) {
+                                    let startRot = stickerRotateStartAngle ?? currentSticker.rotation
+                                    let center = Vec2(preview.stickers[pIdx].rect.midX, preview.stickers[pIdx].rect.midY)
+                                    if isPaperCanvasSticker(preview.stickers[pIdx]) {
+                                        rotateStickerAttachedChildren(
+                                            in: &preview,
+                                            stickerID: stickerID,
+                                            deltaAngle: rawAngle - startRot,
+                                            center: center
+                                        )
+                                    }
+                                    preview.stickers[pIdx].rotation = rawAngle
+                                }
+                                document = preview
+                            }
                         }
                         .onEnded { _ in
                             commitDirectStickerRotate(stickerID: stickerID)
@@ -2815,11 +2914,22 @@ struct VeritasCanvasPaneView: View {
                     Group {
                         if embed.kind == .webArticle {
                             if let urlStr = embed.urlString, let url = URL(string: urlStr), h >= 120 {
-                                VeritasInlineWebView(
-                                    url: url,
-                                    embedID: embed.id,
-                                    pageZoom: max(0.35, min(3.0, viewport.zoom))
-                                )
+                                // Render the article at a fixed logical size (matching the unzoomed
+                                // card's canvas width) and let the canvas transform scale it. This
+                                // keeps responsive CSS from reflowing on every pinch-zoom tick.
+                                GeometryReader { bodyGeo in
+                                    let safeZoom = max(viewport.zoom, 0.1)
+                                    let logicalW = max(1, bodyGeo.size.width / safeZoom)
+                                    let logicalH = max(1, bodyGeo.size.height / safeZoom)
+                                    VeritasInlineWebView(
+                                        url: url,
+                                        embedID: embed.id,
+                                        pageZoom: 1.0
+                                    )
+                                    .frame(width: logicalW, height: logicalH, alignment: .topLeading)
+                                    .scaleEffect(viewport.zoom, anchor: .topLeading)
+                                    .frame(width: bodyGeo.size.width, height: bodyGeo.size.height, alignment: .topLeading)
+                                }
                             } else {
                                 HStack {
                                     Text(embed.urlString ?? "Web Article")

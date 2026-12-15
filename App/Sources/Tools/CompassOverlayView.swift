@@ -218,6 +218,8 @@ public struct CompassOverlayView: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 3, coordinateSpace: .named(coordinateSpaceName))
                     .onChanged { val in
+                        // Orange Sweep Mode pins the pivot: never move the compass center mid-sweep.
+                        guard !isPivotLockedForSweep else { return }
                         onInteraction?()
                         if dragStartCenter == nil {
                             dragStartCenter = centerCanvas
@@ -231,7 +233,8 @@ public struct CompassOverlayView: View {
                     }
                     .onEnded { _ in
                         dragStartCenter = nil
-                    }
+                    },
+                including: isPivotLockedForSweep ? .subviews : .all
             )
 
             // Outer Handle (Blue mode = resize radius & orient; Orange mode = sweep inked arc!)

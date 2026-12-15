@@ -1342,10 +1342,11 @@ public struct TextDocumentEditorView: View {
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(palette.primaryText)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+        .veritasFloatingPillContainer(maxWidth: max(220, effectiveColumnWidth - 24))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.20), radius: 8, y: 2)
@@ -1536,7 +1537,7 @@ public struct TextDocumentEditorView: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 22))
                         .foregroundStyle(palette.accentBlue, Color.white)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 38, height: 38)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1549,7 +1550,7 @@ public struct TextDocumentEditorView: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 22))
                         .foregroundStyle(palette.accentBlue, Color.white)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 38, height: 38)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1711,7 +1712,7 @@ public struct TextDocumentEditorView: View {
                 } label: {
                     Image(systemName: "paintbrush.fill")
                         .font(.system(size: 15, weight: .semibold))
-                        .frame(width: 32, height: 32)
+                        .frame(width: 38, height: 38)
                 }
                 .popover(isPresented: $showCellFillPopover) {
                     tableCellFillPicker(tableID: table.id, row: ed.row, col: ed.col)
@@ -1754,7 +1755,7 @@ public struct TextDocumentEditorView: View {
                 Image(systemName: "trash")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.red)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 38, height: 38)
             }
 
             Button {
@@ -1773,15 +1774,16 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "checklist")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
             .help("Select multiple individual cells")
         }
         .buttonStyle(.plain)
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(palette.primaryText)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
+        .veritasFloatingPillContainer(maxWidth: max(220, effectiveColumnWidth - 24))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.20), radius: 8, y: 2)
@@ -1817,7 +1819,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "paintbrush.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 30, height: 32)
+                    .frame(width: 36, height: 38)
             }
             .popover(isPresented: $showMultiCellFillPopover) {
                 let swatchHexes = ["#00000000", "#FEF08A", "#BAE6FD", "#BBF7D0", "#FBCFE8", "#DDD6FE", "#FED7AA", "#E2E8F0", "#334155"]
@@ -1850,7 +1852,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "bold")
                     .font(.system(size: 14, weight: .bold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Button {
@@ -1858,7 +1860,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "text.alignleft")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Button {
@@ -1866,7 +1868,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "doc.on.doc")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Button {
@@ -1876,7 +1878,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "doc.on.clipboard")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Button {
@@ -1884,7 +1886,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "eraser")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Menu {
@@ -1909,7 +1911,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "tablecells.badge.ellipsis")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 30, height: 32)
+                    .frame(width: 36, height: 38)
             }
             .disabled(table.rows <= selectedRowCount && table.columns <= selectedColCount)
 
@@ -1921,14 +1923,15 @@ public struct TextDocumentEditorView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 20))
                     .foregroundStyle(palette.accentBlue)
-                    .frame(width: 30, height: 32)
+                    .frame(width: 36, height: 38)
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(palette.primaryText)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
+        .veritasFloatingPillContainer(maxWidth: max(220, effectiveColumnWidth - 24))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.20), radius: 8, y: 2)

@@ -1322,3 +1322,52 @@ enum StickerMiniCanvasAttachmentHelper {
         }
     }
 }
+
+// MARK: - Apple-HIG Floating Pill Tokens & Responsive Container
+
+/// Shared sizing tokens for every floating contextual action pill / menu on the canvas,
+/// text-document, and reader surfaces. Keeps tap targets, glyphs, and labels consistent with
+/// Apple iPadOS proportions (36–40pt targets, 15–17pt symbols, 13–14pt labels).
+enum VeritasFloatingPillMetrics {
+    static let minTap: CGFloat = 38
+    static let iconSize: CGFloat = 16
+    static let iconWeight: Font.Weight = .semibold
+    static let labelSize: CGFloat = 13
+    static let labelWeight: Font.Weight = .semibold
+    static let horizontalPadding: CGFloat = 14
+    static let verticalPadding: CGFloat = 8
+    static let spacing: CGFloat = 8
+
+    static var iconFont: Font { .system(size: iconSize, weight: iconWeight) }
+    static var labelFont: Font { .system(size: labelSize, weight: labelWeight) }
+
+    /// Upper bound for a single pill row inside a pane of the given width.
+    static func maxPillWidth(paneWidth: CGFloat) -> CGFloat { max(220, paneWidth - 24) }
+}
+
+extension View {
+    /// Keeps a wide floating pill from clipping off-screen or overlapping toolbar chrome in narrow
+    /// Split View panes: fits at its natural (single-line) size first, otherwise scrolls
+    /// horizontally, capped to `maxWidth`.
+    func veritasFloatingPillContainer(maxWidth: CGFloat) -> some View {
+        modifier(VeritasFloatingPillContainerModifier(maxWidth: maxWidth))
+    }
+}
+
+private struct VeritasFloatingPillContainerModifier: ViewModifier {
+    let maxWidth: CGFloat
+
+    func body(content: Content) -> some View {
+        ViewThatFits(in: .horizontal) {
+            content
+                .fixedSize(horizontal: true, vertical: true)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                content
+                    .fixedSize(horizontal: true, vertical: true)
+            }
+            .frame(maxWidth: maxWidth)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

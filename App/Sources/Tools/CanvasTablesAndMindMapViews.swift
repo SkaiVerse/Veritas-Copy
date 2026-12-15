@@ -405,6 +405,7 @@ public struct CanvasRichObjectsOverlayLayer: View {
                     lassoDragTranslation: lassoDragTranslation,
                     clampTableRect: clampTableRect,
                     coordinateSpaceName: coordinateSpaceName,
+                    containerSize: containerSize,
                     onInteraction: onInteraction,
                     onPushUndo: onPushUndo,
                     onSave: onSave
@@ -417,6 +418,7 @@ public struct CanvasRichObjectsOverlayLayer: View {
                     palette: palette,
                     isDarkPaper: isDarkPaper,
                     selectedNodeRef: $selectedNodeRef,
+                    containerSize: containerSize,
                     lassoShiftedMindMapIDs: lassoShiftedMindMapIDs,
                     lassoDragTranslation: lassoDragTranslation,
                     coordinateSpaceName: coordinateSpaceName,
@@ -458,6 +460,7 @@ public struct VeritasTableOverlayLayer: View {
     public var lassoDragTranslation: Vec2 = .zero
     public let clampTableRect: (RectD) -> RectD
     public var coordinateSpaceName: String = "EditorCanvasSpace"
+    public var containerSize: CGSize = CGSize(width: 1024, height: 768)
     public var onInteraction: (() -> Void)? = nil
     public let onPushUndo: () -> Void
     public let onSave: () -> Void
@@ -483,6 +486,7 @@ public struct VeritasTableOverlayLayer: View {
         lassoDragTranslation: Vec2 = .zero,
         clampTableRect: @escaping (RectD) -> RectD = { $0 },
         coordinateSpaceName: String = "EditorCanvasSpace",
+        containerSize: CGSize = CGSize(width: 1024, height: 768),
         onInteraction: (() -> Void)? = nil,
         onPushUndo: @escaping () -> Void,
         onSave: @escaping () -> Void
@@ -498,6 +502,7 @@ public struct VeritasTableOverlayLayer: View {
         self.lassoDragTranslation = lassoDragTranslation
         self.clampTableRect = clampTableRect
         self.coordinateSpaceName = coordinateSpaceName
+        self.containerSize = containerSize
         self.onInteraction = onInteraction
         self.onPushUndo = onPushUndo
         self.onSave = onSave
@@ -923,8 +928,10 @@ public struct VeritasTableOverlayLayer: View {
                 editingCell = VeritasTableCellSelection(tableID: table.id, row: 0, col: 0)
             } label: {
                 Label("Edit", systemImage: "pencil")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(minHeight: 32)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(minHeight: 38)
             }
 
             Button {
@@ -940,8 +947,10 @@ public struct VeritasTableOverlayLayer: View {
                 }
             } label: {
                 Label("Select", systemImage: "checklist")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(minHeight: 32)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(minHeight: 38)
             }
 
             Menu {
@@ -985,9 +994,11 @@ public struct VeritasTableOverlayLayer: View {
                 }
             } label: {
                 Label("Rows & Cols", systemImage: "tablecells")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 8)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: 38)
                     .background(Color.primary.opacity(0.08), in: Capsule())
             }
 
@@ -1005,7 +1016,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "plus.square.on.square")
                     .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 32, height: 32)
+                    .frame(width: 38, height: 38)
             }
             Button(role: .destructive) {
                 onPushUndo()
@@ -1019,7 +1030,7 @@ public struct VeritasTableOverlayLayer: View {
                 Image(systemName: "trash")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.red)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 38, height: 38)
             }
             Button {
                 selectedTableID = nil
@@ -1031,13 +1042,14 @@ public struct VeritasTableOverlayLayer: View {
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(palette.accentBlue)
                     .padding(.horizontal, 6)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: 38)
             }
         }
         .buttonStyle(.plain)
         .foregroundStyle(palette.pillIcon)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
+        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
@@ -1063,7 +1075,7 @@ public struct VeritasTableOverlayLayer: View {
                 Image(systemName: "checklist")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(isMultiSelectCellMode ? .white : palette.pillIcon)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 34, height: 34)
                     .background(isMultiSelectCellMode ? palette.accentBlue : Color.clear, in: Circle())
             }
             .help("Tap unrelated individual cells to add or remove them")
@@ -1073,7 +1085,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "paintbrush.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 30, height: 32)
+                    .frame(width: 36, height: 38)
             }
             .popover(isPresented: $showMultiCellFillPopover) {
                 VStack(spacing: 10) {
@@ -1111,7 +1123,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "bold")
                     .font(.system(size: 14, weight: .bold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Button {
@@ -1119,7 +1131,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "text.alignleft")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Button {
@@ -1127,7 +1139,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "doc.on.doc")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Button {
@@ -1137,7 +1149,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "doc.on.clipboard")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Button {
@@ -1145,7 +1157,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "eraser")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 32)
+                    .frame(width: 34, height: 38)
             }
 
             Menu {
@@ -1170,7 +1182,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "tablecells.badge.ellipsis")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 30, height: 32)
+                    .frame(width: 36, height: 38)
             }
             .disabled(table.rows <= selectedRowCount && table.columns <= selectedColCount)
 
@@ -1182,13 +1194,14 @@ public struct VeritasTableOverlayLayer: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 20))
                     .foregroundStyle(palette.accentBlue)
-                    .frame(width: 30, height: 32)
+                    .frame(width: 36, height: 38)
             }
         }
         .buttonStyle(.plain)
         .foregroundStyle(palette.pillIcon)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
@@ -1285,8 +1298,8 @@ public struct VeritasTableOverlayLayer: View {
                 }
             } label: {
                 Text("BIU")
-                    .font(.system(size: 13, weight: .bold))
-                    .frame(minWidth: 32, minHeight: 32)
+                    .font(.system(size: 14, weight: .bold))
+                    .frame(minWidth: 38, minHeight: 38)
             }
 
             Menu {
@@ -1336,9 +1349,9 @@ public struct VeritasTableOverlayLayer: View {
                 }
             } label: {
                 Label("Row/Col", systemImage: "tablecells")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .padding(.horizontal, 8)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: 38)
                     .background(Color.primary.opacity(0.08), in: Capsule())
             }
 
@@ -1347,7 +1360,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "eraser")
                     .font(.system(size: 15))
-                    .frame(width: 30, height: 32)
+                    .frame(width: 36, height: 38)
             }
 
             Button {
@@ -1362,7 +1375,7 @@ public struct VeritasTableOverlayLayer: View {
             } label: {
                 Image(systemName: "checklist")
                     .font(.system(size: 15))
-                    .frame(width: 30, height: 32)
+                    .frame(width: 36, height: 38)
             }
             .help("Select multiple individual cells")
 
@@ -1374,13 +1387,14 @@ public struct VeritasTableOverlayLayer: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 20))
                     .foregroundStyle(palette.accentBlue)
-                    .frame(width: 30, height: 32)
+                    .frame(width: 36, height: 38)
             }
         }
         .buttonStyle(.plain)
         .foregroundStyle(palette.pillIcon)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
@@ -1414,6 +1428,7 @@ public struct VeritasMindMapOverlayLayer: View {
     public let palette: VeritasThemePalette
     public let isDarkPaper: Bool
     @Binding public var selectedNodeRef: VeritasMindMapNodeSelection?
+    public var containerSize: CGSize = CGSize(width: 1024, height: 768)
     public var lassoShiftedMindMapIDs: Set<UUID> = []
     public var lassoDragTranslation: Vec2 = .zero
     public var coordinateSpaceName: String = "EditorCanvasSpace"
@@ -1433,6 +1448,7 @@ public struct VeritasMindMapOverlayLayer: View {
         palette: VeritasThemePalette,
         isDarkPaper: Bool,
         selectedNodeRef: Binding<VeritasMindMapNodeSelection?>,
+        containerSize: CGSize = CGSize(width: 1024, height: 768),
         lassoShiftedMindMapIDs: Set<UUID> = [],
         lassoDragTranslation: Vec2 = .zero,
         coordinateSpaceName: String = "EditorCanvasSpace",
@@ -1445,6 +1461,7 @@ public struct VeritasMindMapOverlayLayer: View {
         self.palette = palette
         self.isDarkPaper = isDarkPaper
         self._selectedNodeRef = selectedNodeRef
+        self.containerSize = containerSize
         self.lassoShiftedMindMapIDs = lassoShiftedMindMapIDs
         self.lassoDragTranslation = lassoDragTranslation
         self.coordinateSpaceName = coordinateSpaceName
@@ -1622,8 +1639,11 @@ public struct VeritasMindMapOverlayLayer: View {
             )
 
             if isSel {
+                let maxW = VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width)
+                let halfW = maxW * 0.5
+                let clampedX = min(max(pos.x, halfW), max(halfW, containerSize.width - halfW))
                 nodeActionBar(map: map, node: node)
-                    .offset(y: -44)
+                    .offset(x: clampedX - pos.x, y: -44)
             }
         }
         .position(pos)
@@ -1644,7 +1664,9 @@ public struct VeritasMindMapOverlayLayer: View {
             } label: {
                 Label("Child", systemImage: "plus.circle")
                     .labelStyle(.titleAndIcon)
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
             }
 
             if node.parentId != nil {
@@ -1653,7 +1675,9 @@ public struct VeritasMindMapOverlayLayer: View {
                 } label: {
                     Label("Sibling", systemImage: "arrow.branch")
                         .labelStyle(.titleAndIcon)
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
 
@@ -1711,10 +1735,11 @@ public struct VeritasMindMapOverlayLayer: View {
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(size: 15, weight: .semibold))
         .foregroundStyle(palette.pillIcon)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
         .background(palette.pillBackground, in: Capsule())
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.22), radius: 6, y: 2)

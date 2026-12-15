@@ -361,7 +361,7 @@ public struct VeritasInlineWebView: View {
                     Image(systemName: "gobackward.10")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 26, height: 28)
+                        .frame(width: 34, height: 34)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -384,7 +384,7 @@ public struct VeritasInlineWebView: View {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -398,7 +398,7 @@ public struct VeritasInlineWebView: View {
                     Image(systemName: "goforward.10")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 26, height: 28)
+                        .frame(width: 34, height: 34)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -426,7 +426,7 @@ public struct VeritasInlineWebView: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(Color.white.opacity(0.18), in: Capsule())
-                        .frame(minWidth: 32, minHeight: 28)
+                        .frame(minWidth: 36, minHeight: 34)
                         .contentShape(Rectangle())
                 }
 
@@ -441,7 +441,7 @@ public struct VeritasInlineWebView: View {
                     Image(systemName: captionsEnabled ? "captions.bubble.fill" : "captions.bubble")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(captionsEnabled ? Color.yellow : Color.white)
-                        .frame(width: 26, height: 28)
+                        .frame(width: 34, height: 34)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -458,7 +458,7 @@ public struct VeritasInlineWebView: View {
                     Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 26, height: 28)
+                        .frame(width: 34, height: 34)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -470,7 +470,7 @@ public struct VeritasInlineWebView: View {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 26, height: 28)
+                            .frame(width: 34, height: 34)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -1252,7 +1252,7 @@ public struct VeritasInlineVideoView: View {
                                 Image(systemName: "gobackward.10")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(.white)
-                                    .frame(width: 26, height: 28)
+                                    .frame(width: 34, height: 34)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -1263,7 +1263,7 @@ public struct VeritasInlineVideoView: View {
                                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(.white)
-                                    .frame(width: 28, height: 28)
+                                    .frame(width: 36, height: 36)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -1274,7 +1274,7 @@ public struct VeritasInlineVideoView: View {
                                 Image(systemName: "goforward.10")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(.white)
-                                    .frame(width: 26, height: 28)
+                                    .frame(width: 34, height: 34)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -1304,7 +1304,7 @@ public struct VeritasInlineVideoView: View {
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 3)
                                     .background(Color.white.opacity(0.18), in: Capsule())
-                                    .frame(minWidth: 32, minHeight: 28)
+                                    .frame(minWidth: 36, minHeight: 34)
                                     .contentShape(Rectangle())
                             }
 
@@ -1316,7 +1316,7 @@ public struct VeritasInlineVideoView: View {
                                 Image(systemName: captionsEnabled ? "captions.bubble.fill" : "captions.bubble")
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(captionsEnabled ? Color.yellow : Color.white)
-                                    .frame(width: 26, height: 28)
+                                    .frame(width: 34, height: 34)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -1329,7 +1329,7 @@ public struct VeritasInlineVideoView: View {
                                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(.white)
-                                    .frame(width: 26, height: 28)
+                                    .frame(width: 34, height: 34)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -1341,7 +1341,7 @@ public struct VeritasInlineVideoView: View {
                                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundStyle(.white)
-                                        .frame(width: 26, height: 28)
+                                        .frame(width: 34, height: 34)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)

@@ -120,10 +120,28 @@ enum SpaceDividerLayoutEngine {
         var dragAmount = abs(rawDelta)
         let horizontalAxis = direction.isHorizontal // vertical push (Down/Up)
 
-        let units = buildUnits(in: doc, scopedToPage: targetPage, direction: direction)
-        let activeIndices = units.indices.filter { idx in
+        var units = buildUnits(in: doc, scopedToPage: targetPage, direction: direction)
+        var activeIndices = units.indices.filter { idx in
             isOnActiveSide(unit: units[idx], direction: direction, dividerCoord: dividerCoord)
         }
+
+        // Smart Push Up across page boundaries: include units on the current page AND every page
+        // above it so the push flows into free space on adjacent pages instead of stalling at the
+        // current page's top margin. (Down/Right/Left keep their existing single-page scope;
+        // downward overflow is re-homed by `cascadePagesOverflow`.)
+        if mode == .smartPush, !isWhiteboard, direction == .up, let page = targetPage {
+            let crossPageUnits = buildUnits(in: doc, scopedToPage: nil, direction: .up)
+            let crossPageActive = crossPageUnits.indices.filter { idx in
+                let u = crossPageUnits[idx]
+                guard isOnActiveSide(unit: u, direction: .up, dividerCoord: dividerCoord) else { return false }
+                return u.pageIndices.contains(where: { $0 <= page })
+            }
+            if !crossPageActive.isEmpty {
+                units = crossPageUnits
+                activeIndices = crossPageActive
+            }
+        }
+
         guard !activeIndices.isEmpty else {
             return SpaceDividerResult(
                 didMutate: false,
@@ -156,9 +174,11 @@ enum SpaceDividerLayoutEngine {
                 return SpaceDividerResult(didMutate: false, appliedDividerDelta: 0, toastMessage: "")
             }
 
-            if !isWhiteboard, !doc.pages.isEmpty, let page = targetPage, direction == .up {
-                let pRect = pageBounds(in: doc, pageIndex: page)
-                let orientedTopLimit = -(pRect.y + pageMargin)
+            if !isWhiteboard, !doc.pages.isEmpty, direction == .up {
+                // Allow the push to travel across page boundaries; clamp only against the topmost
+                // page's top margin so no element ever leaves the page stack.
+                let topRect = pageBounds(in: doc, pageIndex: 0)
+                let orientedTopLimit = -(topRect.y + pageMargin)
                 dragAmount = clampedUpwardSmartDragAmount(
                     bands: bands,
                     requestedDrag: dragAmount,
@@ -201,6 +221,9 @@ enum SpaceDividerLayoutEngine {
             }
             if direction == .down || direction == .right || direction == .left {
                 cascadePagesOverflow(in: &doc, startPage: page)
+            }
+            if mode == .smartPush, direction == .up {
+                cascadePagesOverflowUpward(in: &doc, startPage: page)
             }
         }
 
@@ -729,6 +752,87 @@ enum SpaceDividerLayoutEngine {
             }
 
             p = nextPage
+        }
+    }
+
+    // MARK: - Strict Unit-Safe Upward Page Overflow & Inter-Page Cascade
+
+    /// Mirrors `cascadePagesOverflow` for the upward direction: any indivisible unit whose top
+    /// has crossed above its page's top margin is re-homed onto the page above, pushing that
+    /// page's existing content up as needed. When the page above is an imported PDF page, a
+    /// blank sheet is inserted after it so annotations never shift onto the PDF text.
+    static func cascadePagesOverflowUpward(in doc: inout VeritasDocument, startPage: Int) {
+        guard doc.layoutMode != .whiteboard, !doc.pages.isEmpty else { return }
+        var p = min(max(0, startPage), doc.pages.count - 1)
+        var safetyPasses = 0
+
+        while p > 0 && safetyPasses < 64 {
+            safetyPasses += 1
+            let pBounds = pageBounds(in: doc, pageIndex: p)
+            let topLimit = pBounds.y + pageMargin
+            let pageUnits = buildUnits(in: doc, scopedToPage: p, direction: .up)
+
+            var anchorMaxY: Double? = nil
+            for u in pageUnits {
+                let r = u.bounds
+                if r.height > pBounds.height * 0.65 && r.maxY > pBounds.midY { continue }
+                if r.minY < topLimit {
+                    anchorMaxY = anchorMaxY.map { max($0, r.maxY) } ?? r.maxY
+                }
+            }
+            guard let anchorMaxY else { break }
+
+            let lineGroupMaxY = anchorMaxY + 12.0
+            let overflowingUnits = pageUnits.filter { u in
+                let r = u.bounds
+                if r.height > pBounds.height * 0.65 && r.maxY > pBounds.midY { return false }
+                return r.minY < topLimit || (r.maxY <= lineGroupMaxY && r.minY < topLimit + 16.0)
+            }
+            guard !overflowingUnits.isEmpty else { break }
+
+            let moveTop = overflowingUnits.map { $0.bounds.minY }.min() ?? topLimit
+            let moveBottom = overflowingUnits.map { $0.bounds.maxY }.max() ?? topLimit
+            let blockHeight = max(0, moveBottom - moveTop)
+            let overflowMemberSet = Set(overflowingUnits.flatMap { $0.members })
+
+            var prevPage = p - 1
+            if doc.pages[prevPage].pdfAssetFilename != nil {
+                // Insert a blank overflow sheet AFTER the PDF page (shifting that page's slot) so
+                // annotations never shift onto PDF text; then move the overflow onto that sheet.
+                let basePage = doc.pages[prevPage]
+                let shiftDown = basePage.height + interPageGap
+                doc.pages.insert(VeritasPage(index: p, width: basePage.width, height: basePage.height), at: p)
+                for idx in doc.pages.indices { doc.pages[idx].index = idx }
+                shiftAllElements(fromPageIndex: p, dy: shiftDown, deltaPageIndex: 1, in: &doc)
+                for u in overflowingUnits {
+                    translateUnitMembers(u.members, dx: 0, dy: -shiftDown, newPage: p, in: &doc)
+                }
+                prevPage = p
+            }
+
+            let prevBounds = pageBounds(in: doc, pageIndex: prevPage)
+            let prevBottomLimitY = prevBounds.maxY - pageMargin
+            let requiredClearTopY = prevBottomLimitY - blockHeight - 12.0
+
+            // Push the previous page's existing content up out of the target band (excluding the
+            // block we are about to place). Any content that then crosses its own top margin is
+            // handled by the next loop iteration.
+            let prevUnits = buildUnits(in: doc, scopedToPage: prevPage, direction: .up)
+                .filter { u in !u.members.contains(where: { overflowMemberSet.contains($0) }) }
+            if let existingMaxY = prevUnits.map({ $0.bounds.maxY }).max(), existingMaxY > requiredClearTopY {
+                let pushDY = requiredClearTopY - existingMaxY
+                for u in prevUnits {
+                    translateUnitMembers(u.members, dx: 0, dy: pushDY, newPage: prevPage, in: &doc)
+                }
+            }
+
+            // Place the block flush against the previous page's bottom margin.
+            let moveDY = prevBottomLimitY - moveBottom
+            for u in overflowingUnits {
+                translateUnitMembers(u.members, dx: 0, dy: moveDY, newPage: prevPage, in: &doc)
+            }
+
+            p = prevPage
         }
     }
 
