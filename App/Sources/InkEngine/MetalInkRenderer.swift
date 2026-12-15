@@ -90,6 +90,23 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
     private var frameCounter: UInt64 = 0
     private var currentScreenScale: Float = 2.0
 
+    // Triple-buffered transient vertex ring for the live/predicted stroke overlay. Each GPU
+    // frame uploads into its own slot (`frame % slotCount`) and reserves a fresh sub-range
+    // per upload, so CPU writes for frame N can never clobber memory that the still-in-flight
+    // GPU work for frames N-1 / N-2 is reading.
+    private let transientRingSlotCount = 3
+    private var transientVertexBuffers: [MTLBuffer?] = [nil, nil, nil]
+    private var transientVertexCapacities: [Int] = [0, 0, 0]
+    private var transientVertexOffsets: [Int] = [0, 0, 0]
+
+    // Mesh-cache budget. Soft targets keep steady-state GPU memory small; the hard ceilings
+    // are enforced *during* insertion so one heavy frame (thousands of strokes visible) can
+    // never balloon the cache before the post-frame pass runs.
+    private let meshCacheSoftMaxCount = 6000
+    private let meshCacheSoftMaxBytes = 48 * 1024 * 1024
+    private let meshCacheHardMaxCount = 8000
+    private let meshCacheHardMaxBytes = 64 * 1024 * 1024
+
     // Thread-safe snapshot updated from main thread
     public var viewport = CanvasViewportTransform()
     public var isDarkPaper = false
@@ -114,7 +131,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         color: ColorRGBA,
         baseWidth: Double,
         committed: [CubicInkSegment],
-        predicted: [CubicInkSegment]
+        predicted: [CubicInkSegment],
+        colorMode: InkColorMode
     )?
     public var searchHighlightRect: RectD?
 
@@ -234,6 +252,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         guard drawableSize.width >= 2, drawableSize.height >= 2,
               view.bounds.width >= 2, view.bounds.height >= 2 else { return }
         frameCounter &+= 1
+        transientVertexOffsets[Int(frameCounter % UInt64(transientRingSlotCount))] = 0
         ensureHighlighterTexture(size: drawableSize)
 
         let viewSize = view.bounds.size
@@ -255,6 +274,14 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             queryRect = visibleRect.union(shifted)
         }
         let visibleStrokes = committedStrokesProvider?(queryRect) ?? []
+        if frameCounter % 240 == 0,
+           meshCache.count > 2000 || totalMeshCacheBytes > 24 * 1024 * 1024 {
+            AppLogManager.shared.log(
+                .warning,
+                category: "METAL",
+                "Heavy ink frame: meshCache=\(meshCache.count) entries (\(totalMeshCacheBytes / (1024 * 1024)) MB), visibleStrokes=\(visibleStrokes.count)"
+            )
+        }
         let proj = makeProjectionMatrix(viewSize: viewSize)
         let projSelected = makeProjectionMatrix(viewSize: viewSize, canvasTranslation: selectedStrokeTranslation)
 
@@ -339,14 +366,13 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         cmdBuffer.commit()
     }
 
-    /// Keeps the GPU ribbon mesh cache inside a hard byte/count budget using LRU-by-frame eviction so
-    /// huge notes never balloon GPU memory. Entries touched in the current frame are never evicted.
+    /// Keeps the GPU ribbon mesh cache inside the soft byte/count budget using LRU-by-frame
+    /// eviction so huge notes never balloon GPU memory. Entries touched in the current frame
+    /// are never evicted here; the hard ceiling is enforced during insertion instead.
     private func evictMeshCacheIfNeeded() {
-        let maxCount = 6000
-        let maxBytes = 48 * 1024 * 1024
-        guard meshCache.count > maxCount || totalMeshCacheBytes > maxBytes else { return }
-        let targetCount = max(64, Int(Double(maxCount) * 0.8))
-        let targetBytes = Int(Double(maxBytes) * 0.8)
+        guard meshCache.count > meshCacheSoftMaxCount || totalMeshCacheBytes > meshCacheSoftMaxBytes else { return }
+        let targetCount = max(64, Int(Double(meshCacheSoftMaxCount) * 0.8))
+        let targetBytes = Int(Double(meshCacheSoftMaxBytes) * 0.8)
 
         let candidates = meshCache
             .filter { $0.value.lastUsedFrame != frameCounter }
@@ -356,6 +382,66 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             meshCache.removeValue(forKey: id)
             totalMeshCacheBytes -= mesh.byteSize
         }
+    }
+
+    /// Enforces the *hard* mesh-cache ceiling before a newly tessellated mesh enters the cache.
+    /// Unlike the post-frame soft pass this may also evict entries touched earlier in the current
+    /// frame (never the stroke being encoded) — safe because Metal retains buffers referenced by
+    /// the in-flight command buffer. Eviction drains to a low watermark in one batch so the next
+    /// few thousand insertions don't trigger another scan.
+    private func enforceMeshCacheInsertionBudget(keepingStrokeID: UUID, incomingByteSize: Int) {
+        let projectedBytes = totalMeshCacheBytes + incomingByteSize
+        let projectedCount = meshCache.count + 1
+        guard projectedBytes > meshCacheHardMaxBytes || projectedCount > meshCacheHardMaxCount else { return }
+
+        let lowWaterBytes = Int(Double(meshCacheSoftMaxBytes) * 0.70)
+        let lowWaterCount = max(64, Int(Double(meshCacheSoftMaxCount) * 0.70))
+
+        var candidates: [(id: UUID, lastUsedFrame: UInt64, byteSize: Int)] = []
+        candidates.reserveCapacity(meshCache.count)
+        for (id, mesh) in meshCache where id != keepingStrokeID {
+            candidates.append((id, mesh.lastUsedFrame, mesh.byteSize))
+        }
+        // Prefer evicting entries not used this frame, then the oldest of those that were.
+        candidates.sort { a, b in
+            let aCurrent = a.lastUsedFrame == frameCounter ? 1 : 0
+            let bCurrent = b.lastUsedFrame == frameCounter ? 1 : 0
+            if aCurrent != bCurrent { return aCurrent < bCurrent }
+            return a.lastUsedFrame < b.lastUsedFrame
+        }
+        for c in candidates {
+            if totalMeshCacheBytes <= lowWaterBytes && meshCache.count <= lowWaterCount { break }
+            if let removed = meshCache.removeValue(forKey: c.id) {
+                totalMeshCacheBytes -= removed.byteSize
+            }
+        }
+    }
+
+    /// Uploads transient (active/predicted) vertices into the current frame's ring slot,
+    /// growing/replacing the slot buffer when necessary. Returns a buffer + byte offset so the
+    /// encoder can reference a stable sub-range without per-upload `MTLBuffer` allocations.
+    private func uploadTransientVertices(_ verts: [InkVertexData]) -> (buffer: MTLBuffer, offset: Int)? {
+        let stride = MemoryLayout<InkVertexData>.stride
+        let byteSize = verts.count * stride
+        guard byteSize > 0, !verts.isEmpty else { return nil }
+        let slot = Int(frameCounter % UInt64(transientRingSlotCount))
+        let required = transientVertexOffsets[slot] + byteSize
+        if transientVertexBuffers[slot] == nil || transientVertexCapacities[slot] < required {
+            let capacity = max(required, max(transientVertexCapacities[slot] * 2, 64 * 1024))
+            guard let buf = device.makeBuffer(length: capacity, options: .storageModeShared) else { return nil }
+            transientVertexBuffers[slot] = buf
+            transientVertexCapacities[slot] = capacity
+            transientVertexOffsets[slot] = 0
+        }
+        guard let buffer = transientVertexBuffers[slot] else { return nil }
+        let offset = transientVertexOffsets[slot]
+        verts.withUnsafeBufferPointer { ptr in
+            if let base = ptr.baseAddress {
+                buffer.contents().advanced(by: offset).copyMemory(from: base, byteCount: byteSize)
+            }
+        }
+        transientVertexOffsets[slot] = offset + byteSize
+        return (buffer, offset)
     }
 
     private func highlighterAlphaBucket(for alpha: Double) -> Int {
@@ -368,7 +454,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         hasClearedDrawable: inout Bool,
         hiTex: MTLTexture,
         highlighterStrokes: [InkStroke],
-        activeHighlight: (tool: InkToolKind, dash: InkDashPattern, color: ColorRGBA, baseWidth: Double, committed: [CubicInkSegment], predicted: [CubicInkSegment])?,
+        activeHighlight: (tool: InkToolKind, dash: InkDashPattern, color: ColorRGBA, baseWidth: Double, committed: [CubicInkSegment], predicted: [CubicInkSegment], colorMode: InkColorMode)?,
         proj: simd_float4x4,
         projSelected: simd_float4x4
     ) {
@@ -638,15 +724,20 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             meshCache[stroke.id]?.lastUsedFrame = frameCounter
             mesh = cached
         } else {
-            let verts = StrokeTessellator.tessellateRibbon(
-                segments: stroke.segments,
-                zoomScale: Double(viewport.zoom),
-                screenScale: Double(currentScreenScale),
-                dashPattern: stroke.dashPattern,
-                baseWidth: stroke.baseWidth
-            )
+            let verts = autoreleasepool {
+                StrokeTessellator.tessellateRibbon(
+                    segments: stroke.segments,
+                    zoomScale: Double(viewport.zoom),
+                    screenScale: Double(currentScreenScale),
+                    dashPattern: stroke.dashPattern,
+                    baseWidth: stroke.baseWidth
+                )
+            }
             guard verts.count >= 3 else { return }
             let byteSize = verts.count * MemoryLayout<InkVertexData>.stride
+            // Bound the cache *before* allocating the new buffer so eviction can free GPU memory
+            // first; this prevents one heavy frame from ballooning past the hard ceiling.
+            enforceMeshCacheInsertionBudget(keepingStrokeID: stroke.id, incomingByteSize: byteSize)
             guard let buf = device.makeBuffer(bytes: verts, length: byteSize, options: .storageModeShared) else { return }
             // Never let byte accounting drift when a stale entry is replaced (zoom bucket / geometry change).
             if let replaced = meshCache[stroke.id] {
@@ -672,7 +763,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             proj: proj,
             alphaOverride: alphaOverride,
             alphaMultiplier: alphaMultiplier,
-            isPDFPage: pdfPageIndices.contains(stroke.pageIndex)
+            isPDFPage: pdfPageIndices.contains(stroke.pageIndex),
+            colorMode: stroke.colorMode
         )
         encoder.setVertexBuffer(mesh.buffer, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<StrokeUniformsGPU>.stride, index: 1)
@@ -687,7 +779,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             color: ColorRGBA,
             baseWidth: Double,
             committed: [CubicInkSegment],
-            predicted: [CubicInkSegment]
+            predicted: [CubicInkSegment],
+            colorMode: InkColorMode
         ),
         encoder: MTLRenderCommandEncoder,
         proj: simd_float4x4,
@@ -712,7 +805,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
                 includeStartCap: true,
                 includeEndCap: !hasPred,
                 alphaMultiplier: 1.0,
-                isPDFPage: isPDFPage
+                isPDFPage: isPDFPage,
+                colorMode: active.colorMode
             )
         }
         if hasPred {
@@ -729,6 +823,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
                 includeEndCap: true,
                 alphaMultiplier: 0.45,
                 isPDFPage: isPDFPage,
+                colorMode: active.colorMode,
                 initialArcLength: predictedArc
             )
         }
@@ -747,21 +842,23 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         includeEndCap: Bool = true,
         alphaMultiplier: Float = 1.0,
         isPDFPage: Bool = false,
+        colorMode: InkColorMode? = nil,
         initialArcLength: Double = 0.0
     ) {
-        let verts = StrokeTessellator.tessellateRibbon(
-            segments: segments,
-            zoomScale: Double(viewport.zoom),
-            screenScale: Double(currentScreenScale),
-            dashPattern: dash,
-            baseWidth: baseWidth,
-            includeStartCap: includeStartCap,
-            includeEndCap: includeEndCap,
-            initialArcLength: initialArcLength
-        )
+        let verts = autoreleasepool {
+            StrokeTessellator.tessellateRibbon(
+                segments: segments,
+                zoomScale: Double(viewport.zoom),
+                screenScale: Double(currentScreenScale),
+                dashPattern: dash,
+                baseWidth: baseWidth,
+                includeStartCap: includeStartCap,
+                includeEndCap: includeEndCap,
+                initialArcLength: initialArcLength
+            )
+        }
         guard verts.count >= 3 else { return }
-        let byteSize = verts.count * MemoryLayout<InkVertexData>.stride
-        guard let buf = device.makeBuffer(bytes: verts, length: byteSize, options: .storageModeShared) else { return }
+        guard let upload = uploadTransientVertices(verts) else { return }
 
         var uniforms = makeUniforms(
             tool: tool,
@@ -771,9 +868,10 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             proj: proj,
             alphaOverride: alphaOverride,
             alphaMultiplier: alphaMultiplier,
-            isPDFPage: isPDFPage
+            isPDFPage: isPDFPage,
+            colorMode: colorMode
         )
-        encoder.setVertexBuffer(buf, offset: 0, index: 0)
+        encoder.setVertexBuffer(upload.buffer, offset: upload.offset, index: 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<StrokeUniformsGPU>.stride, index: 1)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<StrokeUniformsGPU>.stride, index: 1)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: verts.count)
@@ -787,11 +885,17 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         proj: simd_float4x4,
         alphaOverride: Float?,
         alphaMultiplier: Float = 1.0,
-        isPDFPage: Bool = false
+        isPDFPage: Bool = false,
+        colorMode: InkColorMode? = nil
     ) -> StrokeUniformsGPU {
-        let displayColor = (isDarkPaper && contentMatchesTheme && tool != .highlighter && !isPDFPage)
-            ? color.adaptedForDarkPaper(preserveLightColors: isNativeDarkPaper)
-            : color
+        // Mirrors `InkStroke.displayColor(...)`: explicit literal Black/White (`colorMode == .literal`)
+        // is never theme-inverted, while legacy/adaptive strokes keep dark-paper adaptation.
+        let displayColor: ColorRGBA
+        if isDarkPaper && contentMatchesTheme && tool != .highlighter && !isPDFPage && colorMode != .literal {
+            displayColor = color.adaptedForDarkPaper(preserveLightColors: isNativeDarkPaper)
+        } else {
+            displayColor = color
+        }
         let finalA = (alphaOverride ?? Float(displayColor.a)) * alphaMultiplier
         let kindVal: Float
         switch tool {

@@ -348,6 +348,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public var eraserMode: EraserMode = .partial
     public var eraserRadius: Double = 14.0
     public var activeColor: ColorRGBA = .black
+    public var activeColorMode: InkColorMode = .adaptive
     public var activeBaseWidth: Double = 3.1875
     public var activeDashPattern: InkDashPattern = .solid
     public var activeNibAngle: Double = .pi / 4.0
@@ -1688,7 +1689,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             color: builder.color,
             baseWidth: builder.baseWidth,
             committed: builder.currentCommittedSegments(),
-            predicted: builder.currentPredictedSegments()
+            predicted: builder.currentPredictedSegments(),
+            colorMode: activeColorMode
         )
         mtkView.setNeedsDisplay()
     }
@@ -1796,7 +1798,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             path.close()
         }
 
-        let displayStroke = (renderer.isDarkPaper && settings.contentMatchesTheme)
+        let displayStroke = (renderer.isDarkPaper && settings.contentMatchesTheme && activeColorMode != .literal)
             ? activeColor.invertedForDarkPaper()
             : activeColor
         shapePreviewLayer.strokeColor = activeShapeHasStroke ? UIColor(rgba: displayStroke).cgColor : UIColor.systemBlue.withAlphaComponent(0.75).cgColor
@@ -1919,7 +1921,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             if activeTool == .eraser {
                 displayHoverCol = renderer.isDarkPaper ? UIColor.white.withAlphaComponent(0.85) : UIColor.darkGray.withAlphaComponent(0.85)
             } else if renderer.isDarkPaper {
-                let adapted = (renderer.contentMatchesTheme && activeTool != .highlighter)
+                let adapted = (renderer.contentMatchesTheme && activeTool != .highlighter && activeColorMode != .literal)
                     ? activeColor.invertedForDarkPaper()
                     : activeColor
                 let lum = 0.2126 * adapted.r + 0.7152 * adapted.g + 0.0722 * adapted.b

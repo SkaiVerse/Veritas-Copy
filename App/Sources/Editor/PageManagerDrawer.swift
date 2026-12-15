@@ -3389,7 +3389,12 @@ private struct PageDrawerThumbnailView: View {
             cg.setLineCap(.round)
             cg.setLineJoin(.round)
             for st in pageStrokes.prefix(250) {
-                let col = (!hasPDF && isDarkPaper && st.tool != .highlighter) ? st.color.invertedForDarkPaper() : st.color
+                let col = st.displayColor(
+                    isDarkPaper: isDarkPaper,
+                    contentMatchesTheme: true,
+                    isNativeDarkPaper: isDarkPaper,
+                    isPDFPage: hasPDF
+                )
                 cg.setStrokeColor(UIColor(rgba: col).cgColor)
                 cg.setLineWidth(max(0.8, CGFloat(st.baseWidth * scale)))
                 cg.beginPath()

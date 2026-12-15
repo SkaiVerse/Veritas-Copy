@@ -354,6 +354,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     let eraserMode: EraserMode
     let eraserRadius: Double
     let activeColor: ColorRGBA
+    let activeColorMode: InkColorMode
     let activeBaseWidth: Double
     let activeDashPattern: InkDashPattern
     let activeNibAngle: Double
@@ -447,6 +448,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.eraserMode = eraserMode
         canvas.eraserRadius = eraserRadius
         canvas.activeColor = activeColor
+        canvas.activeColorMode = activeColorMode
         canvas.activeBaseWidth = activeBaseWidth
         canvas.activeDashPattern = activeDashPattern
         canvas.activeNibAngle = activeNibAngle

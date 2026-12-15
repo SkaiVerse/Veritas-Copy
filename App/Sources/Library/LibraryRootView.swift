@@ -2630,8 +2630,12 @@ private struct VirtualFeedSinglePageCanvas: View {
                             control2: CGPoint(x: CGFloat(seg.cp2.x - pageRect.x) * scale, y: CGFloat(seg.cp2.y - pageRect.y) * scale)
                         )
                     }
-                    let shouldInvert = !hasPDF && isDarkPaper && contentMatchesTheme && stroke.tool != .highlighter
-                    let col = shouldInvert ? stroke.color.invertedForDarkPaper() : stroke.color
+                    let col = stroke.displayColor(
+                        isDarkPaper: isDarkPaper,
+                        contentMatchesTheme: contentMatchesTheme,
+                        isNativeDarkPaper: isDarkPaper,
+                        isPDFPage: hasPDF
+                    )
                     ctx.stroke(
                         path,
                         with: .color(Color(rgba: col)),
@@ -3025,8 +3029,12 @@ private struct CachedNoteThumbnailView: View {
         cg.setLineCap(.round)
         cg.setLineJoin(.round)
         for s in doc.strokes.prefix(900) {
-            let shouldInvert = isPaperDark && contentMatchesTheme && s.tool != .highlighter
-            let col = shouldInvert ? s.color.invertedForDarkPaper() : s.color
+            let col = s.displayColor(
+                isDarkPaper: isPaperDark,
+                contentMatchesTheme: contentMatchesTheme,
+                isNativeDarkPaper: isPaperDark,
+                isPDFPage: false
+            )
             cg.setStrokeColor(UIColor(rgba: col).cgColor)
             cg.setLineWidth(max(0.8, CGFloat(s.baseWidth * scale)))
             for seg in s.segments {
@@ -3202,8 +3210,12 @@ private struct CachedNoteThumbnailView: View {
             cg.setLineCap(.round)
             cg.setLineJoin(.round)
             for s in pageStrokes {
-                let shouldInvert = !hasPDF0 && isPaperDark && contentMatchesTheme && s.tool != .highlighter
-                let col = shouldInvert ? s.color.invertedForDarkPaper() : s.color
+                let col = s.displayColor(
+                    isDarkPaper: isPaperDark,
+                    contentMatchesTheme: contentMatchesTheme,
+                    isNativeDarkPaper: isPaperDark,
+                    isPDFPage: hasPDF0
+                )
                 cg.setStrokeColor(UIColor(rgba: col).cgColor)
                 cg.setLineWidth(max(0.8, CGFloat(s.baseWidth * scale)))
                 for seg in s.segments {

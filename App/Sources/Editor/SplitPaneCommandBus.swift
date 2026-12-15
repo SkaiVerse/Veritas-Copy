@@ -159,31 +159,44 @@ public final class SplitPaneCommandBus: ObservableObject {
 
 // MARK: - Undo Budget & Stack Limits
 
-// Apple Notes / Notability-class history depth. Snapshots are copy-on-write
-// value types, so keeping 200 steps mostly retains element pointer tables
-// rather than duplicating stroke/PDF payloads. A byte budget trims the oldest
-// entries on very large documents so iPad RAM stays bounded.
-let veritasUndoHistoryLimit = 200
+// Procreate/Notability-class history depth. Snapshots are copy-on-write value
+// types, so keeping 250 steps mostly retains each array's inline element storage
+// while the deep payload (stroke segment buffers, RTF) is shared. Ink-only edits
+// use lightweight deltas, so the 250-step cap stays cheap on very large notes,
+// and a byte budget trims the oldest entries on structural-heavy documents.
+let veritasUndoHistoryLimit = 250
 let veritasUndoMemoryBudgetBytes = 128 * 1024 * 1024
 
 func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
-    let elementCount = document.pages.count
-        + document.strokes.count
-        + document.shapes.count
-        + document.tapes.count
-        + document.textBoxes.count
-        + document.images.count
-        + document.stickers.count
-        + document.mediaEmbeds.count
-        + document.tables.count
-        + document.mindMaps.count
-        + document.pins.count
-    // Strokes carry far more memory than their pointer table entry: each stroke
-    // holds a segment array (≈64 B/segment) plus fixed overhead, so account for
-    // it explicitly or `trimUndoHistory` never enforces the 128 MB budget on
-    // stroke-heavy notes.
-    let strokeBytes = document.strokes.reduce(0) { $0 + 128 + $1.segments.count * 64 }
-    return 8_192 + elementCount * 8 + strokeBytes + (document.richBodyRTFData?.count ?? 0)
+    // Only the value-type *array storage* is duplicated per COW snapshot; the deep payload
+    // behind each element (each stroke's `segments` buffer, image/text data) is shared with the
+    // live document and other snapshots, so it must not be charged per snapshot or the budget
+    // would trim a 250-step stack down to ~25 entries on stroke-heavy notes.
+    let fixedBytes = 8_192
+    let strokeBytes = document.strokes.count * MemoryLayout<InkStroke>.stride
+    let pageBytes = document.pages.count * 192
+    let shapeBytes = document.shapes.count * 256
+    let textBoxBytes = document.textBoxes.count * 160
+    let imageBytes = document.images.count * 160
+    let stickerBytes = document.stickers.count * 160
+    let mediaBytes = document.mediaEmbeds.count * 160
+    let tableBytes = document.tables.count * 384
+    let mindMapBytes = document.mindMaps.count * 384
+    let pinBytes = document.pins.count * 128
+    let tapeBytes = document.tapes.count * 192
+    return fixedBytes
+        + strokeBytes
+        + pageBytes
+        + shapeBytes
+        + textBoxBytes
+        + imageBytes
+        + stickerBytes
+        + mediaBytes
+        + tableBytes
+        + mindMapBytes
+        + pinBytes
+        + tapeBytes
+        + (document.richBodyRTFData?.count ?? 0)
 }
 
 func trimUndoHistory<T>(_ stack: inout [T], estimatedBytes: (T) -> Int) {

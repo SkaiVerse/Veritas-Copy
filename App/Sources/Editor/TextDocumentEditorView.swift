@@ -421,7 +421,7 @@ public struct TextDocumentEditorView: View {
                 hasOppositeSplitPane: onSendLinkedExcerptToOtherPane != nil,
                 onTextUndoPushed: {
                     docUndoTimeline.append(.text)
-                    if docUndoTimeline.count > 400 { docUndoTimeline.removeFirst() }
+                    if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
                     docRedoTimeline.removeAll()
                 },
                 onTriggerTwoFingerUndo: { performUndo() },
@@ -2230,7 +2230,7 @@ public struct TextDocumentEditorView: View {
         docUndoStack.append(document)
         trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
         docUndoTimeline.append(.document)
-        if docUndoTimeline.count > 400 { docUndoTimeline.removeFirst() }
+        if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
         docRedoStack.removeAll()
         docRedoTimeline.removeAll()
     }
@@ -3259,7 +3259,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         private var undoStack: [TextUndoSnapshot] = []
         private var redoStack: [TextUndoSnapshot] = []
-        private let maxUndoDepth = 200
+        private let maxUndoDepth = veritasUndoHistoryLimit
         private var isApplyingUndoRedo = false
         private var suppressNextUndoPush = false
         private var activeEditGroup: ActiveEditGroup = .none

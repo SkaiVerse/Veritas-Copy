@@ -2882,9 +2882,48 @@ extension VeritasCanvasPaneView {
     }
 
     func pushUndoSnapshot() {
-        undoStack.append(makeCurrentUndoSnapshot())
+        undoStack.append(.snapshot(makeCurrentUndoSnapshot()))
         trimUndoHistory(&undoStack) { $0.estimatedBytes }
         redoStack.removeAll()
+    }
+
+    /// Pushes a compact ink-only undo delta (single-stroke commit) instead of a full document copy.
+    func pushInkDelta(_ delta: InkDelta) {
+        undoStack.append(.inkDelta(delta))
+        trimUndoHistory(&undoStack) { $0.estimatedBytes }
+        redoStack.removeAll()
+    }
+
+    /// Applies an ink delta to the live document (adds `addedStrokes`, removes `removedStrokes`),
+    /// keeping the spatial index, persistence, and OCR in sync exactly like a full snapshot restore.
+    func applyInkDelta(_ delta: InkDelta) {
+        if !delta.removedStrokes.isEmpty {
+            let removeIDs = Set(delta.removedStrokes.map(\.id))
+            document.strokes.removeAll { removeIDs.contains($0.id) }
+            for id in removeIDs { spatialIndex.remove(id: id) }
+        }
+        if !delta.addedStrokes.isEmpty {
+            for stroke in delta.addedStrokes {
+                document.strokes.append(stroke)
+                spatialIndex.insert(stroke)
+            }
+        }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        ocrIndexer.syncImagesImmediately(document: document)
+    }
+
+    /// Clears transient live-transform state shared by undo/redo of both entry kinds.
+    private func resetLiveTransformStateForHistoryApply() {
+        lassoCommittedShapeOverrides.removeAll()
+        committedStickerOverrides.removeAll()
+        committedTextBoxOverrides.removeAll()
+        committedWhiteboardPDFOverrides.removeAll()
+        liveStickerTransform = nil
+        stickerRotateStartAngle = nil
+        liveWhiteboardPDFRect = nil
+        directDraggedStickerID = nil
+        directStickerDragDelta = .zero
     }
 
     /// Rolls the document back to the snapshot captured when the (finger) erase
@@ -2899,42 +2938,47 @@ extension VeritasCanvasPaneView {
             return
         }
         undoStack.removeLast()
-        applyUndoSnapshot(previous)
+        switch previous {
+        case .snapshot(let snap):
+            applyUndoSnapshot(snap)
+        case .inkDelta(let delta):
+            applyInkDelta(delta.inverse)
+        }
         hasPushedUndoInEraseGesture = false
         didEraseMutateDocument = false
     }
 
     func performUndo() {
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(makeCurrentUndoSnapshot())
-        trimUndoHistory(&redoStack) { $0.estimatedBytes }
-        lassoCommittedShapeOverrides.removeAll()
-        committedStickerOverrides.removeAll()
-        committedTextBoxOverrides.removeAll()
-        committedWhiteboardPDFOverrides.removeAll()
-        liveStickerTransform = nil
-        stickerRotateStartAngle = nil
-        liveWhiteboardPDFRect = nil
-        directDraggedStickerID = nil
-        directStickerDragDelta = .zero
-        applyUndoSnapshot(previous)
+        resetLiveTransformStateForHistoryApply()
+        switch previous {
+        case .snapshot(let snap):
+            redoStack.append(.snapshot(makeCurrentUndoSnapshot()))
+            trimUndoHistory(&redoStack) { $0.estimatedBytes }
+            applyUndoSnapshot(snap)
+        case .inkDelta(let delta):
+            // Undo the operation by applying its inverse; redo re-applies the forward operation.
+            redoStack.append(.inkDelta(delta))
+            trimUndoHistory(&redoStack) { $0.estimatedBytes }
+            applyInkDelta(delta.inverse)
+        }
         onShowToast("Undo")
     }
 
     func performRedo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(makeCurrentUndoSnapshot())
-        trimUndoHistory(&undoStack) { $0.estimatedBytes }
-        lassoCommittedShapeOverrides.removeAll()
-        committedStickerOverrides.removeAll()
-        committedTextBoxOverrides.removeAll()
-        committedWhiteboardPDFOverrides.removeAll()
-        liveStickerTransform = nil
-        stickerRotateStartAngle = nil
-        liveWhiteboardPDFRect = nil
-        directDraggedStickerID = nil
-        directStickerDragDelta = .zero
-        applyUndoSnapshot(next)
+        resetLiveTransformStateForHistoryApply()
+        switch next {
+        case .snapshot(let snap):
+            undoStack.append(.snapshot(makeCurrentUndoSnapshot()))
+            trimUndoHistory(&undoStack) { $0.estimatedBytes }
+            applyUndoSnapshot(snap)
+        case .inkDelta(let delta):
+            // Re-apply the forward operation; the inverse goes back on the undo stack.
+            undoStack.append(.inkDelta(delta.inverse))
+            trimUndoHistory(&undoStack) { $0.estimatedBytes }
+            applyInkDelta(delta)
+        }
         onShowToast("Redo")
     }
 
@@ -5110,6 +5154,7 @@ extension VeritasCanvasPaneView {
         let sSet = Set(lassoSelectedStrokeIDs)
         for i in document.strokes.indices where sSet.contains(document.strokes[i].id) {
             document.strokes[i].color = canonical
+            document.strokes[i].colorMode = nil
         }
         let shSet = Set(lassoSelectedShapeIDs)
         for i in document.shapes.indices where shSet.contains(document.shapes[i].id) {
@@ -7685,6 +7730,8 @@ extension VeritasCanvasPaneView {
     }
 
     func syncDefaultColorsToThemeIfNeeded() {
+        // Never clobber an explicit literal Black/White selection chosen by the user.
+        guard styleState.penColorMode != .literal else { return }
         let isDarkPage = document.paperColor.isDarkPaper
         if isDarkPage && settings.contentMatchesTheme {
             if styleState.penColor == .white {

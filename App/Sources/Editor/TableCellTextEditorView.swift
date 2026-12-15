@@ -130,6 +130,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         if tv.text != text {
             tv.attributedText = buildAttributedText(text)
         }
+        context.coordinator.lastKnownText = text
         return tv
     }
 
@@ -140,13 +141,28 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         }
         applyStyling(to: uiView)
 
-        if !context.coordinator.isEditing && uiView.text != text {
+        // Prefer the coordinator's own last-committed value so a self-originated keystroke is never
+        // mistaken for an external mutation (which would rewrite text storage and reset the caret).
+        let coordinator = context.coordinator
+        let committed = coordinator.lastKnownText ?? uiView.text ?? ""
+        if !coordinator.isEditing {
+            if (uiView.text ?? "") != text {
+                coordinator.isApplyingProgrammaticText = true
+                uiView.attributedText = buildAttributedText(text)
+                coordinator.isApplyingProgrammaticText = false
+                coordinator.lastKnownText = text
+            }
+        } else if text != committed, uiView.markedTextRange == nil {
+            // Genuine external mutation while editing (e.g. Split View / programmatic edit): apply
+            // it but keep the exact caret/selection instead of clamping to 0.
+            let selection = uiView.selectedTextRange
+            let selStart = selection.map { uiView.offset(from: uiView.beginningOfDocument, to: $0.start) } ?? 0
+            let selEnd = selection.map { uiView.offset(from: uiView.beginningOfDocument, to: $0.end) } ?? selStart
+            coordinator.isApplyingProgrammaticText = true
             uiView.attributedText = buildAttributedText(text)
-        } else if uiView.text != text && uiView.markedTextRange == nil {
-            let sel = uiView.selectedRange
-            uiView.attributedText = buildAttributedText(text)
-            let safeLoc = min(sel.location, (uiView.text as NSString).length)
-            uiView.selectedRange = NSRange(location: safeLoc, length: 0)
+            coordinator.isApplyingProgrammaticText = false
+            coordinator.lastKnownText = text
+            restoreSelection(start: selStart, end: selEnd, in: uiView)
         }
 
         if !context.coordinator.didRequestInitialFocus, uiView.window != nil, !uiView.isFirstResponder {
@@ -157,6 +173,21 @@ public struct TableCellTextEditorView: UIViewRepresentable {
                 let end = uiView.endOfDocument
                 uiView.selectedTextRange = uiView.textRange(from: end, to: end)
             }
+        }
+    }
+
+    /// Restores a captured caret/selection after a programmatic `attributedText` rewrite without
+    /// ever collapsing it to offset 0. Offsets are captured before the rewrite because replacing
+    /// `attributedText` invalidates any previously-held `UITextRange` instances.
+    private func restoreSelection(start: Int, end: Int, in tv: TableCellUITextView) {
+        let length = (tv.text as NSString).length
+        let safeStart = max(0, min(start, length))
+        let safeEnd = max(safeStart, min(end, length))
+        if let s = tv.position(from: tv.beginningOfDocument, offset: safeStart),
+           let e = tv.position(from: tv.beginningOfDocument, offset: safeEnd) {
+            tv.selectedTextRange = tv.textRange(from: s, to: e)
+        } else {
+            tv.selectedRange = NSRange(location: safeStart, length: 0)
         }
     }
 
@@ -205,10 +236,11 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         let styleKey = "\(Int((max(10, fontSize) * 10).rounded()))|\(isBold)|\(isItalic)|\(isUnderline)|\(isStrikethrough)|\(textAlignment.rawValue)"
         if tv.lastAppliedStyleKey != styleKey {
             tv.lastAppliedStyleKey = styleKey
-            let sel = tv.selectedRange
+            let selection = tv.selectedTextRange
+            let selStart = selection.map { tv.offset(from: tv.beginningOfDocument, to: $0.start) } ?? 0
+            let selEnd = selection.map { tv.offset(from: tv.beginningOfDocument, to: $0.end) } ?? selStart
             tv.attributedText = buildAttributedText(tv.text ?? "")
-            let safeLoc = min(sel.location, (tv.text as NSString).length)
-            tv.selectedRange = NSRange(location: safeLoc, length: 0)
+            restoreSelection(start: selStart, end: selEnd, in: tv)
         } else {
             tv.textColor = textColor
             tv.textAlignment = textAlignment
@@ -219,6 +251,12 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         var parent: TableCellTextEditorView
         var isEditing = false
         var didRequestInitialFocus = false
+        /// The last text value this editor itself committed/observed, used to distinguish a
+        /// self-originated keystroke from a genuine external mutation during `updateUIView`.
+        var lastKnownText: String?
+        /// True while `attributedText` is being replaced programmatically, so programmatic edits
+        /// re-entering the delegate are ignored.
+        var isApplyingProgrammaticText = false
         private var didPushUndoForSession = false
         private var didTriggerNavigation = false
 
@@ -231,7 +269,12 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         }
 
         public func textViewDidChange(_ textView: UITextView) {
+            if isApplyingProgrammaticText {
+                lastKnownText = textView.text ?? ""
+                return
+            }
             let latest = textView.text ?? ""
+            lastKnownText = latest
             if latest != parent.text {
                 if !didPushUndoForSession {
                     didPushUndoForSession = true
@@ -266,6 +309,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         public func textViewDidEndEditing(_ textView: UITextView) {
             isEditing = false
             let latest = textView.text ?? ""
+            lastKnownText = latest
             if latest != parent.text {
                 if !didPushUndoForSession {
                     didPushUndoForSession = true
@@ -281,6 +325,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
             didTriggerNavigation = true
             DispatchQueue.main.async { [weak self] in self?.didTriggerNavigation = false }
             let latest = textView.text ?? ""
+            lastKnownText = latest
             if latest != parent.text {
                 if !didPushUndoForSession {
                     didPushUndoForSession = true

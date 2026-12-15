@@ -942,7 +942,7 @@ public enum PDFAndExportManager {
                     drawStroke(
                         stroke,
                         yShift: yShift,
-                        invertColor: pageAdaptsInk,
+                        invertColor: pageAdaptsInk && stroke.colorMode != .literal,
                         preserveLightOnNativeDark: document.paperColor.isDarkPaper,
                         in: cg
                     )
@@ -3017,7 +3017,7 @@ public enum PDFAndExportManager {
 
             // 6. Foreground ink strokes
             for stroke in regionStrokes where stroke.tool != .highlighter {
-                drawStroke(stroke, yShift: 0, invertColor: invertInk, preserveLightOnNativeDark: isDarkPaper, in: cg)
+                drawStroke(stroke, yShift: 0, invertColor: invertInk && stroke.colorMode != .literal, preserveLightOnNativeDark: isDarkPaper, in: cg)
             }
 
             // 7. Tapes

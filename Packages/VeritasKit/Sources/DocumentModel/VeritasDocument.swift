@@ -266,6 +266,15 @@ public struct CubicInkSegment: Codable, Hashable, Sendable {
     }
 }
 
+/// How a stroke's stored color relates to the document paper theme.
+/// `nil` / `.adaptive` (the default for every legacy note) keeps the existing
+/// "Content matches theme" dark-paper adaptation; `.literal` means the user explicitly
+/// chose literal Black/White and the exact color must be preserved verbatim.
+public enum InkColorMode: String, Codable, Hashable, Sendable {
+    case adaptive
+    case literal
+}
+
 public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
     public var tool: InkToolKind
@@ -281,6 +290,8 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
     public var groupID: UUID?
     public var segments: [CubicInkSegment]
     public var bounds: RectD
+    /// Optional literal-color intent; `nil` behaves as `.adaptive` for backwards compatibility.
+    public var colorMode: InkColorMode?
 
     public init(
         id: UUID = UUID(),
@@ -295,7 +306,8 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         audioOffsetSeconds: Double? = nil,
         parentStickerID: UUID? = nil,
         groupID: UUID? = nil,
-        segments: [CubicInkSegment]
+        segments: [CubicInkSegment],
+        colorMode: InkColorMode? = nil
     ) {
         self.id = id
         self.tool = tool
@@ -311,12 +323,13 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         self.groupID = groupID
         self.segments = segments
         self.bounds = Self.computeBounds(segments: segments, baseWidth: baseWidth)
+        self.colorMode = colorMode
     }
 
     enum CodingKeys: String, CodingKey {
         case id, tool, dashPattern, color, fillColor, baseWidth, nibAngle
         case pageIndex, createdAtMs, audioOffsetSeconds, parentStickerID, groupID
-        case segments, bounds
+        case segments, bounds, colorMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -335,6 +348,7 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
         segments = try c.decodeIfPresent([CubicInkSegment].self, forKey: .segments) ?? []
         bounds = try c.decodeIfPresent(RectD.self, forKey: .bounds) ?? Self.computeBounds(segments: segments, baseWidth: baseWidth)
+        colorMode = try c.decodeIfPresent(InkColorMode.self, forKey: .colorMode)
     }
 
     public mutating func recomputeBounds() {
@@ -356,6 +370,23 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         }
         let pad = maxW * 1.5
         return RectD(x: minX - pad, y: minY - pad, width: (maxX - minX) + pad * 2, height: (maxY - minY) + pad * 2)
+    }
+}
+
+public extension InkStroke {
+    /// The color this stroke should actually render/display with, applying "Content matches theme"
+    /// dark-paper adaptation exactly once. A stroke explicitly drawn with a literal Black/White
+    /// swatch (`colorMode == .literal`) keeps its exact color; legacy / adaptive strokes
+    /// (`colorMode == nil`) adapt as before. Highlighter ink and imported PDF pages never adapt.
+    func displayColor(
+        isDarkPaper: Bool,
+        contentMatchesTheme: Bool,
+        isNativeDarkPaper: Bool = true,
+        isPDFPage: Bool = false
+    ) -> ColorRGBA {
+        guard isDarkPaper, contentMatchesTheme, tool != .highlighter, !isPDFPage else { return color }
+        if colorMode == .literal { return color }
+        return color.adaptedForDarkPaper(preserveLightColors: isNativeDarkPaper)
     }
 }
 

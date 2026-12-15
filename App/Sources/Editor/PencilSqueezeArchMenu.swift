@@ -334,7 +334,7 @@ public struct PencilSqueezeArchMenu: View {
             .position(x: pt.x, y: pt.y)
         } else {
             // Ink Tools (Pen / Pencil / Highlighter): Color Palette circle (opens in-place swatches arc!)
-            let swatch = displaySwatchColor(activeColorBinding.wrappedValue)
+            let swatch = displayActiveInkColor(activeColorBinding.wrappedValue)
             Button {
                 customColor = Color(rgba: swatch)
                 withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .colors }
@@ -542,6 +542,7 @@ public struct PencilSqueezeArchMenu: View {
             let isSel = colorsMatch(raw, colorBinding.wrappedValue)
             let disp = displaySwatchColor(raw)
             Button {
+                if activeTool == .pencil { styleState.pencilColorMode = .adaptive } else if activeTool != .highlighter { styleState.penColorMode = .adaptive }
                 colorBinding.wrappedValue = raw
                 showFullColorSwatchPopover = false
                 withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .tools }
@@ -564,7 +565,7 @@ public struct PencilSqueezeArchMenu: View {
         let rainbowPt = slotPosition(angleDeg: endDeg, center: center, radius: radius)
         let currentSwatch = colorBinding.wrappedValue
         Button {
-            customColor = Color(rgba: displaySwatchColor(currentSwatch))
+            customColor = Color(rgba: displayActiveInkColor(currentSwatch))
             withAnimation(.spring(response: 0.22, dampingFraction: 0.86)) {
                 showFullColorSwatchPopover.toggle()
             }
@@ -580,7 +581,7 @@ public struct PencilSqueezeArchMenu: View {
                     )
                     .frame(width: 25 * scale, height: 25 * scale)
                 Circle()
-                    .fill(Color(rgba: displaySwatchColor(currentSwatch)))
+                    .fill(Color(rgba: displayActiveInkColor(currentSwatch)))
                     .frame(width: 15 * scale, height: 15 * scale)
             }
             .frame(width: 34 * scale, height: 34 * scale)
@@ -684,6 +685,20 @@ public struct PencilSqueezeArchMenu: View {
             return color.invertedForDarkPaper()
         }
         return color
+    }
+
+    private var activeInkColorMode: InkColorMode {
+        switch activeTool {
+        case .pencil: return styleState.pencilColorMode
+        case .highlighter: return .adaptive
+        default: return styleState.penColorMode
+        }
+    }
+
+    /// Literal Black/White stays verbatim; every other (adaptive) ink is theme-inverted for display.
+    private func displayActiveInkColor(_ color: ColorRGBA) -> ColorRGBA {
+        if activeInkColorMode == .literal { return color }
+        return displaySwatchColor(color)
     }
 
     private func colorsMatch(_ a: ColorRGBA, _ b: ColorRGBA) -> Bool {

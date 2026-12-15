@@ -110,6 +110,40 @@ struct VeritasCanvasPaneView: View {
     @State var commandBusRegistrationID = UUID()
     @State var containerSize: CGSize = CGSize(width: 768, height: 768)
 
+    /// Lightweight ink-only undo record. Stores just the strokes a mutation added/removed so a
+    /// 250-step history never deep-copies an entire 10,000+-stroke document. `inverse` reverses
+    /// the recorded operation for undo/redo.
+    struct InkDelta {
+        var addedStrokes: [InkStroke] = []
+        var removedStrokes: [InkStroke] = []
+
+        var estimatedBytes: Int {
+            let stride = MemoryLayout<InkStroke>.stride
+            let segStride = MemoryLayout<CubicInkSegment>.stride
+            return (addedStrokes + removedStrokes).reduce(0) { $0 + stride + $1.segments.count * segStride }
+        }
+
+        var inverse: InkDelta {
+            InkDelta(addedStrokes: removedStrokes, removedStrokes: addedStrokes)
+        }
+    }
+
+    /// A single Canvas undo/redo slot: either a full structural/object snapshot or a compact
+    /// ink-only delta. Keeping full `EditorUndoSnapshot` coverage for structural edits preserves
+    /// strokes, shapes, text boxes, images, stickers, media embeds, tables, mind maps, pins,
+    /// tapes, and pages.
+    enum CanvasUndoEntry {
+        case snapshot(EditorUndoSnapshot)
+        case inkDelta(InkDelta)
+
+        var estimatedBytes: Int {
+            switch self {
+            case .snapshot(let snap): return snap.estimatedBytes
+            case .inkDelta(let delta): return delta.estimatedBytes
+            }
+        }
+    }
+
     struct EditorUndoSnapshot {
         let document: VeritasDocument
         let lassoStrokeIDs: [UUID]
@@ -129,8 +163,8 @@ struct VeritasCanvasPaneView: View {
         let estimatedBytes: Int
     }
 
-    @State var undoStack: [EditorUndoSnapshot] = []
-    @State var redoStack: [EditorUndoSnapshot] = []
+    @State var undoStack: [CanvasUndoEntry] = []
+    @State var redoStack: [CanvasUndoEntry] = []
 
     @State var showPageManager = false
     @State var isScrubbingPages = false
@@ -303,6 +337,14 @@ struct VeritasCanvasPaneView: View {
             return styleState.penColor
         case .pen, .fountain, .calligraphy:
             return styleState.penColor
+        }
+    }
+
+    var activeInkColorMode: InkColorMode {
+        switch activeTool {
+        case .pencil: return styleState.pencilColorMode
+        case .highlighter: return .adaptive
+        default: return styleState.penColorMode
         }
     }
 
@@ -1785,6 +1827,7 @@ struct VeritasCanvasPaneView: View {
             eraserMode: eraserMode,
             eraserRadius: eraserRadius,
             activeColor: activeInkColor,
+            activeColorMode: activeInkColorMode,
             activeBaseWidth: activeInkWidth,
             activeDashPattern: styleState.dashPattern,
             activeNibAngle: styleState.calligraphyAngleDegrees * .pi / 180.0,
@@ -1852,10 +1895,20 @@ struct VeritasCanvasPaneView: View {
                     layoutMode: document.layoutMode
                 )
                 guard committedStroke.isRenderableInk else { return }
+                committedStroke.colorMode = (activeInkColorMode == .literal) ? .literal : nil
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 liveArrowTransform = nil
-                pushUndoSnapshot()
+                // A stroke that auto-appends a trailing page also changes page structure, so it
+                // needs the full snapshot; ordinary ink-only commits use the compact delta.
+                let touchesTrailingPage = document.layoutMode != .whiteboard
+                    && !document.pages.isEmpty
+                    && committedStroke.pageIndex >= document.pages.count - 1
+                if touchesTrailingPage {
+                    pushUndoSnapshot()
+                } else {
+                    pushInkDelta(InkDelta(addedStrokes: [committedStroke]))
+                }
                 hideNewNoteQuickBar = true
                 document.strokes.append(committedStroke)
                 appendPageIfTouchedLastPage(pageIndex: committedStroke.pageIndex)
