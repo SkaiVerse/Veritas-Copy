@@ -771,7 +771,7 @@ public struct FloatingToolbarView: View {
                     ForEach(ToolbarToolStyleState.palette24Hex, id: \.self) { hex in
                         let keepAlpha = max(0.05, min(1.0, activeColor.a > 0.01 ? activeColor.a : alphaOverride))
                         let base = ColorRGBA(hex: hex, alpha: keepAlpha)
-                        let disp = displaySwatchColor(base)
+                        let disp = InkColorMode.explicit(forColor: base) == .literal ? base : displaySwatchColor(base)
                         let isSel = colorsMatch(base, activeColor)
                         Button {
                             onSelectRGBA(base)
@@ -835,7 +835,7 @@ public struct FloatingToolbarView: View {
                         }
                         HStack(spacing: 8) {
                             ForEach(Array(currentSwatches.enumerated()), id: \.offset) { idx, c in
-                                let disp = displaySwatchColor(c)
+                                let disp = InkColorMode.explicit(forColor: c) == .literal ? c : displaySwatchColor(c)
                                 Button {
                                     replaceSwatch(activeColor, at: idx, for: kind)
                                 } label: {
@@ -870,15 +870,17 @@ public struct FloatingToolbarView: View {
         applyDarkInversion: Bool
     ) -> some View {
         let isSelected = colorsMatch(color, selectedColor.wrappedValue)
-            && (kind != .ink || activeInkColorMode == .adaptive)
-        let display = applyDarkInversion ? displaySwatchColor(color) : color
+            && (kind != .ink || activeInkColorMode == .explicit(forColor: color))
+        let display = (applyDarkInversion && InkColorMode.explicit(forColor: color) != .literal) ? displaySwatchColor(color) : color
         let isEditingThis = editingSwatchTarget == SwatchEditTarget(kind: kind, index: index)
         let alphaOverride = (kind == .highlighter) ? 0.42 : 1.0
 
         return Button {
-            // Picking a normal swatch returns the tool to adaptive dark-paper behavior.
+            // An explicit Black/White swatch renders literally; every other color keeps adaptive
+            // dark-paper behavior. A literal choice is never theme-inverted.
             if kind == .ink {
-                if activeTool == .pencil { styleState.pencilColorMode = .adaptive } else { styleState.penColorMode = .adaptive }
+                let mode = InkColorMode.explicit(forColor: color)
+                if activeTool == .pencil { styleState.pencilColorMode = mode } else { styleState.penColorMode = mode }
             }
             selectedColor.wrappedValue = color
         } label: {
@@ -951,7 +953,7 @@ public struct FloatingToolbarView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
                     ForEach(ToolbarToolStyleState.palette24Hex, id: \.self) { hex in
                         let base = ColorRGBA(hex: hex, alpha: max(0.05, min(1.0, swatchAlpha)))
-                        let disp = applyDarkInversion ? displaySwatchColor(base) : base
+                        let disp = (applyDarkInversion && InkColorMode.explicit(forColor: base) != .literal) ? displaySwatchColor(base) : base
                         let isSel = colorsMatch(base, swatches(for: kind)[safe: index] ?? base)
                         Button {
                             replaceSwatch(base, at: index, for: kind)
@@ -1107,11 +1109,6 @@ public struct FloatingToolbarView: View {
                     )
                 }
 
-                if paletteKind == .ink {
-                    literalInkSwatch(isBlack: true)
-                    literalInkSwatch(isBlack: false)
-                }
-
                 rainbowColorButton(
                     activeColor: selectedColor.wrappedValue,
                     selection: $customColor,
@@ -1119,7 +1116,8 @@ public struct FloatingToolbarView: View {
                     alphaOverride: activeTool == .highlighter ? 0.42 : 1.0,
                     onSelectRGBA: { pickedRGBA in
                         if paletteKind == .ink {
-                            if activeTool == .pencil { styleState.pencilColorMode = .adaptive } else { styleState.penColorMode = .adaptive }
+                            let mode = InkColorMode.explicit(forColor: pickedRGBA)
+                            if activeTool == .pencil { styleState.pencilColorMode = mode } else { styleState.penColorMode = mode }
                         }
                         selectedColor.wrappedValue = pickedRGBA
                     },
@@ -1128,7 +1126,12 @@ public struct FloatingToolbarView: View {
                         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
                         resolved.getRed(&r, green: &g, blue: &b, alpha: &a)
                         let keepAlpha = max(0.05, min(1.0, selectedColor.wrappedValue.a > 0.01 ? selectedColor.wrappedValue.a : (activeTool == .highlighter ? 0.42 : 1.0)))
-                        selectedColor.wrappedValue = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: keepAlpha)
+                        let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: keepAlpha)
+                        if paletteKind == .ink {
+                            let mode = InkColorMode.explicit(forColor: picked)
+                            if activeTool == .pencil { styleState.pencilColorMode = mode } else { styleState.penColorMode = mode }
+                        }
+                        selectedColor.wrappedValue = picked
                         onColorPickCustom(newColor)
                     }
                 )
@@ -2046,59 +2049,11 @@ public struct FloatingToolbarView: View {
         }
     }
 
-    private var activeInkRawColor: ColorRGBA {
-        switch activeTool {
-        case .pencil: return styleState.pencilColor
-        case .highlighter: return styleState.highlighterColor
-        default: return styleState.penColor
-        }
-    }
-
     /// Display color for the *current* ink selection: literal Black/White is shown verbatim
     /// (never theme-inverted) so the swatch matches what will actually be drawn.
     private func displayActiveInkColor(_ color: ColorRGBA) -> ColorRGBA {
         if activeInkColorMode == .literal { return color }
         return displaySwatchColor(color)
-    }
-
-    /// Applies an active ink color plus its literal/adaptive mode to the correct pen/pencil slot.
-    private func setActiveInkColor(_ color: ColorRGBA, mode: InkColorMode) {
-        switch activeTool {
-        case .pencil:
-            styleState.pencilColor = color
-            styleState.pencilColorMode = mode
-        case .highlighter:
-            styleState.highlighterColor = color
-        default:
-            styleState.penColor = color
-            styleState.penColorMode = mode
-        }
-    }
-
-    /// Explicit literal Black / literal White swatch. Tapping it draws exact black on dark paper
-    /// (or exact white on light paper) by opting out of dark-paper theme inversion.
-    private func literalInkSwatch(isBlack: Bool) -> some View {
-        let color: ColorRGBA = isBlack ? .black : .white
-        let isSelected = activeInkColorMode == .literal && colorsMatch(color, activeInkRawColor)
-        return Button {
-            setActiveInkColor(color, mode: .literal)
-        } label: {
-            ZStack {
-                Circle()
-                    .stroke(isSelected ? palette.accentBlue : palette.pillBorder, lineWidth: isSelected ? 2.2 : 1)
-                    .frame(width: 28, height: 28)
-                Circle()
-                    .fill(Color(rgba: color))
-                    .frame(width: 22, height: 22)
-                Circle()
-                    .strokeBorder(Color(rgba: isBlack ? .white : .black).opacity(0.7), lineWidth: 1)
-                    .frame(width: 22, height: 22)
-            }
-            .frame(width: 36, height: 36)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(isBlack ? "Literal black (not theme-adapted)" : "Literal white (not theme-adapted)")
     }
 
     private func colorsMatch(_ a: ColorRGBA, _ b: ColorRGBA) -> Bool {

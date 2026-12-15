@@ -275,6 +275,20 @@ public enum InkColorMode: String, Codable, Hashable, Sendable {
     case literal
 }
 
+public extension InkColorMode {
+    /// Derives the ink color mode for an explicitly user-selected color. Pure Black / White
+    /// (achromatic with an extreme luminance) must render verbatim so an explicit choice is never
+    /// theme-inverted on dark paper; every other choice keeps the existing `.adaptive` behavior.
+    static func explicit(forColor color: ColorRGBA) -> InkColorMode {
+        let maxC = max(color.r, max(color.g, color.b))
+        let minC = min(color.r, min(color.g, color.b))
+        let isAchromatic = (maxC - minC) < 0.06
+        if isAchromatic && maxC <= 0.08 { return .literal }
+        if isAchromatic && minC >= 0.92 { return .literal }
+        return .adaptive
+    }
+}
+
 public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
     public var tool: InkToolKind

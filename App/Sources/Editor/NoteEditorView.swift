@@ -1238,12 +1238,16 @@ public struct NoteEditorView: View {
                 uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
                 let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
                 switch activeTool {
-                case .pencil: styleState.pencilColor = picked
+                case .pencil:
+                    styleState.pencilColor = picked
+                    styleState.pencilColorMode = InkColorMode.explicit(forColor: picked)
                 case .highlighter:
                     let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleState.highlighterColor.a)
                     styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
                 case .shapes: styleState.shapeStrokeColor = picked
-                default: styleState.penColor = picked
+                default:
+                    styleState.penColor = picked
+                    styleState.penColorMode = InkColorMode.explicit(forColor: picked)
                 }
             },
             onClearAllTapes: {
@@ -1339,12 +1343,16 @@ public struct NoteEditorView: View {
                     uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
                     let picked = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
                     switch activeTool {
-                    case .pencil: styleState.pencilColor = picked
+                    case .pencil:
+                        styleState.pencilColor = picked
+                        styleState.pencilColorMode = InkColorMode.explicit(forColor: picked)
                     case .highlighter:
                         let preservedAlpha = Double(a) < 0.999 ? Double(a) : max(0.05, styleState.highlighterColor.a)
                         styleState.highlighterColor = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: preservedAlpha)
                     case .shapes: styleState.shapeStrokeColor = picked
-                    default: styleState.penColor = picked
+                    default:
+                        styleState.penColor = picked
+                        styleState.penColorMode = InkColorMode.explicit(forColor: picked)
                     }
                 },
                 onSqueezeToggle: {
@@ -1952,6 +1960,8 @@ public struct NoteEditorView: View {
     }
 
     private func syncDefaultColorsToThemeIfNeeded() {
+        // Never clobber an explicit literal Black/White selection chosen by the user for pen or pencil.
+        guard styleState.penColorMode != .literal, styleState.pencilColorMode != .literal else { return }
         let isDark = activeFocusedDocument.paperColor.isDarkPaper && settings.contentMatchesTheme
         if isDark {
             if styleState.penColor == .black {

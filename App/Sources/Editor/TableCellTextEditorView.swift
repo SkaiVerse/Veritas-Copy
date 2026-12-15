@@ -144,13 +144,23 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         // Prefer the coordinator's own last-committed value so a self-originated keystroke is never
         // mistaken for an external mutation (which would rewrite text storage and reset the caret).
         let coordinator = context.coordinator
+        // A re-entrant pass while a local keystroke is committing (the first-edit undo push can
+        // pump SwiftUI before the binding write lands) must never rewrite storage or move the
+        // caret: while committing, the live text view is the source of truth.
+        guard !coordinator.isCommittingLocalChange else { return }
         let committed = coordinator.lastKnownText ?? uiView.text ?? ""
         if !coordinator.isEditing {
             if (uiView.text ?? "") != text {
+                // Capture the caret before the rewrite so a background/external update never
+                // leaves a non-empty cell parked at offset 0.
+                let selection = uiView.selectedTextRange
+                let selStart = selection.map { uiView.offset(from: uiView.beginningOfDocument, to: $0.start) } ?? 0
+                let selEnd = selection.map { uiView.offset(from: uiView.beginningOfDocument, to: $0.end) } ?? selStart
                 coordinator.isApplyingProgrammaticText = true
                 uiView.attributedText = buildAttributedText(text)
                 coordinator.isApplyingProgrammaticText = false
                 coordinator.lastKnownText = text
+                restoreSelection(start: selStart, end: selEnd, in: uiView)
             }
         } else if text != committed, uiView.markedTextRange == nil {
             // Genuine external mutation while editing (e.g. Split View / programmatic edit): apply
@@ -257,6 +267,10 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         /// True while `attributedText` is being replaced programmatically, so programmatic edits
         /// re-entering the delegate are ignored.
         var isApplyingProgrammaticText = false
+        /// True while a local keystroke is being written to the binding. A re-entrant
+        /// `updateUIView` (e.g. triggered synchronously by the first-edit undo push) must not
+        /// rewrite the text storage or move the caret while this editor is the source of truth.
+        var isCommittingLocalChange = false
         private var didPushUndoForSession = false
         private var didTriggerNavigation = false
 
@@ -270,18 +284,22 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 
         public func textViewDidChange(_ textView: UITextView) {
             if isApplyingProgrammaticText {
-                lastKnownText = textView.text ?? ""
+                // A programmatic `attributedText` rewrite must not clobber the value this editor
+                // last committed; `updateUIView` re-assigns `lastKnownText` after the rewrite.
                 return
             }
             let latest = textView.text ?? ""
+            // Record the self-originated value before the undo push / binding write, so an async
+            // next-tick `updateUIView` pass sees `text == lastKnownText` and skips rewriting.
             lastKnownText = latest
-            if latest != parent.text {
-                if !didPushUndoForSession {
-                    didPushUndoForSession = true
-                    parent.onBeginFirstEdit?()
-                }
-                parent.text = latest
+            guard latest != parent.text else { return }
+            isCommittingLocalChange = true
+            defer { isCommittingLocalChange = false }
+            if !didPushUndoForSession {
+                didPushUndoForSession = true
+                parent.onBeginFirstEdit?()
             }
+            parent.text = latest
         }
 
         public func textView(

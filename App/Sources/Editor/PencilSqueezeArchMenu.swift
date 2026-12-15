@@ -540,9 +540,13 @@ public struct PencilSqueezeArchMenu: View {
             let ang = startDeg + stepDeg * Double(idx + 1)
             let pt = slotPosition(angleDeg: ang, center: center, radius: radius)
             let isSel = colorsMatch(raw, colorBinding.wrappedValue)
-            let disp = displaySwatchColor(raw)
+            let disp = InkColorMode.explicit(forColor: raw) == .literal ? raw : displaySwatchColor(raw)
             Button {
-                if activeTool == .pencil { styleState.pencilColorMode = .adaptive } else if activeTool != .highlighter { styleState.penColorMode = .adaptive }
+                if activeTool == .pencil {
+                    styleState.pencilColorMode = InkColorMode.explicit(forColor: raw)
+                } else if activeTool != .highlighter {
+                    styleState.penColorMode = InkColorMode.explicit(forColor: raw)
+                }
                 colorBinding.wrappedValue = raw
                 showFullColorSwatchPopover = false
                 withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .tools }

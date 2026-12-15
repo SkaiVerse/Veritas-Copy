@@ -5196,10 +5196,12 @@ extension VeritasCanvasPaneView {
     func recolorLassoSelection(_ newColor: ColorRGBA) {
         pushUndoSnapshot()
         let canonical = canonicalColorForStorage(newColor)
+        // An explicit Black/White recolor stays literal (never theme-inverted); other colors adapt.
+        let strokeColorMode: InkColorMode? = InkColorMode.explicit(forColor: canonical) == .literal ? .literal : nil
         let sSet = Set(lassoSelectedStrokeIDs)
         for i in document.strokes.indices where sSet.contains(document.strokes[i].id) {
             document.strokes[i].color = canonical
-            document.strokes[i].colorMode = nil
+            document.strokes[i].colorMode = strokeColorMode
         }
         let shSet = Set(lassoSelectedShapeIDs)
         for i in document.shapes.indices where shSet.contains(document.shapes[i].id) {
