@@ -329,6 +329,29 @@ struct VeritasCanvasPaneView: View {
     @State var selectedMindMapNodeRef: VeritasMindMapNodeSelection?
     @State var longPressCanvasMenuPoint: Vec2?
 
+    // MARK: Insert Space tool state
+    /// Y of the horizontal insertion line in canvas coordinates (nil = none placed).
+    @State var insertSpaceLineCanvasY: Double?
+    /// One-shot placement Y supplied by the press-and-hold capsule so the tool's
+    /// activation handler honors the pressed point instead of the viewport center.
+    @State var insertSpacePendingPlaceY: Double?
+    /// Canvas Y of the finger when the current drag began (used to derive travel).
+    @State var insertSpaceDragAnchorY: Double?
+    /// Canvas Y of the insertion line when the current drag began.
+    @State var insertSpaceDragStartLineY: Double?
+    /// Document captured before the drag so each frame recomputes from a clean base
+    /// (no accumulated translation drift) and cancellation can roll back exactly.
+    @State var insertSpaceDragBaseDocument: VeritasDocument?
+    @State var insertSpaceIsDragging = false
+    @State var insertSpaceDidPushUndo = false
+    @State var insertSpaceDidMutate = false
+    @State var insertSpaceHasDraggedOnce = false
+    /// Ink strokes below the insertion line, offset live through the Metal renderer
+    /// (instead of per-frame document/spatial-index churn) while the rail is dragged.
+    @State var insertSpaceShiftedStrokeIDs: Set<UUID>?
+    @State var insertSpaceLiveStrokeDelta: Vec2?
+    @GestureState var insertSpaceGestureActive = false
+
     @Environment(\.scenePhase) var scenePhase
 
     var assetDirectory: URL {
@@ -343,7 +366,7 @@ struct VeritasCanvasPaneView: View {
         switch activeTool {
         case .pencil: return styleState.pencilColor
         case .highlighter: return styleState.highlighterColor
-        case .eraser, .shapes, .lasso, .textBox, .tape, .pointer, .pan, .ruler:
+        case .eraser, .shapes, .lasso, .textBox, .tape, .pointer, .pan, .ruler, .insertSpace:
             return styleState.penColor
         case .pen, .fountain, .calligraphy:
             return styleState.penColor
@@ -656,6 +679,14 @@ struct VeritasCanvasPaneView: View {
                     .zIndex(100_011)
                 loneUnifiedShapeHandlesOverlay
                     .zIndex(100_012)
+
+                // Apple-Notes-style Insert Space insertion line. Only present while the
+                // Insert Space tool is active, and it sits above every element overlay so
+                // its gesture captures the touch instead of selecting/moving elements.
+                if activeTool == .insertSpace && (!isSplitOpen || isFocusedPane) {
+                    insertSpaceOverlayLayer(containerSize: geo.size)
+                        .zIndex(41)
+                }
 
                 // 6. Full-Viewport Compass Ruler Overlay (focused pane only)
                 if showRulerAlongsideTools && (!isSplitOpen || isFocusedPane) {
@@ -1764,9 +1795,13 @@ struct VeritasCanvasPaneView: View {
                 if let dragStID = directDraggedStickerID {
                     ids.formUnion(attachedStrokeIDs(for: [dragStID]))
                 }
+                if let insertSpaceStrokeIDs = insertSpaceShiftedStrokeIDs {
+                    ids.formUnion(insertSpaceStrokeIDs)
+                }
                 return ids
             }(),
-            selectedStrokeTranslation: directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas,
+            selectedStrokeTranslation: insertSpaceLiveStrokeDelta
+                ?? (directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas),
             existingTapes: document.tapes,
             layoutMode: document.layoutMode,
             basePageWidth: document.pages.first?.width ?? document.paperSize.pointSize.width,
@@ -2169,6 +2204,71 @@ struct VeritasCanvasPaneView: View {
             y: max(54, screenPt.y - 24)
         )
         .zIndex(45)
+    }
+
+    /// Apple-Notes-style insertion line for the Insert Space tool. The line is placed on
+    /// activation (or by the press-and-hold capsule), then dragged vertically: dragging
+    /// down pushes the content below it away to open a gap, dragging up closes the gap.
+    func insertSpaceOverlayLayer(containerSize: CGSize) -> some View {
+        let lineY = insertSpaceLineCanvasY
+            ?? viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)).y
+        let viewY = viewport.canvasToView(Vec2(x: 0, y: lineY)).y
+        let lineColor = Color(rgba: styleState.tapeColor)
+        let showHint = !insertSpaceIsDragging && !insertSpaceHasDraggedOnce
+
+        return ZStack(alignment: .topLeading) {
+            Color.clear
+                .contentShape(Rectangle())
+
+            // Full-width insertion rail (clamped so it stays on screen at extreme zoom)
+            Rectangle()
+                .fill(lineColor)
+                .frame(width: containerSize.width, height: 2)
+                .offset(y: viewY - 1)
+
+            // Left grip triangle
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: 0))
+                p.addLine(to: CGPoint(x: 13, y: 9))
+                p.addLine(to: CGPoint(x: 0, y: 18))
+                p.closeSubpath()
+            }
+            .fill(lineColor)
+            .frame(width: 13, height: 18)
+            .offset(y: viewY - 9)
+
+            if showHint {
+                Text("Drag to insert space")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(palette.pillBackground, in: Capsule())
+                    .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+                    .fixedSize()
+                    .offset(x: 20, y: max(4, viewY - 36))
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .updating($insertSpaceGestureActive) { _, state, _ in state = true }
+                .onChanged { value in
+                    handleInsertSpaceDragChanged(value)
+                }
+                .onEnded { _ in
+                    handleInsertSpaceDragEnded()
+                }
+        )
+        .onChange(of: insertSpaceGestureActive) { _, active in
+            // `@GestureState` resets on both a completed drag and a cancelled one; a
+            // completion callback may fire before or after it, so route both through the
+            // same idempotent commit (it no-ops once the drag state has been cleared).
+            if !active { handleInsertSpaceDragEnded() }
+        }
+        .zIndex(41)
     }
 
     // MARK: - Interactive Overlays: Shapes (No-Vibration), Lasso Move, Word-Style Type Tool

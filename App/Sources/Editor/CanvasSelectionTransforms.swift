@@ -443,6 +443,62 @@ public enum CanvasSelectionTransforms {
         return true
     }
 
+    /// Translates every document element whose top edge sits at or below `lineY`
+    /// (canvas Y) vertically by `deltaY`, reusing the lasso translation path so
+    /// every element type (strokes, shapes, text boxes, images, stickers, embeds,
+    /// tapes, mind maps, pins, tables, and — on Infinite Canvas — page sheets) plus
+    /// attached connector arrows stay in sync. Returns `true` when anything moved.
+    ///
+    /// This powers the Apple-Notes-style Insert Space tool: a horizontal insertion
+    /// line is placed on the page, and dragging it opens (positive `deltaY`) or
+    /// closes (negative `deltaY`) a vertical gap by pushing the content underneath.
+    @discardableResult
+    public static func insertVerticalSpace(
+        in doc: inout VeritasDocument,
+        lineY: Double,
+        deltaY: Double,
+        includeStrokes: Bool = true,
+        pageIndexForPoint: ((Vec2) -> Int)? = nil
+    ) -> Bool {
+        guard abs(deltaY) > 0.0001 else { return false }
+        let epsilon = 0.5
+        func below(_ top: Double) -> Bool { top >= lineY - epsilon }
+
+        var deltas: [UUID: Vec2] = [:]
+        if includeStrokes {
+            // Live dragging translates the ink through the Metal renderer instead (see
+            // `strokeIDsBelow`), so the commit pass is the only one that moves strokes.
+            for s in doc.strokes where below(s.bounds.y) { deltas[s.id] = Vec2(0, deltaY) }
+        }
+        for sh in doc.shapes where below(sh.rect.y) { deltas[sh.id] = Vec2(0, deltaY) }
+        for b in doc.textBoxes where below(b.rect.y) { deltas[b.id] = Vec2(0, deltaY) }
+        for img in doc.images where below(img.rect.y) { deltas[img.id] = Vec2(0, deltaY) }
+        for st in doc.stickers where below(st.rect.y) { deltas[st.id] = Vec2(0, deltaY) }
+        for em in doc.mediaEmbeds where below(em.rect.y) { deltas[em.id] = Vec2(0, deltaY) }
+        for t in doc.tapes where below(tapeBoundingRect(t).y) { deltas[t.id] = Vec2(0, deltaY) }
+        for m in doc.mindMaps where below(mindMapBoundingRect(m).y) { deltas[m.id] = Vec2(0, deltaY) }
+        for p in doc.pins where below(pinBoundingRect(p).y) { deltas[p.id] = Vec2(0, deltaY) }
+        for tb in doc.tables where below(tb.rect.y) { deltas[tb.id] = Vec2(0, deltaY) }
+        if doc.layoutMode == .whiteboard {
+            for pg in doc.pages {
+                let top = pg.originY ?? 0.0
+                if below(top) { deltas[pg.id] = Vec2(0, deltaY) }
+            }
+        }
+
+        guard !deltas.isEmpty else { return false }
+        applyDeltas(deltas, to: &doc, pageIndexForPoint: pageIndexForPoint)
+        return true
+    }
+
+    /// IDs of every stroke whose top edge sits at or below `lineY` — the ink the Insert
+    /// Space tool opens a gap beneath. Used with the Metal renderer's live stroke
+    /// translation so handwriting follows the drag without rebuilding the spatial index
+    /// on every frame.
+    public static func strokeIDsBelow(lineY: Double, in doc: VeritasDocument, epsilon: Double = 0.5) -> Set<UUID> {
+        Set(doc.strokes.filter { $0.bounds.y >= lineY - epsilon }.map(\.id))
+    }
+
     /// Translates every selected element by its own delta.
     private static func applyDeltas(
         _ deltas: [UUID: Vec2],

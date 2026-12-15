@@ -562,6 +562,10 @@ public struct FloatingToolbarView: View {
             activeTool = .shapes
         }
 
+        toolButton(.insertSpace, icon: .insertSpace, underline: palette.accentBlue, isActive: activeTool == .insertSpace) {
+            activeTool = .insertSpace
+        }
+
         actionButton(icon: .pageManager, isActive: false, help: "Page & Media Manager") {
             onTogglePageManager()
         }
@@ -2433,6 +2437,7 @@ private extension ActiveEditorTool {
         case .ruler: return "Ruler"
         case .pointer: return "Laser Pointer"
         case .tape: return "Tape"
+        case .insertSpace: return "Insert Space"
         case .pan: return "Pan Canvas"
         }
     }

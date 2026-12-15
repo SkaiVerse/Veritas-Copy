@@ -279,6 +279,7 @@ public enum ActiveEditorTool: String, CaseIterable {
     case ruler
     case pointer
     case tape
+    case insertSpace
     case pan
 }
 
@@ -960,7 +961,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
             interactionDelegate?.canvasDidTapTextCanvas(at: first.position)
 
-        case .ruler, .pan:
+        case .ruler, .pan, .insertSpace:
+            // `.insertSpace` is fully handled by the host's SwiftUI insertion-line
+            // overlay, so the canvas itself never begins an ink gesture for it.
             activeDrawingPageBounds = nil
         }
     }

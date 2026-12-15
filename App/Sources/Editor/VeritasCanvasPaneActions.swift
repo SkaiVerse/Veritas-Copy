@@ -400,6 +400,162 @@ extension VeritasCanvasPaneView {
         if newTool != .lasso && newTool != .shapes {
             selectedImageID = nil
         }
+        if newTool == .insertSpace {
+            // Toolbar activation places the insertion line at the visible viewport center;
+            // the press-and-hold capsule pre-seeds `insertSpacePendingPlaceY` with the
+            // pressed point so the line lands exactly where the user held.
+            if let pending = insertSpacePendingPlaceY {
+                insertSpaceLineCanvasY = pending
+            } else if insertSpaceLineCanvasY == nil {
+                let center = viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5))
+                insertSpaceLineCanvasY = center.y
+            }
+            insertSpacePendingPlaceY = nil
+            insertSpaceHasDraggedOnce = false
+        } else if insertSpaceLineCanvasY != nil || insertSpaceIsDragging || insertSpacePendingPlaceY != nil {
+            // Leaving the tool mid-drag must roll back the in-flight gap, then clear state.
+            if insertSpaceIsDragging {
+                handleInsertSpaceGestureCancelled()
+            }
+            insertSpaceLineCanvasY = nil
+            insertSpacePendingPlaceY = nil
+            insertSpaceHasDraggedOnce = false
+        }
+    }
+
+    /// Starts the Apple-Notes-style Insert Space tool with the insertion line placed at
+    /// `canvasPt` (used by the press-and-hold capsule and its "Space" action).
+    func beginInsertSpace(at canvasPt: Vec2) {
+        focusPane()
+        longPressCanvasMenuPoint = nil
+        resetInsertSpaceGestureState()
+        insertSpacePendingPlaceY = canvasPt.y
+        insertSpaceLineCanvasY = canvasPt.y
+        insertSpaceHasDraggedOnce = false
+        activeTool = .insertSpace
+    }
+
+    /// Live handler for the Insert Space overlay's drag gesture. Pressing near the rail
+    /// grabs it; pressing anywhere else drops a fresh rail at the finger. Either way,
+    /// vertical travel opens (down) or closes (up) a gap by pushing the content below.
+    ///
+    /// Non-ink elements are moved by mutating the document, while the ink itself is
+    /// offset through the Metal renderer's live stroke translation (see
+    /// `insertSpaceShiftedStrokeIDs`) — this keeps the 240Hz ink preview smooth instead of
+    /// rebuilding the spatial index on every frame. The final stroke translation is baked
+    /// into the document once, on release.
+    func handleInsertSpaceDragChanged(_ value: DragGesture.Value) {
+        focusPane()
+        let fingerCanvasY = viewport.viewToCanvas(CGPoint(x: value.location.x, y: value.location.y)).y
+
+        if !insertSpaceIsDragging {
+            let zoom = max(Double(viewport.zoom), 0.05)
+            let grabbedExistingLine = insertSpaceLineCanvasY.map { abs(fingerCanvasY - $0) * zoom <= 48 } ?? false
+            insertSpaceIsDragging = true
+            insertSpaceDragAnchorY = fingerCanvasY
+            insertSpaceDragStartLineY = grabbedExistingLine ? insertSpaceLineCanvasY : fingerCanvasY
+            insertSpaceLineCanvasY = insertSpaceDragStartLineY
+            insertSpaceDragBaseDocument = document
+            insertSpaceShiftedStrokeIDs = CanvasSelectionTransforms.strokeIDsBelow(
+                lineY: insertSpaceDragStartLineY ?? fingerCanvasY,
+                in: document
+            )
+            insertSpaceLiveStrokeDelta = .zero
+            insertSpaceDidPushUndo = false
+            insertSpaceDidMutate = false
+            insertSpaceHasDraggedOnce = true
+            return
+        }
+
+        guard let anchorY = insertSpaceDragAnchorY,
+              let startLineY = insertSpaceDragStartLineY,
+              let base = insertSpaceDragBaseDocument else { return }
+        let delta = fingerCanvasY - anchorY
+        // The rail follows the finger; it marks the top of the content it pushes.
+        insertSpaceLineCanvasY = startLineY + delta
+
+        if abs(delta) >= 0.5 {
+            if !insertSpaceDidPushUndo {
+                insertSpaceDidPushUndo = true
+                pushUndoSnapshot()
+            }
+            insertSpaceDidMutate = true
+            var doc = base
+            CanvasSelectionTransforms.insertVerticalSpace(
+                in: &doc,
+                lineY: startLineY,
+                deltaY: delta,
+                includeStrokes: false,
+                pageIndexForPoint: document.layoutMode == .whiteboard ? nil : { pageIndex(at: $0) }
+            )
+            document = doc
+            insertSpaceLiveStrokeDelta = Vec2(0, delta)
+        } else if insertSpaceDidPushUndo {
+            // Dragged back to the exact origin: return to the clean pre-drag base.
+            insertSpaceDidMutate = false
+            document = base
+            insertSpaceLiveStrokeDelta = .zero
+        }
+    }
+
+    func handleInsertSpaceDragEnded() {
+        let wasDragging = insertSpaceIsDragging
+        let didMutate = insertSpaceDidMutate
+        let didPush = insertSpaceDidPushUndo
+        let startLineY = insertSpaceDragStartLineY
+        let deltaY = insertSpaceLiveStrokeDelta?.y ?? 0
+        let base = insertSpaceDragBaseDocument
+        resetInsertSpaceGestureState()
+        guard wasDragging else { return }
+        guard didMutate else {
+            // Nothing actually moved — discard the unused undo entry.
+            if didPush, !undoStack.isEmpty { undoStack.removeLast() }
+            return
+        }
+        // Bake the live ink translation (and re-confirm the element shifts) into the
+        // document in one pass, then rebuild the spatial index a single time.
+        if let base {
+            var doc = base
+            CanvasSelectionTransforms.insertVerticalSpace(
+                in: &doc,
+                lineY: startLineY ?? 0,
+                deltaY: deltaY,
+                includeStrokes: true,
+                pageIndexForPoint: document.layoutMode == .whiteboard ? nil : { pageIndex(at: $0) }
+            )
+            document = doc
+        }
+        document.modifiedAt = Date()
+        spatialIndex.rebuild(from: document.strokes)
+        onSaveDocument(document)
+        ocrIndexer.syncImagesImmediately(document: document)
+    }
+
+    /// Rolls back an in-flight Insert Space drag (tool switch, gesture cancellation,
+    /// view teardown) so the document and its undo history stay exactly as before.
+    func handleInsertSpaceGestureCancelled() {
+        guard insertSpaceIsDragging else { return }
+        let didPushDuringDrag = insertSpaceDidPushUndo
+        if didPushDuringDrag {
+            if let base = insertSpaceDragBaseDocument {
+                document = base
+                spatialIndex.rebuild(from: document.strokes)
+                onSaveDocument(document)
+            }
+            if !undoStack.isEmpty { undoStack.removeLast() }
+        }
+        resetInsertSpaceGestureState()
+    }
+
+    func resetInsertSpaceGestureState() {
+        insertSpaceIsDragging = false
+        insertSpaceDragAnchorY = nil
+        insertSpaceDragStartLineY = nil
+        insertSpaceDragBaseDocument = nil
+        insertSpaceShiftedStrokeIDs = nil
+        insertSpaceLiveStrokeDelta = nil
+        insertSpaceDidPushUndo = false
+        insertSpaceDidMutate = false
     }
 
     func tapeBounds(_ tape: TapeStrip) -> RectD {
@@ -7945,6 +8101,17 @@ extension VeritasCanvasPaneView {
                 VStack(spacing: 2) {
                     Image(systemName: "pin.fill")
                     Text("Pin").font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                longPressCanvasMenuPoint = nil
+                beginInsertSpace(at: canvasPt)
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "arrow.up.and.down")
+                    Text("Space").font(.system(size: 10, weight: .semibold))
                 }
             }
             .buttonStyle(.plain)

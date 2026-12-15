@@ -16,6 +16,7 @@ public enum ToolbarVectorIcon: View {
     case compass
     case pointer
     case tape
+    case insertSpace
     case panHand
     case alignment
     case audioMic
@@ -193,6 +194,36 @@ public enum ToolbarVectorIcon: View {
         case .panHand:
             Image(systemName: "hand.raised")
                 .font(.system(size: 19.5, weight: .light))
+
+        case .insertSpace:
+            // Two horizontal rails with a vertical double arrow between them —
+            // the "open / close a gap" insert-space glyph.
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+                let style = StrokeStyle(lineWidth: 1.32, lineCap: .round, lineJoin: .round)
+                var rails = Path()
+                rails.move(to: CGPoint(x: w * 0.16, y: h * 0.24))
+                rails.addLine(to: CGPoint(x: w * 0.84, y: h * 0.24))
+                rails.move(to: CGPoint(x: w * 0.16, y: h * 0.76))
+                rails.addLine(to: CGPoint(x: w * 0.84, y: h * 0.76))
+                ctx.stroke(rails, with: .foreground, style: style)
+
+                let midX = w * 0.5
+                var arrow = Path()
+                arrow.move(to: CGPoint(x: midX, y: h * 0.35))
+                arrow.addLine(to: CGPoint(x: midX, y: h * 0.65))
+                // Up head
+                arrow.move(to: CGPoint(x: midX - 2.6, y: h * 0.44))
+                arrow.addLine(to: CGPoint(x: midX, y: h * 0.35))
+                arrow.addLine(to: CGPoint(x: midX + 2.6, y: h * 0.44))
+                // Down head
+                arrow.move(to: CGPoint(x: midX - 2.6, y: h * 0.56))
+                arrow.addLine(to: CGPoint(x: midX, y: h * 0.65))
+                arrow.addLine(to: CGPoint(x: midX + 2.6, y: h * 0.56))
+                ctx.stroke(arrow, with: .foreground, style: style)
+            }
+            .frame(width: 24, height: 24)
 
         case .alignment:
             // Center alignment axis with two differently sized elements flanking it.
