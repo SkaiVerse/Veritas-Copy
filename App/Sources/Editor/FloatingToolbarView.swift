@@ -568,10 +568,6 @@ public struct FloatingToolbarView: View {
             activeTool = .shapes
         }
 
-        toolButton(.insertSpace, icon: .insertSpace, underline: palette.accentBlue, isActive: activeTool == .insertSpace) {
-            activeTool = .insertSpace
-        }
-
         actionButton(icon: .pageManager, isActive: false, help: "Page & Media Manager") {
             onTogglePageManager()
         }

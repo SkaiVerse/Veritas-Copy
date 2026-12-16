@@ -278,6 +278,15 @@ public struct TextDocumentEditorView: View {
         docViewMode == .pages ? (TextDocPageMetrics.pageWidth / TextDocPageMetrics.textWidth) : 1.0
     }
 
+    /// Word-style top margin *inside* the page sheet in Pages mode (proportional to a 1" margin
+    /// on US Letter), so the first line never sits flush against the paper edge.
+    private var pagesTopMargin: CGFloat {
+        guard docViewMode == .pages else { return 0 }
+        let pageWidth = effectiveColumnWidth * stageFootprintRatio
+        let pageHeight = pageWidth * (TextDocPageMetrics.pageHeight / TextDocPageMetrics.pageWidth)
+        return pageHeight * (72.0 / TextDocPageMetrics.pageHeight)
+    }
+
     /// The largest zoom that still fits the pane. The stage has no horizontal scrolling, so
     /// zooming in past this would clip the page instead of panning it.
     private var maxFittingZoom: CGFloat {
@@ -494,7 +503,7 @@ public struct TextDocumentEditorView: View {
                                 }
                             }
                             .overlay(alignment: .trailing) {
-                                if !detectedHeadings.isEmpty && docViewMode != .reading {
+                                if !detectedHeadings.isEmpty {
                                     TextDocHeadingOutlineOverlay(
                                         headings: detectedHeadings,
                                         isExpanded: $showHeadingOutlineCard,
@@ -859,19 +868,30 @@ public struct TextDocumentEditorView: View {
                 .id("TextDocSearchMatchAnchor")
         }
         .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
+        .coordinateSpace(name: "TextDocStageSpace")
+        // Word-style top margin inside the page sheet (Pages mode). Applied after the named
+        // coordinate space so element drags/taps keep reporting margin-free stage coordinates.
+        .padding(.top, pagesTopMargin)
+        .frame(
+            width: effectiveColumnWidth,
+            height: stageHeight + pagesTopMargin,
+            alignment: .topLeading
+        )
         .background(alignment: .topLeading) {
             if docViewMode == .pages {
-                printLayoutBackdrop(columnWidth: effectiveColumnWidth, stageHeight: stageHeight)
-                    .allowsHitTesting(false)
+                printLayoutBackdrop(
+                    columnWidth: effectiveColumnWidth,
+                    stageHeight: stageHeight + pagesTopMargin
+                )
+                .allowsHitTesting(false)
             }
         }
-        .coordinateSpace(name: "TextDocStageSpace")
         // View-menu zoom. Applied outside the named coordinate space so every element drag,
         // tap and slash-menu position keeps reporting unzoomed stage coordinates.
         .scaleEffect(resolvedZoom, anchor: .topLeading)
         .frame(
             width: effectiveColumnWidth * resolvedZoom,
-            height: stageHeight * resolvedZoom,
+            height: (stageHeight + pagesTopMargin) * resolvedZoom,
             alignment: .topLeading
         )
         .onChange(of: slashMenuState?.query) { _, _ in
