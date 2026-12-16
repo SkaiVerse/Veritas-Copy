@@ -658,6 +658,32 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         panGesture.minimumNumberOfTouches = (enabled || settings.fingerPansOnly) ? 1 : 2
     }
 
+    // MARK: - Render Loop Idle Guard (Priority 2)
+
+    /// The canvas is strictly draw-on-demand: `MTKView.isPaused == true` with
+    /// `enableSetNeedsDisplay == true`, so Metal only draws in response to an explicit
+    /// `setNeedsDisplay()`. There is no `CADisplayLink` and no repeating timer anywhere in the
+    /// ink engine, so with no stroke in flight and no audio playback highlight the render loop
+    /// is fully idle.
+    ///
+    /// This guard re-asserts that invariant whenever a gesture finishes: it pauses the view and
+    /// drops any lingering active-stroke overlay snapshot. It can only ever *pause* (never
+    /// resume), so it adds no per-frame latency and cannot affect ink responsiveness.
+    private func pauseRenderLoopIfIdle() {
+        let hasLivePreview = liveBuilder != nil
+            || activeHoldLine != nil
+            || isErasingActive
+            || shapeStartPoint != nil
+            || !tapePoints.isEmpty
+            || !pointerTrail.isEmpty
+            || isDraggingLassoSelection
+        guard !hasLivePreview else { return }
+        renderer?.activeStrokeSnapshot = nil
+        if !mtkView.isPaused {
+            mtkView.isPaused = true
+        }
+    }
+
     // MARK: - UIScribbleInteractionDelegate
 
     public func scribbleInteraction(_ interaction: UIScribbleInteraction, shouldBeginAt location: CGPoint) -> Bool {
@@ -745,6 +771,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        defer { pauseRenderLoopIfIdle() }
         holdSnapWorkItem?.cancel()
         holdSnapWorkItem = nil
         holdFillWorkItem?.cancel()
@@ -766,6 +793,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        defer { pauseRenderLoopIfIdle() }
         VeritasFingerModifierTracker.shared.handleTouchesEnded(touches, event: event)
         holdSnapWorkItem?.cancel()
         holdSnapWorkItem = nil

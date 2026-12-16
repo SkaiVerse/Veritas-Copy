@@ -349,6 +349,9 @@ struct VeritasCanvasPaneView: View {
     @State var hasAppliedInitialSearchJump = false
     @State var userHasManuallyNavigated = false
     @State var viewportSyncTick: Int = 0
+    /// Priority 2 frame coalescer: set while a deferred `publishToolbarState` is already queued
+    /// for the next runloop turn, so several `.onChange` handlers in one update collapse to one.
+    @State var toolbarPublishScheduled = false
     @State var isLocalAlignmentBarOpen = false
     @State var localToolbarDockDropTarget: ToolbarDockEdge? = nil
 
@@ -869,17 +872,17 @@ struct VeritasCanvasPaneView: View {
                 let rootFrame = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
                 commandBus.setPaneFrame(rootFrame, for: paneRole)
                 registerCommandBusHandlers()
-                publishToolbarState(paneSize: geo.size)
+                scheduleToolbarPublish()
             }
             .onChange(of: paneRole) { _, _ in
                 let rootFrame = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
                 commandBus.setPaneFrame(rootFrame, for: paneRole)
                 registerCommandBusHandlers()
-                publishToolbarState(paneSize: geo.size)
+                scheduleToolbarPublish()
             }
             .onChange(of: isFocusedPane) { _, _ in
                 registerCommandBusHandlers()
-                publishToolbarState(paneSize: geo.size)
+                scheduleToolbarPublish()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
                 updateKeyboardDockedOverlap(note: note, geo: geo)
@@ -888,7 +891,7 @@ struct VeritasCanvasPaneView: View {
                 resetKeyboardDockOverlapIfNeeded()
             }
             .onChange(of: toolbarSyncSignature) { _, _ in
-                publishToolbarState(paneSize: geo.size)
+                scheduleToolbarPublish()
             }
             .onChange(of: activeTool) { _, newTool in
                 handleActiveToolChanged(newTool)
@@ -1072,7 +1075,7 @@ struct VeritasCanvasPaneView: View {
                 refreshBacklinks()
             }
             .onChange(of: backlinksByPage) { _, _ in
-                publishToolbarState(paneSize: containerSize)
+                scheduleToolbarPublish()
             }
             .task(id: viewportSyncTick) {
                 guard viewportSyncTick > 0 else { return }

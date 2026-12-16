@@ -60,6 +60,20 @@ extension VeritasCanvasPaneView {
         commandBus.updateState(for: paneRole, st)
     }
 
+    /// Priority 2: coalesced toolbar publish. Several `.onChange` handlers can fire inside a
+    /// single SwiftUI update, and `commandBus.updateState` writes a `@Published` property that
+    /// re-enters this pane's body. Publishing it synchronously from an update could snowball
+    /// into a 40+/s render storm, so the request is deferred to the next runloop turn and
+    /// deduplicated — at most one publish per frame per pane.
+    func scheduleToolbarPublish() {
+        guard !toolbarPublishScheduled else { return }
+        toolbarPublishScheduled = true
+        DispatchQueue.main.async {
+            toolbarPublishScheduled = false
+            publishToolbarState(paneSize: containerSize)
+        }
+    }
+
     func registerCommandBusHandlers() {
         var handlers = PaneCommandHandlers()
         handlers.performUndo = {

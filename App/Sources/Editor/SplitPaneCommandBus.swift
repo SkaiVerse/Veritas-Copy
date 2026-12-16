@@ -234,10 +234,22 @@ struct LazyTypeErasedNode: View {
 @MainActor
 enum EditorOpenBreadcrumbs {
     private static var lastKey: String?
+    private static var lastLoggedAt: Date = .distantPast
+    /// Minimum spacing between identical breadcrumb entries.
+    ///
+    /// `recordCanvasEntry` runs inside `VeritasCanvasPaneView.body`, which SwiftUI may
+    /// re-evaluate dozens of times per second. Each entry also performs a synchronous
+    /// main-thread file append (`logSync`), so logging every evaluation was a large part of
+    /// the render/invalidation storm. Throttling keeps the crash breadcrumb useful while
+    /// collapsing the storm to at most one entry per second per pane.
+    private static let minimumInterval: TimeInterval = 1.0
+
     static func recordCanvasEntry(docID: UUID, mode: CanvasLayoutMode, paneRole: SplitPaneRole) {
         let key = "\(paneRole.rawValue):\(docID.uuidString):\(mode.rawValue)"
-        guard lastKey != key else { return }
+        let now = Date()
+        if lastKey == key, now.timeIntervalSince(lastLoggedAt) < minimumInterval { return }
         lastKey = key
+        lastLoggedAt = now
         AppLogManager.shared.logSync(.info, category: "CANVAS", "Entered VeritasCanvasPaneView (pane=\(paneRole.rawValue), mode=\(mode.rawValue))")
     }
 }
