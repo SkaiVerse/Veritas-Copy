@@ -2283,6 +2283,12 @@ struct VeritasCanvasPaneView: View {
     /// Apple-Notes-style insertion line for the Insert Space tool. The line is placed on
     /// activation (or by the press-and-hold capsule), then dragged vertically: dragging
     /// down pushes the content below it away to open a gap, dragging up closes the gap.
+    ///
+    /// The gesture stays attached to the full-pane overlay so `value.location` remains in
+    /// pane coordinates, but the overlay's hit region is narrowed to a thin band along the
+    /// rail plus the leading-edge grip. Everything else falls through to `InkCanvasView`,
+    /// whose recognizers provide two-finger pan/pinch, two-finger undo and three-finger
+    /// redo — all of which were previously swallowed by a full-frame `contentShape`.
     func insertSpaceOverlayLayer(containerSize: CGSize) -> some View {
         let lineY = insertSpaceLineCanvasY
             ?? viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)).y
@@ -2290,15 +2296,20 @@ struct VeritasCanvasPaneView: View {
         let lineColor = Color(rgba: styleState.tapeColor)
         let showHint = !insertSpaceIsDragging && !insertSpaceHasDraggedOnce
 
-        return ZStack(alignment: .topLeading) {
-            Color.clear
-                .contentShape(Rectangle())
+        let bandHeight: CGFloat = 34
+        let clampedMid = min(
+            max(viewY, bandHeight * 0.5),
+            max(bandHeight * 0.5, containerSize.height - bandHeight * 0.5)
+        )
+        let bandTop = clampedMid - bandHeight * 0.5
 
+        return ZStack(alignment: .topLeading) {
             // Full-width insertion rail (clamped so it stays on screen at extreme zoom)
             Rectangle()
                 .fill(lineColor)
                 .frame(width: containerSize.width, height: 2)
                 .offset(y: viewY - 1)
+                .allowsHitTesting(false)
 
             // Left grip triangle
             Path { p in
@@ -2310,6 +2321,7 @@ struct VeritasCanvasPaneView: View {
             .fill(lineColor)
             .frame(width: 13, height: 18)
             .offset(y: viewY - 9)
+            .allowsHitTesting(false)
 
             if showHint {
                 Text("Drag to insert space")
@@ -2325,7 +2337,7 @@ struct VeritasCanvasPaneView: View {
             }
         }
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
-        .contentShape(Rectangle())
+        .contentShape(InsertSpaceHitShape(bandTop: bandTop, bandHeight: bandHeight))
         .gesture(
             DragGesture(minimumDistance: 0)
                 .updating($insertSpaceGestureActive) { _, state, _ in state = true }
@@ -2343,6 +2355,30 @@ struct VeritasCanvasPaneView: View {
             if !active { handleInsertSpaceDragEnded() }
         }
         .zIndex(41)
+    }
+
+    // MARK: - Insert Space Hit Shape
+
+    /// Hit region for the Insert Space tool: a thin band along the insertion rail plus a
+    /// slightly taller grip pad at the leading edge. Used as a `contentShape` so the drag
+    /// gesture still reports pane coordinates while every other touch falls through to the
+    /// canvas, keeping two-finger pan/pinch & undo and three-finger redo alive.
+    private struct InsertSpaceHitShape: Shape {
+        let bandTop: CGFloat
+        let bandHeight: CGFloat
+
+        func path(in rect: CGRect) -> Path {
+            let gripSize: CGFloat = 44
+            var path = Path()
+            path.addRect(CGRect(x: 0, y: bandTop, width: rect.width, height: bandHeight))
+            path.addRect(CGRect(
+                x: 0,
+                y: bandTop + bandHeight * 0.5 - gripSize * 0.5,
+                width: gripSize,
+                height: gripSize
+            ))
+            return path
+        }
     }
 
     // MARK: - Interactive Overlays: Shapes (No-Vibration), Lasso Move, Word-Style Type Tool
