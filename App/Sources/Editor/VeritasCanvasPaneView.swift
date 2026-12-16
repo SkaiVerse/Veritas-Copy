@@ -1945,6 +1945,8 @@ struct VeritasCanvasPaneView: View {
                 viewportSyncTick &+= 1
             },
             onCommitStroke: { stroke in
+                // Priority 1: stroke finished — let background OCR resume after the idle window.
+                ocrIndexer.endWritingActivity()
                 focusPane()
                 highlightedHitRect = nil
                 var committedStroke = stroke
@@ -1990,6 +1992,7 @@ struct VeritasCanvasPaneView: View {
                 handleHoldShapeSnap(rawStroke: rawStroke)
             },
             onCommitHoldSnappedLine: { start, end, color, width, dashPattern, pageIdx in
+                ocrIndexer.endWritingActivity()
                 focusPane()
                 commitHoldSnappedLine(
                     start: start,
@@ -2001,6 +2004,9 @@ struct VeritasCanvasPaneView: View {
                 )
             },
             onStartDrawingInteraction: {
+                // Priority 1: a stroke/shape is starting — park the background OCR/indexing queue
+                // so PDFKit + Vision never competes with the Pencil.
+                ocrIndexer.noteWritingActivity()
                 focusPane()
                 highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
@@ -2095,6 +2101,7 @@ struct VeritasCanvasPaneView: View {
                 onSaveDocument(document)
             },
             onBeginEraseGesture: {
+                ocrIndexer.noteWritingActivity()
                 focusPane()
                 highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
@@ -2153,6 +2160,7 @@ struct VeritasCanvasPaneView: View {
                 eraseShapesAndTapes(from: a, to: b, radius: radius, mode: mode)
             },
             onEndEraseGesture: {
+                ocrIndexer.endWritingActivity()
                 finalizeEraseGestureShapeSplit()
                 activePartialEraseMaskIndexByShape.removeAll()
                 if didEraseMutateDocument {

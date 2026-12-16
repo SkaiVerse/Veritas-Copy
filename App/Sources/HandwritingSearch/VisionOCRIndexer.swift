@@ -74,6 +74,84 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     private let activeIDsLock = NSLock()
     private var knownActiveNoteIDs: Set<UUID>?
 
+    // MARK: - Active-Writing Throttle (Priority 1)
+
+    /// Reversible master switch. When `true`, background page indexing pauses while a
+    /// stroke/gesture is in flight and resumes only after `idleResumeSeconds` of no
+    /// writing, so Pencil input is never starved by a PDFKit + Vision pipeline.
+    public static var throttlesDuringActiveWriting = true
+
+    /// Seconds of writing inactivity required before indexing resumes.
+    public static var idleResumeSeconds: TimeInterval = 2.5
+
+    /// Minimum spacing between two page indexes. Caps the OCR queue rate so a backlog of
+    /// PDF pages drains steadily instead of saturating a core.
+    public static var minimumInterPageSeconds: TimeInterval = 0.12
+
+    /// Reversible switch: when `true`, a full-document pass no longer wipes the note's rows
+    /// first (which forced a Vision re-OCR of every PDF page on each pane appear/disappear).
+    /// Already-indexed PDF pages are skipped; only pages past the new end are pruned.
+    public static var skipsRedundantFullReindex = true
+
+    /// A stroke that never reports its end still blocks indexing for at most this long.
+    private static let maxActiveHoldSeconds: TimeInterval = 20.0
+
+    private let writingLock = NSLock()
+    private var writingActive = false
+    private var lastWritingActivityAt: Date = .distantPast
+    /// Only ever touched on `queue` (the serial indexing queue).
+    private var lastPageIndexedAt: Date = .distantPast
+
+    /// Called when a canvas stroke/shape/erase gesture begins (or any canvas touch lands).
+    /// Keeps the background OCR/indexing queue parked while the Pencil is down.
+    public func noteWritingActivity() {
+        writingLock.lock()
+        writingActive = true
+        lastWritingActivityAt = Date()
+        writingLock.unlock()
+    }
+
+    /// Called when the in-flight stroke/gesture commits or is cancelled. Indexing resumes
+    /// `idleResumeSeconds` after this moment.
+    public func endWritingActivity() {
+        writingLock.lock()
+        writingActive = false
+        lastWritingActivityAt = Date()
+        writingLock.unlock()
+    }
+
+    /// `true` while indexing must stay paused because the user is (or was just) writing.
+    /// Self-healing: a stroke that never reports its end still releases after
+    /// `maxActiveHoldSeconds`.
+    private func shouldPauseForWriting() -> Bool {
+        guard Self.throttlesDuringActiveWriting else { return false }
+        writingLock.lock()
+        defer { writingLock.unlock() }
+        let sinceActivity = Date().timeIntervalSince(lastWritingActivityAt)
+        if writingActive && sinceActivity < Self.maxActiveHoldSeconds {
+            return true
+        }
+        return sinceActivity < Self.idleResumeSeconds
+    }
+
+    /// Blocks the background indexing queue until the writing idle window has elapsed, then
+    /// enforces the minimum spacing between two page indexes. `maxWait` bounds the pause so a
+    /// broken activity bracket can never park the queue forever.
+    private func waitForIndexableWindow(maxWait: TimeInterval = 90.0) {
+        let deadline = Date().addingTimeInterval(maxWait)
+        while shouldPauseForWriting() {
+            if Date() >= deadline { break }
+            Thread.sleep(forTimeInterval: 0.15)
+        }
+        let minGap = max(0, Self.minimumInterPageSeconds)
+        if minGap > 0 {
+            let elapsed = Date().timeIntervalSince(lastPageIndexedAt)
+            if elapsed < minGap {
+                Thread.sleep(forTimeInterval: minGap - elapsed)
+            }
+        }
+    }
+
     public init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
@@ -110,16 +188,28 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
             self.fullIndexGenerationByNote[document.id] = token
-            // Wipe the note's previous rows first so pages that no longer exist
-            // (deleted PDF pages, truncated page stacks) never linger in search.
-            try? self.ftsIndex?.removeNote(noteID: document.id)
             let totalPages = document.pages.count
+            // Priority 1: by default do NOT wipe the note's rows first. A wipe reset every
+            // PDF page's `hasIndexedSourceType` flag, so each full pass re-ran Vision OCR on
+            // all 300+ pages — repeatedly, on every pane appear/disappear. `indexPageNow`
+            // already replaces each page's rows in place, and pages that no longer exist are
+            // pruned below, so search stays correct while already-indexed PDF pages are
+            // skipped. `SettingsSheetView`'s explicit "Rebuild" uses `forcePDFReindex`.
+            if !Self.skipsRedundantFullReindex {
+                try? self.ftsIndex?.removeNote(noteID: document.id)
+            }
             for idx in 0..<totalPages {
                 if self.fullIndexGenerationByNote[document.id] != token { return }
                 self.indexPageNow(document: document, pageIndex: idx, forcePDFReindex: false)
                 if totalPages > 12 {
                     Thread.sleep(forTimeInterval: 0.015)
                 }
+            }
+            if Self.skipsRedundantFullReindex,
+               self.fullIndexGenerationByNote[document.id] == token {
+                // Drop rows for pages past the (possibly shrunken) end so deleted PDF pages
+                // never linger in search.
+                try? self.ftsIndex?.removePages(from: document.id, startingAt: totalPages)
             }
         }
     }
@@ -371,6 +461,10 @@ public final class VisionOCRIndexer: @unchecked Sendable {
 
     private func indexPageNow(document: VeritasDocument, pageIndex: Int, forcePDFReindex: Bool) {
         guard let ftsIndex, pageIndex >= 0, pageIndex < document.pages.count else { return }
+        // Priority 1: park the queue while a stroke is in flight, resume only after the writing
+        // idle window, and cap the per-page rate. `defer` records the page time for the rate cap.
+        waitForIndexableWindow()
+        defer { lastPageIndexedAt = Date() }
         let page = document.pages[pageIndex]
         let pageOriginY: Double = {
             guard document.layoutMode != .whiteboard, pageIndex > 0 else { return 0.0 }
@@ -442,6 +536,10 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         if shouldIndexPDF,
            let pdfName = page.pdfAssetFilename,
            let pdfIdx = page.pdfPageIndex {
+            // Priority 1: PDFKit pages and Vision requests are never released on their own, so a
+            // 300-page book can leak ~2.7 threads / 20 MB per rendered page. Scope each page's
+            // document inside its own autoreleasepool and drop it the moment the page is indexed.
+            autoreleasepool {
             let legacyURL = assetsRootDirectory
                 .appendingPathComponent(document.id.uuidString, isDirectory: true)
                 .appendingPathComponent(pdfName)
@@ -559,6 +657,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 }
                 AppLogManager.shared.log(.info, category: "OCR", "Indexed PDF page \(pageIndex + 1) of '\(document.title)': \(snippets.count) snippets")
             }
+            }  // autoreleasepool: release this page's PDFDocument + Vision buffers now
         }
 
         // 2b. Index text inside embedded Images / Photos (with SHA-256 deduplicated OCR cache)
