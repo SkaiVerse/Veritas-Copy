@@ -741,13 +741,25 @@ struct VeritasCanvasPaneView: View {
                     .allowsHitTesting(false)
                 }
 
-                // Always draw active lasso marquee & finished selection transform box ABOVE every canvas object & excerpt
+                // Selection chrome sits ABOVE the canvas content but BELOW every piece of
+                // interactive chrome, so its dashed bounds, full-rect transparent drag layer,
+                // "Move" pill and corner handles can never cover the floating toolbar, the page
+                // scrubber, the zoom pill, the page/media drawer, the in-note search bar, or the
+                // PDF word-selection "Excerpt" pill.
+                //
+                // Outer-ZStack z-order bands (keep in sync when adding overlays):
+                //    0              canvas content, element overlays & element action pills
+                //    20 / 21 / 22   lasso marquee → lasso selection box → lone shape handles
+                //    34             PDF word-selection highlight + action pill
+                //    39 / 41        snap indicator & compass; Insert-Space rail
+                //    42             per-pane chrome (toolbar, zoom pill, scrubber, drawer, search)
+                //    48             pins panel / long-press canvas menu
                 liveLassoDrawingOverlay
-                    .zIndex(100_010)
+                    .zIndex(20)
                 lassoSelectionOverlay
-                    .zIndex(100_011)
+                    .zIndex(21)
                 loneUnifiedShapeHandlesOverlay
-                    .zIndex(100_012)
+                    .zIndex(22)
 
                 // Apple-Notes-style Insert Space insertion line. Only present while the
                 // Insert Space tool is active, and it sits above every element overlay so
