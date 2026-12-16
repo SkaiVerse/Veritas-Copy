@@ -221,6 +221,15 @@ public struct NoteEditorView: View {
                         .frame(width: rootGeo.size.width, height: rootGeo.size.height)
                 }
 
+                // The Note Switcher drawer is rendered exactly once, at the root, so it
+                // works for every pane combination — including a canvas on the left with a
+                // Text Note on the right, where neither pane hosts it. It keeps its own
+                // zIndex(70): above the per-pane chrome (60), below the cross-pane drag
+                // banner (2800) and the reader overlay (3000).
+                if showNoteSwitcher {
+                    noteSwitcherDrawerOverlay
+                }
+
                 if let targetRole = commandBus.crossPaneDragTarget {
                     crossPaneDragBannerOverlay(targetRole: targetRole, rootSize: rootGeo.size)
                         .allowsHitTesting(false)
@@ -756,11 +765,6 @@ public struct NoteEditorView: View {
                 }
             }
         )
-        .overlay {
-            if role == .primary && showNoteSwitcher {
-                noteSwitcherDrawerOverlay
-            }
-        }
     }
 
     // MARK: - Chrome Insets & Unified Root Chrome
@@ -848,10 +852,6 @@ public struct NoteEditorView: View {
                         .padding(.top, 64)
                         .padding(.bottom, 58)
                 }
-            }
-
-            if showNoteSwitcher {
-                noteSwitcherDrawerOverlay
             }
 
             mixedModeFloatingOverlays(rootSize: rootSize)
