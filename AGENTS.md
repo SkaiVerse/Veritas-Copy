@@ -15,6 +15,7 @@
 - `Sources/DocumentModel/VeritasLibraryStore.swift`: Disk persistence (`ioQueue`), `manifest.json`, `Notes/*.veritas.json`, SHA-256 `Assets/` store (`importDeduplicatedAssetData`), `links_and_tags_index.json` backlinks/tags cache.
 - `Sources/InkEngineMath/InkPhysics.swift`, `OneEuroFilter.swift`, `SpatialQuadTree.swift`, `InkCalibrationPreset.swift`: Ink velocity/tilt curves, smoothing, quadtree spatial hit-testing, and calibration presets.
 - `Sources/SearchCore/SQLiteFTS5Index.swift`: Thread-safe SQLite FTS5 spatial index (`HandwritingSearchHit`, `IndexedPageSourceKey`) stored in `search_fts5.sqlite3`.
+- `Sources/FileParsers/*.swift`: Pure-Foundation document readers for the non-PDF import path — `ZipArchiveReader` (raw-DEFLATE OOXML/zip container reader), `PlainTextImporter` (TXT/CSV encoding + RFC 4180 parsing), `FB2Parser`, `MOBIParser` (PalmDB + PalmDoc LZ77; rejects DRM/HUFF-CDIC), `DOCXParser`, `XLSXParser`, `PPTXParser`, plus `XMLTreeBuilder` (namespace-agnostic XML tree). Unit-tested via `swift test`; must stay UIKit-free so it builds on macOS CI.
 
 ### `App/Sources`
 - `App/VeritasApp.swift`: `@main` app lifecycle, crash log init, library bootstrap, `VisionOCRIndexer.reconcileWithLibrary` launch cleanup, and `LibraryRootView` / `NoteEditorView` hosting.
@@ -31,6 +32,7 @@
 - `App/Sources/Editor/TableCellTextEditorView.swift` & `Tools/CanvasTablesAndMindMapViews.swift`: `Tab`/`Shift+Tab`/`Enter`/`Esc` table cell navigation, `VeritasTableCellRange` (contiguous & `customCells` selection), `VeritasTableOverlayLayer`, and mind maps.
 - `App/Sources/Editor/PageManagerDrawer.swift`: Slide-out page/media manager (`onStructureChanged` spatial index rebuild hook, `onPagesRemovedFrom` OCR prune).
 - `App/Sources/DocumentIO/PDFAndExportManager.swift`: Vector PDF export (including stickers, clickable media links, tables/mind maps), multi-page text-doc PDF export, RTF/MD export, `.veritasbackup` archives, and `2048 px` image import downsampling.
+- `App/Sources/DocumentIO/TextAndEbookImportManager.swift`: Non-PDF import bridge (TXT/CSV/RTF/FB2/MOBI/DOCX → `textDocument` notes; XLSX/PPTX → page-based notes with native tables/text boxes/images). Wired into `LibraryRootView.importExternalURLs` + `UniversalFileImportPicker`; legacy `.doc/.xls/.ppt` throw a "save as .docx/.xlsx/.pptx" `FileParseError`.
 - `App/Sources/BackupManager/FilesFolderBackupManager.swift`: Incremental Files-folder sync (`NSFileCoordinator`, bookmarks), portable archive restore, asset/sticker/audio coverage, and optional `Subjects/` mirror export.
 - `App/Sources/HandwritingSearch/VisionOCRIndexer.swift`: Background Vision OCR + PDFKit extraction, stale startup reconciliation, and active-note live search filtering.
 

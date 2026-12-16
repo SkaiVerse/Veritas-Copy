@@ -1199,7 +1199,7 @@ public struct LibraryRootView: View {
                     Button {
                         showUniversalImportPicker = true
                     } label: {
-                        Label("Import (.veritas / .pdf)", systemImage: "square.and.arrow.down")
+                        Label("Import Files (PDF, Office, eBooks, Text)", systemImage: "square.and.arrow.down")
                     }
                     Button {
                         sidebarDestination = .templates
@@ -2040,6 +2040,24 @@ public struct LibraryRootView: View {
                     manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
                     ocrIndexer.indexEntireDocument(doc)
                     AppLogManager.shared.log(.info, category: "IMPORT", "Imported Veritas archive \(url.lastPathComponent): \(doc.strokes.count) strokes")
+                } else if TextAndEbookImportManager.handles(extension: ext) {
+                    // TXT / CSV / RTF / FB2 / MOBI / DOCX / XLSX / PPTX importers.
+                    // Legacy .doc/.xls/.ppt intentionally throw a clear
+                    // "save as .docx/.xlsx/.pptx" error from the manager.
+                    let doc = try TextAndEbookImportManager.makeDocument(
+                        fileURL: url,
+                        fallbackTitle: url.deletingPathExtension().lastPathComponent,
+                        subjectId: targetSubject,
+                        store: store
+                    )
+                    try store.saveDocument(doc)
+                    manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
+                    ocrIndexer.indexEntireDocument(doc)
+                    AppLogManager.shared.log(
+                        .info,
+                        category: "IMPORT",
+                        "Imported \(ext.uppercased()) \(url.lastPathComponent): \(doc.pages.count) pages, \(doc.richBodyPlainText.count) body chars, \(doc.images.count) images, \(doc.tables.count) tables"
+                    )
                 }
                 PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
             } catch {
@@ -4081,7 +4099,15 @@ private struct UniversalFileImportPicker: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let veritasType = UTType(filenameExtension: "veritas") ?? UTType("com.veritas.notes.veritasnote") ?? .data
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [veritasType, .pdf, .json], asCopy: true)
+        var types: [UTType] = [veritasType, .pdf, .json, .plainText, .rtf]
+        types.append(UTType(filenameExtension: "csv") ?? .commaSeparatedText)
+        for ext in ["docx", "xlsx", "pptx", "doc", "xls", "ppt"] {
+            if let type = UTType(filenameExtension: ext) { types.append(type) }
+        }
+        if let fb2 = UTType("com.veritas.fictionbook2") { types.append(fb2) }
+        if let ebook = UTType("com.veritas.mobipocket") { types.append(ebook) }
+
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
         picker.allowsMultipleSelection = true
         picker.delegate = context.coordinator
         return picker

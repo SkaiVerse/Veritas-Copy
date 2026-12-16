@@ -58,6 +58,8 @@ targets:
         product: InkEngineMath
       - package: VeritasKit
         product: SearchCore
+      - package: VeritasKit
+        product: FileParsers
       - sdk: Metal.framework
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework

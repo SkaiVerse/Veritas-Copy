@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "DocumentModel", targets: ["DocumentModel"]),
         .library(name: "InkEngineMath", targets: ["InkEngineMath"]),
         .library(name: "SearchCore", targets: ["SearchCore"]),
+        .library(name: "FileParsers", targets: ["FileParsers"]),
     ],
     targets: [
         .target(
@@ -25,12 +26,17 @@ let package = Package(
             name: "SearchCore",
             dependencies: ["DocumentModel"]
         ),
+        .target(
+            name: "FileParsers",
+            dependencies: []
+        ),
         .testTarget(
             name: "VeritasKitTests",
             dependencies: [
                 "DocumentModel",
                 "InkEngineMath",
                 "SearchCore",
+                "FileParsers",
             ]
         ),
     ]
