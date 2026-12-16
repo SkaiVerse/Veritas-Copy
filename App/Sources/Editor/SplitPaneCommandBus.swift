@@ -85,6 +85,7 @@ public struct PaneCommandHandlers {
     public var importLocalVideo: ((URL, String) -> Void)?
     public var insertImage: ((UIImage) -> Void)?
     public var importPDF: ((URL) -> Void)?
+    public var importBook: ((URL) -> Void)?
     public var sanitizeForReaderOrExport: (() -> VeritasDocument)?
     public var syncAndFlushSave: (() -> Void)?
     public var rebuildSpatialAndSync: (() -> Void)?

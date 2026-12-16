@@ -80,6 +80,7 @@ public struct NoteEditorView: View {
     @State private var showCalibrationHUD = false
     @State private var showPaperTemplateSheet = false
     @State private var showPDFImportPicker = false
+    @State private var showBookImportPicker = false
     @State private var showInsertActionDialog = false
     @State private var showPhotoPicker = false
     @State private var showImageFilePicker = false
@@ -1562,6 +1563,11 @@ public struct NoteEditorView: View {
                     commandBus.handlers(for: targetRole)?.importPDF?(url)
                 }
             }
+            .sheet(isPresented: $showBookImportPicker) {
+                BookImportDocumentPicker { url in
+                    commandBus.handlers(for: targetRole)?.importBook?(url)
+                }
+            }
             .sheet(isPresented: $showPhotoPicker) {
                 PhotoLibraryPickerView { images in
                     for img in images {
@@ -1619,6 +1625,7 @@ public struct NoteEditorView: View {
         }
         Button("Embed Video") { triggerInsertAfterDialogDismissal { showEmbedVideoSheet = true } }
         Button("Import PDF Document") { triggerInsertAfterDialogDismissal { showPDFImportPicker = true } }
+        Button("Import Book (EPUB / FB2 / MOBI)") { triggerInsertAfterDialogDismissal { showBookImportPicker = true } }
         Button("Choose Photo from Library") { triggerInsertAfterDialogDismissal { showPhotoPicker = true } }
         Button("Insert Image File") { triggerInsertAfterDialogDismissal { showImageFilePicker = true } }
         #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
@@ -2668,6 +2675,43 @@ private struct PDFImportDocumentPicker: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.pdf], asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+        init(onPick: @escaping (URL) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if let first = urls.first { onPick(first) }
+        }
+    }
+}
+
+/// File picker for the in-note "Import Book" path (EPUB / FB2 / MOBI / zipped FB2).
+/// The book is paginated into a text-selectable PDF and appended as pages, exactly
+/// like the PDF import.
+private struct BookImportDocumentPicker: UIViewControllerRepresentable {
+    let onPick: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        var types: [UTType] = []
+        // `epub` has no built-in UTType on every OS version, so resolve it by extension.
+        for ext in TextAndEbookImportManager.bookExtensions.sorted() {
+            if let type = UTType(filenameExtension: ext) { types.append(type) }
+        }
+        if let epub = UTType("org.idpf.epub-container") { types.append(epub) }
+        if let fb2 = UTType("com.veritas.fictionbook2") { types.append(fb2) }
+        if let mobi = UTType("com.veritas.mobipocket") { types.append(mobi) }
+        if types.isEmpty { types = [.data] }
+
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
         picker.allowsMultipleSelection = false
         picker.delegate = context.coordinator
         return picker

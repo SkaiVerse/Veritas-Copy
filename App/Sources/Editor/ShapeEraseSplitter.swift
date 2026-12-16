@@ -1,15 +1,17 @@
 import Foundation
 import DocumentModel
 
-/// Turns a partially-erased shape into independently selectable pieces.
+/// Turns a partially-erased shape into real geometry.
 ///
-/// The erased band is cut out as **real geometry** (each piece is pulled back from the
-/// eraser's centre line by the band half-width), so the pieces are genuinely separate and
-/// carry no cut mask. Any older masks from previous non-split notches are preserved.
+/// The erased band is cut out along the eraser's **own centre line** (offset by the band
+/// half-width on each side), so each piece keeps the swipe's actual, imperfect edge instead of
+/// a flattened straight chord, and carries no cut mask. A swipe that separates the shape yields
+/// two pieces; a bite out of one outline edge yields the single notched piece. Masks from
+/// earlier non-splitting gestures are preserved.
 public enum ShapeEraseSplitter {
 
-    /// Returns replacement pieces when `shape` was cut cleanly across by `eraserPath`,
-    /// or `nil` to leave the masked shape untouched (locked / protected / not a clean cut).
+    /// Returns the replacement piece(s) when `shape` was cut by `eraserPath`, or `nil` to leave
+    /// the masked shape untouched (locked / protected / no clean crossing).
     public static func split(shape: ShapeObject, eraserPath: [Vec2], radius: Double) -> [ShapeObject]? {
         guard !shape.isLocked, !shape.isEraseProtected else { return nil }
         guard eraserPath.count >= 2 else { return nil }
@@ -22,24 +24,26 @@ public enum ShapeEraseSplitter {
     // MARK: - Closed shapes
 
     private static func splitClosedShape(shape: ShapeObject, eraserPath: [Vec2], radius: Double) -> [ShapeObject]? {
-        guard let polygon = convexOutlinePolygon(for: shape), polygon.count >= 3 else { return nil }
-        let crossings = orderedCrossings(polyline: polygon, path: eraserPath, closed: true)
-        guard crossings.count == 2,
-              let first = crossings.first,
-              let last = crossings.last,
-              first.distance(to: last) > 2.0 else { return nil }
-        // Fail-safe: the straight cut line must stay inside the erased band, otherwise the
-        // pieces would not line up with what the eraser actually removed.
-        guard isChordCoveredByBand(from: first, to: last, path: eraserPath, radius: radius) else { return nil }
-        // Cut out the whole erased band as real geometry: each piece is clipped back to the
-        // band edge, so the gap is baked in and the pieces need no mask.
-        guard let pieces = splitConvexPolygon(polygon, byLineThrough: first, b: last, offset: max(1.0, radius)) else { return nil }
+        guard let polygon = outlinePolygon(for: shape), polygon.count >= 3 else { return nil }
+        guard let bandCut = bandCutPath(polygon: polygon, path: eraserPath) else { return nil }
+        // Cut the whole erased band out along the eraser's own centre line (not a straight
+        // chord), so each piece keeps the eraser's real, imperfect edge and needs no mask.
+        guard let pieces = subtractBand(
+            from: polygon,
+            cutPath: eraserPath,
+            bandCut: bandCut,
+            radius: max(1.0, radius)
+        ) else { return nil }
         let shapes = pieces.compactMap { makeClosedPiece(from: shape, polygon: $0) }
-        return shapes.count >= 2 ? shapes : nil
+        // A cut yields two pieces; a band that enters and leaves through the same outline edge
+        // leaves one piece with the bite baked in.
+        return shapes.isEmpty ? nil : shapes
     }
 
-    /// Convex canvas-space outline of a closed shape (nil for non-convex or line-like kinds).
-    private static func convexOutlinePolygon(for shape: ShapeObject) -> [Vec2]? {
+    /// Canvas-space outline of a closed shape (nil for line-like kinds). No convexity
+    /// requirement: pieces produced by an earlier cut are concave and must stay erasable, and
+    /// the band subtraction below works on any simple outline.
+    private static func outlinePolygon(for shape: ShapeObject) -> [Vec2]? {
         let r = shape.rect
         guard r.width > 0.5, r.height > 0.5 else { return nil }
 
@@ -74,7 +78,7 @@ public enum ShapeEraseSplitter {
                 return nil
             }
         }
-        guard local.count >= 3, isConvex(local) else { return nil }
+        guard local.count >= 3 else { return nil }
 
         let cx = r.midX, cy = r.midY
         let cosR = cos(shape.rotation), sinR = sin(shape.rotation)
@@ -278,42 +282,249 @@ public enum ShapeEraseSplitter {
         return out
     }
 
-    /// Splits a convex polygon into the two halves on either side of the infinite line
-    /// through `a` and `b`, each pulled back from the line by `offset` so the band between
-    /// them is genuinely removed.
-    private static func splitConvexPolygon(_ polygon: [Vec2], byLineThrough a: Vec2, b: Vec2, offset: Double) -> [[Vec2]]? {
-        guard a.distance(to: b) > 0.5 else { return nil }
-        let left = clipHalfPlane(polygon, a: a, b: b, keepPositive: true, offset: offset)
-        let right = clipHalfPlane(polygon, a: a, b: b, keepPositive: false, offset: offset)
-        let result = [left, right].filter { $0.count >= 3 && abs(signedArea($0)) > 12.0 }
-        return result.count >= 2 ? result : nil
+    /// A point where a polyline crosses the shape's outline, with enough bookkeeping
+    /// (edge + parameter) to walk the outline from one crossing to the next.
+    private struct PathHit {
+        let t: Double
+        let point: Vec2
+        let edge: Int
+        let u: Double
     }
 
-    private static func clipHalfPlane(_ polygon: [Vec2], a: Vec2, b: Vec2, keepPositive: Bool, offset: Double) -> [Vec2] {
-        let len = a.distance(to: b)
-        guard len > 1e-9 else { return polygon }
-        let n = Vec2(-(b.y - a.y) / len, (b.x - a.x) / len)
-        let sign = keepPositive ? 1.0 : -1.0
-        // Keep points whose signed distance from the centre line (on the chosen side) is at
-        // least `offset`, so the erased band between the two pieces is removed.
-        func side(_ p: Vec2) -> Double { sign * ((p.x - a.x) * n.x + (p.y - a.y) * n.y) - offset }
-        var out: [Vec2] = []
-        let m = polygon.count
-        for i in 0..<m {
-            let cur = polygon[i], nxt = polygon[(i + 1) % m]
-            let dc = side(cur), dn = side(nxt)
-            let curIn = dc >= -1e-7
-            let nxtIn = dn >= -1e-7
-            if curIn { out.append(cur) }
-            if curIn != nxtIn {
-                let denom = dc - dn
-                if abs(denom) > 1e-12 {
-                    let t = dc / denom
-                    out.append(Vec2(cur.x + (nxt.x - cur.x) * t, cur.y + (nxt.y - cur.y) * t))
+    /// Locates where the eraser's centre line runs across the shape: exactly two crossings.
+    /// Returns nil when the gesture only grazes the outline (no clean crossing), in which case
+    /// the shape keeps its mask rather than being cut apart.
+    private static func bandCutPath(polygon: [Vec2], path: [Vec2]) -> (start: PathHit, end: PathHit)? {
+        let hits = polylineEdgeIntersections(path, polygon: polygon)
+        guard hits.count == 2,
+              hits[0].point.distance(to: hits[1].point) > 2.0 else { return nil }
+        return (hits[0], hits[1])
+    }
+
+    /// Cuts the erased band out of `polygon` as real geometry and returns the remaining pieces.
+    ///
+    /// The band edges are traced by offsetting the eraser's actual centre line by ±`radius`, so
+    /// the resulting cut follows the swipe exactly (wobbles, kinks and all) instead of being
+    /// flattened into a straight chord. A swipe that separates the shape yields two pieces; a
+    /// bite out of a single edge yields one piece with the notch baked into its outline.
+    private static func subtractBand(
+        from polygon: [Vec2],
+        cutPath: [Vec2],
+        bandCut: (start: PathHit, end: PathHit),
+        radius: Double
+    ) -> [[Vec2]]? {
+        let outlineArea = abs(signedArea(polygon))
+        guard outlineArea > 24.0, cutPath.count >= 2 else { return nil }
+        let start = bandCut.start.point
+        let end = bandCut.end.point
+        let axis = (end - start).normalized()
+        let normal = Vec2(-axis.y, axis.x)
+
+        var pieces: [[Vec2]] = []
+        for side in [1.0, -1.0] {
+            let edge = offsetPolyline(cutPath, by: side * radius)
+            let hits = polylineEdgeIntersections(edge, polygon: polygon)
+            guard hits.count >= 2,
+                  let firstHit = hits.first,
+                  let lastHit = hits.last,
+                  firstHit.point.distance(to: lastHit.point) > 2.0 else { continue }
+
+            // Both crossings on one outline edge means the band bit into that edge without
+            // separating the shape: the surviving piece owns the long way round the outline.
+            let sameEdgeCrossing = (firstHit.edge == lastHit.edge)
+            let slice = offsetSlice(edge, hits: hits)
+            var piece: [Vec2]?
+            if sameEdgeCrossing {
+                // Walk the way that *skips* the short segment between the crossings.
+                let forward = firstHit.u > lastHit.u
+                var arc = boundaryArc(polygon, from: firstHit, to: lastHit, forward: forward)
+                appendCutEdge(to: &arc, slice: slice, reversed: true)
+                piece = arc
+            } else {
+                // Keep the arc that actually lies on this band edge's side of the cut.
+                let forwardArc = boundaryArc(polygon, from: firstHit, to: lastHit, forward: true)
+                if arcSign(forwardArc, origin: start, normal: normal) * side > 0 {
+                    var arc = forwardArc
+                    appendCutEdge(to: &arc, slice: slice, reversed: true)
+                    piece = arc
+                } else {
+                    let backwardArc = boundaryArc(polygon, from: firstHit, to: lastHit, forward: false)
+                    if arcSign(backwardArc, origin: start, normal: normal) * side > 0 {
+                        var arc = backwardArc
+                        appendCutEdge(to: &arc, slice: slice, reversed: true)
+                        piece = arc
+                    }
                 }
             }
+            guard let piece, piece.count >= 3, abs(signedArea(piece)) > 12.0,
+                  isSimplePolygon(piece) else { continue }
+            pieces.append(piece)
+        }
+        guard !pieces.isEmpty else { return nil }
+        // A true cut must produce both halves; otherwise fall back to the mask.
+        if bandCut.start.edge != bandCut.end.edge, pieces.count != 2 { return nil }
+        // The erased band's centre line must end up *outside* both pieces. If any of it is
+        // still covered the cut did not line up with the swipe, so keep the mask rather than
+        // silently restore erased content.
+        var probes: [Vec2] = []
+        let step = max(1, cutPath.count / 24)
+        for i in stride(from: 0, to: cutPath.count, by: step) where pointInPolygon(cutPath[i], polygon) {
+            probes.append(cutPath[i])
+        }
+        guard !probes.isEmpty else { return nil }
+        for piece in pieces {
+            for p in probes where pointInPolygon(p, piece) { return nil }
+        }
+        let total = pieces.reduce(0.0) { $0 + abs(signedArea($1)) }
+        guard total <= outlineArea + 1.0, total >= outlineArea * 0.2 else { return nil }
+        return pieces
+    }
+
+    /// Offsets a polyline sideways by `d` (mitred at each vertex), tracing one edge of the
+    /// erased band from the eraser's centre line.
+    private static func offsetPolyline(_ points: [Vec2], by d: Double) -> [Vec2] {
+        guard points.count >= 2, abs(d) > 1e-9 else { return points }
+        var out: [Vec2] = []
+        out.reserveCapacity(points.count)
+        for i in points.indices {
+            var dx = 0.0, dy = 0.0
+            if i > 0 {
+                let v = points[i] - points[i - 1]
+                let len = hypot(v.x, v.y)
+                if len > 1e-9 { dx += v.x / len; dy += v.y / len }
+            }
+            if i < points.count - 1 {
+                let v = points[i + 1] - points[i]
+                let len = hypot(v.x, v.y)
+                if len > 1e-9 { dx += v.x / len; dy += v.y / len }
+            }
+            let magnitude = hypot(dx, dy)
+            guard magnitude > 1e-6 else { out.append(points[i]); continue }
+            // 2 / |uIn + uOut| == 1 / cos(turn/2): the mitre keeps the band edge `d` away.
+            let mitre = min(3.0, 2.0 / magnitude)
+            let nx = -dy / magnitude, ny = dx / magnitude
+            out.append(Vec2(points[i].x + nx * d * mitre, points[i].y + ny * d * mitre))
         }
         return out
+    }
+
+    /// Crossings between a polyline and the polygon outline, ordered along the polyline.
+    private static func polylineEdgeIntersections(_ polyline: [Vec2], polygon: [Vec2]) -> [PathHit] {
+        guard polyline.count >= 2, polygon.count >= 3 else { return [] }
+        var hits: [PathHit] = []
+        let n = polygon.count
+        for i in 0..<(polyline.count - 1) {
+            let a = polyline[i], b = polyline[i + 1]
+            let segLen = a.distance(to: b)
+            for j in 0..<n {
+                let c = polygon[j], d = polygon[(j + 1) % n]
+                guard let hit = segmentIntersection(a, b, c, d) else { continue }
+                if let last = hits.last, last.point.distance(to: hit) < 0.5 { continue }
+                let edgeLen = c.distance(to: d)
+                hits.append(PathHit(
+                    t: segLen > 1e-9 ? Double(i) + a.distance(to: hit) / segLen : Double(i),
+                    point: hit,
+                    edge: j,
+                    u: edgeLen > 1e-9 ? c.distance(to: hit) / edgeLen : 0
+                ))
+            }
+        }
+        hits.sort { $0.t < $1.t }
+        return hits
+    }
+
+    /// Walks the polygon outline from one boundary point to another, in increasing (`forward`)
+    /// or decreasing vertex order. Two points on the same edge hop straight across only when
+    /// that direction actually reaches the other point first (so the caller can pick the long
+    /// way round for a bite that never separated the shape).
+    private static func boundaryArc(
+        _ polygon: [Vec2],
+        from start: PathHit,
+        to end: PathHit,
+        forward: Bool
+    ) -> [Vec2] {
+        let n = polygon.count
+        var pts: [Vec2] = [start.point]
+        let sameEdge = (start.edge == end.edge)
+        if sameEdge {
+            if (forward && end.u > start.u) || (!forward && end.u < start.u) {
+                pts.append(end.point)
+                return pts
+            }
+        }
+        var appended = 0
+        if forward {
+            var idx = (start.edge + 1) % n
+            while appended < n {
+                pts.append(polygon[idx])
+                appended += 1
+                if idx == end.edge && (!sameEdge || appended == n) { break }
+                idx = (idx + 1) % n
+            }
+        } else {
+            var idx = start.edge
+            while appended < n {
+                pts.append(polygon[idx])
+                appended += 1
+                if idx == end.edge && !sameEdge { break }
+                idx = (idx + n - 1) % n
+            }
+        }
+        pts.append(end.point)
+        return pts
+    }
+
+    /// The portion of an offset curve that runs inside the shape (between its first and last
+    /// outline crossings), used as a piece's cut edge.
+    private static func offsetSlice(_ edge: [Vec2], hits: [PathHit]) -> [Vec2] {
+        guard let first = hits.first, let last = hits.last else { return [] }
+        var pts: [Vec2] = [first.point]
+        let i0 = Int(floor(first.t)), i1 = Int(floor(last.t))
+        if i1 > i0 {
+            for i in (i0 + 1)...i1 where i < edge.count {
+                if pts.last?.distance(to: edge[i]) ?? 0 > 0.25 { pts.append(edge[i]) }
+            }
+        }
+        if pts.last?.distance(to: last.point) ?? 1 > 0.25 { pts.append(last.point) }
+        return pts
+    }
+
+    /// Appends the band edge between the arc's two ends (its end points coincide with the
+    /// arc's end points, so they are dropped) to close a piece's outline.
+    private static func appendCutEdge(to polygon: inout [Vec2], slice: [Vec2], reversed: Bool) {
+        let points: [Vec2] = reversed ? Array(slice.reversed()) : slice
+        for p in points.dropFirst().dropLast() {
+            if polygon.last?.distance(to: p) ?? 1 > 0.25 { polygon.append(p) }
+        }
+    }
+
+    /// A cheap simple-polygon test: rejects a piece whose outline crosses itself, which would
+    /// otherwise render as a self-overlapping blob. Very long outlines are trusted as-is.
+    private static func isSimplePolygon(_ polygon: [Vec2], limit: Int = 400) -> Bool {
+        let n = polygon.count
+        guard n >= 3 else { return false }
+        guard n <= limit else { return true }
+        for i in 0..<n {
+            let a1 = polygon[i], a2 = polygon[(i + 1) % n]
+            for j in (i + 1)..<n where j != (i + 1) % n && (j + 1) % n != i {
+                let b1 = polygon[j], b2 = polygon[(j + 1) % n]
+                if segmentIntersection(a1, a2, b1, b2) != nil { return false }
+            }
+        }
+        return true
+    }
+
+    /// Which side of the cut plane an arc sits on (positive == the +normal side).
+    private static func arcSign(_ arc: [Vec2], origin: Vec2, normal: Vec2) -> Double {
+        guard !arc.isEmpty else { return 0 }
+        var cx = 0.0, cy = 0.0
+        for p in arc {
+            cx += p.x
+            cy += p.y
+        }
+        cx /= Double(arc.count)
+        cy /= Double(arc.count)
+        return (cx - origin.x) * normal.x + (cy - origin.y) * normal.y
     }
 
     private static func segmentIntersection(_ p1: Vec2, _ p2: Vec2, _ p3: Vec2, _ p4: Vec2) -> Vec2? {
@@ -326,30 +537,6 @@ public enum ShapeEraseSplitter {
         return Vec2(p1.x + d1.x * t, p1.y + d1.y * t)
     }
 
-    /// True when every point of the straight chord lies within `radius` of the eraser path,
-    /// i.e. the chord is hidden inside the erased band and will not leave a stray edge.
-    private static func isChordCoveredByBand(from a: Vec2, to b: Vec2, path: [Vec2], radius: Double) -> Bool {
-        let limit = max(radius * 1.05, 1.0)
-        let samples = max(2, Int(ceil(a.distance(to: b) / max(1.0, limit * 0.4))))
-        for s in 0...samples {
-            let t = Double(s) / Double(samples)
-            let p = Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
-            if minDistanceToPath(p, path) > limit { return false }
-        }
-        return true
-    }
-
-    private static func minDistanceToPath(_ p: Vec2, _ path: [Vec2]) -> Double {
-        guard path.count >= 2 else {
-            return path.first?.distance(to: p) ?? .greatestFiniteMagnitude
-        }
-        var best = Double.greatestFiniteMagnitude
-        for i in 0..<(path.count - 1) {
-            best = min(best, pointToSegmentDistance(p, path[i], path[i + 1]))
-        }
-        return best
-    }
-
     private static func pointToSegmentDistance(_ p: Vec2, _ a: Vec2, _ b: Vec2) -> Double {
         let abx = b.x - a.x, aby = b.y - a.y
         let lenSq = abx * abx + aby * aby
@@ -357,6 +544,23 @@ public enum ShapeEraseSplitter {
         var t = ((p.x - a.x) * abx + (p.y - a.y) * aby) / lenSq
         t = max(0, min(1, t))
         return p.distance(to: Vec2(a.x + abx * t, a.y + aby * t))
+    }
+
+    /// Standard ray-cast point-in-polygon test.
+    private static func pointInPolygon(_ p: Vec2, _ polygon: [Vec2]) -> Bool {
+        guard polygon.count >= 3 else { return false }
+        var inside = false
+        let n = polygon.count
+        var j = n - 1
+        for i in 0..<n {
+            let a = polygon[i], b = polygon[j]
+            if (a.y > p.y) != (b.y > p.y) {
+                let t = (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x
+                if p.x < t { inside.toggle() }
+            }
+            j = i
+        }
+        return inside
     }
 
     private static func signedArea(_ polygon: [Vec2]) -> Double {
@@ -367,20 +571,6 @@ public enum ShapeEraseSplitter {
             area += a.x * b.y - b.x * a.y
         }
         return area * 0.5
-    }
-
-    private static func isConvex(_ polygon: [Vec2]) -> Bool {
-        let n = polygon.count
-        guard n >= 3 else { return false }
-        var sign = 0
-        for i in 0..<n {
-            let a = polygon[i], b = polygon[(i + 1) % n], c = polygon[(i + 2) % n]
-            let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
-            if abs(cross) < 1e-9 { continue }
-            let s = cross > 0 ? 1 : -1
-            if sign == 0 { sign = s } else if s != sign { return false }
-        }
-        return true
     }
 
     private static func regularPolygon(sides: Int) -> [Vec2] {

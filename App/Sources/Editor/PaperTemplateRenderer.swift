@@ -1216,12 +1216,14 @@ public struct PaperCanvasUnderlayView: View {
         let oldH = max(1e-3, fromRect.height)
         let sx = toRect.width / oldW
         let sy = toRect.height / oldH
-        let scaleAvg = max(0.2, (sx + sy) * 0.5)
+        // The cutout width must track the resize exactly, or the erased band stops matching
+        // the shape's visible size (and appears to eat it mid-transform).
+        let radiusScale = (abs(sx) + abs(sy)) * 0.5
         let c0 = cos(-fromRotation), s0 = sin(-fromRotation)
         let c1 = cos(toRotation), s1 = sin(toRotation)
         return paths.map { ep in
             var copy = ep
-            copy.radius = ep.radius * scaleAvg
+            copy.radius = max(0.5, ep.radius * radiusScale)
             copy.points = ep.points.map { pt in
                 let d = pt - oldCenter
                 let lx = d.x * c0 - d.y * s0

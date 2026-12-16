@@ -143,6 +143,9 @@ extension VeritasCanvasPaneView {
         handlers.importPDF = { url in
             importPDFIntoCurrentNote(url: url)
         }
+        handlers.importBook = { url in
+            importBookIntoCurrentNote(url: url)
+        }
         handlers.sanitizeForReaderOrExport = {
             syncLastViewportToDocument(size: containerSize)
             document.sanitizeCanvasElements()
@@ -3796,10 +3799,10 @@ extension VeritasCanvasPaneView {
             parentStickerID: nil
         )
         newBox.authoredPaperDark = isPageBackgroundDark(atPageIndex: newBox.pageIndex)
-        // Strict sticker rule: only stamp the parent when the whole new box sits inside the
-        // tapped sticker (the sticker is behind it by construction via `resolvedZOrder`).
+        // Sticker rule: any part of the new box that lands on a Notes/Tape sticker attaches it
+        // (the sticker is behind it by construction via `resolvedZOrder`).
         if let ownerSticker,
-           StickerMiniCanvasAttachmentHelper.stickerFullyContains(newBox.rect, rotation: 0, sticker: ownerSticker) {
+           StickerMiniCanvasAttachmentHelper.stickerOverlapsBounds(newBox.rect, rotation: 0, sticker: ownerSticker) {
             newBox.parentStickerID = ownerSticker.id
         }
         pushUndoSnapshot()
@@ -4104,8 +4107,17 @@ extension VeritasCanvasPaneView {
             // real geometry, so keep only the older masks on the pieces.
             let carryOverMasks = Array(shape.erasedPaths.dropLast(1))
             for i in pieces.indices { pieces[i].erasedPaths = carryOverMasks }
-            document.shapes.remove(at: idx)
-            document.shapes.append(contentsOf: pieces)
+            if pieces.count == 1 {
+                // A bite out of a single outline edge leaves one piece: update the shape in
+                // place so its identity (selection, group, attached arrows) survives.
+                var updated = pieces[0]
+                updated.id = shape.id
+                updated.groupID = shape.groupID
+                document.shapes[idx] = updated
+            } else {
+                document.shapes.remove(at: idx)
+                document.shapes.append(contentsOf: pieces)
+            }
             didSplit = true
         }
         if didSplit {
@@ -7187,6 +7199,49 @@ extension VeritasCanvasPaneView {
         }
     }
 
+    func importBookIntoCurrentNote(url: URL) {
+        guard document.layoutMode != .textDocument else {
+            onShowToast("Open a page or canvas note to import a book")
+            return
+        }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        pushUndoSnapshot()
+        let visibleCenter = viewport.viewToCanvas(
+            CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
+        )
+        do {
+            let insertedIdx = try TextAndEbookImportManager.appendBookPages(
+                fileURL: url,
+                to: &document,
+                assetDirectory: assetDirectory,
+                preferredInsertionPage: currentPageIndex,
+                whiteboardVisibleCenter: visibleCenter,
+                store: store
+            )
+            PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
+            hideNewNoteQuickBar = true
+            document.modifiedAt = Date()
+            if document.layoutMode != .whiteboard, document.pages.indices.contains(insertedIdx) {
+                currentPageIndex = insertedIdx
+                jumpToPage(index: insertedIdx)
+            } else if document.layoutMode == .whiteboard,
+                      document.pages.indices.contains(insertedIdx) {
+                let p = document.pages[insertedIdx]
+                let ox = p.originX ?? 0
+                let oy = p.originY ?? 0
+                jumpToCanvasRect(RectD(x: ox, y: oy, width: p.width, height: p.height))
+            }
+            onSaveDocument(document)
+            ocrIndexer.indexEntireDocument(document)
+            onShowToast("Imported \(url.lastPathComponent)")
+            AppLogManager.shared.log(.info, category: "IMPORT", "Imported book \(url.lastPathComponent) at page \(insertedIdx + 1)")
+        } catch {
+            AppLogManager.shared.log(.error, category: "IMPORT", "Failed in-note book import: \(error.localizedDescription)")
+            onShowToast("Book import failed: \(error.localizedDescription)")
+        }
+    }
+
     func insertBuiltInSticker(_ sticker: VeritasBuiltInSticker) {
         let sz = sticker.defaultSize
         let pt = defaultCenterInsertionPoint(width: Double(sz.width), height: Double(sz.height))
@@ -7778,9 +7833,9 @@ extension VeritasCanvasPaneView {
         return s
     }
 
-    /// Detaches every element whose `parentStickerID` is `stickerID` but whose center has left the
-    /// sticker (it was resized/moved away, or the element drifted off). Keeps a sticker's
-    /// attachments honest: something that is visibly *not* on the sticker must not travel with it.
+    /// Detaches every element whose `parentStickerID` is `stickerID` but which no longer overlaps
+    /// the sticker (it was resized/moved away, or the element drifted off). Keeps a sticker's
+    /// attachments honest: something with no part left on the sticker must not travel with it.
     /// Returns whether anything changed.
     @discardableResult
     func detachElementsNoLongerOnSticker(stickerID: UUID) -> Bool {
@@ -7788,19 +7843,24 @@ extension VeritasCanvasPaneView {
               isPaperCanvasSticker(sticker) else { return false }
         var changed = false
         for i in document.strokes.indices where document.strokes[i].parentStickerID == stickerID {
-            if !StickerMiniCanvasAttachmentHelper.stickerContainsCenter(document.strokes[i].bounds, sticker: sticker) {
+            if !StickerMiniCanvasAttachmentHelper.stickerOverlapsBounds(document.strokes[i].bounds, rotation: 0, sticker: sticker) {
                 document.strokes[i].parentStickerID = nil
                 changed = true
             }
         }
         for i in document.shapes.indices where document.shapes[i].parentStickerID == stickerID {
-            if !StickerMiniCanvasAttachmentHelper.stickerContainsCenter(document.shapes[i].rect, sticker: sticker) {
+            let shape = document.shapes[i]
+            let bounds = shape.isConnectorLike
+                ? CanvasSelectionTransforms.tightBoundingRect(for: shape)
+                : shape.rect
+            let rotation = shape.isConnectorLike ? 0 : shape.rotation
+            if !StickerMiniCanvasAttachmentHelper.stickerOverlapsBounds(bounds, rotation: rotation, sticker: sticker) {
                 document.shapes[i].parentStickerID = nil
                 changed = true
             }
         }
         for i in document.textBoxes.indices where document.textBoxes[i].parentStickerID == stickerID {
-            if !StickerMiniCanvasAttachmentHelper.stickerContainsCenter(document.textBoxes[i].rect, sticker: sticker) {
+            if !StickerMiniCanvasAttachmentHelper.stickerOverlapsBounds(document.textBoxes[i].rect, rotation: 0, sticker: sticker) {
                 document.textBoxes[i].parentStickerID = nil
                 changed = true
             }

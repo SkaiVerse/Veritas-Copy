@@ -1299,61 +1299,49 @@ enum StickerMiniCanvasAttachmentHelper {
         }
     }
 
-    /// Whether every one of the element's (optionally rotated) bounding-box corners lies inside the
-    /// sticker's unrotated local frame. The sticker is tested in its own `rect` space, so `rotation`
-    /// is the element's own rotation about its rect center. Pass `0` for bounds that are already
-    /// world-space / axis-aligned (ink strokes, arrows and connectors) so corners are never rotated
-    /// twice.
-    static func stickerFullyContains(
+    /// Whether any part of the element's (optionally rotated) bounding box overlaps the
+    /// sticker's rotated rect. Touching a Notes/Tape sticker anywhere — not just resting fully
+    /// inside it — is what attaches an element, so a scribble or shape that merely laps over the
+    /// sticker's edge still travels with it. `rotation` is the element's own rotation about its
+    /// rect centre; pass `0` for bounds that are already world-space / axis-aligned.
+    static func stickerOverlapsBounds(
         _ rect: RectD,
         rotation: Double,
         sticker: StickerObject,
         epsilon: Double = 0.5
     ) -> Bool {
-        let cx = rect.midX
-        let cy = rect.midY
-        let hw = rect.width * 0.5
-        let hh = rect.height * 0.5
-        let cosE = cos(rotation)
-        let sinE = sin(rotation)
-        let corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)].map { (lx, ly) in
-            Vec2(cx + lx * cosE - ly * sinE, cy + lx * sinE + ly * cosE)
-        }
-        let scx = sticker.rect.midX
-        let scy = sticker.rect.midY
-        let cosS = cos(-sticker.rotation)
-        let sinS = sin(-sticker.rotation)
-        let local = sticker.rect.insetBy(dx: -epsilon, dy: -epsilon)
-        for p in corners {
-            let dx = p.x - scx
-            let dy = p.y - scy
-            let lx = scx + dx * cosS - dy * sinS
-            let ly = scy + dx * sinS + dy * cosS
-            if !local.contains(Vec2(lx, ly)) { return false }
+        let er = sticker.rect
+        guard rect.width > 0.01, rect.height > 0.01,
+              er.width > 0.01, er.height > 0.01 else { return false }
+        let ex = rect.width * 0.5
+        let ey = rect.height * 0.5
+        let sx = er.width * 0.5
+        let sy = er.height * 0.5
+        let eCos = cos(rotation), eSin = sin(rotation)
+        let sCos = cos(sticker.rotation), sSin = sin(sticker.rotation)
+        let dx = er.midX - rect.midX
+        let dy = er.midY - rect.midY
+        // Separating-axis test over both boxes' axes: if any axis separates them there is no
+        // overlap, otherwise the smallest sliver of contact is a hit.
+        let axes = [
+            Vec2(eCos, eSin), Vec2(-eSin, eCos),
+            Vec2(sCos, sSin), Vec2(-sSin, sCos)
+        ]
+        for axis in axes {
+            let distance = abs(dx * axis.x + dy * axis.y)
+            let eRadius = ex * abs(eCos * axis.x + eSin * axis.y)
+                + ey * abs(-eSin * axis.x + eCos * axis.y)
+            let sRadius = sx * abs(sCos * axis.x + sSin * axis.y)
+                + sy * abs(-sSin * axis.x + sCos * axis.y)
+            if distance > eRadius + sRadius + epsilon { return false }
         }
         return true
     }
 
-    /// Whether the element's center lies inside the sticker's rotated frame. Used to re-validate an
-    /// existing attachment: content whose center has left the sticker (it was resized or moved away,
-    /// or the element drifted off) detaches, while content resting on the sticker stays attached
-    /// even when its ink brushes the sticker's edge. A rect's center is invariant under the
-    /// element's own rotation, so no per-element rotation term is needed.
-    static func stickerContainsCenter(_ rect: RectD, sticker: StickerObject) -> Bool {
-        let scx = sticker.rect.midX
-        let scy = sticker.rect.midY
-        let cosS = cos(-sticker.rotation)
-        let sinS = sin(-sticker.rotation)
-        let dx = rect.midX - scx
-        let dy = rect.midY - scy
-        let lx = scx + dx * cosS - dy * sinS
-        let ly = scy + dx * sinS + dy * cosS
-        return sticker.rect.contains(Vec2(lx, ly))
-    }
-
     /// The frontmost paper sticker that (a) lies strictly behind the element in z-order and
-    /// (b) fully contains the element's rotated bounds on the same page. Partial overlap,
-    /// center-only hits, and stickers drawn in front of the element are all rejected.
+    /// (b) overlaps the element's rotated bounds on the same page. Any overlap counts, so an
+    /// element that laps over a Notes/Tape sticker's edge is attached to it; stickers drawn in
+    /// front of the element are still rejected.
     static func owningPaperSticker(
         forRect rect: RectD,
         rotation: Double,
@@ -1371,7 +1359,7 @@ enum StickerMiniCanvasAttachmentHelper {
                     && (layoutMode == .whiteboard || st.pageIndex == pageIndex)
             }
             .sorted { $0.zOrder > $1.zOrder }
-            .first { stickerFullyContains(rect, rotation: rotation, sticker: $0) }
+            .first { stickerOverlapsBounds(rect, rotation: rotation, sticker: $0) }
     }
 
     static func attachStrokeIfEligible(

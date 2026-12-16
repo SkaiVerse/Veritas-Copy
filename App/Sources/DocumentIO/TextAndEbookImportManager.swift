@@ -31,6 +31,10 @@ enum TextAndEbookImportManager {
         return supportedExtensions.contains(lowered) || legacyExtensions.contains(lowered)
     }
 
+    /// Book containers that are laid out into page-based notes (identical to a PDF import:
+    /// page flip, Reading Mode, ink, word selection). Used by the in-note "Import Book" picker.
+    static let bookExtensions: Set<String> = ["epub", "fb2", "mobi", "prc", "azw", "zip"]
+
     /// Builds a ready-to-save note for `fileURL`. Throws `FileParseError` with a
     /// user-presentable `errorDescription`.
     static func makeDocument(fileURL: URL,
@@ -184,6 +188,14 @@ enum TextAndEbookImportManager {
                                                   title: String,
                                                   subjectId: UUID?,
                                                   store: VeritasLibraryStore) throws -> VeritasDocument {
+        let parsed = try parsedFB2FromZip(data)
+        return try bookDocument(from: parsed,
+                                title: parsed.title ?? title,
+                                subjectId: subjectId,
+                                store: store)
+    }
+
+    private static func parsedFB2FromZip(_ data: Data) throws -> ParsedTextDocument {
         guard ZipArchiveReader.looksLikeZip(data) else {
             throw FileParseError.unsupportedFormat("zip")
         }
@@ -204,13 +216,31 @@ enum TextAndEbookImportManager {
         for name in candidates + fallback {
             guard let payload = archive.dataIfPresent(name), !payload.isEmpty else { continue }
             if let parsed = try? FB2Parser.parse(payload) {
-                return try bookDocument(from: parsed,
-                                        title: parsed.title ?? title,
-                                        subjectId: subjectId,
-                                        store: store)
+                return parsed
             }
         }
         throw FileParseError.unsupportedFormat("zip (no FictionBook inside)")
+    }
+
+    /// Parses a book container into its text/image model. `nil` for non-book extensions.
+    private static func parsedBook(fileURL: URL) throws -> ParsedTextDocument? {
+        let ext = fileURL.pathExtension.lowercased()
+        switch ext {
+        case "epub":
+            return try EPUBParser.parse(try readData(fileURL))
+        case "fb2":
+            return try FB2Parser.parse(try readData(fileURL))
+        case "mobi", "prc", "azw":
+            let data = try readData(fileURL)
+            guard MOBIParser.looksLikeMOBI(data) else {
+                throw FileParseError.corruptFile("not a Mobipocket file")
+            }
+            return try MOBIParser.parse(data)
+        case "zip":
+            return try parsedFB2FromZip(try readData(fileURL))
+        default:
+            return nil
+        }
     }
 
     // MARK: - Books (EPUB / FB2 / MOBI) → paginated PDF page note
@@ -225,9 +255,73 @@ enum TextAndEbookImportManager {
         guard let pdfData = EBookPDFBuilder.pdfData(from: parsed, title: title), !pdfData.isEmpty else {
             throw FileParseError.missingContent("book text layout")
         }
+        let scratch = try writeBookScratchPDF(pdfData, title: title)
+        defer { try? FileManager.default.removeItem(at: scratch.directory) }
 
-        // Name the working file after the book so `appendPDFPages` records a
-        // readable `pdfDisplayName` instead of a UUID.
+        var document = VeritasDocument(
+            title: title,
+            subjectId: subjectId,
+            layoutMode: .seamless,
+            paperSize: .letter,
+            paperPattern: .blank,
+            paperColor: .white,
+            pages: []
+        )
+        try PDFAndExportManager.appendPDFPages(
+            pdfURL: scratch.url,
+            to: &document,
+            assetDirectory: store.assetDirectory(for: document.id),
+            deduplicationStore: store
+        )
+        if document.pages.isEmpty {
+            throw FileParseError.missingContent("book pages")
+        }
+
+        applyBookCover(from: parsed, to: &document, store: store)
+        document.modifiedAt = Date()
+        return document
+    }
+
+    /// Appends a book's paginated pages into an **existing** note, exactly like the
+    /// in-note PDF import (page flip, Reading Mode, ink, word selection). Used by the
+    /// Insert Media → Import Book path. Returns the index of the first inserted page.
+    @discardableResult
+    static func appendBookPages(
+        fileURL: URL,
+        to document: inout VeritasDocument,
+        assetDirectory: URL,
+        preferredInsertionPage: Int? = nil,
+        whiteboardVisibleCenter: Vec2? = nil,
+        store: VeritasLibraryStore
+    ) throws -> Int {
+        let fallbackTitle = fileURL.deletingPathExtension().lastPathComponent
+        guard let parsed = try parsedBook(fileURL: fileURL) else {
+            let ext = fileURL.pathExtension.lowercased()
+            throw FileParseError.unsupportedFormat(ext.isEmpty ? "file" : ext)
+        }
+        let title = (parsed.title?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            ?? (fallbackTitle.isEmpty ? "Book" : fallbackTitle)
+        guard let pdfData = EBookPDFBuilder.pdfData(from: parsed, title: title), !pdfData.isEmpty else {
+            throw FileParseError.missingContent("book text layout")
+        }
+        let scratch = try writeBookScratchPDF(pdfData, title: title)
+        defer { try? FileManager.default.removeItem(at: scratch.directory) }
+
+        let insertedIdx = try PDFAndExportManager.appendPDFPages(
+            pdfURL: scratch.url,
+            to: &document,
+            assetDirectory: assetDirectory,
+            preferredInsertionPage: preferredInsertionPage,
+            whiteboardVisibleCenter: whiteboardVisibleCenter,
+            deduplicationStore: store
+        )
+        applyBookCover(from: parsed, to: &document, store: store)
+        return insertedIdx
+    }
+
+    /// Names the working file after the book so `appendPDFPages` records a readable
+    /// `pdfDisplayName` instead of a UUID, and hands back a directory to clean up.
+    private static func writeBookScratchPDF(_ pdfData: Data, title: String) throws -> (url: URL, directory: URL) {
         let safeStem = title
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "/", with: "-")
@@ -240,43 +334,27 @@ enum TextAndEbookImportManager {
         } catch {
             throw FileParseError.corruptFile("book layout scratch directory")
         }
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
         let tempURL = tempDir.appendingPathComponent("\(stem).pdf")
         do {
             try pdfData.write(to: tempURL, options: .atomic)
         } catch {
+            try? FileManager.default.removeItem(at: tempDir)
             throw FileParseError.corruptFile("generated book PDF")
         }
+        return (tempURL, tempDir)
+    }
 
-        var document = VeritasDocument(
-            title: title,
-            subjectId: subjectId,
-            layoutMode: .seamless,
-            paperSize: .letter,
-            paperPattern: .blank,
-            paperColor: .white,
-            pages: []
-        )
-        try PDFAndExportManager.appendPDFPages(
-            pdfURL: tempURL,
-            to: &document,
-            assetDirectory: store.assetDirectory(for: document.id),
-            deduplicationStore: store
-        )
-        if document.pages.isEmpty {
-            throw FileParseError.missingContent("book pages")
-        }
-
-        if let coverID = parsed.coverImageID,
-           let cover = parsed.images.first(where: { $0.id == coverID }),
-           UIImage(data: cover.data) != nil {
-            let filename = store.importDeduplicatedAssetData(cover.data, fileExtension: cover.fileExtension)
-            document.coverSpec = VeritasCoverSpec(style: .customImage, customImageFilename: filename)
-        }
-
-        document.modifiedAt = Date()
-        return document
+    /// Applies the book's cover art as the note cover, but never overwrites a cover the note
+    /// already has.
+    private static func applyBookCover(from parsed: ParsedTextDocument,
+                                       to document: inout VeritasDocument,
+                                       store: VeritasLibraryStore) {
+        guard document.coverSpec == nil,
+              let coverID = parsed.coverImageID,
+              let cover = parsed.images.first(where: { $0.id == coverID }),
+              UIImage(data: cover.data) != nil else { return }
+        let filename = store.importDeduplicatedAssetData(cover.data, fileExtension: cover.fileExtension)
+        document.coverSpec = VeritasCoverSpec(style: .customImage, customImageFilename: filename)
     }
 
     // MARK: - Page-based notes (spreadsheets & slides)

@@ -919,8 +919,13 @@ public enum CanvasSelectionTransforms {
                 if let le = base.lineEnd { shape.lineEnd = map(le) }
                 if let cp = base.controlPoint { shape.controlPoint = map(cp) }
                 if let way = base.orthogonalWaypoints { shape.orthogonalWaypoints = way.map { map($0) } }
+                // Scale each eraser cutout with the shape: the points and the cut width must
+                // shrink/grow together, otherwise the mask balloons on a resize and eats the
+                // shape (the "glitching while transforming" bug).
+                let radiusScale = (abs(scaleX) + abs(scaleY)) * 0.5
                 for eIdx in shape.erasedPaths.indices {
                     shape.erasedPaths[eIdx].points = shape.erasedPaths[eIdx].points.map { map($0) }
+                    shape.erasedPaths[eIdx].radius = max(0.5, shape.erasedPaths[eIdx].radius * radiusScale)
                 }
                 doc.shapes[i] = shape
                 if let pg = reassignPage(shape.rect) { doc.shapes[i].pageIndex = pg }
