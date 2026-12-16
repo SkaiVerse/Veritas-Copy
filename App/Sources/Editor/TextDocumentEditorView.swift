@@ -62,6 +62,76 @@ private struct TextDocAnchoredObject: Equatable {
     let gap: CGFloat
 }
 
+/// Presentation modes for the rich-text document editor, mirroring the
+/// Pageless ↔ Pages (print layout) ↔ Reading choices in Word / Google Docs.
+/// Presentation-only: nothing here is persisted on the document or in `.veritasbackup`.
+private enum TextDocViewMode: String, CaseIterable, Identifiable {
+    case pageless
+    case pages
+    case reading
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .pageless: return "Pageless"
+        case .pages: return "Pages"
+        case .reading: return "Reading"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .pageless: return "scroll"
+        case .pages: return "doc.text"
+        case .reading: return "book"
+        }
+    }
+
+    /// Reading hides the caret, keyboard and formatting bars but keeps text selection.
+    var isReadOnly: Bool { self == .reading }
+
+    static var persisted: TextDocViewMode {
+        guard let raw = UserDefaults.standard.string(forKey: "veritas.textDocViewMode"),
+              let mode = TextDocViewMode(rawValue: raw) else { return .pageless }
+        return mode
+    }
+
+    func persist() {
+        UserDefaults.standard.set(rawValue, forKey: "veritas.textDocViewMode")
+    }
+}
+
+/// App-global zoom for the text-document stage (persisted like the split ratio).
+private enum TextDocZoom {
+    static let minZoom: CGFloat = 0.5
+    static let maxZoom: CGFloat = 2.0
+    static let step: CGFloat = 0.1
+    static let actualSize: CGFloat = 1.0
+
+    static func clamped(_ value: CGFloat) -> CGFloat {
+        min(max(value, minZoom), maxZoom)
+    }
+
+    static var persisted: CGFloat {
+        let saved = UserDefaults.standard.double(forKey: "veritas.textDocZoom")
+        guard saved > 0 else { return actualSize }
+        return clamped(CGFloat(saved))
+    }
+
+    static func persist(_ value: CGFloat) {
+        UserDefaults.standard.set(Double(clamped(value)), forKey: "veritas.textDocZoom")
+    }
+}
+
+/// US-Letter proportions for the Pages (print layout) page sheets.
+private enum TextDocPageMetrics {
+    static let pageWidth: CGFloat = 612
+    static let pageHeight: CGFloat = 792
+    static let sideMargin: CGFloat = 54
+    static var textWidth: CGFloat { pageWidth - sideMargin * 2 }
+}
+
 public struct TextDocumentEditorView: View {
     @Binding public var document: VeritasDocument
     @Binding public var settings: VeritasSettings
@@ -115,6 +185,15 @@ public struct TextDocumentEditorView: View {
     @State private var pendingTextCommand: TextDocFormatCommand?
     @State private var activeStyleSnapshot = TextDocStyleSnapshot()
     @State private var showFontPicker = false
+    // View mode / zoom / outline. Presentation-only and persisted app-globally (UserDefaults),
+    // never written onto the document, so `.veritas` notes and backups are unaffected.
+    @State private var docViewMode: TextDocViewMode = TextDocViewMode.persisted
+    @State private var lastEditingViewMode: TextDocViewMode = {
+        let stored = TextDocViewMode.persisted
+        return stored == .reading ? .pageless : stored
+    }()
+    @State private var docZoom: CGFloat = TextDocZoom.persisted
+    @State private var showOutlinePanel = false
     @State private var fontSearchQuery = ""
     @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
     @State private var editingQuickSwatchIndex: Int?
@@ -172,8 +251,73 @@ public struct TextDocumentEditorView: View {
         isPaperDark ? Color(white: 0.62) : Color(white: 0.45)
     }
 
+    /// Document-space width of the text column. Stays in unzoomed units so every element
+    /// clamp, placeholder and anchor computation below is unaffected by the View menu zoom.
     private var effectiveColumnWidth: CGFloat {
-        max(280, min(780, documentAreaWidth - 56))
+        switch docViewMode {
+        case .pageless:
+            return max(280, min(780, documentAreaWidth - 56))
+        case .pages:
+            // Print layout: the text block is ~82% of the page width (54 pt side margins on a
+            // 612 pt page), so size the column to keep the whole page sheet inside the pane.
+            let maxText = (documentAreaWidth - 8) * (TextDocPageMetrics.textWidth / TextDocPageMetrics.pageWidth)
+            return max(240, min(660, maxText))
+        case .reading:
+            return max(280, min(880, documentAreaWidth - 56))
+        }
+    }
+
+    /// Horizontal padding around the scroll content (Pages needs less room for the page sheet).
+    private var scrollContentPadding: CGFloat {
+        docViewMode == .pages ? 4 : 28
+    }
+
+    /// Ratio of the stage's on-screen footprint to its text column, including the page sheet
+    /// margins in Pages mode.
+    private var stageFootprintRatio: CGFloat {
+        docViewMode == .pages ? (TextDocPageMetrics.pageWidth / TextDocPageMetrics.textWidth) : 1.0
+    }
+
+    /// The largest zoom that still fits the pane. The stage has no horizontal scrolling, so
+    /// zooming in past this would clip the page instead of panning it.
+    private var maxFittingZoom: CGFloat {
+        let available = max(240, documentAreaWidth - 16)
+        let base = max(1, effectiveColumnWidth * stageFootprintRatio)
+        return min(TextDocZoom.maxZoom, max(TextDocZoom.minZoom, available / base))
+    }
+
+    /// The zoom actually applied. `docZoom` is the persisted user preference; zooming **in** is
+    /// further clamped to what the pane can show (the stage has no horizontal scrolling), while
+    /// zooming **out** is always honoured — so the default 100% view is never silently shrunk.
+    private var resolvedZoom: CGFloat {
+        let requested = TextDocZoom.clamped(docZoom)
+        guard requested > TextDocZoom.actualSize else { return requested }
+        return min(requested, max(TextDocZoom.actualSize, maxFittingZoom))
+    }
+
+    /// Layout width of the scroll content, including the zoomed stage.
+    private func scrollContentWidth(areaWidth: CGFloat) -> CGFloat {
+        let zoomed = max(280, (effectiveColumnWidth * stageFootprintRatio) * resolvedZoom)
+        return min(zoomed, max(280, areaWidth - scrollContentPadding * 2))
+    }
+
+    private func adjustZoom(by delta: CGFloat) {
+        let next = TextDocZoom.clamped(resolvedZoom + delta)
+        docZoom = next
+        TextDocZoom.persist(next)
+    }
+
+    private func resetZoom() {
+        docZoom = TextDocZoom.actualSize
+        TextDocZoom.persist(TextDocZoom.actualSize)
+    }
+
+    private func setViewMode(_ mode: TextDocViewMode) {
+        if docViewMode != .reading {
+            lastEditingViewMode = docViewMode
+        }
+        docViewMode = mode
+        mode.persist()
     }
 
     public init(
@@ -245,7 +389,9 @@ public struct TextDocumentEditorView: View {
                     audioSyncBanner
                 }
 
-                formattingToolbarStrip
+                if !docViewMode.isReadOnly {
+                    formattingToolbarStrip
+                }
 
                 Divider()
                     .opacity(0.28)
@@ -325,8 +471,8 @@ public struct TextDocumentEditorView: View {
 
                                     Spacer(minLength: 180)
                                 }
-                                .frame(width: max(280, min(780, areaGeo.size.width - 56)), alignment: .leading)
-                                .padding(.horizontal, 28)
+                                .frame(width: scrollContentWidth(areaWidth: areaGeo.size.width), alignment: .leading)
+                                .padding(.horizontal, scrollContentPadding)
                                 .padding(.top, 18)
                                 .frame(maxWidth: .infinity, alignment: .center)
                             }
@@ -341,8 +487,14 @@ public struct TextDocumentEditorView: View {
                             .onChange(of: activeCursorY) { _, newY in
                                 VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(newY)
                             }
+                            .overlay(alignment: .topLeading) {
+                                if showOutlinePanel {
+                                    outlineDockPanel(scrollProxy: scrollProxy)
+                                        .padding(.top, 8)
+                                }
+                            }
                             .overlay(alignment: .trailing) {
-                                if !detectedHeadings.isEmpty {
+                                if !detectedHeadings.isEmpty && docViewMode != .reading {
                                     TextDocHeadingOutlineOverlay(
                                         headings: detectedHeadings,
                                         isExpanded: $showHeadingOutlineCard,
@@ -380,6 +532,26 @@ public struct TextDocumentEditorView: View {
             if let linkURL = activeTappedLinkURL {
                 tappedLinkBanner(linkURL)
                     .zIndex(66)
+            }
+
+            if docViewMode == .reading {
+                VStack {
+                    Spacer()
+                    Button {
+                        setViewMode(lastEditingViewMode)
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .background(palette.accentBlue, in: Capsule())
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 26)
+                }
+                .zIndex(64)
             }
 
             if let toastMessage {
@@ -443,6 +615,105 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    // MARK: - View Modes (Pageless / Pages / Reading), Zoom & Outline
+
+    /// Docked heading outline (Google-Docs style) built from the same heading data the
+    /// right-edge tick minimap uses, kept open instead of expanding on hover.
+    private func outlineDockPanel(scrollProxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "list.bullet.indent")
+                    .foregroundStyle(palette.accentBlue)
+                Text("Outline")
+                    .font(.headline)
+                    .foregroundStyle(palette.primaryText)
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showOutlinePanel = false }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(palette.secondaryText)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(12)
+
+            Divider().overlay(palette.cardBorder)
+
+            if detectedHeadings.isEmpty {
+                Text("No headings yet. Use Heading 1–4 to build an outline.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+                    .multilineTextAlignment(.leading)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(detectedHeadings) { item in
+                            Button {
+                                dispatchCommand(.scrollToCharLocation(item.charLocation))
+                                withAnimation(.easeInOut(duration: 0.22)) {
+                                    scrollProxy.scrollTo(item.id, anchor: .top)
+                                }
+                            } label: {
+                                Text(item.title)
+                                    .font(.system(
+                                        size: item.level <= 2 ? 12.5 : 11.5,
+                                        weight: item.level <= 2 ? .semibold : .regular
+                                    ))
+                                    .foregroundStyle(palette.primaryText)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                    .padding(.leading, CGFloat(max(0, item.level - 1) * 10))
+                                    .padding(.vertical, 5)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(10)
+                }
+            }
+        }
+        .frame(width: 240)
+        .frame(maxHeight: 420)
+        .background(palette.sidebarBackground)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(palette.cardBorder, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: .black.opacity(0.18), radius: 10, x: 4, y: 3)
+    }
+
+    /// Pages (print layout) page sheets drawn behind the flowing text column: US-Letter
+    /// proportions, side margins and page numbers. The text still flows continuously
+    /// between sheets — this gives the print-layout reading surface, not hard pagination.
+    @ViewBuilder
+    private func printLayoutBackdrop(columnWidth: CGFloat, stageHeight: CGFloat) -> some View {
+        let pageWidth = columnWidth / (TextDocPageMetrics.textWidth / TextDocPageMetrics.pageWidth)
+        let pageHeight = pageWidth * (TextDocPageMetrics.pageHeight / TextDocPageMetrics.pageWidth)
+        let count = max(1, Int(ceil((stageHeight + pageHeight * 0.5) / max(pageHeight, 1))))
+        VStack(spacing: 18) {
+            ForEach(0..<count, id: \.self) { index in
+                ZStack(alignment: .topTrailing) {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(isPaperDark ? Color(white: 0.17) : Color.white)
+                        .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
+                    Text("\(index + 1)")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(paperSecondaryText.opacity(0.85))
+                        .padding(8)
+                }
+                .frame(width: pageWidth, height: pageHeight)
+            }
+        }
+        .frame(width: pageWidth, alignment: .top)
+        .offset(x: -(pageWidth - columnWidth) * 0.5)
+    }
+
     // MARK: - Unified Document Stage (Text + Floating/Wrapping Photos & Tables + Slash Menu)
 
     @ViewBuilder
@@ -468,6 +739,7 @@ public struct TextDocumentEditorView: View {
                 isPaperDark: isPaperDark,
                 searchQuery: searchQuery,
                 columnWidth: effectiveColumnWidth,
+                isReadOnly: docViewMode.isReadOnly,
                 exclusionRects: computeTextExclusionRects(),
                 anchoredObjects: anchoredObjectSpecs,
                 anchoredYById: $anchoredYById,
@@ -550,11 +822,14 @@ public struct TextDocumentEditorView: View {
             ForEach(document.images, id: \.id) { imgObj in
                 movableImageObjectView(imgObj)
             }
+            // Reading mode is read-only: photos/tables stay visible but stop taking drags.
+            .allowsHitTesting(!docViewMode.isReadOnly)
 
             // Movable & text-wrapping Interactive Tables
             ForEach(document.tables, id: \.id) { table in
                 movableTableObjectView(table)
             }
+            .allowsHitTesting(!docViewMode.isReadOnly)
 
             // Notion-style Slash Menu overlay near cursor
             if let slash = slashMenuState {
@@ -584,7 +859,21 @@ public struct TextDocumentEditorView: View {
                 .id("TextDocSearchMatchAnchor")
         }
         .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
+        .background(alignment: .topLeading) {
+            if docViewMode == .pages {
+                printLayoutBackdrop(columnWidth: effectiveColumnWidth, stageHeight: stageHeight)
+                    .allowsHitTesting(false)
+            }
+        }
         .coordinateSpace(name: "TextDocStageSpace")
+        // View-menu zoom. Applied outside the named coordinate space so every element drag,
+        // tap and slash-menu position keeps reporting unzoomed stage coordinates.
+        .scaleEffect(resolvedZoom, anchor: .topLeading)
+        .frame(
+            width: effectiveColumnWidth * resolvedZoom,
+            height: stageHeight * resolvedZoom,
+            alignment: .topLeading
+        )
         .onChange(of: slashMenuState?.query) { _, _ in
             slashHighlightedIndex = 0
         }
@@ -869,6 +1158,51 @@ public struct TextDocumentEditorView: View {
                     }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
+                        .frame(width: 38, height: 38)
+                        .contentShape(Rectangle())
+                }
+
+                // View menu: Pageless / Pages / Reading, zoom, and the docked Outline.
+                Menu {
+                    Picker("View Mode", selection: Binding(
+                        get: { docViewMode },
+                        set: { setViewMode($0) }
+                    )) {
+                        ForEach(TextDocViewMode.allCases) { mode in
+                            Label(mode.title, systemImage: mode.symbol).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.inline)
+
+                    Divider()
+
+                    Button {
+                        adjustZoom(by: -TextDocZoom.step)
+                    } label: {
+                        Label("Zoom Out", systemImage: "minus.magnifyingglass")
+                    }
+                    .disabled(resolvedZoom <= TextDocZoom.minZoom + 0.001)
+
+                    Button {
+                        resetZoom()
+                    } label: {
+                        Label("Actual Size — \(Int((resolvedZoom * 100).rounded()))%", systemImage: "1.magnifyingglass")
+                    }
+
+                    Button {
+                        adjustZoom(by: TextDocZoom.step)
+                    } label: {
+                        Label("Zoom In", systemImage: "plus.magnifyingglass")
+                    }
+                    .disabled(resolvedZoom >= maxFittingZoom - 0.001)
+
+                    Divider()
+
+                    Toggle(isOn: $showOutlinePanel) {
+                        Label("Outline", systemImage: "list.bullet.indent")
+                    }
+                } label: {
+                    Image(systemName: "textformat.size")
                         .frame(width: 38, height: 38)
                         .contentShape(Rectangle())
                 }
@@ -1529,6 +1863,7 @@ public struct TextDocumentEditorView: View {
             .foregroundStyle(paperForegroundColor)
             .lineLimit(1...4)
             .submitLabel(.next)
+            .disabled(docViewMode.isReadOnly)
 
             HStack(spacing: 10) {
                 Text(document.modifiedAt.formatted(date: .abbreviated, time: .shortened))
@@ -3643,6 +3978,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let isPaperDark: Bool
     let searchQuery: String
     let columnWidth: CGFloat
+    /// Reading view mode: read-only, but selection/copy stay enabled.
+    let isReadOnly: Bool
     /// Exclusion rects for **floating** objects only. Text-anchored objects are laid out by the
     /// coordinator itself (see `syncAnchoredObjects`).
     let exclusionRects: [CGRect]
@@ -3694,7 +4031,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let tv = WordUndoTextView()
         tv.delegate = context.coordinator
         tv.isScrollEnabled = false
-        tv.isEditable = true
+        tv.isEditable = !isReadOnly
         tv.isSelectable = true
         tv.backgroundColor = .clear
         tv.textContainerInset = UIEdgeInsets(top: 6, left: 0, bottom: 160, right: 0)
@@ -3752,6 +4089,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
     func updateUIView(_ tv: UITextView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.attachedTextView = tv
+        // Reading mode is read-only: no caret or keyboard, but selection stays available.
+        if tv.isEditable == isReadOnly {
+            tv.isEditable = !isReadOnly
+        }
         if let wtv = tv as? WordUndoTextView {
             wtv.isSlashMenuOpen = isSlashMenuOpen
         }
