@@ -2239,6 +2239,15 @@ extension VeritasCanvasPaneView {
         return sets.count == 1 && sets.mediaEmbeds.count == 1
     }
 
+    /// True when the lasso selection is exactly one arrow/line (a connector-like shape).
+    /// Lines and arrows draw their own endpoint/midpoint handles, so the generic lasso
+    /// bounding rectangle is suppressed for them.
+    var lassoSelectionIsSingleConnector: Bool {
+        let sets = currentLassoSelectionSets
+        guard sets.count == 1, sets.shapes.count == 1, let id = sets.shapes.first else { return false }
+        return document.shapes.first(where: { $0.id == id })?.isConnectorLike ?? false
+    }
+
     /// Floating Lasso Capsule Menu with `+` / `−` selection modes
     var lassoActionPill: some View {
         let pillMaxWidth = max(220, containerSize.width - 28)
@@ -2370,20 +2379,22 @@ extension VeritasCanvasPaneView {
             .buttonStyle(.plain)
             .help("Change shape")
 
-            Button {
-                focusPane()
-                selectedTextBoxID = nil
-                // Drive the label editor without selecting the shape, so the lasso pill stays the only
-                // action bar before/during/after label editing.
-                editingShapeLabelID = single.id
-            } label: {
-                Image(systemName: "textformat.abc")
-                    .font(.system(size: 16, weight: .medium))
-                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
-                    .contentShape(Rectangle())
+            if let currentShape = document.shapes.first(where: { $0.id == single.id }), !currentShape.isConnectorLike {
+                Button {
+                    focusPane()
+                    selectedTextBoxID = nil
+                    // Drive the label editor without selecting the shape, so the lasso pill stays the only
+                    // action bar before/during/after label editing.
+                    editingShapeLabelID = single.id
+                } label: {
+                    Image(systemName: "textformat.abc")
+                        .font(.system(size: 16, weight: .medium))
+                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Edit text inside shape")
             }
-            .buttonStyle(.plain)
-            .help("Edit text inside shape")
 
         case .media:
             if let current = document.mediaEmbeds.first(where: { $0.id == single.id }) {
@@ -3916,8 +3927,8 @@ extension VeritasCanvasPaneView {
     }
 
     /// Turns every shape that a partial-erase gesture cut across into separate selectable
-    /// pieces. The pieces keep the original masks, so the visible cut is unchanged — they
-    /// simply stop behaving as one element. Called once, when the eraser gesture ends.
+    /// pieces. The cut is baked into each piece's geometry (no mask); only masks from earlier
+    /// non-split notches are carried over. Called once, when the eraser gesture ends.
     func finalizeEraseGestureShapeSplit() {
         let path = eraseGestureCutPath
         let shapeIDs = eraseGesturePartialShapeIDs
@@ -3930,7 +3941,11 @@ extension VeritasCanvasPaneView {
         for id in shapeIDs {
             guard let idx = document.shapes.firstIndex(where: { $0.id == id }) else { continue }
             let shape = document.shapes[idx]
-            guard let pieces = ShapeEraseSplitter.split(shape: shape, eraserPath: path, radius: radius) else { continue }
+            guard var pieces = ShapeEraseSplitter.split(shape: shape, eraserPath: path, radius: radius) else { continue }
+            // The gesture appended exactly one mask (the cut) to this shape; the cut is now
+            // real geometry, so keep only the older masks on the pieces.
+            let carryOverMasks = Array(shape.erasedPaths.dropLast(1))
+            for i in pieces.indices { pieces[i].erasedPaths = carryOverMasks }
             document.shapes.remove(at: idx)
             document.shapes.append(contentsOf: pieces)
             didSplit = true

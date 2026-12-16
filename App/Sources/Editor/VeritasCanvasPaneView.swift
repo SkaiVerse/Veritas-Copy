@@ -3810,7 +3810,7 @@ struct VeritasCanvasPaneView: View {
         // A lone paper/sticker or media embed already draws its own box; the inline
         // article/video must also stay touch-interactive, so the generic lasso rectangle
         // (and its transparent drag layer) is suppressed for those cases.
-        if let sRect = shiftedLassoRect, !lassoSelectionIsSingleSticker, !lassoSelectionIsSingleMediaEmbed {
+        if let sRect = shiftedLassoRect, !lassoSelectionIsSingleSticker, !lassoSelectionIsSingleMediaEmbed, !lassoSelectionIsSingleConnector {
             let tl = viewport.canvasToView(Vec2(sRect.x, sRect.y))
             let w = max(14, CGFloat(sRect.width) * viewport.zoom)
             let h = max(14, CGFloat(sRect.height) * viewport.zoom)
@@ -4942,7 +4942,9 @@ struct VeritasCanvasPaneView: View {
         let pCtrl = cPt.map { viewport.canvasToView($0) }
         let pMid = viewport.canvasToView(midCanvas)
         let isSel = (selectedShapeID == shapeID) || forceHandles
-        let hitEnabled = (selectedShapeID == shapeID)
+        // Keep the line body draggable while it is selected (the lasso rectangle, which
+        // used to provide this drag surface, is hidden for arrows and lines).
+        let hitEnabled = isSel
         let baseHitPath: Path = isOrtho
             ? OrthogonalConnectorRouter.polylinePath(orthoRoute, transform: { viewport.canvasToView($0) })
             : arrowCurveHitPath(p1: p1, p2: p2, pCtrl: pCtrl)

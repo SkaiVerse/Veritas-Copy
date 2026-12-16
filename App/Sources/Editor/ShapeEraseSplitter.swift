@@ -3,11 +3,9 @@ import DocumentModel
 
 /// Turns a partially-erased shape into independently selectable pieces.
 ///
-/// The rendered look is deliberately preserved: every piece keeps the original
-/// `ShapeObject.erasedPaths` masks, so the cut band stays exactly where it was. The pieces
-/// only add a boundary along the eraser's centre line, which the mask already hides — so
-/// the union of the pieces is pixel-identical to the single masked shape, yet each region
-/// can now be selected, moved, and deleted on its own.
+/// The erased band is cut out as **real geometry** (each piece is pulled back from the
+/// eraser's centre line by the band half-width), so the pieces are genuinely separate and
+/// carry no cut mask. Any older masks from previous non-split notches are preserved.
 public enum ShapeEraseSplitter {
 
     /// Returns replacement pieces when `shape` was cut cleanly across by `eraserPath`,
@@ -16,7 +14,7 @@ public enum ShapeEraseSplitter {
         guard !shape.isLocked, !shape.isEraseProtected else { return nil }
         guard eraserPath.count >= 2 else { return nil }
         if shape.isConnectorLike {
-            return splitConnector(shape: shape, eraserPath: eraserPath)
+            return splitConnector(shape: shape, eraserPath: eraserPath, radius: radius)
         }
         return splitClosedShape(shape: shape, eraserPath: eraserPath, radius: radius)
     }
@@ -26,14 +24,16 @@ public enum ShapeEraseSplitter {
     private static func splitClosedShape(shape: ShapeObject, eraserPath: [Vec2], radius: Double) -> [ShapeObject]? {
         guard let polygon = convexOutlinePolygon(for: shape), polygon.count >= 3 else { return nil }
         let crossings = orderedCrossings(polyline: polygon, path: eraserPath, closed: true)
-        guard crossings.count >= 2,
+        guard crossings.count == 2,
               let first = crossings.first,
               let last = crossings.last,
               first.distance(to: last) > 2.0 else { return nil }
-        // Fail-safe: only split when the straight cut line stays inside the erased band,
-        // otherwise the new piece edge would show as an un-erased straight line.
+        // Fail-safe: the straight cut line must stay inside the erased band, otherwise the
+        // pieces would not line up with what the eraser actually removed.
         guard isChordCoveredByBand(from: first, to: last, path: eraserPath, radius: radius) else { return nil }
-        guard let pieces = splitConvexPolygon(polygon, byLineThrough: first, b: last) else { return nil }
+        // Cut out the whole erased band as real geometry: each piece is clipped back to the
+        // band edge, so the gap is baked in and the pieces need no mask.
+        guard let pieces = splitConvexPolygon(polygon, byLineThrough: first, b: last, offset: max(1.0, radius)) else { return nil }
         let shapes = pieces.compactMap { makeClosedPiece(from: shape, polygon: $0) }
         return shapes.count >= 2 ? shapes : nil
     }
@@ -109,12 +109,15 @@ public enum ShapeEraseSplitter {
         piece.lineEnd = nil
         piece.controlPoint = nil
         piece.orthogonalWaypoints = nil
+        // The new cut is baked into the polygon, so the pieces carry no mask of their own.
+        piece.erasedPaths = []
         return piece.isRenderableShape ? piece : nil
     }
 
     // MARK: - Lines & arrows
 
-    private static func splitConnector(shape: ShapeObject, eraserPath: [Vec2]) -> [ShapeObject]? {
+    private static func splitConnector(shape: ShapeObject, eraserPath: [Vec2], radius: Double) -> [ShapeObject]? {
+        let half = max(1.0, radius)
         if shape.kind == .orthogonalArrow {
             let route = UniversalConnectorHelper.orthogonalRoute(for: shape)
             guard route.count >= 2 else { return nil }
@@ -122,10 +125,13 @@ public enum ShapeEraseSplitter {
             guard !cuts.isEmpty else { return nil }
             var segments: [[Vec2]] = []
             var current: [Vec2] = [route[0]]
-            for cut in cuts where current.last!.distance(to: cut) > 0.5 {
-                current.append(cut)
-                segments.append(current)
-                current = [cut]
+            for cut in cuts {
+                let (back, forward) = bandEnds(route: route, cut: cut, half: half)
+                if current.last!.distance(to: back) > 0.5 {
+                    current.append(back)
+                    segments.append(current)
+                }
+                current = [forward]
             }
             current.append(route[route.count - 1])
             if current.count >= 2, current[0].distance(to: current[current.count - 1]) > 0.5 {
@@ -143,11 +149,17 @@ public enum ShapeEraseSplitter {
         let cuts = orderedCrossings(polyline: [s, e], path: eraserPath, closed: false)
             .sorted { $0.distance(to: s) < $1.distance(to: s) }
         guard !cuts.isEmpty else { return nil }
+        let dir = (e - s).normalized()
         var pieces: [ShapeObject] = []
         var current = s
-        for cut in cuts where current.distance(to: cut) > 1.0 {
-            pieces.append(makeStraightPiece(from: shape, start: current, end: cut))
-            current = cut
+        for cut in cuts {
+            let halfGap = cutHalfGap(connectorDir: dir, cut: cut, eraserPath: eraserPath, radius: half)
+            let before = cut - dir * halfGap
+            let after = cut + dir * halfGap
+            if current.distance(to: before) > 1.0 {
+                pieces.append(makeStraightPiece(from: shape, start: current, end: before))
+            }
+            current = after
         }
         if current.distance(to: e) > 1.0 {
             pieces.append(makeStraightPiece(from: shape, start: current, end: e))
@@ -165,6 +177,7 @@ public enum ShapeEraseSplitter {
         piece.rotation = 0
         piece.groupID = nil
         piece.rect = UniversalConnectorHelper.arrowBoundingRect(start: start, end: end, control: nil)
+        piece.erasedPaths = []
         return piece
     }
 
@@ -183,6 +196,7 @@ public enum ShapeEraseSplitter {
         piece.groupID = nil
         piece.orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: cleaned)
         piece.rect = UniversalConnectorHelper.arrowBoundingRect(points: cleaned)
+        piece.erasedPaths = []
         return piece
     }
 
@@ -211,7 +225,43 @@ public enum ShapeEraseSplitter {
         return bestLen
     }
 
-    private static func orderedCrossings(polyline: [Vec2], path: [Vec2], closed: Bool) -> [Vec2] {        guard polyline.count >= 2, path.count >= 2 else { return [] }
+    /// Returns the two points `half` before and after `cut` along `route`, so a connector
+    /// piece stops at the near edge of the erased band on each side (a real gap, no mask).
+    private static func bandEnds(route: [Vec2], cut: Vec2, half: Double) -> (Vec2, Vec2) {
+        guard route.count >= 2 else { return (cut, cut) }
+        var bestIdx = 0
+        var bestD = Double.greatestFiniteMagnitude
+        for i in 0..<(route.count - 1) {
+            let d = pointToSegmentDistance(cut, route[i], route[i + 1])
+            if d < bestD { bestD = d; bestIdx = i }
+        }
+        let a = route[bestIdx], b = route[bestIdx + 1]
+        let segLen = max(1e-6, a.distance(to: b))
+        let dir = (b - a).normalized()
+        let offset = cut - a
+        let t = max(0.0, min(segLen, offset.x * dir.x + offset.y * dir.y))
+        let tBack = max(0.0, t - half)
+        let tForward = min(segLen, t + half)
+        return (a + dir * tBack, a + dir * tForward)
+    }
+
+    /// Half the length of the erased band measured *along* the connector, using the angle
+    /// between the connector and the eraser stroke (an oblique swipe removes more line).
+    private static func cutHalfGap(connectorDir: Vec2, cut: Vec2, eraserPath: [Vec2], radius: Double) -> Double {
+        guard eraserPath.count >= 2 else { return radius }
+        var bestIdx = 0
+        var bestD = Double.greatestFiniteMagnitude
+        for i in 0..<(eraserPath.count - 1) {
+            let d = pointToSegmentDistance(cut, eraserPath[i], eraserPath[i + 1])
+            if d < bestD { bestD = d; bestIdx = i }
+        }
+        let ed = (eraserPath[bestIdx + 1] - eraserPath[bestIdx]).normalized()
+        let sinT = abs(connectorDir.x * ed.y - connectorDir.y * ed.x)
+        return min(radius / max(0.2, sinT), radius * 4.0)
+    }
+
+    private static func orderedCrossings(polyline: [Vec2], path: [Vec2], closed: Bool) -> [Vec2] {
+        guard polyline.count >= 2, path.count >= 2 else { return [] }
         let edgeCount = closed ? polyline.count : polyline.count - 1
         guard edgeCount >= 1 else { return [] }
         var out: [Vec2] = []
@@ -229,25 +279,31 @@ public enum ShapeEraseSplitter {
     }
 
     /// Splits a convex polygon into the two halves on either side of the infinite line
-    /// through `a` and `b`.
-    private static func splitConvexPolygon(_ polygon: [Vec2], byLineThrough a: Vec2, b: Vec2) -> [[Vec2]]? {
+    /// through `a` and `b`, each pulled back from the line by `offset` so the band between
+    /// them is genuinely removed.
+    private static func splitConvexPolygon(_ polygon: [Vec2], byLineThrough a: Vec2, b: Vec2, offset: Double) -> [[Vec2]]? {
         guard a.distance(to: b) > 0.5 else { return nil }
-        let left = clipHalfPlane(polygon, a: a, b: b, keepPositive: true)
-        let right = clipHalfPlane(polygon, a: a, b: b, keepPositive: false)
+        let left = clipHalfPlane(polygon, a: a, b: b, keepPositive: true, offset: offset)
+        let right = clipHalfPlane(polygon, a: a, b: b, keepPositive: false, offset: offset)
         let result = [left, right].filter { $0.count >= 3 && abs(signedArea($0)) > 12.0 }
         return result.count >= 2 ? result : nil
     }
 
-    private static func clipHalfPlane(_ polygon: [Vec2], a: Vec2, b: Vec2, keepPositive: Bool) -> [Vec2] {
-        let n = Vec2(-(b.y - a.y), b.x - a.x)
-        func side(_ p: Vec2) -> Double { (p.x - a.x) * n.x + (p.y - a.y) * n.y }
+    private static func clipHalfPlane(_ polygon: [Vec2], a: Vec2, b: Vec2, keepPositive: Bool, offset: Double) -> [Vec2] {
+        let len = a.distance(to: b)
+        guard len > 1e-9 else { return polygon }
+        let n = Vec2(-(b.y - a.y) / len, (b.x - a.x) / len)
+        let sign = keepPositive ? 1.0 : -1.0
+        // Keep points whose signed distance from the centre line (on the chosen side) is at
+        // least `offset`, so the erased band between the two pieces is removed.
+        func side(_ p: Vec2) -> Double { sign * ((p.x - a.x) * n.x + (p.y - a.y) * n.y) - offset }
         var out: [Vec2] = []
         let m = polygon.count
         for i in 0..<m {
             let cur = polygon[i], nxt = polygon[(i + 1) % m]
             let dc = side(cur), dn = side(nxt)
-            let curIn = keepPositive ? dc >= -1e-7 : dc <= 1e-7
-            let nxtIn = keepPositive ? dn >= -1e-7 : dn <= 1e-7
+            let curIn = dc >= -1e-7
+            let nxtIn = dn >= -1e-7
             if curIn { out.append(cur) }
             if curIn != nxtIn {
                 let denom = dc - dn
