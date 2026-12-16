@@ -462,9 +462,11 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     private func indexPageNow(document: VeritasDocument, pageIndex: Int, forcePDFReindex: Bool) {
         guard let ftsIndex, pageIndex >= 0, pageIndex < document.pages.count else { return }
         // Priority 1: park the queue while a stroke is in flight, resume only after the writing
-        // idle window, and cap the per-page rate. `defer` records the page time for the rate cap.
+        // idle window. The inter-page rate cap is applied only after a page that actually ran
+        // Vision/PDF work (see `performedExpensiveWork`), so a cheap already-indexed page never
+        // throttles the queue and can never starve another note's indexing.
         waitForIndexableWindow()
-        defer { lastPageIndexedAt = Date() }
+        var performedExpensiveWork = false
         let page = document.pages[pageIndex]
         let pageOriginY: Double = {
             guard document.layoutMode != .whiteboard, pageIndex > 0 else { return 0.0 }
@@ -547,6 +549,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             let pdfURL = FileManager.default.fileExists(atPath: legacyURL.path) ? legacyURL : globalURL
             if let pdfDoc = PDFDocument(url: pdfURL),
                let pdfPage = pdfDoc.page(at: pdfIdx) {
+                performedExpensiveWork = true
                 let crop = pdfPage.bounds(for: .cropBox)
                 let isRotated = (pdfPage.rotation % 180 != 0)
                 let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
@@ -685,6 +688,14 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 pageSize: CGSize(width: page.width, height: page.height)
             )
             snippets.append(contentsOf: inkOCR)
+            performedExpensiveWork = true
+            // Explicit handwriting breadcrumb: this pipeline previously logged nothing, so a
+            // note that failed to appear in search had no trace to diagnose against.
+            AppLogManager.shared.log(
+                .info,
+                category: "OCR",
+                "Indexed handwriting page \(pageIndex + 1) of '\(document.title)': \(inkOCR.count) snippets from \(pageStrokes.count) strokes"
+            )
         }
 
         let deleteFilter: Set<String>? = shouldIndexPDF ? nil : ["handwriting", "typed", "image"]
@@ -695,6 +706,10 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             snippets: snippets,
             deletingOnlySourceTypes: deleteFilter
         )
+        // Only an expensive page advances the rate clock; cheap pages must never throttle.
+        if performedExpensiveWork {
+            lastPageIndexedAt = Date()
+        }
     }
 
     private func recognizedSnippetsForImage(
