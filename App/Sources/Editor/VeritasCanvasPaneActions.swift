@@ -404,6 +404,8 @@ extension VeritasCanvasPaneView {
         VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
         imageDragStartRect = nil
         hasPushedImageMoveUndo = false
+        directDraggedImageID = nil
+        directImageDragDelta = .zero
         if [.pen, .fountain, .pencil, .calligraphy, .highlighter].contains(newTool) {
             previousInkTool = newTool
         }
@@ -460,6 +462,13 @@ extension VeritasCanvasPaneView {
         insertSpaceLineCanvasY = placedY
         insertSpaceHasDraggedOnce = false
         activeTool = .insertSpace
+    }
+
+    /// Leaves the Insert Space tool and returns to the previously active ink tool. Any in-flight
+    /// drag is rolled back by `handleActiveToolChanged`, which also clears the rail state.
+    func exitInsertSpaceTool() {
+        guard activeTool == .insertSpace else { return }
+        activeTool = previousInkTool == .insertSpace ? .pen : previousInkTool
     }
 
     /// Canvas Y of the top edge the Insert Space tool may not push content past — the
@@ -4054,6 +4063,13 @@ extension VeritasCanvasPaneView {
     // MARK: - Finger-Only Hit Selection, Release Anti-Flicker & Tape Bounds Helpers
 
     func handleFingerSingleTapOnCanvas(at canvasPt: Vec2) {
+        // Tapping anywhere outside the Insert Space rail dismisses the tool and returns to the
+        // previous ink tool. This callback only fires outside the rail's narrow hit band, so
+        // pinch-zoom, two-finger pan and two-/three-finger undo/redo are unaffected.
+        if activeTool == .insertSpace {
+            exitInsertSpaceTool()
+            return
+        }
         // Guardrail: never unify-select during an in-flight element drag/resize. Active ink drawing
         // and shape creation use pan gestures that never reach this single-finger tap callback, so
         // both Split View panes keep their existing drawing behavior intact.

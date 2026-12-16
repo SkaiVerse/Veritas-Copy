@@ -220,6 +220,11 @@ struct VeritasCanvasPaneView: View {
     @State var committedTextBoxOverrides: [UUID: RectD] = [:]
     @State var directDraggedStickerID: UUID?
     @State var directStickerDragDelta: Vec2 = .zero
+    /// Live image move. Like the sticker/shape paths, a directly dragged photo renders from this
+    /// local delta and the document rect is written once, on release. Writing it every frame
+    /// invalidated the page raster mid-drag, which is what read as flicker.
+    @State var directDraggedImageID: UUID?
+    @State var directImageDragDelta: Vec2 = .zero
     @State var imageDragStartRect: RectD?
     @State var hasPushedImageMoveUndo = false
     /// Extra bottom padding (screen pts) needed to keep the rich-text formatting bar clear of a
@@ -891,6 +896,8 @@ struct VeritasCanvasPaneView: View {
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
                 imageDragStartRect = nil
                 hasPushedImageMoveUndo = false
+                directDraggedImageID = nil
+                directImageDragDelta = .zero
             }
             .onChange(of: selectedStickerID) { _, _ in
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
@@ -2480,6 +2487,20 @@ struct VeritasCanvasPaneView: View {
         }
     }
 
+    /// Live drag delta shared by the element layers: a direct sticker or photo drag renders from
+    /// local state, while lasso moves use the lasso translation.
+    var elementDragDelta: Vec2 {
+        if directDraggedStickerID != nil { return directStickerDragDelta }
+        if directDraggedImageID != nil { return directImageDragDelta }
+        return lassoDragTranslationCanvas
+    }
+
+    /// Lasso-selected photos plus any directly dragged photo, so both render paths shift it.
+    var shiftedImageIDsForLayers: Set<UUID> {
+        guard let directDraggedImageID else { return Set(lassoSelectedImageIDs) }
+        return Set(lassoSelectedImageIDs).union([directDraggedImageID])
+    }
+
     var belowInkElementsLayer: some View {
         let inkZ = document.inkZOrder
         let directChildShapes = directDraggedStickerID.map { attachedShapeIDs(for: [$0]) } ?? []
@@ -2487,8 +2508,8 @@ struct VeritasCanvasPaneView: View {
         let lassoShiftedBoxes = Set(lassoSelectedTextBoxIDs)
         let shiftedStickers = Set(lassoSelectedStickerIDs)
         let shiftedTapes = Set(lassoSelectedTapeIDs)
-        let shiftedImages = Set(lassoSelectedImageIDs)
-        let activeElementDelta = directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas
+        let shiftedImages = shiftedImageIDsForLayers
+        let activeElementDelta = elementDragDelta
         return ZStack(alignment: .topLeading) {
             ForEach(document.shapes.filter { $0.zOrder < inkZ }, id: \.id) { sh in
                 PaperCanvasUnderlayView(
@@ -2605,8 +2626,8 @@ struct VeritasCanvasPaneView: View {
         let lassoShiftedBoxes = Set(lassoSelectedTextBoxIDs)
         let shiftedStickers = Set(lassoSelectedStickerIDs)
         let shiftedTapes = Set(lassoSelectedTapeIDs)
-        let shiftedImages = Set(lassoSelectedImageIDs)
-        let activeElementDelta = directDraggedStickerID != nil ? directStickerDragDelta : lassoDragTranslationCanvas
+        let shiftedImages = shiftedImageIDsForLayers
+        let activeElementDelta = elementDragDelta
 
         return ZStack(alignment: .topLeading) {
             ForEach(document.shapes.filter { $0.zOrder > inkZ }, id: \.id) { sh in
@@ -4214,8 +4235,13 @@ struct VeritasCanvasPaneView: View {
         if let imgID = selectedImageID,
            let imgObj = document.images.first(where: { $0.id == imgID }) {
             let isLassoMoving = Set(lassoSelectedImageIDs).contains(imgObj.id)
-            let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
-            let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
+            let isDirectlyDragging = directDraggedImageID == imgObj.id
+            let dxCanvas = isDirectlyDragging
+                ? directImageDragDelta.x
+                : (isLassoMoving ? lassoDragTranslationCanvas.x : 0)
+            let dyCanvas = isDirectlyDragging
+                ? directImageDragDelta.y
+                : (isLassoMoving ? lassoDragTranslationCanvas.y : 0)
             let tl = viewport.canvasToView(Vec2(imgObj.rect.x + dxCanvas, imgObj.rect.y + dyCanvas))
             let w = CGFloat(imgObj.rect.width) * viewport.zoom
             let h = CGFloat(imgObj.rect.height) * viewport.zoom
@@ -4232,11 +4258,18 @@ struct VeritasCanvasPaneView: View {
                                     imageDragStartRect = document.images.first(where: { $0.id == imgID })?.rect
                                 }
                                 if oppositePaneFrameForRootPoint(val.location) != nil,
-                                   let base = imageDragStartRect,
-                                   let idx = document.images.firstIndex(where: { $0.id == imgID }) {
-                                    document.images[idx].rect = base
-                                    commandBus.crossPaneDragTarget = paneRole.opposite
-                                    commandBus.crossPaneDragKindLabel = "Drop to Pull Linked Image"
+                                   let base = imageDragStartRect {
+                                    // Heading for the other pane: drop the live transform and put the
+                                    // committed rect back so the pulled excerpt carries it.
+                                    directDraggedImageID = nil
+                                    directImageDragDelta = .zero
+                                    if let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                        document.images[idx].rect = base
+                                    }
+                                    if commandBus.crossPaneDragTarget != paneRole.opposite {
+                                        commandBus.crossPaneDragTarget = paneRole.opposite
+                                        commandBus.crossPaneDragKindLabel = "Drop to Pull Linked Image"
+                                    }
                                     return
                                 }
                                 if commandBus.crossPaneDragTarget == paneRole.opposite {
@@ -4246,8 +4279,7 @@ struct VeritasCanvasPaneView: View {
                                     pushUndoSnapshot()
                                     hasPushedImageMoveUndo = true
                                 }
-                                if let base = imageDragStartRect,
-                                   let idx = document.images.firstIndex(where: { $0.id == imgID }) {
+                                if let base = imageDragStartRect {
                                     let candidate = RectD(
                                         x: base.x + Double(val.translation.width / viewport.zoom),
                                         y: base.y + Double(val.translation.height / viewport.zoom),
@@ -4255,36 +4287,51 @@ struct VeritasCanvasPaneView: View {
                                         height: base.height
                                     )
                                     let bounded = clampedLiveCrossPageRect(candidate)
-                                    document.images[idx].rect = bounded
-                                    document.images[idx].pageIndex = pageIndex(at: Vec2(bounded.midX, bounded.midY))
+                                    // Live transform only. The document is written once, on release,
+                                    // so the page raster is never invalidated mid-drag.
+                                    directDraggedImageID = imgID
+                                    directImageDragDelta = Vec2(bounded.x - base.x, bounded.y - base.y)
                                 }
                             }
                             .onEnded { val in
+                                let liveDelta = directImageDragDelta
                                 if let oppFrame = oppositePaneFrameForRootPoint(val.location),
-                                   commandBus.crossPaneDragTarget == paneRole.opposite,
-                                   let base = imageDragStartRect {
+                                   commandBus.crossPaneDragTarget == paneRole.opposite {
                                     commandBus.crossPaneDragTarget = nil
+                                    let base = imageDragStartRect ?? imgObj.rect
                                     if let idx = document.images.firstIndex(where: { $0.id == imgID }) {
                                         document.images[idx].rect = base
                                     }
+                                    directDraggedImageID = nil
+                                    directImageDragDelta = .zero
                                     imageDragStartRect = nil
                                     hasPushedImageMoveUndo = false
                                     let localOpp = CGPoint(x: val.location.x - oppFrame.minX, y: val.location.y - oppFrame.minY)
                                     let dropCanvasPt = commandBus.state(for: paneRole.opposite).viewport.viewToCanvas(localOpp)
                                     pullExcerptToOppositePane(
                                         kind: .visualSnapshot,
-                                        explicitRect: imgObj.rect,
+                                        explicitRect: base,
                                         explicitPageIndex: imgObj.pageIndex,
                                         explicitImageFilename: imgObj.assetFilename,
                                         explicitDropPoint: dropCanvasPt
                                     )
                                     return
                                 }
+                                // Commit the live delta into the document exactly once.
                                 if let idx = document.images.firstIndex(where: { $0.id == imgID }) {
-                                    let snapped = clampedEmbedRect(document.images[idx].rect)
+                                    let base = imageDragStartRect ?? document.images[idx].rect
+                                    let target = RectD(
+                                        x: base.x + liveDelta.x,
+                                        y: base.y + liveDelta.y,
+                                        width: base.width,
+                                        height: base.height
+                                    )
+                                    let snapped = clampedEmbedRect(target)
                                     document.images[idx].rect = snapped.rect
                                     document.images[idx].pageIndex = snapped.pageIndex
                                 }
+                                directDraggedImageID = nil
+                                directImageDragDelta = .zero
                                 if commandBus.crossPaneDragTarget == paneRole.opposite {
                                     commandBus.crossPaneDragTarget = nil
                                 }
