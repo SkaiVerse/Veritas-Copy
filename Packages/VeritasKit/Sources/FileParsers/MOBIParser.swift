@@ -238,6 +238,7 @@ public enum MOBIParser {
         for reference in extracted.imageReferences {
             _ = imageRecord(forReference: reference)
         }
+        var coverImageID: String?
         if let coverOffset, firstImageIndex > 0 {
             coverOffsetLoop: do {
                 let recordIndex = firstImageIndex + coverOffset
@@ -245,13 +246,18 @@ public enum MOBIParser {
                 let payload = recordBytes(recordIndex)
                 guard payload.count > 32 else { break coverOffsetLoop }
                 let imageData = Data(payload)
-                let cover = ParsedImage(
-                    id: "cover",
-                    data: imageData,
-                    fileExtension: ImageFormatSniffer.fileExtension(for: imageData)
-                )
-                if !imagesByID.values.contains(where: { $0.data == imageData }) {
+                // Reuse the already-extracted entry when the cover is also
+                // referenced from the book body, so the id stays resolvable.
+                if let existing = imagesByID.values.first(where: { $0.data == imageData }) {
+                    coverImageID = existing.id
+                } else {
+                    let cover = ParsedImage(
+                        id: "cover",
+                        data: imageData,
+                        fileExtension: ImageFormatSniffer.fileExtension(for: imageData)
+                    )
                     images.append(cover)
+                    coverImageID = cover.id
                 }
             }
         }
@@ -264,7 +270,8 @@ public enum MOBIParser {
             title: title?.trimmingCharacters(in: .whitespacesAndNewlines),
             author: author?.trimmingCharacters(in: .whitespacesAndNewlines),
             blocks: blocks,
-            images: images
+            images: images,
+            coverImageID: coverImageID
         )
     }
 

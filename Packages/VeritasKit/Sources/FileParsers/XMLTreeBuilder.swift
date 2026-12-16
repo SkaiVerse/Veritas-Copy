@@ -4,20 +4,37 @@ import Foundation
 /// documents interleave prefixes (`w:`, `a:`, `r:`, `rss:`) depending on the
 /// producer, so lookups compare local names only.
 final class XMLNode {
+    /// Ordered mix of literal text and child elements, so inline styling keeps
+    /// its position relative to surrounding words (`Hello <b>bold</b> world`).
+    /// `text`/`children` remain the aggregated views older parsers rely on.
+    enum Content {
+        case text(String)
+        case element(XMLNode)
+    }
+
     let name: String
     private(set) var attributes: [String: String]
     private(set) var children: [XMLNode]
     private(set) var text: String
+    private(set) var content: [Content]
 
     init(name: String, attributes: [String: String] = [:]) {
         self.name = name
         self.attributes = attributes
         self.children = []
         self.text = ""
+        self.content = []
     }
 
-    fileprivate func appendText(_ value: String) { text += value }
-    fileprivate func appendChild(_ node: XMLNode) { children.append(node) }
+    fileprivate func appendText(_ value: String) {
+        text += value
+        content.append(.text(value))
+    }
+
+    fileprivate func appendChild(_ node: XMLNode) {
+        children.append(node)
+        content.append(.element(node))
+    }
 
     func children(named localName: String) -> [XMLNode] {
         children.filter { $0.name == localName }

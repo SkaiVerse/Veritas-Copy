@@ -3,13 +3,14 @@ import UIKit
 import DocumentModel
 import FileParsers
 
-/// Imports non-PDF documents (TXT, CSV, RTF, FB2, MOBI/PRC, DOCX, XLSX, PPTX)
-/// into Veritas notes.
+/// Imports non-PDF documents (TXT, CSV, RTF, EPUB, FB2, MOBI/PRC, DOCX, XLSX,
+/// PPTX) into Veritas notes.
 ///
-/// Text-like files become `textDocument` notes (rich body + RTF so they stay
-/// editable); spreadsheets and slide decks become page-based notes so they can
-/// be annotated with ink exactly like imported PDFs. PDFs keep their existing
-/// dedicated path in `PDFAndExportManager` and are intentionally untouched.
+/// Books (EPUB / FB2 / MOBI) are paginated into a text-selectable PDF and
+/// imported as page-based notes, so they read and annotate exactly like an
+/// imported PDF. TXT/CSV/RTF/DOCX become editable `textDocument` notes, and
+/// XLSX/PPTX become page-based notes for ink annotation. PDFs keep their
+/// existing dedicated path in `PDFAndExportManager` and are untouched.
 enum TextAndEbookImportManager {
 
     /// Extensions offered by the library import picker.
@@ -17,6 +18,7 @@ enum TextAndEbookImportManager {
         "txt", "csv", "rtf",
         "fb2", "zip",
         "mobi", "prc", "azw",
+        "epub",
         "docx", "xlsx", "pptx"
     ]
 
@@ -59,7 +61,12 @@ enum TextAndEbookImportManager {
         case "fb2":
             let data = try readData(fileURL)
             let parsed = try FB2Parser.parse(data)
-            return try textDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store)
+            return try bookDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store)
+
+        case "epub":
+            let data = try readData(fileURL)
+            let parsed = try EPUBParser.parse(data)
+            return try bookDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store)
 
         case "mobi", "prc", "azw":
             let data = try readData(fileURL)
@@ -67,7 +74,7 @@ enum TextAndEbookImportManager {
                 throw FileParseError.corruptFile("not a Mobipocket file")
             }
             let parsed = try MOBIParser.parse(data)
-            return try textDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store)
+            return try bookDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store)
 
         case "docx":
             let data = try readData(fileURL)
@@ -88,7 +95,7 @@ enum TextAndEbookImportManager {
             // `.fb2.zip` books: only accepted when the archive actually contains
             // a FictionBook, so backup/other archives fall through to a clear error.
             let data = try readData(fileURL)
-            return try textDocumentFromZippedFB2(data, title: title, subjectId: subjectId, store: store)
+            return try bookDocumentFromZippedFB2(data, title: title, subjectId: subjectId, store: store)
 
         case "doc", "xls", "ppt":
             throw FileParseError.legacyOfficeFormat(ext)
@@ -171,7 +178,9 @@ enum TextAndEbookImportManager {
         )
     }
 
-    private static func textDocumentFromZippedFB2(_ data: Data,
+    /// `.fb2.zip` sometimes wraps a FictionBook whose cover lives in sibling
+    /// binaries, so the archive is scanned for the first parseable FB2.
+    private static func bookDocumentFromZippedFB2(_ data: Data,
                                                   title: String,
                                                   subjectId: UUID?,
                                                   store: VeritasLibraryStore) throws -> VeritasDocument {
@@ -195,13 +204,79 @@ enum TextAndEbookImportManager {
         for name in candidates + fallback {
             guard let payload = archive.dataIfPresent(name), !payload.isEmpty else { continue }
             if let parsed = try? FB2Parser.parse(payload) {
-                return try textDocument(from: parsed,
+                return try bookDocument(from: parsed,
                                         title: parsed.title ?? title,
                                         subjectId: subjectId,
                                         store: store)
             }
         }
         throw FileParseError.unsupportedFormat("zip (no FictionBook inside)")
+    }
+
+    // MARK: - Books (EPUB / FB2 / MOBI) → paginated PDF page note
+
+    /// Lays a book out into a text-selectable PDF and imports it as a page-based
+    /// note, so it reads and annotates exactly like an imported PDF. The book's
+    /// cover (when the format exposes one) becomes the library note cover.
+    private static func bookDocument(from parsed: ParsedTextDocument,
+                                     title: String,
+                                     subjectId: UUID?,
+                                     store: VeritasLibraryStore) throws -> VeritasDocument {
+        guard let pdfData = EBookPDFBuilder.pdfData(from: parsed, title: title), !pdfData.isEmpty else {
+            throw FileParseError.missingContent("book text layout")
+        }
+
+        // Name the working file after the book so `appendPDFPages` records a
+        // readable `pdfDisplayName` instead of a UUID.
+        let safeStem = title
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+        let stem = safeStem.isEmpty ? "Book" : safeStem
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VeritasBook-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        } catch {
+            throw FileParseError.corruptFile("book layout scratch directory")
+        }
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let tempURL = tempDir.appendingPathComponent("\(stem).pdf")
+        do {
+            try pdfData.write(to: tempURL, options: .atomic)
+        } catch {
+            throw FileParseError.corruptFile("generated book PDF")
+        }
+
+        var document = VeritasDocument(
+            title: title,
+            subjectId: subjectId,
+            layoutMode: .seamless,
+            paperSize: .letter,
+            paperPattern: .blank,
+            paperColor: .white,
+            pages: []
+        )
+        try PDFAndExportManager.appendPDFPages(
+            pdfURL: tempURL,
+            to: &document,
+            assetDirectory: store.assetDirectory(for: document.id),
+            deduplicationStore: store
+        )
+        if document.pages.isEmpty {
+            throw FileParseError.missingContent("book pages")
+        }
+
+        if let coverID = parsed.coverImageID,
+           let cover = parsed.images.first(where: { $0.id == coverID }),
+           UIImage(data: cover.data) != nil {
+            let filename = store.importDeduplicatedAssetData(cover.data, fileExtension: cover.fileExtension)
+            document.coverSpec = VeritasCoverSpec(style: .customImage, customImageFilename: filename)
+        }
+
+        document.modifiedAt = Date()
+        return document
     }
 
     // MARK: - Page-based notes (spreadsheets & slides)

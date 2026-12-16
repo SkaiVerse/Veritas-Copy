@@ -4109,6 +4109,7 @@ private struct UniversalFileImportPicker: UIViewControllerRepresentable {
         }
         if let fb2 = UTType("com.veritas.fictionbook2") { types.append(fb2) }
         if let ebook = UTType("com.veritas.mobipocket") { types.append(ebook) }
+        if let epub = UTType("com.veritas.epub") ?? UTType(filenameExtension: "epub") { types.append(epub) }
 
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
         picker.allowsMultipleSelection = true

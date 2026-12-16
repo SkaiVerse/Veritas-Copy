@@ -22,6 +22,10 @@ public enum FB2Parser {
         if let titleInfo = root.firstDescendant(named: "title-info") {
             document.title = nonEmpty(titleInfo.firstChild(named: "book-title")?.allText)
             document.author = authorName(from: titleInfo)
+            if let coverpage = titleInfo.firstChild(named: "coverpage"),
+               let coverImage = coverpage.firstChild(named: "image") {
+                document.coverImageID = imageReference(coverImage)
+            }
         }
 
         for body in root.children(named: "body") {
@@ -103,21 +107,26 @@ public enum FB2Parser {
                                    italic: Bool,
                                    underline: Bool,
                                    into runs: inout [ParsedRun]) {
-        if !node.text.isEmpty {
-            runs.append(ParsedRun(text: node.text, bold: bold, italic: italic, underline: underline))
-        }
-        for child in node.children {
-            switch child.name {
-            case "strong", "b":
-                appendRuns(from: child, bold: true, italic: italic, underline: underline, into: &runs)
-            case "emphasis", "i":
-                appendRuns(from: child, bold: bold, italic: true, underline: underline, into: &runs)
-            case "strikethrough":
-                appendRuns(from: child, bold: bold, italic: italic, underline: underline, into: &runs)
-            case "u":
-                appendRuns(from: child, bold: bold, italic: italic, underline: true, into: &runs)
-            default:
-                appendRuns(from: child, bold: bold, italic: italic, underline: underline, into: &runs)
+        // Interleaved content keeps inline styling in place among the words.
+        for item in node.content {
+            switch item {
+            case let .text(value):
+                if !value.isEmpty {
+                    runs.append(ParsedRun(text: value, bold: bold, italic: italic, underline: underline))
+                }
+            case let .element(child):
+                switch child.name {
+                case "strong", "b":
+                    appendRuns(from: child, bold: true, italic: italic, underline: underline, into: &runs)
+                case "emphasis", "i":
+                    appendRuns(from: child, bold: bold, italic: true, underline: underline, into: &runs)
+                case "strikethrough":
+                    appendRuns(from: child, bold: bold, italic: italic, underline: underline, into: &runs)
+                case "u":
+                    appendRuns(from: child, bold: bold, italic: italic, underline: true, into: &runs)
+                default:
+                    appendRuns(from: child, bold: bold, italic: italic, underline: underline, into: &runs)
+                }
             }
         }
     }

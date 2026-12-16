@@ -176,6 +176,7 @@ final class FileParsersTests: XCTestCase {
           <description><title-info>
             <book-title>Test Book</book-title>
             <author><first-name>Ada</first-name><last-name>Lovelace</last-name></author>
+            <coverpage><image l:href="#cover.png"/></coverpage>
           </title-info></description>
           <body>
             <section>
@@ -194,12 +195,20 @@ final class FileParsersTests: XCTestCase {
         XCTAssertEqual(document.author, "Ada Lovelace")
         XCTAssertEqual(document.images.count, 1)
         XCTAssertEqual(document.images.first?.fileExtension, "png")
+        XCTAssertEqual(document.coverImageID, "cover.png")
 
         guard case let .heading(level, runs)? = document.blocks.first else {
             return XCTFail("expected a heading first")
         }
         XCTAssertEqual(level, 1)
         XCTAssertEqual(runs.first?.text, "Chapter One")
+
+        // Inline styling must keep its position among the surrounding words.
+        let paragraphText = document.blocks.compactMap { block -> String? in
+            guard case let .paragraph(runs) = block else { return nil }
+            return runs.map(\.text).joined()
+        }.first
+        XCTAssertEqual(paragraphText, "Plain italic and bold text.")
 
         let hasItalic = document.blocks.contains { block in
             if case let .paragraph(runs) = block {
@@ -208,6 +217,125 @@ final class FileParsersTests: XCTestCase {
             return false
         }
         XCTAssertTrue(hasItalic)
+    }
+
+    // MARK: EPUB
+
+    private static func makeEPUBFixture(
+        encryptionEntry: Bool = false,
+        brokenChapter: Bool = false
+    ) -> Data {
+        var builder = ZipFixtureBuilder()
+        builder.add("mimetype", string: "application/epub+zip", deflated: false)
+        builder.add("META-INF/container.xml", string: """
+        <?xml version="1.0"?>
+        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+          <rootfiles>
+            <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+          </rootfiles>
+        </container>
+        """)
+        if encryptionEntry {
+            builder.add("META-INF/encryption.xml", string: """
+            <?xml version="1.0"?>
+            <encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container"/>
+            """)
+        }
+        builder.add("OEBPS/content.opf", string: """
+        <?xml version="1.0" encoding="utf-8"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+            <dc:title>Test EPUB</dc:title>
+            <dc:creator>Grace Hopper</dc:creator>
+            <meta name="cover" content="cover-img"/>
+          </metadata>
+          <manifest>
+            <item id="cover-img" href="images/cover.png" media-type="image/png"/>
+            <item id="pic" href="images/pic.png" media-type="image/png"/>
+            <item id="ch1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+          </manifest>
+          <spine><itemref idref="ch1"/></spine>
+        </package>
+        """)
+        builder.add("OEBPS/images/cover.png", data: pngBytes(3), deflated: false)
+        builder.add("OEBPS/images/pic.png", data: pngBytes(9), deflated: false)
+        let chapter = brokenChapter
+            ? """
+              <?xml version="1.0" encoding="utf-8"?>
+              <html xmlns="http://www.w3.org/1999/xhtml"><body>
+                <h1>Chapter One</h1>
+                <p>Unescaped &amp; entity &nbsp; and a raw & ampersand</p>
+              </body></html>
+              """
+            : """
+              <?xml version="1.0" encoding="utf-8"?>
+              <html xmlns="http://www.w3.org/1999/xhtml">
+                <head><title>One</title></head>
+                <body>
+                  <h1>Chapter One</h1>
+                  <p>Hello <strong>bold</strong> and <em>italic</em>&mdash;done.</p>
+                  <ul><li>First</li><li>Second</li></ul>
+                  <img src="../images/pic.png" alt="pic"/>
+                </body>
+              </html>
+              """
+        builder.add("OEBPS/text/ch1.xhtml", string: chapter)
+        return builder.build()
+    }
+
+    func testEPUBParsingReadsSpineMetadataCoverAndImages() throws {
+        let data = Self.makeEPUBFixture()
+        XCTAssertTrue(EPUBParser.looksLikeEPUB(data))
+
+        let document = try EPUBParser.parse(data)
+        XCTAssertEqual(document.title, "Test EPUB")
+        XCTAssertEqual(document.author, "Grace Hopper")
+        XCTAssertEqual(document.coverImageID, "OEBPS/images/cover.png")
+
+        guard case let .heading(level, runs)? = document.blocks.first else {
+            return XCTFail("expected a heading first")
+        }
+        XCTAssertEqual(level, 1)
+        XCTAssertEqual(runs.map(\.text).joined(), "Chapter One")
+
+        // Named entities (&mdash;) must decode, and inline styling must keep its
+        // position among the surrounding words.
+        let paragraph = document.blocks.compactMap { block -> [ParsedRun]? in
+            guard case let .paragraph(runs) = block else { return nil }
+            return runs
+        }.first
+        let paragraphText = paragraph?.map(\.text).joined() ?? ""
+        XCTAssertEqual(paragraphText, "Hello bold and italic\u{2014}done.")
+        XCTAssertTrue(paragraph?.contains { $0.bold && $0.text == "bold" } ?? false)
+        XCTAssertTrue(paragraph?.contains { $0.italic && $0.text == "italic" } ?? false)
+
+        let listItems = document.blocks.filter { block in
+            if case .listItem = block { return true }
+            return false
+        }
+        XCTAssertEqual(listItems.count, 2)
+
+        let hasImageBlock = document.blocks.contains { block in
+            if case .image = block { return true }
+            return false
+        }
+        XCTAssertTrue(hasImageBlock)
+        XCTAssertEqual(document.images.map(\.id), ["OEBPS/images/cover.png", "OEBPS/images/pic.png"])
+    }
+
+    func testEPUBFallsBackToStrippedTextForMalformedChapter() throws {
+        let data = Self.makeEPUBFixture(brokenChapter: true)
+        let document = try EPUBParser.parse(data)
+        let text = document.plainText
+        XCTAssertTrue(text.contains("Chapter One"), text)
+        XCTAssertTrue(text.contains("ampersand"), text)
+    }
+
+    func testEPUBRejectsDRMProtectedBook() throws {
+        let data = Self.makeEPUBFixture(encryptionEntry: true)
+        XCTAssertThrowsError(try EPUBParser.parse(data)) { error in
+            XCTAssertEqual(error as? FileParseError, .drmProtected)
+        }
     }
 
     // MARK: DOCX

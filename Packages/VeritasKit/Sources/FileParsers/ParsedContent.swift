@@ -85,21 +85,26 @@ public struct ParsedImage: Equatable {
     }
 }
 
-/// A parsed text-based document (TXT/RTF-adjacent content, FB2, MOBI, DOCX).
+/// A parsed text-based document (TXT/RTF-adjacent content, FB2, MOBI, DOCX, EPUB).
 public struct ParsedTextDocument {
     public var title: String?
     public var author: String?
     public var blocks: [ParsedBlock]
     public var images: [ParsedImage]
+    /// `id` of the entry in `images` that is this book's cover, when the format
+    /// exposes one (FB2 `<coverpage>`, MOBI EXTH cover, EPUB `cover-image`).
+    public var coverImageID: String?
 
     public init(title: String? = nil,
                 author: String? = nil,
                 blocks: [ParsedBlock] = [],
-                images: [ParsedImage] = []) {
+                images: [ParsedImage] = [],
+                coverImageID: String? = nil) {
         self.title = title
         self.author = author
         self.blocks = blocks
         self.images = images
+        self.coverImageID = coverImageID
     }
 
     /// Plain-text projection of every block, used for search indexing previews.
