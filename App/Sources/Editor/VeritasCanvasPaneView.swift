@@ -238,6 +238,11 @@ struct VeritasCanvasPaneView: View {
     @State var hasPushedUndoInEraseGesture = false
     @State var didEraseMutateDocument = false
     @State var activePartialEraseMaskIndexByShape: [UUID: Int] = [:]
+    /// Eraser centre line for the in-flight gesture (partial mode) so partially erased
+    /// shapes can be split into separate pieces when the gesture ends.
+    @State var eraseGestureCutPath: [Vec2] = []
+    @State var eraseGesturePartialShapeIDs: Set<UUID> = []
+    @State var eraseGestureRadius: Double = 14.0
 
     enum LassoCombineMode {
         case replace, add, subtract
@@ -2034,6 +2039,8 @@ struct VeritasCanvasPaneView: View {
                 hasPushedUndoInEraseGesture = false
                 didEraseMutateDocument = false
                 activePartialEraseMaskIndexByShape.removeAll()
+                eraseGestureCutPath.removeAll()
+                eraseGesturePartialShapeIDs.removeAll()
             },
             onEraseWhole: { ids in
                 if !hasPushedUndoInEraseGesture {
@@ -2081,6 +2088,7 @@ struct VeritasCanvasPaneView: View {
                 eraseShapesAndTapes(from: a, to: b, radius: radius, mode: mode)
             },
             onEndEraseGesture: {
+                finalizeEraseGestureShapeSplit()
                 activePartialEraseMaskIndexByShape.removeAll()
                 if didEraseMutateDocument {
                     document.modifiedAt = Date()
@@ -3361,7 +3369,7 @@ struct VeritasCanvasPaneView: View {
                                 )
                                 .frame(width: max(36, w - 16))
                                 .clipped()
-                            } else if isSel && (shape.labelText ?? "").isEmpty {
+                            } else if isSel && !shape.hasShapeLabelText {
                                 Text("Add text")
                                     .font(.system(size: max(0.5, 13 * viewport.zoom)))
                                     .foregroundStyle(palette.secondaryText)
@@ -4591,6 +4599,19 @@ struct VeritasCanvasPaneView: View {
         let h = CGFloat(shape.rect.height) * viewport.zoom
         if !VeritasFingerModifierTracker.shared.isActivelyResizingElement {
             ZStack {
+                // Keep the "Add text" hint visible whenever a text-less shape is selected
+                // (tap or lasso), not only right after it is created.
+                if !shape.hasShapeLabelText, editingShapeLabelID != shape.id {
+                    Text("Add text")
+                        .font(.system(size: max(0.5, 13 * viewport.zoom)))
+                        .foregroundStyle(palette.secondaryText)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            focusPane()
+                            selectedTextBoxID = nil
+                            editingShapeLabelID = shape.id
+                        }
+                }
                 shapeChainDirectionalHandles(shape: shape, width: w, height: h)
             }
             .rotationEffect(.radians(shape.rotation))

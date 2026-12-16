@@ -3372,6 +3372,8 @@ extension VeritasCanvasPaneView {
     /// dot erased under the finger before the gesture recognized is undone.
     func revertInFlightEraseGesture() {
         activePartialEraseMaskIndexByShape.removeAll()
+        eraseGestureCutPath.removeAll()
+        eraseGesturePartialShapeIDs.removeAll()
         guard hasPushedUndoInEraseGesture, didEraseMutateDocument, let previous = undoStack.last else {
             hasPushedUndoInEraseGesture = false
             didEraseMutateDocument = false
@@ -3878,6 +3880,12 @@ extension VeritasCanvasPaneView {
 
     func eraseShapesAndTapes(from a: Vec2, to b: Vec2, radius: Double, mode: EraserMode) {
         var didTouch = false
+        if mode == .partial {
+            eraseGestureRadius = radius
+            if eraseGestureCutPath.isEmpty { eraseGestureCutPath.append(a) }
+            eraseGestureCutPath.append(b)
+        }
+        var touchedShapeIDs: Set<UUID> = []
         let mutated = CanvasShapeEraserHelper.eraseShapesAndTapes(
             in: &document,
             from: a,
@@ -3885,6 +3893,7 @@ extension VeritasCanvasPaneView {
             radius: radius,
             mode: mode,
             activeMasks: &activePartialEraseMaskIndexByShape,
+            modifiedShapeIDs: &touchedShapeIDs,
             beforeFirstMutation: {
                 if !hasPushedUndoInEraseGesture {
                     pushUndoSnapshot()
@@ -3893,12 +3902,46 @@ extension VeritasCanvasPaneView {
                 didTouch = true
             }
         )
+        if mode == .partial {
+            eraseGesturePartialShapeIDs.formUnion(touchedShapeIDs)
+        }
         if mutated || didTouch {
             UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
             if let selID = selectedShapeID, !document.shapes.contains(where: { $0.id == selID }) {
                 selectedShapeID = nil
                 editingShapeLabelID = nil
             }
+            didEraseMutateDocument = true
+        }
+    }
+
+    /// Turns every shape that a partial-erase gesture cut across into separate selectable
+    /// pieces. The pieces keep the original masks, so the visible cut is unchanged — they
+    /// simply stop behaving as one element. Called once, when the eraser gesture ends.
+    func finalizeEraseGestureShapeSplit() {
+        let path = eraseGestureCutPath
+        let shapeIDs = eraseGesturePartialShapeIDs
+        let radius = eraseGestureRadius
+        eraseGestureCutPath.removeAll(keepingCapacity: true)
+        eraseGesturePartialShapeIDs.removeAll(keepingCapacity: true)
+        guard path.count >= 2, !shapeIDs.isEmpty else { return }
+
+        var didSplit = false
+        for id in shapeIDs {
+            guard let idx = document.shapes.firstIndex(where: { $0.id == id }) else { continue }
+            let shape = document.shapes[idx]
+            guard let pieces = ShapeEraseSplitter.split(shape: shape, eraserPath: path, radius: radius) else { continue }
+            document.shapes.remove(at: idx)
+            document.shapes.append(contentsOf: pieces)
+            didSplit = true
+        }
+        if didSplit {
+            // A split must never leave a selected/deleted-shape id dangling.
+            if let selID = selectedShapeID, !document.shapes.contains(where: { $0.id == selID }) {
+                selectedShapeID = nil
+                editingShapeLabelID = nil
+            }
+            document.modifiedAt = Date()
             didEraseMutateDocument = true
         }
     }

@@ -969,6 +969,7 @@ enum CanvasShapeEraserHelper {
         radius: Double,
         mode: EraserMode,
         activeMasks: inout [UUID: Int],
+        modifiedShapeIDs: inout Set<UUID>,
         beforeFirstMutation: () -> Void
     ) -> Bool {
         var didMutate = false
@@ -1021,9 +1022,10 @@ enum CanvasShapeEraserHelper {
             var shapeHit = false
             let remainingShapes = doc.shapes.filter { shape in
                 guard !shape.isLocked else { return true }
-                // Chained connectors (attached to a shape/object) are not erasable — they
-                // disappear only when the element they connect to is deleted.
-                if shape.isChainLocked { return true }
+                // Chained connectors (attached to a shape/object) and shapes holding text are
+                // not erasable — they are only deletable (or become erasable once detached /
+                // emptied).
+                if shape.isEraseProtected { return true }
                 if shapeIntersectsEraseSegment(shape, a: a, b: b, radius: radius) {
                     shapeHit = true
                     return false
@@ -1040,7 +1042,7 @@ enum CanvasShapeEraserHelper {
             for i in doc.shapes.indices {
                 let shape = doc.shapes[i]
                 guard !shape.isLocked else { continue }
-                if shape.isChainLocked { continue }
+                if shape.isEraseProtected { continue }
                 if shapeIntersectsEraseSegment(shape, a: a, b: b, radius: radius) {
                     beforeFirstMutation()
                     if let activeMaskIdx = activeMasks[shape.id],
@@ -1059,6 +1061,7 @@ enum CanvasShapeEraserHelper {
                         activeMasks[shape.id] = doc.shapes[i].erasedPaths.count - 1
                     }
                     shapeMasked = true
+                    modifiedShapeIDs.insert(shape.id)
                 } else {
                     activeMasks.removeValue(forKey: shape.id)
                 }

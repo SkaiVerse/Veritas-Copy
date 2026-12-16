@@ -714,6 +714,20 @@ public extension ShapeObject {
         isConnectorLike && (startAttachment != nil || endAttachment != nil)
     }
 
+    /// True when the shape carries non-empty label text "inside" it. Erasing such a shape
+    /// would destroy the user's text, so it is only deletable, never erasable.
+    var hasShapeLabelText: Bool {
+        guard let text = labelText else { return false }
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Elements the eraser intentionally skips: chained connectors (must be removed from the
+    /// chain first) and shapes that hold text (must be deleted). Everything else — plain
+    /// shapes and free-standing lines/arrows — erases normally.
+    var isEraseProtected: Bool {
+        isChainLocked || hasShapeLabelText
+    }
+
     /// Rejects degenerate, non-finite, or fully invisible shapes (the shape
     /// equivalent of a ghost stroke).
     var isRenderableShape: Bool {
