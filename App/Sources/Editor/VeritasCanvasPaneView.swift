@@ -885,18 +885,13 @@ struct VeritasCanvasPaneView: View {
                 updateKeyboardDockedOverlap(note: note, geo: geo)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                if keyboardDockedOverlap != 0 {
-                    withAnimation(.easeOut(duration: 0.22)) { keyboardDockedOverlap = 0 }
-                }
+                resetKeyboardDockOverlapIfNeeded()
             }
             .onChange(of: toolbarSyncSignature) { _, _ in
                 publishToolbarState(paneSize: geo.size)
             }
             .onChange(of: activeTool) { _, newTool in
                 handleActiveToolChanged(newTool)
-            }
-            .onChange(of: insertSpaceAxis) { _, _ in
-                handleInsertSpaceAxisChanged()
             }
             .onChange(of: selectedShapeID) { _, _ in
                 showShapeActionFillPopover = false
@@ -951,6 +946,13 @@ struct VeritasCanvasPaneView: View {
                     animated: true
                 )
             }
+    }
+
+    /// Clears the keyboard dock overlap when the keyboard goes away. Kept as a method rather
+    /// than inline so the pane's modifier chain stays within the type checker's budget.
+    private func resetKeyboardDockOverlapIfNeeded() {
+        guard keyboardDockedOverlap != 0 else { return }
+        withAnimation(.easeOut(duration: 0.22)) { keyboardDockedOverlap = 0 }
     }
 
     /// Lifts the rich-text formatting bar above a docked iPadOS keyboard.
@@ -2449,6 +2451,12 @@ struct VeritasCanvasPaneView: View {
             // completion callback may fire before or after it, so route both through the
             // same idempotent commit (it no-ops once the drag state has been cleared).
             if !active { handleInsertSpaceDragEnded() }
+        }
+        // Axis switching is observed here rather than in the pane body: the body's
+        // modifier chain is already at the type checker's limit, and this layer only
+        // exists while the tool is live — which is exactly when the axis can change.
+        .onChange(of: insertSpaceAxis) { _, _ in
+            handleInsertSpaceAxisChanged()
         }
         .zIndex(41)
     }
