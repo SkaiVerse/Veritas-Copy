@@ -2437,7 +2437,10 @@ public struct LibraryRootView: View {
 
     /// Builds an export payload for one note into `directory`. Non-throwing: returns an
     /// empty array on failure so callers can report a format-specific message.
-    private static func writeExportedFiles(
+    ///
+    /// `nonisolated` so batch export can run it off the main actor (it touches no view
+    /// state — only `PDFAndExportManager` statics and the filesystem).
+    nonisolated private static func writeExportedFiles(
         document doc: VeritasDocument,
         format: LibraryExportFormat,
         baseName: String,

@@ -882,10 +882,12 @@ public final class FilesFolderBackupManager: ObservableObject {
             defer {
                 if accessed { url.stopAccessingSecurityScopedResource() }
             }
+            // Unwrap once here (in this concurrently-executing closure) so the nested
+            // `MainActor.run` closures never reference the captured weak variable.
+            guard let self else { return }
             do {
                 let summary = try Self.writeCompleteBackup(toBackupRoot: backupDir, store: store)
                 await MainActor.run {
-                    guard let self else { return }
                     self.isBackupInFlight = false
                     // Release the busy slot before the queued re-sync below can claim a new one.
                     self.endBusy()
@@ -895,9 +897,8 @@ public final class FilesFolderBackupManager: ObservableObject {
                     self.statusMessage = "Synced \(summary.totalNotes) notes (\(summary.uploadedNotes) updated, \(summary.uploadedAssets) new assets, \(summary.skippedAssets) already synced) to \(folderLabel)"
                     AppLogManager.shared.log(.info, category: "BACKUP", self.statusMessage)
                 }
-                await self?.refreshStorageBreakdown(store: store)
+                await self.refreshStorageBreakdown(store: store)
                 await MainActor.run {
-                    guard let self else { return }
                     if let queuedStore = self.pendingResyncStore {
                         self.pendingResyncStore = nil
                         self.backupLibrary(store: queuedStore)
@@ -905,7 +906,6 @@ public final class FilesFolderBackupManager: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
-                    guard let self else { return }
                     self.isBackupInFlight = false
                     self.endBusy()
                     self.pendingResyncStore = nil

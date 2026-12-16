@@ -33,7 +33,7 @@ public enum ShapeEraseSplitter {
         // Fail-safe: only split when the straight cut line stays inside the erased band,
         // otherwise the new piece edge would show as an un-erased straight line.
         guard isChordCoveredByBand(from: first, to: last, path: eraserPath, radius: radius) else { return nil }
-        guard let pieces = splitConvexPolygon(polygon, byLineThrough: first, last) else { return nil }
+        guard let pieces = splitConvexPolygon(polygon, byLineThrough: first, b: last) else { return nil }
         let shapes = pieces.compactMap { makeClosedPiece(from: shape, polygon: $0) }
         return shapes.count >= 2 ? shapes : nil
     }
