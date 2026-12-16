@@ -174,6 +174,7 @@ extension VeritasCanvasPaneView {
     }
 
     func handlePaneAppear(size: CGSize) {
+        paneDocID = document.id
         document.sanitizeCanvasElements()
         spatialIndex.rebuild(from: document.strokes)
         syncDefaultColorsToThemeIfNeeded()
@@ -182,6 +183,9 @@ extension VeritasCanvasPaneView {
             applyInitialSearchJumpIfNeeded(size: size)
         } else if !hasAppliedInitialCentering && size.width > 120 && size.height > 120 {
             if restoreSavedViewportIfAvailable(size: size) {
+                hasAppliedInitialCentering = true
+                userHasManuallyNavigated = true
+            } else if restoreRequestedPageIfNeeded(size: size) {
                 hasAppliedInitialCentering = true
                 userHasManuallyNavigated = true
             } else {
@@ -193,12 +197,33 @@ extension VeritasCanvasPaneView {
         publishToolbarState(paneSize: size)
     }
 
+    /// Restores the page this note was last on (tracked per note by `NoteEditorView`).
+    /// Fallback for when no saved viewport exists, so swapping split sides or switching
+    /// notes never drops the pane back to page 1.
+    func restoreRequestedPageIfNeeded(size: CGSize) -> Bool {
+        guard !hasAppliedRestoredPage,
+              let page = restorePageOnAppear,
+              document.layoutMode != .whiteboard,
+              !document.pages.isEmpty,
+              size.width > 120,
+              size.height > 120 else { return false }
+        hasAppliedRestoredPage = true
+        jumpToPage(index: min(max(0, page), document.pages.count - 1), animated: false)
+        return true
+    }
+
     func handlePaneDisappear() {
         VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
-        syncLastViewportToDocument(size: containerSize)
-        onSaveDocument(document)
-        ocrIndexer.indexEntireDocument(document)
-        commandBus.clearPane(paneRole, ifDocID: document.id, ifRegistrationID: commandBusRegistrationID)
+        // Only persist when this pane still owns the document it appeared with: during a
+        // split-side swap (or a note replacement) the binding already points at the
+        // incoming note, and writing this pane's stale viewport would reset that note's
+        // saved scroll position — which showed up as "sometimes jumps to page 1".
+        if paneDocID == nil || paneDocID == document.id {
+            syncLastViewportToDocument(size: containerSize)
+            onSaveDocument(document)
+            ocrIndexer.indexEntireDocument(document)
+        }
+        commandBus.clearPane(paneRole, ifDocID: paneDocID, ifRegistrationID: commandBusRegistrationID)
     }
 
     func handlePaneSizeChanged(_ newSize: CGSize) {

@@ -58,6 +58,10 @@ struct VeritasCanvasPaneView: View {
     let chromeInsets: PaneChromeInsets
     let initialSearchJump: (pageIndex: Int, normRect: RectD)?
     let splitHighlightJump: (nonce: UUID, noteID: UUID, pageIndex: Int, normRect: RectD)?
+    /// Page this note was last scrolled to (tracked by `NoteEditorView` per note id).
+    /// Used as a fallback when no saved viewport exists, so swapping split sides or
+    /// reopening a note never drops back to page 1.
+    let restorePageOnAppear: Int?
 
     let onFocusPane: () -> Void
     let onSaveDocument: (VeritasDocument) -> Void
@@ -96,6 +100,11 @@ struct VeritasCanvasPaneView: View {
 
     // MARK: - Per-Pane Isolated Canvas State
 
+    /// The document this pane instance was created for. A split-pane swap changes the
+    /// binding's document while the old view is still tearing down, so teardown must not
+    /// persist this pane's stale viewport onto the incoming note.
+    @State var paneDocID: UUID?
+    @State var hasAppliedRestoredPage = false
     @State var viewport = CanvasViewportTransform(offset: CGPoint(x: 80, y: 92), zoom: 1.0)
     @State var currentPageIndex: Int = 0
     @State var spatialIndex = SpatialStrokeIndex()

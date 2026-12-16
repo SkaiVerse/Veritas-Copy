@@ -61,6 +61,9 @@ public struct NoteEditorView: View {
     @State private var splitDragStartRatio: CGFloat? = nil
     @State private var isDraggingSplitDivider = false
     @State private var isClosingSecondaryPane = false
+    /// Last page each note was on, keyed by note id. Lets a pane re-open (e.g. after
+    /// swapping split sides) land on the same page instead of falling back to page 1.
+    @State private var lastKnownPageByDocID: [UUID: Int] = [:]
 
     // Navigation & Mode Overlays
     @State private var showNoteSwitcher = false
@@ -559,6 +562,7 @@ public struct NoteEditorView: View {
             chromeInsets: hostsOwn ? .zero : chromeInsets(for: role, rootSize: rootSize),
             initialSearchJump: effectiveInitialJump,
             splitHighlightJump: splitHighlightJump,
+            restorePageOnAppear: lastKnownPageByDocID[docID],
             onFocusPane: {
                 if focusedPane != role {
                     focusedPane = role
@@ -1420,6 +1424,22 @@ public struct NoteEditorView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active {
                     flushAllOpenPanesToDisk()
+                }
+            }
+            // Remember each pane's page per note so a re-created pane (split-side swap,
+            // note switch) can restore it instead of dropping to page 1.
+            .onChange(of: commandBus.state(for: .primary).currentPageIndex) { _, index in
+                let state = commandBus.state(for: .primary)
+                guard state.docID == document.id else { return }
+                if lastKnownPageByDocID[document.id] != index {
+                    lastKnownPageByDocID[document.id] = index
+                }
+            }
+            .onChange(of: commandBus.state(for: .secondary).currentPageIndex) { _, index in
+                let state = commandBus.state(for: .secondary)
+                guard let secondaryID = secondaryDocument?.id, state.docID == secondaryID else { return }
+                if lastKnownPageByDocID[secondaryID] != index {
+                    lastKnownPageByDocID[secondaryID] = index
                 }
             }
     }
