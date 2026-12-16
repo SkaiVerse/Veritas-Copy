@@ -137,6 +137,20 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
     )?
     public var searchHighlightRect: RectD?
 
+    /// Priority 3: canvas-space region that must be redrawn because transient (predicted) ink was
+    /// discarded. Accumulated by `noteDirtyCanvasRect(_:)` and cleared once a frame has drawn, so a
+    /// cancellation can never leave ghost geometry from predicted touches on screen.
+    private var pendingDirtyCanvasRect: RectD?
+
+    /// Marks `rect` (canvas space) as dirty for the next frame.
+    public func noteDirtyCanvasRect(_ rect: RectD) {
+        if let existing = pendingDirtyCanvasRect {
+            pendingDirtyCanvasRect = existing.union(rect)
+        } else {
+            pendingDirtyCanvasRect = rect
+        }
+    }
+
     public init?(mtkView: MTKView) {
         guard let dev = mtkView.device ?? MTLCreateSystemDefaultDevice(),
               let queue = dev.makeCommandQueue() else {
@@ -255,6 +269,8 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         frameCounter &+= 1
         transientVertexOffsets[Int(frameCounter % UInt64(transientRingSlotCount))] = 0
         ensureHighlighterTexture(size: drawableSize)
+        // The dirty region (if any) has now been satisfied by this frame's full redraw.
+        pendingDirtyCanvasRect = nil
 
         let viewSize = view.bounds.size
         let resolvedScale = Float(max(Double(view.contentScaleFactor), Double(drawableSize.width) / max(Double(viewSize.width), 1.0), 1.0))

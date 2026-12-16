@@ -684,6 +684,43 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
     }
 
+    // MARK: - Predicted-Touch Discard (Priority 3)
+
+    /// Discards every predicted-touch segment of the in-flight stroke, marks the canvas region
+    /// those predictions covered as dirty, and forces a redraw from committed geometry only.
+    ///
+    /// Returns the dirty rect (canvas space) if anything was discarded. Transient predictions only:
+    /// the committed stroke and the `.veritas` model are never modified here.
+    @discardableResult
+    private func discardPredictedGeometryAndInvalidate() -> RectD? {
+        guard let builder = liveBuilder else { return nil }
+        let predicted = builder.currentPredictedSegments()
+        // Even with no predicted segments the live overlay may still be showing, so always drop it
+        // and request one redraw; only touch the dirty-rect bookkeeping when predictions existed.
+        let dirty: RectD? = predicted.isEmpty
+            ? nil
+            : (unionCanvasBounds(of: predicted) ?? unionCanvasBounds(of: builder.currentCommittedSegments()))
+        if !predicted.isEmpty {
+            builder.setPredicted([])
+        }
+        renderer?.activeStrokeSnapshot = nil
+        if let dirty { renderer?.noteDirtyCanvasRect(dirty) }
+        mtkView.setNeedsDisplay()
+        return dirty
+    }
+
+    /// Canvas-space union bounds of a segment list (control points included).
+    private func unionCanvasBounds(of segments: [CubicInkSegment]) -> RectD? {
+        guard let first = segments.first else { return nil }
+        var rect = RectD(x: first.p0.x, y: first.p0.y, width: 0, height: 0)
+        for seg in segments {
+            for p in [seg.p0, seg.cp1, seg.cp2, seg.p1] {
+                rect = rect.union(RectD(x: p.x, y: p.y, width: 0, height: 0))
+            }
+        }
+        return rect
+    }
+
     // MARK: - UIScribbleInteractionDelegate
 
     public func scribbleInteraction(_ interaction: UIScribbleInteraction, shouldBeginAt location: CGPoint) -> Bool {
@@ -811,8 +848,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
     }
 
-    private func clampPoint(_ pt: Vec2, to rect: RectD) -> Vec2 {
-        Vec2(
+    private func clampPoint(_ pt: Vec2, to rect: RectD) -> Vec2 {        Vec2(
             min(max(pt.x, rect.minX), rect.maxX),
             min(max(pt.y, rect.minY), rect.maxY)
         )
@@ -1377,6 +1413,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     private func commitPartialOnCancelOrClear() {
+        // Priority 3: a system cancellation must never leave ghost ink. Discard every
+        // predicted-touch segment for the in-flight stroke, mark the region those predictions
+        // covered as dirty, and force a redraw from committed geometry only — before anything is
+        // committed. The `.veritas` stroke model is untouched: only transient predictions are
+        // dropped.
+        discardPredictedGeometryAndInvalidate()
         // Critical Shift-modifier rule: if a system cancellation lands while a
         // shape is mid-draw under a held two-finger modifier (e.g. the Pencil
         // lifting first), the shape must COMMIT with its constraint applied —
