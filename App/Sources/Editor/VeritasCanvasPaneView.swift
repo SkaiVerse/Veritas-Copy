@@ -1752,6 +1752,7 @@ struct VeritasCanvasPaneView: View {
     private func paneOwnFloatingToolbar(containerSize: CGSize) -> some View {
         FloatingToolbarView(
             activeTool: $activeTool,
+            previousInkTool: $previousInkTool,
             isRulerVisible: $showRulerPersistent,
             isCompassVisible: $showCompassOverlay,
             eraserMode: $eraserMode,

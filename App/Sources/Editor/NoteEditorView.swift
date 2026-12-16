@@ -1215,6 +1215,7 @@ public struct NoteEditorView: View {
 
         return FloatingToolbarView(
             activeTool: $activeTool,
+            previousInkTool: $previousInkTool,
             isRulerVisible: $showRulerPersistent,
             isCompassVisible: $showCompassOverlay,
             eraserMode: $eraserMode,

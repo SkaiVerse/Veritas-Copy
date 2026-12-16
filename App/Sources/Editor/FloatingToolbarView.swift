@@ -202,6 +202,9 @@ public extension ToolbarToolStyleState {
 /// supporting 4-edge docking (Top/Bottom/Left/Right) with automatic horizontal/vertical orientation flip.
 public struct FloatingToolbarView: View {
     @Binding public var activeTool: ActiveEditorTool
+    /// The ink tool that was active before a non-ink tool. Lets the Insert Space button
+    /// toggle back to it, exactly like tapping outside the canvas rail does.
+    @Binding public var previousInkTool: ActiveEditorTool
     @Binding public var isRulerVisible: Bool
     @Binding public var isCompassVisible: Bool
     @Binding public var eraserMode: EraserMode
@@ -275,6 +278,7 @@ public struct FloatingToolbarView: View {
 
     public init(
         activeTool: Binding<ActiveEditorTool>,
+        previousInkTool: Binding<ActiveEditorTool> = .constant(.pen),
         isRulerVisible: Binding<Bool>,
         isCompassVisible: Binding<Bool> = .constant(false),
         eraserMode: Binding<EraserMode>,
@@ -306,6 +310,7 @@ public struct FloatingToolbarView: View {
         onAlignmentBarVisibilityChanged: ((Bool) -> Void)? = nil
     ) {
         self._activeTool = activeTool
+        self._previousInkTool = previousInkTool
         self._isRulerVisible = isRulerVisible
         self._isCompassVisible = isCompassVisible
         self._eraserMode = eraserMode
@@ -586,9 +591,15 @@ public struct FloatingToolbarView: View {
         if isInfiniteCanvas {
             // One icon for both axes. The sub-tray beneath the bar picks Row (push down) or
             // Column (push right); Pages notes reach the tool through the press-and-hold
-            // capsule instead and stay row-only.
+            // capsule instead and stay row-only. Tapping while the tool is already active
+            // turns it off and restores the previous ink tool — the same rule the canvas
+            // applies when you tap outside the rail.
             toolButton(.insertSpace, icon: .insertSpace, underline: palette.accentBlue, isActive: activeTool == .insertSpace) {
-                activeTool = .insertSpace
+                if activeTool == .insertSpace {
+                    activeTool = previousInkTool == .insertSpace ? .pen : previousInkTool
+                } else {
+                    activeTool = .insertSpace
+                }
             }
         }
 
