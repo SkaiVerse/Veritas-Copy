@@ -239,13 +239,14 @@ enum EditorOpenBreadcrumbs {
     private static var lastLoggedByKey: [String: Date] = [:]
     private static let minimumInterval: TimeInterval = 1.0
 
-    // Storm detector: counts pane-body entries inside a rolling one-second window. When a window
-    // crosses `stormThreshold` it emits exactly one warning carrying the caller's `diagnostics`
-    // string, which names the state that is actually churning the pane body.
+    // Storm detector: counts pane-body entries inside a rolling one-second window and, when a
+    // finished window exceeded `stormThreshold`, emits exactly one warning carrying the caller's
+    // `diagnostics` string. Reporting at window rollover means the number printed is the *true*
+    // peak for that second (the earlier "report on first crossing" version always printed 4).
     private static var windowStart: Date = .distantPast
     private static var windowCount = 0
-    private static var didReportStormThisWindow = false
-    private static let stormThreshold = 4
+    private static var pendingDiagnostics: String = ""
+    private static let stormThreshold = 10
 
     static func recordCanvasEntry(
         docID: UUID,
@@ -257,18 +258,19 @@ enum EditorOpenBreadcrumbs {
         let now = Date()
 
         if now.timeIntervalSince(windowStart) >= 1.0 {
+            if windowCount >= stormThreshold {
+                AppLogManager.shared.logSync(
+                    .warning,
+                    category: "CANVAS",
+                    "pane re-render storm \(windowCount)/s \(pendingDiagnostics)"
+                )
+            }
             windowStart = now
             windowCount = 0
-            didReportStormThisWindow = false
         }
         windowCount += 1
-        if windowCount >= stormThreshold, !didReportStormThisWindow {
-            didReportStormThisWindow = true
-            AppLogManager.shared.logSync(
-                .warning,
-                category: "CANVAS",
-                "pane re-render storm \(windowCount)/s pane=\(paneRole.rawValue) \(diagnostics())"
-            )
+        if windowCount == stormThreshold {
+            pendingDiagnostics = "pane=\(paneRole.rawValue) \(diagnostics())"
         }
 
         if let last = lastLoggedByKey[key], now.timeIntervalSince(last) < minimumInterval { return }
