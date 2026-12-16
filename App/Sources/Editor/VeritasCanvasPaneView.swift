@@ -597,7 +597,12 @@ struct VeritasCanvasPaneView: View {
     }
 
     var body: some View {
-        let _ = EditorOpenBreadcrumbs.recordCanvasEntry(docID: document.id, mode: document.layoutMode, paneRole: paneRole)
+        let _ = EditorOpenBreadcrumbs.recordCanvasEntry(
+            docID: document.id,
+            mode: document.layoutMode,
+            paneRole: paneRole,
+            diagnostics: paneRenderDiagnostics
+        )
         let geoContent = GeometryReader { geo in
             attachPaneGeometryModifiers(
                 to: ZStack {

@@ -74,6 +74,19 @@ extension VeritasCanvasPaneView {
         }
     }
 
+    /// Compact snapshot of the state that can churn the pane body. Built only when the
+    /// `EditorOpenBreadcrumbs` storm detector fires (at most once per second), so it adds no
+    /// cost to the normal render path.
+    var paneRenderDiagnostics: String {
+        "size=\(Int(containerSize.width))x\(Int(containerSize.height))"
+            + " zoom=\(String(format: "%.4f", Double(viewport.zoom)))"
+            + " off=(\(Int(viewport.offset.x)),\(Int(viewport.offset.y)))"
+            + " page=\(currentPageIndex)"
+            + " undo=\(undoStack.count) redo=\(redoStack.count)"
+            + " sel=\(lassoSelectionElementCount) backlinks=\(backlinksByPage.count)"
+            + " focus=\(isFocusedPane) drawer=\(showPageManager) search=\(showInNoteSearch) pins=\(showPinsPanel)"
+    }
+
     func registerCommandBusHandlers() {
         var handlers = PaneCommandHandlers()
         handlers.performUndo = {

@@ -233,23 +233,46 @@ struct LazyTypeErasedNode: View {
 
 @MainActor
 enum EditorOpenBreadcrumbs {
-    private static var lastKey: String?
-    private static var lastLoggedAt: Date = .distantPast
-    /// Minimum spacing between identical breadcrumb entries.
-    ///
-    /// `recordCanvasEntry` runs inside `VeritasCanvasPaneView.body`, which SwiftUI may
-    /// re-evaluate dozens of times per second. Each entry also performs a synchronous
-    /// main-thread file append (`logSync`), so logging every evaluation was a large part of
-    /// the render/invalidation storm. Throttling keeps the crash breadcrumb useful while
-    /// collapsing the storm to at most one entry per second per pane.
+    /// Last-logged time **per pane key**. A single shared key never worked: in Split View the
+    /// primary/secondary keys alternate, so every pane body evaluation logged and the throttle
+    /// never engaged.
+    private static var lastLoggedByKey: [String: Date] = [:]
     private static let minimumInterval: TimeInterval = 1.0
 
-    static func recordCanvasEntry(docID: UUID, mode: CanvasLayoutMode, paneRole: SplitPaneRole) {
+    // Storm detector: counts pane-body entries inside a rolling one-second window. When a window
+    // crosses `stormThreshold` it emits exactly one warning carrying the caller's `diagnostics`
+    // string, which names the state that is actually churning the pane body.
+    private static var windowStart: Date = .distantPast
+    private static var windowCount = 0
+    private static var didReportStormThisWindow = false
+    private static let stormThreshold = 4
+
+    static func recordCanvasEntry(
+        docID: UUID,
+        mode: CanvasLayoutMode,
+        paneRole: SplitPaneRole,
+        diagnostics: @autoclosure () -> String = ""
+    ) {
         let key = "\(paneRole.rawValue):\(docID.uuidString):\(mode.rawValue)"
         let now = Date()
-        if lastKey == key, now.timeIntervalSince(lastLoggedAt) < minimumInterval { return }
-        lastKey = key
-        lastLoggedAt = now
+
+        if now.timeIntervalSince(windowStart) >= 1.0 {
+            windowStart = now
+            windowCount = 0
+            didReportStormThisWindow = false
+        }
+        windowCount += 1
+        if windowCount >= stormThreshold, !didReportStormThisWindow {
+            didReportStormThisWindow = true
+            AppLogManager.shared.logSync(
+                .warning,
+                category: "CANVAS",
+                "pane re-render storm \(windowCount)/s pane=\(paneRole.rawValue) \(diagnostics())"
+            )
+        }
+
+        if let last = lastLoggedByKey[key], now.timeIntervalSince(last) < minimumInterval { return }
+        lastLoggedByKey[key] = now
         AppLogManager.shared.logSync(.info, category: "CANVAS", "Entered VeritasCanvasPaneView (pane=\(paneRole.rawValue), mode=\(mode.rawValue))")
     }
 }
