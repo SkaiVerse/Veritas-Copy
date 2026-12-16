@@ -2016,14 +2016,28 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         // act as a Shift modifier — never navigate the viewport mid-resize.
         guard activePencilTouch == nil, !VeritasFingerModifierTracker.shared.isActivelyResizingElement else { return }
         let trans = gesture.translation(in: self)
+        // Paged notes are a scrolling surface, but the Metal canvas has no UIScrollView
+        // momentum, so a 1:1 pan reads as roughly half the speed of the text editor.
+        // Scale finger travel to match it. The Infinite Canvas stays 1:1 (it is a canvas,
+        // not a document), and the page scrubber drives `jumpToPage` directly, so neither
+        // the scrubber nor the whiteboard is affected by this factor.
+        let speed = layoutMode == .whiteboard
+            ? CGFloat(1.0)
+            : Self.pagedNoteFingerPanSpeed
         var next = renderer.viewport
-        next.offset.x += trans.x
-        next.offset.y += trans.y
+        next.offset.x += trans.x * speed
+        next.offset.y += trans.y * speed
         renderer.viewport = clampedViewport(next)
         gesture.setTranslation(.zero, in: self)
         mtkView.setNeedsDisplay()
         interactionDelegate?.canvasDidUpdateViewport(renderer.viewport)
     }
+
+    /// Finger-pan travel multiplier for paged notes. The text editor scrolls with UIKit
+    /// momentum, so an unscaled canvas pan feels about half as fast; 2× restores a
+    /// comparable pace while keeping the drag 1:1-controllable (the vertical clamp still
+    /// governs how far it can travel).
+    private static let pagedNoteFingerPanSpeed: CGFloat = 2.0
 
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
         guard let renderer else { return }
