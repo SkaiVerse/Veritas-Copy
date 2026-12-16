@@ -34,6 +34,9 @@ struct VeritasCanvasPaneView: View {
     @Binding var previousInkTool: ActiveEditorTool
     @Binding var eraserMode: EraserMode
     @Binding var eraserRadius: Double
+    /// Row/column axis for the Infinite-Canvas Insert Space tool. Shared app-wide like
+    /// `eraserMode`, so both split panes and the unified toolbar stay in step.
+    @Binding var insertSpaceAxis: InsertSpaceAxis
     @Binding var styleState: ToolbarToolStyleState
     @Binding var showRulerPersistent: Bool
     @Binding var rulerCenter: CGPoint
@@ -379,15 +382,22 @@ struct VeritasCanvasPaneView: View {
     @State var longPressMenuBarSize: CGSize = .zero
 
     // MARK: Insert Space tool state
-    /// Y of the horizontal insertion line in canvas coordinates (nil = none placed).
-    @State var insertSpaceLineCanvasY: Double?
-    /// One-shot placement Y supplied by the press-and-hold capsule so the tool's
+    /// Axis the currently placed rail belongs to. Lets an axis switch re-seed the rail
+    /// while a press-and-hold placement (which forces `.row`) never disturbs its point.
+    @State var insertSpaceRailAxis: InsertSpaceAxis?
+    /// Position of the insertion rail **along the active axis**, in canvas coordinates
+    /// (canvas Y for `.row`, canvas X for `.column`; nil = none placed).
+    @State var insertSpaceLinePos: Double?
+    /// One-shot placement supplied by the press-and-hold capsule so the tool's
     /// activation handler honors the pressed point instead of the viewport center.
-    @State var insertSpacePendingPlaceY: Double?
-    /// Canvas Y of the finger when the current drag began (used to derive travel).
-    @State var insertSpaceDragAnchorY: Double?
-    /// Canvas Y of the insertion line when the current drag began.
-    @State var insertSpaceDragStartLineY: Double?
+    @State var insertSpacePendingPlacePos: Double?
+    /// Axis coordinate of the finger when the current drag began (used to derive travel).
+    @State var insertSpaceDragAnchorPos: Double?
+    /// Axis coordinate of the insertion rail when the current drag began.
+    @State var insertSpaceDragStartLinePos: Double?
+    /// Axis the in-flight drag was started on, so a late binding change can never make the
+    /// commit pass read the wrong component of the live delta.
+    @State var insertSpaceDragAxis: InsertSpaceAxis?
     /// Document captured before the drag so each frame recomputes from a clean base
     /// (no accumulated translation drift) and cancellation can roll back exactly.
     @State var insertSpaceDragBaseDocument: VeritasDocument?
@@ -398,8 +408,9 @@ struct VeritasCanvasPaneView: View {
     /// discard exactly that entry (never a newer one) when the drag is cancelled or ends unmoved.
     @State var insertSpaceUndoMarker: Int?
     @State var insertSpaceHasDraggedOnce = false
-    /// Ink strokes below the insertion line, offset live through the Metal renderer
-    /// (instead of per-frame document/spatial-index churn) while the rail is dragged.
+    /// Ink strokes on the far side of the insertion rail (below it for `.row`, to its
+    /// right for `.column`), offset live through the Metal renderer (instead of
+    /// per-frame document/spatial-index churn) while the rail is dragged.
     @State var insertSpaceShiftedStrokeIDs: Set<UUID>?
     @State var insertSpaceLiveStrokeDelta: Vec2?
     @GestureState var insertSpaceGestureActive = false
@@ -883,6 +894,9 @@ struct VeritasCanvasPaneView: View {
             }
             .onChange(of: activeTool) { _, newTool in
                 handleActiveToolChanged(newTool)
+            }
+            .onChange(of: insertSpaceAxis) { _, _ in
+                handleInsertSpaceAxisChanged()
             }
             .onChange(of: selectedShapeID) { _, _ in
                 showShapeActionFillPopover = false
@@ -1742,6 +1756,7 @@ struct VeritasCanvasPaneView: View {
             isCompassVisible: $showCompassOverlay,
             eraserMode: $eraserMode,
             eraserRadius: $eraserRadius,
+            insertSpaceAxis: $insertSpaceAxis,
             styleState: $styleState,
             calibrationPreset: $calibrationPreset,
             dockEdge: $settings.toolbarDock,
@@ -2337,37 +2352,66 @@ struct VeritasCanvasPaneView: View {
     /// whose recognizers provide two-finger pan/pinch, two-finger undo and three-finger
     /// redo — all of which were previously swallowed by a full-frame `contentShape`.
     func insertSpaceOverlayLayer(containerSize: CGSize) -> some View {
-        let lineY = insertSpaceLineCanvasY
-            ?? viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5)).y
-        let viewY = viewport.canvasToView(Vec2(0, lineY)).y
+        let isColumn = insertSpaceAxis.isVertical
+        // View-space position of the rail. Row rails sit at a canvas Y, column rails at a
+        // canvas X; with no rail placed yet it defaults to the centre of the visible pane.
+        func railViewPos() -> CGFloat {
+            guard let linePos = insertSpaceLinePos else {
+                return isColumn ? containerSize.width * 0.5 : containerSize.height * 0.5
+            }
+            let canvasPt = isColumn ? Vec2(linePos, 0) : Vec2(0, linePos)
+            let viewPt = viewport.canvasToView(canvasPt)
+            return isColumn ? viewPt.x : viewPt.y
+        }
+        let viewPos = railViewPos()
         let lineColor = Color(rgba: styleState.tapeColor)
         let showHint = !insertSpaceIsDragging && !insertSpaceHasDraggedOnce
 
-        let bandHeight: CGFloat = 34
+        // Thickness of the grabbable band, and the pane extent it has to stay inside.
+        let bandThickness: CGFloat = 34
+        let paneExtent = isColumn ? containerSize.width : containerSize.height
         let clampedMid = min(
-            max(viewY, bandHeight * 0.5),
-            max(bandHeight * 0.5, containerSize.height - bandHeight * 0.5)
+            max(viewPos, bandThickness * 0.5),
+            max(bandThickness * 0.5, paneExtent - bandThickness * 0.5)
         )
-        let bandTop = clampedMid - bandHeight * 0.5
+        let bandStart = clampedMid - bandThickness * 0.5
+
+        // Pre-resolved geometry: keeping the ternaries out of the view builder keeps this
+        // layer cheap for the Swift type checker.
+        let railWidth: CGFloat = isColumn ? 2 : containerSize.width
+        let railHeight: CGFloat = isColumn ? containerSize.height : 2
+        let railOffsetX: CGFloat = isColumn ? viewPos - 1 : 0
+        let railOffsetY: CGFloat = isColumn ? 0 : viewPos - 1
+        let gripWidth: CGFloat = isColumn ? 18 : 13
+        let gripHeight: CGFloat = isColumn ? 13 : 18
+        let gripOffsetX: CGFloat = isColumn ? viewPos - 9 : 0
+        let gripOffsetY: CGFloat = isColumn ? 0 : viewPos - 9
+        let hintOffsetX: CGFloat = isColumn ? max(4, viewPos + 14) : 20
+        let hintOffsetY: CGFloat = isColumn ? 14 : max(4, viewPos - 36)
 
         return ZStack(alignment: .topLeading) {
-            // Full-width insertion rail (clamped so it stays on screen at extreme zoom)
+            // Full-length insertion rail (clamped so it stays on screen at extreme zoom)
             Rectangle()
                 .fill(lineColor)
-                .frame(width: containerSize.width, height: 2)
-                .offset(y: viewY - 1)
+                .frame(width: railWidth, height: railHeight)
+                .offset(x: railOffsetX, y: railOffsetY)
                 .allowsHitTesting(false)
 
-            // Left grip triangle
+            // Leading grip: points right on a column rail, down on a row rail.
             Path { p in
                 p.move(to: CGPoint(x: 0, y: 0))
-                p.addLine(to: CGPoint(x: 13, y: 9))
-                p.addLine(to: CGPoint(x: 0, y: 18))
+                if isColumn {
+                    p.addLine(to: CGPoint(x: 9, y: 13))
+                    p.addLine(to: CGPoint(x: 18, y: 0))
+                } else {
+                    p.addLine(to: CGPoint(x: 13, y: 9))
+                    p.addLine(to: CGPoint(x: 0, y: 18))
+                }
                 p.closeSubpath()
             }
             .fill(lineColor)
-            .frame(width: 13, height: 18)
-            .offset(y: viewY - 9)
+            .frame(width: gripWidth, height: gripHeight)
+            .offset(x: gripOffsetX, y: gripOffsetY)
             .allowsHitTesting(false)
 
             if showHint {
@@ -2379,12 +2423,16 @@ struct VeritasCanvasPaneView: View {
                     .background(palette.pillBackground, in: Capsule())
                     .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
                     .fixedSize()
-                    .offset(x: 20, y: max(4, viewY - 36))
+                    .offset(x: hintOffsetX, y: hintOffsetY)
                     .allowsHitTesting(false)
             }
         }
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
-        .contentShape(InsertSpaceHitShape(bandTop: bandTop, bandHeight: bandHeight))
+        .contentShape(InsertSpaceHitShape(
+            bandStart: bandStart,
+            bandThickness: bandThickness,
+            vertical: isColumn
+        ))
         .gesture(
             DragGesture(minimumDistance: 0)
                 .updating($insertSpaceGestureActive) { _, state, _ in state = true }
@@ -2410,20 +2458,34 @@ struct VeritasCanvasPaneView: View {
     /// slightly taller grip pad at the leading edge. Used as a `contentShape` so the drag
     /// gesture still reports pane coordinates while every other touch falls through to the
     /// canvas, keeping two-finger pan/pinch & undo and three-finger redo alive.
+    ///
+    /// `vertical` swaps the band and the grip pad to the column axis, so both axes keep the
+    /// same thin-footprint guarantee.
     private struct InsertSpaceHitShape: Shape {
-        let bandTop: CGFloat
-        let bandHeight: CGFloat
+        let bandStart: CGFloat
+        let bandThickness: CGFloat
+        let vertical: Bool
 
         func path(in rect: CGRect) -> Path {
             let gripSize: CGFloat = 44
             var path = Path()
-            path.addRect(CGRect(x: 0, y: bandTop, width: rect.width, height: bandHeight))
-            path.addRect(CGRect(
-                x: 0,
-                y: bandTop + bandHeight * 0.5 - gripSize * 0.5,
-                width: gripSize,
-                height: gripSize
-            ))
+            if vertical {
+                path.addRect(CGRect(x: bandStart, y: 0, width: bandThickness, height: rect.height))
+                path.addRect(CGRect(
+                    x: bandStart + bandThickness * 0.5 - gripSize * 0.5,
+                    y: 0,
+                    width: gripSize,
+                    height: gripSize
+                ))
+            } else {
+                path.addRect(CGRect(x: 0, y: bandStart, width: rect.width, height: bandThickness))
+                path.addRect(CGRect(
+                    x: 0,
+                    y: bandStart + bandThickness * 0.5 - gripSize * 0.5,
+                    width: gripSize,
+                    height: gripSize
+                ))
+            }
             return path
         }
     }

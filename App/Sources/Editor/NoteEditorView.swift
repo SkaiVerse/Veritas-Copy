@@ -33,6 +33,9 @@ public struct NoteEditorView: View {
     @State private var previousInkTool: ActiveEditorTool = .fountain
     @State private var eraserMode: EraserMode = ToolbarToolStyleState.loadPersistedEraserMode()
     @State private var eraserRadius: Double = ToolbarToolStyleState.loadPersistedEraserRadius()
+    /// Row/column axis for the Infinite-Canvas Insert Space tool. A tool preference like
+    /// `eraserMode`, persisted app-globally and never written onto the document.
+    @State private var insertSpaceAxis: InsertSpaceAxis = ToolbarToolStyleState.loadPersistedInsertSpaceAxis()
     @State private var styleState = ToolbarToolStyleState.loadPersisted()
 
     @State private var rulerCenter: CGPoint = CGPoint(x: 512, y: 384)
@@ -541,6 +544,7 @@ public struct NoteEditorView: View {
             previousInkTool: $previousInkTool,
             eraserMode: $eraserMode,
             eraserRadius: $eraserRadius,
+            insertSpaceAxis: $insertSpaceAxis,
             styleState: $styleState,
             showRulerPersistent: $showRulerPersistent,
             rulerCenter: $rulerCenter,
@@ -1215,6 +1219,7 @@ public struct NoteEditorView: View {
             isCompassVisible: $showCompassOverlay,
             eraserMode: $eraserMode,
             eraserRadius: $eraserRadius,
+            insertSpaceAxis: $insertSpaceAxis,
             styleState: $styleState,
             calibrationPreset: $calibrationPreset,
             dockEdge: $settings.toolbarDock,
@@ -1420,6 +1425,9 @@ public struct NoteEditorView: View {
             }
             .onChange(of: eraserRadius) { _, newRadius in
                 ToolbarToolStyleState.persistEraserRadius(newRadius)
+            }
+            .onChange(of: insertSpaceAxis) { _, newAxis in
+                ToolbarToolStyleState.persistInsertSpaceAxis(newAxis)
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active {

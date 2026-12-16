@@ -149,6 +149,7 @@ public extension ToolbarToolStyleState {
     static var persistedToolStyleKey: String { "com.veritas.toolbarToolStyleState.v1" }
     static var persistedEraserModeKey: String { "com.veritas.toolbarEraserMode.v1" }
     static var persistedEraserRadiusKey: String { "com.veritas.toolbarEraserRadius.v1" }
+    static var persistedInsertSpaceAxisKey: String { "com.veritas.insertSpaceAxis.v1" }
 
     /// Restores the last-used tool settings, falling back to factory defaults
     /// when nothing has been persisted yet (first launch / corrupt data).
@@ -185,6 +186,16 @@ public extension ToolbarToolStyleState {
     static func persistEraserRadius(_ radius: Double) {
         UserDefaults.standard.set(radius, forKey: persistedEraserRadiusKey)
     }
+
+    /// Restores the last-used Insert Space axis (falls back to `.row`, the axis that has
+    /// always existed in Pages notes).
+    static func loadPersistedInsertSpaceAxis() -> InsertSpaceAxis {
+        InsertSpaceAxis(rawValue: UserDefaults.standard.string(forKey: persistedInsertSpaceAxisKey) ?? "") ?? .row
+    }
+
+    static func persistInsertSpaceAxis(_ axis: InsertSpaceAxis) {
+        UserDefaults.standard.set(axis.rawValue, forKey: persistedInsertSpaceAxisKey)
+    }
 }
 
 /// Dual-tier floating pill toolbar for Veritas,
@@ -195,6 +206,8 @@ public struct FloatingToolbarView: View {
     @Binding public var isCompassVisible: Bool
     @Binding public var eraserMode: EraserMode
     @Binding public var eraserRadius: Double
+    /// Row/column axis for the Infinite-Canvas Insert Space tool (drives its toolbar sub-tray).
+    @Binding public var insertSpaceAxis: InsertSpaceAxis
     @Binding public var styleState: ToolbarToolStyleState
     @Binding public var calibrationPreset: InkCalibrationPreset
     @Binding public var dockEdge: ToolbarDockEdge
@@ -266,6 +279,7 @@ public struct FloatingToolbarView: View {
         isCompassVisible: Binding<Bool> = .constant(false),
         eraserMode: Binding<EraserMode>,
         eraserRadius: Binding<Double>,
+        insertSpaceAxis: Binding<InsertSpaceAxis> = .constant(.row),
         styleState: Binding<ToolbarToolStyleState>,
         calibrationPreset: Binding<InkCalibrationPreset>,
         dockEdge: Binding<ToolbarDockEdge>,
@@ -296,6 +310,7 @@ public struct FloatingToolbarView: View {
         self._isCompassVisible = isCompassVisible
         self._eraserMode = eraserMode
         self._eraserRadius = eraserRadius
+        self._insertSpaceAxis = insertSpaceAxis
         self._styleState = styleState
         self._calibrationPreset = calibrationPreset
         self._dockEdge = dockEdge
@@ -568,6 +583,15 @@ public struct FloatingToolbarView: View {
             activeTool = .shapes
         }
 
+        if isInfiniteCanvas {
+            // One icon for both axes. The sub-tray beneath the bar picks Row (push down) or
+            // Column (push right); Pages notes reach the tool through the press-and-hold
+            // capsule instead and stay row-only.
+            toolButton(.insertSpace, icon: .insertSpace, underline: palette.accentBlue, isActive: activeTool == .insertSpace) {
+                activeTool = .insertSpace
+            }
+        }
+
         actionButton(icon: .pageManager, isActive: false, help: "Page & Media Manager") {
             onTogglePageManager()
         }
@@ -640,6 +664,11 @@ public struct FloatingToolbarView: View {
 
     private var hasSubTray: Bool {
         if showAlignmentBar { return true }
+        if activeTool == .insertSpace {
+            // Row/Column switch — Infinite Canvas only. Pages notes hide the axis switch so
+            // the tool keeps its pre-existing single-axis behaviour there.
+            return isInfiniteCanvas
+        }
         switch activeTool {
         case .pen, .fountain, .calligraphy, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
             return true
@@ -691,10 +720,53 @@ public struct FloatingToolbarView: View {
                 tapeSubTray
             case .pointer:
                 pointerSubTray
+            case .insertSpace:
+                if isInfiniteCanvas { insertSpaceSubTray }
             default:
                 EmptyView()
             }
         }
+    }
+
+    /// Row / Column switch for the Infinite-Canvas Insert Space tool. Uses the same capsule
+    /// treatment as the eraser's Whole/Partial pair (and the same icon-only fallback in a
+    /// vertical dock) so the sub-tray reads identically in all four dock edges.
+    private var insertSpaceSubTray: some View {
+        adaptiveStack(spacing: 8) {
+            insertSpaceAxisCapsule(.row, icon: .insertSpace, title: "Row", help: "Insert Row Space")
+            insertSpaceAxisCapsule(.column, icon: .insertColumnSpace, title: "Column", help: "Insert Column Space")
+        }
+    }
+
+    private func insertSpaceAxisCapsule(
+        _ axis: InsertSpaceAxis,
+        icon: ToolbarVectorIcon,
+        title: String,
+        help: String
+    ) -> some View {
+        let isSelected = insertSpaceAxis == axis
+        return Button {
+            insertSpaceAxis = axis
+        } label: {
+            HStack(spacing: 6) {
+                icon
+                    .foregroundStyle(palette.pillIcon)
+                if !isVerticalDock {
+                    Text(title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.primaryText)
+                }
+            }
+            .padding(.horizontal, isVerticalDock ? 10 : 14)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(isSelected ? palette.accentBlue.opacity(0.22) : palette.cardBackground))
+            .overlay(Capsule().stroke(isSelected ? palette.accentBlue : palette.pillBorder, lineWidth: 1))
+            .frame(minWidth: 36, minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(help)
+        .help(help)
     }
 
     private func adaptiveStack<Content: View>(spacing: CGFloat = 10, @ViewBuilder content: () -> Content) -> some View {

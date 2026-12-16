@@ -17,6 +17,7 @@ public enum ToolbarVectorIcon: View {
     case pointer
     case tape
     case insertSpace
+    case insertColumnSpace
     case panHand
     case alignment
     case audioMic
@@ -221,6 +222,36 @@ public enum ToolbarVectorIcon: View {
                 arrow.move(to: CGPoint(x: midX - 2.6, y: h * 0.56))
                 arrow.addLine(to: CGPoint(x: midX, y: h * 0.65))
                 arrow.addLine(to: CGPoint(x: midX + 2.6, y: h * 0.56))
+                ctx.stroke(arrow, with: .foreground, style: style)
+            }
+            .frame(width: 24, height: 24)
+
+        case .insertColumnSpace:
+            // Two vertical rails with a horizontal double arrow between them — the column
+            // counterpart of `.insertSpace`, matching the reference tools panel.
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+                let style = StrokeStyle(lineWidth: 1.32, lineCap: .round, lineJoin: .round)
+                var rails = Path()
+                rails.move(to: CGPoint(x: w * 0.24, y: h * 0.16))
+                rails.addLine(to: CGPoint(x: w * 0.24, y: h * 0.84))
+                rails.move(to: CGPoint(x: w * 0.76, y: h * 0.16))
+                rails.addLine(to: CGPoint(x: w * 0.76, y: h * 0.84))
+                ctx.stroke(rails, with: .foreground, style: style)
+
+                let midY = h * 0.5
+                var arrow = Path()
+                arrow.move(to: CGPoint(x: w * 0.35, y: midY))
+                arrow.addLine(to: CGPoint(x: w * 0.65, y: midY))
+                // Left head
+                arrow.move(to: CGPoint(x: w * 0.44, y: midY - 2.6))
+                arrow.addLine(to: CGPoint(x: w * 0.35, y: midY))
+                arrow.addLine(to: CGPoint(x: w * 0.44, y: midY + 2.6))
+                // Right head
+                arrow.move(to: CGPoint(x: w * 0.56, y: midY - 2.6))
+                arrow.addLine(to: CGPoint(x: w * 0.65, y: midY))
+                arrow.addLine(to: CGPoint(x: w * 0.56, y: midY + 2.6))
                 ctx.stroke(arrow, with: .foreground, style: style)
             }
             .frame(width: 24, height: 24)

@@ -428,38 +428,74 @@ extension VeritasCanvasPaneView {
             selectedImageID = nil
         }
         if newTool == .insertSpace {
-            // Toolbar activation places the insertion line at the visible viewport center;
-            // the press-and-hold capsule pre-seeds `insertSpacePendingPlaceY` with the
-            // pressed point so the line lands exactly where the user held.
-            if let pending = insertSpacePendingPlaceY {
-                insertSpaceLineCanvasY = pending
-            } else if insertSpaceLineCanvasY == nil {
-                let center = viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5))
-                insertSpaceLineCanvasY = insertSpaceTopLimitCanvasY.map { max(center.y, $0) } ?? center.y
+            // Toolbar activation places the rail at the visible viewport center on the active
+            // axis; the press-and-hold capsule pre-seeds `insertSpacePendingPlacePos` with the
+            // pressed point so the rail lands exactly where the user held.
+            if let pending = insertSpacePendingPlacePos {
+                insertSpaceLinePos = pending
+                insertSpaceRailAxis = insertSpaceAxis
+            } else if insertSpaceLinePos == nil {
+                placeInsertSpaceRailAtViewportCenter()
             }
-            insertSpacePendingPlaceY = nil
+            insertSpacePendingPlacePos = nil
             insertSpaceHasDraggedOnce = false
-        } else if insertSpaceLineCanvasY != nil || insertSpaceIsDragging || insertSpacePendingPlaceY != nil {
+        } else if insertSpaceLinePos != nil || insertSpaceIsDragging || insertSpacePendingPlacePos != nil {
             // Leaving the tool mid-drag must roll back the in-flight gap, then clear state.
             if insertSpaceIsDragging {
                 handleInsertSpaceGestureCancelled()
             }
-            insertSpaceLineCanvasY = nil
-            insertSpacePendingPlaceY = nil
+            insertSpaceLinePos = nil
+            insertSpacePendingPlacePos = nil
+            insertSpaceRailAxis = nil
             insertSpaceHasDraggedOnce = false
         }
     }
 
-    /// Starts the Apple-Notes-style Insert Space tool with the insertion line placed at
-    /// `canvasPt` (used by the press-and-hold capsule and its "Space" action).
+    /// Drops the rail at the visible viewport centre along the active axis. Row mode keeps
+    /// its top-page clamp; column mode is Infinite-Canvas-only and therefore unbounded.
+    func placeInsertSpaceRailAtViewportCenter() {
+        let center = viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.5))
+        switch insertSpaceAxis {
+        case .row:
+            insertSpaceLinePos = insertSpaceTopLimitCanvasY.map { max(center.y, $0) } ?? center.y
+        case .column:
+            insertSpaceLinePos = center.x
+        }
+        insertSpaceRailAxis = insertSpaceAxis
+    }
+
+    /// Switches the rail between the row and column axes while the tool is live: any
+    /// in-flight gap is rolled back and the rail re-seeds on the new axis at the centre of
+    /// the visible viewport, so the two axes can never leave a half-applied translation.
+    ///
+    /// A no-op unless the rail actually belongs to a different axis, so a press-and-hold
+    /// placement (which pins `.row`) keeps the exact point the user held.
+    func handleInsertSpaceAxisChanged() {
+        guard activeTool == .insertSpace else { return }
+        guard insertSpaceRailAxis != insertSpaceAxis else { return }
+        if insertSpaceIsDragging {
+            handleInsertSpaceGestureCancelled()
+        }
+        insertSpaceLinePos = nil
+        insertSpacePendingPlacePos = nil
+        insertSpaceHasDraggedOnce = false
+        placeInsertSpaceRailAtViewportCenter()
+    }
+
+    /// Starts the Apple-Notes-style Insert Space tool with the rail placed at `canvasPt`
+    /// (used by the press-and-hold capsule and its "Space" action). The capsule is a
+    /// Pages-notes affordance, so it always pins the row axis and therefore behaves exactly
+    /// as it did before the column axis existed.
     func beginInsertSpace(at canvasPt: Vec2) {
         focusPane()
         longPressCanvasMenuPoint = nil
         resetInsertSpaceGestureState()
+        insertSpaceAxis = .row
         // Keep the rail on the page even when the press-and-hold landed above the top edge.
         let placedY = insertSpaceTopLimitCanvasY.map { max(canvasPt.y, $0) } ?? canvasPt.y
-        insertSpacePendingPlaceY = placedY
-        insertSpaceLineCanvasY = placedY
+        insertSpacePendingPlacePos = placedY
+        insertSpaceLinePos = placedY
+        insertSpaceRailAxis = .row
         insertSpaceHasDraggedOnce = false
         activeTool = .insertSpace
     }
@@ -478,22 +514,36 @@ extension VeritasCanvasPaneView {
         return pageBoundsRect(forPageIndex: 0).y + 8.0
     }
 
-    /// Builds the document state for an Insert Space drag: grows the page stack when the
-    /// shift pushes content past the last page's bottom edge, then translates everything
-    /// below `lineY`. The caller owns any top-edge clamping of `deltaY`.
+    /// Lower bound for the rail along the active axis. Row mode stops at the top edge of the
+    /// first page (Pages notes only); column mode exists only on the unbounded Infinite
+    /// Canvas, so it never clamps.
+    var insertSpaceAxisLimit: Double? {
+        switch insertSpaceAxis {
+        case .row: return insertSpaceTopLimitCanvasY
+        case .column: return nil
+        }
+    }
+
+    /// Builds the document state for an Insert Space drag on the given axis.
+    ///
+    /// Row mode grows the page stack when the shift pushes content past the last page's
+    /// bottom edge, then translates everything below `linePos` — exactly the behaviour that
+    /// shipped before the column axis, so Pages notes cannot regress. Column mode is
+    /// Infinite-Canvas-only: no page growth, and it translates everything to the right of
+    /// `linePos`. The caller owns any limit clamping of `delta`.
     func insertSpaceAppliedDocument(
         base: VeritasDocument,
-        lineY: Double,
-        deltaY: Double,
+        axis: InsertSpaceAxis,
+        linePos: Double,
+        delta: Double,
         includeStrokes: Bool
     ) -> VeritasDocument {
         var doc = base
-        if doc.layoutMode != .whiteboard,
-           !doc.pages.isEmpty,
-           let extent = CanvasSelectionTransforms.verticalExtentBelow(lineY: lineY, in: doc) {
+        if axis == .row, doc.layoutMode != .whiteboard, !doc.pages.isEmpty,
+           let extent = CanvasSelectionTransforms.verticalExtentBelow(lineY: linePos, in: doc) {
             // Dragging past the bottom edge of the last page adds pages so the moved
             // content always lands on real paper.
-            let neededBottom = extent.maxY + deltaY + 8.0
+            let neededBottom = extent.maxY + delta + 8.0
             while VeritasPageLayout.contentHeight(pages: doc.pages) < neededBottom {
                 appendInsertSpacePage(into: &doc)
             }
@@ -502,13 +552,24 @@ extension VeritasCanvasPaneView {
         let pageIndexForPoint: ((Vec2) -> Int)? = doc.layoutMode == .whiteboard
             ? nil
             : { VeritasPageLayout.pageIndex(pages: pageLayout, atY: $0.y) }
-        CanvasSelectionTransforms.insertVerticalSpace(
-            in: &doc,
-            lineY: lineY,
-            deltaY: deltaY,
-            includeStrokes: includeStrokes,
-            pageIndexForPoint: pageIndexForPoint
-        )
+        switch axis {
+        case .row:
+            CanvasSelectionTransforms.insertVerticalSpace(
+                in: &doc,
+                lineY: linePos,
+                deltaY: delta,
+                includeStrokes: includeStrokes,
+                pageIndexForPoint: pageIndexForPoint
+            )
+        case .column:
+            CanvasSelectionTransforms.insertHorizontalSpace(
+                in: &doc,
+                lineX: linePos,
+                deltaX: delta,
+                includeStrokes: includeStrokes,
+                pageIndexForPoint: pageIndexForPoint
+            )
+        }
         return doc
     }
 
@@ -522,8 +583,8 @@ extension VeritasCanvasPaneView {
     }
 
     /// Live handler for the Insert Space overlay's drag gesture. Pressing near the rail
-    /// grabs it; pressing anywhere else drops a fresh rail at the finger. Either way,
-    /// vertical travel opens (down) or closes (up) a gap by pushing the content below.
+    /// grabs it; pressing anywhere else drops a fresh rail at the finger. Travel along the
+    /// active axis then opens or closes a gap by pushing the content on the far side.
     ///
     /// Non-ink elements are moved by mutating the document, while the ink itself is
     /// offset through the Metal renderer's live stroke translation (see
@@ -532,22 +593,30 @@ extension VeritasCanvasPaneView {
     /// into the document once, on release.
     func handleInsertSpaceDragChanged(_ value: DragGesture.Value) {
         focusPane()
-        let fingerCanvasY = viewport.viewToCanvas(CGPoint(x: value.location.x, y: value.location.y)).y
+        let panePoint = viewport.viewToCanvas(CGPoint(x: value.location.x, y: value.location.y))
+        // Position of the finger along the push axis: canvas Y for rows, canvas X for columns.
+        func axisPos(_ axis: InsertSpaceAxis) -> Double {
+            axis == .row ? panePoint.y : panePoint.x
+        }
 
         if !insertSpaceIsDragging {
+            let axis = insertSpaceAxis
+            let fingerPos = axisPos(axis)
             let zoom = max(Double(viewport.zoom), 0.05)
-            let existingLine = insertSpaceLineCanvasY
-            let grabsLine = existingLine.map { abs(fingerCanvasY - $0) * zoom <= 48 } ?? false
-            // A fresh rail is clamped to the page's top edge; an existing one is grabbed
-            // exactly where it sits.
-            let placedY = insertSpaceTopLimitCanvasY.map { max(fingerCanvasY, $0) } ?? fingerCanvasY
+            let existingLine = insertSpaceLinePos
+            let grabsLine = existingLine.map { abs(fingerPos - $0) * zoom <= 48 } ?? false
+            // A fresh rail is clamped to the page's top edge (row axis, Pages notes only);
+            // an existing one is grabbed exactly where it sits.
+            let placedPos = insertSpaceAxisLimit.map { max(fingerPos, $0) } ?? fingerPos
             insertSpaceIsDragging = true
-            insertSpaceDragAnchorY = grabsLine ? fingerCanvasY : placedY
-            insertSpaceDragStartLineY = grabsLine ? existingLine : placedY
-            insertSpaceLineCanvasY = insertSpaceDragStartLineY
+            insertSpaceDragAxis = axis
+            insertSpaceDragAnchorPos = grabsLine ? fingerPos : placedPos
+            insertSpaceDragStartLinePos = grabsLine ? existingLine : placedPos
+            insertSpaceLinePos = insertSpaceDragStartLinePos
             insertSpaceDragBaseDocument = document
-            insertSpaceShiftedStrokeIDs = CanvasSelectionTransforms.strokeIDsBelow(
-                lineY: insertSpaceDragStartLineY ?? fingerCanvasY,
+            insertSpaceShiftedStrokeIDs = CanvasSelectionTransforms.strokeIDs(
+                atOrBeyond: insertSpaceDragStartLinePos ?? fingerPos,
+                axis: axis,
                 in: document
             )
             insertSpaceLiveStrokeDelta = .zero
@@ -557,17 +626,19 @@ extension VeritasCanvasPaneView {
             return
         }
 
-        guard let anchorY = insertSpaceDragAnchorY,
-              let startLineY = insertSpaceDragStartLineY,
+        guard let dragAxis = insertSpaceDragAxis,
+              let anchorPos = insertSpaceDragAnchorPos,
+              let startLinePos = insertSpaceDragStartLinePos,
               let base = insertSpaceDragBaseDocument else { return }
-        var delta = fingerCanvasY - anchorY
-        // Never let the rail — and therefore the content beneath it — cross the very top
-        // edge of the page stack (Infinite Canvas stays unbounded).
-        if let topLimit = insertSpaceTopLimitCanvasY {
-            delta = max(delta, topLimit - startLineY)
+        var delta = axisPos(dragAxis) - anchorPos
+        // Never let the rail — and therefore the content on its far side — cross the very
+        // top edge of the page stack (Infinite Canvas stays unbounded, as does every column).
+        let dragLimit = dragAxis == .row ? insertSpaceTopLimitCanvasY : nil
+        if let limit = dragLimit {
+            delta = max(delta, limit - startLinePos)
         }
-        // The rail follows the finger; it marks the top of the content it pushes.
-        insertSpaceLineCanvasY = startLineY + delta
+        // The rail follows the finger; it marks the near edge of the content it pushes.
+        insertSpaceLinePos = startLinePos + delta
 
         if abs(delta) >= 0.5 {
             if !insertSpaceDidPushUndo {
@@ -578,8 +649,14 @@ extension VeritasCanvasPaneView {
             insertSpaceDidMutate = true
             // Non-ink elements move via the document; ink is offset live through the Metal
             // renderer and baked in on release.
-            document = insertSpaceAppliedDocument(base: base, lineY: startLineY, deltaY: delta, includeStrokes: false)
-            insertSpaceLiveStrokeDelta = Vec2(0, delta)
+            document = insertSpaceAppliedDocument(
+                base: base,
+                axis: dragAxis,
+                linePos: startLinePos,
+                delta: delta,
+                includeStrokes: false
+            )
+            insertSpaceLiveStrokeDelta = dragAxis.translation(delta: delta)
         } else if insertSpaceDidPushUndo {
             // Dragged back to the exact origin: return to the clean pre-drag base.
             insertSpaceDidMutate = false
@@ -593,8 +670,10 @@ extension VeritasCanvasPaneView {
         let didMutate = insertSpaceDidMutate
         let didPush = insertSpaceDidPushUndo
         let undoMarker = insertSpaceUndoMarker
-        let startLineY = insertSpaceDragStartLineY
-        let deltaY = insertSpaceLiveStrokeDelta?.y ?? 0
+        let dragAxis = insertSpaceDragAxis ?? insertSpaceAxis
+        let startLinePos = insertSpaceDragStartLinePos
+        let liveDelta = insertSpaceLiveStrokeDelta ?? .zero
+        let delta = dragAxis == .row ? liveDelta.y : liveDelta.x
         let base = insertSpaceDragBaseDocument
         resetInsertSpaceGestureState()
         guard wasDragging else { return }
@@ -609,7 +688,13 @@ extension VeritasCanvasPaneView {
         // Re-apply from the pristine base with the ink included and any needed pages
         // grown, so the committed document matches exactly what the drag previewed.
         if let base {
-            document = insertSpaceAppliedDocument(base: base, lineY: startLineY ?? 0, deltaY: deltaY, includeStrokes: true)
+            document = insertSpaceAppliedDocument(
+                base: base,
+                axis: dragAxis,
+                linePos: startLinePos ?? 0,
+                delta: delta,
+                includeStrokes: true
+            )
         }
         document.modifiedAt = Date()
         spatialIndex.rebuild(from: document.strokes)
@@ -639,8 +724,9 @@ extension VeritasCanvasPaneView {
 
     func resetInsertSpaceGestureState() {
         insertSpaceIsDragging = false
-        insertSpaceDragAnchorY = nil
-        insertSpaceDragStartLineY = nil
+        insertSpaceDragAxis = nil
+        insertSpaceDragAnchorPos = nil
+        insertSpaceDragStartLinePos = nil
         insertSpaceDragBaseDocument = nil
         insertSpaceShiftedStrokeIDs = nil
         insertSpaceLiveStrokeDelta = nil
@@ -8399,16 +8485,20 @@ extension VeritasCanvasPaneView {
             }
             .buttonStyle(.plain)
 
-            Button {
-                longPressCanvasMenuPoint = nil
-                beginInsertSpace(at: canvasPt)
-            } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "arrow.up.and.down")
-                    Text("Space").font(.system(size: 10, weight: .semibold))
+            // Insert Space is a toolbar tool on the Infinite Canvas, so the capsule entry is
+            // Pages-notes-only — one place to find the tool, never two.
+            if document.layoutMode != .whiteboard {
+                Button {
+                    longPressCanvasMenuPoint = nil
+                    beginInsertSpace(at: canvasPt)
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "arrow.up.and.down")
+                        Text("Space").font(.system(size: 10, weight: .semibold))
+                    }
                 }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
 
             Button {
                 longPressCanvasMenuPoint = nil

@@ -2,6 +2,28 @@ import Foundation
 import DocumentModel
 import InkEngineMath
 
+/// Which way the Insert Space tool opens a gap.
+///
+/// `.row` places a horizontal rail and pushes content **down** (a row of space).
+/// `.column` places a vertical rail and pushes content **right** (a column of space).
+///
+/// Column mode is only offered on the Infinite Canvas; Pages notes keep the row-only tool
+/// that predates it, reached through the press-and-hold capsule.
+public enum InsertSpaceAxis: String, CaseIterable, Sendable {
+    case row
+    case column
+
+    /// Translation that opens a gap of `delta` along this axis.
+    func translation(delta: Double) -> Vec2 {
+        switch self {
+        case .row: return Vec2(0, delta)
+        case .column: return Vec2(delta, 0)
+        }
+    }
+
+    var isVertical: Bool { self == .column }
+}
+
 /// Which alignment operation to run on the current selection.
 /// `page*` commands align the whole selection against the current page/canvas
 /// bounds; `objects*` commands line elements up against each other;
@@ -533,6 +555,8 @@ public enum CanvasSelectionTransforms {
         return true
     }
 
+    // MARK: - Insert Space
+
     /// Translates every document element whose top edge sits at or below `lineY`
     /// (canvas Y) vertically by `deltaY`, reusing the lasso translation path so
     /// every element type (strokes, shapes, text boxes, images, stickers, embeds,
@@ -581,12 +605,71 @@ public enum CanvasSelectionTransforms {
         return true
     }
 
+    /// Mirror of `insertVerticalSpace` for the column axis: translates every document
+    /// element whose left edge sits at or to the right of `lineX` horizontally by
+    /// `deltaX`. Positive `deltaX` opens a gap (content moves right), negative closes one.
+    ///
+    /// Deliberately a sibling rather than a shared generic, so the Pages-notes call path
+    /// through `insertVerticalSpace` stays byte-for-byte identical.
+    @discardableResult
+    public static func insertHorizontalSpace(
+        in doc: inout VeritasDocument,
+        lineX: Double,
+        deltaX: Double,
+        includeStrokes: Bool = true,
+        pageIndexForPoint: ((Vec2) -> Int)? = nil
+    ) -> Bool {
+        guard abs(deltaX) > 0.0001 else { return false }
+        let epsilon = 0.5
+        func rightOf(_ left: Double) -> Bool { left >= lineX - epsilon }
+
+        var deltas: [UUID: Vec2] = [:]
+        if includeStrokes {
+            // Live dragging translates the ink through the Metal renderer instead (see
+            // `strokeIDsRight`), so the commit pass is the only one that moves strokes.
+            for s in doc.strokes where rightOf(s.bounds.x) { deltas[s.id] = Vec2(deltaX, 0) }
+        }
+        for sh in doc.shapes where rightOf(sh.rect.x) { deltas[sh.id] = Vec2(deltaX, 0) }
+        for b in doc.textBoxes where rightOf(b.rect.x) { deltas[b.id] = Vec2(deltaX, 0) }
+        for img in doc.images where rightOf(img.rect.x) { deltas[img.id] = Vec2(deltaX, 0) }
+        for st in doc.stickers where rightOf(st.rect.x) { deltas[st.id] = Vec2(deltaX, 0) }
+        for em in doc.mediaEmbeds where rightOf(em.rect.x) { deltas[em.id] = Vec2(deltaX, 0) }
+        for t in doc.tapes where rightOf(tapeBoundingRect(t).x) { deltas[t.id] = Vec2(deltaX, 0) }
+        for m in doc.mindMaps where rightOf(mindMapBoundingRect(m).x) { deltas[m.id] = Vec2(deltaX, 0) }
+        for p in doc.pins where rightOf(pinBoundingRect(p).x) { deltas[p.id] = Vec2(deltaX, 0) }
+        for tb in doc.tables where rightOf(tb.rect.x) { deltas[tb.id] = Vec2(deltaX, 0) }
+        if doc.layoutMode == .whiteboard {
+            for pg in doc.pages {
+                let left = pg.originX ?? 0.0
+                if rightOf(left) { deltas[pg.id] = Vec2(deltaX, 0) }
+            }
+        }
+
+        guard !deltas.isEmpty else { return false }
+        applyDeltas(deltas, to: &doc, pageIndexForPoint: pageIndexForPoint)
+        return true
+    }
+
     /// IDs of every stroke whose top edge sits at or below `lineY` — the ink the Insert
     /// Space tool opens a gap beneath. Used with the Metal renderer's live stroke
     /// translation so handwriting follows the drag without rebuilding the spatial index
     /// on every frame.
     public static func strokeIDsBelow(lineY: Double, in doc: VeritasDocument, epsilon: Double = 0.5) -> Set<UUID> {
         Set(doc.strokes.filter { $0.bounds.y >= lineY - epsilon }.map(\.id))
+    }
+
+    /// Column-axis counterpart of `strokeIDsBelow`: every stroke whose left edge sits at
+    /// or to the right of `lineX`.
+    public static func strokeIDsRight(lineX: Double, in doc: VeritasDocument, epsilon: Double = 0.5) -> Set<UUID> {
+        Set(doc.strokes.filter { $0.bounds.x >= lineX - epsilon }.map(\.id))
+    }
+
+    /// Axis-agnostic stroke lookup used by the Insert Space rail.
+    public static func strokeIDs(atOrBeyond line: Double, axis: InsertSpaceAxis, in doc: VeritasDocument, epsilon: Double = 0.5) -> Set<UUID> {
+        switch axis {
+        case .row: return strokeIDsBelow(lineY: line, in: doc, epsilon: epsilon)
+        case .column: return strokeIDsRight(lineX: line, in: doc, epsilon: epsilon)
+        }
     }
 
     /// Vertical extent (`minY` … `maxY`) of every element that the Insert Space tool
