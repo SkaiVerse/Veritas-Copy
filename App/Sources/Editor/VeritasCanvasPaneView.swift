@@ -118,6 +118,15 @@ struct VeritasCanvasPaneView: View {
     struct InkDelta {
         var addedStrokes: [InkStroke] = []
         var removedStrokes: [InkStroke] = []
+        /// Index in `document.strokes` where `addedStrokes` belong (`nil` = append at the end).
+        /// Restoring at the original index keeps z-order identical across undo → redo; appending
+        /// at the tail reordered overlapping handwriting, which read as "random words".
+        var insertionIndex: Int? = nil
+        /// Page count before/after this step. A pen stroke drawn on the last page auto-appends a
+        /// trailing page, so carrying the counts here keeps that single stroke one symmetric ink
+        /// step instead of mixing a full document snapshot into the ink history.
+        var pagesBefore: Int? = nil
+        var pagesAfter: Int? = nil
 
         var estimatedBytes: Int {
             let stride = MemoryLayout<InkStroke>.stride
@@ -126,7 +135,13 @@ struct VeritasCanvasPaneView: View {
         }
 
         var inverse: InkDelta {
-            InkDelta(addedStrokes: removedStrokes, removedStrokes: addedStrokes)
+            InkDelta(
+                addedStrokes: removedStrokes,
+                removedStrokes: addedStrokes,
+                insertionIndex: insertionIndex,
+                pagesBefore: pagesAfter,
+                pagesAfter: pagesBefore
+            )
         }
     }
 
@@ -374,6 +389,9 @@ struct VeritasCanvasPaneView: View {
     @State var insertSpaceIsDragging = false
     @State var insertSpaceDidPushUndo = false
     @State var insertSpaceDidMutate = false
+    /// Index in `undoStack` of the snapshot pushed for the in-flight Insert Space drag. Used to
+    /// discard exactly that entry (never a newer one) when the drag is cancelled or ends unmoved.
+    @State var insertSpaceUndoMarker: Int?
     @State var insertSpaceHasDraggedOnce = false
     /// Ink strokes below the insertion line, offset live through the Metal renderer
     /// (instead of per-frame document/spatial-index churn) while the rail is dragged.
@@ -1908,19 +1926,20 @@ struct VeritasCanvasPaneView: View {
                 selectedShapeID = nil
                 liveArrowTransform = nil
                 liveOrthogonalRoute = nil
-                // A stroke that auto-appends a trailing page also changes page structure, so it
-                // needs the full snapshot; ordinary ink-only commits use the compact delta.
-                let touchesTrailingPage = document.layoutMode != .whiteboard
-                    && !document.pages.isEmpty
-                    && committedStroke.pageIndex >= document.pages.count - 1
-                if touchesTrailingPage {
-                    pushUndoSnapshot()
-                } else {
-                    pushInkDelta(InkDelta(addedStrokes: [committedStroke]))
-                }
+                // One symmetric ink step per committed stroke. The auto-appended trailing page is
+                // carried inside the delta (`pagesBefore`/`pagesAfter`) rather than forcing a full
+                // document snapshot, so page structure and ink always unwind in the same order.
                 hideNewNoteQuickBar = true
+                let strokesBefore = document.strokes.count
+                let pagesBefore = document.pages.count
                 document.strokes.append(committedStroke)
                 appendPageIfTouchedLastPage(pageIndex: committedStroke.pageIndex)
+                pushInkDelta(InkDelta(
+                    addedStrokes: [committedStroke],
+                    insertionIndex: strokesBefore,
+                    pagesBefore: pagesBefore,
+                    pagesAfter: document.pages.count
+                ))
                 document.modifiedAt = Date()
                 spatialIndex.insert(committedStroke)
                 let touchedPages = pagesIntersecting(bounds: committedStroke.bounds)

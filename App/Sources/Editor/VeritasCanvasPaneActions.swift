@@ -564,6 +564,7 @@ extension VeritasCanvasPaneView {
             if !insertSpaceDidPushUndo {
                 insertSpaceDidPushUndo = true
                 pushUndoSnapshot()
+                insertSpaceUndoMarker = undoStack.count - 1
             }
             insertSpaceDidMutate = true
             // Non-ink elements move via the document; ink is offset live through the Metal
@@ -582,14 +583,18 @@ extension VeritasCanvasPaneView {
         let wasDragging = insertSpaceIsDragging
         let didMutate = insertSpaceDidMutate
         let didPush = insertSpaceDidPushUndo
+        let undoMarker = insertSpaceUndoMarker
         let startLineY = insertSpaceDragStartLineY
         let deltaY = insertSpaceLiveStrokeDelta?.y ?? 0
         let base = insertSpaceDragBaseDocument
         resetInsertSpaceGestureState()
         guard wasDragging else { return }
         guard didMutate else {
-            // Nothing actually moved — discard the unused undo entry.
-            if didPush, !undoStack.isEmpty { undoStack.removeLast() }
+            // Nothing actually moved — discard exactly the entry this drag pushed, and never a
+            // newer one that may have landed on top of it in the meantime.
+            if didPush, let undoMarker, undoStack.count == undoMarker + 1 {
+                undoStack.removeLast()
+            }
             return
         }
         // Re-apply from the pristine base with the ink included and any needed pages
@@ -608,13 +613,17 @@ extension VeritasCanvasPaneView {
     func handleInsertSpaceGestureCancelled() {
         guard insertSpaceIsDragging else { return }
         let didPushDuringDrag = insertSpaceDidPushUndo
+        let undoMarker = insertSpaceUndoMarker
         if didPushDuringDrag {
             if let base = insertSpaceDragBaseDocument {
                 document = base
                 spatialIndex.rebuild(from: document.strokes)
                 onSaveDocument(document)
             }
-            if !undoStack.isEmpty { undoStack.removeLast() }
+            // Remove only the snapshot this drag pushed (see `insertSpaceUndoMarker`).
+            if let undoMarker, undoStack.count == undoMarker + 1 {
+                undoStack.removeLast()
+            }
         }
         resetInsertSpaceGestureState()
     }
@@ -628,6 +637,7 @@ extension VeritasCanvasPaneView {
         insertSpaceLiveStrokeDelta = nil
         insertSpaceDidPushUndo = false
         insertSpaceDidMutate = false
+        insertSpaceUndoMarker = nil
     }
 
     func tapeBounds(_ tape: TapeStrip) -> RectD {
@@ -3377,14 +3387,42 @@ extension VeritasCanvasPaneView {
             for id in removeIDs { spatialIndex.remove(id: id) }
         }
         if !delta.addedStrokes.isEmpty {
-            for stroke in delta.addedStrokes {
-                document.strokes.append(stroke)
-                spatialIndex.insert(stroke)
-            }
+            // Re-insert at the recorded index so z-order matches the original commit. Appending
+            // at the tail changed which overlapping strokes drew on top, which is what made
+            // undone/redone writing look like "random words".
+            let index = min(max(0, delta.insertionIndex ?? document.strokes.count), document.strokes.count)
+            document.strokes.insert(contentsOf: delta.addedStrokes, at: index)
+            for stroke in delta.addedStrokes { spatialIndex.insert(stroke) }
+        }
+        if let targetPageCount = delta.pagesAfter, targetPageCount != document.pages.count {
+            reconcileAutoPageCount(to: targetPageCount)
         }
         document.modifiedAt = Date()
         onSaveDocument(document)
         ocrIndexer.syncImagesImmediately(document: document)
+    }
+
+    /// Adds or trims the trailing auto-appended page(s) as part of an ink history step, so a
+    /// stroke drawn on the last page undoes (and redoes) as one symmetric operation.
+    private func reconcileAutoPageCount(to target: Int) {
+        let current = document.pages.count
+        guard target != current, target >= 1 else { return }
+        if target > current {
+            let last = document.pages.last
+            let size = document.paperSize.pointSize
+            for index in current..<target {
+                document.pages.append(VeritasPage(
+                    index: index,
+                    width: last?.width ?? size.width,
+                    height: last?.height ?? size.height
+                ))
+            }
+        } else {
+            document.pages.removeLast(current - target)
+            if currentPageIndex >= document.pages.count {
+                currentPageIndex = max(0, document.pages.count - 1)
+            }
+        }
     }
 
     /// Clears transient live-transform state shared by undo/redo of both entry kinds.
