@@ -25,7 +25,7 @@ public enum FB2Parser {
         }
 
         for body in root.children(named: "body") {
-            collectBlocks(from: body, depth: 0, into: &document.blocks)
+            collectBlocks(from: body, sectionDepth: 0, into: &document.blocks)
         }
 
         document.images = parseBinaries(in: root)
@@ -37,23 +37,29 @@ public enum FB2Parser {
 
     // MARK: - Structure
 
-    private static func collectBlocks(from node: XMLNode, depth: Int, into blocks: inout [ParsedBlock]) {
+    /// `sectionDepth` counts the enclosing `<section>` elements, so the title of
+    /// the outermost section (a top-level chapter) becomes heading level 1.
+    private static func collectBlocks(from node: XMLNode, sectionDepth: Int, into blocks: inout [ParsedBlock]) {
         for child in node.children {
             switch child.name {
             case "binary":
                 continue
+            case "section":
+                // Only sections raise the heading depth; other containers
+                // (poem, epigraph, …) keep their parent's level.
+                collectBlocks(from: child, sectionDepth: sectionDepth + 1, into: &blocks)
             case "title":
                 let text = child.children(named: "p")
                     .map { $0.allText.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }
                     .joined(separator: " ")
                 if !text.isEmpty {
-                    blocks.append(.heading(level: min(max(depth + 1, 1), 6), runs: [ParsedRun(text: text)]))
+                    blocks.append(.heading(level: min(max(sectionDepth, 1), 6), runs: [ParsedRun(text: text)]))
                 }
             case "subtitle":
                 let text = child.allText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty {
-                    blocks.append(.heading(level: min(max(depth + 2, 2), 6), runs: [ParsedRun(text: text)]))
+                    blocks.append(.heading(level: min(max(sectionDepth + 1, 2), 6), runs: [ParsedRun(text: text)]))
                 }
             case "p", "v":
                 let runs = inlineRuns(from: child)
@@ -78,7 +84,7 @@ public enum FB2Parser {
                     let text = child.allText.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !text.isEmpty { blocks.append(.paragraph([ParsedRun(text: text)])) }
                 } else {
-                    collectBlocks(from: child, depth: depth + 1, into: &blocks)
+                    collectBlocks(from: child, sectionDepth: sectionDepth, into: &blocks)
                 }
             }
         }

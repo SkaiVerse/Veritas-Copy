@@ -11,13 +11,13 @@ public enum MOBIParser {
     private static let maxBytes = 160 * 1024 * 1024
 
     /// Cheap container sniff so the importer can route `.prc`/`.mobi` files and
-    /// so mis-named files fail fast.
+    /// so mis-named files fail fast. Accepts the two PalmDB type/creator pairs
+    /// used by Mobipocket (`BOOKMOBI`) and PalmDOC (`TEXTREAD`).
     public static func looksLikeMOBI(_ data: Data) -> Bool {
-        guard data.count > 100 else { return false }
-        let bytes = [UInt8](data.prefix(80))
-        let type = String(decoding: bytes[60..<64], as: UTF8.self)
-        let creator = String(decoding: bytes[64..<68], as: UTF8.self)
-        return type == "BOOK" || creator == "MOBI" || creator == "TEXt"
+        guard data.count > 68 else { return false }
+        let identBytes = [UInt8](data.dropFirst(60).prefix(8))
+        let ident = String(decoding: identBytes, as: UTF8.self).uppercased()
+        return ident == "BOOKMOBI" || ident == "TEXTREAD"
     }
 
     public static func parse(_ data: Data) throws -> ParsedTextDocument {
@@ -30,8 +30,8 @@ public enum MOBIParser {
 
         let bytes = [UInt8](data)
 
-        // PalmDB header fields (and the record-info table) are big-endian;
-        // the PalmDOC/MOBI headers inside record 0 are little-endian.
+        // Every header field is big-endian: the PalmDB header, its record-info
+        // table, the PalmDOC/MOBI header inside record 0, and the EXTH block.
         func be16(_ offset: Int) -> Int {
             guard offset + 2 <= bytes.count else { return 0 }
             return (Int(bytes[offset]) << 8) | Int(bytes[offset + 1])
@@ -72,16 +72,18 @@ public enum MOBIParser {
         guard header0.count > 16 else {
             throw FileParseError.corruptFile("MOBI header")
         }
+        // The PalmDOC/MOBI header is big-endian, exactly like the PalmDB header,
+        // record-info table and EXTH block (see KindleUnpack / calibre).
         func h0(_ offset: Int) -> Int {
             guard offset + 4 <= header0.count else { return 0 }
-            return Int(header0[offset])
-                | (Int(header0[offset + 1]) << 8)
-                | (Int(header0[offset + 2]) << 16)
-                | (Int(header0[offset + 3]) << 24)
+            return (Int(header0[offset]) << 24)
+                | (Int(header0[offset + 1]) << 16)
+                | (Int(header0[offset + 2]) << 8)
+                | Int(header0[offset + 3])
         }
         func h0u16(_ offset: Int) -> Int {
             guard offset + 2 <= header0.count else { return 0 }
-            return Int(header0[offset]) | (Int(header0[offset + 1]) << 8)
+            return (Int(header0[offset]) << 8) | Int(header0[offset + 1])
         }
 
         var hasMOBIHeader = false
@@ -107,11 +109,13 @@ public enum MOBIParser {
             encoding = .utf8
         }
 
-        // MARK: Trailing-entry flags (MOBI header offset 0xC0)
+        // MARK: Trailing-entry flags (MOBI header 0xF2, 2 bytes big-endian)
 
+        // KindleUnpack/calibre only apply trailing-entry trimming when the MOBI
+        // header is at least 0xE4 bytes long and the format version is >= 5.
         var extraFlags = 0
-        if hasMOBIHeader, header0.count >= 212 {
-            extraFlags = h0(208)
+        if hasMOBIHeader, h0(20) >= 0xE4, h0(36) >= 5, header0.count >= 0xF4 {
+            extraFlags = h0u16(0xF2)
         }
 
         // MARK: Text records
@@ -164,23 +168,15 @@ public enum MOBIParser {
 
         var coverOffset: Int?
         if hasMOBIHeader, h0(128) & 0x40 != 0 {
-            // EXTH integers are big-endian.
-            func h0be(_ offset: Int) -> Int {
-                guard offset + 4 <= header0.count else { return 0 }
-                return (Int(header0[offset]) << 24)
-                    | (Int(header0[offset + 1]) << 16)
-                    | (Int(header0[offset + 2]) << 8)
-                    | Int(header0[offset + 3])
-            }
             let exthStart = 16 + h0(20)
             if exthStart + 12 <= header0.count,
                String(decoding: header0[exthStart..<min(exthStart + 4, header0.count)], as: UTF8.self) == "EXTH" {
-                let count = h0be(exthStart + 8)
+                let count = h0(exthStart + 8)
                 var cursor = exthStart + 12
                 for _ in 0..<max(count, 0) {
                     guard cursor + 8 <= header0.count else { break }
-                    let type = h0be(cursor)
-                    let length = h0be(cursor + 4)
+                    let type = h0(cursor)
+                    let length = h0(cursor + 4)
                     guard length >= 8, cursor + length <= header0.count else { break }
                     let valueRange = (cursor + 8)..<(cursor + length)
                     let valueBytes = Array(header0[valueRange])
@@ -193,12 +189,13 @@ public enum MOBIParser {
                             title = updated
                         }
                     case 201:
+                        // EXTH values are big-endian; the cover record index is
+                        // relative to the first image record.
                         if valueBytes.count >= 4 {
-                            // Cover offset is stored little-endian inside the record.
-                            coverOffset = Int(valueBytes[0])
-                                | (Int(valueBytes[1]) << 8)
-                                | (Int(valueBytes[2]) << 16)
-                                | (Int(valueBytes[3]) << 24)
+                            coverOffset = (Int(valueBytes[0]) << 24)
+                                | (Int(valueBytes[1]) << 16)
+                                | (Int(valueBytes[2]) << 8)
+                                | Int(valueBytes[3])
                         }
                     default:
                         break
@@ -208,7 +205,8 @@ public enum MOBIParser {
             }
         }
 
-        let firstImageIndex = hasMOBIHeader ? h0(92) : 0
+        // MOBI header 0x6C (108): index of the first image record (0 when none).
+        let firstImageIndex = hasMOBIHeader ? h0(108) : 0
 
         // MARK: HTML → blocks + images
 

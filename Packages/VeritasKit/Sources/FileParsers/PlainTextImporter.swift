@@ -27,8 +27,11 @@ public enum PlainTextImporter {
             if let text = String(data: data, encoding: .utf16BigEndian) { return text }
         }
 
-        if let text = String(data: data, encoding: .utf8) { return text }
+        // BOM-less UTF-16 must be probed before UTF-8: a NUL byte is valid UTF-8
+        // (U+0000), so a UTF-16 document would otherwise decode as text with
+        // interleaved NULs instead of the intended characters.
         if let text = tryUTF16WithoutBOM(data) { return text }
+        if let text = String(data: data, encoding: .utf8) { return text }
         for encoding in [String.Encoding.windowsCP1252, .isoLatin1, .macOSRoman] {
             if let text = String(data: data, encoding: encoding) { return text }
         }

@@ -443,8 +443,8 @@ final class FileParsersTests: XCTestCase {
         var drmBytes = [UInt8](drm)
         // encryption type at PalmDOC header offset 12 within record 0
         let recordZero = 78 + 3 * 8
-        drmBytes[recordZero + 12] = 2
-        drmBytes[recordZero + 13] = 0
+        drmBytes[recordZero + 12] = 0
+        drmBytes[recordZero + 13] = 2
         drm = Data(drmBytes)
         XCTAssertThrowsError(try MOBIParser.parse(drm)) { error in
             XCTAssertEqual(error as? FileParseError, .drmProtected)
@@ -453,8 +453,8 @@ final class FileParsersTests: XCTestCase {
         var huff = try Self.makeMOBIFixture(html: html, title: "X", author: nil)
         var huffBytes = [UInt8](huff)
         // compression type 17480 (0x4448) at PalmDOC header offset 0
-        huffBytes[recordZero] = 0x48
-        huffBytes[recordZero + 1] = 0x44
+        huffBytes[recordZero] = 0x44
+        huffBytes[recordZero + 1] = 0x48
         huff = Data(huffBytes)
         XCTAssertThrowsError(try MOBIParser.parse(huff)) { error in
             XCTAssertEqual(error as? FileParseError, .unsupportedEbookVariant("HUFF/CDIC compression"))
@@ -513,7 +513,7 @@ final class FileParsersTests: XCTestCase {
         put32(6, into: &record0, at: 36)                // file version
         put32(2, into: &record0, at: 108)               // first image index
         put32(0x40, into: &record0, at: 128)            // EXTH present
-        put32(0, into: &record0, at: 208)               // extra record data flags
+        put16(0, into: &record0, at: 242)               // trailing data flags (0 = none)
 
         record0 += exth
         let nameOffset = record0.count
@@ -558,16 +558,18 @@ final class FileParsersTests: XCTestCase {
         78 + recordCount * 8
     }
 
+    /// Writes a big-endian 16-bit value (all PalmDOC/MOBI header fields are BE).
     private static func put16(_ value: Int, into bytes: inout [UInt8], at offset: Int) {
-        bytes[offset] = UInt8(value & 0xFF)
-        bytes[offset + 1] = UInt8((value >> 8) & 0xFF)
+        bytes[offset] = UInt8((value >> 8) & 0xFF)
+        bytes[offset + 1] = UInt8(value & 0xFF)
     }
 
+    /// Writes a big-endian 32-bit value (all PalmDOC/MOBI header fields are BE).
     private static func put32(_ value: Int, into bytes: inout [UInt8], at offset: Int) {
-        bytes[offset] = UInt8(value & 0xFF)
-        bytes[offset + 1] = UInt8((value >> 8) & 0xFF)
-        bytes[offset + 2] = UInt8((value >> 16) & 0xFF)
-        bytes[offset + 3] = UInt8((value >> 24) & 0xFF)
+        bytes[offset] = UInt8((value >> 24) & 0xFF)
+        bytes[offset + 1] = UInt8((value >> 16) & 0xFF)
+        bytes[offset + 2] = UInt8((value >> 8) & 0xFF)
+        bytes[offset + 3] = UInt8(value & 0xFF)
     }
 
     private static func be16(_ value: Int) -> [UInt8] {
