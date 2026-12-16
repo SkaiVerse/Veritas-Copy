@@ -400,7 +400,8 @@ final class FileParsersTests: XCTestCase {
         XCTAssertEqual(frame.fontSize, 32, accuracy: 0.01)
         XCTAssertEqual(frame.frame.minX, 72, accuracy: 0.5)
         XCTAssertEqual(slide.images.count, 1)
-        XCTAssertEqual(slide.images.first?.frame.width, 100, accuracy: 0.5)
+        let slideImage = try XCTUnwrap(slide.images.first)
+        XCTAssertEqual(slideImage.frame.width, 100, accuracy: 0.5)
     }
 
     // MARK: MOBI
