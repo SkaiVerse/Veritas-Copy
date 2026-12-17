@@ -53,9 +53,9 @@ public enum ShapeEraseSplitter {
 
         let capsules = segments.map { makeCapsulePolygon(from: $0.0, to: $0.1, radius: effRadius) }
         var currentPolys: [[Vec2]] = [ensurePositiveOrientation(polygon)]
+        var holePolys: [[Vec2]] = worldHolePolygons(for: shape)
         var pending = capsules
-        var didModify = false
-        var hadInteriorHoleOnly = false
+        var didBoundaryModify = false
 
         // Iterate so swipes that start inside the shape and exit an edge carve from the boundary inward.
         var maxPasses = min(8, pending.count + 1)
@@ -73,11 +73,10 @@ public enum ShapeEraseSplitter {
                     case .disjoint:
                         nextPolys.append(poly)
                     case .interiorHole:
-                        hadInteriorHoleOnly = true
                         nextPolys.append(poly)
                     case .modified(let pieces):
                         capsuleTouchedBoundaryOrSwallowed = true
-                        didModify = true
+                        didBoundaryModify = true
                         madeProgress = true
                         nextPolys.append(contentsOf: pieces)
                     }
@@ -92,16 +91,81 @@ public enum ShapeEraseSplitter {
             pending = nextPending
         }
 
-        if !didModify {
-            return .unchanged
+        if currentPolys.isEmpty {
+            return .replaced([])
         }
-        // If an interior-only eraser dot remained unsubtracted while nothing crossed an edge, keep mask.
-        if hadInteriorHoleOnly && currentPolys.count == 1 && abs(signedArea(currentPolys[0]) - abs(signedArea(polygon))) < 1.0 {
+
+        // Remaining `pending` capsules stayed strictly inside one of `currentPolys` without crossing
+        // an outer boundary. Convert them into real stroked vector holes (`customHoles`) instead of
+        // keeping an unstroked bitmap mask.
+        var interiorCapsules: [[Vec2]] = []
+        for capsule in pending {
+            let insideAny = currentPolys.contains { poly in
+                capsule.contains { pointInPolygon($0, poly) && distanceToPolygonBoundary($0, poly) > 1e-4 }
+            }
+            if insideAny {
+                interiorCapsules.append(capsule)
+            }
+        }
+
+        guard didBoundaryModify || !interiorCapsules.isEmpty else {
             return .unchanged
         }
 
-        let shapes = currentPolys.compactMap { makeClosedPiece(from: shape, polygon: simplifyPolygon($0, tolerance: 0.25)) }
-        return .replaced(shapes)
+        for ic in interiorCapsules {
+            mergeHolePolygon(ic, into: &holePolys)
+        }
+
+        // Assign holes strictly inside each outer piece; any hole breached by an outer cut (or crossed
+        // by the outer boundary) is subtracted out of that outer piece into its notched boundary.
+        var finalShapes: [ShapeObject] = []
+        for outerPoly in currentPolys {
+            var workingOuters: [[Vec2]] = [ensurePositiveOrientation(outerPoly)]
+            var survivingHoles: [[Vec2]] = []
+
+            for hole in holePolys {
+                var nextOuters: [[Vec2]] = []
+                var keptInsideAny = false
+                for wo in workingOuters {
+                    if polygonStrictlyInside(hole, outer: wo) {
+                        nextOuters.append(wo)
+                        keptInsideAny = true
+                    } else {
+                        switch subtractConvexClip(hole, from: wo) {
+                        case .disjoint:
+                            nextOuters.append(wo)
+                        case .interiorHole:
+                            nextOuters.append(wo)
+                            keptInsideAny = true
+                        case .modified(let cutPieces):
+                            nextOuters.append(contentsOf: cutPieces)
+                        }
+                    }
+                }
+                workingOuters = nextOuters
+                if keptInsideAny {
+                    survivingHoles.append(hole)
+                }
+            }
+
+            for wo in workingOuters {
+                let pieceHoles = survivingHoles.filter { h in
+                    let hBounds = boundingRect(of: h)
+                    let woBounds = boundingRect(of: wo)
+                    guard woBounds.intersects(hBounds) else { return false }
+                    return polygonStrictlyInside(h, outer: wo)
+                }
+                if let built = makeClosedPiece(
+                    from: shape,
+                    polygon: simplifyPolygon(wo, tolerance: 0.25),
+                    holes: pieceHoles.map { simplifyPolygon($0, tolerance: 0.25) }
+                ) {
+                    finalShapes.append(built)
+                }
+            }
+        }
+
+        return .replaced(finalShapes)
     }
 
     // MARK: - Unfilled / Open Outline Shapes
@@ -340,7 +404,27 @@ public enum ShapeEraseSplitter {
         }
     }
 
-    private static func makeClosedPiece(from shape: ShapeObject, polygon: [Vec2]) -> ShapeObject? {
+    private static func worldHolePolygons(for shape: ShapeObject) -> [[Vec2]] {
+        guard let rawHoles = shape.customHoles, !rawHoles.isEmpty else { return [] }
+        let r = shape.rect
+        guard r.width > 0.5, r.height > 0.5 else { return [] }
+        let cx = r.midX, cy = r.midY
+        let cosR = cos(shape.rotation), sinR = sin(shape.rotation)
+        return rawHoles.compactMap { local in
+            guard local.count >= 3 else { return nil }
+            let world = local.map { v in
+                let px = r.x + v.x * r.width
+                let py = r.y + v.y * r.height
+                if abs(shape.rotation) < 1e-6 { return Vec2(px, py) }
+                let dx = px - cx, dy = py - cy
+                return Vec2(cx + dx * cosR - dy * sinR, cy + dx * sinR + dy * cosR)
+            }
+            let oriented = ensurePositiveOrientation(world)
+            return abs(signedArea(oriented)) > 4.0 ? oriented : nil
+        }
+    }
+
+    private static func makeClosedPiece(from shape: ShapeObject, polygon: [Vec2], holes: [[Vec2]] = []) -> ShapeObject? {
         guard polygon.count >= 3, abs(signedArea(polygon)) > 12.0 else { return nil }
         let b = boundingRect(of: polygon)
         let w = max(1.0, b.width)
@@ -352,8 +436,17 @@ public enum ShapeEraseSplitter {
         piece.cornerRadius = 0
         piece.isLocked = false
         piece.groupID = nil
+        piece.parentStickerID = nil
+        piece.startAttachment = nil
+        piece.endAttachment = nil
         piece.isOpenOutline = nil
+        piece.isPartiallyErased = true
         piece.customVertices = polygon.map { Vec2(($0.x - b.x) / w, ($0.y - b.y) / h) }
+        let normHoles: [[Vec2]] = holes.compactMap { ring in
+            guard ring.count >= 3, abs(signedArea(ring)) > 4.0 else { return nil }
+            return ring.map { Vec2(($0.x - b.x) / w, ($0.y - b.y) / h) }
+        }
+        piece.customHoles = normHoles.isEmpty ? nil : normHoles
         piece.lineStart = nil
         piece.lineEnd = nil
         piece.controlPoint = nil
@@ -378,9 +471,14 @@ public enum ShapeEraseSplitter {
         piece.cornerRadius = 0
         piece.isLocked = false
         piece.groupID = nil
+        piece.parentStickerID = nil
+        piece.startAttachment = nil
+        piece.endAttachment = nil
         piece.fillColor = nil
         piece.isOpenOutline = true
+        piece.isPartiallyErased = true
         piece.customVertices = polyline.map { Vec2(($0.x - rx) / w, ($0.y - ry) / h) }
+        piece.customHoles = nil
         piece.lineStart = nil
         piece.lineEnd = nil
         piece.controlPoint = nil
@@ -398,6 +496,10 @@ public enum ShapeEraseSplitter {
         piece.orthogonalWaypoints = nil
         piece.rotation = 0
         piece.groupID = nil
+        piece.parentStickerID = nil
+        piece.startAttachment = nil
+        piece.endAttachment = nil
+        piece.isPartiallyErased = true
         piece.rect = UniversalConnectorHelper.arrowBoundingRect(start: start, end: end, control: nil)
         piece.erasedPaths = []
         return piece
@@ -416,6 +518,10 @@ public enum ShapeEraseSplitter {
         piece.controlPoint = nil
         piece.rotation = 0
         piece.groupID = nil
+        piece.parentStickerID = nil
+        piece.startAttachment = nil
+        piece.endAttachment = nil
+        piece.isPartiallyErased = true
         piece.orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: cleaned)
         piece.rect = UniversalConnectorHelper.arrowBoundingRect(points: cleaned)
         piece.erasedPaths = []
@@ -715,6 +821,195 @@ public enum ShapeEraseSplitter {
         }
 
         return .modified(loops)
+    }
+
+    private static func polygonStrictlyInside(_ inner: [Vec2], outer: [Vec2]) -> Bool {
+        guard inner.count >= 3, outer.count >= 3 else { return false }
+        for pt in inner {
+            if !pointInPolygon(pt, outer) || distanceToPolygonBoundary(pt, outer) <= 1e-3 {
+                return false
+            }
+        }
+        for i in 0..<inner.count {
+            let a1 = inner[i], a2 = inner[(i + 1) % inner.count]
+            for j in 0..<outer.count {
+                if segmentIntersectionParams(a1, a2, outer[j], outer[(j + 1) % outer.count]) != nil {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    private static func mergeHolePolygon(_ rawNew: [Vec2], into holes: inout [[Vec2]]) {
+        var current = ensurePositiveOrientation(rawNew)
+        guard abs(signedArea(current)) > 4.0 else { return }
+        var mergedAny = true
+        while mergedAny {
+            mergedAny = false
+            var remaining: [[Vec2]] = []
+            for existing in holes {
+                if let combined = unionPolygons(existing, current) {
+                    current = ensurePositiveOrientation(combined)
+                    mergedAny = true
+                } else {
+                    remaining.append(existing)
+                }
+            }
+            holes = remaining
+        }
+        holes.append(current)
+    }
+
+    /// Computes planar union of two overlapping simple polygons (positive orientation).
+    /// Returns `nil` when disjoint; returns the outer positive-area union boundary when overlapping.
+    private static func unionPolygons(_ rawA: [Vec2], _ rawB: [Vec2]) -> [Vec2]? {
+        let polyA = ensurePositiveOrientation(rawA)
+        let polyB = ensurePositiveOrientation(rawB)
+        let aBounds = boundingRect(of: polyA)
+        let bBounds = boundingRect(of: polyB)
+        if !aBounds.insetBy(dx: -1e-2, dy: -1e-2).intersects(bBounds) {
+            return nil
+        }
+
+        let an = polyA.count
+        let bn = polyB.count
+        var aParams: [[Double]] = Array(repeating: [0.0, 1.0], count: an)
+        var bParams: [[Double]] = Array(repeating: [0.0, 1.0], count: bn)
+        var hadCrossing = false
+
+        for i in 0..<an {
+            let a1 = polyA[i], a2 = polyA[(i + 1) % an]
+            for j in 0..<bn {
+                let b1 = polyB[j], b2 = polyB[(j + 1) % bn]
+                if let (t, u) = segmentIntersectionParams(a1, a2, b1, b2) {
+                    aParams[i].append(t)
+                    bParams[j].append(u)
+                    if (t > 1e-5 && t < 1.0 - 1e-5) || (u > 1e-5 && u < 1.0 - 1e-5) {
+                        hadCrossing = true
+                    }
+                } else {
+                    if let t = pointParamOnSegment(b1, a1, a2) { aParams[i].append(t); hadCrossing = true }
+                    if let t = pointParamOnSegment(b2, a1, a2) { aParams[i].append(t); hadCrossing = true }
+                    if let u = pointParamOnSegment(a1, b1, b2) { bParams[j].append(u); hadCrossing = true }
+                    if let u = pointParamOnSegment(a2, b1, b2) { bParams[j].append(u); hadCrossing = true }
+                }
+            }
+        }
+
+        if !hadCrossing {
+            if polyA.allSatisfy({ pointInPolygon($0, polyB) }) { return polyB }
+            if polyB.allSatisfy({ pointInPolygon($0, polyA) }) { return polyA }
+            return nil
+        }
+
+        var rawEdges: [(Vec2, Vec2)] = []
+        for i in 0..<an {
+            let a = polyA[i], b = polyA[(i + 1) % an]
+            let params = sortedUniqueParams(aParams[i])
+            for k in 0..<(params.count - 1) {
+                let p0 = lerp(a, b, params[k])
+                let p1 = lerp(a, b, params[k + 1])
+                guard p0.distance(to: p1) > 1e-4 else { continue }
+                let mid = (p0 + p1) * 0.5
+                let bDist = distanceToPolygonBoundary(mid, polyB)
+                if bDist > 1e-4 {
+                    if !pointInPolygon(mid, polyB) { rawEdges.append((p0, p1)) }
+                } else if hasCoincidentClipEdgeSameDirection(p0: p0, p1: p1, clip: polyB) {
+                    rawEdges.append((p0, p1))
+                }
+            }
+        }
+        for j in 0..<bn {
+            let a = polyB[j], b = polyB[(j + 1) % bn]
+            let params = sortedUniqueParams(bParams[j])
+            for k in 0..<(params.count - 1) {
+                let p0 = lerp(a, b, params[k])
+                let p1 = lerp(a, b, params[k + 1])
+                guard p0.distance(to: p1) > 1e-4 else { continue }
+                let mid = (p0 + p1) * 0.5
+                if distanceToPolygonBoundary(mid, polyA) > 1e-4 && !pointInPolygon(mid, polyA) {
+                    rawEdges.append((p0, p1))
+                }
+            }
+        }
+        guard !rawEdges.isEmpty else { return nil }
+
+        var vertices: [Vec2] = []
+        func vertexIndex(for p: Vec2) -> Int {
+            for idx in vertices.indices where vertices[idx].distance(to: p) <= 1e-3 {
+                return idx
+            }
+            vertices.append(p)
+            return vertices.count - 1
+        }
+        var edges: [DirectedSeg] = []
+        for (p0, p1) in rawEdges {
+            let u = vertexIndex(for: p0)
+            let v = vertexIndex(for: p1)
+            if u != v { edges.append(DirectedSeg(u: u, v: v)) }
+        }
+        var keepEdge = Array(repeating: true, count: edges.count)
+        for i in edges.indices where keepEdge[i] {
+            for j in (i + 1)..<edges.count where keepEdge[j] {
+                if edges[i].u == edges[j].v && edges[i].v == edges[j].u {
+                    keepEdge[i] = false
+                    keepEdge[j] = false
+                    break
+                }
+            }
+        }
+        edges = edges.indices.compactMap { keepEdge[$0] ? edges[$0] : nil }
+        guard !edges.isEmpty else { return nil }
+
+        var outgoing: [[Int]] = Array(repeating: [], count: vertices.count)
+        var inDeg = Array(repeating: 0, count: vertices.count)
+        for (idx, e) in edges.enumerated() {
+            outgoing[e.u].append(idx)
+            inDeg[e.v] += 1
+        }
+        for v in vertices.indices where outgoing[v].count != inDeg[v] {
+            return nil
+        }
+
+        var used = Array(repeating: false, count: edges.count)
+        var bestOuter: [Vec2]?
+        var bestArea = 4.0
+
+        for startEdgeIdx in edges.indices where !used[startEdgeIdx] {
+            var cycle: [Vec2] = []
+            var currEdgeIdx = startEdgeIdx
+            var guardCount = 0
+            var closed = false
+            while guardCount <= edges.count {
+                guardCount += 1
+                used[currEdgeIdx] = true
+                let e = edges[currEdgeIdx]
+                cycle.append(vertices[e.u])
+                if e.v == edges[startEdgeIdx].u {
+                    closed = true
+                    break
+                }
+                let inDir = (vertices[e.v] - vertices[e.u]).normalized()
+                let candidates = outgoing[e.v].filter { !used[$0] }
+                guard let nextEdgeIdx = pickSharpestInteriorEdge(
+                    from: e.v,
+                    inDir: inDir,
+                    candidates: candidates,
+                    edges: edges,
+                    vertices: vertices
+                ) else { break }
+                currEdgeIdx = nextEdgeIdx
+            }
+            if closed, cycle.count >= 3 {
+                let a = signedArea(cycle)
+                if a > bestArea {
+                    bestArea = a
+                    bestOuter = cycle
+                }
+            }
+        }
+        return bestOuter
     }
 
     private static func pickSharpestInteriorEdge(

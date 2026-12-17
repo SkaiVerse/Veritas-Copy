@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
-public struct VeritasThemePalette {
+public struct VeritasThemePalette: Equatable {
     public let id: VeritasThemeID
     public let isDark: Bool
     public let sidebarBackground: Color

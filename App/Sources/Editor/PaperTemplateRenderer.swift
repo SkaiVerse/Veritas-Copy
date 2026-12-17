@@ -122,6 +122,7 @@ public struct PaperCanvasUnderlayView: View {
                         let screenOrigin = viewport.canvasToView(Vec2(0, cumulativeY))
                         let screenW = CGFloat(page.width) * viewport.zoom
                         let screenH = CGFloat(page.height) * viewport.zoom
+                        if screenOrigin.y > size.height { break }
                         let pageRect = CGRect(x: screenOrigin.x, y: screenOrigin.y, width: screenW, height: screenH)
 
                         if pageRect.intersects(CGRect(origin: .zero, size: size)) {
@@ -1135,7 +1136,7 @@ public struct PaperCanvasUnderlayView: View {
                 inner.translateBy(x: -rect.width * 0.5, y: -rect.height * 0.5)
 
                 if let fill = resolvedFillRGBA, shape.isOpenOutline != true {
-                    inner.fill(path, with: .color(Color(rgba: fill)))
+                    inner.fill(path, with: .color(Color(rgba: fill)), style: FillStyle(eoFill: true))
                 }
                 if shape.strokeWidth > 0 {
                     let style = StrokeStyle(
@@ -1169,7 +1170,7 @@ public struct PaperCanvasUnderlayView: View {
                     let inset = min(localRect.width * 0.16, 10 * viewport.zoom)
                     let textRect = localRect.insetBy(dx: inset, dy: max(4, inset * 0.8))
                     if textRect.width > 8 && textRect.height > 8 {
-                        inner.clip(to: path)
+                        inner.clip(to: path, style: FillStyle(eoFill: true))
                         let styledText = Text(label)
                             .font(.system(size: max(0.5, 14 * viewport.zoom), weight: .medium))
                             .foregroundColor(textCol)
@@ -1240,6 +1241,16 @@ public struct PaperCanvasUnderlayView: View {
 
     public static func shapePath(for shape: ShapeObject, in rect: CGRect, zoom: CGFloat = 1.0) -> Path {
         let isOpen = (shape.isOpenOutline == true)
+        func appendHoles(to path: inout Path) {
+            guard !isOpen, let holes = shape.customHoles, !holes.isEmpty else { return }
+            for hole in holes where hole.count >= 3 {
+                path.move(to: CGPoint(x: rect.minX + hole[0].x * rect.width, y: rect.minY + hole[0].y * rect.height))
+                for v in hole.dropFirst() {
+                    path.addLine(to: CGPoint(x: rect.minX + v.x * rect.width, y: rect.minY + v.y * rect.height))
+                }
+                path.closeSubpath()
+            }
+        }
         if let verts = shape.customVertices, verts.count >= (isOpen ? 2 : 3) {
             var poly = Path()
             poly.move(to: CGPoint(x: rect.minX + verts[0].x * rect.width, y: rect.minY + verts[0].y * rect.height))
@@ -1248,6 +1259,7 @@ public struct PaperCanvasUnderlayView: View {
             }
             if !isOpen {
                 poly.closeSubpath()
+                appendHoles(to: &poly)
             }
             return poly
         }
@@ -1508,36 +1520,106 @@ public struct TapeCanvasOverlayView: View {
     }
 }
 
+/// Separate pattern-only layer stored without stroke/modifiedAt dependencies so
+/// committing ink strokes never forces SwiftUI to re-draw 300+ page backgrounds.
+public struct PaperPatternUnderlayView: View, Equatable {
+    public let layoutMode: CanvasLayoutMode
+    public let paperColor: PaperColor
+    public let paperPattern: PaperTemplatePattern
+    public let narrowMargins: Bool
+    public let pages: [VeritasPage]
+    public let viewport: CanvasViewportTransform
+
+    public init(document: VeritasDocument, viewport: CanvasViewportTransform) {
+        self.layoutMode = document.layoutMode
+        self.paperColor = document.paperColor
+        self.paperPattern = document.paperPattern
+        self.narrowMargins = document.narrowMargins
+        self.pages = document.pages
+        self.viewport = viewport
+    }
+
+    public var body: some View {
+        let isDark = paperColor.isDarkPaper
+        let patternColor = Color(rgba: paperColor.patternColor)
+        Canvas { ctx, size in
+            if layoutMode == .whiteboard {
+                PaperCanvasUnderlayView.drawInfiniteDotOrPattern(
+                    in: &ctx,
+                    size: size,
+                    pattern: paperPattern,
+                    viewport: viewport,
+                    patternColor: patternColor,
+                    isDark: isDark,
+                    narrowMargins: narrowMargins
+                )
+            } else {
+                var cumulativeY = 0.0
+                for page in pages {
+                    let screenOrigin = viewport.canvasToView(Vec2(0, cumulativeY))
+                    let screenH = CGFloat(page.height) * viewport.zoom
+                    if screenOrigin.y > size.height { break }
+                    if screenOrigin.y + screenH >= 0, page.pdfAssetFilename == nil {
+                        let pageRect = CGRect(
+                            x: screenOrigin.x,
+                            y: screenOrigin.y,
+                            width: CGFloat(page.width) * viewport.zoom,
+                            height: screenH
+                        )
+                        PaperCanvasUnderlayView.drawPagePattern(
+                            in: &ctx,
+                            rect: pageRect,
+                            pattern: paperPattern,
+                            zoom: viewport.zoom,
+                            patternColor: patternColor,
+                            isDark: isDark,
+                            marginNarrow: narrowMargins
+                        )
+                    }
+                    cumulativeY += page.height + VeritasPageLayout.gap
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .transaction { $0.animation = nil }
+    }
+}
+
 /// Separate opaque paper backing layer placed BEHIND imported PDF pages so PDFs are never covered.
-public struct PaperBackgroundFillLayer: View {
-    public let document: VeritasDocument
+public struct PaperBackgroundFillLayer: View, Equatable {
+    public let layoutMode: CanvasLayoutMode
+    public let paperColor: PaperColor
+    public let pages: [VeritasPage]
     public let palette: VeritasThemePalette
     public let viewport: CanvasViewportTransform
 
     public init(document: VeritasDocument, palette: VeritasThemePalette, viewport: CanvasViewportTransform) {
-        self.document = document
+        self.layoutMode = document.layoutMode
+        self.paperColor = document.paperColor
+        self.pages = document.pages
         self.palette = palette
         self.viewport = viewport
     }
 
     private var effectivePaperBackground: Color {
-        Color(rgba: document.paperColor.lightColor)
+        Color(rgba: paperColor.lightColor)
     }
 
     public var body: some View {
         Canvas { ctx, size in
             ctx.fill(
                 Path(CGRect(origin: .zero, size: size)),
-                with: .color(document.layoutMode == .whiteboard ? effectivePaperBackground : palette.libraryBackground)
+                with: .color(layoutMode == .whiteboard ? effectivePaperBackground : palette.libraryBackground)
             )
-            if document.layoutMode != .whiteboard {
+            if layoutMode != .whiteboard {
                 var cumulativeY = 0.0
-                for page in document.pages {
+                for page in pages {
                     let screenOrigin = viewport.canvasToView(Vec2(0, cumulativeY))
-                    let screenW = CGFloat(page.width) * viewport.zoom
                     let screenH = CGFloat(page.height) * viewport.zoom
-                    let pageRect = CGRect(x: screenOrigin.x, y: screenOrigin.y, width: screenW, height: screenH)
-                    if pageRect.intersects(CGRect(origin: .zero, size: size)) {
+                    if screenOrigin.y > size.height { break }
+                    if screenOrigin.y + screenH >= 0 {
+                        let screenW = CGFloat(page.width) * viewport.zoom
+                        let pageRect = CGRect(x: screenOrigin.x, y: screenOrigin.y, width: screenW, height: screenH)
                         ctx.fill(Path(pageRect), with: .color(effectivePaperBackground))
                     }
                     cumulativeY += page.height + VeritasPageLayout.gap
@@ -1554,34 +1636,40 @@ public struct PaperBackgroundFillLayer: View {
 /// It is layered ABOVE imported PDF pages so the page change stays visible even
 /// when a PDF covers the page edge, and kept deliberately subtle — just enough
 /// to see where one page ends and the next begins.
-public struct PageBoundaryOverlay: View {
-    public let document: VeritasDocument
+public struct PageBoundaryOverlay: View, Equatable {
+    public let layoutMode: CanvasLayoutMode
+    public let paperColor: PaperColor
+    public let pages: [VeritasPage]
     public let palette: VeritasThemePalette
     public let viewport: CanvasViewportTransform
 
     public init(document: VeritasDocument, palette: VeritasThemePalette, viewport: CanvasViewportTransform) {
-        self.document = document
+        self.layoutMode = document.layoutMode
+        self.paperColor = document.paperColor
+        self.pages = document.pages
         self.palette = palette
         self.viewport = viewport
     }
 
     private var seamColor: Color {
-        palette.accentBlue.opacity(document.paperColor.isDarkPaper ? 0.40 : 0.28)
+        palette.accentBlue.opacity(paperColor.isDarkPaper ? 0.40 : 0.28)
     }
 
     public var body: some View {
         Canvas { ctx, size in
-            guard document.layoutMode == .seamless || document.layoutMode == .singlePage,
-                  !document.pages.isEmpty else { return }
+            guard layoutMode == .seamless || layoutMode == .singlePage,
+                  !pages.isEmpty else { return }
             let viewBounds = CGRect(origin: .zero, size: size).insetBy(dx: -4, dy: -4)
             var cumulativeY = 0.0
-            for (idx, page) in document.pages.enumerated() {
+            for (idx, page) in pages.enumerated() {
                 let origin = viewport.canvasToView(Vec2(0, cumulativeY))
+                let height = CGFloat(page.height) * viewport.zoom
+                if origin.y > viewBounds.maxY { break }
                 let rect = CGRect(
                     x: origin.x,
                     y: origin.y,
                     width: CGFloat(page.width) * viewport.zoom,
-                    height: CGFloat(page.height) * viewport.zoom
+                    height: height
                 )
                 cumulativeY += page.height + VeritasPageLayout.gap
 
@@ -1592,7 +1680,7 @@ public struct PageBoundaryOverlay: View {
 
                 // Interior seam: the shared edge with the next page, drawn a
                 // touch stronger so the page change is easy to spot.
-                if idx < document.pages.count - 1 {
+                if idx < pages.count - 1 {
                     var seam = Path()
                     seam.move(to: CGPoint(x: rect.minX, y: rect.maxY))
                     seam.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))

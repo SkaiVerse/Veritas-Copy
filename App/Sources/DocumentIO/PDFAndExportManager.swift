@@ -2485,6 +2485,15 @@ public enum PDFAndExportManager {
             }
             if !isOpen {
                 path.closeSubpath()
+                if let holes = shape.customHoles, !holes.isEmpty {
+                    for hole in holes where hole.count >= 3 {
+                        path.move(to: CGPoint(x: r.minX + hole[0].x * r.width, y: r.minY + hole[0].y * r.height))
+                        for hv in hole.dropFirst() {
+                            path.addLine(to: CGPoint(x: r.minX + hv.x * r.width, y: r.minY + hv.y * r.height))
+                        }
+                        path.closeSubpath()
+                    }
+                }
             }
         } else {
             switch shape.kind {
@@ -2621,7 +2630,7 @@ public enum PDFAndExportManager {
                 )
                 : fill
             cg.setFillColor(UIColor(rgba: resolvedFill).cgColor)
-            cg.fillPath()
+            cg.fillPath(using: .evenOdd)
         }
         if shape.strokeWidth > 0 {
             cg.addPath(path)

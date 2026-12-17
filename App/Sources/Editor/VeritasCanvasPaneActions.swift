@@ -200,6 +200,12 @@ extension VeritasCanvasPaneView {
         handlers.receiveLinkedExcerptDrop = { payload, dropCanvasPt in
             receiveLinkedExcerptPayload(payload, canvasDropPoint: dropCanvasPt)
         }
+        handlers.currentViewport = {
+            viewport
+        }
+        handlers.visibleCanvasCenter = {
+            visibleCanvasCenterPoint(size: containerSize)
+        }
         commandBus.setHandlers(for: paneRole, handlers, registrationID: commandBusRegistrationID)
     }
 
@@ -1068,16 +1074,18 @@ extension VeritasCanvasPaneView {
                 shapeStrokePopoverEditor(shapeID: shapeID)
             }
 
-            // 4. Edit Text inside Shape
-            Button {
-                if let shape { editingShapeLabelID = shape.id }
-            } label: {
-                Image(systemName: "textformat.abc")
-                    .font(.system(size: 16, weight: .medium))
-                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
-                    .contentShape(Rectangle())
+            // 4. Edit Text inside Shape (complete shapes only)
+            if let shape, shape.canHoldShapeLabelText {
+                Button {
+                    editingShapeLabelID = shape.id
+                } label: {
+                    Image(systemName: "textformat.abc")
+                        .font(.system(size: 16, weight: .medium))
+                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
 
             // 5. Duplicate Shape
             Button {
@@ -1114,6 +1122,9 @@ extension VeritasCanvasPaneView {
                     if let verts = document.shapes[i].customVertices {
                         document.shapes[i].customVertices = verts.map { Vec2(1.0 - $0.x, $0.y) }
                     }
+                    if let holes = document.shapes[i].customHoles {
+                        document.shapes[i].customHoles = holes.map { $0.map { Vec2(1.0 - $0.x, $0.y) } }
+                    }
                     document.shapes[i].rotation = -document.shapes[i].rotation
                     document.modifiedAt = Date()
                     onSaveDocument(document)
@@ -1123,6 +1134,9 @@ extension VeritasCanvasPaneView {
                     pushUndoSnapshot()
                     if let verts = document.shapes[i].customVertices {
                         document.shapes[i].customVertices = verts.map { Vec2($0.x, 1.0 - $0.y) }
+                    }
+                    if let holes = document.shapes[i].customHoles {
+                        document.shapes[i].customHoles = holes.map { $0.map { Vec2($0.x, 1.0 - $0.y) } }
                     }
                     document.shapes[i].rotation = .pi - document.shapes[i].rotation
                     document.modifiedAt = Date()
@@ -1558,6 +1572,9 @@ extension VeritasCanvasPaneView {
         pushUndoSnapshot()
         document.shapes[idx].kind = kind
         document.shapes[idx].customVertices = nil
+        document.shapes[idx].customHoles = nil
+        document.shapes[idx].isOpenOutline = nil
+        document.shapes[idx].isPartiallyErased = nil
         document.shapes[idx].polygonSides = sides
         document.shapes[idx].cornerRadius = (kind == .orthogonalArrow && cornerRadius <= 0)
             ? OrthogonalConnectorRouter.defaultCornerRadius
@@ -2536,7 +2553,7 @@ extension VeritasCanvasPaneView {
             .buttonStyle(.plain)
             .help("Change shape")
 
-            if let currentShape = document.shapes.first(where: { $0.id == single.id }), !currentShape.isConnectorLike {
+            if let currentShape = document.shapes.first(where: { $0.id == single.id }), currentShape.canHoldShapeLabelText {
                 Button {
                     focusPane()
                     selectedTextBoxID = nil
@@ -4040,6 +4057,7 @@ extension VeritasCanvasPaneView {
         var result: [Int] = []
         var top = 0.0
         for (idx, page) in document.pages.enumerated() {
+            if top >= bounds.maxY { break }
             let bottom = top + page.height
             if bounds.maxY > top && bounds.minY < bottom {
                 result.append(idx)
@@ -4143,6 +4161,13 @@ extension VeritasCanvasPaneView {
                     var updated = pieces[0]
                     updated.id = shape.id
                     updated.groupID = shape.groupID
+                    if let pid = shape.parentStickerID,
+                       let st = document.stickers.first(where: { $0.id == pid }),
+                       StickerMiniCanvasAttachmentHelper.stickerOverlapsBounds(updated.rect, rotation: updated.rotation, sticker: st) {
+                        updated.parentStickerID = pid
+                    } else {
+                        updated.parentStickerID = nil
+                    }
                     document.shapes[idx] = updated
                 } else {
                     document.shapes.remove(at: idx)
@@ -4826,17 +4851,26 @@ extension VeritasCanvasPaneView {
                     layoutMode: document.layoutMode
                 )
                 UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
+                lassoCommittedShapeOverrides[shapeID] = document.shapes[idx]
+                liveShapeTransform = nil
                 document.modifiedAt = Date()
             }
             onSaveDocument(document)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                if let ov = lassoCommittedShapeOverrides[shapeID],
+                   let cur = document.shapes.first(where: { $0.id == shapeID }),
+                   abs(cur.rect.x - ov.rect.x) < 1e-4 &&
+                   abs(cur.rect.y - ov.rect.y) < 1e-4 &&
+                   abs(cur.rotation - ov.rotation) < 1e-4 {
+                    lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+                }
+            }
         }
         shapeDragStartRect = nil
         shapeDragStartVertices = nil
         shapeRotateStartAngle = nil
-        DispatchQueue.main.async {
-            if shapeDragStartRect == nil && shapeRotateStartAngle == nil && liveShapeTransform?.id == shapeID {
-                liveShapeTransform = nil
-            }
+        if liveShapeTransform?.id == shapeID {
+            liveShapeTransform = nil
         }
     }
 
@@ -5547,6 +5581,9 @@ extension VeritasCanvasPaneView {
             }
             if let verts = document.shapes[i].customVertices {
                 document.shapes[i].customVertices = verts.map { horizontal ? Vec2(1.0 - $0.x, $0.y) : Vec2($0.x, 1.0 - $0.y) }
+            }
+            if let holes = document.shapes[i].customHoles {
+                document.shapes[i].customHoles = holes.map { $0.map { horizontal ? Vec2(1.0 - $0.x, $0.y) : Vec2($0.x, 1.0 - $0.y) } }
             }
             document.shapes[i].rotation = horizontal ? -document.shapes[i].rotation : (.pi - document.shapes[i].rotation)
         }
@@ -7577,8 +7614,28 @@ extension VeritasCanvasPaneView {
                         if isSel {
                             Color.white.opacity(0.001)
                                 .contentShape(Rectangle())
+                                .onTapGesture(count: 2, coordinateSpace: .named(paneRole.coordinateSpaceName)) { point in
+                                    focusPane()
+                                    handleFingerDoubleTapOnCanvas(at: viewport.viewToCanvas(point))
+                                }
+                                .onTapGesture {
+                                    focusPane()
+                                    selectedWhiteboardPDFPageID = nil
+                                }
+                                .simultaneousGesture(
+                                    LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
+                                        .onEnded { _ in
+                                            guard !VeritasFingerModifierTracker.shared.isShiftHeld else { return }
+                                            focusPane()
+                                            selectedWhiteboardPDFPageID = page.id
+                                            longPressCanvasMenuPoint = Vec2(
+                                                baseRect.midX,
+                                                max(baseRect.y + 32, baseRect.midY - min(baseRect.height * 0.2, 60))
+                                            )
+                                        }
+                                )
                                 .gesture(
-                                    DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                                    DragGesture(minimumDistance: 4, coordinateSpace: .named(paneRole.coordinateSpaceName))
                                         .onChanged { val in
                                             focusPane()
                                             if pdfDragStartRect == nil {
@@ -7617,21 +7674,6 @@ extension VeritasCanvasPaneView {
                                             }
                                         }
                                 )
-                                .simultaneousGesture(
-                                    LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
-                                        .onEnded { _ in
-                                            focusPane()
-                                            selectedWhiteboardPDFPageID = page.id
-                                            longPressCanvasMenuPoint = Vec2(
-                                                baseRect.midX,
-                                                max(baseRect.y + 32, baseRect.midY - min(baseRect.height * 0.2, 60))
-                                            )
-                                        }
-                                )
-                                .onTapGesture {
-                                    focusPane()
-                                    selectedWhiteboardPDFPageID = nil
-                                }
                         }
 
                         if isSel {

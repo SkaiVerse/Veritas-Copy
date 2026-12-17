@@ -470,9 +470,22 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.existingTapes = existingTapes
         canvas.layoutMode = layoutMode
         canvas.basePageWidth = basePageWidth
-        canvas.canvasContentHeight = (layoutMode == .whiteboard || layoutMode == .textDocument)
-            ? 0
-            : VeritasPageLayout.contentHeight(pages: document.pages)
+        if coordinator.lastCachedPagesDocID != document.id ||
+            coordinator.lastCachedPagesLayoutMode != document.layoutMode ||
+            coordinator.lastCachedPagesStructureNonce != structureNonce ||
+            coordinator.cachedPages != document.pages {
+            coordinator.cachedPagesDocID = document.id
+            coordinator.cachedPagesLayoutMode = document.layoutMode
+            coordinator.cachedPagesStructureNonce = structureNonce
+            coordinator.cachedPages = document.pages
+            coordinator.cachedContentHeight = (layoutMode == .whiteboard || layoutMode == .textDocument)
+                ? 0
+                : VeritasPageLayout.contentHeight(pages: document.pages)
+            coordinator.cachedPDFPageIndices = document.layoutMode == .whiteboard
+                ? []
+                : Set(document.pages.indices.filter { document.pages[$0].pdfAssetFilename != nil })
+        }
+        canvas.canvasContentHeight = coordinator.cachedContentHeight
         canvas.activeRulerGeometry = activeRulerGeometry
         canvas.activeCompassGeometry = activeCompassGeometry
         canvas.calibrationPreset = calibrationPreset
@@ -492,9 +505,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             let isPaperDark = document.paperColor.isDarkPaper
             // Only paged layouts map a stroke's pageIndex to a real PDF-backed page; `.whiteboard` always
             // reports page 0, so feeding it here would stop adapting every stroke on a dark whiteboard.
-            let pdfPageIndices: Set<Int> = document.layoutMode == .whiteboard
-                ? []
-                : Set(document.pages.indices.filter { document.pages[$0].pdfAssetFilename != nil })
+            let pdfPageIndices = coordinator.cachedPDFPageIndices
             let structureChanged = coordinator.lastStructureNonce != structureNonce
             let liveInkChanged = coordinator.lastLiveInkNonce != liveInkNonce
             let needsRedraw = (
@@ -566,6 +577,12 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         var lastAudioHighlight: Double? = nil
         var lastStructureNonce: Int = 0
         var lastLiveInkNonce: Int = 0
+        var lastCachedPagesDocID: UUID?
+        var lastCachedPagesLayoutMode: CanvasLayoutMode?
+        var lastCachedPagesStructureNonce: Int = -1
+        var cachedPages: [VeritasPage] = []
+        var cachedContentHeight: Double = 0
+        var cachedPDFPageIndices: Set<Int> = []
 
         init(parent: InkCanvasViewRepresentable) {
             self.parent = parent
@@ -730,7 +747,16 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
 
     func updateUIView(_ uiView: PDFCanvasHostView, context: Context) {
         let pageSig = document.pages.map {
-            "\($0.id.uuidString)|\($0.pdfAssetFilename ?? "")|\($0.pdfPageIndex ?? -1)|\($0.originX ?? 0)|\($0.originY ?? 0)|\($0.width)|\($0.height)|\($0.rotationDegrees)"
+            PDFPageLayoutKey(
+                id: $0.id,
+                pdfAssetFilename: $0.pdfAssetFilename,
+                pdfPageIndex: $0.pdfPageIndex,
+                originX: $0.originX,
+                originY: $0.originY,
+                width: $0.width,
+                height: $0.height,
+                rotationDegrees: $0.rotationDegrees
+            )
         }
         let effectiveLassoTranslation = lassoShiftedPDFPageIDs.isEmpty ? Vec2.zero : lassoDragTranslation
         let c = context.coordinator
@@ -769,10 +795,21 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
         }
     }
 
+    struct PDFPageLayoutKey: Equatable {
+        let id: UUID
+        let pdfAssetFilename: String?
+        let pdfPageIndex: Int?
+        let originX: Double?
+        let originY: Double?
+        let width: Double
+        let height: Double
+        let rotationDegrees: Double
+    }
+
     final class Coordinator {
         var lastDocID: UUID?
         var lastLayoutMode: CanvasLayoutMode?
-        var lastPagesSignature: [String] = []
+        var lastPagesSignature: [PDFPageLayoutKey] = []
         var lastViewport = CanvasViewportTransform()
         var lastAssetDir: URL?
         var lastLiveID: UUID?
@@ -813,9 +850,84 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
             return c
         }()
 
+        private static let pdfRenderQueue = DispatchQueue(label: "com.veritas.pdf.bgrender", qos: .userInitiated)
+        private static let bgStateLock = NSLock()
+        private static var bgInFlightKeys: Set<String> = []
+        private static var bgPDFDocs: [String: PDFDocument] = [:]
+        private static var bgPDFDocOrder: [String] = []
+
+        private static func cachedBackgroundPDFDocument(url: URL) -> PDFDocument? {
+            let path = url.path
+            if let existing = bgPDFDocs[path] {
+                return existing
+            }
+            guard let loaded = PDFDocument(url: url) else { return nil }
+            if bgPDFDocOrder.count >= 4 {
+                let oldest = bgPDFDocOrder.removeFirst()
+                bgPDFDocs.removeValue(forKey: oldest)
+            }
+            bgPDFDocs[path] = loaded
+            bgPDFDocOrder.append(path)
+            return loaded
+        }
+
+        private func scheduleAsyncPDFRender(
+            pdfURL: URL,
+            pdfIdx: Int,
+            exactKey: String,
+            latestKey: String,
+            bucketPx: Int
+        ) {
+            Self.bgStateLock.lock()
+            let alreadyQueued = Self.bgInFlightKeys.contains(exactKey)
+            if !alreadyQueued {
+                Self.bgInFlightKeys.insert(exactKey)
+            }
+            Self.bgStateLock.unlock()
+            guard !alreadyQueued else { return }
+
+            Self.pdfRenderQueue.async { [weak self] in
+                defer {
+                    Self.bgStateLock.lock()
+                    Self.bgInFlightKeys.remove(exactKey)
+                    Self.bgStateLock.unlock()
+                }
+                guard let pdfDoc = Self.cachedBackgroundPDFDocument(url: pdfURL),
+                      let pdfPage = pdfDoc.page(at: pdfIdx) else { return }
+                let crop = pdfPage.bounds(for: .cropBox)
+                let isRotated = (pdfPage.rotation % 180 != 0)
+                let uprightW = max(1, isRotated ? crop.height : crop.width)
+                let uprightH = max(1, isRotated ? crop.width : crop.height)
+                let aspect = uprightH / uprightW
+                let renderW = uprightW >= uprightH ? CGFloat(bucketPx) : max(64, CGFloat(bucketPx) / aspect)
+                let renderH = uprightW >= uprightH ? max(64, CGFloat(bucketPx) * aspect) : CGFloat(bucketPx)
+                let renderSize = CGSize(width: renderW, height: renderH)
+
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1.0
+                format.opaque = true
+                let renderer = UIGraphicsImageRenderer(size: renderSize, format: format)
+                let rendered = renderer.image { ctx in
+                    let rcg = ctx.cgContext
+                    rcg.setFillColor(UIColor.white.cgColor)
+                    rcg.fill(CGRect(origin: .zero, size: renderSize))
+                    rcg.translateBy(x: 0, y: renderH)
+                    rcg.scaleBy(x: renderW / uprightW, y: -(renderH / uprightH))
+                    pdfPage.draw(with: .cropBox, to: rcg)
+                }
+                let cost = Int(renderW * renderH * 4)
+                Self.renderedPageCache.setObject(rendered, forKey: exactKey as NSString, cost: cost)
+                Self.latestPageCache.setObject(rendered, forKey: latestKey as NSString, cost: cost)
+                DispatchQueue.main.async {
+                    self?.setNeedsDisplay()
+                }
+            }
+        }
+
         override func draw(_ rect: CGRect) {
             guard let document, let assetDirectory, let cg = UIGraphicsGetCurrentContext() else { return }
 
+            let visibleCanvas = viewport.visibleCanvasRect(viewSize: bounds.size)
             var cumulativeY = 0.0
             for page in document.pages {
                 let pageOrigin: Vec2
@@ -841,6 +953,11 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                         pageH = page.height
                     }
                 } else {
+                    if cumulativeY > visibleCanvas.maxY { break }
+                    if cumulativeY + page.height < visibleCanvas.minY {
+                        cumulativeY += page.height + VeritasPageLayout.gap
+                        continue
+                    }
                     pageOrigin = Vec2(0.0, cumulativeY)
                     pageW = page.width
                     pageH = page.height
@@ -853,40 +970,50 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                 if pageRect.intersects(bounds),
                    let filename = page.pdfAssetFilename,
                    let pdfIdx = page.pdfPageIndex {
-                    let pdfDoc: PDFDocument?
-                    if let cached = cachedPDFDocs[filename] {
-                        pdfDoc = cached
-                    } else {
-                        let pdfURL = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
-                        let loaded = PDFDocument(url: pdfURL)
-                        if loaded == nil {
-                            AppLogManager.shared.log(.error, category: "PDF", "Failed loading PDFDocument at \(pdfURL.path)")
+                    let pdfURL = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
+                    let scale = max(contentScaleFactor, window?.screen.scale ?? 2.0)
+                    let maxPxDim = max(max(64.0, pageRect.width * scale), max(64.0, pageRect.height * scale))
+                    let bucketPx = min(1800, max(512, Int(ceil(maxPxDim / 256.0)) * 256))
+                    let exactKeyStr = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|\(bucketPx)"
+                    let latestKeyStr = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|latest"
+                    let exactKey = exactKeyStr as NSString
+                    let latestKey = latestKeyStr as NSString
+
+                    let isActivelyTransforming = (liveWhiteboardPDFTransform?.id == page.id) ||
+                        lassoShiftedPDFPageIDs.contains(page.id)
+
+                    var bitmap: UIImage?
+                    if let exact = Self.renderedPageCache.object(forKey: exactKey) {
+                        bitmap = exact
+                    } else if let fastReuse = Self.latestPageCache.object(forKey: latestKey) {
+                        bitmap = fastReuse
+                        if !isActivelyTransforming {
+                            scheduleAsyncPDFRender(
+                                pdfURL: pdfURL,
+                                pdfIdx: pdfIdx,
+                                exactKey: exactKeyStr,
+                                latestKey: latestKeyStr,
+                                bucketPx: bucketPx
+                            )
                         }
-                        cachedPDFDocs[filename] = loaded
-                        pdfDoc = loaded
-                    }
-
-                    if let pdfPage = pdfDoc?.page(at: pdfIdx) {
-                        let crop = pdfPage.bounds(for: .cropBox)
-                        let isRotated = (pdfPage.rotation % 180 != 0)
-                        let uprightW = max(1, isRotated ? crop.height : crop.width)
-                        let uprightH = max(1, isRotated ? crop.width : crop.height)
-
-                        let scale = max(contentScaleFactor, window?.screen.scale ?? 2.0)
-                        let maxPxDim = max(max(64.0, pageRect.width * scale), max(64.0, pageRect.height * scale))
-                        let bucketPx = min(1800, max(512, Int(ceil(maxPxDim / 256.0)) * 256))
-                        let exactKey = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|\(bucketPx)" as NSString
-                        let latestKey = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|latest" as NSString
-
-                        let isActivelyTransforming = (liveWhiteboardPDFTransform?.id == page.id) ||
-                            lassoShiftedPDFPageIDs.contains(page.id)
-
-                        let bitmap: UIImage?
-                        if let exact = Self.renderedPageCache.object(forKey: exactKey) {
-                            bitmap = exact
-                        } else if isActivelyTransforming, let fastReuse = Self.latestPageCache.object(forKey: latestKey) {
-                            bitmap = fastReuse
+                    } else {
+                        let pdfDoc: PDFDocument?
+                        if let cached = cachedPDFDocs[filename] {
+                            pdfDoc = cached
                         } else {
+                            let loaded = PDFDocument(url: pdfURL)
+                            if loaded == nil {
+                                AppLogManager.shared.log(.error, category: "PDF", "Failed loading PDFDocument at \(pdfURL.path)")
+                            }
+                            cachedPDFDocs[filename] = loaded
+                            pdfDoc = loaded
+                        }
+
+                        if let pdfPage = pdfDoc?.page(at: pdfIdx) {
+                            let crop = pdfPage.bounds(for: .cropBox)
+                            let isRotated = (pdfPage.rotation % 180 != 0)
+                            let uprightW = max(1, isRotated ? crop.height : crop.width)
+                            let uprightH = max(1, isRotated ? crop.width : crop.height)
                             let aspect = uprightH / uprightW
                             let renderW = uprightW >= uprightH ? CGFloat(bucketPx) : max(64, CGFloat(bucketPx) / aspect)
                             let renderH = uprightW >= uprightH ? max(64, CGFloat(bucketPx) * aspect) : CGFloat(bucketPx)
@@ -908,17 +1035,17 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                             Self.latestPageCache.setObject(rendered, forKey: latestKey, cost: cost)
                             bitmap = rendered
                         }
+                    }
 
-                        if let bitmap {
-                            cg.saveGState()
-                            cg.setBlendMode(.normal)
-                            cg.setAlpha(1.0)
-                            cg.clip(to: pageRect)
-                            UIColor.white.setFill()
-                            cg.fill(pageRect)
-                            bitmap.draw(in: pageRect)
-                            cg.restoreGState()
-                        }
+                    if let bitmap {
+                        cg.saveGState()
+                        cg.setBlendMode(.normal)
+                        cg.setAlpha(1.0)
+                        cg.clip(to: pageRect)
+                        UIColor.white.setFill()
+                        cg.fill(pageRect)
+                        bitmap.draw(in: pageRect)
+                        cg.restoreGState()
                     }
                 }
                 cumulativeY += page.height + VeritasPageLayout.gap
@@ -1158,7 +1285,7 @@ enum CanvasShapeEraserHelper {
         for s in 0...samples {
             let t = Double(s) / Double(samples)
             let p = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
-            if shape.fillColor != nil && shape.isOpenOutline != true && worldPath.contains(p) {
+            if shape.fillColor != nil && shape.isOpenOutline != true && worldPath.contains(p, using: .evenOdd) {
                 return true
             }
             if strokedPath.contains(p) {
@@ -1336,7 +1463,7 @@ enum CanvasShapeEraserHelper {
                         let gx = r.x + r.width * (Double(ix) / Double(cols))
                         let gy = r.y + r.height * (Double(iy) / Double(rows))
                         let gp = CGPoint(x: gx, y: gy)
-                        if worldPath.contains(gp) {
+                        if worldPath.contains(gp, using: .evenOdd) {
                             samples.append(Vec2(gx, gy))
                         }
                     }
@@ -1395,7 +1522,7 @@ enum CanvasShapeEraserHelper {
             xf = xf.translatedBy(x: -CGFloat(r.width) * 0.5, y: -CGFloat(r.height) * 0.5)
             guard let worldPath = swiftPath.cgPath.copy(using: &xf) else { continue }
 
-            if shape.fillColor != nil && shape.isOpenOutline != true && worldPath.contains(cgPt) {
+            if shape.fillColor != nil && shape.isOpenOutline != true && worldPath.contains(cgPt, using: .evenOdd) {
                 if !isShapeFullyMasked(shape) { return shape.id }
                 continue
             }

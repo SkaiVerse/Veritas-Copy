@@ -688,14 +688,6 @@ public struct NoteEditorView: View {
             onSwapSplit: { swapPrimaryAndSecondaryDocuments() },
             onCloseSplit: { closeSecondaryDocument() }
         )
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                if secondaryDocument != nil && focusedPane != role {
-                    focusedPane = role
-                }
-            },
-            including: secondaryDocument != nil ? .all : .subviews
-        )
     }
 
     @ViewBuilder
@@ -1435,7 +1427,8 @@ public struct NoteEditorView: View {
                 let st = commandBus.state(for: activeSplitRole)
                 let size = (st.paneSize.width > 120 && st.paneSize.height > 120) ? st.paneSize : containerSize
                 guard size.width > 120 && size.height > 120 else { return }
-                compassCenterCanvas = st.viewport.viewToCanvas(CGPoint(x: size.width * 0.5, y: size.height * 0.45))
+                let vp = commandBus.handlers(for: activeSplitRole)?.currentViewport?() ?? st.viewport
+                compassCenterCanvas = vp.viewToCanvas(CGPoint(x: size.width * 0.5, y: size.height * 0.45))
                 compassRadiusCanvas = max(RulerUnit.cm.pointsPerUnit, compassRadiusCanvas)
             }
             .onChange(of: styleState) { _, newState in
@@ -2184,7 +2177,8 @@ public struct NoteEditorView: View {
                 payload,
                 into: &sec,
                 targetStore: store,
-                preferredVisibleCenter: commandBus.state(for: .secondary).visibleCanvasCenter,
+                preferredVisibleCenter: commandBus.handlers(for: .secondary)?.visibleCanvasCenter?()
+                    ?? commandBus.state(for: .secondary).visibleCanvasCenter,
                 preferredCanvasDropPoint: dropCanvasPoint,
                 preferredCursorY: VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[sec.id]
             )
@@ -2210,7 +2204,8 @@ public struct NoteEditorView: View {
                 payload,
                 into: &updated,
                 targetStore: store,
-                preferredVisibleCenter: commandBus.state(for: .primary).visibleCanvasCenter,
+                preferredVisibleCenter: commandBus.handlers(for: .primary)?.visibleCanvasCenter?()
+                    ?? commandBus.state(for: .primary).visibleCanvasCenter,
                 preferredCanvasDropPoint: dropCanvasPoint,
                 preferredCursorY: VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[updated.id]
             )

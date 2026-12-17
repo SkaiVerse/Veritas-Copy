@@ -16,7 +16,7 @@ public final class SpatialStrokeIndex {
     }
 
     private let maxItemsPerNode = 16
-    private let maxDepth = 10
+    private let maxDepth = 12
     private let worldBounds: RectD
     private var root: Node
     private var strokesById: [UUID: InkStroke] = [:]
@@ -26,7 +26,7 @@ public final class SpatialStrokeIndex {
     private var insertionOrder: [UUID: Int] = [:]
     private var nextOrder: Int = 0
 
-    public init(worldBounds: RectD = RectD(x: -50_000, y: -50_000, width: 120_000, height: 120_000)) {
+    public init(worldBounds: RectD = RectD(x: -100_000, y: -100_000, width: 200_000, height: 1_200_000)) {
         self.worldBounds = worldBounds
         self.root = Node(bounds: worldBounds, depth: 0)
     }

@@ -61,9 +61,11 @@ public enum VeritasPageLayout {
     /// below the bottom edge).
     public static func pageIndex(pages: [VeritasPage], atY y: Double) -> Int {
         guard !pages.isEmpty else { return 0 }
+        var top = 0.0
         for idx in pages.indices {
-            let nextY = pageTopY(pages: pages, index: idx + 1)
+            let nextY = top + pages[idx].height + gap
             if y < nextY || idx == pages.count - 1 { return idx }
+            top = nextY
         }
         return pages.count - 1
     }

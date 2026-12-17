@@ -91,6 +91,8 @@ public struct PaneCommandHandlers {
     public var rebuildSpatialAndSync: (() -> Void)?
     public var centerViewport: ((CGSize) -> Void)?
     public var receiveLinkedExcerptDrop: ((VeritasEditorClipboard.LinkedExcerptPayload, Vec2?) -> Void)?
+    public var currentViewport: (() -> CanvasViewportTransform)?
+    public var visibleCanvasCenter: (() -> Vec2)?
 
     public init() {}
 }

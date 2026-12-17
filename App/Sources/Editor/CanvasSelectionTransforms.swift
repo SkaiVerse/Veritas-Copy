@@ -566,6 +566,102 @@ public enum CanvasSelectionTransforms {
     /// This powers the Apple-Notes-style Insert Space tool: a horizontal insertion
     /// line is placed on the page, and dragging it opens (positive `deltaY`) or
     /// closes (negative `deltaY`) a vertical gap by pushing the content underneath.
+    /// Collects the connected atomic IDs that must move together when Insert Space runs:
+    /// - any paper sticker and all elements attached to it (`parentStickerID`) move as one unit
+    /// - any `groupID` moves as one unit
+    /// Any atomic unit moves iff its leading edge (`minY` for `.row`, `minX` for `.column`) sits
+    /// at or past `line - epsilon`, preventing Insert Space from tearing sticker notes or groups apart.
+    private static func atomicInsertSpaceMovedIDs(
+        in doc: VeritasDocument,
+        axis: InsertSpaceAxis,
+        line: Double,
+        epsilon: Double = 0.5
+    ) -> Set<UUID> {
+        var boxByID: [UUID: RectD] = [:]
+        var groupByID: [UUID: UUID] = [:]
+        var membersByGroup: [UUID: [UUID]] = [:]
+        var parentStickerByChild: [UUID: UUID] = [:]
+        var childrenBySticker: [UUID: [UUID]] = [:]
+
+        func register(_ id: UUID, _ rect: RectD, groupID: UUID? = nil, parentStickerID: UUID? = nil) {
+            boxByID[id] = rect
+            if let g = groupID {
+                groupByID[id] = g
+                membersByGroup[g, default: []].append(id)
+            }
+            if let pid = parentStickerID {
+                parentStickerByChild[id] = pid
+                childrenBySticker[pid, default: []].append(id)
+            }
+        }
+
+        for s in doc.strokes { register(s.id, s.bounds, groupID: s.groupID, parentStickerID: s.parentStickerID) }
+        for sh in doc.shapes { register(sh.id, sh.rect, groupID: sh.groupID, parentStickerID: sh.parentStickerID) }
+        for b in doc.textBoxes { register(b.id, b.rect, groupID: b.groupID, parentStickerID: b.parentStickerID) }
+        for img in doc.images { register(img.id, img.rect, groupID: img.groupID) }
+        for st in doc.stickers { register(st.id, st.rect, groupID: st.groupID) }
+        for em in doc.mediaEmbeds { register(em.id, em.rect, groupID: em.groupID) }
+        for t in doc.tapes { register(t.id, tapeBoundingRect(t), groupID: t.groupID) }
+        for m in doc.mindMaps { register(m.id, mindMapBoundingRect(m), groupID: m.groupID) }
+        for p in doc.pins { register(p.id, pinBoundingRect(p), groupID: p.groupID) }
+        for tb in doc.tables { register(tb.id, tb.rect, groupID: tb.groupID) }
+        if doc.layoutMode == .whiteboard {
+            for pg in doc.pages {
+                register(pg.id, RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height), groupID: pg.groupID)
+            }
+        }
+
+        func leadingCoord(_ rect: RectD) -> Double {
+            axis == .row ? rect.y : rect.x
+        }
+
+        var visited: Set<UUID> = []
+        var moved: Set<UUID> = []
+
+        for id in boxByID.keys where !visited.contains(id) {
+            let hasNeighbors = groupByID[id] != nil || parentStickerByChild[id] != nil || childrenBySticker[id] != nil
+            if !hasNeighbors {
+                visited.insert(id)
+                if let r = boxByID[id], leadingCoord(r) >= line - epsilon {
+                    moved.insert(id)
+                }
+                continue
+            }
+
+            var component: [UUID] = []
+            var queue: [UUID] = [id]
+            visited.insert(id)
+            var minLeading = Double.infinity
+
+            while !queue.isEmpty {
+                let cur = queue.removeFirst()
+                component.append(cur)
+                if let r = boxByID[cur] {
+                    minLeading = min(minLeading, leadingCoord(r))
+                }
+                if let g = groupByID[cur], let peers = membersByGroup[g] {
+                    for p in peers where visited.insert(p).inserted {
+                        queue.append(p)
+                    }
+                }
+                if let pid = parentStickerByChild[cur], boxByID[pid] != nil, visited.insert(pid).inserted {
+                    queue.append(pid)
+                }
+                if let kids = childrenBySticker[cur] {
+                    for k in kids where visited.insert(k).inserted {
+                        queue.append(k)
+                    }
+                }
+            }
+
+            if minLeading.isFinite && minLeading >= line - epsilon {
+                for m in component { moved.insert(m) }
+            }
+        }
+
+        return moved
+    }
+
     @discardableResult
     public static func insertVerticalSpace(
         in doc: inout VeritasDocument,
@@ -575,42 +671,21 @@ public enum CanvasSelectionTransforms {
         pageIndexForPoint: ((Vec2) -> Int)? = nil
     ) -> Bool {
         guard abs(deltaY) > 0.0001 else { return false }
-        let epsilon = 0.5
-        func below(_ top: Double) -> Bool { top >= lineY - epsilon }
-
+        let movedIDs = atomicInsertSpaceMovedIDs(in: doc, axis: .row, line: lineY)
+        guard !movedIDs.isEmpty else { return false }
         var deltas: [UUID: Vec2] = [:]
-        if includeStrokes {
-            // Live dragging translates the ink through the Metal renderer instead (see
-            // `strokeIDsBelow`), so the commit pass is the only one that moves strokes.
-            for s in doc.strokes where below(s.bounds.y) { deltas[s.id] = Vec2(0, deltaY) }
-        }
-        for sh in doc.shapes where below(sh.rect.y) { deltas[sh.id] = Vec2(0, deltaY) }
-        for b in doc.textBoxes where below(b.rect.y) { deltas[b.id] = Vec2(0, deltaY) }
-        for img in doc.images where below(img.rect.y) { deltas[img.id] = Vec2(0, deltaY) }
-        for st in doc.stickers where below(st.rect.y) { deltas[st.id] = Vec2(0, deltaY) }
-        for em in doc.mediaEmbeds where below(em.rect.y) { deltas[em.id] = Vec2(0, deltaY) }
-        for t in doc.tapes where below(tapeBoundingRect(t).y) { deltas[t.id] = Vec2(0, deltaY) }
-        for m in doc.mindMaps where below(mindMapBoundingRect(m).y) { deltas[m.id] = Vec2(0, deltaY) }
-        for p in doc.pins where below(pinBoundingRect(p).y) { deltas[p.id] = Vec2(0, deltaY) }
-        for tb in doc.tables where below(tb.rect.y) { deltas[tb.id] = Vec2(0, deltaY) }
-        if doc.layoutMode == .whiteboard {
-            for pg in doc.pages {
-                let top = pg.originY ?? 0.0
-                if below(top) { deltas[pg.id] = Vec2(0, deltaY) }
+        let shift = Vec2(0, deltaY)
+        for id in movedIDs {
+            if !includeStrokes && doc.strokes.contains(where: { $0.id == id }) {
+                continue
             }
+            deltas[id] = shift
         }
-
         guard !deltas.isEmpty else { return false }
         applyDeltas(deltas, to: &doc, pageIndexForPoint: pageIndexForPoint)
         return true
     }
 
-    /// Mirror of `insertVerticalSpace` for the column axis: translates every document
-    /// element whose left edge sits at or to the right of `lineX` horizontally by
-    /// `deltaX`. Positive `deltaX` opens a gap (content moves right), negative closes one.
-    ///
-    /// Deliberately a sibling rather than a shared generic, so the Pages-notes call path
-    /// through `insertVerticalSpace` stays byte-for-byte identical.
     @discardableResult
     public static func insertHorizontalSpace(
         in doc: inout VeritasDocument,
@@ -620,48 +695,31 @@ public enum CanvasSelectionTransforms {
         pageIndexForPoint: ((Vec2) -> Int)? = nil
     ) -> Bool {
         guard abs(deltaX) > 0.0001 else { return false }
-        let epsilon = 0.5
-        func rightOf(_ left: Double) -> Bool { left >= lineX - epsilon }
-
+        let movedIDs = atomicInsertSpaceMovedIDs(in: doc, axis: .column, line: lineX)
+        guard !movedIDs.isEmpty else { return false }
         var deltas: [UUID: Vec2] = [:]
-        if includeStrokes {
-            // Live dragging translates the ink through the Metal renderer instead (see
-            // `strokeIDsRight`), so the commit pass is the only one that moves strokes.
-            for s in doc.strokes where rightOf(s.bounds.x) { deltas[s.id] = Vec2(deltaX, 0) }
-        }
-        for sh in doc.shapes where rightOf(sh.rect.x) { deltas[sh.id] = Vec2(deltaX, 0) }
-        for b in doc.textBoxes where rightOf(b.rect.x) { deltas[b.id] = Vec2(deltaX, 0) }
-        for img in doc.images where rightOf(img.rect.x) { deltas[img.id] = Vec2(deltaX, 0) }
-        for st in doc.stickers where rightOf(st.rect.x) { deltas[st.id] = Vec2(deltaX, 0) }
-        for em in doc.mediaEmbeds where rightOf(em.rect.x) { deltas[em.id] = Vec2(deltaX, 0) }
-        for t in doc.tapes where rightOf(tapeBoundingRect(t).x) { deltas[t.id] = Vec2(deltaX, 0) }
-        for m in doc.mindMaps where rightOf(mindMapBoundingRect(m).x) { deltas[m.id] = Vec2(deltaX, 0) }
-        for p in doc.pins where rightOf(pinBoundingRect(p).x) { deltas[p.id] = Vec2(deltaX, 0) }
-        for tb in doc.tables where rightOf(tb.rect.x) { deltas[tb.id] = Vec2(deltaX, 0) }
-        if doc.layoutMode == .whiteboard {
-            for pg in doc.pages {
-                let left = pg.originX ?? 0.0
-                if rightOf(left) { deltas[pg.id] = Vec2(deltaX, 0) }
+        let shift = Vec2(deltaX, 0)
+        for id in movedIDs {
+            if !includeStrokes && doc.strokes.contains(where: { $0.id == id }) {
+                continue
             }
+            deltas[id] = shift
         }
-
         guard !deltas.isEmpty else { return false }
         applyDeltas(deltas, to: &doc, pageIndexForPoint: pageIndexForPoint)
         return true
     }
 
-    /// IDs of every stroke whose top edge sits at or below `lineY` — the ink the Insert
-    /// Space tool opens a gap beneath. Used with the Metal renderer's live stroke
-    /// translation so handwriting follows the drag without rebuilding the spatial index
-    /// on every frame.
+    /// IDs of every stroke whose top edge (or atomic sticker/group) sits at or below `lineY`.
     public static func strokeIDsBelow(lineY: Double, in doc: VeritasDocument, epsilon: Double = 0.5) -> Set<UUID> {
-        Set(doc.strokes.filter { $0.bounds.y >= lineY - epsilon }.map(\.id))
+        let movedIDs = atomicInsertSpaceMovedIDs(in: doc, axis: .row, line: lineY, epsilon: epsilon)
+        return Set(doc.strokes.lazy.filter { movedIDs.contains($0.id) }.map(\.id))
     }
 
-    /// Column-axis counterpart of `strokeIDsBelow`: every stroke whose left edge sits at
-    /// or to the right of `lineX`.
+    /// Column-axis counterpart of `strokeIDsBelow`.
     public static func strokeIDsRight(lineX: Double, in doc: VeritasDocument, epsilon: Double = 0.5) -> Set<UUID> {
-        Set(doc.strokes.filter { $0.bounds.x >= lineX - epsilon }.map(\.id))
+        let movedIDs = atomicInsertSpaceMovedIDs(in: doc, axis: .column, line: lineX, epsilon: epsilon)
+        return Set(doc.strokes.lazy.filter { movedIDs.contains($0.id) }.map(\.id))
     }
 
     /// Axis-agnostic stroke lookup used by the Insert Space rail.
@@ -1020,6 +1078,266 @@ public enum CanvasSelectionTransforms {
                 doc.pages[i].originY = scaled.y
                 doc.pages[i].width = max(1.0, scaled.width)
                 doc.pages[i].height = max(1.0, scaled.height)
+            }
+        }
+        UniversalConnectorHelper.syncAttachedArrows(in: &doc, pageIndexForPoint: pageIndexForPoint)
+    }
+
+    /// Rotates every captured element in `snapshot` by `radians` about `pivot` and writes
+    /// the result into `doc`. Used by the group/lasso live rotation handle so multi-element
+    /// selections rotate smoothly from a fixed snapshot without cumulative drift.
+    public static func applyRotation(
+        _ snapshot: ScaleSnapshot,
+        radians: Double,
+        pivot: Vec2,
+        into doc: inout VeritasDocument,
+        pageIndexForPoint: ((Vec2) -> Int)? = nil
+    ) {
+        let c = cos(radians)
+        let s = sin(radians)
+        @inline(__always)
+        func rotPt(_ p: Vec2) -> Vec2 {
+            let dx = p.x - pivot.x
+            let dy = p.y - pivot.y
+            return Vec2(pivot.x + dx * c - dy * s, pivot.y + dx * s + dy * c)
+        }
+        func reassignPage(_ rect: RectD) -> Int? {
+            guard let f = pageIndexForPoint else { return nil }
+            return f(Vec2(rect.midX, rect.midY))
+        }
+
+        if !snapshot.strokes.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.strokes.map { ($0.id, $0) })
+            for i in doc.strokes.indices {
+                guard let base = byID[doc.strokes[i].id] else { continue }
+                var stroke = base
+                for j in stroke.segments.indices {
+                    stroke.segments[j].p0 = rotPt(base.segments[j].p0)
+                    stroke.segments[j].cp1 = rotPt(base.segments[j].cp1)
+                    stroke.segments[j].cp2 = rotPt(base.segments[j].cp2)
+                    stroke.segments[j].p1 = rotPt(base.segments[j].p1)
+                }
+                stroke.recomputeBounds()
+                if let pg = reassignPage(stroke.bounds) { stroke.pageIndex = pg }
+                doc.strokes[i] = stroke
+            }
+        }
+        if !snapshot.shapes.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.shapes.map { ($0.id, $0) })
+            for i in doc.shapes.indices {
+                guard let base = byID[doc.shapes[i].id], !base.isLocked else { continue }
+                var sh = base
+                let oldCenter = Vec2(base.rect.midX, base.rect.midY)
+                let newCenter = rotPt(oldCenter)
+                sh.rect.x = newCenter.x - base.rect.width * 0.5
+                sh.rect.y = newCenter.y - base.rect.height * 0.5
+                if let ls = base.lineStart, let le = base.lineEnd {
+                    sh.lineStart = rotPt(ls)
+                    sh.lineEnd = rotPt(le)
+                }
+                if let cp = base.controlPoint { sh.controlPoint = rotPt(cp) }
+                if sh.kind == .orthogonalArrow { sh.orthogonalWaypoints = nil }
+                for eIdx in sh.erasedPaths.indices {
+                    sh.erasedPaths[eIdx].points = base.erasedPaths[eIdx].points.map { rotPt($0) }
+                }
+                sh.rotation = base.rotation + radians
+                if let pg = reassignPage(sh.rect) { sh.pageIndex = pg }
+                doc.shapes[i] = sh
+            }
+        }
+        if !snapshot.textBoxes.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.textBoxes.map { ($0.id, $0) })
+            for i in doc.textBoxes.indices {
+                guard let base = byID[doc.textBoxes[i].id], !base.isLocked else { continue }
+                var box = base
+                let newCenter = rotPt(Vec2(base.rect.midX, base.rect.midY))
+                box.rect.x = newCenter.x - base.rect.width * 0.5
+                box.rect.y = newCenter.y - base.rect.height * 0.5
+                box.rotation = base.rotation + radians
+                if let pg = reassignPage(box.rect) { box.pageIndex = pg }
+                doc.textBoxes[i] = box
+            }
+        }
+        if !snapshot.images.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.images.map { ($0.id, $0) })
+            for i in doc.images.indices {
+                guard let base = byID[doc.images[i].id] else { continue }
+                var img = base
+                let newCenter = rotPt(Vec2(base.rect.midX, base.rect.midY))
+                img.rect.x = newCenter.x - base.rect.width * 0.5
+                img.rect.y = newCenter.y - base.rect.height * 0.5
+                img.rotation = base.rotation + radians
+                if let pg = reassignPage(img.rect) { img.pageIndex = pg }
+                doc.images[i] = img
+            }
+        }
+        if !snapshot.stickers.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.stickers.map { ($0.id, $0) })
+            for i in doc.stickers.indices {
+                guard let base = byID[doc.stickers[i].id], !base.isLocked else { continue }
+                var st = base
+                let newCenter = rotPt(Vec2(base.rect.midX, base.rect.midY))
+                st.rect.x = newCenter.x - base.rect.width * 0.5
+                st.rect.y = newCenter.y - base.rect.height * 0.5
+                st.rotation = base.rotation + radians
+                if let pg = reassignPage(st.rect) { st.pageIndex = pg }
+                doc.stickers[i] = st
+            }
+        }
+        if !snapshot.mediaEmbeds.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.mediaEmbeds.map { ($0.id, $0) })
+            for i in doc.mediaEmbeds.indices {
+                guard let base = byID[doc.mediaEmbeds[i].id], !base.isLocked else { continue }
+                var em = base
+                let newCenter = rotPt(Vec2(base.rect.midX, base.rect.midY))
+                em.rect.x = newCenter.x - base.rect.width * 0.5
+                em.rect.y = newCenter.y - base.rect.height * 0.5
+                if let pg = reassignPage(em.rect) { em.pageIndex = pg }
+                doc.mediaEmbeds[i] = em
+            }
+        }
+        if !snapshot.tapes.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.tapes.map { ($0.id, $0) })
+            for i in doc.tapes.indices {
+                guard let base = byID[doc.tapes[i].id] else { continue }
+                var t = base
+                t.start = rotPt(base.start)
+                t.end = rotPt(base.end)
+                t.points = base.points.map { rotPt($0) }
+                if let pg = reassignPage(tapeBoundingRect(t)) { t.pageIndex = pg }
+                doc.tapes[i] = t
+            }
+        }
+        if !snapshot.mindMaps.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.mindMaps.map { ($0.id, $0) })
+            for i in doc.mindMaps.indices {
+                guard let base = byID[doc.mindMaps[i].id] else { continue }
+                var mm = base
+                for n in mm.nodes.indices {
+                    mm.nodes[n].position = rotPt(base.nodes[n].position)
+                }
+                if let pg = reassignPage(mindMapBoundingRect(mm)) { mm.pageIndex = pg }
+                doc.mindMaps[i] = mm
+            }
+        }
+        if !snapshot.pins.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.pins.map { ($0.id, $0) })
+            for i in doc.pins.indices {
+                guard let base = byID[doc.pins[i].id] else { continue }
+                var pin = base
+                pin.position = rotPt(base.position)
+                if let pg = reassignPage(pinBoundingRect(pin)) { pin.pageIndex = pg }
+                doc.pins[i] = pin
+            }
+        }
+        if !snapshot.tables.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.tables.map { ($0.id, $0) })
+            for i in doc.tables.indices {
+                guard let base = byID[doc.tables[i].id] else { continue }
+                var tb = base
+                let newCenter = rotPt(Vec2(base.rect.midX, base.rect.midY))
+                tb.rect.x = newCenter.x - base.rect.width * 0.5
+                tb.rect.y = newCenter.y - base.rect.height * 0.5
+                if let pg = reassignPage(tb.rect) { tb.pageIndex = pg }
+                doc.tables[i] = tb
+            }
+        }
+        UniversalConnectorHelper.syncAttachedArrows(in: &doc, pageIndexForPoint: pageIndexForPoint)
+    }
+
+    /// Scales strokes, shapes, and textBoxes attached to a sticker inside the sticker's
+    /// local coordinate frame so resizing a rotated OR unrotated sticker scales its attached
+    /// content around the same fixed corner cleanly.
+    public static func applyStickerLocalScale(
+        _ snapshot: ScaleSnapshot,
+        fromRect: RectD,
+        toRect: RectD,
+        rotation: Double,
+        anchorCornerX: Double,
+        anchorCornerY: Double,
+        into doc: inout VeritasDocument,
+        pageIndexForPoint: ((Vec2) -> Int)? = nil
+    ) {
+        let sx = toRect.width / max(1.0, fromRect.width)
+        let sy = toRect.height / max(1.0, fromRect.height)
+        let oldCenter = Vec2(fromRect.midX, fromRect.midY)
+        let newCenter = Vec2(toRect.midX, toRect.midY)
+        let oldAnchorLocal = Vec2(
+            anchorCornerX == 0 ? fromRect.width * 0.5 : -fromRect.width * 0.5,
+            anchorCornerY == 0 ? fromRect.height * 0.5 : -fromRect.height * 0.5
+        )
+        let newAnchorLocal = Vec2(
+            anchorCornerX == 0 ? toRect.width * 0.5 : -toRect.width * 0.5,
+            anchorCornerY == 0 ? toRect.height * 0.5 : -toRect.height * 0.5
+        )
+        let cosNeg = cos(-rotation), sinNeg = sin(-rotation)
+        let cosPos = cos(rotation), sinPos = sin(rotation)
+        @inline(__always)
+        func mapPt(_ p: Vec2) -> Vec2 {
+            let rel = p - oldCenter
+            let lx = rel.x * cosNeg - rel.y * sinNeg
+            let ly = rel.x * sinNeg + rel.y * cosNeg
+            let scaledX = (lx - oldAnchorLocal.x) * sx + newAnchorLocal.x
+            let scaledY = (ly - oldAnchorLocal.y) * sy + newAnchorLocal.y
+            return Vec2(
+                newCenter.x + scaledX * cosPos - scaledY * sinPos,
+                newCenter.y + scaledX * sinPos + scaledY * cosPos
+            )
+        }
+        func mapCenter(_ r: RectD) -> RectD {
+            let c = mapPt(Vec2(r.midX, r.midY))
+            let nw = max(4.0, r.width * abs(sx))
+            let nh = max(4.0, r.height * abs(sy))
+            return RectD(x: c.x - nw * 0.5, y: c.y - nh * 0.5, width: nw, height: nh)
+        }
+        func reassignPage(_ rect: RectD) -> Int? {
+            guard let f = pageIndexForPoint else { return nil }
+            return f(Vec2(rect.midX, rect.midY))
+        }
+
+        if !snapshot.strokes.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.strokes.map { ($0.id, $0) })
+            for i in doc.strokes.indices {
+                guard let base = byID[doc.strokes[i].id] else { continue }
+                var st = base
+                for j in st.segments.indices {
+                    st.segments[j].p0 = mapPt(base.segments[j].p0)
+                    st.segments[j].cp1 = mapPt(base.segments[j].cp1)
+                    st.segments[j].cp2 = mapPt(base.segments[j].cp2)
+                    st.segments[j].p1 = mapPt(base.segments[j].p1)
+                }
+                st.recomputeBounds()
+                if let pg = reassignPage(st.bounds) { st.pageIndex = pg }
+                doc.strokes[i] = st
+            }
+        }
+        if !snapshot.shapes.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.shapes.map { ($0.id, $0) })
+            let radScale = (abs(sx) + abs(sy)) * 0.5
+            for i in doc.shapes.indices {
+                guard let base = byID[doc.shapes[i].id], !base.isLocked else { continue }
+                var sh = base
+                sh.rect = mapCenter(base.rect)
+                if let ls = base.lineStart { sh.lineStart = mapPt(ls) }
+                if let le = base.lineEnd { sh.lineEnd = mapPt(le) }
+                if let cp = base.controlPoint { sh.controlPoint = mapPt(cp) }
+                if let way = base.orthogonalWaypoints { sh.orthogonalWaypoints = way.map { mapPt($0) } }
+                for eIdx in sh.erasedPaths.indices {
+                    sh.erasedPaths[eIdx].points = base.erasedPaths[eIdx].points.map { mapPt($0) }
+                    sh.erasedPaths[eIdx].radius = max(0.5, base.erasedPaths[eIdx].radius * radScale)
+                }
+                if let pg = reassignPage(sh.rect) { sh.pageIndex = pg }
+                doc.shapes[i] = sh
+            }
+        }
+        if !snapshot.textBoxes.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.textBoxes.map { ($0.id, $0) })
+            for i in doc.textBoxes.indices {
+                guard let base = byID[doc.textBoxes[i].id], !base.isLocked else { continue }
+                var tb = base
+                tb.rect = mapCenter(base.rect)
+                if let pg = reassignPage(tb.rect) { tb.pageIndex = pg }
+                doc.textBoxes[i] = tb
             }
         }
         UniversalConnectorHelper.syncAttachedArrows(in: &doc, pageIndexForPoint: pageIndexForPoint)
