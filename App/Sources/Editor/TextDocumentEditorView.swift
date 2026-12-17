@@ -7,12 +7,6 @@ import DocumentModel
 /// Features: live Title heading synced to note name, RTF persistence, typing + gesture Undo/Redo,
 /// crisp cursor placement on empty/existing lines, `/` Slash Command menu, Heading 1-4 right-edge tick minimap & outline,
 /// clickable Links, Word/Notion-style movable & text-wrapping Photos and Tables, Document (.rtf / .md / .pdf) export, and Calculator.
-private enum TextDocUndoSource {
-    case text
-    case document
-}
-
-/// One-shot Find & Replace commands routed from the search strip into the rich-text coordinator.
 private enum TextDocSearchCommand: Equatable {
     case replaceBody(Int, String)
     case replaceAllBody(String)
@@ -155,6 +149,7 @@ public struct TextDocumentEditorView: View {
     public let isSplitSecondary: Bool
     public let onSwapSplit: (() -> Void)?
     public let onCloseSplit: (() -> Void)?
+    public let commandBus: SplitPaneCommandBus?
     public var onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil
     public var onSendLinkedExcerptToOtherPane: ((VeritasEditorClipboard.LinkedExcerptPayload) -> Void)? = nil
 
@@ -184,6 +179,7 @@ public struct TextDocumentEditorView: View {
     @State private var externalDocumentUndoNonce: Int = 0
     @State private var textFlushBox = TextDocCoordinatorFlushBox()
     @State private var textCommandNonce: Int = 0
+    @State private var textDocSessionID: UUID? = nil
     @State private var pendingTextCommand: TextDocFormatCommand?
     @State private var activeStyleSnapshot = TextDocStyleSnapshot()
     @State private var showFontPicker = false
@@ -232,6 +228,7 @@ public struct TextDocumentEditorView: View {
     @State private var activeTappedLinkCharIndex: Int?
     @State private var exportedDocShareURL: URL?
     @State private var exportProgressMessage: String? = nil
+    @State private var activeExportTask: Task<Void, Never>? = nil
 
     // Drag tracking for free-moving images & tables inside document space
     @State private var dragBaseRectByID: [UUID: RectD] = [:]
@@ -355,6 +352,7 @@ public struct TextDocumentEditorView: View {
         isSplitSecondary: Bool = false,
         onSwapSplit: (() -> Void)? = nil,
         onCloseSplit: (() -> Void)? = nil,
+        commandBus: SplitPaneCommandBus? = nil,
         onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil,
         onSendLinkedExcerptToOtherPane: ((VeritasEditorClipboard.LinkedExcerptPayload) -> Void)? = nil
     ) {
@@ -380,6 +378,7 @@ public struct TextDocumentEditorView: View {
         self.isSplitSecondary = isSplitSecondary
         self.onSwapSplit = onSwapSplit
         self.onCloseSplit = onCloseSplit
+        self.commandBus = commandBus
         self.onOpenDeepLink = onOpenDeepLink
         self.onSendLinkedExcerptToOtherPane = onSendLinkedExcerptToOtherPane
     }
@@ -574,14 +573,23 @@ public struct TextDocumentEditorView: View {
                             .controlSize(.small)
                         Text(exportProgressMessage)
                             .font(.caption.weight(.semibold))
+                        Button("Cancel") {
+                            activeExportTask?.cancel()
+                            activeExportTask = nil
+                            self.exportProgressMessage = nil
+                            showToast("Export cancelled")
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accentBlue)
+                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(.ultraThickMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(palette.cardBorder, lineWidth: 1))
                     .shadow(radius: 6)
                     .padding(.bottom, toastMessage != nil ? 66 : 28)
                 }
-                .allowsHitTesting(false)
                 .zIndex(69)
             }
 
@@ -618,16 +626,22 @@ public struct TextDocumentEditorView: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
+            textDocSessionID = document.id
+            restoreSessionUndoFromCommandBus(for: document.id)
         }
         .onDisappear {
             textFlushBox.flush?()
+            let ownerDocID = textDocSessionID ?? document.id
+            persistSessionUndoToCommandBus(for: ownerDocID)
             textDocRangeAnchorCell = nil
             isMultiSelectCellMode = false
             if !settings.keepScreenAwake {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
-            onSaveDocument(document)
-            ocrIndexer.indexEntireDocument(document)
+            if textDocSessionID == nil || textDocSessionID == document.id {
+                onSaveDocument(document)
+                ocrIndexer.indexEntireDocument(document)
+            }
         }
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedTableRange?.tableID != newID {
@@ -804,6 +818,7 @@ public struct TextDocumentEditorView: View {
                     docUndoTimeline.append(.text)
                     if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
                     docRedoTimeline.removeAll()
+                    persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
                 },
                 onTextUndoTrimmed: { droppedCount in
                     var remaining = droppedCount
@@ -812,6 +827,7 @@ public struct TextDocumentEditorView: View {
                         remaining -= 1
                         return true
                     }
+                    persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
                 },
                 onTriggerTwoFingerUndo: { performUndo() },
                 onTriggerThreeFingerRedo: { performRedo() },
@@ -3083,6 +3099,36 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    private func restoreSessionUndoFromCommandBus(for docID: UUID) {
+        guard let saved = commandBus?.restoreTextDocUndo(for: docID) else { return }
+        if docUndoStack.isEmpty && docRedoStack.isEmpty && docUndoTimeline.isEmpty && docRedoTimeline.isEmpty {
+            docUndoStack = saved.docUndoStack
+            docRedoStack = saved.docRedoStack
+            docUndoTimeline = saved.docUndoTimeline
+            docRedoTimeline = saved.docRedoTimeline
+        }
+        textFlushBox.initialTextUndoStack = saved.textUndoStack
+        textFlushBox.initialTextRedoStack = saved.textRedoStack
+        textFlushBox.restoreTextUndoStacks?(saved.textUndoStack, saved.textRedoStack)
+    }
+
+    private func persistSessionUndoToCommandBus(for docID: UUID) {
+        guard let commandBus else { return }
+        let exported = textFlushBox.exportTextUndoStacks?()
+            ?? (textFlushBox.initialTextUndoStack, textFlushBox.initialTextRedoStack)
+        commandBus.saveTextDocUndo(
+            for: docID,
+            history: TextDocSessionUndoHistory(
+                docUndoStack: docUndoStack,
+                docRedoStack: docRedoStack,
+                docUndoTimeline: docUndoTimeline,
+                docRedoTimeline: docRedoTimeline,
+                textUndoStack: exported.0,
+                textRedoStack: exported.1
+            )
+        )
+    }
+
     private func pushDocUndo() {
         textFlushBox.flush?()
         docUndoStack.append(document)
@@ -3091,6 +3137,7 @@ public struct TextDocumentEditorView: View {
         if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
         docRedoStack.removeAll()
         docRedoTimeline.removeAll()
+        persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
     }
 
     /// First-keystroke table-cell undo capture. Snapshots the pre-edit document *synchronously* so
@@ -3108,6 +3155,7 @@ public struct TextDocumentEditorView: View {
             if self.docUndoTimeline.count > veritasUndoHistoryLimit * 2 { self.docUndoTimeline.removeFirst() }
             self.docRedoStack.removeAll()
             self.docRedoTimeline.removeAll()
+            self.persistSessionUndoToCommandBus(for: self.textDocSessionID ?? self.document.id)
         }
     }
 
@@ -3129,6 +3177,7 @@ public struct TextDocumentEditorView: View {
                 if rtfChanged { externalDocumentUndoNonce &+= 1 }
                 onSaveDocument(document)
                 ocrIndexer.syncImagesImmediately(document: document)
+                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
                 return
 
             case .text:
@@ -3138,6 +3187,7 @@ public struct TextDocumentEditorView: View {
                 }
                 docUndoTimeline.removeLast()
                 docRedoTimeline.append(.text)
+                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
                 dispatchCommand(.undo)
                 return
             }
@@ -3153,8 +3203,10 @@ public struct TextDocumentEditorView: View {
             if rtfChanged { externalDocumentUndoNonce &+= 1 }
             onSaveDocument(document)
             ocrIndexer.syncImagesImmediately(document: document)
+            persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
         } else if canTextUndo {
             docRedoTimeline.append(.text)
+            persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
             dispatchCommand(.undo)
         }
     }
@@ -3177,6 +3229,7 @@ public struct TextDocumentEditorView: View {
                 if rtfChanged { externalDocumentUndoNonce &+= 1 }
                 onSaveDocument(document)
                 ocrIndexer.syncImagesImmediately(document: document)
+                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
                 return
 
             case .text:
@@ -3186,6 +3239,7 @@ public struct TextDocumentEditorView: View {
                 }
                 docRedoTimeline.removeLast()
                 docUndoTimeline.append(.text)
+                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
                 dispatchCommand(.redo)
                 return
             }
@@ -3200,8 +3254,10 @@ public struct TextDocumentEditorView: View {
             if rtfChanged { externalDocumentUndoNonce &+= 1 }
             onSaveDocument(document)
             ocrIndexer.syncImagesImmediately(document: document)
+            persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
         } else if canTextRedo {
             docUndoTimeline.append(.text)
+            persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
             dispatchCommand(.redo)
         }
     }
@@ -3474,18 +3530,27 @@ public struct TextDocumentEditorView: View {
         if let previous = exportedDocShareURL { try? FileManager.default.removeItem(at: previous) }
         exportProgressMessage = "Exporting RTF…"
 
-        Task {
+        activeExportTask?.cancel()
+        activeExportTask = Task {
             let exported: URL? = await Task.detached(priority: .userInitiated) {
-                guard let rtf = PDFAndExportManager.exportTextDocumentRTF(document: docSnapshot) else { return nil }
+                guard let rtf = PDFAndExportManager.exportTextDocumentRTF(document: docSnapshot),
+                      !Task.isCancelled else { return nil }
                 do {
                     try rtf.write(to: outURL, options: .atomic)
+                    if Task.isCancelled {
+                        try? FileManager.default.removeItem(at: outURL)
+                        return nil
+                    }
                     return outURL
                 } catch {
                     return nil
                 }
             }.value
             await MainActor.run {
+                let wasCancelled = Task.isCancelled
+                activeExportTask = nil
                 exportProgressMessage = nil
+                guard !wasCancelled else { return }
                 if let exported {
                     exportedDocShareURL = exported
                 } else {
@@ -3508,18 +3573,27 @@ public struct TextDocumentEditorView: View {
         if let previous = exportedDocShareURL { try? FileManager.default.removeItem(at: previous) }
         exportProgressMessage = "Exporting Markdown…"
 
-        Task {
+        activeExportTask?.cancel()
+        activeExportTask = Task {
             let exported: URL? = await Task.detached(priority: .userInitiated) {
-                guard let mdData = PDFAndExportManager.exportTextDocumentMarkdown(document: docSnapshot) else { return nil }
+                guard let mdData = PDFAndExportManager.exportTextDocumentMarkdown(document: docSnapshot),
+                      !Task.isCancelled else { return nil }
                 do {
                     try mdData.write(to: outURL, options: .atomic)
+                    if Task.isCancelled {
+                        try? FileManager.default.removeItem(at: outURL)
+                        return nil
+                    }
                     return outURL
                 } catch {
                     return nil
                 }
             }.value
             await MainActor.run {
+                let wasCancelled = Task.isCancelled
+                activeExportTask = nil
                 exportProgressMessage = nil
+                guard !wasCancelled else { return }
                 if let exported {
                     exportedDocShareURL = exported
                 } else {
@@ -4079,6 +4153,10 @@ private final class TextDocSearchHighlightOverlay: UIView {
 
 private final class TextDocCoordinatorFlushBox {
     var flush: (() -> Void)?
+    var initialTextUndoStack: [TextDocUndoSnapshot] = []
+    var initialTextRedoStack: [TextDocUndoSnapshot] = []
+    var exportTextUndoStacks: (() -> ([TextDocUndoSnapshot], [TextDocUndoSnapshot]))?
+    var restoreTextUndoStacks: (([TextDocUndoSnapshot], [TextDocUndoSnapshot]) -> Void)?
 }
 
 private struct TextDocRichTextView: UIViewRepresentable {
@@ -4195,6 +4273,19 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard let coordinatorRef, let tv else { return }
             coordinatorRef.flushPendingCommitIfNeeded(from: tv)
         }
+        flushBox.exportTextUndoStacks = { [weak coordinatorRef] in
+            coordinatorRef?.exportedUndoStacks() ?? ([], [])
+        }
+        flushBox.restoreTextUndoStacks = { [weak coordinatorRef, weak tv] undo, redo in
+            coordinatorRef?.restoreUndoStacks(undo: undo, redo: redo, tv: tv)
+        }
+        if !flushBox.initialTextUndoStack.isEmpty || !flushBox.initialTextRedoStack.isEmpty {
+            context.coordinator.restoreUndoStacks(
+                undo: flushBox.initialTextUndoStack,
+                redo: flushBox.initialTextRedoStack,
+                tv: tv
+            )
+        }
         loadInitialAttributedText(into: tv, coordinator: context.coordinator)
         context.coordinator.recomputeHeightAndHeadings(for: tv)
         DispatchQueue.main.async {
@@ -4211,6 +4302,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
         flushBox.flush = { [weak coordinatorRef, weak tv] in
             guard let coordinatorRef, let tv else { return }
             coordinatorRef.flushPendingCommitIfNeeded(from: tv)
+        }
+        flushBox.exportTextUndoStacks = { [weak coordinatorRef] in
+            coordinatorRef?.exportedUndoStacks() ?? ([], [])
+        }
+        flushBox.restoreTextUndoStacks = { [weak coordinatorRef, weak tv] undo, redo in
+            coordinatorRef?.restoreUndoStacks(undo: undo, redo: redo, tv: tv)
         }
         // Reading mode is read-only: no caret or keyboard, but selection stays available.
         if tv.isEditable == isReadOnly {
@@ -4303,12 +4400,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
-        private struct TextUndoSnapshot {
-            let attributedText: NSAttributedString
-            let selectedRange: NSRange
-            let typingAttributes: [NSAttributedString.Key: Any]
-        }
-
         private enum ActiveEditGroup {
             case none
             case typingWord
@@ -4335,8 +4426,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private var pendingHeadingSearchWorkItem: DispatchWorkItem?
         var savedSelectionRange: NSRange = NSRange(location: 0, length: 0)
 
-        private var undoStack: [TextUndoSnapshot] = []
-        private var redoStack: [TextUndoSnapshot] = []
+        private var undoStack: [TextDocUndoSnapshot] = []
+        private var redoStack: [TextDocUndoSnapshot] = []
         private let maxUndoDepth = veritasUndoHistoryLimit
         private var isApplyingUndoRedo = false
         private var suppressNextUndoPush = false
@@ -5209,11 +5300,24 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         // MARK: - Word-by-Word Undo / Redo & Link / Heading Helpers
 
-        private static func estimatedBytes(for snapshot: TextUndoSnapshot) -> Int {
+        private static func estimatedBytes(for snapshot: TextDocUndoSnapshot) -> Int {
             2_048 + snapshot.attributedText.length * 32
         }
 
-        private func trimStack(_ stack: inout [TextUndoSnapshot], notifyTrim: Bool = false) {
+        func exportedUndoStacks() -> ([TextDocUndoSnapshot], [TextDocUndoSnapshot]) {
+            (undoStack, redoStack)
+        }
+
+        func restoreUndoStacks(undo: [TextDocUndoSnapshot], redo: [TextDocUndoSnapshot], tv: UITextView?) {
+            guard undoStack.isEmpty && redoStack.isEmpty else { return }
+            undoStack = undo
+            redoStack = redo
+            if let tv {
+                syncUndoRedoState(from: tv, deferToNextRunloop: true)
+            }
+        }
+
+        private func trimStack(_ stack: inout [TextDocUndoSnapshot], notifyTrim: Bool = false) {
             var droppedCount = 0
             while stack.count > maxUndoDepth {
                 stack.removeFirst()
@@ -5247,19 +5351,19 @@ private struct TextDocRichTextView: UIViewRepresentable {
             restoreUndoSnapshot(next, on: tv)
         }
 
-        private func captureUndoSnapshot(for tv: UITextView) -> TextUndoSnapshot {
+        private func captureUndoSnapshot(for tv: UITextView) -> TextDocUndoSnapshot {
             var attrs = tv.typingAttributes
             if tv.textStorage.length == 0 {
                 stripLinkFormatting(from: &attrs)
             }
-            return TextUndoSnapshot(
+            return TextDocUndoSnapshot(
                 attributedText: NSAttributedString(attributedString: tv.attributedText ?? NSAttributedString(string: "")),
                 selectedRange: tv.selectedRange,
                 typingAttributes: attrs
             )
         }
 
-        private func restoreUndoSnapshot(_ snap: TextUndoSnapshot, on tv: UITextView) {
+        private func restoreUndoSnapshot(_ snap: TextDocUndoSnapshot, on tv: UITextView) {
             isApplyingUndoRedo = true
             activeEditGroup = .none
             lastEditEndLocation = nil

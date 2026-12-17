@@ -116,7 +116,48 @@ public final class SplitPaneCommandBus: ObservableObject {
 
     public static let rootCoordinateSpaceName = "SplitRootCoordinateSpace"
 
+    private var canvasUndoByDocID: [UUID: CanvasPaneUndoHistory] = [:]
+    private var textDocUndoByDocID: [UUID: TextDocSessionUndoHistory] = [:]
+    private var sessionUndoDocOrder: [UUID] = []
+    private static let maxCachedUndoDocuments = 12
+
     public init() {}
+
+    private func touchSessionUndoDoc(_ docID: UUID) {
+        sessionUndoDocOrder.removeAll { $0 == docID }
+        sessionUndoDocOrder.append(docID)
+        while sessionUndoDocOrder.count > Self.maxCachedUndoDocuments {
+            let oldest = sessionUndoDocOrder.removeFirst()
+            canvasUndoByDocID.removeValue(forKey: oldest)
+            textDocUndoByDocID.removeValue(forKey: oldest)
+        }
+    }
+
+    public func saveCanvasUndo(for docID: UUID, undoStack: [CanvasUndoEntry], redoStack: [CanvasUndoEntry]) {
+        if undoStack.isEmpty && redoStack.isEmpty {
+            canvasUndoByDocID.removeValue(forKey: docID)
+            return
+        }
+        canvasUndoByDocID[docID] = CanvasPaneUndoHistory(undoStack: undoStack, redoStack: redoStack)
+        touchSessionUndoDoc(docID)
+    }
+
+    public func restoreCanvasUndo(for docID: UUID) -> CanvasPaneUndoHistory? {
+        canvasUndoByDocID[docID]
+    }
+
+    public func saveTextDocUndo(for docID: UUID, history: TextDocSessionUndoHistory) {
+        if history.isEmpty {
+            textDocUndoByDocID.removeValue(forKey: docID)
+            return
+        }
+        textDocUndoByDocID[docID] = history
+        touchSessionUndoDoc(docID)
+    }
+
+    public func restoreTextDocUndo(for docID: UUID) -> TextDocSessionUndoHistory? {
+        textDocUndoByDocID[docID]
+    }
 
     public func state(for role: SplitPaneRole) -> PaneToolbarState {
         stateByRole[role] ?? PaneToolbarState()
@@ -174,6 +215,176 @@ public final class SplitPaneCommandBus: ObservableObject {
 // and a byte budget trims the oldest entries on structural-heavy documents.
 let veritasUndoHistoryLimit = 250
 let veritasUndoMemoryBudgetBytes = 128 * 1024 * 1024
+
+public struct CanvasInkDelta {
+    public var addedStrokes: [InkStroke]
+    public var removedStrokes: [InkStroke]
+    public var insertionIndex: Int?
+    public var pagesBefore: Int?
+    public var pagesAfter: Int?
+
+    public init(
+        addedStrokes: [InkStroke] = [],
+        removedStrokes: [InkStroke] = [],
+        insertionIndex: Int? = nil,
+        pagesBefore: Int? = nil,
+        pagesAfter: Int? = nil
+    ) {
+        self.addedStrokes = addedStrokes
+        self.removedStrokes = removedStrokes
+        self.insertionIndex = insertionIndex
+        self.pagesBefore = pagesBefore
+        self.pagesAfter = pagesAfter
+    }
+
+    public var estimatedBytes: Int {
+        let stride = MemoryLayout<InkStroke>.stride
+        let segStride = MemoryLayout<CubicInkSegment>.stride
+        return (addedStrokes + removedStrokes).reduce(0) { $0 + stride + $1.segments.count * segStride }
+    }
+
+    public var inverse: CanvasInkDelta {
+        CanvasInkDelta(
+            addedStrokes: removedStrokes,
+            removedStrokes: addedStrokes,
+            insertionIndex: insertionIndex,
+            pagesBefore: pagesAfter,
+            pagesAfter: pagesBefore
+        )
+    }
+}
+
+public struct CanvasEditorUndoSnapshot {
+    public let document: VeritasDocument
+    public let lassoStrokeIDs: [UUID]
+    public let lassoShapeIDs: [UUID]
+    public let lassoTextBoxIDs: [UUID]
+    public let lassoImageIDs: [UUID]
+    public let lassoStickerIDs: [UUID]
+    public let lassoMediaIDs: [UUID]
+    public let lassoTapeIDs: [UUID]
+    public let lassoPDFPageIDs: [UUID]
+    public let lassoMindMapIDs: [UUID]
+    public let lassoPinIDs: [UUID]
+    public let lassoTableIDs: [UUID]
+    public let lassoPDFRegion: (pageIndex: Int, canvasRect: RectD)?
+    public let lassoPolygon: [Vec2]
+    public let lassoRect: RectD
+    public let estimatedBytes: Int
+
+    public init(
+        document: VeritasDocument,
+        lassoStrokeIDs: [UUID],
+        lassoShapeIDs: [UUID],
+        lassoTextBoxIDs: [UUID],
+        lassoImageIDs: [UUID],
+        lassoStickerIDs: [UUID],
+        lassoMediaIDs: [UUID],
+        lassoTapeIDs: [UUID],
+        lassoPDFPageIDs: [UUID],
+        lassoMindMapIDs: [UUID],
+        lassoPinIDs: [UUID],
+        lassoTableIDs: [UUID],
+        lassoPDFRegion: (pageIndex: Int, canvasRect: RectD)?,
+        lassoPolygon: [Vec2],
+        lassoRect: RectD,
+        estimatedBytes: Int
+    ) {
+        self.document = document
+        self.lassoStrokeIDs = lassoStrokeIDs
+        self.lassoShapeIDs = lassoShapeIDs
+        self.lassoTextBoxIDs = lassoTextBoxIDs
+        self.lassoImageIDs = lassoImageIDs
+        self.lassoStickerIDs = lassoStickerIDs
+        self.lassoMediaIDs = lassoMediaIDs
+        self.lassoTapeIDs = lassoTapeIDs
+        self.lassoPDFPageIDs = lassoPDFPageIDs
+        self.lassoMindMapIDs = lassoMindMapIDs
+        self.lassoPinIDs = lassoPinIDs
+        self.lassoTableIDs = lassoTableIDs
+        self.lassoPDFRegion = lassoPDFRegion
+        self.lassoPolygon = lassoPolygon
+        self.lassoRect = lassoRect
+        self.estimatedBytes = estimatedBytes
+    }
+}
+
+public enum CanvasUndoEntry {
+    case snapshot(CanvasEditorUndoSnapshot)
+    case inkDelta(CanvasInkDelta)
+
+    public var estimatedBytes: Int {
+        switch self {
+        case .snapshot(let snap): return snap.estimatedBytes
+        case .inkDelta(let delta): return delta.estimatedBytes
+        }
+    }
+}
+
+public struct CanvasPaneUndoHistory {
+    public var undoStack: [CanvasUndoEntry]
+    public var redoStack: [CanvasUndoEntry]
+
+    public init(undoStack: [CanvasUndoEntry] = [], redoStack: [CanvasUndoEntry] = []) {
+        self.undoStack = undoStack
+        self.redoStack = redoStack
+    }
+}
+
+public enum TextDocUndoSource {
+    case text
+    case document
+}
+
+public struct TextDocUndoSnapshot {
+    public let attributedText: NSAttributedString
+    public let selectedRange: NSRange
+    public let typingAttributes: [NSAttributedString.Key: Any]
+
+    public init(
+        attributedText: NSAttributedString,
+        selectedRange: NSRange,
+        typingAttributes: [NSAttributedString.Key: Any]
+    ) {
+        self.attributedText = attributedText
+        self.selectedRange = selectedRange
+        self.typingAttributes = typingAttributes
+    }
+}
+
+public struct TextDocSessionUndoHistory {
+    public var docUndoStack: [VeritasDocument]
+    public var docRedoStack: [VeritasDocument]
+    public var docUndoTimeline: [TextDocUndoSource]
+    public var docRedoTimeline: [TextDocUndoSource]
+    public var textUndoStack: [TextDocUndoSnapshot]
+    public var textRedoStack: [TextDocUndoSnapshot]
+
+    public init(
+        docUndoStack: [VeritasDocument] = [],
+        docRedoStack: [VeritasDocument] = [],
+        docUndoTimeline: [TextDocUndoSource] = [],
+        docRedoTimeline: [TextDocUndoSource] = [],
+        textUndoStack: [TextDocUndoSnapshot] = [],
+        textRedoStack: [TextDocUndoSnapshot] = []
+    ) {
+        self.docUndoStack = docUndoStack
+        self.docRedoStack = docRedoStack
+        self.docUndoTimeline = docUndoTimeline
+        self.docRedoTimeline = docRedoTimeline
+        self.textUndoStack = textUndoStack
+        self.textRedoStack = textRedoStack
+    }
+
+    public var isEmpty: Bool {
+        docUndoStack.isEmpty
+            && docRedoStack.isEmpty
+            && docUndoTimeline.isEmpty
+            && docRedoTimeline.isEmpty
+            && textUndoStack.isEmpty
+            && textRedoStack.isEmpty
+    }
+}
 
 func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
     // Only the value-type *array storage* is duplicated per COW snapshot; the deep payload

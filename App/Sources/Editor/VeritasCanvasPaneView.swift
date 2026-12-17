@@ -115,73 +115,8 @@ struct VeritasCanvasPaneView: View {
     @State var commandBusRegistrationID = UUID()
     @State var containerSize: CGSize = CGSize(width: 768, height: 768)
 
-    /// Lightweight ink-only undo record. Stores just the strokes a mutation added/removed so a
-    /// 250-step history never deep-copies an entire 10,000+-stroke document. `inverse` reverses
-    /// the recorded operation for undo/redo.
-    struct InkDelta {
-        var addedStrokes: [InkStroke] = []
-        var removedStrokes: [InkStroke] = []
-        /// Index in `document.strokes` where `addedStrokes` belong (`nil` = append at the end).
-        /// Restoring at the original index keeps z-order identical across undo → redo; appending
-        /// at the tail reordered overlapping handwriting, which read as "random words".
-        var insertionIndex: Int? = nil
-        /// Page count before/after this step. A pen stroke drawn on the last page auto-appends a
-        /// trailing page, so carrying the counts here keeps that single stroke one symmetric ink
-        /// step instead of mixing a full document snapshot into the ink history.
-        var pagesBefore: Int? = nil
-        var pagesAfter: Int? = nil
-
-        var estimatedBytes: Int {
-            let stride = MemoryLayout<InkStroke>.stride
-            let segStride = MemoryLayout<CubicInkSegment>.stride
-            return (addedStrokes + removedStrokes).reduce(0) { $0 + stride + $1.segments.count * segStride }
-        }
-
-        var inverse: InkDelta {
-            InkDelta(
-                addedStrokes: removedStrokes,
-                removedStrokes: addedStrokes,
-                insertionIndex: insertionIndex,
-                pagesBefore: pagesAfter,
-                pagesAfter: pagesBefore
-            )
-        }
-    }
-
-    /// A single Canvas undo/redo slot: either a full structural/object snapshot or a compact
-    /// ink-only delta. Keeping full `EditorUndoSnapshot` coverage for structural edits preserves
-    /// strokes, shapes, text boxes, images, stickers, media embeds, tables, mind maps, pins,
-    /// tapes, and pages.
-    enum CanvasUndoEntry {
-        case snapshot(EditorUndoSnapshot)
-        case inkDelta(InkDelta)
-
-        var estimatedBytes: Int {
-            switch self {
-            case .snapshot(let snap): return snap.estimatedBytes
-            case .inkDelta(let delta): return delta.estimatedBytes
-            }
-        }
-    }
-
-    struct EditorUndoSnapshot {
-        let document: VeritasDocument
-        let lassoStrokeIDs: [UUID]
-        let lassoShapeIDs: [UUID]
-        let lassoTextBoxIDs: [UUID]
-        let lassoImageIDs: [UUID]
-        let lassoStickerIDs: [UUID]
-        let lassoMediaIDs: [UUID]
-        let lassoTapeIDs: [UUID]
-        let lassoPDFPageIDs: [UUID]
-        let lassoMindMapIDs: [UUID]
-        let lassoPinIDs: [UUID]
-        let lassoTableIDs: [UUID]
-        let lassoPDFRegion: (pageIndex: Int, canvasRect: RectD)?
-        let lassoPolygon: [Vec2]
-        let lassoRect: RectD
-        let estimatedBytes: Int
-    }
+    typealias InkDelta = CanvasInkDelta
+    typealias EditorUndoSnapshot = CanvasEditorUndoSnapshot
 
     @State var undoStack: [CanvasUndoEntry] = []
     @State var redoStack: [CanvasUndoEntry] = []
@@ -383,6 +318,7 @@ struct VeritasCanvasPaneView: View {
     /// Priority 2 frame coalescer: set while a deferred `publishToolbarState` is already queued
     /// for the next runloop turn, so several `.onChange` handlers in one update collapse to one.
     @State var toolbarPublishScheduled = false
+    @State var isNoteOCRIndexing = false
     @State var isLocalAlignmentBarOpen = false
     @State var localToolbarDockDropTarget: ToolbarDockEdge? = nil
 

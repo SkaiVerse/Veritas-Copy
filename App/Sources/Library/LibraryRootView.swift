@@ -126,6 +126,8 @@ public struct LibraryRootView: View {
     @State private var allTaggedPages: [VeritasLibraryStore.VeritasTaggedPageRef] = []
     @State private var feedDrawTool: VirtualFeedDrawTool = .browse
     @State private var tagFeedRefreshNonce: Int = 0
+    @State private var isGlobalOCRIndexing = false
+    @State private var recoveryNoticeMessage: String? = nil
     @AppStorage("com.veritas.pageTagsSectionCollapsed") private var isPageTagsCollapsed = false
 
     @Environment(\.colorScheme) private var systemColorScheme
@@ -420,6 +422,14 @@ public struct LibraryRootView: View {
         } message: {
             Text(importErrorAlertMessage ?? "")
         }
+        .alert("Library & Backup Notice", isPresented: Binding(
+            get: { recoveryNoticeMessage != nil },
+            set: { if !$0 { dismissRecoveryNotice() } }
+        )) {
+            Button("OK", role: .cancel) { dismissRecoveryNotice() }
+        } message: {
+            Text(recoveryNoticeMessage ?? "")
+        }
         .overlay {
             if let prog = importProgressState {
                 ZStack {
@@ -479,6 +489,10 @@ public struct LibraryRootView: View {
             triggerGlobalSearchNow()
             backfillMissingTextDocFlagsIfNeeded()
             refreshTaggedPages()
+            refreshRecoveryNotices()
+        }
+        .onChange(of: backupManager.conflictNoticeMessage) { _, _ in
+            refreshRecoveryNotices()
         }
         .task {
             // Background backfill of missing disk thumbnails. This task is cancelled
@@ -1859,19 +1873,46 @@ public struct LibraryRootView: View {
     }
 
     @MainActor
+    private func refreshRecoveryNotices() {
+        if let manifestMsg = store.lastManifestRecoveryNotice {
+            recoveryNoticeMessage = manifestMsg
+        } else if let conflictMsg = backupManager.conflictNoticeMessage {
+            recoveryNoticeMessage = conflictMsg
+        }
+    }
+
+    private func dismissRecoveryNotice() {
+        store.clearManifestRecoveryNotice()
+        backupManager.clearConflictNotice()
+        recoveryNoticeMessage = nil
+    }
+
     private func runGlobalSearchAsync(trimmedQuery: String) async {
         let types = selectedOCRSourceTypes
         let searchableIDs = Set(manifest.summaries.filter { $0.deletedAt == nil }.map { $0.id })
         guard !types.isEmpty else {
             globalSearchHits = []
+            isGlobalOCRIndexing = false
             return
         }
         let indexer = ocrIndexer
+        isGlobalOCRIndexing = indexer.hasPendingIndexing(for: nil)
         let hits = await Task.detached(priority: .userInitiated) {
             indexer.search(query: trimmedQuery, sourceTypes: types, activeNoteIDs: searchableIDs)
         }.value
         guard !Task.isCancelled else { return }
         globalSearchHits = hits
+        isGlobalOCRIndexing = indexer.hasPendingIndexing(for: nil)
+        if isGlobalOCRIndexing {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled else { return }
+            let refreshed = await Task.detached(priority: .userInitiated) {
+                indexer.search(query: trimmedQuery, sourceTypes: types, activeNoteIDs: searchableIDs)
+            }.value
+            guard !Task.isCancelled else { return }
+            globalSearchHits = refreshed
+            isGlobalOCRIndexing = indexer.hasPendingIndexing(for: nil)
+        }
     }
 
     private func searchHitBadge(for sourceType: String) -> (icon: String, label: String) {
@@ -1943,9 +1984,24 @@ public struct LibraryRootView: View {
 
             if !selectedOCRSourceTypes.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Content Matches (\(globalSearchHits.count))")
-                        .font(.headline)
-                        .foregroundStyle(palette.primaryText)
+                    HStack(spacing: 8) {
+                        Text("Content Matches (\(globalSearchHits.count))")
+                            .font(.headline)
+                            .foregroundStyle(palette.primaryText)
+                        if isGlobalOCRIndexing {
+                            HStack(spacing: 5) {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                Text("Indexing…")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(palette.secondaryText)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(palette.cardBackground, in: Capsule())
+                            .overlay(Capsule().stroke(palette.cardBorder, lineWidth: 1))
+                        }
+                    }
 
                     if globalSearchHits.isEmpty {
                         Text("No indexed matches found for \"\(globalSearchQuery)\" in selected sources.")

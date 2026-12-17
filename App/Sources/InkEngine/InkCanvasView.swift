@@ -343,6 +343,23 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 lastErasePoint = nil
                 lastShapeErasePoint = nil
             }
+            if oldValue != activeTool {
+                cancelDelayedHoverPreviewReveal()
+                Self.withoutImplicitActions {
+                    if isPencilHovering, activePencilTouch == nil, settings.applePencilHoverEnabled, let pt = lastHoverLocation {
+                        if usesDelayedHoverPreview {
+                            hoverPreviewLayer.isHidden = true
+                            scheduleHoverPreviewRevealIfNeeded()
+                        } else {
+                            isHoverRevealArmed = true
+                            updateHoverPreviewAppearance(at: pt)
+                            hoverPreviewLayer.isHidden = false
+                        }
+                    } else {
+                        hoverPreviewLayer.isHidden = true
+                    }
+                }
+            }
         }
     }
     public var eraserMode: EraserMode = .partial
@@ -436,6 +453,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     // Hover, Lasso, Shape, Tape & Pointer Overlays
     private var isPencilHovering = false
+    private var isHoverRevealArmed = false
+    private var hoverRevealWorkItem: DispatchWorkItem?
+    private static let hoverRevealDelaySeconds: TimeInterval = 0.50
     private let hoverPreviewLayer = CAShapeLayer()
     private let lassoOverlayLayer = CAShapeLayer()
     private let shapePreviewLayer = CAShapeLayer()
@@ -748,11 +768,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             activeFingerDrawTouch = nil
             if activePencilTouch == nil, let firstPencil = pencilTouches.first {
                 interactionDelegate?.canvasDidStartDrawingInteraction()
+                cancelDelayedHoverPreviewReveal()
+                Self.withoutImplicitActions {
+                    hoverPreviewLayer.isHidden = true
+                }
                 if beginDrawingTouch(firstPencil, event: event) {
                     activePencilTouch = firstPencil
-                    Self.withoutImplicitActions {
-                        hoverPreviewLayer.isHidden = true
-                    }
                 }
             }
             return
@@ -821,6 +842,19 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         if let pencil = activePencilTouch, touches.contains(pencil) {
             endDrawingTouch(pencil, event: event)
             activePencilTouch = nil
+            cancelDelayedHoverPreviewReveal()
+            Self.withoutImplicitActions { hoverPreviewLayer.isHidden = true }
+            if isPencilHovering && settings.applePencilHoverEnabled {
+                if usesDelayedHoverPreview {
+                    scheduleHoverPreviewRevealIfNeeded()
+                } else if let pt = lastHoverLocation {
+                    isHoverRevealArmed = true
+                    Self.withoutImplicitActions {
+                        updateHoverPreviewAppearance(at: pt)
+                        hoverPreviewLayer.isHidden = false
+                    }
+                }
+            }
             VeritasFingerModifierTracker.shared.handleTouchesEnded(touches, event: event)
             return
         }
@@ -844,6 +878,11 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         if let pencil = activePencilTouch, touches.contains(pencil) {
             commitPartialOnCancelOrClear()
             activePencilTouch = nil
+            cancelDelayedHoverPreviewReveal()
+            Self.withoutImplicitActions { hoverPreviewLayer.isHidden = true }
+            if isPencilHovering && settings.applePencilHoverEnabled && usesDelayedHoverPreview {
+                scheduleHoverPreviewRevealIfNeeded()
+            }
             return
         }
         if let direct = activeFingerDrawTouch, touches.contains(direct) {
@@ -2042,6 +2081,77 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
     }
 
+    /// Only writing/erasing tools (pen variants, pencil, highlighter, eraser) delay the hover
+    /// preview after lifting so quick strokes don't flash the nib ring between letters.
+    private var usesDelayedHoverPreview: Bool {
+        switch activeTool {
+        case .pen, .fountain, .calligraphy, .pencil, .highlighter, .eraser:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func cancelDelayedHoverPreviewReveal() {
+        hoverRevealWorkItem?.cancel()
+        hoverRevealWorkItem = nil
+        isHoverRevealArmed = false
+    }
+
+    private func scheduleHoverPreviewRevealIfNeeded() {
+        guard usesDelayedHoverPreview else {
+            isHoverRevealArmed = true
+            return
+        }
+        guard !isHoverRevealArmed, hoverRevealWorkItem == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.hoverRevealWorkItem = nil
+            guard self.isPencilHovering,
+                  self.activePencilTouch == nil,
+                  self.settings.applePencilHoverEnabled,
+                  let pt = self.lastHoverLocation else {
+                return
+            }
+            self.isHoverRevealArmed = true
+            Self.withoutImplicitActions {
+                self.updateHoverPreviewAppearance(at: pt)
+                self.hoverPreviewLayer.isHidden = false
+            }
+        }
+        hoverRevealWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.hoverRevealDelaySeconds, execute: work)
+    }
+
+    private func updateHoverPreviewAppearance(at pt: CGPoint) {
+        guard let renderer else { return }
+        let rawR = activeTool == .eraser
+            ? CGFloat(eraserRadius) * renderer.viewport.zoom
+            : max(3.5, (CGFloat(activeBaseWidth) * renderer.viewport.zoom) * 0.5)
+        let rect = CGRect(x: pt.x - rawR, y: pt.y - rawR, width: rawR * 2, height: rawR * 2)
+        hoverPreviewLayer.path = UIBezierPath(ovalIn: rect).cgPath
+
+        let displayHoverCol: UIColor
+        if activeTool == .eraser {
+            displayHoverCol = renderer.isDarkPaper ? UIColor.white.withAlphaComponent(0.85) : UIColor.darkGray.withAlphaComponent(0.85)
+        } else {
+            // Ink renders literally now; only the cursor ring itself needs a contrast guard.
+            let ink = activeColor
+            let lum = 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b
+            if renderer.isDarkPaper && lum < 0.25 {
+                displayHoverCol = UIColor.white.withAlphaComponent(0.88)
+            } else {
+                displayHoverCol = UIColor(rgba: ink).withAlphaComponent(renderer.isDarkPaper ? 0.85 : 0.75)
+            }
+        }
+        hoverPreviewLayer.strokeColor = displayHoverCol.cgColor
+        hoverPreviewLayer.lineWidth = renderer.isDarkPaper ? 1.5 : 1.25
+        hoverPreviewLayer.shadowColor = (renderer.isDarkPaper ? UIColor.white : UIColor.black).cgColor
+        hoverPreviewLayer.shadowRadius = 1.6
+        hoverPreviewLayer.shadowOpacity = renderer.isDarkPaper ? 0.55 : 0.22
+        hoverPreviewLayer.shadowOffset = .zero
+    }
+
     @objc private func handleHover(_ gesture: UIHoverGestureRecognizer) {
         switch gesture.state {
         case .began, .changed:
@@ -2051,8 +2161,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
 
         Self.withoutImplicitActions {
-            guard settings.applePencilHoverEnabled, let renderer else {
+            guard settings.applePencilHoverEnabled, renderer != nil else {
                 isPencilHovering = false
+                cancelDelayedHoverPreviewReveal()
                 hoverPreviewLayer.isHidden = true
                 return
             }
@@ -2060,34 +2171,27 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             case .began, .changed:
                 isPencilHovering = true
                 let pt = gesture.location(in: self)
-                let rawR = activeTool == .eraser
-                    ? CGFloat(eraserRadius) * renderer.viewport.zoom
-                    : max(3.5, (CGFloat(activeBaseWidth) * renderer.viewport.zoom) * 0.5)
-                let rect = CGRect(x: pt.x - rawR, y: pt.y - rawR, width: rawR * 2, height: rawR * 2)
-                hoverPreviewLayer.path = UIBezierPath(ovalIn: rect).cgPath
-
-                let displayHoverCol: UIColor
-                if activeTool == .eraser {
-                    displayHoverCol = renderer.isDarkPaper ? UIColor.white.withAlphaComponent(0.85) : UIColor.darkGray.withAlphaComponent(0.85)
-                } else {
-                    // Ink renders literally now; only the cursor ring itself needs a contrast guard.
-                    let ink = activeColor
-                    let lum = 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b
-                    if renderer.isDarkPaper && lum < 0.25 {
-                        displayHoverCol = UIColor.white.withAlphaComponent(0.88)
-                    } else {
-                        displayHoverCol = UIColor(rgba: ink).withAlphaComponent(renderer.isDarkPaper ? 0.85 : 0.75)
-                    }
+                if activePencilTouch != nil {
+                    cancelDelayedHoverPreviewReveal()
+                    hoverPreviewLayer.isHidden = true
+                    return
                 }
-                hoverPreviewLayer.strokeColor = displayHoverCol.cgColor
-                hoverPreviewLayer.lineWidth = renderer.isDarkPaper ? 1.5 : 1.25
-                hoverPreviewLayer.shadowColor = (renderer.isDarkPaper ? UIColor.white : UIColor.black).cgColor
-                hoverPreviewLayer.shadowRadius = 1.6
-                hoverPreviewLayer.shadowOpacity = renderer.isDarkPaper ? 0.55 : 0.22
-                hoverPreviewLayer.shadowOffset = .zero
-                hoverPreviewLayer.isHidden = (activePencilTouch != nil)
+                if usesDelayedHoverPreview {
+                    if !isHoverRevealArmed {
+                        scheduleHoverPreviewRevealIfNeeded()
+                        hoverPreviewLayer.isHidden = true
+                        return
+                    }
+                } else {
+                    hoverRevealWorkItem?.cancel()
+                    hoverRevealWorkItem = nil
+                    isHoverRevealArmed = true
+                }
+                updateHoverPreviewAppearance(at: pt)
+                hoverPreviewLayer.isHidden = false
             default:
                 isPencilHovering = false
+                cancelDelayedHoverPreviewReveal()
                 hoverPreviewLayer.isHidden = true
             }
         }

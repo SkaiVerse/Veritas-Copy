@@ -96,6 +96,7 @@ public struct NoteEditorView: View {
     @State private var pendingDeepLinkJump: (noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
     @State private var sharePDFURL: URL?
     @State private var exportProgressMessage: String? = nil
+    @State private var activeExportTask: Task<Void, Never>? = nil
     @State private var showAudioSheet = false
     @State private var toastMessage: String?
     @State private var toolbarDockDropTarget: ToolbarDockEdge? = nil
@@ -758,6 +759,7 @@ public struct NoteEditorView: View {
                 isSplitSecondary: role == .secondary,
                 onSwapSplit: role == .secondary ? { swapPrimaryAndSecondaryDocuments() } : nil,
                 onCloseSplit: role == .secondary ? { closeSecondaryDocument() } : nil,
+                commandBus: commandBus,
                 onOpenDeepLink: { link in navigateToDeepLink(link) },
                 onSendLinkedExcerptToOtherPane: secondaryDocument == nil ? nil : { payload in
                     _ = sendLinkedExcerptPayload(payload, from: role, dropCanvasPoint: nil)
@@ -927,14 +929,23 @@ public struct NoteEditorView: View {
                             .controlSize(.small)
                         Text(exportProgressMessage)
                             .font(.caption.weight(.semibold))
+                        Button("Cancel") {
+                            activeExportTask?.cancel()
+                            activeExportTask = nil
+                            self.exportProgressMessage = nil
+                            showToast("Export cancelled")
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accentBlue)
+                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(.ultraThickMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
                     .shadow(radius: 6)
                     .padding(.bottom, toastMessage != nil ? 114 : 76)
                 }
-                .allowsHitTesting(false)
                 .zIndex(51)
             }
 
@@ -1958,18 +1969,24 @@ public struct NoteEditorView: View {
         if let prior = sharePDFURL { try? FileManager.default.removeItem(at: prior) }
         exportProgressMessage = "Exporting PDF…"
 
-        Task {
+        activeExportTask?.cancel()
+        activeExportTask = Task {
             let exportedURL: URL? = await Task.detached(priority: .userInitiated) {
                 let data = PDFAndExportManager.exportVectorPDF(
                     document: targetDoc,
                     assetDirectory: targetDir,
                     stickersDirectory: stickersDir,
-                    contentMatchesTheme: matchesTheme
+                    contentMatchesTheme: matchesTheme,
+                    shouldCancel: { Task.isCancelled }
                 )
-                guard !data.isEmpty else { return nil }
+                guard !Task.isCancelled, !data.isEmpty else { return nil }
                 do {
                     try? FileManager.default.removeItem(at: outURL)
                     try data.write(to: outURL, options: .atomic)
+                    if Task.isCancelled {
+                        try? FileManager.default.removeItem(at: outURL)
+                        return nil
+                    }
                     return outURL
                 } catch {
                     return nil
@@ -1977,7 +1994,10 @@ public struct NoteEditorView: View {
             }.value
 
             await MainActor.run {
+                let wasCancelled = Task.isCancelled
+                activeExportTask = nil
                 exportProgressMessage = nil
+                guard !wasCancelled else { return }
                 if let exportedURL {
                     sharePDFURL = exportedURL
                 } else {
@@ -2002,12 +2022,18 @@ public struct NoteEditorView: View {
         if let prior = sharePDFURL { try? FileManager.default.removeItem(at: prior) }
         exportProgressMessage = "Packaging Veritas Note…"
 
-        Task {
+        activeExportTask?.cancel()
+        activeExportTask = Task {
             let exportedURL: URL? = await Task.detached(priority: .userInitiated) {
                 do {
                     let data = try PDFAndExportManager.exportVeritasArchive(document: targetDoc, assetDirectory: targetDir)
+                    guard !Task.isCancelled else { return nil }
                     try? FileManager.default.removeItem(at: outURL)
                     try data.write(to: outURL, options: .atomic)
+                    if Task.isCancelled {
+                        try? FileManager.default.removeItem(at: outURL)
+                        return nil
+                    }
                     return outURL
                 } catch {
                     return nil
@@ -2015,7 +2041,10 @@ public struct NoteEditorView: View {
             }.value
 
             await MainActor.run {
+                let wasCancelled = Task.isCancelled
+                activeExportTask = nil
                 exportProgressMessage = nil
+                guard !wasCancelled else { return }
                 if let exportedURL {
                     sharePDFURL = exportedURL
                 } else {

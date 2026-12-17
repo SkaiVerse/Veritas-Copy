@@ -611,7 +611,8 @@ public enum PDFAndExportManager {
         assetDirectory: URL,
         stickersDirectory: URL? = nil,
         contentMatchesTheme: Bool = true,
-        skipBlankPages: Bool = true
+        skipBlankPages: Bool = true,
+        shouldCancel: (() -> Bool)? = nil
     ) -> Data {
         let sp = VeritasTelemetry.shared.signposter.beginInterval("ExportVectorPDF")
         defer { VeritasTelemetry.shared.signposter.endInterval("ExportVectorPDF", sp) }
@@ -630,7 +631,8 @@ public enum PDFAndExportManager {
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
         let hasAnyNonEmpty = skipBlankPages && document.pages.indices.contains { !isPageEmpty($0, in: document) }
         var sourcePDFCache: [String: PDFDocument] = [:]
-        return renderer.pdfData { ctx in
+        var wasCancelled = false
+        let out = renderer.pdfData { ctx in
             // INFINITE WHITEBOARD: one vector page sized to the padded content bounding box,
             // translated so negative-coordinate content is never clipped.
             if document.layoutMode == .whiteboard {
@@ -700,6 +702,10 @@ public enum PDFAndExportManager {
 
             var cumulativeY = 0.0
             for (idx, page) in document.pages.enumerated() {
+                if shouldCancel?() == true {
+                    wasCancelled = true
+                    break
+                }
                 autoreleasepool {
                 let pageH = page.height
                 if skipBlankPages && hasAnyNonEmpty && isPageEmpty(idx, in: document) {
@@ -800,6 +806,7 @@ public enum PDFAndExportManager {
                 }
             }
         }
+        return wasCancelled ? Data() : out
     }
 
     public static func pageCumulativeY(_ pageIndex: Int, in document: VeritasDocument) -> Double {

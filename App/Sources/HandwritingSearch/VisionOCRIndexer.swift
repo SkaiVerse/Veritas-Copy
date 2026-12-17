@@ -72,6 +72,9 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     private let priorityIncrementalLock = NSLock()
     private var pendingIncrementalByKey: [String: (document: VeritasDocument, pageIndex: Int)] = [:]
     private var pendingIncrementalOrder: [String] = []
+    private var pendingDebounceNoteByKey: [String: UUID] = [:]
+    private var activePriorityNoteID: UUID?
+    private var activeFullIndexNoteIDs: Set<UUID> = []
     private var fullIndexGenerationByNote: [UUID: UUID] = [:]
     private var rebuildGeneration: Int = 0
     private var memoryImageOCRCache: [String: [ImageOCREntry]] = [:]
@@ -171,16 +174,42 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
+    public func hasPendingIndexing(for noteID: UUID? = nil) -> Bool {
+        priorityIncrementalLock.lock()
+        defer { priorityIncrementalLock.unlock() }
+        if let noteID {
+            let prefix = "\(noteID.uuidString)_"
+            if activePriorityNoteID == noteID || activeFullIndexNoteIDs.contains(noteID) {
+                return true
+            }
+            if pendingDebounceNoteByKey.values.contains(noteID) {
+                return true
+            }
+            return pendingIncrementalByKey.keys.contains { $0.hasPrefix(prefix) }
+        }
+        return activePriorityNoteID != nil
+            || !activeFullIndexNoteIDs.isEmpty
+            || !pendingDebounceNoteByKey.isEmpty
+            || !pendingIncrementalByKey.isEmpty
+    }
+
     public func scheduleIncrementalIndex(document: VeritasDocument, pageIndex: Int, delay: TimeInterval = 1.6) {
         let adaptiveDelay = document.strokes.count > 1200 ? max(delay, 3.5) : delay
+        let key = "\(document.id.uuidString)_\(pageIndex)"
+        priorityIncrementalLock.lock()
+        pendingDebounceNoteByKey[key] = document.id
+        priorityIncrementalLock.unlock()
         // Schedule debounce on `debounceQueue` so a long background `indexEntireDocument` loop
         // over a large PDF can never delay registering or firing incremental handwriting OCR.
         debounceQueue.async { [weak self] in
             guard let self else { return }
-            let key = "\(document.id.uuidString)_\(pageIndex)"
             self.pendingDebounceWorkByPage[key]?.cancel()
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
+                self.pendingDebounceWorkByPage.removeValue(forKey: key)
+                self.priorityIncrementalLock.lock()
+                self.pendingDebounceNoteByKey.removeValue(forKey: key)
+                self.priorityIncrementalLock.unlock()
                 self.enqueuePriorityIncremental(document: document, pageIndex: pageIndex, key: key)
             }
             self.pendingDebounceWorkByPage[key] = work
@@ -243,17 +272,26 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 schedulePriorityRetry(after: delay)
                 return
             }
+            priorityIncrementalLock.lock()
+            activePriorityNoteID = next.document.id
+            priorityIncrementalLock.unlock()
             indexPageNow(
                 document: next.document,
                 pageIndex: next.pageIndex,
                 forcePDFReindex: false,
                 forceHandwritingReindex: true
             )
+            priorityIncrementalLock.lock()
+            activePriorityNoteID = nil
+            priorityIncrementalLock.unlock()
         }
     }
 
     public func indexEntireDocument(_ document: VeritasDocument) {
         let token = UUID()
+        priorityIncrementalLock.lock()
+        activeFullIndexNoteIDs.insert(document.id)
+        priorityIncrementalLock.unlock()
         queue.async { [weak self] in
             guard let self else { return }
             self.fullIndexGenerationByNote[document.id] = token
@@ -302,6 +340,12 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             // Drop rows for pages past the (possibly shrunken) end so deleted PDF pages
             // never linger in search.
             try? ftsIndex?.removePages(from: document.id, startingAt: totalPages)
+        }
+        if fullIndexGenerationByNote[document.id] == token {
+            fullIndexGenerationByNote.removeValue(forKey: document.id)
+            priorityIncrementalLock.lock()
+            activeFullIndexNoteIDs.remove(document.id)
+            priorityIncrementalLock.unlock()
         }
     }
 
@@ -515,6 +559,11 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             pendingIncrementalByKey.removeValue(forKey: k)
         }
         pendingIncrementalOrder.removeAll { $0.hasPrefix(prefix) }
+        for k in pendingDebounceNoteByKey.keys where k.hasPrefix(prefix) {
+            pendingDebounceNoteByKey.removeValue(forKey: k)
+        }
+        activeFullIndexNoteIDs.remove(noteID)
+        if activePriorityNoteID == noteID { activePriorityNoteID = nil }
         priorityIncrementalLock.unlock()
 
         queue.async { [weak self] in

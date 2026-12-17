@@ -216,6 +216,11 @@ extension VeritasCanvasPaneView {
 
     func handlePaneAppear(size: CGSize) {
         paneDocID = document.id
+        if undoStack.isEmpty && redoStack.isEmpty,
+           let savedUndo = commandBus.restoreCanvasUndo(for: document.id) {
+            undoStack = savedUndo.undoStack
+            redoStack = savedUndo.redoStack
+        }
         document.sanitizeCanvasElements()
         spatialIndex.rebuild(from: document.strokes)
         syncDefaultColorsToThemeIfNeeded()
@@ -260,6 +265,8 @@ extension VeritasCanvasPaneView {
         liveShapeCustomVertices = nil
         stickerRotateBaseShapes = []
         stickerRotateBaseTextBoxes = []
+        let ownerDocID = paneDocID ?? document.id
+        commandBus.saveCanvasUndo(for: ownerDocID, undoStack: undoStack, redoStack: redoStack)
         // Only persist when this pane still owns the document it appeared with: during a
         // split-side swap (or a note replacement) the binding already points at the
         // incoming note, and writing this pane's stale viewport would reset that note's
@@ -728,6 +735,7 @@ extension VeritasCanvasPaneView {
             // newer one that may have landed on top of it in the meantime.
             if didPush, let undoMarker, undoStack.count == undoMarker + 1 {
                 undoStack.removeLast()
+                syncSessionUndoToCommandBus()
             }
             return
         }
@@ -763,6 +771,7 @@ extension VeritasCanvasPaneView {
             // Remove only the snapshot this drag pushed (see `insertSpaceUndoMarker`).
             if let undoMarker, undoStack.count == undoMarker + 1 {
                 undoStack.removeLast()
+                syncSessionUndoToCommandBus()
             }
         }
         resetInsertSpaceGestureState()
@@ -3280,8 +3289,10 @@ extension VeritasCanvasPaneView {
                             searchHits = []
                             selectedSearchHitIndex = 0
                             highlightedHitRect = nil
+                            isNoteOCRIndexing = false
                             return
                         }
+                        isNoteOCRIndexing = ocrIndexer.hasPendingIndexing(for: document.id)
                         try? await Task.sleep(nanoseconds: 180_000_000)
                         guard !Task.isCancelled else { return }
                         let noteID = document.id
@@ -3297,7 +3308,35 @@ extension VeritasCanvasPaneView {
                         } else {
                             highlightedHitRect = nil
                         }
+                        isNoteOCRIndexing = indexer.hasPendingIndexing(for: noteID)
+                        if isNoteOCRIndexing {
+                            try? await Task.sleep(nanoseconds: 650_000_000)
+                            guard !Task.isCancelled else { return }
+                            let refreshedHits = await Task.detached(priority: .userInitiated) {
+                                indexer.search(query: trimmed, noteID: noteID)
+                            }.value
+                            guard !Task.isCancelled else { return }
+                            searchHits = refreshedHits
+                            selectedSearchHitIndex = min(selectedSearchHitIndex, max(0, refreshedHits.count - 1))
+                            if highlightedHitRect == nil, let first = refreshedHits.first {
+                                jumpToSearchHit(first)
+                            }
+                            isNoteOCRIndexing = indexer.hasPendingIndexing(for: noteID)
+                        }
                     }
+
+                if isNoteOCRIndexing {
+                    HStack(spacing: 4) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("Indexing…")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(palette.cardBackground.opacity(0.85), in: Capsule())
+                }
 
                 if !searchHits.isEmpty {
                     let safeIdx = min(selectedSearchHitIndex, searchHits.count - 1)
@@ -3506,10 +3545,16 @@ extension VeritasCanvasPaneView {
         ocrIndexer.syncImagesImmediately(document: document)
     }
 
+    private func syncSessionUndoToCommandBus() {
+        let ownerDocID = paneDocID ?? document.id
+        commandBus.saveCanvasUndo(for: ownerDocID, undoStack: undoStack, redoStack: redoStack)
+    }
+
     func pushUndoSnapshot() {
         undoStack.append(.snapshot(makeCurrentUndoSnapshot()))
         trimUndoHistory(&undoStack) { $0.estimatedBytes }
         redoStack.removeAll()
+        syncSessionUndoToCommandBus()
     }
 
     /// Pushes a compact ink-only undo delta (single-stroke commit) instead of a full document copy.
@@ -3517,6 +3562,7 @@ extension VeritasCanvasPaneView {
         undoStack.append(.inkDelta(delta))
         trimUndoHistory(&undoStack) { $0.estimatedBytes }
         redoStack.removeAll()
+        syncSessionUndoToCommandBus()
     }
 
     /// Applies an ink delta to the live document (adds `addedStrokes`, removes `removedStrokes`),
@@ -3618,6 +3664,7 @@ extension VeritasCanvasPaneView {
         }
         hasPushedUndoInEraseGesture = false
         didEraseMutateDocument = false
+        syncSessionUndoToCommandBus()
     }
 
     func performUndo() {
@@ -3634,6 +3681,7 @@ extension VeritasCanvasPaneView {
             trimUndoHistory(&redoStack) { $0.estimatedBytes }
             applyInkDelta(delta.inverse)
         }
+        syncSessionUndoToCommandBus()
         onShowToast("Undo")
     }
 
@@ -3651,6 +3699,7 @@ extension VeritasCanvasPaneView {
             trimUndoHistory(&undoStack) { $0.estimatedBytes }
             applyInkDelta(delta)
         }
+        syncSessionUndoToCommandBus()
         onShowToast("Redo")
     }
 

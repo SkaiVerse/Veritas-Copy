@@ -27,7 +27,12 @@ public final class FilesFolderBackupManager: ObservableObject {
     @Published public private(set) var lastCleanupReport: String?
     @Published public private(set) var needsFolderReconnect: Bool = false
     @Published public private(set) var reconnectMessage: String?
+    @Published public private(set) var conflictNoticeMessage: String?
     @Published public private(set) var storageBreakdown: VeritasLibraryStore.LibraryStorageBreakdown = .init()
+
+    public func clearConflictNotice() {
+        conflictNoticeMessage = nil
+    }
     /// True while a heavy backup/export/restore/cleanup operation is running off the main actor.
     /// Settings can bind spinners and disable buttons to prevent double-triggered work.
     @Published public private(set) var isBusy: Bool = false
@@ -458,6 +463,7 @@ public final class FilesFolderBackupManager: ObservableObject {
 
             var existingSummariesByID = Dictionary(uniqueKeysWithValues: currentManifest.summaries.map { ($0.id, $0) })
             var restoredCount = 0
+            var unreadableSkippedCount = 0
 
             var globalRemap: [String: String] = [:]
             if let globalAssets = backup.globalAssets {
@@ -483,6 +489,7 @@ public final class FilesFolderBackupManager: ObservableObject {
                 let existing = try? store.loadDocument(id: doc.id)
                 guard shouldApplyIncomingNote(existing: existing, existingFileExists: existingFileExists, incoming: doc, policy: conflictPolicy) else {
                     if existing == nil && existingFileExists {
+                        unreadableSkippedCount += 1
                         AppLogManager.shared.log(.warning, category: "BACKUP", "Skipped overwriting unreadable local note \(doc.id) under \(conflictPolicy.rawValue)")
                     }
                     continue
@@ -513,6 +520,12 @@ public final class FilesFolderBackupManager: ObservableObject {
                     if !FileManager.default.fileExists(atPath: dst.path) {
                         try? bytes.write(to: dst, options: .atomic)
                     }
+                }
+            }
+            if unreadableSkippedCount > 0 {
+                let msg = "Skipped \(unreadableSkippedCount) unreadable local note(s) while restoring from \(sourceName) under '\(conflictPolicy.rawValue)'. Switch conflict policy to Overwrite Local to replace them."
+                Task { @MainActor [weak self] in
+                    self?.conflictNoticeMessage = msg
                 }
             }
             return (restoredCount, "Restored \(restoredCount) notes & folders from \(sourceName)")
@@ -1588,6 +1601,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         // 2. Restore notes according to conflictPolicy, rewriting any deduplicated asset references
         var restoredNotes = 0
         var skippedNotes = 0
+        var unreadableSkippedCount = 0
         for file in noteFiles where file.lastPathComponent.hasSuffix(".veritas.json") {
             let data = try coordinatedReadData(at: file)
             guard var incoming = try? dec.decode(VeritasDocument.self, from: data) else { continue }
@@ -1597,6 +1611,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             let existing = try? store.loadDocument(id: incoming.id)
             guard shouldApplyIncomingNote(existing: existing, existingFileExists: existingFileExists, incoming: incoming, policy: conflictPolicy) else {
                 if existing == nil && existingFileExists {
+                    unreadableSkippedCount += 1
                     AppLogManager.shared.log(.warning, category: "BACKUP", "Skipped overwriting unreadable local note \(incoming.id) under \(conflictPolicy.rawValue)")
                 }
                 skippedNotes += 1
@@ -1614,6 +1629,13 @@ public final class FilesFolderBackupManager: ObservableObject {
 
         currentManifest.summaries = Array(existingSummariesByID.values)
         try store.saveManifest(currentManifest)
+
+        if unreadableSkippedCount > 0 {
+            let msg = "Skipped \(unreadableSkippedCount) unreadable local note(s) during folder restore under '\(conflictPolicy.rawValue)'. Switch conflict policy to Overwrite Local to replace them."
+            Task { @MainActor [weak self] in
+                self?.conflictNoticeMessage = msg
+            }
+        }
 
         return (restoredNotes, skippedNotes, copiedAssets)
     }

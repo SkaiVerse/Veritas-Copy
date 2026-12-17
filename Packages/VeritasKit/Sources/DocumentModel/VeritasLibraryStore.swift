@@ -44,6 +44,20 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     private var cachedExcerptLinksByDocID: [UUID: [VeritasDeepLinkSource]] = [:]
     private let linksTagsLock = NSLock()
     private var cachedLinksAndTagsIndex: LinksAndTagsDiskIndex?
+    private let noticeLock = NSLock()
+    private var manifestRecoveryNoticeStorage: String?
+
+    public var lastManifestRecoveryNotice: String? {
+        noticeLock.lock()
+        defer { noticeLock.unlock() }
+        return manifestRecoveryNoticeStorage
+    }
+
+    public func clearManifestRecoveryNotice() {
+        noticeLock.lock()
+        manifestRecoveryNoticeStorage = nil
+        noticeLock.unlock()
+    }
 
     private static let linksAndTagsIndexSchemaVersion = 1
 
@@ -212,6 +226,9 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                     }
                 }
                 let recovered = recoverManifestFromNotesLocked()
+                noticeLock.lock()
+                manifestRecoveryNoticeStorage = "Library index (manifest.json) could not be read and was rebuilt from \(recovered.summaries.count) note file(s). A backup of the damaged file was saved."
+                noticeLock.unlock()
                 scheduleLinksAndTagsWarmup(expectedSummaryCount: recovered.summaries.count)
                 return recovered
             }
