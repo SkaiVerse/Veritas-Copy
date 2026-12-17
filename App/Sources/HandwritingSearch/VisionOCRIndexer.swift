@@ -659,12 +659,6 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
 
         // 2. Index embedded PDF text layer OR run Vision OCR on scanned PDF pages (only when not yet indexed!)
-        let shouldIndexPDF: Bool = {
-            guard page.pdfAssetFilename != nil, page.pdfPageIndex != nil else { return false }
-            if forcePDFReindex { return true }
-            return !ftsIndex.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "pdf")
-        }()
-
         if shouldIndexPDF,
            let pdfName = page.pdfAssetFilename,
            let pdfIdx = page.pdfPageIndex {
