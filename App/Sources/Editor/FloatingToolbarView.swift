@@ -559,8 +559,25 @@ public struct FloatingToolbarView: View {
             .help("Drag handle to dock Top, Bottom, Left, or Right")
     }
 
+    /// Tool buttons, built in three separately type-erased groups.
+    ///
+    /// As a single `@ViewBuilder` this produced one deeply nested generic type (≈20 tool buttons,
+    /// each a `Button` with an optional `.popover`, plus a `Menu`, a `Divider` and nested
+    /// `frame`/`padding`/`overlay` modifiers). Instantiating that type's metadata recursed through
+    /// `swift_getTypeByMangledName` until it blew the 1 MB main-thread stack in Release `-O`
+    /// (see the `FloatingToolbarView.primaryToolButtons` backtrace), and the same layout graph
+    /// churned every frame, which is the `region=toolbar` / `region=noteEditor` re-render storm.
+    /// Erasing each group to `AnyView` keeps the outer toolbar type small — the same remedy the
+    /// pane layers already use (`LazyTypeErasedNode` / `IsolatedEditorNode`).
     @ViewBuilder
     private var primaryToolButtons: some View {
+        LazyTypeErasedNode { primaryInkToolButtons }
+        LazyTypeErasedNode { primaryInsertToolButtons }
+        LazyTypeErasedNode { primaryCanvasToolButtons }
+    }
+
+    @ViewBuilder
+    private var primaryInkToolButtons: some View {
         toolButton(.pen, icon: .pen, underline: Color(rgba: displayActiveInkColor(styleState.penColor)), isActive: isPenActive) {
             if isPenActive {
                 showPenPopover.toggle()
@@ -591,7 +608,10 @@ public struct FloatingToolbarView: View {
         toolButton(.shapes, icon: .shapes, underline: palette.accentBlue, isActive: activeTool == .shapes) {
             activeTool = .shapes
         }
+    }
 
+    @ViewBuilder
+    private var primaryInsertToolButtons: some View {
         if isInfiniteCanvas {
             // One icon for both axes. The sub-tray beneath the bar picks Row (push down) or
             // Column (push right); Pages notes reach the tool through the press-and-hold
@@ -636,7 +656,10 @@ public struct FloatingToolbarView: View {
         } else {
             Rectangle().fill(palette.pillBorder).frame(width: 1, height: 22).padding(.horizontal, 2)
         }
+    }
 
+    @ViewBuilder
+    private var primaryCanvasToolButtons: some View {
         toolButton(.pointer, icon: .pointer, underline: Color(rgba: styleState.pointerColor), isActive: activeTool == .pointer) {
             activeTool = .pointer
         }
