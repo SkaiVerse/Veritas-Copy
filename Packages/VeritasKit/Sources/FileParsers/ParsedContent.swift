@@ -158,15 +158,18 @@ public struct ParsedTextFrame {
     public var runs: [ParsedRun]
     public var fontSize: Double
     public var alignment: ParsedTextAlignment
+    public var textHexColor: String?
 
     public init(frame: CGRect,
                 runs: [ParsedRun],
                 fontSize: Double = 18,
-                alignment: ParsedTextAlignment = .leading) {
+                alignment: ParsedTextAlignment = .leading,
+                textHexColor: String? = nil) {
         self.frame = frame
         self.runs = runs
         self.fontSize = fontSize
         self.alignment = alignment
+        self.textHexColor = textHexColor
     }
 }
 

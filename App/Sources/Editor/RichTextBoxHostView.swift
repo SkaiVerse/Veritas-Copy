@@ -132,10 +132,10 @@ public struct RichTextBoxHostView: UIViewRepresentable {
     public func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         let maxCanvasScreenW = max(40, CGFloat(canvasWidth) * zoom)
         let targetW = proposal.width.map { min($0, maxCanvasScreenW) } ?? maxCanvasScreenW
-        let fitted = uiView.sizeThatFits(CGSize(width: max(36, targetW), height: .greatestFiniteMagnitude))
-        if let fixedH = proposal.height, fixedH > 0, onMeasuredCanvasHeight == nil {
+        if let fixedH = proposal.height, fixedH > 0, (!isEditing || onMeasuredCanvasHeight == nil) {
             return CGSize(width: targetW, height: fixedH)
         }
+        let fitted = uiView.sizeThatFits(CGSize(width: max(36, targetW), height: .greatestFiniteMagnitude))
         return CGSize(width: targetW, height: max(24, fitted.height))
     }
 

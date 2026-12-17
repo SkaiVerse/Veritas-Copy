@@ -7636,14 +7636,29 @@ extension VeritasCanvasPaneView {
                 let liveOv = (liveWhiteboardPDFRect?.id == page.id) ? liveWhiteboardPDFRect : nil
                 let isLassoMoving = committed == nil && liveOv == nil && Set(lassoSelectedPDFPageIDs).contains(page.id)
                 if isSel || isLassoMoving {
-                    let baseRect = liveOv?.rect ?? (committed ?? whiteboardPDFRect(for: page))
+                    let committedRect = committed ?? whiteboardPDFRect(for: page)
+                    let isPureLiveMove = liveOv != nil
+                        && abs((liveOv?.rect.width ?? 0) - committedRect.width) < 1e-4
+                        && abs((liveOv?.rect.height ?? 0) - committedRect.height) < 1e-4
+                        && abs((liveOv?.rotation ?? 0) - page.rotation) < 1e-4
+                    let baseRect = (!isPureLiveMove ? liveOv?.rect : nil) ?? committedRect
                     let activeRot = liveOv?.rotation ?? page.rotation
-                    let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
-                    let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
-                    let tl = viewport.canvasToView(Vec2(baseRect.x + dxCanvas, baseRect.y + dyCanvas))
+                    let gpuDelta: Vec2 = {
+                        if isPureLiveMove, let ov = liveOv {
+                            return Vec2(ov.rect.x - committedRect.x, ov.rect.y - committedRect.y)
+                        }
+                        if isLassoMoving { return lassoDragTranslationCanvas }
+                        return .zero
+                    }()
+                    let tl = viewport.canvasToView(Vec2(baseRect.x, baseRect.y))
                     let w = max(60, CGFloat(baseRect.width) * viewport.zoom)
                     let h = max(60, CGFloat(baseRect.height) * viewport.zoom)
+                    let offsetPt = CGSize(
+                        width: CGFloat(gpuDelta.x) * viewport.zoom,
+                        height: CGFloat(gpuDelta.y) * viewport.zoom
+                    )
                     let centerScreen = CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+                    let liveCenterScreen = CGPoint(x: centerScreen.x + offsetPt.width, y: centerScreen.y + offsetPt.height)
 
                     ZStack {
                         if isSel {
@@ -7718,13 +7733,14 @@ extension VeritasCanvasPaneView {
                                 .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                                 .allowsHitTesting(false)
                             whiteboardPDFResizeHandles(page: page, width: w, height: h)
-                            whiteboardPDFRotateKnob(page: page, width: w, height: h, centerScreen: centerScreen)
+                            whiteboardPDFRotateKnob(page: page, width: w, height: h, centerScreen: liveCenterScreen)
                         }
                     }
                     .frame(width: w, height: h)
                     .rotationEffect(.radians(activeRot))
                     .allowsHitTesting(isSel)
                     .position(centerScreen)
+                    .offset(offsetPt)
                     .transaction { $0.animation = nil }
                 }
             }

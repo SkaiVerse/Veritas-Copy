@@ -517,13 +517,15 @@ enum TextAndEbookImportManager {
                     rect: RectD(x: rect.minX, y: pageTopY + rect.minY, width: rect.width, height: rect.height),
                     text: text,
                     fontSize: max(8, min(72, frame.fontSize)),
-                    color: .black,
+                    color: frame.textHexColor.flatMap(colorRGBA(fromHex:)) ?? .black,
                     isBold: frame.runs.contains { $0.bold },
                     isItalic: frame.runs.contains { $0.italic },
                     isUnderline: frame.runs.contains { $0.underline },
                     textAlignmentRaw: alignmentRaw(frame.alignment),
+                    narrowMargins: true,
                     pageIndex: index,
-                    zOrder: 10
+                    zOrder: 10,
+                    authoredPaperDark: false
                 ))
             }
 
@@ -570,6 +572,16 @@ enum TextAndEbookImportManager {
         } catch {
             throw FileParseError.corruptFile(url.lastPathComponent)
         }
+    }
+
+    private static func colorRGBA(fromHex hex: String) -> ColorRGBA? {
+        guard hex.count == 6, let value = UInt32(hex, radix: 16) else { return nil }
+        return ColorRGBA(
+            r: Double((value >> 16) & 0xFF) / 255.0,
+            g: Double((value >> 8) & 0xFF) / 255.0,
+            b: Double(value & 0xFF) / 255.0,
+            a: 1.0
+        )
     }
 
     private static func alignmentRaw(_ alignment: ParsedTextAlignment) -> Int {

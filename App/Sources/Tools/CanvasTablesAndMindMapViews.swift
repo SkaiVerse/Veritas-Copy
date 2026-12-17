@@ -510,8 +510,18 @@ public struct VeritasTableOverlayLayer: View {
     }
 
     public var body: some View {
+        let visRect = viewport.visibleCanvasRect(viewSize: containerSize).insetBy(dx: -240, dy: -240)
+        let visibleTables = document.tables.filter { table in
+            if selectedTableID == table.id ||
+                editingCell?.tableID == table.id ||
+                liveTableTransform?.id == table.id ||
+                lassoShiftedTableIDs.contains(table.id) {
+                return true
+            }
+            return visRect.intersects(table.rect.rotatedBounds(by: table.rotation))
+        }
         ZStack(alignment: .topLeading) {
-            ForEach(document.tables, id: \.id) { table in
+            ForEach(visibleTables, id: \.id) { table in
                 tableCard(for: table)
             }
         }
@@ -543,10 +553,26 @@ public struct VeritasTableOverlayLayer: View {
         // Lasso move/resize shifts the rendered card live; the document rect is
         // only rewritten when the gesture commits, mirroring mind maps & pins.
         let liveOv = (liveTableTransform?.id == table.id) ? liveTableTransform : nil
-        let baseRect = liveOv?.rect ?? table.rect
+        let isPureLiveMove = liveOv != nil
+            && abs((liveOv?.rect.width ?? 0) - table.rect.width) < 1e-4
+            && abs((liveOv?.rect.height ?? 0) - table.rect.height) < 1e-4
+            && abs((liveOv?.rotation ?? 0) - table.rotation) < 1e-4
+        let baseRect = (!isPureLiveMove ? liveOv?.rect : nil) ?? table.rect
         let activeRot = liveOv?.rotation ?? table.rotation
-        let liveDelta: Vec2 = (liveOv == nil && lassoShiftedTableIDs.contains(table.id)) ? lassoDragTranslation : .zero
-        let tl = viewport.canvasToView(Vec2(baseRect.x + liveDelta.x, baseRect.y + liveDelta.y))
+        let gpuDelta: Vec2 = {
+            if isPureLiveMove, let ov = liveOv {
+                return Vec2(ov.rect.x - table.rect.x, ov.rect.y - table.rect.y)
+            }
+            if liveOv == nil && lassoShiftedTableIDs.contains(table.id) {
+                return lassoDragTranslation
+            }
+            return .zero
+        }()
+        let tl = viewport.canvasToView(Vec2(baseRect.x, baseRect.y))
+        let offsetPt = CGSize(
+            width: CGFloat(gpuDelta.x) * viewport.zoom,
+            height: CGFloat(gpuDelta.y) * viewport.zoom
+        )
         let w = CGFloat(baseRect.width) * viewport.zoom
         let h = CGFloat(baseRect.height) * viewport.zoom
         let isSel = (selectedTableID == table.id)
@@ -817,6 +843,7 @@ public struct VeritasTableOverlayLayer: View {
         .frame(width: w, height: h, alignment: .topLeading)
         .rotationEffect(.radians(activeRot))
         .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+        .offset(offsetPt)
         .transaction { $0.animation = nil }
         .zIndex(isSel ? 100_005 : table.zOrder)
     }

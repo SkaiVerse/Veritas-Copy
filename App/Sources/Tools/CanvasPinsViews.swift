@@ -48,12 +48,32 @@ public struct CanvasPinsOverlayLayer: View {
     }
 
     public var body: some View {
+        let visRect = viewport.visibleCanvasRect(viewSize: containerSize).insetBy(dx: -240, dy: -240)
+        let visiblePins = document.pins.filter { pin in
+            if editingPinID == pin.id || livePinPositions[pin.id] != nil || lassoShiftedPinIDs.contains(pin.id) {
+                return true
+            }
+            let pinRect = RectD(x: pin.position.x - 40, y: pin.position.y - 40, width: 80, height: 80)
+            return visRect.intersects(pinRect)
+        }
         ZStack(alignment: .topLeading) {
-            ForEach(document.pins, id: \.id) { pin in
+            ForEach(visiblePins, id: \.id) { pin in
                 let isLassoSelected = lassoShiftedPinIDs.contains(pin.id)
-                let basePos = livePinPositions[pin.id] ?? pin.position
-                let livePos = (livePinPositions[pin.id] == nil && isLassoSelected) ? (basePos + lassoDragTranslation) : basePos
-                let screenPos = viewport.canvasToView(livePos)
+                let livePos = livePinPositions[pin.id]
+                let gpuDelta: Vec2 = {
+                    if let lp = livePos {
+                        return Vec2(lp.x - pin.position.x, lp.y - pin.position.y)
+                    }
+                    if isLassoSelected {
+                        return lassoDragTranslation
+                    }
+                    return .zero
+                }()
+                let screenPos = viewport.canvasToView(pin.position)
+                let offsetPt = CGSize(
+                    width: CGFloat(gpuDelta.x) * viewport.zoom,
+                    height: CGFloat(gpuDelta.y) * viewport.zoom
+                )
                 let col = Color(rgba: pin.color)
                 let isEditing = (editingPinID == pin.id)
 
@@ -84,6 +104,8 @@ public struct CanvasPinsOverlayLayer: View {
                 }
                 .scaleEffect(viewport.zoom)
                 .position(screenPos)
+                .offset(offsetPt)
+                .transaction { $0.animation = nil }
                 .contentShape(Rectangle().size(width: 60, height: 52))
                 .onTapGesture {
                     onInteraction?()
