@@ -17,6 +17,7 @@ public struct CanvasPinsOverlayLayer: View {
     public let onSave: () -> Void
 
     @State private var dragStartPos: [UUID: Vec2] = [:]
+    @State private var livePinPositions: [UUID: Vec2] = [:]
 
     public init(
         document: Binding<VeritasDocument>,
@@ -50,7 +51,8 @@ public struct CanvasPinsOverlayLayer: View {
         ZStack(alignment: .topLeading) {
             ForEach(document.pins, id: \.id) { pin in
                 let isLassoSelected = lassoShiftedPinIDs.contains(pin.id)
-                let livePos = isLassoSelected ? (pin.position + lassoDragTranslation) : pin.position
+                let basePos = livePinPositions[pin.id] ?? pin.position
+                let livePos = (livePinPositions[pin.id] == nil && isLassoSelected) ? (basePos + lassoDragTranslation) : basePos
                 let screenPos = viewport.canvasToView(livePos)
                 let col = Color(rgba: pin.color)
                 let isEditing = (editingPinID == pin.id)
@@ -95,15 +97,19 @@ public struct CanvasPinsOverlayLayer: View {
                                 onPushUndo()
                                 dragStartPos[pin.id] = pin.position
                             }
-                            if let base = dragStartPos[pin.id],
-                               let idx = document.pins.firstIndex(where: { $0.id == pin.id }) {
-                                document.pins[idx].position = Vec2(
+                            if let base = dragStartPos[pin.id] {
+                                livePinPositions[pin.id] = Vec2(
                                     base.x + Double(val.translation.width / viewport.zoom),
                                     base.y + Double(val.translation.height / viewport.zoom)
                                 )
                             }
                         }
                         .onEnded { _ in
+                            if let finalPos = livePinPositions[pin.id],
+                               let idx = document.pins.firstIndex(where: { $0.id == pin.id }) {
+                                document.pins[idx].position = finalPos
+                            }
+                            livePinPositions.removeValue(forKey: pin.id)
                             dragStartPos.removeValue(forKey: pin.id)
                             document.modifiedAt = Date()
                             onSave()

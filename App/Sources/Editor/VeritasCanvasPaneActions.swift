@@ -831,12 +831,19 @@ extension VeritasCanvasPaneView {
         committedStickerOverrides.removeAll()
         committedTextBoxOverrides.removeAll()
         committedWhiteboardPDFOverrides.removeAll()
+        committedMediaOverrides.removeAll()
         liveShapeTransform = nil
         liveArrowTransform = nil
-            liveOrthogonalRoute = nil
+        liveOrthogonalRoute = nil
         liveStickerTransform = nil
         stickerRotateStartAngle = nil
         liveWhiteboardPDFRect = nil
+        pdfRotateStartAngle = nil
+        liveMediaTransform = nil
+        mediaRotateStartAngle = nil
+        liveImageTransform = nil
+        imageRotateStartAngle = nil
+        liveTextBoxTransform = nil
         lassoDragTranslationCanvas = .zero
 
         var doc = document
@@ -3558,11 +3565,18 @@ extension VeritasCanvasPaneView {
         committedStickerOverrides.removeAll()
         committedTextBoxOverrides.removeAll()
         committedWhiteboardPDFOverrides.removeAll()
+        committedMediaOverrides.removeAll()
         liveStickerTransform = nil
         stickerRotateStartAngle = nil
         stickerRotateBaseDocument = nil
         stickerRotateAttachedStrokes = []
         liveWhiteboardPDFRect = nil
+        pdfRotateStartAngle = nil
+        liveMediaTransform = nil
+        mediaRotateStartAngle = nil
+        liveImageTransform = nil
+        imageRotateStartAngle = nil
+        liveTextBoxTransform = nil
         directDraggedStickerID = nil
         directStickerDragDelta = .zero
     }
@@ -4258,10 +4272,21 @@ extension VeritasCanvasPaneView {
             }
         }
 
-        // Priority: Images -> TextBoxes -> Shapes (outline/label/filled) -> Stickers -> Media Embeds.
+        func rotatedHit(_ rect: RectD, rotation: Double, padding: Double) -> Bool {
+            let expanded = rect.insetBy(dx: -padding, dy: -padding)
+            guard abs(rotation) > 1e-4 else { return expanded.contains(canvasPt) }
+            let dx = canvasPt.x - rect.midX
+            let dy = canvasPt.y - rect.midY
+            let c = cos(-rotation)
+            let s = sin(-rotation)
+            let local = Vec2(rect.midX + dx * c - dy * s, rect.midY + dx * s + dy * c)
+            return expanded.contains(local)
+        }
+
+        // Priority: Images -> TextBoxes -> Shapes (outline/label/filled) -> Stickers -> Media Embeds -> Whiteboard PDFs.
         // Every hit routes through `selectElementAsLasso` so tap-to-select yields the exact same
         // selection state (and lasso action pill + direct-drag movement) as the Lasso tool.
-        if let hitImg = document.images.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) }) {
+        if let hitImg = document.images.last(where: { rotatedHit($0.rect, rotation: $0.rotation, padding: 4) }) {
             pendingPasteCanvasPoint = nil
             if let gid = hitImg.groupID {
                 selectGroupAsLasso(gid)
@@ -4295,7 +4320,7 @@ extension VeritasCanvasPaneView {
             return
         }
 
-        if let hitSticker = document.stickers.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(canvasPt) }) {
+        if let hitSticker = document.stickers.last(where: { rotatedHit($0.rect, rotation: $0.rotation, padding: 6) }) {
             pendingPasteCanvasPoint = nil
             if let gid = hitSticker.groupID {
                 selectGroupAsLasso(gid)
@@ -4305,7 +4330,7 @@ extension VeritasCanvasPaneView {
             return
         }
 
-        if let hitMedia = document.mediaEmbeds.last(where: { $0.rect.insetBy(dx: -4, dy: -4).contains(canvasPt) }) {
+        if let hitMedia = document.mediaEmbeds.last(where: { rotatedHit($0.rect, rotation: $0.rotation, padding: 4) }) {
             pendingPasteCanvasPoint = nil
             if let gid = hitMedia.groupID {
                 selectGroupAsLasso(gid)
@@ -4324,7 +4349,7 @@ extension VeritasCanvasPaneView {
            let hitPDF = document.pages.last(where: { page in
                guard page.pdfAssetFilename != nil else { return false }
                let pad = 12.0 / max(Double(viewport.zoom), 0.25)
-               return whiteboardPDFRect(for: page).insetBy(dx: -pad, dy: -pad).contains(canvasPt)
+               return rotatedHit(whiteboardPDFRect(for: page), rotation: page.rotation, padding: pad)
            }) {
             pendingPasteCanvasPoint = nil
             if let gid = hitPDF.groupID {
@@ -4349,9 +4374,15 @@ extension VeritasCanvasPaneView {
         selectedMindMapNodeRef = nil
         longPressCanvasMenuPoint = nil
         liveWhiteboardPDFRect = nil
+        pdfRotateStartAngle = nil
+        liveMediaTransform = nil
+        mediaRotateStartAngle = nil
+        liveImageTransform = nil
+        imageRotateStartAngle = nil
+        liveTextBoxTransform = nil
         liveShapeTransform = nil
         liveArrowTransform = nil
-            liveOrthogonalRoute = nil
+        liveOrthogonalRoute = nil
         clearLassoSelection()
 
         // Single tap only clears: the Paste pill is long-press-only (the
@@ -5166,15 +5197,15 @@ extension VeritasCanvasPaneView {
         rects.append(contentsOf: document.strokes.filter { activeStrokeSet.contains($0.id) }.map(\.bounds))
         rects.append(contentsOf: document.shapes.filter { activeShapeSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
         rects.append(contentsOf: document.textBoxes.filter { activeBoxSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
-        rects.append(contentsOf: document.images.filter { activeImgSet.contains($0.id) }.map(\.rect))
-        rects.append(contentsOf: document.stickers.filter { activeStickerSet.contains($0.id) }.map(\.rect))
-        rects.append(contentsOf: document.mediaEmbeds.filter { activeMediaSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.images.filter { activeImgSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
+        rects.append(contentsOf: document.stickers.filter { activeStickerSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
+        rects.append(contentsOf: document.mediaEmbeds.filter { activeMediaSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
         rects.append(contentsOf: document.tapes.filter { activeTapeSet.contains($0.id) }.map { tapeBoundingRect($0) })
         rects.append(contentsOf: document.mindMaps.filter { activeMMSet.contains($0.id) }.map { mindMapBoundingRect($0) })
         rects.append(contentsOf: document.pins.filter { activePinSet.contains($0.id) }.map { pinBoundingRect($0) })
-        rects.append(contentsOf: document.tables.filter { activeTableSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.tables.filter { activeTableSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
         if document.layoutMode == .whiteboard {
-            rects.append(contentsOf: document.pages.filter { activePDFSet.contains($0.id) }.map { whiteboardPDFRect(for: $0) })
+            rects.append(contentsOf: document.pages.filter { activePDFSet.contains($0.id) }.map { whiteboardPDFRect(for: $0).rotatedBounds(by: $0.rotation) })
         }
         let minPDFW: Double = (previousPDFRegion != nil && lassoCombineMode != .replace) ? 6.0 : 14.0
         let minPDFH: Double = (previousPDFRegion != nil && lassoCombineMode != .replace) ? 6.0 : 10.0
@@ -5395,6 +5426,7 @@ extension VeritasCanvasPaneView {
                 committedStickers[updatedDoc.stickers[i].id] = bounded.rect
             }
 
+            var committedMedia: [UUID: RectD] = [:]
             let mSet = Set(lassoSelectedMediaIDs)
             for i in updatedDoc.mediaEmbeds.indices where mSet.contains(updatedDoc.mediaEmbeds[i].id) && !updatedDoc.mediaEmbeds[i].isLocked {
                 var moved = updatedDoc.mediaEmbeds[i].rect
@@ -5403,6 +5435,7 @@ extension VeritasCanvasPaneView {
                 let bounded = clampedEmbedRect(moved)
                 updatedDoc.mediaEmbeds[i].rect = bounded.rect
                 updatedDoc.mediaEmbeds[i].pageIndex = bounded.pageIndex
+                committedMedia[updatedDoc.mediaEmbeds[i].id] = bounded.rect
             }
 
             let tpSet = Set(lassoSelectedTapeIDs)
@@ -5452,6 +5485,7 @@ extension VeritasCanvasPaneView {
             lassoCommittedShapeOverrides = committedOverrides
             committedStickerOverrides = committedStickers
             committedTextBoxOverrides = committedBoxes
+            committedMediaOverrides = committedMedia
             committedWhiteboardPDFOverrides = committedPDFs
             UniversalConnectorHelper.syncAttachedArrows(in: &updatedDoc, pageIndexForPoint: { pageIndex(at: $0) })
             updatedDoc.modifiedAt = Date()
@@ -5511,21 +5545,21 @@ extension VeritasCanvasPaneView {
         rects.append(contentsOf: document.strokes.filter { sSet.contains($0.id) }.map(\.bounds))
         rects.append(contentsOf: document.shapes.filter { shSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
         rects.append(contentsOf: document.textBoxes.filter { tbSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
-        rects.append(contentsOf: document.images.filter { imSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.images.filter { imSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
         let stSet = Set(lassoSelectedStickerIDs)
         let mSet = Set(lassoSelectedMediaIDs)
         let pdfSet = Set(lassoSelectedPDFPageIDs)
         let mmSet = Set(lassoSelectedMindMapIDs)
         let pinSet = Set(lassoSelectedPinIDs)
         let tableSet = Set(lassoSelectedTableIDs)
-        rects.append(contentsOf: document.stickers.filter { stSet.contains($0.id) }.map(\.rect))
-        rects.append(contentsOf: document.mediaEmbeds.filter { mSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.stickers.filter { stSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
+        rects.append(contentsOf: document.mediaEmbeds.filter { mSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
         rects.append(contentsOf: document.tapes.filter { tpSet.contains($0.id) }.map { tapeBoundingRect($0) })
         rects.append(contentsOf: document.mindMaps.filter { mmSet.contains($0.id) }.map { mindMapBoundingRect($0) })
         rects.append(contentsOf: document.pins.filter { pinSet.contains($0.id) }.map { pinBoundingRect($0) })
-        rects.append(contentsOf: document.tables.filter { tableSet.contains($0.id) }.map(\.rect))
+        rects.append(contentsOf: document.tables.filter { tableSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
         if document.layoutMode == .whiteboard {
-            rects.append(contentsOf: document.pages.filter { pdfSet.contains($0.id) }.map { whiteboardPDFRect(for: $0) })
+            rects.append(contentsOf: document.pages.filter { pdfSet.contains($0.id) }.map { whiteboardPDFRect(for: $0).rotatedBounds(by: $0.rotation) })
         }
         if let pdfReg = lassoPDFRegion {
             rects.append(pdfReg.canvasRect)
@@ -7599,16 +7633,17 @@ extension VeritasCanvasPaneView {
             ForEach(document.pages.filter { $0.pdfAssetFilename != nil }, id: \.id) { page in
                 let isSel = (selectedWhiteboardPDFPageID == page.id)
                 let committed = committedWhiteboardPDFOverrides[page.id]
-                let isLassoMoving = committed == nil && Set(lassoSelectedPDFPageIDs).contains(page.id)
+                let liveOv = (liveWhiteboardPDFRect?.id == page.id) ? liveWhiteboardPDFRect : nil
+                let isLassoMoving = committed == nil && liveOv == nil && Set(lassoSelectedPDFPageIDs).contains(page.id)
                 if isSel || isLassoMoving {
-                    let baseRect = (liveWhiteboardPDFRect?.id == page.id)
-                        ? liveWhiteboardPDFRect!.rect
-                        : (committed ?? whiteboardPDFRect(for: page))
+                    let baseRect = liveOv?.rect ?? (committed ?? whiteboardPDFRect(for: page))
+                    let activeRot = liveOv?.rotation ?? page.rotation
                     let dxCanvas = isLassoMoving ? lassoDragTranslationCanvas.x : 0
                     let dyCanvas = isLassoMoving ? lassoDragTranslationCanvas.y : 0
                     let tl = viewport.canvasToView(Vec2(baseRect.x + dxCanvas, baseRect.y + dyCanvas))
                     let w = max(60, CGFloat(baseRect.width) * viewport.zoom)
                     let h = max(60, CGFloat(baseRect.height) * viewport.zoom)
+                    let centerScreen = CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
 
                     ZStack {
                         if isSel {
@@ -7643,6 +7678,7 @@ extension VeritasCanvasPaneView {
                                                 pdfDragStartRect = whiteboardPDFRect(for: page)
                                             }
                                             guard let startR = pdfDragStartRect else { return }
+                                            let latestRot = document.pages.first(where: { $0.id == page.id })?.rotation ?? page.rotation
                                             liveWhiteboardPDFRect = (
                                                 id: page.id,
                                                 rect: RectD(
@@ -7650,7 +7686,8 @@ extension VeritasCanvasPaneView {
                                                     y: startR.y + Double(val.translation.height / viewport.zoom),
                                                     width: startR.width,
                                                     height: startR.height
-                                                )
+                                                ),
+                                                rotation: latestRot
                                             )
                                         }
                                         .onEnded { _ in
@@ -7681,13 +7718,79 @@ extension VeritasCanvasPaneView {
                                 .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                                 .allowsHitTesting(false)
                             whiteboardPDFResizeHandles(page: page, width: w, height: h)
+                            whiteboardPDFRotateKnob(page: page, width: w, height: h, centerScreen: centerScreen)
                         }
                     }
                     .frame(width: w, height: h)
+                    .rotationEffect(.radians(activeRot))
                     .allowsHitTesting(isSel)
-                    .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+                    .position(centerScreen)
+                    .transaction { $0.animation = nil }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    func whiteboardPDFRotateKnob(page: VeritasPage, width: CGFloat, height: CGFloat, centerScreen: CGPoint) -> some View {
+        let pageID = page.id
+        ZStack {
+            Rectangle()
+                .fill(palette.accentBlue.opacity(0.65))
+                .frame(width: 1.5, height: 14)
+                .position(x: width * 0.5, y: height + 21)
+                .allowsHitTesting(false)
+
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(palette.accentBlue)
+                .frame(width: 24, height: 24)
+                .background(Color.white, in: Circle())
+                .overlay(Circle().stroke(palette.accentBlue, lineWidth: 1.8))
+                .shadow(radius: 3)
+                .contentShape(Circle().inset(by: -10))
+                .position(x: width * 0.5, y: height + 38)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .onChanged { val in
+                            focusPane()
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                            let current = document.pages.first(where: { $0.id == pageID }) ?? page
+                            if pdfRotateStartAngle == nil {
+                                pushUndoSnapshot()
+                                pdfRotateStartAngle = current.rotation
+                            }
+                            let dx = Double(val.location.x - centerScreen.x)
+                            let dy = Double(val.location.y - centerScreen.y)
+                            var rawAngle = atan2(dy, dx) - (.pi * 0.5)
+                            let step = Double.pi / 4.0
+                            let snapped = (rawAngle / step).rounded() * step
+                            if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) || abs(rawAngle - snapped) < 0.055 {
+                                rawAngle = snapped
+                            }
+                            let baseRect = (liveWhiteboardPDFRect?.id == pageID) ? liveWhiteboardPDFRect!.rect : whiteboardPDFRect(for: current)
+                            liveWhiteboardPDFRect = (id: pageID, rect: baseRect, rotation: rawAngle)
+                        }
+                        .onEnded { _ in
+                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                            if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
+                                VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
+                            }
+                            var tx = Transaction()
+                            tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                if let fin = liveWhiteboardPDFRect, fin.id == pageID,
+                                   let idx = document.pages.firstIndex(where: { $0.id == pageID }) {
+                                    document.pages[idx].rotation = fin.rotation
+                                    document.modifiedAt = Date()
+                                }
+                                pdfRotateStartAngle = nil
+                                liveWhiteboardPDFRect = nil
+                            }
+                            UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
+                            onSaveDocument(document)
+                        }
+                )
         }
     }
 
@@ -7711,19 +7814,36 @@ extension VeritasCanvasPaneView {
                     .onChanged { val in
                         focusPane()
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                        let latestPage = document.pages.first(where: { $0.id == page.id }) ?? page
                         if pdfDragStartRect == nil {
                             pushUndoSnapshot()
-                            pdfDragStartRect = whiteboardPDFRect(for: page)
+                            pdfDragStartRect = whiteboardPDFRect(for: latestPage)
                         }
                         guard let base = pdfDragStartRect else { return }
-                        let dx = Double(val.translation.width / viewport.zoom)
+                        let worldDx = Double(val.translation.width / viewport.zoom)
+                        let worldDy = Double(val.translation.height / viewport.zoom)
+                        let rot = latestPage.rotation
+                        let dx: Double
+                        if abs(rot) > 1e-4 {
+                            dx = worldDx * cos(-rot) - worldDy * sin(-rot)
+                        } else {
+                            dx = worldDx
+                        }
                         let aspect = base.height / max(base.width, 1.0)
                         let signedDx = corner.0 == 0 ? -dx : dx
                         let newW = max(120.0, base.width + signedDx)
                         let newH = max(120.0, newW * aspect)
                         let newX = corner.0 == 0 ? (base.maxX - newW) : base.x
                         let newY = corner.1 == 0 ? (base.maxY - newH) : base.y
-                        liveWhiteboardPDFRect = (id: page.id, rect: RectD(x: newX, y: newY, width: newW, height: newH))
+                        var candidate = RectD(x: newX, y: newY, width: newW, height: newH)
+                        if abs(rot) > 1e-4 {
+                            let ldx = candidate.midX - base.midX
+                            let ldy = candidate.midY - base.midY
+                            let worldCx = base.midX + ldx * cos(rot) - ldy * sin(rot)
+                            let worldCy = base.midY + ldx * sin(rot) + ldy * cos(rot)
+                            candidate = RectD(x: worldCx - newW * 0.5, y: worldCy - newH * 0.5, width: newW, height: newH)
+                        }
+                        liveWhiteboardPDFRect = (id: page.id, rect: candidate, rotation: rot)
                     }
                     .onEnded { _ in
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = false

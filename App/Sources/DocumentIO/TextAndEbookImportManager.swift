@@ -416,6 +416,7 @@ enum TextAndEbookImportManager {
         let rowsPerPage = 28
         var pages: [VeritasPage] = []
         var tables: [VeritasTableObject] = []
+        var cumulativeY = 0.0
 
         for sheet in workbook.sheets {
             guard !sheet.rows.isEmpty else { continue }
@@ -430,6 +431,8 @@ enum TextAndEbookImportManager {
                 let pageIndex = pages.count
                 let width = max(612.0, min(1_400.0, Double(columnCount) * 92.0 + 48.0))
                 let height = 792.0
+                let pageTopY = cumulativeY
+                cumulativeY += height + VeritasPageLayout.gap
                 pages.append(VeritasPage(index: pageIndex, width: width, height: height))
 
                 var grid: [[String]] = []
@@ -451,7 +454,7 @@ enum TextAndEbookImportManager {
                 }
 
                 tables.append(VeritasTableObject(
-                    rect: RectD(x: 24, y: 24, width: width - 48, height: height - 48),
+                    rect: RectD(x: 24, y: pageTopY + 24, width: width - 48, height: height - 48),
                     rows: rowCount,
                     columns: columnCount,
                     cells: cells,
@@ -491,10 +494,13 @@ enum TextAndEbookImportManager {
         var pages: [VeritasPage] = []
         var textBoxes: [NoteTextBox] = []
         var images: [VeritasImageObject] = []
+        var cumulativeY = 0.0
 
         for (index, slide) in presentation.slides.enumerated() {
             let width = max(320.0, min(2_000.0, Double(slide.size.width)))
             let height = max(240.0, min(2_000.0, Double(slide.size.height)))
+            let pageTopY = cumulativeY
+            cumulativeY += height + VeritasPageLayout.gap
             pages.append(VeritasPage(index: index, width: width, height: height))
 
             for frame in slide.textFrames {
@@ -508,7 +514,7 @@ enum TextAndEbookImportManager {
                 guard rect.width > 4, rect.height > 4 else { continue }
 
                 textBoxes.append(NoteTextBox(
-                    rect: RectD(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height),
+                    rect: RectD(x: rect.minX, y: pageTopY + rect.minY, width: rect.width, height: rect.height),
                     text: text,
                     fontSize: max(8, min(72, frame.fontSize)),
                     color: .black,
@@ -532,7 +538,7 @@ enum TextAndEbookImportManager {
                 )
                 images.append(VeritasImageObject(
                     assetFilename: filename,
-                    rect: RectD(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height),
+                    rect: RectD(x: rect.minX, y: pageTopY + rect.minY, width: rect.width, height: rect.height),
                     pageIndex: index,
                     zOrder: -20,
                     textWrapMode: .wrapSquare,

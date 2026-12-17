@@ -201,7 +201,7 @@ public struct VeritasApp: App {
                 store: store,
                 contentMatchesTheme: contentMatchesTheme
             )
-            backupManager.scheduleAutoSync(store: store, delay: 6.0)
+            backupManager.scheduleAutoSync(store: store, delay: 25.0)
         }
     }
 

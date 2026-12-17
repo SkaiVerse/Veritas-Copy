@@ -360,17 +360,17 @@ public enum CanvasSelectionTransforms {
         }
         if !selection.images.isEmpty {
             for im in doc.images where selection.images.contains(im.id) {
-                refs.append(SelectionElementRef(kind: .image, id: im.id, rect: im.rect, groupID: im.groupID))
+                refs.append(SelectionElementRef(kind: .image, id: im.id, rect: im.rect.rotatedBounds(by: im.rotation), groupID: im.groupID))
             }
         }
         if !selection.stickers.isEmpty {
             for st in doc.stickers where selection.stickers.contains(st.id) {
-                refs.append(SelectionElementRef(kind: .sticker, id: st.id, rect: st.rect, groupID: st.groupID))
+                refs.append(SelectionElementRef(kind: .sticker, id: st.id, rect: st.rect.rotatedBounds(by: st.rotation), groupID: st.groupID))
             }
         }
         if !selection.mediaEmbeds.isEmpty {
             for m in doc.mediaEmbeds where selection.mediaEmbeds.contains(m.id) {
-                refs.append(SelectionElementRef(kind: .mediaEmbed, id: m.id, rect: m.rect, groupID: m.groupID))
+                refs.append(SelectionElementRef(kind: .mediaEmbed, id: m.id, rect: m.rect.rotatedBounds(by: m.rotation), groupID: m.groupID))
             }
         }
         if !selection.tapes.isEmpty {
@@ -390,15 +390,16 @@ public enum CanvasSelectionTransforms {
         }
         if !selection.tables.isEmpty {
             for t in doc.tables where selection.tables.contains(t.id) {
-                refs.append(SelectionElementRef(kind: .table, id: t.id, rect: t.rect, groupID: t.groupID))
+                refs.append(SelectionElementRef(kind: .table, id: t.id, rect: t.rect.rotatedBounds(by: t.rotation), groupID: t.groupID))
             }
         }
         if !selection.whiteboardPDFPages.isEmpty {
             for pg in doc.pages where selection.whiteboardPDFPages.contains(pg.id) {
+                let r = RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height)
                 refs.append(SelectionElementRef(
                     kind: .pdfPage,
                     id: pg.id,
-                    rect: RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height),
+                    rect: r.rotatedBounds(by: pg.rotation),
                     groupID: pg.groupID
                 ))
             }
@@ -1192,6 +1193,7 @@ public enum CanvasSelectionTransforms {
                 let newCenter = rotPt(Vec2(base.rect.midX, base.rect.midY))
                 em.rect.x = newCenter.x - base.rect.width * 0.5
                 em.rect.y = newCenter.y - base.rect.height * 0.5
+                em.rotation = base.rotation + radians
                 if let pg = reassignPage(em.rect) { em.pageIndex = pg }
                 doc.mediaEmbeds[i] = em
             }
@@ -1233,13 +1235,27 @@ public enum CanvasSelectionTransforms {
         if !snapshot.tables.isEmpty {
             let byID = Dictionary(uniqueKeysWithValues: snapshot.tables.map { ($0.id, $0) })
             for i in doc.tables.indices {
-                guard let base = byID[doc.tables[i].id] else { continue }
+                guard let base = byID[doc.tables[i].id], !base.isLocked else { continue }
                 var tb = base
                 let newCenter = rotPt(Vec2(base.rect.midX, base.rect.midY))
                 tb.rect.x = newCenter.x - base.rect.width * 0.5
                 tb.rect.y = newCenter.y - base.rect.height * 0.5
+                tb.rotation = base.rotation + radians
                 if let pg = reassignPage(tb.rect) { tb.pageIndex = pg }
                 doc.tables[i] = tb
+            }
+        }
+        if !snapshot.pages.isEmpty {
+            let byID = Dictionary(uniqueKeysWithValues: snapshot.pages.map { ($0.id, $0) })
+            for i in doc.pages.indices {
+                guard let base = byID[doc.pages[i].id] else { continue }
+                var pg = base
+                let baseRect = RectD(x: base.originX ?? 0.0, y: base.originY ?? 0.0, width: base.width, height: base.height)
+                let newCenter = rotPt(Vec2(baseRect.midX, baseRect.midY))
+                pg.originX = newCenter.x - baseRect.width * 0.5
+                pg.originY = newCenter.y - baseRect.height * 0.5
+                pg.rotation = base.rotation + radians
+                doc.pages[i] = pg
             }
         }
         UniversalConnectorHelper.syncAttachedArrows(in: &doc, pageIndexForPoint: pageIndexForPoint)
@@ -1530,9 +1546,10 @@ public struct CanvasConnectorLiveOverrides {
     public var liveImageOverride: (id: UUID, rect: RectD)? = nil
     public var liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
     public var committedStickerOverrides: [UUID: RectD] = [:]
-    public var liveMediaOverride: (id: UUID, rect: RectD)? = nil
-    public var liveTableOverride: (id: UUID, rect: RectD)? = nil
-    public var liveWhiteboardPDFOverride: (id: UUID, rect: RectD)? = nil
+    public var liveMediaOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
+    public var committedMediaOverrides: [UUID: RectD] = [:]
+    public var liveTableOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
+    public var liveWhiteboardPDFOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
     public var committedWhiteboardPDFOverrides: [UUID: RectD] = [:]
     public var directDraggedStickerID: UUID? = nil
     public var directStickerDragDelta: Vec2 = .zero
@@ -1547,9 +1564,10 @@ public struct CanvasConnectorLiveOverrides {
         liveImageOverride: (id: UUID, rect: RectD)? = nil,
         liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         committedStickerOverrides: [UUID: RectD] = [:],
-        liveMediaOverride: (id: UUID, rect: RectD)? = nil,
-        liveTableOverride: (id: UUID, rect: RectD)? = nil,
-        liveWhiteboardPDFOverride: (id: UUID, rect: RectD)? = nil,
+        liveMediaOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
+        committedMediaOverrides: [UUID: RectD] = [:],
+        liveTableOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
+        liveWhiteboardPDFOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         committedWhiteboardPDFOverrides: [UUID: RectD] = [:],
         directDraggedStickerID: UUID? = nil,
         directStickerDragDelta: Vec2 = .zero,
@@ -1564,6 +1582,7 @@ public struct CanvasConnectorLiveOverrides {
         self.liveStickerOverride = liveStickerOverride
         self.committedStickerOverrides = committedStickerOverrides
         self.liveMediaOverride = liveMediaOverride
+        self.committedMediaOverrides = committedMediaOverrides
         self.liveTableOverride = liveTableOverride
         self.liveWhiteboardPDFOverride = liveWhiteboardPDFOverride
         self.committedWhiteboardPDFOverrides = committedWhiteboardPDFOverrides
@@ -1655,7 +1674,8 @@ public enum UniversalConnectorHelper {
 
         case .image:
             if let ov = overrides?.liveImageOverride, ov.id == id {
-                return (ov.rect, 0)
+                guard let img = doc.images.first(where: { $0.id == id }) else { return (ov.rect, 0) }
+                return (ov.rect, img.rotation)
             }
             guard let img = doc.images.first(where: { $0.id == id }) else { return nil }
             var r = img.rect
@@ -1663,7 +1683,7 @@ public enum UniversalConnectorHelper {
                 r.x += o.lassoTranslation.x
                 r.y += o.lassoTranslation.y
             }
-            return (r, 0)
+            return (r, img.rotation)
 
         case .sticker:
             if let ov = overrides?.liveStickerOverride, ov.id == id {
@@ -1684,19 +1704,19 @@ public enum UniversalConnectorHelper {
 
         case .mediaEmbed:
             if let ov = overrides?.liveMediaOverride, ov.id == id {
-                return (ov.rect, 0)
+                return (ov.rect, ov.rotation)
             }
             guard let media = doc.mediaEmbeds.first(where: { $0.id == id }) else { return nil }
-            var r = media.rect
-            if let o = overrides, o.lassoSelection.mediaEmbeds.contains(id) && !media.isLocked {
+            var r = overrides?.committedMediaOverrides[id] ?? media.rect
+            if let o = overrides, o.lassoSelection.mediaEmbeds.contains(id) && !media.isLocked && o.committedMediaOverrides[id] == nil {
                 r.x += o.lassoTranslation.x
                 r.y += o.lassoTranslation.y
             }
-            return (r, 0)
+            return (r, media.rotation)
 
         case .table:
             if let ov = overrides?.liveTableOverride, ov.id == id {
-                return (ov.rect, 0)
+                return (ov.rect, ov.rotation)
             }
             guard let tbl = doc.tables.first(where: { $0.id == id }) else { return nil }
             var r = tbl.rect
@@ -1704,12 +1724,12 @@ public enum UniversalConnectorHelper {
                 r.x += o.lassoTranslation.x
                 r.y += o.lassoTranslation.y
             }
-            return (r, 0)
+            return (r, tbl.rotation)
 
         case .whiteboardPDF:
             guard doc.layoutMode == .whiteboard else { return nil }
             if let ov = overrides?.liveWhiteboardPDFOverride, ov.id == id {
-                return (ov.rect, 0)
+                return (ov.rect, ov.rotation)
             }
             guard let page = doc.pages.first(where: { $0.id == id && $0.pdfAssetFilename != nil }) else { return nil }
             var r = overrides?.committedWhiteboardPDFOverrides[id] ?? whiteboardPDFRect(for: page)
@@ -1717,7 +1737,7 @@ public enum UniversalConnectorHelper {
                 r.x += o.lassoTranslation.x
                 r.y += o.lassoTranslation.y
             }
-            return (r, 0)
+            return (r, page.rotation)
         }
     }
 
@@ -1953,26 +1973,26 @@ public enum UniversalConnectorHelper {
 
         var items: [(id: UUID, kind: ConnectorTargetKind, rect: RectD, rotation: Double, z: Double)] = []
         for tbl in doc.tables {
-            items.append((tbl.id, .table, tbl.rect, 0, tbl.zOrder))
+            items.append((tbl.id, .table, tbl.rect, tbl.rotation, tbl.zOrder))
         }
         for med in doc.mediaEmbeds {
-            items.append((med.id, .mediaEmbed, med.rect, 0, med.zOrder))
+            items.append((med.id, .mediaEmbed, med.rect, med.rotation, med.zOrder))
         }
         for st in doc.stickers {
             items.append((st.id, .sticker, st.rect, st.rotation, st.zOrder))
         }
         for box in doc.textBoxes {
-            items.append((box.id, .textBox, box.rect, 0, box.zOrder))
+            items.append((box.id, .textBox, box.rect, box.rotation, box.zOrder))
         }
         for img in doc.images {
-            items.append((img.id, .image, img.rect, 0, img.zOrder))
+            items.append((img.id, .image, img.rect, img.rotation, img.zOrder))
         }
         for sh in doc.shapes where sh.id != excludingShapeID && !sh.isConnectorLike {
             items.append((sh.id, .shape, sh.rect, sh.rotation, sh.zOrder))
         }
         if doc.layoutMode == .whiteboard {
             for pg in doc.pages where pg.pdfAssetFilename != nil {
-                items.append((pg.id, .whiteboardPDF, whiteboardPDFRect(for: pg), 0, -50.0))
+                items.append((pg.id, .whiteboardPDF, whiteboardPDFRect(for: pg), pg.rotation, -50.0))
             }
         }
 

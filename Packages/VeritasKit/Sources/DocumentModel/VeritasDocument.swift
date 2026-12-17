@@ -1272,6 +1272,7 @@ public struct MediaEmbedObject: Identifiable, Codable, Hashable, Sendable {
     public var zOrder: Double
     public var tags: [String]
     public var groupID: UUID?
+    public var rotation: Double
 
     public init(
         id: UUID = UUID(),
@@ -1285,7 +1286,8 @@ public struct MediaEmbedObject: Identifiable, Codable, Hashable, Sendable {
         isLocked: Bool = false,
         zOrder: Double = 5.0,
         tags: [String] = [],
-        groupID: UUID? = nil
+        groupID: UUID? = nil,
+        rotation: Double = 0.0
     ) {
         self.id = id
         self.kind = kind
@@ -1299,10 +1301,11 @@ public struct MediaEmbedObject: Identifiable, Codable, Hashable, Sendable {
         self.zOrder = zOrder
         self.tags = tags
         self.groupID = groupID
+        self.rotation = rotation
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, urlString, assetFilename, thumbnailFilename, rect, pageIndex, isLocked, zOrder, tags, groupID
+        case id, kind, title, urlString, assetFilename, thumbnailFilename, rect, pageIndex, isLocked, zOrder, tags, groupID, rotation
     }
 
     public init(from decoder: Decoder) throws {
@@ -1319,6 +1322,7 @@ public struct MediaEmbedObject: Identifiable, Codable, Hashable, Sendable {
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? 5.0
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0.0
     }
 }
 
@@ -1605,6 +1609,7 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     /// `placement == .anchored`. `nil` for floating tables.
     public var anchorCharIndex: Int?
     public var groupID: UUID?
+    public var rotation: Double
 
     public var isAnchored: Bool { placement == .anchored && anchorCharIndex != nil }
 
@@ -1622,7 +1627,8 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         textWrapMode: TextFlowWrapMode = .breakText,
         placement: TextObjectPlacement = .floating,
         anchorCharIndex: Int? = nil,
-        groupID: UUID? = nil
+        groupID: UUID? = nil,
+        rotation: Double = 0.0
     ) {
         self.id = id
         self.rect = rect
@@ -1650,10 +1656,11 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         self.placement = placement
         self.anchorCharIndex = anchorCharIndex
         self.groupID = groupID
+        self.rotation = rotation
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, rect, rows, columns, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, placement, anchorCharIndex, groupID
+        case id, rect, rows, columns, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, placement, anchorCharIndex, groupID, rotation
     }
 
     public init(from decoder: Decoder) throws {
@@ -1676,6 +1683,7 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         placement = try c.decodeIfPresent(TextObjectPlacement.self, forKey: .placement) ?? .floating
         anchorCharIndex = try c.decodeIfPresent(Int.self, forKey: .anchorCharIndex)
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0.0
     }
 
     public func cell(row: Int, col: Int) -> VeritasTableCell {
@@ -1935,6 +1943,8 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
     /// Page-level study tags (e.g. `#formula`, `#exam`, `#doubt`).
     public var tags: [String]
     public var groupID: UUID?
+    /// Free-angle continuous rotation (radians) used for PDF/EPUB pages placed on Infinite Whiteboard.
+    public var rotation: Double
 
     public init(
         id: UUID = UUID(),
@@ -1949,7 +1959,8 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         originX: Double? = nil,
         originY: Double? = nil,
         tags: [String] = [],
-        groupID: UUID? = nil
+        groupID: UUID? = nil,
+        rotation: Double = 0.0
     ) {
         self.id = id
         self.index = index
@@ -1964,10 +1975,11 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         self.originY = originY
         self.tags = tags
         self.groupID = groupID
+        self.rotation = rotation
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, index, width, height, isBookmarked, pdfAssetFilename, pdfDisplayName, pdfPageIndex, rotationDegrees, originX, originY, tags, groupID
+        case id, index, width, height, isBookmarked, pdfAssetFilename, pdfDisplayName, pdfPageIndex, rotationDegrees, originX, originY, tags, groupID, rotation
     }
 
     public init(from decoder: Decoder) throws {
@@ -1985,6 +1997,7 @@ public struct VeritasPage: Identifiable, Codable, Hashable, Sendable {
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0.0
     }
 }
 

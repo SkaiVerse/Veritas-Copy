@@ -18,6 +18,7 @@ public struct PaperCanvasUnderlayView: View {
     public let liveArrowOverride: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)?
     public let liveOrthogonalRoute: (id: UUID, points: [Vec2])?
     public let liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)?
+    public let liveImageOverride: (id: UUID, rect: RectD, rotation: Double)?
     public let lassoShiftedShapeIDs: Set<UUID>
     public let lassoShiftedStickerIDs: Set<UUID>
     public let lassoShiftedTapeIDs: Set<UUID>
@@ -46,6 +47,7 @@ public struct PaperCanvasUnderlayView: View {
         liveArrowOverride: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)? = nil,
         liveOrthogonalRoute: (id: UUID, points: [Vec2])? = nil,
         liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
+        liveImageOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         lassoShiftedShapeIDs: Set<UUID> = [],
         lassoShiftedStickerIDs: Set<UUID> = [],
         lassoShiftedTapeIDs: Set<UUID> = [],
@@ -73,6 +75,7 @@ public struct PaperCanvasUnderlayView: View {
         self.liveArrowOverride = liveArrowOverride
         self.liveOrthogonalRoute = liveOrthogonalRoute
         self.liveStickerOverride = liveStickerOverride
+        self.liveImageOverride = liveImageOverride
         self.lassoShiftedShapeIDs = lassoShiftedShapeIDs
         self.lassoShiftedStickerIDs = lassoShiftedStickerIDs
         self.lassoShiftedTapeIDs = lassoShiftedTapeIDs
@@ -695,7 +698,11 @@ public struct PaperCanvasUnderlayView: View {
         guard let assetDirectory else { return }
 
         var effRect = imgObj.rect
-        if lassoShiftedImageIDs.contains(imgObj.id) {
+        var effRot = imgObj.rotation
+        if let liveImg = liveImageOverride, liveImg.id == imgObj.id {
+            effRect = liveImg.rect
+            effRot = liveImg.rotation
+        } else if lassoShiftedImageIDs.contains(imgObj.id) {
             effRect.x += lassoDragTranslation.x
             effRect.y += lassoDragTranslation.y
         }
@@ -707,7 +714,7 @@ public struct PaperCanvasUnderlayView: View {
             height: CGFloat(effRect.height) * viewport.zoom
         )
         if let visible = visibleScreenRect,
-           !visible.intersects(screenBoundsAABB(rect, rotation: imgObj.rotation)) {
+           !visible.intersects(screenBoundsAABB(rect, rotation: effRot)) {
             return
         }
 
@@ -725,9 +732,9 @@ public struct PaperCanvasUnderlayView: View {
         guard let uiImage else { return }
 
         ctx.drawLayer { layer in
-            if abs(imgObj.rotation) > 1e-4 {
+            if abs(effRot) > 1e-4 {
                 layer.translateBy(x: rect.midX, y: rect.midY)
-                layer.rotate(by: .radians(imgObj.rotation))
+                layer.rotate(by: .radians(effRot))
                 layer.translateBy(x: -rect.midX, y: -rect.midY)
             }
             layer.draw(Image(uiImage: uiImage), in: rect)

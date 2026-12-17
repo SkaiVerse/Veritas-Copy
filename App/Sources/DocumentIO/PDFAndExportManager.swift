@@ -659,6 +659,11 @@ public enum PDFAndExportManager {
                     }()
                     if let pdfPage = pdf?.page(at: pdfIdx) {
                         cg.saveGState()
+                        if abs(page.rotation) > 1e-4 {
+                            cg.translateBy(x: placedRect.midX, y: placedRect.midY)
+                            cg.rotate(by: CGFloat(page.rotation))
+                            cg.translateBy(x: -placedRect.midX, y: -placedRect.midY)
+                        }
                         cg.clip(to: placedRect)
                         let crop = pdfPage.bounds(for: .cropBox)
                         let isRotated = (pdfPage.rotation % 180 != 0)
@@ -1236,6 +1241,11 @@ public enum PDFAndExportManager {
         let secondaryTextCol = darkPaper ? UIColor(white: 0.68, alpha: 1.0) : UIColor(white: 0.44, alpha: 1.0)
 
         cg.saveGState()
+        if abs(embed.rotation) > 1e-4 {
+            cg.translateBy(x: cardRect.midX, y: cardRect.midY)
+            cg.rotate(by: CGFloat(embed.rotation))
+            cg.translateBy(x: -cardRect.midX, y: -cardRect.midY)
+        }
         cg.addPath(cardPath.cgPath)
         cg.setFillColor(bgCol.cgColor)
         cg.fillPath()
@@ -1798,6 +1808,13 @@ public enum PDFAndExportManager {
             let border = invertColor ? table.borderColor.adaptedForDarkPaper(preserveLightColors: true) : table.borderColor
             let defaultText: ColorRGBA = invertColor ? .white : .black
             cg.saveGState()
+            if abs(table.rotation) > 1e-4 {
+                let midX = table.rect.x + table.rect.width * 0.5
+                let midY = table.rect.y + yShift + table.rect.height * 0.5
+                cg.translateBy(x: midX, y: midY)
+                cg.rotate(by: CGFloat(table.rotation))
+                cg.translateBy(x: -midX, y: -midY)
+            }
             cg.setStrokeColor(UIColor(rgba: border).cgColor)
             cg.setLineWidth(max(0.8, CGFloat(table.borderWidth)))
             for r in 0..<rows {
