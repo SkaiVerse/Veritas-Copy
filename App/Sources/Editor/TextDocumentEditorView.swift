@@ -5457,7 +5457,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             if previous.length == 0 {
                 stripLinkFormatting(from: &attrs)
             }
-            let snap = TextUndoSnapshot(
+            let snap = TextDocUndoSnapshot(
                 attributedText: previous,
                 selectedRange: tv.selectedRange,
                 typingAttributes: attrs

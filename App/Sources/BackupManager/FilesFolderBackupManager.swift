@@ -403,10 +403,13 @@ public final class FilesFolderBackupManager: ObservableObject {
         guard beginBusy("Restoring from \(url.lastPathComponent)…") else { return 0 }
         defer { endBusy() }
         do {
-            let result = try await Task.detached(priority: .utility) { () throws -> (count: Int, message: String) in
+            let result = try await Task.detached(priority: .utility) { () throws -> (count: Int, message: String, conflictNotice: String?) in
                 try Self.performSingleFileRestore(from: url, into: store, conflictPolicy: conflictPolicy)
             }.value
             statusMessage = result.message
+            if let notice = result.conflictNotice {
+                conflictNoticeMessage = notice
+            }
             AppLogManager.shared.log(.info, category: "BACKUP", result.message)
             await refreshStorageBreakdown(store: store)
             return result.count
@@ -422,7 +425,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         from url: URL,
         into store: VeritasLibraryStore,
         conflictPolicy: BackupRestoreConflictPolicy
-    ) throws -> (count: Int, message: String) {
+    ) throws -> (count: Int, message: String, conflictNotice: String?) {
         // Recent edits must be on disk before the merge compares/overwrites notes.
         store.flushPendingSaves()
         let accessed = url.startAccessingSecurityScopedResource()
@@ -448,7 +451,8 @@ public final class FilesFolderBackupManager: ObservableObject {
             )
             return (
                 restored.restoredNotes,
-                "Restored \(restored.restoredNotes) notes (\(restored.copiedAssets) new assets, \(restored.skippedNotes) unchanged) from \(sourceName)"
+                "Restored \(restored.restoredNotes) notes (\(restored.copiedAssets) new assets, \(restored.skippedNotes) unchanged) from \(sourceName)",
+                restored.conflictNotice
             )
         }
 
@@ -522,13 +526,10 @@ public final class FilesFolderBackupManager: ObservableObject {
                     }
                 }
             }
-            if unreadableSkippedCount > 0 {
-                let msg = "Skipped \(unreadableSkippedCount) unreadable local note(s) while restoring from \(sourceName) under '\(conflictPolicy.rawValue)'. Switch conflict policy to Overwrite Local to replace them."
-                Task { @MainActor [weak self] in
-                    self?.conflictNoticeMessage = msg
-                }
-            }
-            return (restoredCount, "Restored \(restoredCount) notes & folders from \(sourceName)")
+            let conflictNotice: String? = unreadableSkippedCount > 0
+                ? "Skipped \(unreadableSkippedCount) unreadable local note(s) while restoring from \(sourceName) under '\(conflictPolicy.rawValue)'. Switch conflict policy to Overwrite Local to replace them."
+                : nil
+            return (restoredCount, "Restored \(restoredCount) notes & folders from \(sourceName)", conflictNotice)
         }
 
         // 3. Single .veritas note file
@@ -555,7 +556,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         invalidateRestoredNoteCaches(doc.id, store: store)
         manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
         try store.saveManifest(manifest)
-        return (1, "Restored '\(doc.title)' from \(sourceName)")
+        return (1, "Restored '\(doc.title)' from \(sourceName)", nil)
     }
 
     /// Restored JSON overwrites the previous note body, so drop regenerable thumbnails to
@@ -570,7 +571,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         sourceName: String,
         into store: VeritasLibraryStore,
         conflictPolicy: BackupRestoreConflictPolicy
-    ) throws -> (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int) {
+    ) throws -> (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int, conflictNotice: String?) {
         let fm = FileManager.default
         let tempUnpack = fm.temporaryDirectory.appendingPathComponent("VeritasUnpack-\(UUID().uuidString.prefix(8))", isDirectory: true)
         defer { try? fm.removeItem(at: tempUnpack) }
@@ -1477,10 +1478,13 @@ public final class FilesFolderBackupManager: ObservableObject {
         store.flushPendingSaves()
         do {
             let result = try await Task.detached(priority: .utility) {
-                () throws -> (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int) in
+                () throws -> (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int, conflictNotice: String?) in
                 try Self.restoreDirectoryContents(fromBackupRoot: backupRoot, into: store, conflictPolicy: conflictPolicy)
             }.value
             statusMessage = "Restored \(result.restoredNotes) notes (\(result.copiedAssets) new assets, \(result.skippedNotes) kept) from \(url.lastPathComponent)"
+            if let notice = result.conflictNotice {
+                conflictNoticeMessage = notice
+            }
             AppLogManager.shared.log(.info, category: "BACKUP", statusMessage)
             await refreshStorageBreakdown(store: store)
             return result.restoredNotes
@@ -1501,7 +1505,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         fromBackupRoot backupRoot: URL,
         into store: VeritasLibraryStore,
         conflictPolicy: BackupRestoreConflictPolicy
-    ) throws -> (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int) {
+    ) throws -> (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int, conflictNotice: String?) {
         let fm = FileManager.default
         let notesBackup = backupRoot.appendingPathComponent("Notes", isDirectory: true)
         let assetsBackup = backupRoot.appendingPathComponent("Assets", isDirectory: true)
@@ -1630,14 +1634,11 @@ public final class FilesFolderBackupManager: ObservableObject {
         currentManifest.summaries = Array(existingSummariesByID.values)
         try store.saveManifest(currentManifest)
 
-        if unreadableSkippedCount > 0 {
-            let msg = "Skipped \(unreadableSkippedCount) unreadable local note(s) during folder restore under '\(conflictPolicy.rawValue)'. Switch conflict policy to Overwrite Local to replace them."
-            Task { @MainActor [weak self] in
-                self?.conflictNoticeMessage = msg
-            }
-        }
+        let conflictNotice: String? = unreadableSkippedCount > 0
+            ? "Skipped \(unreadableSkippedCount) unreadable local note(s) during folder restore under '\(conflictPolicy.rawValue)'. Switch conflict policy to Overwrite Local to replace them."
+            : nil
 
-        return (restoredNotes, skippedNotes, copiedAssets)
+        return (restoredNotes, skippedNotes, copiedAssets, conflictNotice)
     }
 
     nonisolated private static func shouldApplyIncomingNote(
