@@ -6602,7 +6602,7 @@ extension VeritasCanvasPaneView {
                 shapeRotateStartAngle = nil
                 arrowDragStart = nil
                 selectedShapeID = shape.id
-                AppLogManager.shared.logSync(.info, category: "SHAPE", "Hold-to-Snap created \(shape.kind.rawValue) on page \(shape.pageIndex + 1)")
+                AppLogManager.shared.logSync(.info, category: "SHAPE", "Hold-to-Snap created \(shape.kind.rawValue) on page \(shape.pageIndex + 1) strokes=\(document.strokes.count) shapes=\(document.shapes.count)")
             }
             appendPageIfTouchedLastPage(pageIndex: rawStroke.pageIndex)
             document.modifiedAt = Date()

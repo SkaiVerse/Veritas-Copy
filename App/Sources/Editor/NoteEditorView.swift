@@ -215,6 +215,9 @@ public struct NoteEditorView: View {
     // MARK: - Body
 
     public var body: some View {
+        // Priority 2 localization: records whether the root editor (and therefore both panes) is
+        // being re-rendered, so a pane storm can be attributed to its parent.
+        let _ = EditorOpenBreadcrumbs.recordNoteEditorEntry()
         let base = GeometryReader { rootGeo in
             ZStack {
                 splitPaneContainerView(rootSize: rootGeo.size)

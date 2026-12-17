@@ -233,21 +233,53 @@ struct LazyTypeErasedNode: View {
 
 @MainActor
 enum EditorOpenBreadcrumbs {
-    /// Last-logged time **per pane key**. A single shared key never worked: in Split View the
-    /// primary/secondary keys alternate, so every pane body evaluation logged and the throttle
-    /// never engaged.
+    private struct Window {
+        var start: Date
+        var count: Int
+        var diagnostics: String
+    }
+
+    /// One rolling-second window per named region.
+    private static var windows: [String: Window] = [:]
+    private static let stormThreshold = 10
     private static var lastLoggedByKey: [String: Date] = [:]
     private static let minimumInterval: TimeInterval = 1.0
 
-    // Storm detector: counts pane-body entries inside a rolling one-second window and, when a
-    // finished window exceeded `stormThreshold`, emits exactly one warning carrying the caller's
-    // `diagnostics` string. Reporting at window rollover means the number printed is the *true*
-    // peak for that second (the earlier "report on first crossing" version always printed 4).
-    private static var windowStart: Date = .distantPast
-    private static var windowCount = 0
-    private static var pendingDiagnostics: String = ""
-    private static let stormThreshold = 10
+    /// Records one body evaluation for `region` and reports a storm — a rolling one-second window
+    /// whose count exceeds `stormThreshold` — exactly once, with the diagnostics captured at the
+    /// threshold crossing. `region` is what localises the driver: the pane bodies can be churning
+    /// because `noteEditor` or `toolbar` is re-rendering, not because any pane state changed.
+    static func recordRegionEntry(
+        _ region: String,
+        throttledKey: String? = nil,
+        entryMessage: (() -> String)? = nil,
+        diagnostics: @autoclosure () -> String = ""
+    ) {
+        let now = Date()
+        var w = windows[region] ?? Window(start: now, count: 0, diagnostics: "")
+        if now.timeIntervalSince(w.start) >= 1.0 {
+            if w.count >= stormThreshold {
+                AppLogManager.shared.logSync(
+                    .warning,
+                    category: "PERF",
+                    "re-render storm \(w.count)/s region=\(region) \(w.diagnostics)"
+                )
+            }
+            w = Window(start: now, count: 0, diagnostics: "")
+        }
+        w.count += 1
+        if w.count == stormThreshold { w.diagnostics = diagnostics() }
+        windows[region] = w
 
+        guard let throttledKey else { return }
+        if let last = lastLoggedByKey[throttledKey], now.timeIntervalSince(last) < minimumInterval { return }
+        lastLoggedByKey[throttledKey] = now
+        if let entryMessage {
+            AppLogManager.shared.logSync(.info, category: "CANVAS", entryMessage())
+        }
+    }
+
+    /// Pane body breadcrumb (throttled per pane key to one entry per second).
     static func recordCanvasEntry(
         docID: UUID,
         mode: CanvasLayoutMode,
@@ -255,27 +287,23 @@ enum EditorOpenBreadcrumbs {
         diagnostics: @autoclosure () -> String = ""
     ) {
         let key = "\(paneRole.rawValue):\(docID.uuidString):\(mode.rawValue)"
-        let now = Date()
+        recordRegionEntry(
+            "pane:\(paneRole.rawValue)",
+            throttledKey: key,
+            entryMessage: { "Entered VeritasCanvasPaneView (pane=\(paneRole.rawValue), mode=\(mode.rawValue))" },
+            diagnostics: diagnostics()
+        )
+    }
 
-        if now.timeIntervalSince(windowStart) >= 1.0 {
-            if windowCount >= stormThreshold {
-                AppLogManager.shared.logSync(
-                    .warning,
-                    category: "CANVAS",
-                    "pane re-render storm \(windowCount)/s \(pendingDiagnostics)"
-                )
-            }
-            windowStart = now
-            windowCount = 0
-        }
-        windowCount += 1
-        if windowCount == stormThreshold {
-            pendingDiagnostics = "pane=\(paneRole.rawValue) \(diagnostics())"
-        }
+    /// Root editor body breadcrumb — existence of a `region=noteEditor` storm proves the panes are
+    /// being re-rendered by their parent rather than by their own state.
+    static func recordNoteEditorEntry(diagnostics: @autoclosure () -> String = "") {
+        recordRegionEntry("noteEditor", diagnostics: diagnostics())
+    }
 
-        if let last = lastLoggedByKey[key], now.timeIntervalSince(last) < minimumInterval { return }
-        lastLoggedByKey[key] = now
-        AppLogManager.shared.logSync(.info, category: "CANVAS", "Entered VeritasCanvasPaneView (pane=\(paneRole.rawValue), mode=\(mode.rawValue))")
+    /// Shared floating-toolbar body breadcrumb.
+    static func recordToolbarEntry(diagnostics: @autoclosure () -> String = "") {
+        recordRegionEntry("toolbar", diagnostics: diagnostics())
     }
 }
 

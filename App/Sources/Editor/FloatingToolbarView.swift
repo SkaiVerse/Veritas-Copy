@@ -377,6 +377,7 @@ public struct FloatingToolbarView: View {
     }
 
     public var body: some View {
+        let _ = EditorOpenBreadcrumbs.recordToolbarEntry()
         Group {
             if isVerticalDock {
                 HStack(spacing: 0) {
@@ -411,8 +412,11 @@ public struct FloatingToolbarView: View {
         )
         .coordinateSpace(name: "floatingToolbarSpace")
         .onPreferenceChange(ToolbarHoverHintKey.self) { hint in
-            if hint != nil || hoverHint != nil {
-                withAnimation(.easeOut(duration: 0.12)) { hoverHint = hint }
+            // No `withAnimation` here: an animated assignment fed by a continuous hover
+            // preference is a classic SwiftUI feedback loop (each animation frame re-evaluates
+            // the preference and re-assigns, driving the whole editor root at display rate).
+            if hoverHint != hint {
+                hoverHint = hint
             }
         }
         .onChange(of: activeTool) { _, _ in
@@ -2620,7 +2624,9 @@ private struct ToolbarHoverHintModifier: ViewModifier {
                         value: showHint
                             ? ToolbarHoverHint(
                                 name: text,
-                                frame: geo.frame(in: .named("floatingToolbarSpace"))
+                                // Quantize to whole points so sub-pixel layout jitter can never
+                                // re-trigger the preference every frame (feedback loop).
+                                frame: geo.frame(in: .named("floatingToolbarSpace")).integral
                             )
                             : nil
                     )
