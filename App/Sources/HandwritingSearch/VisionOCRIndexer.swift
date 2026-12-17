@@ -476,8 +476,8 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
-    /// Immediately updates all `"image"` search rows for `document` on the background queue
-    /// using the SHA-256 asset OCR cache, so inserting or deleting images reflects in Search right away.
+    /// Immediately updates all `"image"` and `"typed"` (text boxes, tables, mind maps,
+    /// media titles, pin titles) search rows for `document` on the background queue.
     public func syncImagesImmediately(document: VeritasDocument) {
         queue.async { [weak self] in
             guard let self, let ftsIndex = self.ftsIndex else { return }
@@ -515,7 +515,108 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 sourceType: "image",
                 pageSnippets: pageSnippets
             )
+            self.syncTypedContentLocked(document: document)
         }
+    }
+
+    /// Immediately updates `"typed"` search rows (including self-added media embed titles and pins).
+    public func syncTypedContentImmediately(document: VeritasDocument) {
+        queue.async { [weak self] in
+            self?.syncTypedContentLocked(document: document)
+        }
+    }
+
+    private func syncTypedContentLocked(document: VeritasDocument) {
+        guard let ftsIndex else { return }
+        var pageSnippets: [(pageIndex: Int, snippets: [RecognizedPageSnippet])] = []
+        let pageCount = max(1, document.pages.count)
+        for pIdx in 0..<pageCount {
+            let page = document.pages.indices.contains(pIdx)
+                ? document.pages[pIdx]
+                : VeritasPage(index: pIdx)
+            let originY = pageOriginY(for: pIdx, in: document)
+            let snips = Self.typedSnippets(for: document, pageIndex: pIdx, pageOriginY: originY, page: page)
+            if !snips.isEmpty {
+                pageSnippets.append((pageIndex: pIdx, snippets: snips))
+            }
+        }
+        try? ftsIndex.replaceNoteSourceType(
+            noteID: document.id,
+            noteTitle: document.title,
+            sourceType: "typed",
+            pageSnippets: pageSnippets
+        )
+    }
+
+    private static func typedSnippets(
+        for document: VeritasDocument,
+        pageIndex: Int,
+        pageOriginY: Double,
+        page: VeritasPage
+    ) -> [RecognizedPageSnippet] {
+        let isWhiteboard = (document.layoutMode == .whiteboard)
+        let effectivePageIdx: (Int) -> Bool = { objPageIdx in
+            isWhiteboard ? (pageIndex == 0) : (objPageIdx == pageIndex)
+        }
+        var snippets: [RecognizedPageSnippet] = []
+        let pageW = max(page.width, 1.0)
+        let pageH = max(page.height, 1.0)
+
+        for box in document.textBoxes where effectivePageIdx(box.pageIndex) && !box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let localY = box.rect.y - pageOriginY
+            let nx = max(0.0, min(0.98, box.rect.x / pageW))
+            let ny = max(0.0, min(0.98, localY / pageH))
+            let nw = max(0.02, min(1.0 - nx, box.rect.width / pageW))
+            let nh = max(0.02, min(1.0 - ny, box.rect.height / pageH))
+            snippets.append(RecognizedPageSnippet(text: box.text, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "typed"))
+        }
+
+        if pageIndex == 0 && document.layoutMode == .textDocument {
+            let richBody = document.richBodyPlainText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !richBody.isEmpty {
+                snippets.append(RecognizedPageSnippet(text: richBody, normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84), sourceType: "typed"))
+            }
+        }
+
+        for table in document.tables where effectivePageIdx(table.pageIndex) {
+            let joined = table.cells.map { $0.text }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
+            if !joined.isEmpty {
+                let nx = max(0.0, min(0.98, table.rect.x / pageW))
+                let ny = max(0.0, min(0.98, (table.rect.y - pageOriginY) / pageH))
+                let nw = max(0.05, min(1.0 - nx, table.rect.width / pageW))
+                let nh = max(0.05, min(1.0 - ny, table.rect.height / pageH))
+                snippets.append(RecognizedPageSnippet(text: joined, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "typed"))
+            }
+        }
+
+        for map in document.mindMaps where effectivePageIdx(map.pageIndex) {
+            let joined = map.nodes.map { $0.text }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
+            if !joined.isEmpty {
+                snippets.append(RecognizedPageSnippet(text: joined, normalizedRect: RectD(x: 0.1, y: 0.1, width: 0.8, height: 0.8), sourceType: "typed"))
+            }
+        }
+
+        for embed in document.mediaEmbeds where effectivePageIdx(embed.pageIndex) {
+            let titleText = embed.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !titleText.isEmpty else { continue }
+            let localY = embed.rect.y - pageOriginY
+            let nx = max(0.0, min(0.98, embed.rect.x / pageW))
+            let ny = max(0.0, min(0.98, localY / pageH))
+            let nw = max(0.04, min(1.0 - nx, embed.rect.width / pageW))
+            let nh = max(0.04, min(1.0 - ny, embed.rect.height / pageH))
+            snippets.append(RecognizedPageSnippet(text: titleText, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "typed"))
+        }
+
+        for pin in document.pins where effectivePageIdx(pin.pageIndex) {
+            let titleText = pin.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !titleText.isEmpty else { continue }
+            let localY = pin.position.y - pageOriginY
+            let nx = max(0.0, min(0.96, (pin.position.x - 16.0) / pageW))
+            let ny = max(0.0, min(0.96, (localY - 16.0) / pageH))
+            snippets.append(RecognizedPageSnippet(text: titleText, normalizedRect: RectD(x: nx, y: ny, width: 0.08, height: 0.06), sourceType: "typed"))
+        }
+
+        return snippets
     }
 
     private func pageOriginY(for pageIndex: Int, in document: VeritasDocument) -> Double {
@@ -588,6 +689,8 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         let pageImages = document.images.filter { $0.pageIndex == pageIndex }
         let pageTables = document.tables.filter { $0.pageIndex == pageIndex }
         let pageMindMaps = document.mindMaps.filter { $0.pageIndex == pageIndex }
+        let pageMediaEmbeds = document.mediaEmbeds.filter { $0.pageIndex == pageIndex }
+        let pagePins = document.pins.filter { $0.pageIndex == pageIndex }
         let hasTextDocBody = (pageIndex == 0 && document.layoutMode == .textDocument)
 
         let shouldIndexPDF: Bool = {
@@ -608,7 +711,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             return !pageStrokes.isEmpty || ftsIndex.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "handwriting")
         }()
 
-        let hasTypedOrImageContent = !pageTexts.isEmpty || !pageImages.isEmpty || !pageTables.isEmpty || !pageMindMaps.isEmpty || hasTextDocBody
+        let hasTypedOrImageContent = !pageTexts.isEmpty || !pageImages.isEmpty || !pageTables.isEmpty || !pageMindMaps.isEmpty || !pageMediaEmbeds.isEmpty || !pagePins.isEmpty || hasTextDocBody
         if !shouldIndexPDF && !shouldIndexHandwriting && !hasTypedOrImageContent {
             // Completely up-to-date page with nothing new to update; skip immediately
             // without blocking on the writing window.
@@ -626,39 +729,13 @@ public final class VisionOCRIndexer: @unchecked Sendable {
 
         var snippets: [RecognizedPageSnippet] = []
 
-        // 1. Index typed text boxes with page-relative normalized coordinates
-        for box in pageTexts where !box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let localY = box.rect.y - pageOriginY
-            let nx = max(0.0, min(0.98, box.rect.x / max(page.width, 1)))
-            let ny = max(0.0, min(0.98, localY / max(page.height, 1)))
-            let nw = max(0.02, min(1.0 - nx, box.rect.width / max(page.width, 1)))
-            let nh = max(0.02, min(1.0 - ny, box.rect.height / max(page.height, 1)))
-            snippets.append(RecognizedPageSnippet(text: box.text, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "typed"))
-        }
-
-        // 1b. Index Text Document rich body, Tables, Mind Maps & Pins
-        if pageIndex == 0 && document.layoutMode == .textDocument {
-            let richBody = document.richBodyPlainText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !richBody.isEmpty {
-                snippets.append(RecognizedPageSnippet(text: richBody, normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84), sourceType: "typed"))
-            }
-        }
-        for table in pageTables {
-            let joined = table.cells.map { $0.text }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
-            if !joined.isEmpty {
-                let nx = max(0.0, min(0.98, table.rect.x / max(page.width, 1)))
-                let ny = max(0.0, min(0.98, (table.rect.y - pageOriginY) / max(page.height, 1)))
-                let nw = max(0.05, min(1.0 - nx, table.rect.width / max(page.width, 1)))
-                let nh = max(0.05, min(1.0 - ny, table.rect.height / max(page.height, 1)))
-                snippets.append(RecognizedPageSnippet(text: joined, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "typed"))
-            }
-        }
-        for map in pageMindMaps {
-            let joined = map.nodes.map { $0.text }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
-            if !joined.isEmpty {
-                snippets.append(RecognizedPageSnippet(text: joined, normalizedRect: RectD(x: 0.1, y: 0.1, width: 0.8, height: 0.8), sourceType: "typed"))
-            }
-        }
+        // 1. Index typed text boxes, rich body, tables, mind maps, media embed titles & pins
+        snippets.append(contentsOf: Self.typedSnippets(
+            for: document,
+            pageIndex: pageIndex,
+            pageOriginY: pageOriginY,
+            page: page
+        ))
 
         // 2. Index embedded PDF text layer OR run Vision OCR on scanned PDF pages (only when not yet indexed!)
         if shouldIndexPDF,

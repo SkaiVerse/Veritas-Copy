@@ -3582,6 +3582,7 @@ extension VeritasCanvasPaneView {
         liveTextBoxTransform = nil
         directDraggedStickerID = nil
         directStickerDragDelta = .zero
+        dragBaselinePageCount = nil
     }
 
     /// Rolls the document back to the snapshot captured when the (finger) erase
@@ -3899,13 +3900,16 @@ extension VeritasCanvasPaneView {
 
     /// Constrains a live lasso drag offset in Pages mode: keeps X inside the
     /// page width margins while letting Y travel freely across pages so users
-    /// can drag selections between pages. Infinite Canvas is unbounded.
-    func clampedLassoDragTranslation(_ translation: Vec2) -> Vec2 {
+    /// can drag selections between pages (auto-appending pages past the bottom).
+    func clampedLassoDragTranslation(_ translation: Vec2, allowAutoExtend: Bool = true) -> Vec2 {
         guard document.layoutMode != .whiteboard,
               !document.pages.isEmpty,
               lassoSelectionRect.width > 0,
               lassoSelectionRect.height > 0 else { return translation }
         let base = lassoSelectionRect
+        if allowAutoExtend {
+            ensureAutoPagesForMovedBottomY(base.maxY + translation.y)
+        }
         let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
         let bounds = pageBoundsRect(forPageIndex: pIdx)
         let firstBounds = pageBoundsRect(forPageIndex: 0)
@@ -3927,15 +3931,16 @@ extension VeritasCanvasPaneView {
 
     /// Final drop clamp for a lasso translation in Pages mode. Elements may
     /// cross the top/bottom page seams but never leave the page column's
-    /// left/right edges, so this matches the live drag clamp exactly.
+    /// left/right edges, so this matches the live drag clamp without extending pages.
     func clampedLassoDropTranslation(_ translation: Vec2) -> Vec2 {
-        clampedLassoDragTranslation(translation)
+        clampedLassoDragTranslation(translation, allowAutoExtend: false)
     }
 
     /// Live cross-page drag clamp (Pages mode): clamps X within page left/right
-    /// margins while letting Y travel freely between pages until drop.
+    /// margins while letting Y travel downward past the last page (auto-adding pages).
     func clampedLiveCrossPageRect(_ rect: RectD, margin: Double = 8.0) -> RectD {
         guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return rect }
+        ensureAutoPagesForMovedBottomY(rect.maxY)
         let pIdx = pageIndex(at: Vec2(rect.midX, rect.midY))
         let bounds = pageBoundsRect(forPageIndex: pIdx)
         let firstBounds = pageBoundsRect(forPageIndex: 0)
@@ -3950,6 +3955,90 @@ extension VeritasCanvasPaneView {
             width: rect.width,
             height: rect.height
         )
+    }
+
+    /// Grows trailing blank pages in Pages modes whenever an active Move or Lasso drag
+    /// reaches onto or below the current last page, keeping a blank page beneath it.
+    func ensureAutoPagesForMovedBottomY(_ targetMaxY: Double) {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else { return }
+        if dragBaselinePageCount == nil {
+            dragBaselinePageCount = document.pages.count
+        }
+        var appended = 0
+        while appended < 50 {
+            let lastIdx = document.pages.count - 1
+            let lastBounds = pageBoundsRect(forPageIndex: lastIdx)
+            if targetMaxY >= lastBounds.y + 4.0 {
+                appendPageIfTouchedLastPage(pageIndex: lastIdx)
+                appended += 1
+            } else {
+                break
+            }
+        }
+        if appended > 0 {
+            canvasStructureNonce += 1
+        }
+    }
+
+    /// Highest 0-based page index containing any annotation, foreground element, pin, or PDF page.
+    func highestOccupiedPageIndex(in doc: VeritasDocument) -> Int {
+        guard !doc.pages.isEmpty else { return 0 }
+        for idx in doc.pages.indices.reversed() {
+            if doc.pages[idx].pdfAssetFilename != nil {
+                return idx
+            }
+            if PDFAndExportManager.pageHasForegroundAnnotations(idx, in: doc) {
+                return idx
+            }
+            let band = canvasRect(forPageAt: idx)
+            if doc.pins.contains(where: { $0.position.y >= band.y - 24 && $0.position.y <= band.maxY + 24 }) {
+                return idx
+            }
+        }
+        return 0
+    }
+
+    func richestPinOrMindMapOrTableBottomY(in doc: VeritasDocument) -> Double? {
+        var maxY: Double? = nil
+        func include(_ y: Double) {
+            maxY = maxY.map { max($0, y) } ?? y
+        }
+        for tbl in doc.tables { include(tbl.rect.maxY) }
+        for map in doc.mindMaps {
+            for node in map.nodes { include(node.position.y + 30.0) }
+        }
+        for pin in doc.pins { include(pin.position.y + 24.0) }
+        return maxY
+    }
+
+    /// Keeps up to `highestOccupiedPage + 1 extra blank page` (never trimming pre-drag pages)
+    /// and deletes any extra empty pages that were auto-added during a longer downward drag.
+    func finalizeAutoPagesAfterMove(touchedMaxY: Double? = nil) {
+        guard document.layoutMode != .whiteboard, !document.pages.isEmpty else {
+            dragBaselinePageCount = nil
+            return
+        }
+        if let maxY = touchedMaxY {
+            ensureAutoPagesForMovedBottomY(maxY)
+        }
+        let baseline = dragBaselinePageCount
+        dragBaselinePageCount = nil
+        let highest = highestOccupiedPageIndex(in: document)
+        if highest >= document.pages.count - 1 {
+            appendPageIfTouchedLastPage(pageIndex: highest)
+            canvasStructureNonce += 1
+        }
+        if let baseline {
+            let desiredCount = max(baseline, highest + 2)
+            if document.pages.count > desiredCount {
+                let removeCount = document.pages.count - desiredCount
+                document.pages.removeLast(removeCount)
+                if currentPageIndex >= document.pages.count {
+                    currentPageIndex = max(0, document.pages.count - 1)
+                }
+                canvasStructureNonce += 1
+            }
+        }
     }
 
     func clampedEmbedRect(
@@ -4489,6 +4578,9 @@ extension VeritasCanvasPaneView {
                             if pdfHandleDragBaseAnchor == nil {
                                 pdfHandleDragBaseAnchor = pdfSelectionStartAnchor ?? selection.startAnchorCanvas
                             }
+                            if document.layoutMode != .whiteboard {
+                                autoScrollViewportIfNeededForSelectionAnchor(locationY: val.location.y)
+                            }
                             guard let base = pdfHandleDragBaseAnchor else { return }
                             let endAnchor = pdfSelectionEndAnchor ?? selection.endAnchorCanvas
                             let nextStart = Vec2(
@@ -4537,6 +4629,9 @@ extension VeritasCanvasPaneView {
                             if pdfHandleDragBaseAnchor == nil {
                                 pdfHandleDragBaseAnchor = pdfSelectionEndAnchor ?? selection.endAnchorCanvas
                             }
+                            if document.layoutMode != .whiteboard {
+                                autoScrollViewportIfNeededForSelectionAnchor(locationY: val.location.y)
+                            }
                             guard let base = pdfHandleDragBaseAnchor else { return }
                             let startAnchor = pdfSelectionStartAnchor ?? selection.startAnchorCanvas
                             let nextEnd = Vec2(
@@ -4581,6 +4676,28 @@ extension VeritasCanvasPaneView {
             isDraggingSelectionAnchor = false
             pdfHandleDragBaseAnchor = nil
             VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        }
+    }
+
+    private func autoScrollViewportIfNeededForSelectionAnchor(locationY: CGFloat) {
+        let edgeMargin: CGFloat = 56
+        let step: CGFloat
+        if locationY >= containerSize.height - edgeMargin {
+            step = -14
+        } else if locationY <= edgeMargin {
+            step = 14
+        } else {
+            return
+        }
+        let prevOffsetY = viewport.offset.y
+        let nextVP = clampedViewport(
+            CanvasViewportTransform(offset: CGPoint(x: viewport.offset.x, y: prevOffsetY + step), zoom: viewport.zoom)
+        )
+        let appliedDelta = nextVP.offset.y - prevOffsetY
+        guard abs(appliedDelta) > 0.25 else { return }
+        viewport = nextVP
+        if let base = pdfHandleDragBaseAnchor {
+            pdfHandleDragBaseAnchor = Vec2(base.x, base.y - Double(appliedDelta / viewport.zoom))
         }
     }
 
@@ -4638,13 +4755,14 @@ extension VeritasCanvasPaneView {
                 width0: width,
                 width1: width
             )
+            let strokePage = pageIndex(at: Vec2(r.midX, r.midY))
             let stroke = InkStroke(
                 tool: .highlighter,
                 dashPattern: .solid,
                 color: hlColor,
                 baseWidth: width,
                 nibAngle: 0,
-                pageIndex: selection.pageIndex,
+                pageIndex: strokePage,
                 segments: [seg]
             )
             document.strokes.append(stroke)
@@ -4887,6 +5005,7 @@ extension VeritasCanvasPaneView {
                 UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
                 lassoCommittedShapeOverrides[shapeID] = document.shapes[idx]
                 liveShapeTransform = nil
+                finalizeAutoPagesAfterMove(touchedMaxY: document.shapes[idx].rect.maxY)
                 document.modifiedAt = Date()
             }
             onSaveDocument(document)
@@ -5332,6 +5451,10 @@ extension VeritasCanvasPaneView {
         }
         guard abs(d.x) > 0.5 || abs(d.y) > 0.5 else {
             lassoDragTranslationCanvas = .zero
+            if dragBaselinePageCount != nil {
+                finalizeAutoPagesAfterMove()
+                onSaveDocument(document)
+            }
             return
         }
         pushUndoSnapshot()
@@ -5505,16 +5628,18 @@ extension VeritasCanvasPaneView {
                 lassoSelectionPolygon = lassoSelectionPolygon.map { $0 + d }
             }
             if lassoSelectionRect.width > 0, lassoSelectionRect.height > 0 {
+                finalizeAutoPagesAfterMove(touchedMaxY: lassoSelectionRect.maxY)
                 committedLassoBoundsOverride = (
                     rect: lassoSelectionRect,
                     selection: currentLassoSelectionSets,
-                    expectedModifiedAt: updatedDoc.modifiedAt
+                    expectedModifiedAt: document.modifiedAt
                 )
             } else {
+                finalizeAutoPagesAfterMove()
                 committedLassoBoundsOverride = nil
             }
             lassoDragTranslationCanvas = .zero
-            onSaveDocument(updatedDoc)
+            onSaveDocument(document)
         }
         spatialIndex.rebuild(from: document.strokes)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -7512,6 +7637,7 @@ extension VeritasCanvasPaneView {
         selectedMediaEmbedID = emb.id
         document.modifiedAt = Date()
         onSaveDocument(document)
+        ocrIndexer.syncTypedContentImmediately(document: document)
         onShowToast(kind == .webArticle ? "Embedded Article" : "Embedded Video")
     }
 

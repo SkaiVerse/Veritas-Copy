@@ -3501,12 +3501,114 @@ public enum PDFAndExportManager {
         return nil
     }
 
+    private static func pageIndex(in document: VeritasDocument, atY y: Double) -> Int {
+        guard !document.pages.isEmpty else { return 0 }
+        var cumY = 0.0
+        for (i, p) in document.pages.enumerated() {
+            let seamBottom = cumY + p.height + VeritasPageLayout.gap * 0.5
+            if y < seamBottom || i == document.pages.count - 1 {
+                return i
+            }
+            cumY += p.height + VeritasPageLayout.gap
+        }
+        return max(0, document.pages.count - 1)
+    }
+
     public static func selectPDFRange(
         in document: VeritasDocument,
         assetDirectory: URL,
         pageIndex idx: Int,
         startCanvasPt: Vec2,
         endCanvasPt: Vec2
+    ) -> PDFWordSelectionMatch? {
+        guard document.pages.indices.contains(idx) else { return nil }
+
+        // Infinite canvas stays single-page per placed PDF page.
+        if document.layoutMode == .whiteboard {
+            return selectSinglePagePDFRange(
+                in: document,
+                assetDirectory: assetDirectory,
+                pageIndex: idx,
+                startCanvasPt: startCanvasPt,
+                endCanvasPt: endCanvasPt
+            )
+        }
+
+        let startPageIdx = pageIndex(in: document, atY: startCanvasPt.y)
+        let endPageIdx = pageIndex(in: document, atY: endCanvasPt.y)
+        if startPageIdx == endPageIdx {
+            return selectSinglePagePDFRange(
+                in: document,
+                assetDirectory: assetDirectory,
+                pageIndex: startPageIdx,
+                startCanvasPt: startCanvasPt,
+                endCanvasPt: endCanvasPt
+            )
+        }
+
+        let loIdx = min(startPageIdx, endPageIdx)
+        let hiIdx = max(startPageIdx, endPageIdx)
+        let upperPt = (startPageIdx <= endPageIdx) ? startCanvasPt : endCanvasPt
+        let lowerPt = (startPageIdx <= endPageIdx) ? endCanvasPt : startCanvasPt
+
+        var texts: [String] = []
+        var allLines: [RectD] = []
+        var unionCanvas: RectD? = nil
+        var primaryPageIndex = startPageIdx
+        var primaryPageID = document.pages[startPageIdx].id
+        var primaryNormRect: RectD = .zero
+        var assignedPrimary = false
+
+        for pIdx in loIdx...hiIdx {
+            let pRect = pageCanvasRect(in: document, pageIndex: pIdx)
+            let segStart = (pIdx == loIdx) ? upperPt : Vec2(pRect.x + 1.0, pRect.y + 1.0)
+            let segEnd = (pIdx == hiIdx) ? lowerPt : Vec2(pRect.maxX - 1.0, pRect.maxY - 1.0)
+            guard let part = selectSinglePagePDFRange(
+                in: document,
+                assetDirectory: assetDirectory,
+                pageIndex: pIdx,
+                startCanvasPt: segStart,
+                endCanvasPt: segEnd,
+                allowWholePageFallback: pIdx > loIdx && pIdx < hiIdx
+            ) else { continue }
+            if !assignedPrimary {
+                primaryPageIndex = part.pageIndex
+                primaryPageID = part.pageID
+                primaryNormRect = part.normRect
+                assignedPrimary = true
+            }
+            texts.append(part.text)
+            allLines.append(contentsOf: part.lineRects)
+            unionCanvas = unionCanvas.map { $0.union(part.canvasRect) } ?? part.canvasRect
+        }
+
+        let combinedText = texts.joined(separator: "\n")
+        guard !combinedText.isEmpty, let overallCanvas = unionCanvas, !allLines.isEmpty else {
+            return nil
+        }
+
+        return PDFWordSelectionMatch(
+            pageIndex: primaryPageIndex,
+            pageID: primaryPageID,
+            canvasRect: overallCanvas,
+            normRect: primaryNormRect,
+            text: combinedText,
+            lineText: nil,
+            lineCanvasRect: nil,
+            lineNormRect: nil,
+            lineRects: allLines,
+            startAnchorCanvas: startCanvasPt,
+            endAnchorCanvas: endCanvasPt
+        )
+    }
+
+    private static func selectSinglePagePDFRange(
+        in document: VeritasDocument,
+        assetDirectory: URL,
+        pageIndex idx: Int,
+        startCanvasPt: Vec2,
+        endCanvasPt: Vec2,
+        allowWholePageFallback: Bool = false
     ) -> PDFWordSelectionMatch? {
         guard document.pages.indices.contains(idx) else { return nil }
         let page = document.pages[idx]
@@ -3560,6 +3662,9 @@ public enum PDFAndExportManager {
             let pdfA = canvasToPDF(startCanvasPt)
             let pdfB = canvasToPDF(endCanvasPt)
             var chosenSel = pdfPage.selection(from: pdfA, to: pdfB)
+            if allowWholePageFallback && (chosenSel?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) {
+                chosenSel = pdfPage.selection(for: crop)
+            }
             if chosenSel?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
                 if let sA = pdfPage.selectionForWord(at: pdfA),
                    let sB = pdfPage.selectionForWord(at: pdfB) {

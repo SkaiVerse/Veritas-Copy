@@ -156,6 +156,8 @@ struct PagesReaderOverlay: View {
     @State private var isDraggingSelectionAnchor = false
     @GestureState private var isAnchorDragGestureActive = false
     @State private var readerHandleDragBasePoint: CGPoint?
+    @State private var lastAnchorFlipAt: Date = .distantPast
+    @State private var pendingAnchorContinueAfterFlip: (isStart: Bool, point: CGPoint)? = nil
     @State private var lookupDictionaryTerm: PDFDictionaryLookupItem?
     @State private var readerToastMessage: String?
     @State private var readerToastTask: Task<Void, Never>?
@@ -392,8 +394,17 @@ struct PagesReaderOverlay: View {
             scheduleAutoHide()
         }
         .onChange(of: currentPage) { _, _ in
-            clearReaderSelection()
-            resetReaderZoom()
+            if isDraggingSelectionAnchor || isAnchorDragGestureActive {
+                if let pending = pendingAnchorContinueAfterFlip {
+                    pendingAnchorContinueAfterFlip = nil
+                    DispatchQueue.main.async {
+                        updateAnchorSelectionDrag(isStartHandle: pending.isStart, toContainerPoint: pending.point)
+                    }
+                }
+            } else {
+                clearReaderSelection()
+                resetReaderZoom()
+            }
             if showChrome {
                 scheduleAutoHide()
             }
@@ -924,6 +935,7 @@ struct PagesReaderOverlay: View {
     private func resetAnchorDragLock() {
         isDraggingSelectionAnchor = false
         readerHandleDragBasePoint = nil
+        pendingAnchorContinueAfterFlip = nil
         VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
     }
 
@@ -1348,6 +1360,8 @@ struct PagesReaderOverlay: View {
             paragraphLabel: "Paragraph",
             pdfStartPoint: startPDFPt,
             pdfEndPoint: endPDFPt,
+            endPageIndex: pageIdx,
+            pdfEndPageIndex: pageIdx,
             textBoxID: nil,
             textBoxStartOffset: nil,
             textBoxEndOffset: nil
@@ -1355,16 +1369,50 @@ struct PagesReaderOverlay: View {
         selectionScope = .word
     }
 
+    private func readerPDFPage(at pageIndex: Int) -> PDFPage? {
+        if let target = pdfViewBridge.target(forPageIndex: pageIndex) {
+            return target.pdfPage
+        }
+        guard pageIndex >= 0, pageIndex < document.pages.count else { return nil }
+        let page = document.pages[pageIndex]
+        if let pdfName = page.pdfAssetFilename,
+           let pdfIdx = page.pdfPageIndex,
+           let sourcePDF = PagesReaderPDFCache.sourcePDF(forFilename: pdfName, assetDirectory: assetDirectory) {
+            return sourcePDF.page(at: pdfIdx)
+        }
+        if let nativePDF = PagesReaderPDFCache.nativeSinglePagePDF(
+            docID: document.id,
+            pageIndex: pageIndex,
+            modifiedAt: document.modifiedAt,
+            document: document,
+            assetDirectory: assetDirectory,
+            contentMatchesTheme: true
+        ) {
+            return nativePDF.page(at: 0)
+        }
+        return nil
+    }
+
+    private func topBottomPDFPoints(on pdfPage: PDFPage) -> (topLeft: CGPoint, bottomRight: CGPoint) {
+        let crop = pdfPage.bounds(for: .cropBox)
+        let tx = pdfPage.transform(for: .cropBox)
+        let up = crop.applying(tx)
+        let inv = tx.inverted()
+        let tl = CGPoint(x: up.minX + 1, y: up.maxY - 1).applying(inv)
+        let br = CGPoint(x: up.maxX - 1, y: up.minY + 1).applying(inv)
+        return (tl, br)
+    }
+
     private func updateAnchorSelectionDrag(isStartHandle: Bool, toContainerPoint pt: CGPoint) {
         guard var sel = readerSelection,
-              let containerView = pdfViewBridge.containerView,
-              let target = pdfViewBridge.target(forPageIndex: sel.pageIndex) else { return }
-        let pdfView = target.pdfView
-        let pdfPage = target.pdfPage
-        let pRect = pageCanvasRect(for: sel.pageIndex)
+              let containerView = pdfViewBridge.containerView else { return }
 
         if let boxID = sel.textBoxID,
-           let box = document.textBoxes.first(where: { $0.id == boxID }) {
+           let box = document.textBoxes.first(where: { $0.id == boxID }),
+           let target = pdfViewBridge.target(forPageIndex: sel.pageIndex) {
+            let pdfView = target.pdfView
+            let pdfPage = target.pdfPage
+            let pRect = pageCanvasRect(for: sel.pageIndex)
             let ns = box.text as NSString
             guard ns.length > 0 else { return }
             let pdfPt = pdfPoint(fromContainerPoint: pt, pdfView: pdfView, pdfPage: pdfPage, container: containerView)
@@ -1406,38 +1454,164 @@ struct PagesReaderOverlay: View {
             return
         }
 
-        // PDF text range drag
+        // Cross-page PDF edge page turns (Pages modes only; Infinite Canvas stays single-page).
+        let containerSize = containerView.bounds.size
+        let isSpread = containerView.isTwoPageSpread
+        let canCrossPages = (document.layoutMode != .whiteboard && pageCount > 1)
+        if canCrossPages {
+            let maxDisplayed = isSpread ? max(containerView.displayedLeftIndex, containerView.displayedRightIndex) : containerView.displayedLeftIndex
+            let minDisplayed = max(0, containerView.displayedLeftIndex)
+            let now = Date()
+            if !isStartHandle {
+                if pt.y >= containerSize.height - 46 && maxDisplayed < pageCount - 1 && now.timeIntervalSince(lastAnchorFlipAt) >= 0.70 {
+                    lastAnchorFlipAt = now
+                    pendingAnchorContinueAfterFlip = (isStart: false, point: pt)
+                    goToNextPageOrSpread(isTwoPageSpread: isSpread)
+                    return
+                }
+                if sel.pageIndex < minDisplayed && pt.y <= 56 && minDisplayed > 0 && now.timeIntervalSince(lastAnchorFlipAt) >= 0.70 {
+                    lastAnchorFlipAt = now
+                    pendingAnchorContinueAfterFlip = (isStart: false, point: pt)
+                    goToPreviousPageOrSpread(isTwoPageSpread: isSpread)
+                    return
+                }
+            } else {
+                if pt.y <= 56 && minDisplayed > 0 && now.timeIntervalSince(lastAnchorFlipAt) >= 0.70 {
+                    lastAnchorFlipAt = now
+                    pendingAnchorContinueAfterFlip = (isStart: true, point: pt)
+                    goToPreviousPageOrSpread(isTwoPageSpread: isSpread)
+                    return
+                }
+                if sel.resolvedEndPageIndex > maxDisplayed && pt.y >= containerSize.height - 46 && maxDisplayed < pageCount - 1 && now.timeIntervalSince(lastAnchorFlipAt) >= 0.70 {
+                    lastAnchorFlipAt = now
+                    pendingAnchorContinueAfterFlip = (isStart: true, point: pt)
+                    goToNextPageOrSpread(isTwoPageSpread: isSpread)
+                    return
+                }
+            }
+        }
+
+        let movingTargetPageIdx: Int = {
+            if !canCrossPages { return sel.pageIndex }
+            if let hit = containerView.hitTestPage(at: pt) {
+                return hit.pageIndex
+            }
+            if isSpread && containerView.displayedRightIndex >= 0 && containerView.displayedRightIndex < pageCount {
+                return pt.x >= containerSize.width * 0.5 ? containerView.displayedRightIndex : max(0, containerView.displayedLeftIndex)
+            }
+            return max(0, containerView.displayedLeftIndex)
+        }()
+        guard let movingTarget = pdfViewBridge.target(forPageIndex: movingTargetPageIdx) else { return }
+        let movingPDFPt = pdfPoint(fromContainerPoint: pt, pdfView: movingTarget.pdfView, pdfPage: movingTarget.pdfPage, container: containerView)
+
         let activeScreenRects = sel.screenRects(for: selectionScope)
-        let fallbackStart = activeScreenRects.first.map {
-            pdfPoint(fromContainerPoint: CGPoint(x: $0.minX + 2, y: $0.midY), pdfView: pdfView, pdfPage: pdfPage, container: containerView)
-        } ?? .zero
-        let fallbackEnd = activeScreenRects.last.map {
-            pdfPoint(fromContainerPoint: CGPoint(x: $0.maxX - 2, y: $0.midY), pdfView: pdfView, pdfPage: pdfPage, container: containerView)
-        } ?? .zero
+        let curStartIdx = sel.pageIndex
+        let curEndIdx = sel.pdfEndPageIndex ?? sel.endPageIndex ?? sel.pageIndex
+        let startTargetForFallback = pdfViewBridge.target(forPageIndex: curStartIdx)
+        let endTargetForFallback = pdfViewBridge.target(forPageIndex: curEndIdx)
 
-        let movingPDFPt = pdfPoint(fromContainerPoint: pt, pdfView: pdfView, pdfPage: pdfPage, container: containerView)
-        let startPDF = isStartHandle ? movingPDFPt : (sel.pdfStartPoint ?? fallbackStart)
-        let endPDF = isStartHandle ? (sel.pdfEndPoint ?? fallbackEnd) : movingPDFPt
+        let fallbackStart: CGPoint = {
+            if let st = startTargetForFallback, let f = activeScreenRects.first {
+                return pdfPoint(fromContainerPoint: CGPoint(x: f.minX + 2, y: f.midY), pdfView: st.pdfView, pdfPage: st.pdfPage, container: containerView)
+            }
+            return .zero
+        }()
+        let fallbackEnd: CGPoint = {
+            if let et = endTargetForFallback, let l = activeScreenRects.last {
+                return pdfPoint(fromContainerPoint: CGPoint(x: l.maxX - 2, y: l.midY), pdfView: et.pdfView, pdfPage: et.pdfPage, container: containerView)
+            }
+            return .zero
+        }()
 
-        guard let rangeSel = pdfPage.selection(from: startPDF, to: endPDF),
-              let rawStr = rangeSel.string else { return }
-        let cleaned = PDFAndExportManager.cleanExtractedExcerptText(rawStr)
-        let sRects = screenRects(for: rangeSel, on: pdfPage, in: pdfView, container: containerView)
-        guard !cleaned.isEmpty, !sRects.isEmpty else { return }
+        let newStartIdx = isStartHandle ? movingTargetPageIdx : curStartIdx
+        let newEndIdx = isStartHandle ? curEndIdx : movingTargetPageIdx
+        let newStartPDF = isStartHandle ? movingPDFPt : (sel.pdfStartPoint ?? fallbackStart)
+        let newEndPDF = isStartHandle ? (sel.pdfEndPoint ?? fallbackEnd) : movingPDFPt
 
-        sel.pdfStartPoint = startPDF
-        sel.pdfEndPoint = endPDF
-        sel.customText = cleaned
-        sel.customScreenRects = sRects
-        sel.customCanvasRect = canvasRect(for: rangeSel.bounds(for: pdfPage), on: pdfPage, pageCanvasRect: pRect)
-        sel.customLineCanvasRects = lineCanvasRects(for: rangeSel, on: pdfPage, pageCanvasRect: pRect)
+        if newStartIdx == newEndIdx {
+            guard let t = pdfViewBridge.target(forPageIndex: newStartIdx),
+                  let rangeSel = t.pdfPage.selection(from: newStartPDF, to: newEndPDF),
+                  let rawStr = rangeSel.string else { return }
+            let cleaned = PDFAndExportManager.cleanExtractedExcerptText(rawStr)
+            let sRects = screenRects(for: rangeSel, on: t.pdfPage, in: t.pdfView, container: containerView)
+            guard !cleaned.isEmpty, !sRects.isEmpty else { return }
+            let pRect = pageCanvasRect(for: newStartIdx)
+            let lineRects = lineCanvasRects(for: rangeSel, on: t.pdfPage, pageCanvasRect: pRect)
+            sel.pageIndex = newStartIdx
+            sel.endPageIndex = newStartIdx
+            sel.pdfEndPageIndex = newStartIdx
+            sel.pdfStartPoint = newStartPDF
+            sel.pdfEndPoint = newEndPDF
+            sel.customText = cleaned
+            sel.customScreenRects = sRects
+            sel.customCanvasRect = canvasRect(for: rangeSel.bounds(for: t.pdfPage), on: t.pdfPage, pageCanvasRect: pRect)
+            sel.customLineCanvasRects = lineRects
+            sel.customHighlightsByPage = [newStartIdx: lineRects]
+            readerSelection = sel
+            return
+        }
+
+        let loIdx = min(newStartIdx, newEndIdx)
+        let hiIdx = max(newStartIdx, newEndIdx)
+        let upperPDF = (newStartIdx <= newEndIdx) ? newStartPDF : newEndPDF
+        let lowerPDF = (newStartIdx <= newEndIdx) ? newEndPDF : newStartPDF
+
+        var texts: [String] = []
+        var visibleScreenRects: [CGRect] = []
+        var highlightsByPage: [Int: [RectD]] = [:]
+        var firstCanvasRect: RectD? = nil
+
+        for pIdx in loIdx...hiIdx {
+            guard let pdfPage = readerPDFPage(at: pIdx) else { continue }
+            let edges = topBottomPDFPoints(on: pdfPage)
+            let pageSel: PDFSelection? = {
+                if pIdx == loIdx {
+                    return pdfPage.selection(from: upperPDF, to: edges.bottomRight)
+                } else if pIdx == hiIdx {
+                    return pdfPage.selection(from: edges.topLeft, to: lowerPDF)
+                } else {
+                    return pdfPage.selection(for: pdfPage.bounds(for: .cropBox))
+                }
+            }()
+            guard let resolvedSel = pageSel,
+                  let rawStr = resolvedSel.string else { continue }
+            let cleaned = PDFAndExportManager.cleanExtractedExcerptText(rawStr)
+            guard !cleaned.isEmpty else { continue }
+            texts.append(cleaned)
+
+            let pRect = pageCanvasRect(for: pIdx)
+            let lCanvas = lineCanvasRects(for: resolvedSel, on: pdfPage, pageCanvasRect: pRect)
+            if !lCanvas.isEmpty {
+                highlightsByPage[pIdx] = lCanvas
+            }
+            if firstCanvasRect == nil {
+                firstCanvasRect = canvasRect(for: resolvedSel.bounds(for: pdfPage), on: pdfPage, pageCanvasRect: pRect)
+            }
+            if let visibleTarget = pdfViewBridge.target(forPageIndex: pIdx) {
+                let sRects = screenRects(for: resolvedSel, on: visibleTarget.pdfPage, in: visibleTarget.pdfView, container: containerView)
+                visibleScreenRects.append(contentsOf: sRects)
+            }
+        }
+
+        let combinedText = texts.joined(separator: "\n")
+        guard !combinedText.isEmpty, !visibleScreenRects.isEmpty else { return }
+
+        sel.pageIndex = loIdx
+        sel.endPageIndex = hiIdx
+        sel.pdfEndPageIndex = hiIdx
+        sel.pdfStartPoint = upperPDF
+        sel.pdfEndPoint = lowerPDF
+        sel.customText = combinedText
+        sel.customScreenRects = visibleScreenRects
+        sel.customCanvasRect = firstCanvasRect ?? sel.wordCanvasRect
+        sel.customLineCanvasRects = highlightsByPage[loIdx] ?? []
+        sel.customHighlightsByPage = highlightsByPage
         readerSelection = sel
     }
 
     private func normalizeAnchorEndpointsAfterDrag() {
         guard var sel = readerSelection,
-              let containerView = pdfViewBridge.containerView,
-              let target = pdfViewBridge.target(forPageIndex: sel.pageIndex) else { return }
+              let containerView = pdfViewBridge.containerView else { return }
         if let s = sel.textBoxStartOffset, let e = sel.textBoxEndOffset, s > e {
             sel.textBoxStartOffset = e
             sel.textBoxEndOffset = s
@@ -1445,25 +1619,53 @@ struct PagesReaderOverlay: View {
             return
         }
         let rects = sel.screenRects(for: selectionScope)
-        if let f = rects.first, let l = rects.last {
-            sel.pdfStartPoint = pdfPoint(fromContainerPoint: CGPoint(x: f.minX + 2, y: f.midY), pdfView: target.pdfView, pdfPage: target.pdfPage, container: containerView)
-            sel.pdfEndPoint = pdfPoint(fromContainerPoint: CGPoint(x: l.maxX - 2, y: l.midY), pdfView: target.pdfView, pdfPage: target.pdfPage, container: containerView)
-            readerSelection = sel
+        if let f = rects.first,
+           let startTarget = pdfViewBridge.target(forPageIndex: sel.pageIndex) {
+            sel.pdfStartPoint = pdfPoint(fromContainerPoint: CGPoint(x: f.minX + 2, y: f.midY), pdfView: startTarget.pdfView, pdfPage: startTarget.pdfPage, container: containerView)
         }
+        let endIdx = sel.resolvedEndPageIndex
+        if let l = rects.last,
+           let endTarget = pdfViewBridge.target(forPageIndex: endIdx) {
+            sel.pdfEndPoint = pdfPoint(fromContainerPoint: CGPoint(x: l.maxX - 2, y: l.midY), pdfView: endTarget.pdfView, pdfPage: endTarget.pdfPage, container: containerView)
+        }
+        readerSelection = sel
     }
 
     private func refreshReaderSelectionScreenRects() {
         guard var sel = readerSelection,
-              let containerView = pdfViewBridge.containerView,
-              let target = pdfViewBridge.target(forPageIndex: sel.pageIndex) else { return }
-        if let startPDF = sel.pdfStartPoint, let endPDF = sel.pdfEndPoint,
-           let rangeSel = target.pdfPage.selection(from: startPDF, to: endPDF) {
-            let rects = screenRects(for: rangeSel, on: target.pdfPage, in: target.pdfView, container: containerView)
-            if !rects.isEmpty {
-                sel.customScreenRects = rects
-                readerSelection = sel
+              let containerView = pdfViewBridge.containerView else { return }
+        if let startPDF = sel.pdfStartPoint, let endPDF = sel.pdfEndPoint {
+            let loIdx = min(sel.pageIndex, sel.resolvedEndPageIndex)
+            let hiIdx = max(sel.pageIndex, sel.resolvedEndPageIndex)
+            if loIdx == hiIdx,
+               let target = pdfViewBridge.target(forPageIndex: loIdx),
+               let rangeSel = target.pdfPage.selection(from: startPDF, to: endPDF) {
+                let rects = screenRects(for: rangeSel, on: target.pdfPage, in: target.pdfView, container: containerView)
+                if !rects.isEmpty {
+                    sel.customScreenRects = rects
+                    readerSelection = sel
+                }
+            } else if loIdx < hiIdx {
+                var refreshedRects: [CGRect] = []
+                for pIdx in loIdx...hiIdx {
+                    guard let target = pdfViewBridge.target(forPageIndex: pIdx) else { continue }
+                    let edges = topBottomPDFPoints(on: target.pdfPage)
+                    let subSel: PDFSelection? = {
+                        if pIdx == loIdx { return target.pdfPage.selection(from: startPDF, to: edges.bottomRight) }
+                        if pIdx == hiIdx { return target.pdfPage.selection(from: edges.topLeft, to: endPDF) }
+                        return target.pdfPage.selection(for: target.pdfPage.bounds(for: .cropBox))
+                    }()
+                    if let subSel {
+                        refreshedRects.append(contentsOf: screenRects(for: subSel, on: target.pdfPage, in: target.pdfView, container: containerView))
+                    }
+                }
+                if !refreshedRects.isEmpty {
+                    sel.customScreenRects = refreshedRects
+                    readerSelection = sel
+                }
             }
         } else if let boxID = sel.textBoxID,
+                  let target = pdfViewBridge.target(forPageIndex: sel.pageIndex),
                   let box = document.textBoxes.first(where: { $0.id == boxID }),
                   let sOff = sel.textBoxStartOffset,
                   let eOff = sel.textBoxEndOffset {
@@ -1488,8 +1690,10 @@ struct PagesReaderOverlay: View {
         let activeText = sel.text(for: selectionScope)
         let activeCanvasRect = sel.canvasRect(for: selectionScope)
         let unionRect = activeRects.reduce(CGRect.null) { $0.union($1) }
-        let firstRect = activeRects.first
-        let lastRect = activeRects.last
+        let startVisible = (pdfViewBridge.target(forPageIndex: sel.pageIndex) != nil)
+        let endVisible = (pdfViewBridge.target(forPageIndex: sel.resolvedEndPageIndex) != nil)
+        let firstRect = startVisible ? activeRects.first : nil
+        let lastRect = endVisible ? activeRects.last : nil
 
         ZStack(alignment: .topLeading) {
             ForEach(Array(activeRects.enumerated()), id: \.offset) { _, rect in
@@ -1663,12 +1867,15 @@ struct PagesReaderOverlay: View {
             .filter { !$0.isEmpty }
         let singleWordLookupTerm = words.first ?? ""
         let canLookUp = !singleWordLookupTerm.isEmpty && words.count <= 4
+        let highlightsByPage = sel.resolvedHighlightsByPage(for: selectionScope)
         let highlightRects = sel.highlightCanvasRects(for: selectionScope)
-        let hasExistingHighlight = !Self.matchingHighlightStrokeIDs(
-            in: document,
-            pageIndex: sel.pageIndex,
-            lineRects: highlightRects
-        ).isEmpty
+        let hasExistingHighlight = highlightsByPage.contains { pIdx, rects in
+            !Self.matchingHighlightStrokeIDs(
+                in: document,
+                pageIndex: pIdx,
+                lineRects: rects
+            ).isEmpty
+        }
 
         let pillRow = HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             Button {
@@ -1685,7 +1892,9 @@ struct PagesReaderOverlay: View {
                 HStack(spacing: 2) {
                     Button {
                         let hl = defaultHighlightColor.withAlpha(max(0.28, min(0.65, defaultHighlightColor.a > 0.05 ? defaultHighlightColor.a : 0.42)))
-                        onHighlightSelection(sel.pageIndex, highlightRects, hl)
+                        for (pIdx, rList) in highlightsByPage.sorted(by: { $0.key < $1.key }) where !rList.isEmpty {
+                            onHighlightSelection(pIdx, rList, hl)
+                        }
                         showReaderToast("Highlighted")
                         clearReaderSelection()
                     } label: {
@@ -1706,7 +1915,9 @@ struct PagesReaderOverlay: View {
                         ]
                         ForEach(choices, id: \.0) { label, color in
                             Button {
-                                onHighlightSelection(sel.pageIndex, highlightRects, color)
+                                for (pIdx, rList) in highlightsByPage.sorted(by: { $0.key < $1.key }) where !rList.isEmpty {
+                                    onHighlightSelection(pIdx, rList, color)
+                                }
                                 showReaderToast("Highlighted \(label)")
                                 clearReaderSelection()
                             } label: {
@@ -1716,7 +1927,9 @@ struct PagesReaderOverlay: View {
                         if hasExistingHighlight, let onRemoveHighlightSelection {
                             Divider()
                             Button(role: .destructive) {
-                                onRemoveHighlightSelection(sel.pageIndex, highlightRects)
+                                for (pIdx, rList) in highlightsByPage.sorted(by: { $0.key < $1.key }) where !rList.isEmpty {
+                                    onRemoveHighlightSelection(pIdx, rList)
+                                }
                                 showReaderToast("Removed highlight")
                                 clearReaderSelection()
                             } label: {
@@ -1734,7 +1947,9 @@ struct PagesReaderOverlay: View {
 
             if hasExistingHighlight, let onRemoveHighlightSelection, !highlightRects.isEmpty {
                 Button {
-                    onRemoveHighlightSelection(sel.pageIndex, highlightRects)
+                    for (pIdx, rList) in highlightsByPage.sorted(by: { $0.key < $1.key }) where !rList.isEmpty {
+                        onRemoveHighlightSelection(pIdx, rList)
+                    }
                     showReaderToast("Removed highlight")
                     clearReaderSelection()
                 } label: {
@@ -1840,7 +2055,9 @@ struct PagesReaderOverlay: View {
                 if hasExistingHighlight, let onRemoveHighlightSelection, !highlightRects.isEmpty {
                     Divider()
                     Button(role: .destructive) {
-                        onRemoveHighlightSelection(sel.pageIndex, highlightRects)
+                        for (pIdx, rList) in highlightsByPage.sorted(by: { $0.key < $1.key }) where !rList.isEmpty {
+                            onRemoveHighlightSelection(pIdx, rList)
+                        }
                         showReaderToast("Removed highlight")
                         clearReaderSelection()
                     } label: {
@@ -1889,7 +2106,7 @@ private enum ReaderSelectionScope: Equatable {
 }
 
 private struct ReaderTextSelection {
-    let pageIndex: Int
+    var pageIndex: Int
     let selectedTextBoxIDs: Set<UUID>
     let wordText: String
     let wordScreenRects: [CGRect]
@@ -1906,13 +2123,25 @@ private struct ReaderTextSelection {
     // Draggable anchor state (both PDFKit range & typed NoteTextBox character offsets)
     var pdfStartPoint: CGPoint?
     var pdfEndPoint: CGPoint?
-    var textBoxID: UUID?
-    var textBoxStartOffset: Int?
-    var textBoxEndOffset: Int?
+    var endPageIndex: Int? = nil
+    var pdfEndPageIndex: Int? = nil
+    var textBoxID: UUID? = nil
+    var textBoxStartOffset: Int? = nil
+    var textBoxEndOffset: Int? = nil
     var customText: String? = nil
     var customScreenRects: [CGRect]? = nil
     var customCanvasRect: RectD? = nil
     var customLineCanvasRects: [RectD]? = nil
+    var customHighlightsByPage: [Int: [RectD]]? = nil
+
+    var resolvedEndPageIndex: Int { endPageIndex ?? pageIndex }
+
+    func resolvedHighlightsByPage(for scope: ReaderSelectionScope) -> [Int: [RectD]] {
+        if let customHighlightsByPage, !customHighlightsByPage.isEmpty {
+            return customHighlightsByPage
+        }
+        return [pageIndex: highlightCanvasRects(for: scope)]
+    }
 
     var hasLineOption: Bool { lineText != nil && !(lineScreenRects?.isEmpty ?? true) }
     var hasParagraphOption: Bool { paragraphText != nil && !(paragraphScreenRects?.isEmpty ?? true) }

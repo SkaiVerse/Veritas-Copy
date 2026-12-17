@@ -308,6 +308,7 @@ struct VeritasCanvasPaneView: View {
     @State var liveLassoDrawingClosed: Bool = false
     @State var lassoSelectionRect: RectD = .zero
     @State var lassoDragTranslationCanvas: Vec2 = .zero
+    @State var dragBaselinePageCount: Int? = nil
     @State var alignmentKeyObjectID: UUID? = nil
     @State var isKeyObjectAlignmentMode: Bool = false
     @State var stickerResizeBaseSnapshot: CanvasSelectionTransforms.ScaleSnapshot?
@@ -746,7 +747,7 @@ struct VeritasCanvasPaneView: View {
                         lassoShiftedPinIDs: Set(lassoSelectedPinIDs),
                         lassoShiftedTableIDs: Set(lassoSelectedTableIDs),
                         lassoDragTranslation: lassoDragTranslationCanvas,
-                        clampTableRect: { rect in clampedEmbedRect(rect).rect },
+                        clampTableRect: { rect in clampedLiveCrossPageRect(rect) },
                         coordinateSpaceName: paneRole.coordinateSpaceName,
                         onInteraction: { focusPane() },
                         onDuplicatePin: { pinID in
@@ -768,8 +769,11 @@ struct VeritasCanvasPaneView: View {
                         },
                         onSave: {
                             UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
+                            let bottomY = richestPinOrMindMapOrTableBottomY(in: document)
+                            finalizeAutoPagesAfterMove(touchedMaxY: bottomY)
                             document.modifiedAt = Date()
                             onSaveDocument(document)
+                            ocrIndexer.syncTypedContentImmediately(document: document)
                         }
                     )
                 }
@@ -3195,6 +3199,8 @@ struct VeritasCanvasPaneView: View {
                                         imageDragStartRect = nil
                                         liveStickerTransform = nil
                                         UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
+                                        let movedStickerMaxY = document.stickers.first(where: { $0.id == st.id })?.rect.maxY
+                                        finalizeAutoPagesAfterMove(touchedMaxY: movedStickerMaxY)
                                         document.modifiedAt = Date()
                                     }
                                     onSaveDocument(document)
@@ -3594,6 +3600,8 @@ struct VeritasCanvasPaneView: View {
                                     liveMediaTransform = nil
                                 }
                                 UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
+                                let movedMediaMaxY = document.mediaEmbeds.first(where: { $0.id == embed.id })?.rect.maxY
+                                finalizeAutoPagesAfterMove(touchedMaxY: movedMediaMaxY)
                                 document.modifiedAt = Date()
                                 onSaveDocument(document)
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -4487,6 +4495,8 @@ struct VeritasCanvasPaneView: View {
             liveTextBoxTransform = nil
         }
         UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
+        let movedBoxMaxY = document.textBoxes.first(where: { $0.id == boxID })?.rect.maxY
+        finalizeAutoPagesAfterMove(touchedMaxY: movedBoxMaxY)
         document.modifiedAt = Date()
         onSaveDocument(document)
     }
@@ -5326,6 +5336,8 @@ struct VeritasCanvasPaneView: View {
                                     imageDragStartRect = nil
                                     hasPushedImageMoveUndo = false
                                     UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
+                                    let movedImgMaxY = document.images.first(where: { $0.id == imgID })?.rect.maxY
+                                    finalizeAutoPagesAfterMove(touchedMaxY: movedImgMaxY)
                                     document.modifiedAt = Date()
                                 }
                                 onSaveDocument(document)

@@ -182,10 +182,11 @@ public struct EmbedVideoSheet: View {
         defer { isImporting = false; pickerItem = nil }
         isImporting = true
         do {
-            if let data = try await item.loadTransferable(type: Data.self) {
+            if let data = try? await item.loadTransferable(type: Data.self) {
                 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("PickedVideo_\(UUID().uuidString.prefix(8)).mp4")
                 try data.write(to: tmp, options: .atomic)
-                onPickPhotoVideo(tmp, "Embedded Video")
+                let cleanedTitle = videoTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                onPickPhotoVideo(tmp, cleanedTitle.isEmpty ? "Embedded Video" : cleanedTitle)
                 dismiss()
             } else {
                 importError = "Could not load video data from Photo Library."
