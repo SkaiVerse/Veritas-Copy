@@ -85,6 +85,11 @@ extension VeritasCanvasPaneView {
             + " undo=\(undoStack.count) redo=\(redoStack.count)"
             + " sel=\(lassoSelectionElementCount) backlinks=\(backlinksByPage.count)"
             + " focus=\(isFocusedPane) drawer=\(showPageManager) search=\(showInNoteSearch) pins=\(showPinsPanel)"
+            + " tool=\(activeTool.rawValue) split=\(isSplitOpen) owners=\(hostsOwnChrome)"
+            + " modMs=\(Int(document.modifiedAt.timeIntervalSince1970 * 1000))"
+            + " bus=\(commandBus.publishCount)"
+            + " style=\(styleState.penStyle.rawValue)/\(styleState.penColorMode.rawValue)/\(styleState.activeShapeKind.rawValue)"
+            + " settings=\(settings.hashValue)"
     }
 
     func registerCommandBusHandlers() {

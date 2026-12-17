@@ -108,6 +108,10 @@ public final class SplitPaneCommandBus: ObservableObject {
     public var handlerRegistrationIDs: [SplitPaneRole: UUID] = [:]
     public var paneFramesInRoot: [SplitPaneRole: CGRect] = [:]
 
+    /// Monotonic count of actual `stateByRole` mutations. Diagnostic only: lets the pane/editor
+    /// breadcrumbs prove whether a re-render storm is being driven by command-bus publishes.
+    public private(set) var publishCount: Int = 0
+
     public static let rootCoordinateSpaceName = "SplitRootCoordinateSpace"
 
     public init() {}
@@ -119,6 +123,7 @@ public final class SplitPaneCommandBus: ObservableObject {
     public func updateState(for role: SplitPaneRole, _ newState: PaneToolbarState) {
         if stateByRole[role] != newState {
             stateByRole[role] = newState
+            publishCount &+= 1
         }
     }
 

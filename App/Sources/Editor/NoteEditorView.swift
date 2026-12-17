@@ -176,6 +176,21 @@ public struct NoteEditorView: View {
         return document.layoutMode != .textDocument && sec.layoutMode != .textDocument
     }
 
+    /// Compact snapshot of the root editor's churn-sensitive state, built only when the
+    /// `EditorOpenBreadcrumbs` storm detector fires (at most once per second). `modMs` and `bus`
+    /// are the decisive fields: if either advances at the storm rate, that is the driver.
+    private var editorRenderDiagnostics: String {
+        "size=\(Int(containerSize.width))x\(Int(containerSize.height))"
+            + " split=\(String(format: "%.4f", Double(splitRatio)))"
+            + " focus=\(focusedPane.rawValue) tool=\(activeTool.rawValue)"
+            + " alignBar=\(isAlignmentBarOpen) switcher=\(showNoteSwitcher)"
+            + " modMs=\(Int(document.modifiedAt.timeIntervalSince1970 * 1000))"
+            + " strokes=\(document.strokes.count) shapes=\(document.shapes.count)"
+            + " sec=\(secondaryDocument.map { String($0.id.uuidString.prefix(8)) } ?? "-")"
+            + " bus=\(commandBus.publishCount) busStates=\(commandBus.stateByRole.count)"
+            + " pages=\(lastKnownPageByDocID.count)"
+    }
+
     private var shouldHostUnifiedRootChrome: Bool {
         secondaryDocument == nil || isDualCanvasSplit
     }
@@ -217,7 +232,7 @@ public struct NoteEditorView: View {
     public var body: some View {
         // Priority 2 localization: records whether the root editor (and therefore both panes) is
         // being re-rendered, so a pane storm can be attributed to its parent.
-        let _ = EditorOpenBreadcrumbs.recordNoteEditorEntry()
+        let _ = EditorOpenBreadcrumbs.recordNoteEditorEntry(diagnostics: editorRenderDiagnostics())
         let base = GeometryReader { rootGeo in
             ZStack {
                 splitPaneContainerView(rootSize: rootGeo.size)
