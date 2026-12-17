@@ -17,7 +17,7 @@ jobs:
           command: |
             mkdir -p build/artifacts
             BUILD_NUM="${CIRCLE_BUILD_NUM:-1}"
-            APP_VERSION="1.${BUILD_NUM}.0"
+            APP_VERSION="1.0.0"
             LOG_FILE="$(pwd)/build/artifacts/Veritas-build-log-V${APP_VERSION}.log"
             echo "export BUILD_NUM=\"${BUILD_NUM}\"" >> "$BASH_ENV"
             echo "export APP_VERSION=\"${APP_VERSION}\"" >> "$BASH_ENV"

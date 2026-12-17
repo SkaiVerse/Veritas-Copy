@@ -117,6 +117,8 @@ public struct LibraryRootView: View {
     @State private var showUniversalImportPicker = false
     @State private var importErrorAlertMessage: String?
     @State private var importProgressState: (done: Int, total: Int, filename: String)?
+    @State private var activeImportTask: Task<Void, Never>?
+    @State private var activeImportCancelFlag: VeritasCancellationFlag?
     @State private var selectedTemplatePaperColor: PaperThemeColor = .white
     @State private var coverPickerCard: NoteCardSummary?
     @State private var libraryShareURLs: [URL]?
@@ -451,6 +453,14 @@ public struct LibraryRootView: View {
                         Text("\(min(prog.done + 1, max(prog.total, 1))) of \(max(prog.total, 1))")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryText)
+                        Button("Cancel", role: .cancel) {
+                            activeImportCancelFlag?.cancel()
+                            activeImportTask?.cancel()
+                            importProgressState = nil
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
                     .padding(.horizontal, 24)
                     .padding(.vertical, 20)
@@ -2141,6 +2151,8 @@ public struct LibraryRootView: View {
         let libraryStore = store
         let indexer = ocrIndexer
         let totalCount = urls.count
+        let cancelFlag = VeritasCancellationFlag()
+        activeImportCancelFlag = cancelFlag
         importProgressState = (0, totalCount, urls.first?.lastPathComponent ?? "File")
 
         enum ImportStepEvent: Sendable {
@@ -2148,10 +2160,12 @@ public struct LibraryRootView: View {
             case finished(done: Int, filename: String, doc: VeritasDocument?, errorMessage: String?)
         }
 
-        Task {
+        activeImportTask?.cancel()
+        activeImportTask = Task {
             let (stream, continuation) = AsyncStream<ImportStepEvent>.makeStream()
             Task.detached(priority: .userInitiated) {
                 for (index, url) in urls.enumerated() {
+                    if cancelFlag.isCancelled { break }
                     let name = url.lastPathComponent
                     continuation.yield(.started(done: index, filename: name))
                     let accessed = url.startAccessingSecurityScopedResource()
@@ -2167,6 +2181,7 @@ public struct LibraryRootView: View {
                                 subjectId: targetSubject,
                                 store: libraryStore
                             )
+                            if cancelFlag.isCancelled { break }
                             try libraryStore.saveDocument(doc)
                             AppLogManager.shared.log(
                                 .info,
@@ -2189,6 +2204,7 @@ public struct LibraryRootView: View {
                                 assetDirectory: libraryStore.assetDirectory(for: pdfDoc.id),
                                 deduplicationStore: libraryStore
                             )
+                            if cancelFlag.isCancelled { break }
                             if pdfDoc.pages.isEmpty {
                                 pdfDoc.pages = [VeritasPage(index: 0)]
                             }
@@ -2202,6 +2218,7 @@ public struct LibraryRootView: View {
                             restored.id = UUID()
                             restored.subjectId = targetSubject
                             restored.modifiedAt = Date()
+                            if cancelFlag.isCancelled { break }
                             let assetDir = libraryStore.assetDirectory(for: restored.id)
                             PDFAndExportManager.installRestoredAssets(
                                 imported.assets,
@@ -2209,6 +2226,7 @@ public struct LibraryRootView: View {
                                 assetDirectory: assetDir,
                                 store: libraryStore
                             )
+                            if cancelFlag.isCancelled { break }
                             try libraryStore.saveDocument(restored)
                             doc = restored
                             AppLogManager.shared.log(.info, category: "IMPORT", "Imported Veritas archive \(name): \(doc.strokes.count) strokes")
@@ -2223,6 +2241,7 @@ public struct LibraryRootView: View {
                         PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
                         continuation.yield(.finished(done: index + 1, filename: name, doc: doc, errorMessage: nil))
                     } catch {
+                        if cancelFlag.isCancelled { break }
                         AppLogManager.shared.log(.error, category: "IMPORT", "Import failed for \(name): \(error.localizedDescription)")
                         continuation.yield(.finished(done: index + 1, filename: name, doc: nil, errorMessage: "Failed to import \(name): \(error.localizedDescription)"))
                     }
@@ -2234,14 +2253,18 @@ public struct LibraryRootView: View {
             for await event in stream {
                 switch event {
                 case let .started(done, filename):
-                    importProgressState = (done, totalCount, filename)
+                    if !cancelFlag.isCancelled {
+                        importProgressState = (done, totalCount, filename)
+                    }
                 case let .finished(done, filename, doc, errorMessage):
-                    importProgressState = (done, totalCount, filename)
+                    if !cancelFlag.isCancelled {
+                        importProgressState = (done, totalCount, filename)
+                    }
                     if let doc {
                         manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
                         indexer.indexEntireDocument(doc)
                         didInsertAny = true
-                    } else if let errorMessage {
+                    } else if let errorMessage, !cancelFlag.isCancelled {
                         importErrorAlertMessage = errorMessage
                     }
                 }
@@ -2249,6 +2272,8 @@ public struct LibraryRootView: View {
             if didInsertAny {
                 persistManifest()
             }
+            activeImportCancelFlag = nil
+            activeImportTask = nil
             importProgressState = nil
         }
     }

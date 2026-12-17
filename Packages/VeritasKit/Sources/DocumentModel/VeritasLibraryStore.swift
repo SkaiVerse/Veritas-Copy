@@ -1,6 +1,26 @@
 import Foundation
 import CryptoKit
 
+/// Thread-safe cancellation flag shared between SwiftUI Cancel controls and background workers.
+public final class VeritasCancellationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    public init() {}
+
+    public var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    public func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+    }
+}
+
 /// Local-first offline document and library store backed by Application Support files.
 public final class VeritasLibraryStore: @unchecked Sendable {
     public struct LibraryManifest: Codable, Sendable {
@@ -1571,19 +1591,27 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     /// Permanently deletes a batch of notes, running the full-library orphan-asset sweep
     /// only once at the end instead of once per deleted note. Safe to call off the main thread.
+    @discardableResult
     public func deleteDocumentsPermanently(
         ids: [UUID],
+        shouldCancel: (@Sendable () -> Bool)? = nil,
         onProgress: (@Sendable (_ completed: Int, _ total: Int, _ isCleaningAssets: Bool) -> Void)? = nil
-    ) {
-        guard !ids.isEmpty else { return }
+    ) -> [UUID] {
+        guard !ids.isEmpty else { return [] }
         let total = ids.count + 1
+        var deletedIDs: [UUID] = []
         for (idx, id) in ids.enumerated() {
+            if shouldCancel?() == true { break }
             deleteDocumentFilesAndLinks(id: id)
+            deletedIDs.append(id)
             onProgress?(idx + 1, total, false)
         }
-        onProgress?(ids.count, total, true)
-        _ = cleanUpUnusedAssets()
-        onProgress?(total, total, false)
+        if shouldCancel?() != true {
+            onProgress?(ids.count, total, true)
+            _ = cleanUpUnusedAssets()
+            onProgress?(total, total, false)
+        }
+        return deletedIDs
     }
 
     private func deleteDocumentFilesAndLinks(id: UUID) {

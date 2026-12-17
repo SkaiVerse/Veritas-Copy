@@ -204,6 +204,8 @@ struct VeritasCanvasPaneView: View {
     @State var lookupDictionaryItem: PDFDictionaryLookupItem? = nil
     @State var backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:]
     @State var inNoteImportProgress: (filename: String, progress: Double)? = nil
+    @State var activeInNoteImportTask: Task<Void, Never>? = nil
+    @State var inNoteImportCancelFlag: VeritasCancellationFlag? = nil
     @State var showLocalBacklinksPopover = false
     @State var hideNewNoteQuickBar = false
 
@@ -842,6 +844,17 @@ struct VeritasCanvasPaneView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .frame(maxWidth: 220)
+                            Button("Cancel", role: .cancel) {
+                                inNoteImportCancelFlag?.cancel()
+                                activeInNoteImportTask?.cancel()
+                                inNoteImportProgress = nil
+                                inNoteImportCancelFlag = nil
+                                activeInNoteImportTask = nil
+                                onShowToast("Import cancelled")
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
                         }
                         .padding(.horizontal, 24)
                         .padding(.vertical, 20)

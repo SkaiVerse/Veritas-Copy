@@ -27,18 +27,8 @@ jobs:
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           BUGFIX_SEQ=0
 
-          if [ "$BRANCH_NAME" = "BugFixes" ]; then
-            # Number of commits on BugFixes that are not yet on Split-Screen-Fixes.
-            BUGFIX_SEQ="$(git rev-list --count origin/Split-Screen-Fixes..HEAD 2>/dev/null || echo 0)"
-            BUGFIX_SEQ="$(printf '%s' "${BUGFIX_SEQ:-0}" | tr -cd '0-9')"
-            [ -n "$BUGFIX_SEQ" ] || BUGFIX_SEQ=0
-            DISPLAY_VERSION="1.B.${BUGFIX_SEQ}"
-            MARKETING_VERSION="1.0.${BUGFIX_SEQ}"
-          else
-            # main / Split-Screen-Fixes keep the historical numeric schema.
-            MARKETING_VERSION="1.${RUN_NUM}.0"
-            DISPLAY_VERSION="${MARKETING_VERSION}"
-          fi
+          MARKETING_VERSION="1.0.0"
+          DISPLAY_VERSION="1.0.0"
 
           # SideStore / LiveContainer require strictly numeric bundle versions.
           case "$MARKETING_VERSION" in

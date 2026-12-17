@@ -7512,9 +7512,12 @@ extension VeritasCanvasPaneView {
         let workingDoc = document
         let assetDir = assetDirectory
         let libraryStore = store
+        let cancelFlag = VeritasCancellationFlag()
+        inNoteImportCancelFlag = cancelFlag
         inNoteImportProgress = (url.lastPathComponent, 0.25)
 
-        Task {
+        activeInNoteImportTask?.cancel()
+        activeInNoteImportTask = Task {
             do {
                 let result: (doc: VeritasDocument, insertedIdx: Int) = try await Task.detached(priority: .userInitiated) {
                     let accessed = url.startAccessingSecurityScopedResource()
@@ -7528,12 +7531,15 @@ extension VeritasCanvasPaneView {
                         whiteboardVisibleCenter: visibleCenter,
                         deduplicationStore: libraryStore
                     )
+                    if cancelFlag.isCancelled { return (copy, idx) }
                     PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
                     return (copy, idx)
                 }.value
 
+                inNoteImportCancelFlag = nil
+                activeInNoteImportTask = nil
                 inNoteImportProgress = nil
-                guard document.id == targetDocID else { return }
+                guard !cancelFlag.isCancelled, !Task.isCancelled, document.id == targetDocID else { return }
                 pushUndoSnapshot()
                 document = result.doc
                 let insertedIdx = result.insertedIdx
@@ -7553,7 +7559,10 @@ extension VeritasCanvasPaneView {
                 ocrIndexer.indexEntireDocument(document)
                 onShowToast("Imported \(url.lastPathComponent)")
             } catch {
+                inNoteImportCancelFlag = nil
+                activeInNoteImportTask = nil
                 inNoteImportProgress = nil
+                if cancelFlag.isCancelled || Task.isCancelled { return }
                 AppLogManager.shared.log(.error, category: "PDF", "Failed in-note PDF import: \(error.localizedDescription)")
                 onShowToast("PDF import failed: \(error.localizedDescription)")
             }
@@ -7570,20 +7579,32 @@ extension VeritasCanvasPaneView {
         let visibleCenter = viewport.viewToCanvas(
             CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
         )
+        let cancelFlag = VeritasCancellationFlag()
+        inNoteImportCancelFlag = cancelFlag
         inNoteImportProgress = (url.lastPathComponent, 0.25)
-        Task {
+        activeInNoteImportTask?.cancel()
+        activeInNoteImportTask = Task {
             do {
                 // Priority 4: parse ZIP/OPF/spine and paginate PDF off the main thread.
                 let prepared = try await Task.detached(priority: .userInitiated) {
                     let accessed = url.startAccessingSecurityScopedResource()
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                     let result = try TextAndEbookImportManager.prepareBookPDF(fileURL: url)
+                    if cancelFlag.isCancelled { return result }
                     PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
                     return result
                 }.value
 
+                if cancelFlag.isCancelled || Task.isCancelled {
+                    inNoteImportCancelFlag = nil
+                    activeInNoteImportTask = nil
+                    inNoteImportProgress = nil
+                    return
+                }
                 inNoteImportProgress = (url.lastPathComponent, 0.8)
                 guard document.id == targetDocID else {
+                    inNoteImportCancelFlag = nil
+                    activeInNoteImportTask = nil
                     inNoteImportProgress = nil
                     return
                 }
@@ -7596,6 +7617,8 @@ extension VeritasCanvasPaneView {
                     whiteboardVisibleCenter: visibleCenter,
                     store: store
                 )
+                inNoteImportCancelFlag = nil
+                activeInNoteImportTask = nil
                 inNoteImportProgress = nil
                 hideNewNoteQuickBar = true
                 document.modifiedAt = Date()
@@ -7614,7 +7637,10 @@ extension VeritasCanvasPaneView {
                 onShowToast("Imported \(url.lastPathComponent)")
                 AppLogManager.shared.log(.info, category: "IMPORT", "Imported book \(url.lastPathComponent) at page \(insertedIdx + 1)")
             } catch {
+                inNoteImportCancelFlag = nil
+                activeInNoteImportTask = nil
                 inNoteImportProgress = nil
+                if cancelFlag.isCancelled || Task.isCancelled { return }
                 AppLogManager.shared.log(.error, category: "IMPORT", "Failed in-note book import: \(error.localizedDescription)")
                 onShowToast("Book import failed: \(error.localizedDescription)")
             }

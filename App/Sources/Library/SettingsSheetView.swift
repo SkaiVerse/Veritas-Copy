@@ -52,6 +52,8 @@ public struct SettingsSheetView: View {
     @State private var showSubjectsCleanupConfirm = false
     @State private var showPermanentDeleteConfirm = false
     @State private var deleteProgressState: (done: Int, total: Int, cleaningUp: Bool)?
+    @State private var deleteCancelFlag: VeritasCancellationFlag?
+    @State private var activeDeleteTask: Task<Void, Never>?
     @State private var isRebuildingSearchIndex = false
     @State private var searchRebuildProgress: (done: Int, total: Int)?
     @State private var searchIndexToast: String?
@@ -164,6 +166,14 @@ public struct SettingsSheetView: View {
                              : "\(min(prog.done, max(0, prog.total - 1))) of \(max(1, prog.total - 1))")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryText)
+                        Button("Cancel", role: .cancel) {
+                            deleteCancelFlag?.cancel()
+                            activeDeleteTask?.cancel()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(prog.cleaningUp)
                     }
                     .padding(.horizontal, 24)
                     .padding(.vertical, 20)
@@ -855,18 +865,29 @@ public struct SettingsSheetView: View {
                             selectedTrashIDs.removeAll()
                             deleteProgressState = (0, targets.count + 1, false)
                             let libraryStore = store
-                            Task {
+                            let cancelFlag = VeritasCancellationFlag()
+                            deleteCancelFlag = cancelFlag
+                            activeDeleteTask = Task {
                                 let (stream, continuation) = AsyncStream<(Int, Int, Bool)>.makeStream()
-                                Task.detached(priority: .userInitiated) {
-                                    libraryStore.deleteDocumentsPermanently(ids: targets) { done, total, cleaning in
+                                let worker = Task.detached(priority: .userInitiated) { () -> [UUID] in
+                                    let deleted = libraryStore.deleteDocumentsPermanently(
+                                        ids: targets,
+                                        shouldCancel: { cancelFlag.isCancelled }
+                                    ) { done, total, cleaning in
                                         continuation.yield((done, total, cleaning))
                                     }
                                     continuation.finish()
+                                    return deleted
                                 }
                                 for await (done, total, cleaning) in stream {
                                     deleteProgressState = (done, total, cleaning)
                                 }
-                                onPermanentDelete(targets)
+                                let actuallyDeleted = await worker.value
+                                if !actuallyDeleted.isEmpty {
+                                    onPermanentDelete(actuallyDeleted)
+                                }
+                                deleteCancelFlag = nil
+                                activeDeleteTask = nil
                                 deleteProgressState = nil
                             }
                         }
