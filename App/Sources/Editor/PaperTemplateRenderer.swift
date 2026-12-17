@@ -61,6 +61,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
             && lhs.lassoDragTranslation == rhs.lassoDragTranslation
             && lhs.committedShapeOverrides == rhs.committedShapeOverrides
             && lhs.committedStickerOverrides == rhs.committedStickerOverrides
+            && lhs.committedImageOverrides == rhs.committedImageOverrides
             && lhs.connectorOverrides == rhs.connectorOverrides
             && lhs.document == rhs.document
     }
@@ -83,6 +84,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
     public let lassoDragTranslation: Vec2
     public let committedShapeOverrides: [UUID: ShapeObject]
     public let committedStickerOverrides: [UUID: RectD]
+    public let committedImageOverrides: [UUID: RectD]
     public let filterElementsAboveInk: Bool?
     public let includePattern: Bool
     public let includeElements: Bool
@@ -112,6 +114,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
         lassoDragTranslation: Vec2 = .zero,
         committedShapeOverrides: [UUID: ShapeObject] = [:],
         committedStickerOverrides: [UUID: RectD] = [:],
+        committedImageOverrides: [UUID: RectD] = [:],
         filterElementsAboveInk: Bool? = false,
         includePattern: Bool = true,
         includeElements: Bool = true,
@@ -140,6 +143,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
         self.lassoDragTranslation = lassoDragTranslation
         self.committedShapeOverrides = committedShapeOverrides
         self.committedStickerOverrides = committedStickerOverrides
+        self.committedImageOverrides = committedImageOverrides
         self.filterElementsAboveInk = filterElementsAboveInk
         self.includePattern = includePattern
         self.includeElements = includeElements
@@ -754,12 +758,13 @@ public struct PaperCanvasUnderlayView: View, Equatable {
     ) {
         guard let assetDirectory else { return }
 
-        var effRect = imgObj.rect
+        let committedImgRect = committedImageOverrides[imgObj.id]
+        var effRect = committedImgRect ?? imgObj.rect
         var effRot = imgObj.rotation
         if let liveImg = liveImageOverride, liveImg.id == imgObj.id {
             effRect = liveImg.rect
             effRot = liveImg.rotation
-        } else if lassoShiftedImageIDs.contains(imgObj.id) {
+        } else if committedImgRect == nil && lassoShiftedImageIDs.contains(imgObj.id) {
             effRect.x += lassoDragTranslation.x
             effRect.y += lassoDragTranslation.y
         }
@@ -947,6 +952,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
             let effOverrides = connectorOverrides ?? CanvasConnectorLiveOverrides(
                 shapeOverride: liveShapeOverride,
                 committedShapeOverrides: committedShapeOverrides,
+                committedImageOverrides: committedImageOverrides,
                 liveStickerOverride: liveStickerOverride,
                 committedStickerOverrides: committedStickerOverrides,
                 lassoSelection: CanvasSelectionSets(

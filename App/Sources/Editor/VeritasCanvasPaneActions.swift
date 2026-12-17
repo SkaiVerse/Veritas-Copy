@@ -830,8 +830,11 @@ extension VeritasCanvasPaneView {
         lassoCommittedShapeOverrides.removeAll()
         committedStickerOverrides.removeAll()
         committedTextBoxOverrides.removeAll()
+        committedImageOverrides.removeAll()
+        committedTableOverrides.removeAll()
         committedWhiteboardPDFOverrides.removeAll()
         committedMediaOverrides.removeAll()
+        committedLassoBoundsOverride = nil
         liveShapeTransform = nil
         liveArrowTransform = nil
         liveOrthogonalRoute = nil
@@ -3564,8 +3567,11 @@ extension VeritasCanvasPaneView {
         lassoCommittedShapeOverrides.removeAll()
         committedStickerOverrides.removeAll()
         committedTextBoxOverrides.removeAll()
+        committedImageOverrides.removeAll()
+        committedTableOverrides.removeAll()
         committedWhiteboardPDFOverrides.removeAll()
         committedMediaOverrides.removeAll()
+        committedLassoBoundsOverride = nil
         liveStickerTransform = nil
         stickerRotateStartAngle = nil
         stickerRotateBaseDocument = nil
@@ -5404,6 +5410,7 @@ extension VeritasCanvasPaneView {
                 committedBoxes[updatedDoc.textBoxes[i].id] = updatedDoc.textBoxes[i].rect
             }
 
+            var committedImages: [UUID: RectD] = [:]
             let imSet = Set(lassoSelectedImageIDs)
             for i in updatedDoc.images.indices where imSet.contains(updatedDoc.images[i].id) {
                 var moved = updatedDoc.images[i].rect
@@ -5412,6 +5419,7 @@ extension VeritasCanvasPaneView {
                 let bounded = clampedEmbedRect(moved)
                 updatedDoc.images[i].rect = bounded.rect
                 updatedDoc.images[i].pageIndex = bounded.pageIndex
+                committedImages[updatedDoc.images[i].id] = bounded.rect
             }
 
             var committedStickers: [UUID: RectD] = [:]
@@ -5464,12 +5472,14 @@ extension VeritasCanvasPaneView {
                 updatedDoc.pins[i].pageIndex = pageIndex(at: nextPos)
             }
 
+            var committedTables: [UUID: RectD] = [:]
             let tableSet = Set(lassoSelectedTableIDs)
             for i in updatedDoc.tables.indices where tableSet.contains(updatedDoc.tables[i].id) && !updatedDoc.tables[i].isLocked {
                 updatedDoc.tables[i].rect.x += d.x
                 updatedDoc.tables[i].rect.y += d.y
                 let tableRect = updatedDoc.tables[i].rect
                 updatedDoc.tables[i].pageIndex = pageIndex(at: Vec2(tableRect.midX, tableRect.midY))
+                committedTables[updatedDoc.tables[i].id] = updatedDoc.tables[i].rect
             }
 
             var committedPDFs: [UUID: RectD] = [:]
@@ -5485,6 +5495,8 @@ extension VeritasCanvasPaneView {
             lassoCommittedShapeOverrides = committedOverrides
             committedStickerOverrides = committedStickers
             committedTextBoxOverrides = committedBoxes
+            committedImageOverrides = committedImages
+            committedTableOverrides = committedTables
             committedMediaOverrides = committedMedia
             committedWhiteboardPDFOverrides = committedPDFs
             UniversalConnectorHelper.syncAttachedArrows(in: &updatedDoc, pageIndexForPoint: { pageIndex(at: $0) })
@@ -5495,11 +5507,39 @@ extension VeritasCanvasPaneView {
             if !lassoSelectionPolygon.isEmpty {
                 lassoSelectionPolygon = lassoSelectionPolygon.map { $0 + d }
             }
+            if lassoSelectionRect.width > 0, lassoSelectionRect.height > 0 {
+                committedLassoBoundsOverride = (
+                    rect: lassoSelectionRect,
+                    selection: currentLassoSelectionSets,
+                    expectedModifiedAt: updatedDoc.modifiedAt
+                )
+            } else {
+                committedLassoBoundsOverride = nil
+            }
             lassoDragTranslationCanvas = .zero
+            onSaveDocument(updatedDoc)
         }
         spatialIndex.rebuild(from: document.strokes)
-        onSaveDocument(document)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            if !committedImageOverrides.isEmpty {
+                let byID = Dictionary(uniqueKeysWithValues: document.images.map { ($0.id, $0) })
+                for (id, ov) in committedImageOverrides {
+                    if let cur = byID[id], abs(cur.rect.x - ov.x) < 1e-4 && abs(cur.rect.y - ov.y) < 1e-4 {
+                        committedImageOverrides.removeValue(forKey: id)
+                    }
+                }
+            }
+            if !committedTableOverrides.isEmpty {
+                let byID = Dictionary(uniqueKeysWithValues: document.tables.map { ($0.id, $0) })
+                for (id, ov) in committedTableOverrides {
+                    if let cur = byID[id], abs(cur.rect.x - ov.x) < 1e-4 && abs(cur.rect.y - ov.y) < 1e-4 {
+                        committedTableOverrides.removeValue(forKey: id)
+                    }
+                }
+            }
+            if let ov = committedLassoBoundsOverride, document.modifiedAt >= ov.expectedModifiedAt {
+                committedLassoBoundsOverride = nil
+            }
             if !lassoCommittedShapeOverrides.isEmpty {
                 let shapeByID = Dictionary(uniqueKeysWithValues: document.shapes.map { ($0.id, $0) })
                 for (id, ov) in lassoCommittedShapeOverrides {
@@ -6559,6 +6599,7 @@ extension VeritasCanvasPaneView {
         lassoSelectionPolygon.removeAll()
         lassoSelectionRect = .zero
         lassoDragTranslationCanvas = .zero
+        committedLassoBoundsOverride = nil
         alignmentKeyObjectID = nil
     }
 

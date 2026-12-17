@@ -521,13 +521,11 @@ public struct NoteEditorView: View {
     ) -> some View {
         let doc = documentBinding.wrappedValue
         let paneIdentity = "\(role.rawValue)_\(doc.id.uuidString)"
-        if doc.layoutMode == .textDocument {
-            LazyTypeErasedNode {
+        IsolatedEditorNode {
+            if doc.layoutMode == .textDocument {
                 textDocumentPaneView(role: role, documentBinding: documentBinding)
                     .id(paneIdentity)
-            }
-        } else {
-            LazyTypeErasedNode {
+            } else {
                 canvasPaneView(role: role, documentBinding: documentBinding, rootSize: rootSize)
                     .id(paneIdentity)
             }

@@ -103,8 +103,7 @@ public struct CanvasPinsOverlayLayer: View {
                     }
                 }
                 .scaleEffect(viewport.zoom)
-                .position(screenPos)
-                .offset(offsetPt)
+                .position(x: screenPos.x + offsetPt.width, y: screenPos.y + offsetPt.height)
                 .transaction { $0.animation = nil }
                 .contentShape(Rectangle().size(width: 60, height: 52))
                 .onTapGesture {

@@ -214,6 +214,26 @@ public enum CanvasSelectionTransforms {
                 rect = shifted(routeRect)
             } else if let override = rectOverrides[ref.id] {
                 rect = shifted(override)
+            } else if ref.kind == .shape, let ovShape = overrides?.committedShapeOverrides[ref.id] {
+                rect = tightBoundingRect(for: ovShape)
+            } else if ref.kind == .textBox, let ovBox = overrides?.committedTextBoxOverrides[ref.id] {
+                let rot = doc.textBoxes.first(where: { $0.id == ref.id })?.rotation ?? 0
+                rect = ovBox.rotatedBounds(by: rot)
+            } else if ref.kind == .image, let ovImg = overrides?.committedImageOverrides[ref.id] {
+                let rot = doc.images.first(where: { $0.id == ref.id })?.rotation ?? 0
+                rect = ovImg.rotatedBounds(by: rot)
+            } else if ref.kind == .sticker, let ovSt = overrides?.committedStickerOverrides[ref.id] {
+                let rot = doc.stickers.first(where: { $0.id == ref.id })?.rotation ?? 0
+                rect = ovSt.rotatedBounds(by: rot)
+            } else if ref.kind == .mediaEmbed, let ovMed = overrides?.committedMediaOverrides[ref.id] {
+                let rot = doc.mediaEmbeds.first(where: { $0.id == ref.id })?.rotation ?? 0
+                rect = ovMed.rotatedBounds(by: rot)
+            } else if ref.kind == .table, let ovTbl = overrides?.committedTableOverrides[ref.id] {
+                let rot = doc.tables.first(where: { $0.id == ref.id })?.rotation ?? 0
+                rect = ovTbl.rotatedBounds(by: rot)
+            } else if ref.kind == .pdfPage, let ovPDF = overrides?.committedWhiteboardPDFOverrides[ref.id] {
+                let rot = doc.pages.first(where: { $0.id == ref.id })?.rotation ?? 0
+                rect = ovPDF.rotatedBounds(by: rot)
             } else {
                 rect = shifted(ref.rect)
             }
@@ -1559,11 +1579,13 @@ public struct CanvasConnectorLiveOverrides: Equatable {
             && eq2(lhs.liveTextBoxOverride, rhs.liveTextBoxOverride)
             && lhs.committedTextBoxOverrides == rhs.committedTextBoxOverrides
             && eq2(lhs.liveImageOverride, rhs.liveImageOverride)
+            && lhs.committedImageOverrides == rhs.committedImageOverrides
             && eq3(lhs.liveStickerOverride, rhs.liveStickerOverride)
             && lhs.committedStickerOverrides == rhs.committedStickerOverrides
             && eq3(lhs.liveMediaOverride, rhs.liveMediaOverride)
             && lhs.committedMediaOverrides == rhs.committedMediaOverrides
             && eq3(lhs.liveTableOverride, rhs.liveTableOverride)
+            && lhs.committedTableOverrides == rhs.committedTableOverrides
             && eq3(lhs.liveWhiteboardPDFOverride, rhs.liveWhiteboardPDFOverride)
             && lhs.committedWhiteboardPDFOverrides == rhs.committedWhiteboardPDFOverrides
             && lhs.directDraggedStickerID == rhs.directDraggedStickerID
@@ -1576,11 +1598,13 @@ public struct CanvasConnectorLiveOverrides: Equatable {
     public var liveTextBoxOverride: (id: UUID, rect: RectD)? = nil
     public var committedTextBoxOverrides: [UUID: RectD] = [:]
     public var liveImageOverride: (id: UUID, rect: RectD)? = nil
+    public var committedImageOverrides: [UUID: RectD] = [:]
     public var liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
     public var committedStickerOverrides: [UUID: RectD] = [:]
     public var liveMediaOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
     public var committedMediaOverrides: [UUID: RectD] = [:]
     public var liveTableOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
+    public var committedTableOverrides: [UUID: RectD] = [:]
     public var liveWhiteboardPDFOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
     public var committedWhiteboardPDFOverrides: [UUID: RectD] = [:]
     public var directDraggedStickerID: UUID? = nil
@@ -1594,11 +1618,13 @@ public struct CanvasConnectorLiveOverrides: Equatable {
         liveTextBoxOverride: (id: UUID, rect: RectD)? = nil,
         committedTextBoxOverrides: [UUID: RectD] = [:],
         liveImageOverride: (id: UUID, rect: RectD)? = nil,
+        committedImageOverrides: [UUID: RectD] = [:],
         liveStickerOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         committedStickerOverrides: [UUID: RectD] = [:],
         liveMediaOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         committedMediaOverrides: [UUID: RectD] = [:],
         liveTableOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
+        committedTableOverrides: [UUID: RectD] = [:],
         liveWhiteboardPDFOverride: (id: UUID, rect: RectD, rotation: Double)? = nil,
         committedWhiteboardPDFOverrides: [UUID: RectD] = [:],
         directDraggedStickerID: UUID? = nil,
@@ -1611,11 +1637,13 @@ public struct CanvasConnectorLiveOverrides: Equatable {
         self.liveTextBoxOverride = liveTextBoxOverride
         self.committedTextBoxOverrides = committedTextBoxOverrides
         self.liveImageOverride = liveImageOverride
+        self.committedImageOverrides = committedImageOverrides
         self.liveStickerOverride = liveStickerOverride
         self.committedStickerOverrides = committedStickerOverrides
         self.liveMediaOverride = liveMediaOverride
         self.committedMediaOverrides = committedMediaOverrides
         self.liveTableOverride = liveTableOverride
+        self.committedTableOverrides = committedTableOverrides
         self.liveWhiteboardPDFOverride = liveWhiteboardPDFOverride
         self.committedWhiteboardPDFOverrides = committedWhiteboardPDFOverrides
         self.directDraggedStickerID = directDraggedStickerID
@@ -1710,8 +1738,8 @@ public enum UniversalConnectorHelper {
                 return (ov.rect, img.rotation)
             }
             guard let img = doc.images.first(where: { $0.id == id }) else { return nil }
-            var r = img.rect
-            if let o = overrides, o.lassoSelection.images.contains(id) {
+            var r = overrides?.committedImageOverrides[id] ?? img.rect
+            if let o = overrides, o.lassoSelection.images.contains(id) && o.committedImageOverrides[id] == nil {
                 r.x += o.lassoTranslation.x
                 r.y += o.lassoTranslation.y
             }
@@ -1751,8 +1779,8 @@ public enum UniversalConnectorHelper {
                 return (ov.rect, ov.rotation)
             }
             guard let tbl = doc.tables.first(where: { $0.id == id }) else { return nil }
-            var r = tbl.rect
-            if let o = overrides, o.lassoSelection.tables.contains(id) && !tbl.isLocked {
+            var r = overrides?.committedTableOverrides[id] ?? tbl.rect
+            if let o = overrides, o.lassoSelection.tables.contains(id) && !tbl.isLocked && o.committedTableOverrides[id] == nil {
                 r.x += o.lassoTranslation.x
                 r.y += o.lassoTranslation.y
             }
