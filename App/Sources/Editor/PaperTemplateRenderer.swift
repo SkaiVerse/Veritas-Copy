@@ -237,7 +237,7 @@ public struct PaperCanvasUnderlayView: View {
         )
     }
 
-    private static func drawInfiniteDotOrPattern(
+    fileprivate static func drawInfiniteDotOrPattern(
         in ctx: inout GraphicsContext,
         size: CGSize,
         pattern: PaperTemplatePattern,
@@ -1524,7 +1524,7 @@ public struct TapeCanvasOverlayView: View {
 /// committing ink strokes never forces SwiftUI to re-draw 300+ page backgrounds.
 public struct PaperPatternUnderlayView: View, Equatable {
     public let layoutMode: CanvasLayoutMode
-    public let paperColor: PaperColor
+    public let paperColor: PaperThemeColor
     public let paperPattern: PaperTemplatePattern
     public let narrowMargins: Bool
     public let pages: [VeritasPage]
@@ -1588,7 +1588,7 @@ public struct PaperPatternUnderlayView: View, Equatable {
 /// Separate opaque paper backing layer placed BEHIND imported PDF pages so PDFs are never covered.
 public struct PaperBackgroundFillLayer: View, Equatable {
     public let layoutMode: CanvasLayoutMode
-    public let paperColor: PaperColor
+    public let paperColor: PaperThemeColor
     public let pages: [VeritasPage]
     public let palette: VeritasThemePalette
     public let viewport: CanvasViewportTransform
@@ -1638,7 +1638,7 @@ public struct PaperBackgroundFillLayer: View, Equatable {
 /// to see where one page ends and the next begins.
 public struct PageBoundaryOverlay: View, Equatable {
     public let layoutMode: CanvasLayoutMode
-    public let paperColor: PaperColor
+    public let paperColor: PaperThemeColor
     public let pages: [VeritasPage]
     public let palette: VeritasThemePalette
     public let viewport: CanvasViewportTransform

@@ -474,9 +474,9 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             coordinator.lastCachedPagesLayoutMode != document.layoutMode ||
             coordinator.lastCachedPagesStructureNonce != structureNonce ||
             coordinator.cachedPages != document.pages {
-            coordinator.cachedPagesDocID = document.id
-            coordinator.cachedPagesLayoutMode = document.layoutMode
-            coordinator.cachedPagesStructureNonce = structureNonce
+            coordinator.lastCachedPagesDocID = document.id
+            coordinator.lastCachedPagesLayoutMode = document.layoutMode
+            coordinator.lastCachedPagesStructureNonce = structureNonce
             coordinator.cachedPages = document.pages
             coordinator.cachedContentHeight = (layoutMode == .whiteboard || layoutMode == .textDocument)
                 ? 0
@@ -803,7 +803,7 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
         let originY: Double?
         let width: Double
         let height: Double
-        let rotationDegrees: Double
+        let rotationDegrees: Int
     }
 
     final class Coordinator {
