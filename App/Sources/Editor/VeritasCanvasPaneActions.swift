@@ -4131,10 +4131,16 @@ extension VeritasCanvasPaneView {
         guard path.count >= 2, !shapeIDs.isEmpty else { return }
 
         var didSplit = false
+        var unresolvedMaskFallbacks = 0
         for id in shapeIDs {
             guard let idx = document.shapes.firstIndex(where: { $0.id == id }) else { continue }
             let shape = document.shapes[idx]
-            guard var pieces = ShapeEraseSplitter.split(shape: shape, eraserPath: path, radius: radius) else { continue }
+            guard var pieces = ShapeEraseSplitter.split(shape: shape, eraserPath: path, radius: radius) else {
+                // No geometry could be produced: the live erase mask is left in place (documented
+                // fallback). Logged so a leftover "ghost" fragment can be attributed to this path.
+                unresolvedMaskFallbacks += 1
+                continue
+            }
             // The gesture appended exactly one mask (the cut) to this shape; the cut is now
             // real geometry, so keep only the older masks on the pieces.
             let carryOverMasks = Array(shape.erasedPaths.dropLast(1))
@@ -4161,6 +4167,13 @@ extension VeritasCanvasPaneView {
             document.modifiedAt = Date()
             didEraseMutateDocument = true
         }
+        // Diagnostics for "ghost" fragments left after a shape erase: distinguishes leftover
+        // geometry (extra shapes/vertices) from a kept live mask (`unresolved`).
+        AppLogManager.shared.logSync(
+            .info,
+            category: "ERASE",
+            "Shape erase finalized: cut=\(shapeIDs.count) split=\(didSplit) unresolved(mask kept)=\(unresolvedMaskFallbacks) shapes=\(document.shapes.count) masks=\(document.shapes.reduce(0) { $0 + $1.erasedPaths.count })"
+        )
     }
 
     func clearAllTapes() {

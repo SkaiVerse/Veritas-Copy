@@ -2182,6 +2182,7 @@ struct VeritasCanvasPaneView: View {
                     }
                     didEraseMutateDocument = false
                 }
+                AppLogManager.shared.logSync(.info, category: "ERASE", "Erase gesture end mode=\(eraserMode.rawValue) shapes=\(document.shapes.count) masks=\(document.shapes.reduce(0) { $0 + $1.erasedPaths.count }) strokes=\(document.strokes.count)")
                 hasPushedUndoInEraseGesture = false
             },
             onCancelEraseGesture: {
