@@ -277,7 +277,6 @@ enum TextAndEbookImportManager {
             throw FileParseError.missingContent("book pages")
         }
 
-        applyBookCover(from: parsed, to: &document, store: store)
         document.modifiedAt = Date()
         return document
     }
@@ -338,12 +337,6 @@ enum TextAndEbookImportManager {
             whiteboardVisibleCenter: whiteboardVisibleCenter,
             deduplicationStore: store
         )
-        if document.coverSpec == nil,
-           let coverData = prepared.coverImageData,
-           let coverExt = prepared.coverImageExtension {
-            let filename = store.importDeduplicatedAssetData(coverData, fileExtension: coverExt)
-            document.coverSpec = VeritasCoverSpec(style: .customImage, customImageFilename: filename)
-        }
         return insertedIdx
     }
 
@@ -393,19 +386,6 @@ enum TextAndEbookImportManager {
             throw FileParseError.corruptFile("generated book PDF")
         }
         return (tempURL, tempDir)
-    }
-
-    /// Applies the book's cover art as the note cover, but never overwrites a cover the note
-    /// already has.
-    private static func applyBookCover(from parsed: ParsedTextDocument,
-                                       to document: inout VeritasDocument,
-                                       store: VeritasLibraryStore) {
-        guard document.coverSpec == nil,
-              let coverID = parsed.coverImageID,
-              let cover = parsed.images.first(where: { $0.id == coverID }),
-              UIImage(data: cover.data) != nil else { return }
-        let filename = store.importDeduplicatedAssetData(cover.data, fileExtension: cover.fileExtension)
-        document.coverSpec = VeritasCoverSpec(style: .customImage, customImageFilename: filename)
     }
 
     // MARK: - Page-based notes (spreadsheets & slides)

@@ -51,6 +51,7 @@ public struct SettingsSheetView: View {
     @State private var showArchiveConflictDialog = false
     @State private var showSubjectsCleanupConfirm = false
     @State private var showPermanentDeleteConfirm = false
+    @State private var deleteProgressState: (done: Int, total: Int, cleaningUp: Bool)?
     @State private var isRebuildingSearchIndex = false
     @State private var searchRebuildProgress: (done: Int, total: Int)?
     @State private var searchIndexToast: String?
@@ -122,6 +123,7 @@ public struct SettingsSheetView: View {
                         onSaveManifest()
                         dismiss()
                     }
+                    .disabled(deleteProgressState != nil)
                 }
             }
         } detail: {
@@ -143,6 +145,37 @@ public struct SettingsSheetView: View {
         }
         .onChange(of: manifest.settings) { _, _ in
             onSaveManifest()
+        }
+        .interactiveDismissDisabled(deleteProgressState != nil)
+        .overlay {
+            if let prog = deleteProgressState {
+                ZStack {
+                    Color.black.opacity(0.32).ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        Text(prog.cleaningUp ? "Cleaning Up Storage..." : "Deleting Files...")
+                            .font(.headline)
+                            .foregroundStyle(palette.primaryText)
+                        ProgressView(value: Double(prog.done), total: Double(max(prog.total, 1)))
+                            .progressViewStyle(.linear)
+                            .tint(.red)
+                            .frame(width: 220)
+                        Text(prog.cleaningUp
+                             ? "Removing unused media..."
+                             : "\(min(prog.done, max(0, prog.total - 1))) of \(max(1, prog.total - 1))")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 20)
+                    .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(palette.cardBorder, lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
+                }
+                .transition(.opacity)
+            }
         }
         .overlay(alignment: .bottom) {
             if let toast = searchIndexToast {
@@ -818,9 +851,24 @@ public struct SettingsSheetView: View {
                         Button("Cancel", role: .cancel) {}
                         Button("Delete Permanently", role: .destructive) {
                             let targets = Array(selectedTrashIDs)
-                            guard !targets.isEmpty else { return }
-                            onPermanentDelete(targets)
+                            guard !targets.isEmpty, deleteProgressState == nil else { return }
                             selectedTrashIDs.removeAll()
+                            deleteProgressState = (0, targets.count + 1, false)
+                            let libraryStore = store
+                            Task {
+                                let (stream, continuation) = AsyncStream<(Int, Int, Bool)>.makeStream()
+                                Task.detached(priority: .userInitiated) {
+                                    libraryStore.deleteDocumentsPermanently(ids: targets) { done, total, cleaning in
+                                        continuation.yield((done, total, cleaning))
+                                    }
+                                    continuation.finish()
+                                }
+                                for await (done, total, cleaning) in stream {
+                                    deleteProgressState = (done, total, cleaning)
+                                }
+                                onPermanentDelete(targets)
+                                deleteProgressState = nil
+                            }
                         }
                     } message: {
                         Text("This action cannot be undone. You will not be able to recover the selected notes.")

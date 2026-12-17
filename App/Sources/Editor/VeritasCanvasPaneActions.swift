@@ -7273,40 +7273,59 @@ extension VeritasCanvasPaneView {
     }
 
     func importPDFIntoCurrentNote(url: URL) {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        pushUndoSnapshot()
+        let targetDocID = document.id
+        let preferredPage = currentPageIndex
         let visibleCenter = viewport.viewToCanvas(
             CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
         )
-        do {
-            let insertedIdx = try PDFAndExportManager.appendPDFPages(
-                pdfURL: url,
-                to: &document,
-                assetDirectory: assetDirectory,
-                preferredInsertionPage: currentPageIndex,
-                whiteboardVisibleCenter: visibleCenter,
-                deduplicationStore: store
-            )
-            PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
-            hideNewNoteQuickBar = true
-            document.modifiedAt = Date()
-            if document.layoutMode != .whiteboard, document.pages.indices.contains(insertedIdx) {
-                currentPageIndex = insertedIdx
-                jumpToPage(index: insertedIdx)
-            } else if document.layoutMode == .whiteboard,
-                      document.pages.indices.contains(insertedIdx) {
-                let p = document.pages[insertedIdx]
-                let ox = p.originX ?? 0
-                let oy = p.originY ?? 0
-                jumpToCanvasRect(RectD(x: ox, y: oy, width: p.width, height: p.height))
+        let workingDoc = document
+        let assetDir = assetDirectory
+        let libraryStore = store
+        inNoteImportProgress = (url.lastPathComponent, 0.25)
+
+        Task {
+            do {
+                let result: (doc: VeritasDocument, insertedIdx: Int) = try await Task.detached(priority: .userInitiated) {
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    var copy = workingDoc
+                    let idx = try PDFAndExportManager.appendPDFPages(
+                        pdfURL: url,
+                        to: &copy,
+                        assetDirectory: assetDir,
+                        preferredInsertionPage: preferredPage,
+                        whiteboardVisibleCenter: visibleCenter,
+                        deduplicationStore: libraryStore
+                    )
+                    PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
+                    return (copy, idx)
+                }.value
+
+                inNoteImportProgress = nil
+                guard document.id == targetDocID else { return }
+                pushUndoSnapshot()
+                document = result.doc
+                let insertedIdx = result.insertedIdx
+                hideNewNoteQuickBar = true
+                document.modifiedAt = Date()
+                if document.layoutMode != .whiteboard, document.pages.indices.contains(insertedIdx) {
+                    currentPageIndex = insertedIdx
+                    jumpToPage(index: insertedIdx)
+                } else if document.layoutMode == .whiteboard,
+                          document.pages.indices.contains(insertedIdx) {
+                    let p = document.pages[insertedIdx]
+                    let ox = p.originX ?? 0
+                    let oy = p.originY ?? 0
+                    jumpToCanvasRect(RectD(x: ox, y: oy, width: p.width, height: p.height))
+                }
+                onSaveDocument(document)
+                ocrIndexer.indexEntireDocument(document)
+                onShowToast("Imported \(url.lastPathComponent)")
+            } catch {
+                inNoteImportProgress = nil
+                AppLogManager.shared.log(.error, category: "PDF", "Failed in-note PDF import: \(error.localizedDescription)")
+                onShowToast("PDF import failed: \(error.localizedDescription)")
             }
-            onSaveDocument(document)
-            ocrIndexer.indexEntireDocument(document)
-            onShowToast("Imported \(url.lastPathComponent)")
-        } catch {
-            AppLogManager.shared.log(.error, category: "PDF", "Failed in-note PDF import: \(error.localizedDescription)")
-            onShowToast("PDF import failed: \(error.localizedDescription)")
         }
     }
 
@@ -7320,7 +7339,7 @@ extension VeritasCanvasPaneView {
         let visibleCenter = viewport.viewToCanvas(
             CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
         )
-        onShowToast("Importing \(url.lastPathComponent)…")
+        inNoteImportProgress = (url.lastPathComponent, 0.25)
         Task {
             do {
                 // Priority 4: parse ZIP/OPF/spine and paginate PDF off the main thread.
@@ -7332,7 +7351,11 @@ extension VeritasCanvasPaneView {
                     return result
                 }.value
 
-                guard document.id == targetDocID else { return }
+                inNoteImportProgress = (url.lastPathComponent, 0.8)
+                guard document.id == targetDocID else {
+                    inNoteImportProgress = nil
+                    return
+                }
                 pushUndoSnapshot()
                 let insertedIdx = try TextAndEbookImportManager.appendPreparedBook(
                     prepared,
@@ -7342,6 +7365,7 @@ extension VeritasCanvasPaneView {
                     whiteboardVisibleCenter: visibleCenter,
                     store: store
                 )
+                inNoteImportProgress = nil
                 hideNewNoteQuickBar = true
                 document.modifiedAt = Date()
                 if document.layoutMode != .whiteboard, document.pages.indices.contains(insertedIdx) {
@@ -7359,6 +7383,7 @@ extension VeritasCanvasPaneView {
                 onShowToast("Imported \(url.lastPathComponent)")
                 AppLogManager.shared.log(.info, category: "IMPORT", "Imported book \(url.lastPathComponent) at page \(insertedIdx + 1)")
             } catch {
+                inNoteImportProgress = nil
                 AppLogManager.shared.log(.error, category: "IMPORT", "Failed in-note book import: \(error.localizedDescription)")
                 onShowToast("Book import failed: \(error.localizedDescription)")
             }

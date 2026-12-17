@@ -1478,6 +1478,30 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     }
 
     public func deleteDocumentPermanently(id: UUID) throws {
+        deleteDocumentFilesAndLinks(id: id)
+        // Assets may be shared across notes (cross-note paste, deduplicated PDFs),
+        // so prune by reference instead of deleting this note's folder wholesale.
+        _ = cleanUpUnusedAssets()
+    }
+
+    /// Permanently deletes a batch of notes, running the full-library orphan-asset sweep
+    /// only once at the end instead of once per deleted note. Safe to call off the main thread.
+    public func deleteDocumentsPermanently(
+        ids: [UUID],
+        onProgress: (@Sendable (_ completed: Int, _ total: Int, _ isCleaningAssets: Bool) -> Void)? = nil
+    ) {
+        guard !ids.isEmpty else { return }
+        let total = ids.count + 1
+        for (idx, id) in ids.enumerated() {
+            deleteDocumentFilesAndLinks(id: id)
+            onProgress?(idx + 1, total, false)
+        }
+        onProgress?(ids.count, total, true)
+        _ = cleanUpUnusedAssets()
+        onProgress?(total, total, false)
+    }
+
+    private func deleteDocumentFilesAndLinks(id: UUID) {
         // Cancel any debounced write so a deleted note can't reappear after cleanup.
         let affected: Set<UUID>? = ioQueue.sync {
             pendingDocSaves[id]?.workItem.cancel()
@@ -1495,9 +1519,6 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         try? FileManager.default.removeItem(at: noteURL(for: id))
         removeThumbnails(for: id)
         removeLinksAndTagsEntry(for: id)
-        // Assets may be shared across notes (cross-note paste, deduplicated PDFs),
-        // so prune by reference instead of deleting this note's folder wholesale.
-        _ = cleanUpUnusedAssets()
         if let affected, !affected.isEmpty {
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affected)

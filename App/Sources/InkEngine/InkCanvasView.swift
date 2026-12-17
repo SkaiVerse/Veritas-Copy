@@ -1105,8 +1105,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         case .lasso:
             if isDraggingLassoSelection, let anchor = lassoDragAnchor, let last = samples.last {
                 let delta = last.position - anchor
-                renderer.selectedStrokeTranslation = delta
-                mtkView.setNeedsDisplay()
+                if !renderer.selectedStrokeIDs.isEmpty {
+                    renderer.selectedStrokeTranslation = delta
+                    mtkView.setNeedsDisplay()
+                }
                 interactionDelegate?.canvasDidUpdateLassoDrag(translation: delta, ended: false)
                 return
             }
@@ -1331,14 +1333,18 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 if dragPixels < 5.0 {
                     // Pencil/stylus tap inside an active lasso selection (e.g. picking a Key Object)
                     interactionDelegate?.canvasDidUpdateLassoDrag(translation: .zero, ended: true)
-                    renderer.selectedStrokeTranslation = .zero
-                    mtkView.setNeedsDisplay()
+                    if !renderer.selectedStrokeIDs.isEmpty || renderer.selectedStrokeTranslation != .zero {
+                        renderer.selectedStrokeTranslation = .zero
+                        mtkView.setNeedsDisplay()
+                    }
                     interactionDelegate?.canvasDidSingleFingerTapCanvas(at: samples.last?.position ?? anchorPt)
                     return
                 }
                 interactionDelegate?.canvasDidUpdateLassoDrag(translation: finalDelta, ended: true)
-                renderer.selectedStrokeTranslation = .zero
-                mtkView.setNeedsDisplay()
+                if !renderer.selectedStrokeIDs.isEmpty || renderer.selectedStrokeTranslation != .zero {
+                    renderer.selectedStrokeTranslation = .zero
+                    mtkView.setNeedsDisplay()
+                }
                 return
             }
 

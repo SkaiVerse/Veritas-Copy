@@ -6,7 +6,64 @@ import DocumentModel
 /// Procedural paper background renderer (Dot, College/Narrow/Wide Rule, Grid, Cornell, Isometric),
 /// template preview thumbnails, geometric shapes (with centered wrapped text labels), tileable patterned tape strips,
 /// embedded images/scans, and search match bounding box highlights.
-public struct PaperCanvasUnderlayView: View {
+public struct PaperCanvasUnderlayView: View, Equatable {
+    public static func == (lhs: PaperCanvasUnderlayView, rhs: PaperCanvasUnderlayView) -> Bool {
+        func eqTransform(_ a: (id: UUID, rect: RectD, rotation: Double)?, _ b: (id: UUID, rect: RectD, rotation: Double)?) -> Bool {
+            switch (a, b) {
+            case (.none, .none): return true
+            case let (.some(x), .some(y)): return x.id == y.id && x.rect == y.rect && x.rotation == y.rotation
+            default: return false
+            }
+        }
+        func eqHit(_ a: (pageIndex: Int, normRect: RectD)?, _ b: (pageIndex: Int, normRect: RectD)?) -> Bool {
+            switch (a, b) {
+            case (.none, .none): return true
+            case let (.some(x), .some(y)): return x.pageIndex == y.pageIndex && x.normRect == y.normRect
+            default: return false
+            }
+        }
+        func eqArrow(_ a: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)?, _ b: (id: UUID, start: Vec2, end: Vec2, control: Vec2?)?) -> Bool {
+            switch (a, b) {
+            case (.none, .none): return true
+            case let (.some(x), .some(y)): return x.id == y.id && x.start == y.start && x.end == y.end && x.control == y.control
+            default: return false
+            }
+        }
+        func eqRoute(_ a: (id: UUID, points: [Vec2])?, _ b: (id: UUID, points: [Vec2])?) -> Bool {
+            switch (a, b) {
+            case (.none, .none): return true
+            case let (.some(x), .some(y)): return x.id == y.id && x.points == y.points
+            default: return false
+            }
+        }
+        return lhs.onlyItemID == rhs.onlyItemID
+            && lhs.filterElementsAboveInk == rhs.filterElementsAboveInk
+            && lhs.filterExactZOrder == rhs.filterExactZOrder
+            && lhs.includePattern == rhs.includePattern
+            && lhs.includeElements == rhs.includeElements
+            && lhs.includeSearchHighlight == rhs.includeSearchHighlight
+            && lhs.contentMatchesTheme == rhs.contentMatchesTheme
+            && lhs.editingShapeLabelID == rhs.editingShapeLabelID
+            && lhs.viewport == rhs.viewport
+            && lhs.palette == rhs.palette
+            && lhs.assetDirectory == rhs.assetDirectory
+            && lhs.stickersDirectory == rhs.stickersDirectory
+            && eqHit(lhs.highlightedHitRect, rhs.highlightedHitRect)
+            && eqTransform(lhs.liveShapeOverride, rhs.liveShapeOverride)
+            && eqArrow(lhs.liveArrowOverride, rhs.liveArrowOverride)
+            && eqRoute(lhs.liveOrthogonalRoute, rhs.liveOrthogonalRoute)
+            && eqTransform(lhs.liveStickerOverride, rhs.liveStickerOverride)
+            && eqTransform(lhs.liveImageOverride, rhs.liveImageOverride)
+            && lhs.lassoShiftedShapeIDs == rhs.lassoShiftedShapeIDs
+            && lhs.lassoShiftedStickerIDs == rhs.lassoShiftedStickerIDs
+            && lhs.lassoShiftedTapeIDs == rhs.lassoShiftedTapeIDs
+            && lhs.lassoShiftedImageIDs == rhs.lassoShiftedImageIDs
+            && lhs.lassoDragTranslation == rhs.lassoDragTranslation
+            && lhs.committedShapeOverrides == rhs.committedShapeOverrides
+            && lhs.committedStickerOverrides == rhs.committedStickerOverrides
+            && lhs.connectorOverrides == rhs.connectorOverrides
+            && lhs.document == rhs.document
+    }
     public let document: VeritasDocument
     public let palette: VeritasThemePalette
     public let viewport: CanvasViewportTransform

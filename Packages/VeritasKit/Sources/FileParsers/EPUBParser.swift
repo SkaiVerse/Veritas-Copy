@@ -57,13 +57,26 @@ public enum EPUBParser {
         document.coverImageID = context.coverImage(from: opf)?.id
 
         var blocks: [ParsedBlock] = []
+        var spineStartBlocks: [String: Int] = [:]
+        var anchorBlocks: [String: Int] = [:]
         for path in context.spinePaths(from: opf) {
+            if spineStartBlocks[path] == nil {
+                spineStartBlocks[path] = blocks.count
+            }
             guard let payload = archive.dataIfPresent(path) else { continue }
             let source = normalizedXHTML(payload)
             guard !source.isEmpty, let bytes = source.data(using: .utf8) else { continue }
             if let root = try? XMLTreeBuilder().parse(bytes),
                let body = root.firstDescendant(named: "body") {
-                collectBlocks(from: body, baseDir: directoryPath(of: path), into: &blocks, context: &context)
+                recordAnchors(on: body, filePath: path, blockIndex: blocks.count, into: &anchorBlocks)
+                collectBlocks(
+                    from: body,
+                    baseDir: directoryPath(of: path),
+                    filePath: path,
+                    into: &blocks,
+                    anchorBlocks: &anchorBlocks,
+                    context: &context
+                )
             } else {
                 // Non-well-formed XHTML (bad entities, unescaped ampersands) is
                 // common in the wild, so degrade to tag-stripped paragraphs
@@ -78,6 +91,14 @@ public enum EPUBParser {
 
         document.blocks = blocks
         document.images = context.orderedImages()
+        document.tableOfContents = parseTableOfContents(
+            from: opf,
+            context: context,
+            archive: archive,
+            spineStartBlocks: spineStartBlocks,
+            anchorBlocks: anchorBlocks,
+            blockCount: blocks.count
+        )
         return document
     }
 
@@ -105,23 +126,50 @@ public enum EPUBParser {
 
     // MARK: - XHTML → blocks
 
+    private static func recordAnchors(
+        on node: XMLNode,
+        filePath: String,
+        blockIndex: Int,
+        into anchorBlocks: inout [String: Int],
+        recursive: Bool = false
+    ) {
+        if let id = nonEmpty(node.attribute("id")) {
+            let key = "\(filePath)#\(id)"
+            if anchorBlocks[key] == nil { anchorBlocks[key] = blockIndex }
+        }
+        if let name = nonEmpty(node.attribute("name")) {
+            let key = "\(filePath)#\(name)"
+            if anchorBlocks[key] == nil { anchorBlocks[key] = blockIndex }
+        }
+        if recursive {
+            for child in node.children {
+                recordAnchors(on: child, filePath: filePath, blockIndex: blockIndex, into: &anchorBlocks, recursive: true)
+            }
+        }
+    }
+
     private static func collectBlocks(
         from node: XMLNode,
         baseDir: String,
+        filePath: String,
         into blocks: inout [ParsedBlock],
+        anchorBlocks: inout [String: Int],
         context: inout Context,
         listDepth: Int = 0
     ) {
         for child in node.children {
+            recordAnchors(on: child, filePath: filePath, blockIndex: blocks.count, into: &anchorBlocks)
             switch child.name {
             case "h1", "h2", "h3", "h4", "h5", "h6":
                 let level = Int(child.name.dropFirst()) ?? 1
+                recordAnchors(on: child, filePath: filePath, blockIndex: blocks.count, into: &anchorBlocks, recursive: true)
                 let runs = inlineRuns(from: child)
                 if !runs.isEmpty {
                     blocks.append(.heading(level: min(max(level, 1), 6), runs: runs))
                 }
 
             case "p", "pre", "blockquote", "figcaption", "dt", "dd", "cite":
+                recordAnchors(on: child, filePath: filePath, blockIndex: blocks.count, into: &anchorBlocks, recursive: true)
                 let runs = inlineRuns(from: child)
                 if !runs.isEmpty { blocks.append(.paragraph(runs)) }
 
@@ -132,7 +180,9 @@ public enum EPUBParser {
                         ordered: child.name == "ol",
                         depth: listDepth,
                         baseDir: baseDir,
+                        filePath: filePath,
                         into: &blocks,
+                        anchorBlocks: &anchorBlocks,
                         context: &context
                     )
                 }
@@ -143,11 +193,14 @@ public enum EPUBParser {
                     ordered: false,
                     depth: listDepth,
                     baseDir: baseDir,
+                    filePath: filePath,
                     into: &blocks,
+                    anchorBlocks: &anchorBlocks,
                     context: &context
                 )
 
             case "table":
+                recordAnchors(on: child, filePath: filePath, blockIndex: blocks.count, into: &anchorBlocks, recursive: true)
                 for row in child.descendants(named: "tr") {
                     let cells = row.children
                         .filter { $0.name == "td" || $0.name == "th" }
@@ -182,7 +235,9 @@ public enum EPUBParser {
                     collectBlocks(
                         from: child,
                         baseDir: baseDir,
+                        filePath: filePath,
                         into: &blocks,
+                        anchorBlocks: &anchorBlocks,
                         context: &context,
                         listDepth: listDepth
                     )
@@ -196,9 +251,12 @@ public enum EPUBParser {
         ordered: Bool,
         depth: Int,
         baseDir: String,
+        filePath: String,
         into blocks: inout [ParsedBlock],
+        anchorBlocks: inout [String: Int],
         context: inout Context
     ) {
+        recordAnchors(on: node, filePath: filePath, blockIndex: blocks.count, into: &anchorBlocks, recursive: true)
         let runs = inlineRuns(from: node)
         if !runs.isEmpty {
             blocks.append(.listItem(ordered: ordered, depth: depth, runs: runs))
@@ -210,7 +268,9 @@ public enum EPUBParser {
                     ordered: nested.name == "ol",
                     depth: depth + 1,
                     baseDir: baseDir,
+                    filePath: filePath,
                     into: &blocks,
+                    anchorBlocks: &anchorBlocks,
                     context: &context
                 )
             }
@@ -368,6 +428,135 @@ public enum EPUBParser {
             .map { String($0).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .map { ParsedBlock.paragraph([ParsedRun(text: $0)]) }
+    }
+
+    // MARK: - Table of Contents (EPUB 3 NAV & EPUB 2 NCX)
+
+    private static func parseTableOfContents(
+        from opf: XMLNode,
+        context: Context,
+        archive: ZipArchiveReader,
+        spineStartBlocks: [String: Int],
+        anchorBlocks: [String: Int],
+        blockCount: Int
+    ) -> [ParsedTOCEntry] {
+        guard blockCount > 0 else { return [] }
+
+        func resolvedBlockIndex(href: String, baseDir: String) -> Int? {
+            let trimmed = href.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            let resolvedPath = resolve(path: trimmed, relativeTo: baseDir)
+            if let hashIdx = trimmed.firstIndex(of: "#") {
+                let rawFrag = String(trimmed[trimmed.index(after: hashIdx)...])
+                let frag = rawFrag.removingPercentEncoding ?? rawFrag
+                if !frag.isEmpty, let exact = anchorBlocks["\(resolvedPath)#\(frag)"] {
+                    return min(max(exact, 0), blockCount - 1)
+                }
+            }
+            if let start = spineStartBlocks[resolvedPath] {
+                return min(max(start, 0), blockCount - 1)
+            }
+            return nil
+        }
+
+        // 1. EPUB 3 Navigation Document (`properties="nav"`).
+        if let navItem = context.itemsByID.values.first(where: {
+            $0.properties.split(separator: " ").contains(where: { $0 == "nav" })
+        }),
+           let navData = archive.dataIfPresent(navItem.path) {
+            let navSource = normalizedXHTML(navData)
+            if let navBytes = navSource.data(using: .utf8),
+               let navTree = try? XMLTreeBuilder().parse(navBytes) {
+                let navDir = directoryPath(of: navItem.path)
+                let allNavs = navTree.descendants(named: "nav")
+                let tocNav = allNavs.first {
+                    ($0.attribute("type") ?? "").lowercased().split(separator: " ").contains("toc")
+                } ?? allNavs.first(where: { $0.firstDescendant(named: "ol") != nil })
+
+                if let ol = tocNav?.firstDescendant(named: "ol") {
+                    func directAnchor(in node: XMLNode) -> XMLNode? {
+                        for ch in node.children where ch.name != "ol" && ch.name != "ul" {
+                            if ch.name == "a" { return ch }
+                            if let found = directAnchor(in: ch) { return found }
+                        }
+                        return nil
+                    }
+                    func directLabel(in node: XMLNode) -> String {
+                        for ch in node.children where ch.name != "ol" && ch.name != "ul" {
+                            if ch.name == "span" || ch.name == "p" || ch.name == "div",
+                               let t = nonEmpty(ch.allText) {
+                                return t
+                            }
+                        }
+                        return nonEmpty(node.text) ?? ""
+                    }
+                    func parseNavList(_ list: XMLNode) -> [ParsedTOCEntry] {
+                        var entries: [ParsedTOCEntry] = []
+                        for li in list.children(named: "li") {
+                            let link = directAnchor(in: li)
+                            let labelText: String = {
+                                if let link { return nonEmpty(link.allText) ?? "" }
+                                return directLabel(in: li)
+                            }()
+                            let directTarget = link?.attribute("href").flatMap { resolvedBlockIndex(href: $0, baseDir: navDir) }
+                            var children: [ParsedTOCEntry] = []
+                            for nestedList in li.children where nestedList.name == "ol" || nestedList.name == "ul" {
+                                children.append(contentsOf: parseNavList(nestedList))
+                            }
+                            let fallbackTarget = directTarget ?? children.first?.blockIndex
+                            if let blockIndex = fallbackTarget, !labelText.isEmpty {
+                                entries.append(ParsedTOCEntry(title: labelText, blockIndex: blockIndex, children: children))
+                            } else if !children.isEmpty {
+                                entries.append(contentsOf: children)
+                            }
+                        }
+                        return entries
+                    }
+                    let navEntries = parseNavList(ol)
+                    if !navEntries.isEmpty { return navEntries }
+                }
+            }
+        }
+
+        // 2. EPUB 2 NCX (`<spine toc="...">` or `application/x-dtbncx+xml`).
+        let ncxItem: ManifestItem? = {
+            if let tocID = opf.firstDescendant(named: "spine")?.attribute("toc"),
+               let byID = context.itemsByID[tocID] {
+                return byID
+            }
+            return context.itemsByID.values.first {
+                $0.mediaType.lowercased() == "application/x-dtbncx+xml" || $0.path.lowercased().hasSuffix(".ncx")
+            }
+        }()
+
+        if let ncxItem,
+           let ncxData = archive.dataIfPresent(ncxItem.path),
+           let ncxTree = try? OOXMLSupport.parsePart(ncxData, named: "EPUB NCX"),
+           let navMap = ncxTree.firstDescendant(named: "navMap") {
+            let ncxDir = directoryPath(of: ncxItem.path)
+            func parseNavPoints(_ container: XMLNode) -> [ParsedTOCEntry] {
+                var entries: [ParsedTOCEntry] = []
+                for point in container.children(named: "navPoint") {
+                    let label = nonEmpty(point.firstChild(named: "navLabel")?.firstChild(named: "text")?.allText)
+                        ?? nonEmpty(point.firstChild(named: "navLabel")?.allText)
+                        ?? ""
+                    let src = point.firstChild(named: "content")?.attribute("src")
+                    let directTarget = src.flatMap { resolvedBlockIndex(href: $0, baseDir: ncxDir) }
+                    let children = parseNavPoints(point)
+                    let fallbackTarget = directTarget ?? children.first?.blockIndex
+                    if let blockIndex = fallbackTarget, !label.isEmpty {
+                        entries.append(ParsedTOCEntry(title: label, blockIndex: blockIndex, children: children))
+                    } else if !children.isEmpty {
+                        entries.append(contentsOf: children)
+                    }
+                }
+                return entries
+            }
+            let ncxEntries = parseNavPoints(navMap)
+            if !ncxEntries.isEmpty { return ncxEntries }
+        }
+
+        return []
     }
 
     // MARK: - Path helpers

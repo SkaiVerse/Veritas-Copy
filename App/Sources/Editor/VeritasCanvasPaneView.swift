@@ -258,6 +258,7 @@ struct VeritasCanvasPaneView: View {
     @GestureState var isPDFAnchorGestureActive: Bool = false
     @State var lookupDictionaryItem: PDFDictionaryLookupItem? = nil
     @State var backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:]
+    @State var inNoteImportProgress: (filename: String, progress: Double)? = nil
     @State var showLocalBacklinksPopover = false
     @State var hideNewNoteQuickBar = false
 
@@ -677,6 +678,7 @@ struct VeritasCanvasPaneView: View {
                             includeElements: false,
                             includeSearchHighlight: true
                         )
+                        .equatable()
                     }
                 }
 
@@ -846,6 +848,37 @@ struct VeritasCanvasPaneView: View {
                     paneChromeLayer(containerSize: geo.size)
                 }
                 .zIndex(42)
+
+                if let prog = inNoteImportProgress {
+                    ZStack {
+                        Color.black.opacity(0.30)
+                        VStack(spacing: 12) {
+                            Text("Uploading File...")
+                                .font(.headline)
+                                .foregroundStyle(palette.primaryText)
+                            ProgressView(value: prog.progress, total: 1.0)
+                                .progressViewStyle(.linear)
+                                .tint(palette.accentBlue)
+                                .frame(width: 220)
+                            Text(prog.filename)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(palette.secondaryText)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: 220)
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 20)
+                        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(palette.cardBorder, lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
+                    }
+                    .transition(.opacity)
+                    .zIndex(60)
+                }
             }
             .coordinateSpace(name: paneRole.coordinateSpaceName)
             .clipped(),
@@ -2699,6 +2732,7 @@ struct VeritasCanvasPaneView: View {
                     editingShapeLabelID: editingShapeLabelID,
                     connectorOverrides: sh.isConnectorLike ? activeConnectorOverrides : nil
                 )
+                .equatable()
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .zIndex(sh.zOrder)
             }
@@ -2735,6 +2769,7 @@ struct VeritasCanvasPaneView: View {
                     includeElements: true,
                     onlyItemID: img.id
                 )
+                .equatable()
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .zIndex(img.zOrder)
             }
@@ -2773,6 +2808,7 @@ struct VeritasCanvasPaneView: View {
                     includeElements: true,
                     onlyItemID: st.id
                 )
+                .equatable()
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .zIndex(st.zOrder)
             }
@@ -2805,6 +2841,7 @@ struct VeritasCanvasPaneView: View {
                     editingShapeLabelID: editingShapeLabelID,
                     connectorOverrides: activeConnectorOverrides
                 )
+                .equatable()
                 .zIndex(inkZ)
             }
 
@@ -2887,6 +2924,7 @@ struct VeritasCanvasPaneView: View {
                     editingShapeLabelID: editingShapeLabelID,
                     connectorOverrides: sh.isConnectorLike ? activeConnectorOverrides : nil
                 )
+                .equatable()
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .zIndex(sh.zOrder)
             }
@@ -2923,6 +2961,7 @@ struct VeritasCanvasPaneView: View {
                     includeElements: true,
                     onlyItemID: img.id
                 )
+                .equatable()
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .zIndex(img.zOrder)
             }
@@ -2961,6 +3000,7 @@ struct VeritasCanvasPaneView: View {
                     includeElements: true,
                     onlyItemID: st.id
                 )
+                .equatable()
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .zIndex(st.zOrder)
             }

@@ -102,6 +102,7 @@ public struct LibraryRootView: View {
 
     @State private var showUniversalImportPicker = false
     @State private var importErrorAlertMessage: String?
+    @State private var importProgressState: (done: Int, total: Int, filename: String)?
     @State private var selectedTemplatePaperColor: PaperThemeColor = .white
     @State private var coverPickerCard: NoteCardSummary?
     @State private var libraryShareURLs: [URL]?
@@ -274,7 +275,6 @@ public struct LibraryRootView: View {
                 onPermanentDelete: { ids in
                     let idSet = Set(ids)
                     for id in idSet {
-                        try? store.deleteDocumentPermanently(id: id)
                         ocrIndexer.removeNoteIndex(noteID: id)
                     }
                     manifest.summaries.removeAll { idSet.contains($0.id) }
@@ -375,6 +375,40 @@ public struct LibraryRootView: View {
             Button("OK", role: .cancel) { importErrorAlertMessage = nil }
         } message: {
             Text(importErrorAlertMessage ?? "")
+        }
+        .overlay {
+            if let prog = importProgressState {
+                ZStack {
+                    Color.black.opacity(0.32).ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        Text("Uploading Files...")
+                            .font(.headline)
+                            .foregroundStyle(palette.primaryText)
+                        ProgressView(value: Double(prog.done), total: Double(max(prog.total, 1)))
+                            .progressViewStyle(.linear)
+                            .tint(palette.accentBlue)
+                            .frame(width: 240)
+                        Text(prog.filename)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(palette.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: 240)
+                        Text("\(min(prog.done + 1, max(prog.total, 1))) of \(max(prog.total, 1))")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 20)
+                    .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(palette.cardBorder, lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
+                }
+                .transition(.opacity)
+            }
         }
         .overlay(alignment: .bottom) {
             if isBatchExporting, let progress = batchExportProgress {
@@ -1991,125 +2025,120 @@ public struct LibraryRootView: View {
     }
 
     private func importExternalURLs(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
         let targetSubject = resolvedTargetSubjectID()
         let libraryStore = store
         let indexer = ocrIndexer
+        let totalCount = urls.count
+        importProgressState = (0, totalCount, urls.first?.lastPathComponent ?? "File")
 
-        var syncURLs: [URL] = []
-        var asyncBookOrDocURLs: [URL] = []
-        for url in urls {
-            let ext = url.pathExtension.lowercased()
-            if TextAndEbookImportManager.handles(extension: ext) {
-                asyncBookOrDocURLs.append(url)
-            } else {
-                syncURLs.append(url)
-            }
+        enum ImportStepEvent: Sendable {
+            case started(done: Int, filename: String)
+            case finished(done: Int, filename: String, doc: VeritasDocument?, errorMessage: String?)
         }
 
-        for url in syncURLs {
-            let accessed = url.startAccessingSecurityScopedResource()
-            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-            let ext = url.pathExtension.lowercased()
-
-            do {
-                if ext == "pdf" {
-                    var doc = VeritasDocument(
-                        title: url.deletingPathExtension().lastPathComponent,
-                        subjectId: targetSubject,
-                        layoutMode: .seamless,
-                        paperSize: .letter,
-                        paperPattern: .blank,
-                        paperColor: .white,
-                        pages: []
-                    )
-                    try PDFAndExportManager.appendPDFPages(
-                        pdfURL: url,
-                        to: &doc,
-                        assetDirectory: libraryStore.assetDirectory(for: doc.id),
-                        deduplicationStore: libraryStore
-                    )
-                    if doc.pages.isEmpty {
-                        doc.pages = [VeritasPage(index: 0)]
-                    }
-                    try libraryStore.saveDocument(doc)
-                    manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
-                    indexer.indexEntireDocument(doc)
-                    AppLogManager.shared.log(.info, category: "PDF", "Imported PDF \(url.lastPathComponent): \(doc.pages.count) pages")
-                } else if ext == "veritas" || ext == "json" {
-                    let data = try Data(contentsOf: url)
-                    let imported = try PDFAndExportManager.importVeritasArchive(from: data)
-                    var doc = imported.document
-                    doc.id = UUID()
-                    doc.subjectId = targetSubject
-                    doc.modifiedAt = Date()
-                    let assetDir = libraryStore.assetDirectory(for: doc.id)
-                    PDFAndExportManager.installRestoredAssets(
-                        imported.assets,
-                        into: &doc,
-                        assetDirectory: assetDir,
-                        store: libraryStore
-                    )
-                    try libraryStore.saveDocument(doc)
-                    manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
-                    indexer.indexEntireDocument(doc)
-                    AppLogManager.shared.log(.info, category: "IMPORT", "Imported Veritas archive \(url.lastPathComponent): \(doc.strokes.count) strokes")
-                }
-                PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
-            } catch {
-                importErrorAlertMessage = "Failed to import \(url.lastPathComponent): \(error.localizedDescription)"
-                AppLogManager.shared.log(.error, category: "IMPORT", "Import failed for \(url.lastPathComponent): \(error.localizedDescription)")
-            }
-        }
-        if !syncURLs.isEmpty {
-            persistManifest()
-        }
-
-        // Priority 4: run EPUB/FB2/MOBI/Office extraction, XML parsing and PDF pagination off the
-        // main thread so importing a book never freezes the library UI.
-        guard !asyncBookOrDocURLs.isEmpty else { return }
         Task {
-            let results: [(url: URL, doc: VeritasDocument?, errorMessage: String?)] = await Task.detached(priority: .userInitiated) {
-                var batch: [(url: URL, doc: VeritasDocument?, errorMessage: String?)] = []
-                for url in asyncBookOrDocURLs {
+            let (stream, continuation) = AsyncStream<ImportStepEvent>.makeStream()
+            Task.detached(priority: .userInitiated) {
+                for (index, url) in urls.enumerated() {
+                    let name = url.lastPathComponent
+                    continuation.yield(.started(done: index, filename: name))
                     let accessed = url.startAccessingSecurityScopedResource()
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                     let ext = url.pathExtension.lowercased()
+
                     do {
-                        let doc = try TextAndEbookImportManager.makeDocument(
-                            fileURL: url,
-                            fallbackTitle: url.deletingPathExtension().lastPathComponent,
-                            subjectId: targetSubject,
-                            store: libraryStore
-                        )
-                        try libraryStore.saveDocument(doc)
+                        let doc: VeritasDocument
+                        if TextAndEbookImportManager.handles(extension: ext) {
+                            doc = try TextAndEbookImportManager.makeDocument(
+                                fileURL: url,
+                                fallbackTitle: url.deletingPathExtension().lastPathComponent,
+                                subjectId: targetSubject,
+                                store: libraryStore
+                            )
+                            try libraryStore.saveDocument(doc)
+                            AppLogManager.shared.log(
+                                .info,
+                                category: "IMPORT",
+                                "Imported \(ext.uppercased()) \(name): \(doc.pages.count) pages, \(doc.richBodyPlainText.count) body chars, \(doc.images.count) images, \(doc.tables.count) tables"
+                            )
+                        } else if ext == "pdf" {
+                            var pdfDoc = VeritasDocument(
+                                title: url.deletingPathExtension().lastPathComponent,
+                                subjectId: targetSubject,
+                                layoutMode: .seamless,
+                                paperSize: .letter,
+                                paperPattern: .blank,
+                                paperColor: .white,
+                                pages: []
+                            )
+                            try PDFAndExportManager.appendPDFPages(
+                                pdfURL: url,
+                                to: &pdfDoc,
+                                assetDirectory: libraryStore.assetDirectory(for: pdfDoc.id),
+                                deduplicationStore: libraryStore
+                            )
+                            if pdfDoc.pages.isEmpty {
+                                pdfDoc.pages = [VeritasPage(index: 0)]
+                            }
+                            try libraryStore.saveDocument(pdfDoc)
+                            doc = pdfDoc
+                            AppLogManager.shared.log(.info, category: "PDF", "Imported PDF \(name): \(doc.pages.count) pages")
+                        } else if ext == "veritas" || ext == "json" {
+                            let data = try Data(contentsOf: url)
+                            let imported = try PDFAndExportManager.importVeritasArchive(from: data)
+                            var restored = imported.document
+                            restored.id = UUID()
+                            restored.subjectId = targetSubject
+                            restored.modifiedAt = Date()
+                            let assetDir = libraryStore.assetDirectory(for: restored.id)
+                            PDFAndExportManager.installRestoredAssets(
+                                imported.assets,
+                                into: &restored,
+                                assetDirectory: assetDir,
+                                store: libraryStore
+                            )
+                            try libraryStore.saveDocument(restored)
+                            doc = restored
+                            AppLogManager.shared.log(.info, category: "IMPORT", "Imported Veritas archive \(name): \(doc.strokes.count) strokes")
+                        } else {
+                            let label = ext.isEmpty ? "file" : ".\(ext)"
+                            throw NSError(
+                                domain: "VeritasImport",
+                                code: -1,
+                                userInfo: [NSLocalizedDescriptionKey: "The \(label) format isn't supported yet."]
+                            )
+                        }
                         PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
-                        AppLogManager.shared.log(
-                            .info,
-                            category: "IMPORT",
-                            "Imported \(ext.uppercased()) \(url.lastPathComponent): \(doc.pages.count) pages, \(doc.richBodyPlainText.count) body chars, \(doc.images.count) images, \(doc.tables.count) tables"
-                        )
-                        batch.append((url, doc, nil))
+                        continuation.yield(.finished(done: index + 1, filename: name, doc: doc, errorMessage: nil))
                     } catch {
-                        AppLogManager.shared.log(.error, category: "IMPORT", "Import failed for \(url.lastPathComponent): \(error.localizedDescription)")
-                        batch.append((url, nil, "Failed to import \(url.lastPathComponent): \(error.localizedDescription)"))
+                        AppLogManager.shared.log(.error, category: "IMPORT", "Import failed for \(name): \(error.localizedDescription)")
+                        continuation.yield(.finished(done: index + 1, filename: name, doc: nil, errorMessage: "Failed to import \(name): \(error.localizedDescription)"))
                     }
                 }
-                return batch
-            }.value
+                continuation.finish()
+            }
 
             var didInsertAny = false
-            for item in results {
-                if let doc = item.doc {
-                    manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
-                    indexer.indexEntireDocument(doc)
-                    didInsertAny = true
-                } else if let msg = item.errorMessage {
-                    importErrorAlertMessage = msg
+            for await event in stream {
+                switch event {
+                case let .started(done, filename):
+                    importProgressState = (done, totalCount, filename)
+                case let .finished(done, filename, doc, errorMessage):
+                    importProgressState = (done, totalCount, filename)
+                    if let doc {
+                        manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
+                        indexer.indexEntireDocument(doc)
+                        didInsertAny = true
+                    } else if let errorMessage {
+                        importErrorAlertMessage = errorMessage
+                    }
                 }
             }
             if didInsertAny {
                 persistManifest()
             }
+            importProgressState = nil
         }
     }
 

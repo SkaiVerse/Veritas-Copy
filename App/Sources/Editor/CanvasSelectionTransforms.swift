@@ -90,7 +90,7 @@ public enum SelectionAlignmentCommand: String, CaseIterable {
 }
 
 /// Which elements the current lasso/finger selection covers.
-public struct CanvasSelectionSets {
+public struct CanvasSelectionSets: Equatable {
     public var strokes: Set<UUID> = []
     public var shapes: Set<UUID> = []
     public var textBoxes: Set<UUID> = []
@@ -1538,7 +1538,39 @@ public enum CanvasSelectionTransforms {
 
 /// Live (uncommitted) geometry overrides passed into rendering and connector resolution
 /// so arrows attached to moving, resizing, or rotating elements follow at 120Hz.
-public struct CanvasConnectorLiveOverrides {
+public struct CanvasConnectorLiveOverrides: Equatable {
+    public static func == (lhs: CanvasConnectorLiveOverrides, rhs: CanvasConnectorLiveOverrides) -> Bool {
+        func eq3(_ a: (id: UUID, rect: RectD, rotation: Double)?, _ b: (id: UUID, rect: RectD, rotation: Double)?) -> Bool {
+            switch (a, b) {
+            case (.none, .none): return true
+            case let (.some(x), .some(y)): return x.id == y.id && x.rect == y.rect && x.rotation == y.rotation
+            default: return false
+            }
+        }
+        func eq2(_ a: (id: UUID, rect: RectD)?, _ b: (id: UUID, rect: RectD)?) -> Bool {
+            switch (a, b) {
+            case (.none, .none): return true
+            case let (.some(x), .some(y)): return x.id == y.id && x.rect == y.rect
+            default: return false
+            }
+        }
+        return eq3(lhs.shapeOverride, rhs.shapeOverride)
+            && lhs.committedShapeOverrides == rhs.committedShapeOverrides
+            && eq2(lhs.liveTextBoxOverride, rhs.liveTextBoxOverride)
+            && lhs.committedTextBoxOverrides == rhs.committedTextBoxOverrides
+            && eq2(lhs.liveImageOverride, rhs.liveImageOverride)
+            && eq3(lhs.liveStickerOverride, rhs.liveStickerOverride)
+            && lhs.committedStickerOverrides == rhs.committedStickerOverrides
+            && eq3(lhs.liveMediaOverride, rhs.liveMediaOverride)
+            && lhs.committedMediaOverrides == rhs.committedMediaOverrides
+            && eq3(lhs.liveTableOverride, rhs.liveTableOverride)
+            && eq3(lhs.liveWhiteboardPDFOverride, rhs.liveWhiteboardPDFOverride)
+            && lhs.committedWhiteboardPDFOverrides == rhs.committedWhiteboardPDFOverrides
+            && lhs.directDraggedStickerID == rhs.directDraggedStickerID
+            && lhs.directStickerDragDelta == rhs.directStickerDragDelta
+            && lhs.lassoSelection == rhs.lassoSelection
+            && lhs.lassoTranslation == rhs.lassoTranslation
+    }
     public var shapeOverride: (id: UUID, rect: RectD, rotation: Double)? = nil
     public var committedShapeOverrides: [UUID: ShapeObject] = [:]
     public var liveTextBoxOverride: (id: UUID, rect: RectD)? = nil

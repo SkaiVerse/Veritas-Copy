@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import PDFKit
 import FileParsers
 
 /// Lays a parsed book (EPUB / FB2 / MOBI) out into a paginated, text-selectable
@@ -15,16 +16,24 @@ enum EBookPDFBuilder {
     private static let pageSize = CGSize(width: 612, height: 792)
     private static let margin = UIEdgeInsets(top: 64, left: 54, bottom: 72, right: 54)
     /// Guards against a pathological document generating an unbounded PDF.
-    private static let maxPages = 400
+    private static let maxPages = 1200
 
     static func pdfData(from parsed: ParsedTextDocument, title: String) -> Data? {
         let textSize = CGSize(
             width: pageSize.width - margin.left - margin.right,
             height: pageSize.height - margin.top - margin.bottom
         )
-        let body = attributedBody(from: parsed, title: title, contentWidth: textSize.width)
+        let (body, blockCharOffsets) = attributedBody(from: parsed, title: title, contentWidth: textSize.width)
         let pagination = paginate(body, textSize: textSize)
         guard !pagination.containers.isEmpty else { return nil }
+
+        var pageCharStarts: [Int] = []
+        pageCharStarts.reserveCapacity(pagination.containers.count)
+        for container in pagination.containers {
+            let glyphRange = pagination.layout.glyphRange(for: container)
+            let charRange = pagination.layout.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+            pageCharStarts.append(charRange.location)
+        }
 
         let pageRect = CGRect(origin: .zero, size: pageSize)
         let format = UIGraphicsPDFRendererFormat()
@@ -35,7 +44,7 @@ enum EBookPDFBuilder {
         let renderer = UIGraphicsPDFRenderer(bounds: pageRect, format: format)
 
         // `pagination` is captured so the text storage outlives the layout pass.
-        return renderer.pdfData { context in
+        let rawData = renderer.pdfData { context in
             for container in pagination.containers {
                 context.beginPage()
                 UIColor.white.setFill()
@@ -49,6 +58,111 @@ enum EBookPDFBuilder {
                 )
             }
         }
+
+        let tocEntries = resolvedTOCEntries(from: parsed)
+        if !tocEntries.isEmpty, let pdfDoc = PDFDocument(data: rawData) {
+            let root = buildPDFOutline(
+                entries: tocEntries,
+                blockCharOffsets: blockCharOffsets,
+                pageCharStarts: pageCharStarts,
+                pdfDoc: pdfDoc
+            )
+            if root.numberOfChildren > 0 {
+                pdfDoc.outlineRoot = root
+                if let outlinedData = pdfDoc.dataRepresentation(), !outlinedData.isEmpty {
+                    return outlinedData
+                }
+            }
+        }
+        return rawData
+    }
+
+    // MARK: - Table of Contents / PDFOutline
+
+    private static func resolvedTOCEntries(from parsed: ParsedTextDocument) -> [ParsedTOCEntry] {
+        if !parsed.tableOfContents.isEmpty {
+            return parsed.tableOfContents
+        }
+        // Fallback for formats (or EPUBs) without NCX/NAV metadata: promote heading blocks
+        // into a clean nested outline by heading level.
+        struct StackItem {
+            let level: Int
+            var entry: ParsedTOCEntry
+        }
+        var roots: [ParsedTOCEntry] = []
+        var stack: [StackItem] = []
+
+        func flush(downTo level: Int) {
+            while let top = stack.last, top.level >= level {
+                let popped = stack.removeLast()
+                if stack.isEmpty {
+                    roots.append(popped.entry)
+                } else {
+                    stack[stack.count - 1].entry.children.append(popped.entry)
+                }
+            }
+        }
+
+        for (idx, block) in parsed.blocks.enumerated() {
+            guard case let .heading(level, runs) = block else { continue }
+            let title = runs.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { continue }
+            flush(downTo: level)
+            stack.append(StackItem(level: level, entry: ParsedTOCEntry(title: title, blockIndex: idx)))
+        }
+        flush(downTo: 0)
+        return roots
+    }
+
+    private static func pageIndex(
+        forBlockIndex blockIndex: Int,
+        blockCharOffsets: [Int],
+        pageCharStarts: [Int]
+    ) -> Int {
+        guard !pageCharStarts.isEmpty else { return 0 }
+        guard blockCharOffsets.indices.contains(blockIndex) else { return 0 }
+        let targetChar = blockCharOffsets[blockIndex]
+        var lo = 0
+        var hi = pageCharStarts.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if pageCharStarts[mid] <= targetChar {
+                lo = mid
+            } else {
+                hi = mid - 1
+            }
+        }
+        return lo
+    }
+
+    private static func buildPDFOutline(
+        entries: [ParsedTOCEntry],
+        blockCharOffsets: [Int],
+        pageCharStarts: [Int],
+        pdfDoc: PDFDocument
+    ) -> PDFOutline {
+        let root = PDFOutline()
+        func makeOutline(from entry: ParsedTOCEntry) -> PDFOutline {
+            let node = PDFOutline()
+            node.label = entry.title
+            let pageIdx = pageIndex(
+                forBlockIndex: entry.blockIndex,
+                blockCharOffsets: blockCharOffsets,
+                pageCharStarts: pageCharStarts
+            )
+            if let page = pdfDoc.page(at: min(max(pageIdx, 0), max(0, pdfDoc.pageCount - 1))) {
+                let bounds = page.bounds(for: .cropBox)
+                node.destination = PDFDestination(page: page, at: CGPoint(x: 0, y: bounds.maxY))
+            }
+            for (idx, child) in entry.children.enumerated() {
+                node.insertChild(makeOutline(from: child), at: idx)
+            }
+            return node
+        }
+        for (idx, entry) in entries.enumerated() {
+            root.insertChild(makeOutline(from: entry), at: idx)
+        }
+        return root
     }
 
     // MARK: - Text layout
@@ -57,8 +171,10 @@ enum EBookPDFBuilder {
         from parsed: ParsedTextDocument,
         title: String,
         contentWidth: CGFloat
-    ) -> NSAttributedString {
+    ) -> (NSAttributedString, [Int]) {
         let result = NSMutableAttributedString()
+        var blockCharOffsets: [Int] = []
+        blockCharOffsets.reserveCapacity(parsed.blocks.count)
 
         func font(size: CGFloat, bold: Bool, italic: Bool) -> UIFont {
             var traits: UIFontDescriptor.SymbolicTraits = []
@@ -101,6 +217,7 @@ enum EBookPDFBuilder {
 
         var orderedCounter = 0
         for block in parsed.blocks {
+            blockCharOffsets.append(result.length)
             switch block {
             case let .heading(level, runs):
                 orderedCounter = 0
@@ -179,7 +296,7 @@ enum EBookPDFBuilder {
                 result.append(attachmentString)
             }
         }
-        return result
+        return (result, blockCharOffsets)
     }
 
     // MARK: - Pagination

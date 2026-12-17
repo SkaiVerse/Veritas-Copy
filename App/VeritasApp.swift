@@ -165,7 +165,6 @@ public struct VeritasApp: App {
                     onPermanentDelete: { ids in
                         let idSet = Set(ids)
                         for id in idSet {
-                            try? store.deleteDocumentPermanently(id: id)
                             ocrIndexer.removeNoteIndex(noteID: id)
                         }
                         manifest.summaries.removeAll { idSet.contains($0.id) }

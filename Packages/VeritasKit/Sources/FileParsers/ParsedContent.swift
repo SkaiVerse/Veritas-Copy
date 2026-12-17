@@ -85,6 +85,20 @@ public struct ParsedImage: Equatable {
     }
 }
 
+/// A single chapter/section entry in a book's Table of Contents, mapped to a
+/// zero-based block index inside `ParsedTextDocument.blocks`.
+public struct ParsedTOCEntry: Equatable {
+    public var title: String
+    public var blockIndex: Int
+    public var children: [ParsedTOCEntry]
+
+    public init(title: String, blockIndex: Int, children: [ParsedTOCEntry] = []) {
+        self.title = title
+        self.blockIndex = blockIndex
+        self.children = children
+    }
+}
+
 /// A parsed text-based document (TXT/RTF-adjacent content, FB2, MOBI, DOCX, EPUB).
 public struct ParsedTextDocument {
     public var title: String?
@@ -94,17 +108,20 @@ public struct ParsedTextDocument {
     /// `id` of the entry in `images` that is this book's cover, when the format
     /// exposes one (FB2 `<coverpage>`, MOBI EXTH cover, EPUB `cover-image`).
     public var coverImageID: String?
+    public var tableOfContents: [ParsedTOCEntry]
 
     public init(title: String? = nil,
                 author: String? = nil,
                 blocks: [ParsedBlock] = [],
                 images: [ParsedImage] = [],
-                coverImageID: String? = nil) {
+                coverImageID: String? = nil,
+                tableOfContents: [ParsedTOCEntry] = []) {
         self.title = title
         self.author = author
         self.blocks = blocks
         self.images = images
         self.coverImageID = coverImageID
+        self.tableOfContents = tableOfContents
     }
 
     /// Plain-text projection of every block, used for search indexing previews.
