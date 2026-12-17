@@ -415,19 +415,52 @@ public enum EPUBParser {
     }
 
     private static func fallbackBlocks(from text: String) -> [ParsedBlock] {
-        var stripped = String()
-        stripped.reserveCapacity(text.count)
-        var insideTag = false
-        for character in text {
-            if character == "<" { insideTag = true; continue }
-            if character == ">" { insideTag = false; stripped.append("\n"); continue }
-            if !insideTag { stripped.append(character) }
+        var result: [ParsedBlock] = []
+        let headingRx = try? NSRegularExpression(
+            pattern: "<h([1-6])\\b[^>]*>(.*?)</h\\1>",
+            options: [.caseInsensitive, .dotMatchesLineSeparators]
+        )
+        let full = text as NSString
+        var cursor = 0
+
+        func stripTagsToParagraphs(_ fragment: String) {
+            var stripped = String()
+            stripped.reserveCapacity(fragment.count)
+            var insideTag = false
+            for character in fragment {
+                if character == "<" { insideTag = true; continue }
+                if character == ">" { insideTag = false; stripped.append("\n"); continue }
+                if !insideTag { stripped.append(character) }
+            }
+            for line in stripped.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+                let clean = String(line).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !clean.isEmpty {
+                    result.append(.paragraph([ParsedRun(text: clean)]))
+                }
+            }
         }
-        return stripped
-            .split(whereSeparator: { $0 == "\n" || $0 == "\r" })
-            .map { String($0).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .map { ParsedBlock.paragraph([ParsedRun(text: $0)]) }
+
+        if let headingRx {
+            let matches = headingRx.matches(in: text, range: NSRange(location: 0, length: full.length))
+            for m in matches {
+                if m.range.location > cursor {
+                    stripTagsToParagraphs(full.substring(with: NSRange(location: cursor, length: m.range.location - cursor)))
+                }
+                let level = Int(full.substring(with: m.range(at: 1))) ?? 1
+                let inner = full.substring(with: m.range(at: 2))
+                    .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+                    .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !inner.isEmpty {
+                    result.append(.heading(level: min(max(level, 1), 6), runs: [ParsedRun(text: inner)]))
+                }
+                cursor = m.range.location + m.range.length
+            }
+        }
+        if cursor < full.length {
+            stripTagsToParagraphs(full.substring(from: cursor))
+        }
+        return result
     }
 
     // MARK: - Table of Contents (EPUB 3 NAV & EPUB 2 NCX)
@@ -442,6 +475,21 @@ public enum EPUBParser {
     ) -> [ParsedTOCEntry] {
         guard blockCount > 0 else { return [] }
 
+        let spineStartLower: [String: Int] = {
+            var dict: [String: Int] = [:]
+            for (k, v) in spineStartBlocks where dict[k.lowercased()] == nil {
+                dict[k.lowercased()] = v
+            }
+            return dict
+        }()
+        let anchorLower: [String: Int] = {
+            var dict: [String: Int] = [:]
+            for (k, v) in anchorBlocks where dict[k.lowercased()] == nil {
+                dict[k.lowercased()] = v
+            }
+            return dict
+        }()
+
         func resolvedBlockIndex(href: String, baseDir: String) -> Int? {
             let trimmed = href.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
@@ -449,28 +497,39 @@ public enum EPUBParser {
             if let hashIdx = trimmed.firstIndex(of: "#") {
                 let rawFrag = String(trimmed[trimmed.index(after: hashIdx)...])
                 let frag = rawFrag.removingPercentEncoding ?? rawFrag
-                if !frag.isEmpty, let exact = anchorBlocks["\(resolvedPath)#\(frag)"] {
-                    return min(max(exact, 0), blockCount - 1)
+                if !frag.isEmpty {
+                    let key = "\(resolvedPath)#\(frag)"
+                    if let exact = anchorBlocks[key] ?? anchorLower[key.lowercased()] {
+                        return min(max(exact, 0), blockCount - 1)
+                    }
                 }
             }
-            if let start = spineStartBlocks[resolvedPath] {
+            if let start = spineStartBlocks[resolvedPath] ?? spineStartLower[resolvedPath.lowercased()] {
                 return min(max(start, 0), blockCount - 1)
             }
             return nil
         }
 
-        // 1. EPUB 3 Navigation Document (`properties="nav"`).
-        if let navItem = context.itemsByID.values.first(where: {
+        // 1. EPUB 3 Navigation Document (`properties="nav"` or `nav` / `toc` XHTML item).
+        let navItem: ManifestItem? = context.itemsByID.values.first(where: {
             $0.properties.split(separator: " ").contains(where: { $0 == "nav" })
-        }),
+        }) ?? context.itemsByID.values.first(where: {
+            let low = $0.path.lowercased()
+            return ($0.mediaType.lowercased().contains("html") || low.hasSuffix(".xhtml") || low.hasSuffix(".html"))
+                && ($0.id.lowercased() == "nav" || $0.id.lowercased() == "toc" || low.hasSuffix("/nav.xhtml") || low.hasSuffix("/toc.xhtml") || low == "nav.xhtml")
+        })
+
+        if let navItem,
            let navData = archive.dataIfPresent(navItem.path) {
             let navSource = normalizedXHTML(navData)
+            let navDir = directoryPath(of: navItem.path)
             if let navBytes = navSource.data(using: .utf8),
                let navTree = try? XMLTreeBuilder().parse(navBytes) {
-                let navDir = directoryPath(of: navItem.path)
                 let allNavs = navTree.descendants(named: "nav")
                 let tocNav = allNavs.first {
                     ($0.attribute("type") ?? "").lowercased().split(separator: " ").contains("toc")
+                        || ($0.attribute("role") ?? "").lowercased().contains("doc-toc")
+                        || ($0.attribute("id") ?? "").lowercased().contains("toc")
                 } ?? allNavs.first(where: { $0.firstDescendant(named: "ol") != nil })
 
                 if let ol = tocNav?.firstDescendant(named: "ol") {
@@ -516,6 +575,29 @@ public enum EPUBParser {
                     if !navEntries.isEmpty { return navEntries }
                 }
             }
+
+            // Fallback when nav XHTML contains unclosed HTML5 void tags (<meta>, <link>, <br>)
+            // that trip strict XMLParser: extract `<a href="...">title</a>` inside `<nav ...>`.
+            if let anchorRx = try? NSRegularExpression(
+                pattern: "<a\\b[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>",
+                options: [.caseInsensitive, .dotMatchesLineSeparators]
+            ) {
+                let ns = navSource as NSString
+                let matches = anchorRx.matches(in: navSource, range: NSRange(location: 0, length: ns.length))
+                var fallbackEntries: [ParsedTOCEntry] = []
+                for m in matches {
+                    let href = ns.substring(with: m.range(at: 1))
+                    let rawTitle = ns.substring(with: m.range(at: 2))
+                        .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                        .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !rawTitle.isEmpty,
+                       let blockIdx = resolvedBlockIndex(href: href, baseDir: navDir) {
+                        fallbackEntries.append(ParsedTOCEntry(title: rawTitle, blockIndex: blockIdx))
+                    }
+                }
+                if !fallbackEntries.isEmpty { return fallbackEntries }
+            }
         }
 
         // 2. EPUB 2 NCX (`<spine toc="...">` or `application/x-dtbncx+xml`).
@@ -530,30 +612,33 @@ public enum EPUBParser {
         }()
 
         if let ncxItem,
-           let ncxData = archive.dataIfPresent(ncxItem.path),
-           let ncxTree = try? OOXMLSupport.parsePart(ncxData, named: "EPUB NCX"),
-           let navMap = ncxTree.firstDescendant(named: "navMap") {
+           let ncxData = archive.dataIfPresent(ncxItem.path) {
+            let ncxNormalized = normalizedXHTML(ncxData)
+            let ncxBytes = ncxNormalized.data(using: .utf8) ?? ncxData
             let ncxDir = directoryPath(of: ncxItem.path)
-            func parseNavPoints(_ container: XMLNode) -> [ParsedTOCEntry] {
-                var entries: [ParsedTOCEntry] = []
-                for point in container.children(named: "navPoint") {
-                    let label = nonEmpty(point.firstChild(named: "navLabel")?.firstChild(named: "text")?.allText)
-                        ?? nonEmpty(point.firstChild(named: "navLabel")?.allText)
-                        ?? ""
-                    let src = point.firstChild(named: "content")?.attribute("src")
-                    let directTarget = src.flatMap { resolvedBlockIndex(href: $0, baseDir: ncxDir) }
-                    let children = parseNavPoints(point)
-                    let fallbackTarget = directTarget ?? children.first?.blockIndex
-                    if let blockIndex = fallbackTarget, !label.isEmpty {
-                        entries.append(ParsedTOCEntry(title: label, blockIndex: blockIndex, children: children))
-                    } else if !children.isEmpty {
-                        entries.append(contentsOf: children)
+            if let ncxTree = try? OOXMLSupport.parsePart(ncxBytes, named: "EPUB NCX"),
+               let navMap = ncxTree.firstDescendant(named: "navMap") {
+                func parseNavPoints(_ container: XMLNode) -> [ParsedTOCEntry] {
+                    var entries: [ParsedTOCEntry] = []
+                    for point in container.children(named: "navPoint") {
+                        let label = nonEmpty(point.firstChild(named: "navLabel")?.firstChild(named: "text")?.allText)
+                            ?? nonEmpty(point.firstChild(named: "navLabel")?.allText)
+                            ?? ""
+                        let src = point.firstChild(named: "content")?.attribute("src")
+                        let directTarget = src.flatMap { resolvedBlockIndex(href: $0, baseDir: ncxDir) }
+                        let children = parseNavPoints(point)
+                        let fallbackTarget = directTarget ?? children.first?.blockIndex
+                        if let blockIndex = fallbackTarget, !label.isEmpty {
+                            entries.append(ParsedTOCEntry(title: label, blockIndex: blockIndex, children: children))
+                        } else if !children.isEmpty {
+                            entries.append(contentsOf: children)
+                        }
                     }
+                    return entries
                 }
-                return entries
+                let ncxEntries = parseNavPoints(navMap)
+                if !ncxEntries.isEmpty { return ncxEntries }
             }
-            let ncxEntries = parseNavPoints(navMap)
-            if !ncxEntries.isEmpty { return ncxEntries }
         }
 
         return []

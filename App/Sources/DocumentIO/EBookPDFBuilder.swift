@@ -1,6 +1,6 @@
 import Foundation
 import UIKit
-import PDFKit
+import CoreGraphics
 import FileParsers
 
 /// Lays a parsed book (EPUB / FB2 / MOBI) out into a paginated, text-selectable
@@ -42,9 +42,10 @@ enum EBookPDFBuilder {
             kCGPDFContextCreator as String: "Veritas"
         ]
         let renderer = UIGraphicsPDFRenderer(bounds: pageRect, format: format)
+        let tocEntries = resolvedTOCEntries(from: parsed)
 
         // `pagination` is captured so the text storage outlives the layout pass.
-        let rawData = renderer.pdfData { context in
+        return renderer.pdfData { context in
             for container in pagination.containers {
                 context.beginPage()
                 UIColor.white.setFill()
@@ -57,24 +58,21 @@ enum EBookPDFBuilder {
                     at: CGPoint(x: margin.left, y: margin.top)
                 )
             }
-        }
 
-        let tocEntries = resolvedTOCEntries(from: parsed)
-        if !tocEntries.isEmpty, let pdfDoc = PDFDocument(data: rawData) {
-            let root = buildPDFOutline(
-                entries: tocEntries,
-                blockCharOffsets: blockCharOffsets,
-                pageCharStarts: pageCharStarts,
-                pdfDoc: pdfDoc
-            )
-            if root.numberOfChildren > 0 {
-                pdfDoc.outlineRoot = root
-                if let outlinedData = pdfDoc.dataRepresentation(), !outlinedData.isEmpty {
-                    return outlinedData
+            if !tocEntries.isEmpty {
+                let outlineNodes = buildCGOutlineItems(
+                    entries: tocEntries,
+                    blockCharOffsets: blockCharOffsets,
+                    pageCharStarts: pageCharStarts
+                )
+                if !outlineNodes.isEmpty {
+                    let rootOutline: [CFString: Any] = [
+                        kCGPDFOutlineChildren: outlineNodes
+                    ]
+                    CGPDFContextSetOutline(context.cgContext, rootOutline as CFDictionary)
                 }
             }
         }
-        return rawData
     }
 
     // MARK: - Table of Contents / PDFOutline
@@ -135,34 +133,29 @@ enum EBookPDFBuilder {
         return lo
     }
 
-    private static func buildPDFOutline(
+    private static func buildCGOutlineItems(
         entries: [ParsedTOCEntry],
         blockCharOffsets: [Int],
-        pageCharStarts: [Int],
-        pdfDoc: PDFDocument
-    ) -> PDFOutline {
-        let root = PDFOutline()
-        func makeOutline(from entry: ParsedTOCEntry) -> PDFOutline {
-            let node = PDFOutline()
-            node.label = entry.title
-            let pageIdx = pageIndex(
+        pageCharStarts: [Int]
+    ) -> [[CFString: Any]] {
+        let maxPageNumber = max(1, pageCharStarts.count)
+        func convert(_ entry: ParsedTOCEntry) -> [CFString: Any] {
+            let zeroBasedPage = pageIndex(
                 forBlockIndex: entry.blockIndex,
                 blockCharOffsets: blockCharOffsets,
                 pageCharStarts: pageCharStarts
             )
-            if let page = pdfDoc.page(at: min(max(pageIdx, 0), max(0, pdfDoc.pageCount - 1))) {
-                let bounds = page.bounds(for: .cropBox)
-                node.destination = PDFDestination(page: page, at: CGPoint(x: 0, y: bounds.maxY))
+            let oneBasedPage = min(max(zeroBasedPage + 1, 1), maxPageNumber)
+            var dict: [CFString: Any] = [
+                kCGPDFOutlineTitle: entry.title as CFString,
+                kCGPDFOutlineDestination: NSNumber(value: oneBasedPage)
+            ]
+            if !entry.children.isEmpty {
+                dict[kCGPDFOutlineChildren] = entry.children.map(convert)
             }
-            for (idx, child) in entry.children.enumerated() {
-                node.insertChild(makeOutline(from: child), at: idx)
-            }
-            return node
+            return dict
         }
-        for (idx, entry) in entries.enumerated() {
-            root.insertChild(makeOutline(from: entry), at: idx)
-        }
-        return root
+        return entries.map(convert)
     }
 
     // MARK: - Text layout

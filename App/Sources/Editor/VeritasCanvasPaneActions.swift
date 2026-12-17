@@ -7654,7 +7654,9 @@ extension VeritasCanvasPaneView {
 
     @ViewBuilder
     var whiteboardPDFOverlaysLayer: some View {
-        if document.layoutMode == .whiteboard {
+        ZStack(alignment: .topLeading) {
+            Color.clear.allowsHitTesting(false)
+            if document.layoutMode == .whiteboard {
             ForEach(document.pages.filter { $0.pdfAssetFilename != nil }, id: \.id) { page in
                 let isSel = (selectedWhiteboardPDFPageID == page.id)
                 let committed = committedWhiteboardPDFOverrides[page.id]
@@ -7764,11 +7766,11 @@ extension VeritasCanvasPaneView {
                     .frame(width: w, height: h)
                     .rotationEffect(.radians(activeRot))
                     .allowsHitTesting(isSel)
-                    .position(centerScreen)
-                    .offset(offsetPt)
+                    .offset(x: tl.x + offsetPt.width, y: tl.y + offsetPt.height)
                     .transaction { $0.animation = nil }
                 }
             }
+        }
         }
     }
 

@@ -3026,7 +3026,9 @@ struct VeritasCanvasPaneView: View {
         // Resolve the lone-sticker unit once per render (not per sticker) — it scans the
         // whole lasso selection, so recomputing it inside the ForEach would be O(n·m).
         let loneStickerID = lassoSelectionSingleStickerID
-        ForEach(document.stickers, id: \.id) { st in
+        ZStack(alignment: .topLeading) {
+            Color.clear.allowsHitTesting(false)
+            ForEach(document.stickers, id: \.id) { st in
             let isLassoOnlySticker = selectedStickerID == nil
                 && loneStickerID == st.id
             let isSel = (selectedStickerID == st.id) || isLassoOnlySticker
@@ -3178,10 +3180,10 @@ struct VeritasCanvasPaneView: View {
                 }
                 .rotationEffect(.radians(activeRot))
                 .frame(width: w, height: h)
-                .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
-                .offset(offsetPt)
+                .offset(x: tl.x + offsetPt.width, y: tl.y + offsetPt.height)
                 .transaction { $0.animation = nil }
             }
+        }
         }
     }
 
@@ -3422,7 +3424,9 @@ struct VeritasCanvasPaneView: View {
             }
             return visRect.intersects(embed.rect.rotatedBounds(by: embed.rotation))
         }
-        ForEach(visibleEmbeds, id: \.id) { embed in
+        ZStack(alignment: .topLeading) {
+            Color.clear.allowsHitTesting(false)
+            ForEach(visibleEmbeds, id: \.id) { embed in
             let committed = committedMediaOverrides[embed.id]
             let committedRect = committed ?? embed.rect
             let liveOv = (liveMediaTransform?.id == embed.id) ? liveMediaTransform : nil
@@ -3624,12 +3628,15 @@ struct VeritasCanvasPaneView: View {
             }
             .frame(width: w + handlePad * 2, height: h + handlePad + rotatePad)
             .rotationEffect(.radians(activeRot))
-            // Keep the card centered at `cardCenterScreen` and apply moves via GPU `.offset`
-            // so WKWebView / AVPlayer never re-layout mid-drag.
-            .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5 + (rotatePad - handlePad) * 0.5)
-            .offset(x: CGFloat(dxCanvas) * viewport.zoom, y: CGFloat(dyCanvas) * viewport.zoom)
+            // Anchor at top-leading `(0, 0)` and translate monotonically via GPU `.offset`
+            // so WKWebView / AVPlayer never re-layout mid-drag or flash at release.
+            .offset(
+                x: tl.x - handlePad + CGFloat(dxCanvas) * viewport.zoom,
+                y: tl.y - handlePad + CGFloat(dyCanvas) * viewport.zoom
+            )
             .transaction { $0.animation = nil }
             .zIndex(embed.zOrder)
+        }
         }
     }
 
@@ -3847,7 +3854,9 @@ struct VeritasCanvasPaneView: View {
             if let editID = editingShapeLabelID, editID != selectedShapeID { ids.append(editID) }
             return ids
         }()
-        if !activeIDs.isEmpty {
+        ZStack(alignment: .topLeading) {
+            Color.clear.allowsHitTesting(false)
+            if !activeIDs.isEmpty {
             ForEach(activeIDs, id: \.self) { shapeID in
                 if let shape = document.shapes.first(where: { $0.id == shapeID }) {
                     let committedShape = lassoCommittedShapeOverrides[shape.id] ?? shape
@@ -4018,14 +4027,14 @@ struct VeritasCanvasPaneView: View {
                         }
                         .rotationEffect(.radians(activeRot))
                         .frame(width: w, height: h)
-                        .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
-                        .offset(offsetPt)
+                        .offset(x: tl.x + offsetPt.width, y: tl.y + offsetPt.height)
                         .transaction { $0.animation = nil }
                     } else {
                         arrowShapeOverlay(shape: shape, lassoShifted: isLassoMoving)
                     }
                 }
             }
+        }
         }
     }
 
@@ -4054,12 +4063,15 @@ struct VeritasCanvasPaneView: View {
             }
             return visRect.intersects(box.rect.rotatedBounds(by: box.rotation))
         }
-        ForEach(boxes, id: \.id) { box in
-            textBoxOverlayItem(
-                box: box,
-                attachedDragBoxes: attachedDragBoxes,
-                lassoShiftedBoxes: lassoShiftedBoxes
-            )
+        ZStack(alignment: .topLeading) {
+            Color.clear.allowsHitTesting(false)
+            ForEach(boxes, id: \.id) { box in
+                textBoxOverlayItem(
+                    box: box,
+                    attachedDragBoxes: attachedDragBoxes,
+                    lassoShiftedBoxes: lassoShiftedBoxes
+                )
+            }
         }
     }
 
@@ -4328,8 +4340,7 @@ struct VeritasCanvasPaneView: View {
         .frame(width: w, height: h, alignment: .topLeading)
         .rotationEffect(.radians(activeBoxRot))
         .allowsHitTesting(isEditing || isSelectedBox)
-        .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
-        .offset(x: CGFloat(dxCanvas) * viewport.zoom, y: CGFloat(dyCanvas) * viewport.zoom)
+        .offset(x: tl.x + CGFloat(dxCanvas) * viewport.zoom, y: tl.y + CGFloat(dyCanvas) * viewport.zoom)
         .transaction { $0.animation = nil }
         .zIndex(box.zOrder)
     }
@@ -4563,6 +4574,9 @@ struct VeritasCanvasPaneView: View {
                 && currentLassoSelectionSets.whiteboardPDFPages.count == 1
 
             ZStack(alignment: .topLeading) {
+                Color.clear.allowsHitTesting(false)
+
+                ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(palette.accentBlue.opacity(0.06))
                     .overlay(
@@ -4633,8 +4647,7 @@ struct VeritasCanvasPaneView: View {
             }
             .frame(width: w, height: h)
             .rotationEffect(.radians(boxAngle))
-            .position(centerScreen)
-            .offset(lassoOffsetPt)
+            .offset(x: tl.x + lassoOffsetPt.width, y: tl.y + lassoOffsetPt.height)
             .transaction { $0.animation = nil }
 
             if isKeyObjectAlignmentMode {
@@ -4649,6 +4662,7 @@ struct VeritasCanvasPaneView: View {
                         selectionRect: sRect
                     )
                 }
+            }
             }
         }
     }
@@ -5119,7 +5133,9 @@ struct VeritasCanvasPaneView: View {
             )
             let centerScreen = CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
 
-            ZStack {
+            ZStack(alignment: .topLeading) {
+                Color.clear.allowsHitTesting(false)
+                ZStack {
                 Color.white.opacity(0.001)
                     .contentShape(Rectangle())
                     .gesture(
@@ -5244,9 +5260,9 @@ struct VeritasCanvasPaneView: View {
             }
             .frame(width: w, height: h)
             .rotationEffect(.radians(activeRot))
-            .position(centerScreen)
-            .offset(offsetPt)
+            .offset(x: tl.x + offsetPt.width, y: tl.y + offsetPt.height)
             .transaction { $0.animation = nil }
+            }
         }
     }
 
@@ -5703,7 +5719,9 @@ struct VeritasCanvasPaneView: View {
         let w = CGFloat(baseShape.rect.width) * viewport.zoom
         let h = CGFloat(baseShape.rect.height) * viewport.zoom
         if !VeritasFingerModifierTracker.shared.isActivelyResizingElement {
-            ZStack {
+            ZStack(alignment: .topLeading) {
+                Color.clear.allowsHitTesting(false)
+                ZStack {
                 // Keep the "Add text" hint visible only for complete, un-erased shapes.
                 if baseShape.canHoldShapeLabelText, !baseShape.hasShapeLabelText, editingShapeLabelID != baseShape.id {
                     Text("Add text")
@@ -5722,9 +5740,9 @@ struct VeritasCanvasPaneView: View {
             }
             .rotationEffect(.radians(baseShape.rotation))
             .frame(width: w, height: h)
-            .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
-            .offset(x: CGFloat(shift.x) * viewport.zoom, y: CGFloat(shift.y) * viewport.zoom)
+            .offset(x: tl.x + CGFloat(shift.x) * viewport.zoom, y: tl.y + CGFloat(shift.y) * viewport.zoom)
             .transaction { $0.animation = nil }
+            }
         }
     }
 

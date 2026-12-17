@@ -521,6 +521,7 @@ public struct VeritasTableOverlayLayer: View {
             return visRect.intersects(table.rect.rotatedBounds(by: table.rotation))
         }
         ZStack(alignment: .topLeading) {
+            Color.clear.allowsHitTesting(false)
             ForEach(visibleTables, id: \.id) { table in
                 tableCard(for: table)
             }
@@ -842,8 +843,7 @@ public struct VeritasTableOverlayLayer: View {
         }
         .frame(width: w, height: h, alignment: .topLeading)
         .rotationEffect(.radians(activeRot))
-        .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
-        .offset(offsetPt)
+        .offset(x: tl.x + offsetPt.width, y: tl.y + offsetPt.height)
         .transaction { $0.animation = nil }
         .zIndex(isSel ? 100_005 : table.zOrder)
     }

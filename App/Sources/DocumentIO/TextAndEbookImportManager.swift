@@ -255,6 +255,7 @@ enum TextAndEbookImportManager {
         guard let pdfData = EBookPDFBuilder.pdfData(from: parsed, title: title), !pdfData.isEmpty else {
             throw FileParseError.missingContent("book text layout")
         }
+        AppLogManager.shared.log(.info, category: "IMPORT", "Prepared book '\(title)': toc=\(parsed.tableOfContents.count), blocks=\(parsed.blocks.count)")
         let scratch = try writeBookScratchPDF(pdfData, title: title)
         defer { try? FileManager.default.removeItem(at: scratch.directory) }
 
@@ -300,6 +301,7 @@ enum TextAndEbookImportManager {
         guard let pdfData = EBookPDFBuilder.pdfData(from: parsed, title: title), !pdfData.isEmpty else {
             throw FileParseError.missingContent("book text layout")
         }
+        AppLogManager.shared.log(.info, category: "IMPORT", "Prepared book '\(title)': toc=\(parsed.tableOfContents.count), blocks=\(parsed.blocks.count)")
         var coverData: Data? = nil
         var coverExt: String? = nil
         if let coverID = parsed.coverImageID,
