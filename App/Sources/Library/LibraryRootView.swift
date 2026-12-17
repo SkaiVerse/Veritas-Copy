@@ -431,6 +431,7 @@ public struct LibraryRootView: View {
             }
         }
         .onAppear {
+            VeritasTelemetry.shared.markLaunchInteractive()
             triggerGlobalSearchNow()
             backfillMissingTextDocFlagsIfNeeded()
             refreshTaggedPages()

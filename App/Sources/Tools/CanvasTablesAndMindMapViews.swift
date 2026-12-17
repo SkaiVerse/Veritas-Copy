@@ -474,6 +474,7 @@ public struct VeritasTableOverlayLayer: View {
     @State private var isMultiSelectCellMode = false
     @State private var rangeDragAnchorCell: (row: Int, col: Int)?
     @GestureState private var isCellRangeDragActive = false
+    @GestureState private var isTableResizeDragActive = false
 
     public init(
         document: Binding<VeritasDocument>,
@@ -540,6 +541,11 @@ public struct VeritasTableOverlayLayer: View {
         .onChange(of: isCellRangeDragActive) { _, active in
             if !active {
                 rangeDragAnchorCell = nil
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            }
+        }
+        .onChange(of: isTableResizeDragActive) { _, active in
+            if !active {
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
             }
         }
@@ -783,6 +789,9 @@ public struct VeritasTableOverlayLayer: View {
                 .position(x: w, y: h)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(coordinateSpaceName))
+                        .updating($isTableResizeDragActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             onInteraction?()
                             VeritasFingerModifierTracker.shared.isActivelyResizingElement = true

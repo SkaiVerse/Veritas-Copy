@@ -123,7 +123,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         tv.bounces = false
         tv.autocorrectionType = .default
         tv.returnKeyType = .default
-        tv.onNavCommand = { [weak coordinator = context.coordinator] action in
+        tv.onNavCommand = { [weak coordinator = context.coordinator, weak tv] action in
+            guard let tv else { return }
             coordinator?.handleNavigation(action, from: tv)
         }
         applyStyling(to: tv, rewriteStorage: true)
@@ -142,7 +143,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 
     public func updateUIView(_ uiView: TableCellUITextView, context: Context) {
         context.coordinator.parent = self
-        uiView.onNavCommand = { [weak coordinator = context.coordinator] action in
+        uiView.onNavCommand = { [weak coordinator = context.coordinator, weak uiView] action in
+            guard let uiView else { return }
             coordinator?.handleNavigation(action, from: uiView)
         }
 
@@ -325,6 +327,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 
         public func textViewDidBeginEditing(_ textView: UITextView) {
             isEditing = true
+            didPushUndoForSession = false
         }
 
         public func textViewDidChange(_ textView: UITextView) {
@@ -380,6 +383,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
                 }
                 parent.text = latest
             }
+            didPushUndoForSession = false
             parent.onCommit?()
         }
 

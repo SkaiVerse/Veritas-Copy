@@ -613,6 +613,8 @@ public enum PDFAndExportManager {
         contentMatchesTheme: Bool = true,
         skipBlankPages: Bool = true
     ) -> Data {
+        let sp = VeritasTelemetry.shared.signposter.beginInterval("ExportVectorPDF")
+        defer { VeritasTelemetry.shared.signposter.endInterval("ExportVectorPDF", sp) }
         // Never let a persisted ghost stroke/shape bleed into an exported PDF.
         var document = sourceDocument
         document.sanitizeCanvasElements()

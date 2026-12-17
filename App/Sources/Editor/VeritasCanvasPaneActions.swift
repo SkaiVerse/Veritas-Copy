@@ -2291,13 +2291,7 @@ extension VeritasCanvasPaneView {
     var audioBarPill: some View {
         HStack(spacing: 10) {
             if audioManager.isRecording {
-                Circle()
-                    .fill(Color.red)
-                    .frame(width: 8 + CGFloat(audioManager.recordingMeterLevel) * 5, height: 8 + CGFloat(audioManager.recordingMeterLevel) * 5)
-                    .animation(.easeOut(duration: 0.1), value: audioManager.recordingMeterLevel)
-                Text("REC \(formatSeconds(audioManager.currentTimeSeconds))")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.red)
+                VeritasRecordingLiveBadge(clock: audioManager.clock, formatSeconds: formatSeconds)
                 Button("Stop") {
                     if let newTrack = audioManager.stopRecording() {
                         pushUndoSnapshot()
@@ -2314,11 +2308,14 @@ extension VeritasCanvasPaneView {
                 Circle()
                     .fill(palette.accentBlue)
                     .frame(width: 8, height: 8)
-                Text(audioManager.isPlaying || audioManager.currentTimeSeconds > 0
-                     ? "\(formatSeconds(audioManager.currentTimeSeconds)) / \(formatSeconds(max(audioManager.durationSeconds, firstTrack.durationSeconds)))"
-                     : "\(document.audioTracks.count) Audio")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(palette.primaryText)
+                VeritasPlaybackLiveLabel(
+                    clock: audioManager.clock,
+                    isPlaying: audioManager.isPlaying,
+                    fallbackDuration: firstTrack.durationSeconds,
+                    trackCount: document.audioTracks.count,
+                    primaryText: palette.primaryText,
+                    formatSeconds: formatSeconds
+                )
 
                 if audioManager.isPlaying {
                     Button { audioManager.skip(by: -15) } label: {
@@ -7836,6 +7833,9 @@ extension VeritasCanvasPaneView {
                 .position(x: width * 0.5, y: height + 38)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .updating($isElementResizeDragActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             focusPane()
                             VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -7895,6 +7895,9 @@ extension VeritasCanvasPaneView {
             }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .updating($isElementResizeDragActive) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { val in
                         focusPane()
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -9291,4 +9294,38 @@ extension VeritasCanvasPaneView {
     }
 
 
+}
+
+private struct VeritasRecordingLiveBadge: View {
+    @ObservedObject var clock: AudioSyncClock
+    let formatSeconds: (Double) -> String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(Color.red)
+                .frame(width: 8 + CGFloat(clock.recordingMeterLevel) * 5, height: 8 + CGFloat(clock.recordingMeterLevel) * 5)
+                .animation(.easeOut(duration: 0.1), value: clock.recordingMeterLevel)
+            Text("REC \(formatSeconds(clock.currentTimeSeconds))")
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(.red)
+        }
+    }
+}
+
+private struct VeritasPlaybackLiveLabel: View {
+    @ObservedObject var clock: AudioSyncClock
+    let isPlaying: Bool
+    let fallbackDuration: Double
+    let trackCount: Int
+    let primaryText: Color
+    let formatSeconds: (Double) -> String
+
+    var body: some View {
+        Text(isPlaying || clock.currentTimeSeconds > 0
+             ? "\(formatSeconds(clock.currentTimeSeconds)) / \(formatSeconds(max(clock.durationSeconds, fallbackDuration)))"
+             : "\(trackCount) Audio")
+            .font(.caption.monospacedDigit().weight(.semibold))
+            .foregroundStyle(primaryText)
+    }
 }

@@ -615,6 +615,8 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             return false
         }
 
+        let sp = VeritasTelemetry.shared.signposter.beginInterval("OCRPage")
+        defer { VeritasTelemetry.shared.signposter.endInterval("OCRPage", sp) }
         // Priority 1: park the queue while a stroke is in flight, resume only after the writing
         // idle window. The inter-page rate cap is applied only after a page that actually ran
         // Vision/PDF work (see `performedExpensiveWork`), so a cheap already-indexed page never

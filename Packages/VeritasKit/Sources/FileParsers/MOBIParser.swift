@@ -120,8 +120,13 @@ public enum MOBIParser {
 
         // MARK: Text records
 
+        let maxDecompressedBytes = 256 * 1024 * 1024
+        guard textLength >= 0, textLength <= maxDecompressedBytes else {
+            throw FileParseError.fileTooLarge("MOBI text header exceeds safe limit")
+        }
+
         var raw = [UInt8]()
-        raw.reserveCapacity(max(textLength, 1_024))
+        raw.reserveCapacity(min(max(textLength, 1_024), 64 * 1024 * 1024))
         let lastTextRecord = min(1 + textRecordCount, recordCount)
         for recordIndex in 1..<max(lastTextRecord, 1) {
             let record = recordBytes(recordIndex)
@@ -139,7 +144,10 @@ public enum MOBIParser {
             default:
                 raw.append(contentsOf: Self.palmDocDecompress(payload))
             }
-            if raw.count >= textLength, textLength > 0 { break }
+            if raw.count > maxDecompressedBytes {
+                throw FileParseError.fileTooLarge("decompressed MOBI exceeds limit")
+            }
+            if textLength > 0, raw.count >= textLength { break }
         }
 
         if textLength > 0, raw.count > textLength {

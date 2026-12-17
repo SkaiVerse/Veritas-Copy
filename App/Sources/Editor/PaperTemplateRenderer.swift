@@ -877,13 +877,22 @@ public struct PaperCanvasUnderlayView: View, Equatable {
 
     // MARK: - Shapes, Active Tool Texture & Non-Overlapping Highlighters
 
-    private static let pencilTileCache = NSCache<NSString, UIImage>()
+    private static let pencilTileCacheLock = NSLock()
+    private static let pencilTileCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 64
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
 
     public static func makePencilTileImage(baseColor: ColorRGBA) -> UIImage {
         let key = "pen2_\(Int(baseColor.r * 255))-\(Int(baseColor.g * 255))-\(Int(baseColor.b * 255))" as NSString
+        pencilTileCacheLock.lock()
         if let cached = pencilTileCache.object(forKey: key) {
+            pencilTileCacheLock.unlock()
             return cached
         }
+        pencilTileCacheLock.unlock()
         let tileSide: CGFloat = 32.0
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2.0
@@ -905,7 +914,10 @@ public struct PaperCanvasUnderlayView: View, Equatable {
                 cg.fillEllipse(in: CGRect(x: px - rad, y: py - rad, width: rad * 2, height: rad * 2))
             }
         }
-        pencilTileCache.setObject(img, forKey: key)
+        let tileCost = Int(tileSide * 2.0 * tileSide * 2.0 * 4)
+        pencilTileCacheLock.lock()
+        pencilTileCache.setObject(img, forKey: key, cost: tileCost)
+        pencilTileCacheLock.unlock()
         return img
     }
 
@@ -1420,13 +1432,22 @@ public struct PaperCanvasUnderlayView: View, Equatable {
 
     // MARK: - Seamless Tileable Patterned Active-Recall Tape Strips
 
-    private static let tapeTileCache = NSCache<NSString, UIImage>()
+    private static let tapeTileCacheLock = NSLock()
+    private static let tapeTileCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 64
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
 
     public static func makeTapeTileImage(pattern: TapePatternStyle, baseColor: ColorRGBA) -> UIImage {
         let key = "\(pattern.rawValue)-\(Int(baseColor.r * 255))-\(Int(baseColor.g * 255))-\(Int(baseColor.b * 255))" as NSString
+        tapeTileCacheLock.lock()
         if let cached = tapeTileCache.object(forKey: key) {
+            tapeTileCacheLock.unlock()
             return cached
         }
+        tapeTileCacheLock.unlock()
 
         let tileSide: CGFloat = 24.0
         let format = UIGraphicsImageRendererFormat()
@@ -1492,7 +1513,10 @@ public struct PaperCanvasUnderlayView: View, Equatable {
                 cg.strokePath()
             }
         }
-        tapeTileCache.setObject(img, forKey: key)
+        let tileCost = Int(tileSide * 2.0 * tileSide * 2.0 * 4)
+        tapeTileCacheLock.lock()
+        tapeTileCache.setObject(img, forKey: key, cost: tileCost)
+        tapeTileCacheLock.unlock()
         return img
     }
 }

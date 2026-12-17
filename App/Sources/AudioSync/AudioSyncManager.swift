@@ -4,18 +4,31 @@ import Speech
 import Combine
 import DocumentModel
 
+/// High-frequency (10 Hz) audio meter/playback clock kept in a separate ObservableObject
+/// so recording/playback ticks never invalidate root editor views.
+@MainActor
+public final class AudioSyncClock: ObservableObject {
+    @Published public fileprivate(set) var currentTimeSeconds: Double = 0
+    @Published public fileprivate(set) var durationSeconds: Double = 0
+    @Published public fileprivate(set) var recordingMeterLevel: Float = 0
+
+    public init() {}
+}
+
 /// Handles offline lecture recording, timestamped ink-sync playback, and optional offline speech transcription.
 @MainActor
 public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
     @Published public private(set) var isRecording = false
     @Published public private(set) var isPlaying = false
-    @Published public private(set) var currentTimeSeconds: Double = 0
-    @Published public private(set) var durationSeconds: Double = 0
-    @Published public private(set) var recordingMeterLevel: Float = 0
+    public let clock = AudioSyncClock()
     @Published public private(set) var activeTrackURL: URL?
     @Published public var playbackRate: Float = 1.0
     @Published public private(set) var isTranscribing = false
     @Published public private(set) var lastError: String?
+
+    public var currentTimeSeconds: Double { clock.currentTimeSeconds }
+    public var durationSeconds: Double { clock.durationSeconds }
+    public var recordingMeterLevel: Float { clock.recordingMeterLevel }
 
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
@@ -73,9 +86,9 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
             recorder = newRecorder
 
             activeRecordingURL = url
-            currentTimeSeconds = 0
-            durationSeconds = 0
-            recordingMeterLevel = 0
+            clock.currentTimeSeconds = 0
+            clock.durationSeconds = 0
+            clock.recordingMeterLevel = 0
             isRecording = true
             startTimer()
         } catch {
@@ -92,7 +105,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
         self.recorder = nil
         activeRecordingURL = nil
         isRecording = false
-        recordingMeterLevel = 0
+        clock.recordingMeterLevel = 0
         stopTimer()
 
         return VeritasAudioTrack(
@@ -108,7 +121,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
             player.rate = playbackRate
             if let seekTo {
                 player.currentTime = max(0, min(seekTo, player.duration))
-                currentTimeSeconds = player.currentTime
+                clock.currentTimeSeconds = player.currentTime
                 if !player.isPlaying {
                     player.play()
                     isPlaying = true
@@ -144,8 +157,8 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
             newPlayer.play()
             self.player = newPlayer
             self.activeTrackURL = url
-            self.durationSeconds = newPlayer.duration
-            self.currentTimeSeconds = newPlayer.currentTime
+            self.clock.durationSeconds = newPlayer.duration
+            self.clock.currentTimeSeconds = newPlayer.currentTime
             self.isPlaying = true
             startTimer()
         } catch {
@@ -157,7 +170,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
     public func seek(to seconds: Double) {
         guard let player else { return }
         player.currentTime = max(0, min(seconds, player.duration))
-        currentTimeSeconds = player.currentTime
+        clock.currentTimeSeconds = player.currentTime
     }
 
     public func skip(by deltaSeconds: Double) {
@@ -188,7 +201,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
         player = nil
         activeTrackURL = nil
         isPlaying = false
-        currentTimeSeconds = 0
+        clock.currentTimeSeconds = 0
         stopTimer()
     }
 
@@ -678,14 +691,14 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if self.isRecording, let r = self.recorder {
-                    self.currentTimeSeconds = r.currentTime
-                    self.durationSeconds = r.currentTime
+                    self.clock.currentTimeSeconds = r.currentTime
+                    self.clock.durationSeconds = r.currentTime
                     r.updateMeters()
                     let db = r.averagePower(forChannel: 0)
-                    self.recordingMeterLevel = max(0, min(1, (db + 55.0) / 55.0))
+                    self.clock.recordingMeterLevel = max(0, min(1, (db + 55.0) / 55.0))
                 } else if self.isPlaying, let p = self.player {
-                    self.currentTimeSeconds = p.currentTime
-                    self.durationSeconds = p.duration
+                    self.clock.currentTimeSeconds = p.currentTime
+                    self.clock.durationSeconds = p.duration
                 }
             }
         }

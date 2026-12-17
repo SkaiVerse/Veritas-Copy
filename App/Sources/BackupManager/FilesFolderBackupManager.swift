@@ -879,7 +879,9 @@ public final class FilesFolderBackupManager: ObservableObject {
         beginBusy("Syncing to \(folderLabel)…", exclusive: false)
 
         Task.detached(priority: .utility) { [weak self] in
+            let sp = VeritasTelemetry.shared.signposter.beginInterval("BackupSync")
             defer {
+                VeritasTelemetry.shared.signposter.endInterval("BackupSync", sp)
                 if accessed { url.stopAccessingSecurityScopedResource() }
             }
             // Unwrap once here (in this concurrently-executing closure) so the nested

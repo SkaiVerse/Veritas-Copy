@@ -1323,8 +1323,12 @@ struct PagesReaderOverlay: View {
             }
         }
 
-        let startEdgeScreen = CGPoint(x: wScreenRects.first!.minX + 2, y: wScreenRects.first!.midY)
-        let endEdgeScreen = CGPoint(x: wScreenRects.last!.maxX - 2, y: wScreenRects.last!.midY)
+        guard let firstRect = wScreenRects.first, let lastRect = wScreenRects.last else {
+            clearReaderSelection()
+            return
+        }
+        let startEdgeScreen = CGPoint(x: firstRect.minX + 2, y: firstRect.midY)
+        let endEdgeScreen = CGPoint(x: lastRect.maxX - 2, y: lastRect.midY)
         let startPDFPt = pdfPoint(fromContainerPoint: startEdgeScreen, pdfView: pdfView, pdfPage: hitPage, container: containerView)
         let endPDFPt = pdfPoint(fromContainerPoint: endEdgeScreen, pdfView: pdfView, pdfPage: hitPage, container: containerView)
 

@@ -917,11 +917,18 @@ private final class VeritasAdBlockerManager {
       }
 
       sweep();
+      var obs = null;
       try {
-        var obs = new MutationObserver(function() { sweep(); });
+        obs = new MutationObserver(function() { sweep(); });
         obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
       } catch(e) {}
-      setInterval(cleanYouTubeAds, 250);
+      var sweepTimer = setInterval(cleanYouTubeAds, 250);
+      var prevStopAll = window.veritasYTStopAll;
+      window.veritasYTStopAll = function() {
+        try { if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; } } catch(e) {}
+        try { if (obs) { obs.disconnect(); obs = null; } } catch(e) {}
+        try { if (typeof prevStopAll === 'function') { prevStopAll(); } } catch(e) {}
+      };
     })();
     """
 }
@@ -997,6 +1004,7 @@ private struct VeritasRawWebView: UIViewRepresentable {
         coordinator.pendingURL = nil
         uiView.navigationDelegate = nil
         uiView.uiDelegate = nil
+        uiView.configuration.userContentController.removeAllUserScripts()
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "ytState")
         uiView.evaluateJavaScript("if(window.veritasYTStopAll){window.veritasYTStopAll();}", completionHandler: nil)
         uiView.stopLoading()
@@ -1172,7 +1180,7 @@ public struct VeritasInlineVideoView: View {
     public let embedID: UUID?
     public let onRequestFullscreen: (() -> Void)?
 
-    @State private var player: AVPlayer
+    @State private var player: AVPlayer?
     @State private var isPlaying = false
     @State private var isMuted = false
     @State private var playbackSpeed: Double = 1.0
@@ -1188,7 +1196,16 @@ public struct VeritasInlineVideoView: View {
         self.videoURL = videoURL
         self.embedID = embedID
         self.onRequestFullscreen = onRequestFullscreen
-        self._player = State(initialValue: AVPlayer(url: videoURL))
+        self._player = State(initialValue: nil)
+    }
+
+    private func ensurePlayer() -> AVPlayer {
+        if let player {
+            return player
+        }
+        let created = AVPlayer(url: videoURL)
+        player = created
+        return created
     }
 
     public var body: some View {
@@ -1231,7 +1248,7 @@ public struct VeritasInlineVideoView: View {
                                     set: { newSec in
                                         isScrubbing = true
                                         currentTime = newSec
-                                        player.seek(to: CMTime(seconds: newSec, preferredTimescale: 600)) { _ in
+                                        player?.seek(to: CMTime(seconds: newSec, preferredTimescale: 600)) { _ in
                                             DispatchQueue.main.async { isScrubbing = false }
                                         }
                                         resetAutoHide()
@@ -1286,7 +1303,7 @@ public struct VeritasInlineVideoView: View {
                                     Button {
                                         playbackSpeed = rate
                                         if isPlaying {
-                                            player.rate = Float(rate)
+                                            player?.rate = Float(rate)
                                         }
                                         resetAutoHide()
                                     } label: {
@@ -1323,7 +1340,7 @@ public struct VeritasInlineVideoView: View {
 
                             Button {
                                 isMuted.toggle()
-                                player.isMuted = isMuted
+                                player?.isMuted = isMuted
                                 resetAutoHide()
                             } label: {
                                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -1362,10 +1379,12 @@ public struct VeritasInlineVideoView: View {
             }
         }
         .onAppear {
-            if player.currentItem == nil {
-                player.replaceCurrentItem(with: AVPlayerItem(url: videoURL))
+            let activePlayer = ensurePlayer()
+            if activePlayer.currentItem == nil {
+                activePlayer.replaceCurrentItem(with: AVPlayerItem(url: videoURL))
             }
-            attachTimeObserver()
+            activePlayer.isMuted = isMuted
+            attachTimeObserver(to: activePlayer)
         }
         .onReceive(NotificationCenter.default.publisher(for: .veritasStopMediaEmbed)) { note in
             if VeritasMediaControlHelpers.shouldStop(notificationObject: note.object, embedID: embedID) {
@@ -1380,17 +1399,17 @@ public struct VeritasInlineVideoView: View {
     private func stopAndCleanupPlayer() {
         hideWorkItem?.cancel()
         hideWorkItem = nil
-        if let obs = timeObserver {
+        if let player, let obs = timeObserver {
             player.removeTimeObserver(obs)
             timeObserver = nil
         }
-        player.pause()
-        player.replaceCurrentItem(with: nil)
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
         isPlaying = false
     }
 
     private func applyCaptions(enabled: Bool) {
-        guard let item = player.currentItem else { return }
+        guard let item = player?.currentItem else { return }
         Task { @MainActor in
             guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
             if enabled {
@@ -1405,19 +1424,25 @@ public struct VeritasInlineVideoView: View {
     }
 
     private func togglePlayPause() {
+        let activePlayer = ensurePlayer()
+        attachTimeObserver(to: activePlayer)
         if isPlaying {
-            player.pause()
+            activePlayer.pause()
             isPlaying = false
             hideWorkItem?.cancel()
             showControls = true
         } else {
+            if activePlayer.currentItem == nil {
+                activePlayer.replaceCurrentItem(with: AVPlayerItem(url: videoURL))
+            }
             if duration > 0 && currentTime >= duration - 0.15 {
-                player.seek(to: .zero)
+                activePlayer.seek(to: .zero)
                 currentTime = 0
             }
-            player.play()
+            activePlayer.isMuted = isMuted
+            activePlayer.play()
             if abs(playbackSpeed - 1.0) > 0.01 {
-                player.rate = Float(playbackSpeed)
+                activePlayer.rate = Float(playbackSpeed)
             }
             isPlaying = true
             scheduleAutoHide()
@@ -1428,7 +1453,7 @@ public struct VeritasInlineVideoView: View {
         let raw = currentTime + delta
         let target = duration > 0 ? max(0, min(duration, raw)) : max(0, raw)
         currentTime = target
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+        player?.seek(to: CMTime(seconds: target, preferredTimescale: 600))
         resetAutoHide()
     }
 
@@ -1464,16 +1489,16 @@ public struct VeritasInlineVideoView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: item)
     }
 
-    private func attachTimeObserver() {
+    private func attachTimeObserver(to targetPlayer: AVPlayer) {
         guard timeObserver == nil else { return }
         let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
-        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { t in
+        timeObserver = targetPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { t in
             if !isScrubbing {
                 currentTime = max(0, t.seconds.isFinite ? t.seconds : 0)
             }
-            if let itemDur = player.currentItem?.duration.seconds, itemDur.isFinite, itemDur > 0 {
+            if let itemDur = targetPlayer.currentItem?.duration.seconds, itemDur.isFinite, itemDur > 0 {
                 duration = itemDur
-                if itemDur > 0 && currentTime >= itemDur - 0.1 && player.timeControlStatus == .paused {
+                if itemDur > 0 && currentTime >= itemDur - 0.1 && targetPlayer.timeControlStatus == .paused {
                     isPlaying = false
                     showControls = true
                 }
@@ -1483,24 +1508,24 @@ public struct VeritasInlineVideoView: View {
 }
 
 private struct AVPlayerLayerSurfaceView: UIViewRepresentable {
-    let player: AVPlayer
+    let player: AVPlayer?
 
     func makeUIView(context: Context) -> PlayerLayerHostView {
         let v = PlayerLayerHostView()
-        v.playerLayer.player = player
-        v.playerLayer.videoGravity = .resizeAspect
+        v.playerLayer?.player = player
+        v.playerLayer?.videoGravity = .resizeAspect
         return v
     }
 
     func updateUIView(_ uiView: PlayerLayerHostView, context: Context) {
-        if uiView.playerLayer.player !== player {
-            uiView.playerLayer.player = player
+        if uiView.playerLayer?.player !== player {
+            uiView.playerLayer?.player = player
         }
     }
 
     final class PlayerLayerHostView: UIView {
         override static var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+        var playerLayer: AVPlayerLayer? { layer as? AVPlayerLayer }
     }
 }
 

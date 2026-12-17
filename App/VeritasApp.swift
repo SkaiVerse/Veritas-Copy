@@ -24,10 +24,12 @@ public struct VeritasApp: App {
 
     @StateObject private var audioManager = AudioSyncManager()
     @StateObject private var backupManager = FilesFolderBackupManager()
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let presetDefaultsKey = "com.veritas.inkCalibrationPreset.v7_osC"
 
     public init() {
+        VeritasTelemetry.shared.start()
         AppLogManager.shared.installCrashHandlersAndLogLaunch()
         PDFAndExportManager.cleanupAllInboxDuplicates()
         let store = VeritasLibraryStore()
@@ -124,6 +126,14 @@ public struct VeritasApp: App {
                     UserDefaults.standard.set(encoded, forKey: Self.presetDefaultsKey)
                 }
             }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active {
+                    if isEditingNote {
+                        try? store.saveDocument(editorDocument)
+                    }
+                    store.flushPendingSaves()
+                }
+            }
             .onChange(of: manifest.settings) { _, _ in
                 try? store.saveManifest(manifest)
             }
@@ -141,6 +151,14 @@ public struct VeritasApp: App {
                     onSaveManifest: { try? store.saveManifest(manifest) },
                     onRestoreCompleted: { _ in
                         manifest = store.loadManifestOrBootstrap()
+                        if isEditingNote {
+                            if let reloaded = try? store.loadDocument(id: editorDocument.id) {
+                                editorDocument = reloaded
+                            } else if !manifest.summaries.contains(where: { $0.id == editorDocument.id && $0.deletedAt == nil }) {
+                                isEditingNote = false
+                                pendingSearchJump = nil
+                            }
+                        }
                         ocrIndexer.updateActiveSummaries(manifest.summaries)
                         ocrIndexer.reconcileWithLibrary(store: store)
                     },

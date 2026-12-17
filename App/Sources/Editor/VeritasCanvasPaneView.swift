@@ -258,6 +258,7 @@ struct VeritasCanvasPaneView: View {
     @State var pdfHandleDragBaseAnchor: Vec2? = nil
     @State var isDraggingSelectionAnchor: Bool = false
     @GestureState var isPDFAnchorGestureActive: Bool = false
+    @GestureState var isElementResizeDragActive: Bool = false
     @State var lookupDictionaryItem: PDFDictionaryLookupItem? = nil
     @State var backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:]
     @State var inNoteImportProgress: (filename: String, progress: Double)? = nil
@@ -993,6 +994,11 @@ struct VeritasCanvasPaneView: View {
             }
             .onChange(of: selectedWhiteboardPDFPageID) { _, _ in
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            }
+            .onChange(of: isElementResizeDragActive) { _, active in
+                if !active {
+                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                }
             }
             .onChange(of: settings.contentMatchesTheme) { oldVal, newVal in
                 if oldVal != newVal { flipSelectionColorsForPaperChange() }
@@ -2030,7 +2036,8 @@ struct VeritasCanvasPaneView: View {
             calibrationPreset: calibrationPreset,
             settings: settings,
             palette: palette,
-            audioPlaybackHighlightTime: audioManager.isPlaying ? audioManager.currentTimeSeconds : nil,
+            audioClock: audioManager.clock,
+            isAudioPlaying: audioManager.isPlaying,
             activeAudioTimeProvider: { audioManager.activeSyncTimestamp },
             pageIndexForPoint: { pageIndex(at: $0) },
             pageBoundsForPoint: document.layoutMode == .whiteboard ? nil : { pageBounds(at: $0) },
@@ -3266,6 +3273,9 @@ struct VeritasCanvasPaneView: View {
                 .contentShape(Circle().inset(by: -10))
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .updating($isElementResizeDragActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             focusPane()
                             VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -3382,6 +3392,9 @@ struct VeritasCanvasPaneView: View {
             }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .updating($isElementResizeDragActive) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { val in
                         focusPane()
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -3721,6 +3734,9 @@ struct VeritasCanvasPaneView: View {
             }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .updating($isElementResizeDragActive) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { val in
                         focusPane()
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -3862,6 +3878,9 @@ struct VeritasCanvasPaneView: View {
                 .position(x: insetPad + width * 0.5, y: insetPad + height + 38)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .updating($isElementResizeDragActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             focusPane()
                             VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -4373,6 +4392,9 @@ struct VeritasCanvasPaneView: View {
                         .contentShape(Rectangle())
                         .highPriorityGesture(
                             DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                                .updating($isElementResizeDragActive) { _, state, _ in
+                                    state = true
+                                }
                                 .onChanged { val in
                                     focusPane()
                                     VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -4840,6 +4862,9 @@ struct VeritasCanvasPaneView: View {
             .position(x: spec.0 * w, y: spec.1 * h)
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .updating($isElementResizeDragActive) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { val in
                         startOrContinueLassoResize(corner: spec, translation: val.translation, boxAngle: boxAngle)
                     }
@@ -5059,6 +5084,9 @@ struct VeritasCanvasPaneView: View {
                 .position(x: w * 0.5, y: h + 38)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .updating($isElementResizeDragActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             startOrContinueLassoRotate(location: val.location, centerScreen: centerScreen)
                         }
@@ -5366,6 +5394,9 @@ struct VeritasCanvasPaneView: View {
                 .position(x: width * 0.5, y: height + 38)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .updating($isElementResizeDragActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             focusPane()
                             VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -5430,6 +5461,9 @@ struct VeritasCanvasPaneView: View {
             }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .updating($isElementResizeDragActive) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { val in
                         focusPane()
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -5629,6 +5663,9 @@ struct VeritasCanvasPaneView: View {
             }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .updating($isElementResizeDragActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             focusPane()
                             VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -5845,6 +5882,9 @@ struct VeritasCanvasPaneView: View {
                 .contentShape(Circle().inset(by: -10))
                 .gesture(
                     DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                        .updating($isElementResizeDragActive) { _, state, _ in
+                            state = true
+                        }
                         .onChanged { val in
                             focusPane()
                             VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -6261,6 +6301,9 @@ struct VeritasCanvasPaneView: View {
             .contentShape(Circle().inset(by: -12))
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                    .updating($isElementResizeDragActive) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { val in
                         focusPane()
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -6419,6 +6462,9 @@ struct VeritasCanvasPaneView: View {
         .contentShape(Circle().inset(by: -14))
         .gesture(
             DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                .updating($isElementResizeDragActive) { _, state, _ in
+                    state = true
+                }
                 .onChanged { val in
                     focusPane()
                     VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
@@ -6492,6 +6538,9 @@ struct VeritasCanvasPaneView: View {
         .contentShape(Circle().inset(by: -14))
         .gesture(
             DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
+                .updating($isElementResizeDragActive) { _, state, _ in
+                    state = true
+                }
                 .onChanged { val in
                     focusPane()
                     VeritasFingerModifierTracker.shared.isActivelyResizingElement = true

@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import MetricKit
 import Darwin
 
 private nonisolated(unsafe) var veritasCrashPathCStr: UnsafeMutablePointer<CChar>?
@@ -116,6 +117,7 @@ public final class AppLogManager: @unchecked Sendable {
     private let osLogger = Logger(subsystem: "com.veritas.notes", category: "VeritasApp")
     private let queue = DispatchQueue(label: "com.veritas.applog.serial")
     private let isoFormatter: ISO8601DateFormatter
+    private let isoFormatterLock = NSLock()
 
     private let logsDirectory: URL
     public let logFileURL: URL
@@ -149,6 +151,14 @@ public final class AppLogManager: @unchecked Sendable {
     }
 
     private let maxLogBytes = 1_500_000
+    private let maxCrashHistoryBytes = 250_000
+    private var approxLogBytes = 0
+
+    private func formattedTimestamp(_ date: Date = Date()) -> String {
+        isoFormatterLock.lock()
+        defer { isoFormatterLock.unlock() }
+        return isoFormatter.string(from: date)
+    }
 
     private init() {
         let fmt = ISO8601DateFormatter()
@@ -164,6 +174,10 @@ public final class AppLogManager: @unchecked Sendable {
         self.crashHistoryURL = logsDirectory.appendingPathComponent("Veritas-Crash-History.txt")
 
         try? FileManager.default.createDirectory(at: logsDirectory, withIntermediateDirectories: true)
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: logFileURL.path),
+           let size = attrs[.size] as? Int {
+            approxLogBytes = size
+        }
         rotateIfOversized()
         ingestPreviousCrashIfAny()
     }
@@ -252,7 +266,7 @@ public final class AppLogManager: @unchecked Sendable {
     }
 
     public func log(_ level: Level = .info, category: String, _ message: String) {
-        let timestamp = isoFormatter.string(from: Date())
+        let timestamp = formattedTimestamp()
         let line = "[\(timestamp)] [\(level.rawValue)] [\(category)] \(message)\n"
 
         switch level {
@@ -271,7 +285,7 @@ public final class AppLogManager: @unchecked Sendable {
     }
 
     public func logSync(_ level: Level = .info, category: String, _ message: String) {
-        let timestamp = isoFormatter.string(from: Date())
+        let timestamp = formattedTimestamp()
         let line = "[\(timestamp)] [\(level.rawValue)] [\(category)] \(message)\n"
 
         switch level {
@@ -313,7 +327,7 @@ public final class AppLogManager: @unchecked Sendable {
 
             var parts: [String] = []
             parts.append("=== VERITAS DIAGNOSTICS REPORT ===")
-            parts.append("Generated: \(isoFormatter.string(from: Date()))")
+            parts.append("Generated: \(formattedTimestamp())")
             parts.append("App Version: \(AppLogManager.formattedAppVersion)")
             parts.append("Bundle Version: \(numericVersion) (\(buildNum))")
             parts.append("Device Model: \(machine)")
@@ -353,6 +367,7 @@ public final class AppLogManager: @unchecked Sendable {
             try? "".write(to: logFileURL, atomically: true, encoding: .utf8)
             try? FileManager.default.removeItem(at: crashFileURL)
             try? FileManager.default.removeItem(at: crashHistoryURL)
+            approxLogBytes = 0
             setCrashReportState(hasReport: false, summary: nil)
         }
         log(.info, category: "APP", "Logs cleared by user.")
@@ -379,6 +394,7 @@ public final class AppLogManager: @unchecked Sendable {
             } else {
                 try? data.write(to: crashHistoryURL, options: .atomic)
             }
+            trimUTF8FileIfNeeded(at: crashHistoryURL, maxBytes: maxCrashHistoryBytes)
         }
         try? FileManager.default.removeItem(at: crashFileURL)
     }
@@ -386,6 +402,7 @@ public final class AppLogManager: @unchecked Sendable {
     private func appendDataToLog(_ data: Data) {
         if !FileManager.default.fileExists(atPath: logFileURL.path) {
             try? data.write(to: logFileURL, options: .atomic)
+            approxLogBytes = data.count
             return
         }
         if let handle = try? FileHandle(forWritingTo: logFileURL) {
@@ -393,36 +410,48 @@ public final class AppLogManager: @unchecked Sendable {
             do {
                 try handle.seekToEnd()
                 try handle.write(contentsOf: data)
+                approxLogBytes += data.count
             } catch {
                 // Ignore transient disk write failures
             }
         }
-        // Never block `logSync` callers (main thread) on a full-file rewrite.
-        queue.async { [weak self] in
-            self?.rotateIfOversized()
+        if approxLogBytes > maxLogBytes {
+            rotateIfOversized()
         }
     }
 
     private func rotateIfOversized() {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: logFileURL.path),
-              let size = attrs[.size] as? Int,
-              size > maxLogBytes,
-              let data = try? Data(contentsOf: logFileURL) else {
-            return
+        let updatedSize = trimUTF8FileIfNeeded(at: logFileURL, maxBytes: maxLogBytes)
+        if let updatedSize {
+            approxLogBytes = updatedSize
         }
-        let keepCount = maxLogBytes / 2
+    }
+
+    @discardableResult
+    private func trimUTF8FileIfNeeded(at url: URL, maxBytes: Int) -> Int? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? Int else {
+            return nil
+        }
+        guard size > maxBytes,
+              let data = try? Data(contentsOf: url) else {
+            return size
+        }
+        let keepCount = maxBytes / 2
         let tail = data.suffix(keepCount)
+        let rewritten: Data
         // Slicing raw bytes can split a multi-byte UTF-8 scalar; start strictly
         // after the first newline (0x0A) so the file stays decodable as UTF-8.
         if let newlineIndex = tail.firstIndex(of: 0x0A) {
-            let remainder = tail[tail.index(after: newlineIndex)...]
-            try? Data(remainder).write(to: logFileURL, options: .atomic)
+            rewritten = Data(tail[tail.index(after: newlineIndex)...])
         } else {
-            // No newline at all: decode leniently (invalid scalars become U+FFFD)
-            // rather than persisting a truncated UTF-8 sequence.
             let text = String(decoding: tail, as: UTF8.self)
-            try? Data(text.utf8).write(to: logFileURL, options: .atomic)
+            rewritten = Data(text.utf8)
         }
+        if (try? rewritten.write(to: url, options: .atomic)) != nil {
+            return rewritten.count
+        }
+        return size
     }
 
     private func hardwareModelIdentifier() -> String {
@@ -432,6 +461,82 @@ public final class AppLogManager: @unchecked Sendable {
             ptr.withMemoryRebound(to: CChar.self, capacity: Int(_SYS_NAMELEN)) {
                 String(cString: $0)
             }
+        }
+    }
+
+    fileprivate func saveMetricKitDiagnosticJSON(_ data: Data) {
+        let diagURL = logsDirectory.appendingPathComponent("Veritas-MetricKit-LastDiag.json")
+        queue.async {
+            try? data.write(to: diagURL, options: .atomic)
+        }
+    }
+}
+
+/// Baseline runtime observability (`MXMetricManager` crash/hang payloads + `OSSignposter` intervals).
+public final class VeritasTelemetry: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
+    public static let shared = VeritasTelemetry()
+    public let signposter = OSSignposter(subsystem: "com.veritas.notes", category: "Performance")
+
+    private let lock = NSLock()
+    private var started = false
+    private var launchState: OSSignpostIntervalState?
+
+    private override init() {
+        super.init()
+    }
+
+    public func start() {
+        lock.lock()
+        let shouldSubscribe = !started
+        if !started {
+            started = true
+        }
+        if launchState == nil {
+            launchState = signposter.beginInterval("AppLaunch")
+        }
+        lock.unlock()
+
+        if shouldSubscribe {
+            MXMetricManager.shared.add(self)
+        }
+    }
+
+    public func markLaunchInteractive() {
+        lock.lock()
+        let state = launchState
+        launchState = nil
+        lock.unlock()
+        if let state {
+            signposter.endInterval("AppLaunch", state)
+        }
+    }
+
+    public func didReceive(_ payloads: [MXMetricPayload]) {
+        for payload in payloads {
+            let bytes = payload.jsonRepresentation().count
+            AppLogManager.shared.log(
+                .info,
+                category: "METRICKIT",
+                "Received MXMetricPayload v=\(payload.latestApplicationVersion) bytes=\(bytes)"
+            )
+        }
+    }
+
+    public func didReceive(_ payloads: [MXDiagnosticPayload]) {
+        for payload in payloads {
+            let crashes = payload.crashDiagnostics?.count ?? 0
+            let hangs = payload.hangDiagnostics?.count ?? 0
+            let cpuEx = payload.cpuExceptionDiagnostics?.count ?? 0
+            let diskEx = payload.diskWriteExceptionDiagnostics?.count ?? 0
+            let json = payload.jsonRepresentation()
+            if crashes + hangs + cpuEx + diskEx > 0 {
+                AppLogManager.shared.saveMetricKitDiagnosticJSON(json)
+            }
+            AppLogManager.shared.log(
+                (crashes + hangs) > 0 ? .warning : .info,
+                category: "METRICKIT",
+                "Received MXDiagnosticPayload crashes=\(crashes) hangs=\(hangs) cpu=\(cpuEx) disk=\(diskEx) bytes=\(json.count)"
+            )
         }
     }
 }

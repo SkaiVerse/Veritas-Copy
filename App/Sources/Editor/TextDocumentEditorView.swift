@@ -1574,8 +1574,7 @@ public struct TextDocumentEditorView: View {
         HStack(spacing: 10) {
             if audioManager.isRecording {
                 Circle().fill(Color.red).frame(width: 9, height: 9)
-                Text("Recording  \(formatClock(audioManager.currentTimeSeconds))")
-                    .font(.caption.monospacedDigit().weight(.semibold))
+                TextDocRecordingClockLabel(clock: audioManager.clock, formatClock: formatClock)
                 Spacer()
                 Button("Stop") {
                     toggleAudioRecording()
@@ -3888,6 +3887,7 @@ private struct TextDocActivityShareSheet: UIViewControllerRepresentable {
 private final class WordUndoTextView: UITextView {
     var onHardwareUndo: (() -> Void)?
     var onHardwareRedo: (() -> Void)?
+    var isReadOnly: Bool = false
     var isSlashMenuOpen: Bool = false
     var onSlashMoveSelection: ((Int) -> Void)?
     var onSlashConfirm: (() -> Void)?
@@ -3905,7 +3905,7 @@ private final class WordUndoTextView: UITextView {
         let redoCmdY = UIKeyCommand(input: "y", modifierFlags: .command, action: #selector(handleHardwareRedo))
         redoCmdY.wantsPriorityOverSystemBehavior = true
         var commands: [UIKeyCommand] = []
-        if isSlashMenuOpen {
+        if isSlashMenuOpen && !isReadOnly {
             let downCmd = UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(handleSlashDown))
             downCmd.wantsPriorityOverSystemBehavior = true
             let upCmd = UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(handleSlashUp))
@@ -3916,15 +3916,19 @@ private final class WordUndoTextView: UITextView {
             escCmd.wantsPriorityOverSystemBehavior = true
             commands.append(contentsOf: [downCmd, upCmd, enterCmd, escCmd])
         }
-        commands.append(contentsOf: [undoCmd, redoCmd, redoCmdY])
+        if !isReadOnly {
+            commands.append(contentsOf: [undoCmd, redoCmd, redoCmdY])
+        }
         return commands + (super.keyCommands ?? [])
     }
 
     @objc private func handleHardwareUndo() {
+        guard !isReadOnly else { return }
         onHardwareUndo?()
     }
 
     @objc private func handleHardwareRedo() {
+        guard !isReadOnly else { return }
         onHardwareRedo?()
     }
 
@@ -4052,6 +4056,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tv.delegate = context.coordinator
         tv.isScrollEnabled = false
         tv.isEditable = !isReadOnly
+        tv.isReadOnly = isReadOnly
         tv.isSelectable = true
         tv.backgroundColor = .clear
         tv.textContainerInset = UIEdgeInsets(top: 6, left: 0, bottom: 160, right: 0)
@@ -4115,6 +4120,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
         if let wtv = tv as? WordUndoTextView {
             wtv.isSlashMenuOpen = isSlashMenuOpen
+            wtv.isReadOnly = isReadOnly
         }
 
         if context.coordinator.lastPaperDark != isPaperDark {
@@ -5803,17 +5809,25 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 )
             }
             let plain = rtfCopy.string.replacingOccurrences(of: VeritasDividerAttachment.tokenString, with: "---")
-            let data = try? rtfCopy.data(
-                from: NSRange(location: 0, length: rtfCopy.length),
-                documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
-            )
-            lastSavedRTFData = data
-            hasPendingAsyncRTFCommit = true
-            DispatchQueue.main.async {
-                self.parent.plainText = plain
-                self.parent.rtfData = data
-                self.hasPendingAsyncRTFCommit = false
-                self.parent.onCommitEdit()
+            do {
+                let data = try rtfCopy.data(
+                    from: NSRange(location: 0, length: rtfCopy.length),
+                    documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
+                )
+                lastSavedRTFData = data
+                hasPendingAsyncRTFCommit = true
+                DispatchQueue.main.async {
+                    self.parent.plainText = plain
+                    self.parent.rtfData = data
+                    self.hasPendingAsyncRTFCommit = false
+                    self.parent.onCommitEdit()
+                }
+            } catch {
+                AppLogManager.shared.log(.error, category: "TEXTDOC", "RTF serialization failed (keeping prior RTF): \(error.localizedDescription)")
+                DispatchQueue.main.async {
+                    self.parent.plainText = plain
+                    self.parent.onCommitEdit()
+                }
             }
         }
 
@@ -5872,5 +5886,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
             refreshSearch(in: tv)
         }
+    }
+}
+
+private struct TextDocRecordingClockLabel: View {
+    @ObservedObject var clock: AudioSyncClock
+    let formatClock: (Double) -> String
+
+    var body: some View {
+        Text("Recording  \(formatClock(clock.currentTimeSeconds))")
+            .font(.caption.monospacedDigit().weight(.semibold))
     }
 }

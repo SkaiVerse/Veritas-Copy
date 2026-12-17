@@ -15,12 +15,29 @@ public struct ZipArchiveReader {
         let localHeaderOffset: Int
     }
 
+    private final class ExtractionBudget: @unchecked Sendable {
+        private let lock = NSLock()
+        private var totalExtractedBytes = 0
+
+        func consume(_ bytes: Int, limit: Int) throws {
+            lock.lock()
+            defer { lock.unlock() }
+            let next = totalExtractedBytes + bytes
+            guard bytes >= 0, next <= limit else {
+                throw FileParseError.fileTooLarge("zip archive exceeds cumulative size limit")
+            }
+            totalExtractedBytes = next
+        }
+    }
+
     private let raw: Data
     private let orderedEntries: [Entry]
     private let entriesByName: [String: Entry]
     private let lowercasedNames: [String: Entry]
+    private let budget = ExtractionBudget()
 
     private static let maxEntryBytes = 256 * 1024 * 1024
+    private static let maxTotalExtractedBytes = 512 * 1024 * 1024
 
     public init(data: Data) throws {
         guard data.count >= 22 else {
@@ -166,9 +183,12 @@ public struct ZipArchiveReader {
 
         switch entry.compressionMethod {
         case 0:
+            try budget.consume(payload.count, limit: Self.maxTotalExtractedBytes)
             return payload
         case 8:
-            return try Self.inflateRaw(payload, uncompressedSize: entry.uncompressedSize)
+            let inflated = try Self.inflateRaw(payload, uncompressedSize: entry.uncompressedSize)
+            try budget.consume(inflated.count, limit: Self.maxTotalExtractedBytes)
+            return inflated
         default:
             throw FileParseError.unsupportedFormat("zip method \(entry.compressionMethod)")
         }

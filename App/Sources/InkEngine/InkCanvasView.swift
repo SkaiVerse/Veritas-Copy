@@ -610,8 +610,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         longPressGesture.delegate = self
         addGestureRecognizer(longPressGesture)
 
-        // Apple Pencil hover nib preview
+        // Apple Pencil hover nib preview (restricted to Pencil touch type so trackpad/mouse pointers never lock finger gestures)
         hoverRecognizer = UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:)))
+        hoverRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         addGestureRecognizer(hoverRecognizer)
 
         // Apple Pencil barrel double-tap interaction
@@ -746,10 +747,13 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
             activeFingerDrawTouch = nil
             if activePencilTouch == nil, let firstPencil = pencilTouches.first {
-                activePencilTouch = firstPencil
-                hoverPreviewLayer.isHidden = true
                 interactionDelegate?.canvasDidStartDrawingInteraction()
-                beginDrawingTouch(firstPencil, event: event)
+                if beginDrawingTouch(firstPencil, event: event) {
+                    activePencilTouch = firstPencil
+                    Self.withoutImplicitActions {
+                        hoverPreviewLayer.isHidden = true
+                    }
+                }
             }
             return
         }
@@ -891,28 +895,29 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         return false
     }
 
-    private func beginDrawingTouch(_ touch: UITouch, event: UIEvent?) {
-        guard let renderer else { return }
+    @discardableResult
+    private func beginDrawingTouch(_ touch: UITouch, event: UIEvent?) -> Bool {
+        guard let renderer else { return false }
         holdSnapWorkItem?.cancel()
         holdSnapWorkItem = nil
         activeHoldLine = nil
         let coalesced = event?.coalescedTouches(for: touch) ?? [touch]
         var samples = makeSamples(from: coalesced, viewport: renderer.viewport, isPredicted: false)
-        guard let first = samples.first else { return }
+        guard let first = samples.first else { return false }
 
         switch activeTool {
         case .pen, .fountain, .pencil, .calligraphy, .highlighter:
             if layoutMode != .whiteboard, let lookup = pageBoundsForPoint {
                 guard let sheet = lookup(first.position) else {
                     activeDrawingPageBounds = nil
-                    return
+                    return false
                 }
                 activeDrawingPageBounds = drawingClampBounds(forSheet: sheet)
                 samples = samples.map { clampSample($0, to: sheet) }
             } else {
                 activeDrawingPageBounds = nil
             }
-            guard let boundedFirst = samples.first else { return }
+            guard let boundedFirst = samples.first else { return false }
 
             snappedRulerEdge = matchingRulerEdge(near: boundedFirst.position)
             snappedCompassArc = nil
@@ -948,7 +953,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             if layoutMode != .whiteboard, let lookup = pageBoundsForPoint {
                 guard let sheet = lookup(first.position) else {
                     activeDrawingPageBounds = nil
-                    return
+                    return false
                 }
                 activeDrawingPageBounds = drawingClampBounds(forSheet: sheet)
             } else {
@@ -958,6 +963,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             shapeStartPoint = clamped
             shapeCurrentPoint = clamped
             updateShapePreviewOverlay()
+            return true
 
         case .eraser:
             activeDrawingPageBounds = nil
@@ -983,7 +989,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 lassoDragAnchor = first.position
                 lassoPoints.removeAll()
                 updateLassoOverlay()
-                return
+                return true
             }
             if hasActiveSel && lassoCombineModeIsReplace {
                 interactionDelegate?.canvasDidClearLassoSelection()
@@ -997,7 +1003,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             if layoutMode != .whiteboard, let lookup = pageBoundsForPoint {
                 guard let sheet = lookup(first.position) else {
                     activeDrawingPageBounds = nil
-                    return
+                    return false
                 }
                 activeDrawingPageBounds = drawingClampBounds(forSheet: sheet)
             } else {
@@ -1006,6 +1012,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             let clamped = activeDrawingPageBounds.map { clampPoint(first.position, to: $0) } ?? first.position
             tapePoints = [clamped]
             updateTapePreviewOverlay()
+            return true
 
         case .pointer:
             activeDrawingPageBounds = nil
@@ -1017,19 +1024,23 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             pointerOverlayLayer.opacity = 1.0
             pointerTrail = [first.position]
             updatePointerOverlay()
+            return true
 
         case .textBox:
             activeDrawingPageBounds = nil
             if layoutMode != .whiteboard, let lookup = pageBoundsForPoint, lookup(first.position) == nil {
-                return
+                return false
             }
             interactionDelegate?.canvasDidTapTextCanvas(at: first.position)
+            return true
 
         case .ruler, .pan, .insertSpace:
             // `.insertSpace` is fully handled by the host's SwiftUI insertion-line
             // overlay, so the canvas itself never begins an ink gesture for it.
             activeDrawingPageBounds = nil
+            return false
         }
+        return true
     }
 
     private func continueDrawingTouch(_ touch: UITouch, event: UIEvent?) {
@@ -1218,40 +1229,44 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
             let zoom = Double(renderer.viewport.zoom)
             let screenScale = Double(max(mtkView.contentScaleFactor, 1.0))
-            let stats = InkWidthPhysics.widthMultiplierStats(for: finished)
-            let endZones = InkWidthPhysics.endZoneWidthMultipliers(
-                for: finished,
-                zoomScale: zoom,
-                screenScale: screenScale,
-                screenPixels: 12.0
-            )
-            let capDeg = StrokeTessellator.capJunctionAngleDegrees(segments: finished.segments, zoomScale: zoom)
-            let appVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-            let appBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-            AppLogManager.shared.log(
-                .info,
-                category: "INK",
-                String(
-                    format: "Stroke tool=%@ base=%.2fpt mult(min=%.3fx mean=%.3fx max=%.3fx) first12px=%.3fx last12px=%.3fx capStep=(%.2fdeg,%.2fdeg) zoom=%.2f scale=%.1f stab=%.2f wobble=%d build=%@ (%@) commit=%@ segs=%d",
-                    finished.tool.rawValue,
-                    finished.baseWidth,
-                    stats.min,
-                    stats.mean,
-                    stats.max,
-                    endZones.firstPx,
-                    endZones.lastPx,
-                    capDeg.startDeg,
-                    capDeg.endDeg,
-                    zoom,
-                    screenScale,
-                    calibrationPreset.stabilizationStrength,
-                    calibrationPreset.enableWobbleSmoother ? 1 : 0,
-                    appVer,
-                    appBuild,
-                    AppLogManager.buildCommitTag,
-                    finished.segments.count
+            let stab = calibrationPreset.stabilizationStrength
+            let wobble = calibrationPreset.enableWobbleSmoother
+            DispatchQueue.global(qos: .utility).async {
+                let stats = InkWidthPhysics.widthMultiplierStats(for: finished)
+                let endZones = InkWidthPhysics.endZoneWidthMultipliers(
+                    for: finished,
+                    zoomScale: zoom,
+                    screenScale: screenScale,
+                    screenPixels: 12.0
                 )
-            )
+                let capDeg = StrokeTessellator.capJunctionAngleDegrees(segments: finished.segments, zoomScale: zoom)
+                let appVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+                let appBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+                AppLogManager.shared.log(
+                    .info,
+                    category: "INK",
+                    String(
+                        format: "Stroke tool=%@ base=%.2fpt mult(min=%.3fx mean=%.3fx max=%.3fx) first12px=%.3fx last12px=%.3fx capStep=(%.2fdeg,%.2fdeg) zoom=%.2f scale=%.1f stab=%.2f wobble=%d build=%@ (%@) commit=%@ segs=%d",
+                        finished.tool.rawValue,
+                        finished.baseWidth,
+                        stats.min,
+                        stats.mean,
+                        stats.max,
+                        endZones.firstPx,
+                        endZones.lastPx,
+                        capDeg.startDeg,
+                        capDeg.endDeg,
+                        zoom,
+                        screenScale,
+                        stab,
+                        wobble ? 1 : 0,
+                        appVer,
+                        appBuild,
+                        AppLogManager.buildCommitTag,
+                        finished.segments.count
+                    )
+                )
+            }
             interactionDelegate?.canvasDidCommitStroke(finished)
 
         case .shapes:
@@ -1794,33 +1809,43 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     // MARK: - Live Previews (Lasso, Shape, Tape, Pointer, Hover)
 
+    private static func withoutImplicitActions(_ body: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        body()
+        CATransaction.commit()
+    }
+
     private func updateLassoOverlay() {
-        guard let renderer, lassoPoints.count >= 2 else {
-            lassoOverlayLayer.path = nil
-            interactionDelegate?.canvasDidUpdateLiveLassoPoints([], isClosed: false)
-            return
+        Self.withoutImplicitActions {
+            guard let renderer, lassoPoints.count >= 2 else {
+                lassoOverlayLayer.path = nil
+                interactionDelegate?.canvasDidUpdateLiveLassoPoints([], isClosed: false)
+                return
+            }
+            interactionDelegate?.canvasDidUpdateLiveLassoPoints(lassoPoints, isClosed: lassoBoxMode)
+            if rendersLassoOverlayExternally {
+                lassoOverlayLayer.path = nil
+                return
+            }
+            let path = UIBezierPath()
+            path.move(to: renderer.viewport.canvasToView(lassoPoints[0]))
+            for pt in lassoPoints.dropFirst() {
+                path.addLine(to: renderer.viewport.canvasToView(pt))
+            }
+            if lassoBoxMode {
+                path.close()
+            }
+            lassoOverlayLayer.path = path.cgPath
         }
-        interactionDelegate?.canvasDidUpdateLiveLassoPoints(lassoPoints, isClosed: lassoBoxMode)
-        if rendersLassoOverlayExternally {
-            lassoOverlayLayer.path = nil
-            return
-        }
-        let path = UIBezierPath()
-        path.move(to: renderer.viewport.canvasToView(lassoPoints[0]))
-        for pt in lassoPoints.dropFirst() {
-            path.addLine(to: renderer.viewport.canvasToView(pt))
-        }
-        if lassoBoxMode {
-            path.close()
-        }
-        lassoOverlayLayer.path = path.cgPath
     }
 
     private func updateShapePreviewOverlay() {
-        guard let renderer, let start = shapeStartPoint, let rawEnd = shapeCurrentPoint else {
-            shapePreviewLayer.path = nil
-            return
-        }
+        Self.withoutImplicitActions {
+            guard let renderer, let start = shapeStartPoint, let rawEnd = shapeCurrentPoint else {
+                shapePreviewLayer.path = nil
+                return
+            }
         let end = VeritasFingerModifierTracker.shared.isShiftHeld
             ? VeritasShapeConstraintHelper.constrainedBoxEnd(
                 kind: activeShapeKind,
@@ -1924,14 +1949,16 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         shapePreviewLayer.lineWidth = CGFloat(activeBaseWidth) * renderer.viewport.zoom
         shapePreviewLayer.lineDashPattern = activeDashPattern == .dashed ? [8, 6] : (activeDashPattern == .dotted ? [2, 5] : nil)
         shapePreviewLayer.path = path.cgPath
+        }
     }
 
     private func updateHoldLinePreviewOverlay() {
-        guard let renderer, let line = activeHoldLine else {
-            shapePreviewLayer.path = nil
-            shapePreviewLayer.lineDashPattern = nil
-            return
-        }
+        Self.withoutImplicitActions {
+            guard let renderer, let line = activeHoldLine else {
+                shapePreviewLayer.path = nil
+                shapePreviewLayer.lineDashPattern = nil
+                return
+            }
         let pStart = renderer.viewport.canvasToView(line.start)
         let pEnd = renderer.viewport.canvasToView(line.end)
         let path = UIBezierPath()
@@ -1952,13 +1979,15 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             shapePreviewLayer.lineDashPattern = nil
         }
         shapePreviewLayer.path = path.cgPath
+        }
     }
 
     private func updateTapePreviewOverlay() {
-        guard let renderer, tapePoints.count >= 2 else {
-            tapePreviewLayer.path = nil
-            return
-        }
+        Self.withoutImplicitActions {
+            guard let renderer, tapePoints.count >= 2 else {
+                tapePreviewLayer.path = nil
+                return
+            }
         let path = UIBezierPath()
         let vPts = tapePoints.map { renderer.viewport.canvasToView($0) }
         path.move(to: vPts[0])
@@ -1974,13 +2003,15 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         tapePreviewLayer.strokeColor = UIColor(rgba: activeTapeColor).withAlphaComponent(0.84).cgColor
         tapePreviewLayer.lineWidth = CGFloat(activeTapeThickness) * renderer.viewport.zoom
         tapePreviewLayer.path = path.cgPath
+        }
     }
 
     private func updatePointerOverlay() {
-        guard let renderer, !pointerTrail.isEmpty else {
-            pointerOverlayLayer.path = nil
-            return
-        }
+        Self.withoutImplicitActions {
+            guard let renderer, !pointerTrail.isEmpty else {
+                pointerOverlayLayer.path = nil
+                return
+            }
         let glowCol = UIColor(rgba: activePointerColor)
         pointerOverlayLayer.strokeColor = glowCol.withAlphaComponent(0.95).cgColor
         pointerOverlayLayer.shadowColor = glowCol.cgColor
@@ -2008,6 +2039,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             if let last = vPts.last { path.addLine(to: last) }
         }
         pointerOverlayLayer.path = path.cgPath
+        }
     }
 
     @objc private func handleHover(_ gesture: UIHoverGestureRecognizer) {
@@ -2018,44 +2050,46 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             lastHoverLocation = nil
         }
 
-        guard settings.applePencilHoverEnabled, let renderer else {
-            isPencilHovering = false
-            hoverPreviewLayer.isHidden = true
-            return
-        }
-        switch gesture.state {
-        case .began, .changed:
-            isPencilHovering = true
-            let pt = gesture.location(in: self)
-            let rawR = activeTool == .eraser
-                ? CGFloat(eraserRadius) * renderer.viewport.zoom
-                : max(3.5, (CGFloat(activeBaseWidth) * renderer.viewport.zoom) * 0.5)
-            let rect = CGRect(x: pt.x - rawR, y: pt.y - rawR, width: rawR * 2, height: rawR * 2)
-            hoverPreviewLayer.path = UIBezierPath(ovalIn: rect).cgPath
-
-            let displayHoverCol: UIColor
-            if activeTool == .eraser {
-                displayHoverCol = renderer.isDarkPaper ? UIColor.white.withAlphaComponent(0.85) : UIColor.darkGray.withAlphaComponent(0.85)
-            } else {
-                // Ink renders literally now; only the cursor ring itself needs a contrast guard.
-                let ink = activeColor
-                let lum = 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b
-                if renderer.isDarkPaper && lum < 0.25 {
-                    displayHoverCol = UIColor.white.withAlphaComponent(0.88)
-                } else {
-                    displayHoverCol = UIColor(rgba: ink).withAlphaComponent(renderer.isDarkPaper ? 0.85 : 0.75)
-                }
+        Self.withoutImplicitActions {
+            guard settings.applePencilHoverEnabled, let renderer else {
+                isPencilHovering = false
+                hoverPreviewLayer.isHidden = true
+                return
             }
-            hoverPreviewLayer.strokeColor = displayHoverCol.cgColor
-            hoverPreviewLayer.lineWidth = renderer.isDarkPaper ? 1.5 : 1.25
-            hoverPreviewLayer.shadowColor = (renderer.isDarkPaper ? UIColor.white : UIColor.black).cgColor
-            hoverPreviewLayer.shadowRadius = 1.6
-            hoverPreviewLayer.shadowOpacity = renderer.isDarkPaper ? 0.55 : 0.22
-            hoverPreviewLayer.shadowOffset = .zero
-            hoverPreviewLayer.isHidden = (activePencilTouch != nil)
-        default:
-            isPencilHovering = false
-            hoverPreviewLayer.isHidden = true
+            switch gesture.state {
+            case .began, .changed:
+                isPencilHovering = true
+                let pt = gesture.location(in: self)
+                let rawR = activeTool == .eraser
+                    ? CGFloat(eraserRadius) * renderer.viewport.zoom
+                    : max(3.5, (CGFloat(activeBaseWidth) * renderer.viewport.zoom) * 0.5)
+                let rect = CGRect(x: pt.x - rawR, y: pt.y - rawR, width: rawR * 2, height: rawR * 2)
+                hoverPreviewLayer.path = UIBezierPath(ovalIn: rect).cgPath
+
+                let displayHoverCol: UIColor
+                if activeTool == .eraser {
+                    displayHoverCol = renderer.isDarkPaper ? UIColor.white.withAlphaComponent(0.85) : UIColor.darkGray.withAlphaComponent(0.85)
+                } else {
+                    // Ink renders literally now; only the cursor ring itself needs a contrast guard.
+                    let ink = activeColor
+                    let lum = 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b
+                    if renderer.isDarkPaper && lum < 0.25 {
+                        displayHoverCol = UIColor.white.withAlphaComponent(0.88)
+                    } else {
+                        displayHoverCol = UIColor(rgba: ink).withAlphaComponent(renderer.isDarkPaper ? 0.85 : 0.75)
+                    }
+                }
+                hoverPreviewLayer.strokeColor = displayHoverCol.cgColor
+                hoverPreviewLayer.lineWidth = renderer.isDarkPaper ? 1.5 : 1.25
+                hoverPreviewLayer.shadowColor = (renderer.isDarkPaper ? UIColor.white : UIColor.black).cgColor
+                hoverPreviewLayer.shadowRadius = 1.6
+                hoverPreviewLayer.shadowOpacity = renderer.isDarkPaper ? 0.55 : 0.22
+                hoverPreviewLayer.shadowOffset = .zero
+                hoverPreviewLayer.isHidden = (activePencilTouch != nil)
+            default:
+                isPencilHovering = false
+                hoverPreviewLayer.isHidden = true
+            }
         }
     }
 

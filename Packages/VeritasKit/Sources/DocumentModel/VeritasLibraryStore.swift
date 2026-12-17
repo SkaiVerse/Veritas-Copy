@@ -152,55 +152,72 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     }
 
     public func loadManifestOrBootstrap() -> LibraryManifest {
-        if let data = try? Data(contentsOf: manifestURL),
-           var loaded = try? makeDecoder().decode(LibraryManifest.self, from: data) {
-            var didMutate = false
-            // Guarantee a default "Welcome" folder exists and all active notes belong inside a folder
-            if loaded.subjects.isEmpty {
-                loaded.subjects.append(LibrarySubject(name: "Welcome", colorHex: "#D33157", sortOrder: 0))
-                didMutate = true
-            }
-            let validSubjectIDs = Set(loaded.subjects.map(\.id))
-            // Repair stale/orphaned nested-folder parents so every folder still renders in the sidebar.
-            for i in loaded.subjects.indices {
-                if let parent = loaded.subjects[i].parentSubjectId,
-                   parent == loaded.subjects[i].id || !validSubjectIDs.contains(parent) {
-                    loaded.subjects[i].parentSubjectId = nil
+        let fm = FileManager.default
+        if fm.fileExists(atPath: manifestURL.path) {
+            do {
+                let data = try Data(contentsOf: manifestURL)
+                var loaded = try makeDecoder().decode(LibraryManifest.self, from: data)
+                var didMutate = false
+                // Guarantee a default "Welcome" folder exists and all active notes belong inside a folder
+                if loaded.subjects.isEmpty {
+                    loaded.subjects.append(LibrarySubject(name: "Welcome", colorHex: "#D33157", sortOrder: 0))
                     didMutate = true
                 }
-            }
-            if let fallbackSubjectID = loaded.subjects.first(where: { $0.name == "Welcome" })?.id ?? loaded.subjects.first?.id {
-                for i in loaded.summaries.indices where loaded.summaries[i].deletedAt == nil {
-                    let subjectID = loaded.summaries[i].subjectId
-                    // Imported/legacy notes can point at a deleted divider folder; re-home them
-                    // so they never become invisible in the library grid.
-                    if subjectID == nil || !validSubjectIDs.contains(subjectID!) {
-                        loaded.summaries[i].subjectId = fallbackSubjectID
+                let validSubjectIDs = Set(loaded.subjects.map(\.id))
+                // Repair stale/orphaned nested-folder parents so every folder still renders in the sidebar.
+                for i in loaded.subjects.indices {
+                    if let parent = loaded.subjects[i].parentSubjectId,
+                       parent == loaded.subjects[i].id || !validSubjectIDs.contains(parent) {
+                        loaded.subjects[i].parentSubjectId = nil
                         didMutate = true
                     }
                 }
-            }
-            // Purge items deleted over 30 days ago through the full deletion pipeline
-            // (pending saves, links/tags index, notifications), not a raw file unlink.
-            let cutoff = Date().addingTimeInterval(-30 * 24 * 3600)
-            let expiredIds = Set(loaded.summaries.compactMap { s in
-                (s.deletedAt != nil && s.deletedAt! < cutoff) ? s.id : nil
-            })
-            if !expiredIds.isEmpty {
-                for id in expiredIds {
-                    try? deleteDocumentPermanently(id: id)
+                if let fallbackSubjectID = loaded.subjects.first(where: { $0.name == "Welcome" })?.id ?? loaded.subjects.first?.id {
+                    for i in loaded.summaries.indices where loaded.summaries[i].deletedAt == nil {
+                        let subjectID = loaded.summaries[i].subjectId
+                        // Imported/legacy notes can point at a deleted divider folder; re-home them
+                        // so they never become invisible in the library grid.
+                        if subjectID == nil || !validSubjectIDs.contains(subjectID!) {
+                            loaded.summaries[i].subjectId = fallbackSubjectID
+                            didMutate = true
+                        }
+                    }
                 }
-                loaded.summaries.removeAll { expiredIds.contains($0.id) }
-                didMutate = true
+                // Purge items deleted over 30 days ago through the full deletion pipeline
+                // (pending saves, links/tags index, notifications), not a raw file unlink.
+                let cutoff = Date().addingTimeInterval(-30 * 24 * 3600)
+                let expiredIds = Set(loaded.summaries.compactMap { s in
+                    (s.deletedAt != nil && s.deletedAt! < cutoff) ? s.id : nil
+                })
+                if !expiredIds.isEmpty {
+                    for id in expiredIds {
+                        try? deleteDocumentPermanently(id: id)
+                    }
+                    loaded.summaries.removeAll { expiredIds.contains($0.id) }
+                    didMutate = true
+                }
+                if didMutate {
+                    try? saveManifest(loaded)
+                }
+                scheduleLinksAndTagsWarmup(expectedSummaryCount: loaded.summaries.count)
+                return loaded
+            } catch {
+                // Never overwrite an existing `manifest.json` with a blank starter workspace
+                // on transient read error or decode failure. Preserve corrupt bytes and rebuild
+                // an in-memory manifest from `Notes/*.veritas.json` instead.
+                if let rawData = try? Data(contentsOf: manifestURL) {
+                    let backupURL = rootDirectory.appendingPathComponent("manifest.corrupt-\(Int(Date().timeIntervalSince1970)).json")
+                    if !fm.fileExists(atPath: backupURL.path) {
+                        try? rawData.write(to: backupURL, options: .atomic)
+                    }
+                }
+                let recovered = recoverManifestFromNotesLocked()
+                scheduleLinksAndTagsWarmup(expectedSummaryCount: recovered.summaries.count)
+                return recovered
             }
-            if didMutate {
-                try? saveManifest(loaded)
-            }
-            scheduleLinksAndTagsWarmup(expectedSummaryCount: loaded.summaries.count)
-            return loaded
         }
 
-        // Bootstrap starter workspace for first launch
+        // Bootstrap starter workspace for genuine first launch (manifest file does not exist yet)
         let welcomeSubject = LibrarySubject(name: "Welcome", colorHex: "#D33157", sortOrder: 0)
         var welcomeBoard = VeritasDocument(
             title: "Welcome Whiteboard",
@@ -222,6 +239,28 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         try? saveManifest(manifest)
         scheduleLinksAndTagsWarmup(expectedSummaryCount: manifest.summaries.count)
         return manifest
+    }
+
+    private func recoverManifestFromNotesLocked() -> LibraryManifest {
+        let welcomeSubject = LibrarySubject(name: "Welcome", colorHex: "#D33157", sortOrder: 0)
+        let noteFiles = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        let decoder = makeDecoder()
+        var summaries: [NoteCardSummary] = []
+        for file in noteFiles where file.lastPathComponent.hasSuffix(".veritas.json") {
+            guard let data = try? Data(contentsOf: file),
+                  var doc = try? decoder.decode(VeritasDocument.self, from: data) else { continue }
+            if doc.subjectId == nil {
+                doc.subjectId = welcomeSubject.id
+            }
+            summaries.append(NoteCardSummary(from: doc))
+        }
+        summaries.sort { $0.modifiedAt > $1.modifiedAt }
+        return LibraryManifest(
+            dividers: [],
+            subjects: [welcomeSubject],
+            summaries: summaries,
+            settings: VeritasSettings()
+        )
     }
 
     public func saveManifest(_ manifest: LibraryManifest) throws {
@@ -407,14 +446,27 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     /// returning the content-addressed filename so callers store only the hash reference.
     @discardableResult
     public func importDeduplicatedAssetData(_ data: Data, fileExtension: String) -> String {
+        do {
+            return try importDeduplicatedAssetDataOrThrow(data, fileExtension: fileExtension)
+        } catch {
+            NSLog("[VeritasLibraryStore] Failed to persist asset (%@): %@", fileExtension, error.localizedDescription)
+            return Self.deduplicatedAssetFilename(for: data, fileExtension: fileExtension)
+        }
+    }
+
+    public static func deduplicatedAssetFilename(for data: Data, fileExtension: String) -> String {
         let rawExt = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
         let ext = rawExt.isEmpty ? "bin" : rawExt
-        let digest = Self.sha256Hex(of: data)
-        let filename = "\(digest).\(ext)"
+        return "\(Self.sha256Hex(of: data)).\(ext)"
+    }
+
+    /// Throwing variant that guarantees bytes exist at `Assets/<sha256>.<ext>` before returning.
+    public func importDeduplicatedAssetDataOrThrow(_ data: Data, fileExtension: String) throws -> String {
+        let filename = Self.deduplicatedAssetFilename(for: data, fileExtension: fileExtension)
         let destination = globalAssetURL(for: filename)
         if !FileManager.default.fileExists(atPath: destination.path) {
-            try? FileManager.default.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
-            try? data.write(to: destination, options: .atomic)
+            try FileManager.default.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
+            try data.write(to: destination, options: .atomic)
         }
         return filename
     }
@@ -564,14 +616,24 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     /// Extracts every referenced asset filename across all `.veritas.json` files inside a given `Notes/` directory.
     public static func referencedAssetFilenames(inNotesDirectory directory: URL) -> Set<String> {
+        scanReferencedAssetFilenames(inNotesDirectory: directory).names
+    }
+
+    private static func scanReferencedAssetFilenames(inNotesDirectory directory: URL) -> (names: Set<String>, unreadableCount: Int) {
         var names = Set<String>()
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        var unreadableCount = 0
+        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
+            return (names, 1)
+        }
         for file in files where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file),
-                  let json = try? JSONSerialization.jsonObject(with: data) else { continue }
+                  let json = try? JSONSerialization.jsonObject(with: data) else {
+                unreadableCount += 1
+                continue
+            }
             collectAssetNames(from: json, into: &names)
         }
-        return names
+        return (names, unreadableCount)
     }
 
     private static func collectAssetNames(from value: Any, into names: inout Set<String>) {
@@ -673,7 +735,13 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         // referenced on disk before we decide which assets are orphans.
         flushPendingSaves()
         let fm = FileManager.default
-        var referenced = referencedAssetFilenames()
+        let localScan = Self.scanReferencedAssetFilenames(inNotesDirectory: notesDirectory)
+        guard localScan.unreadableCount == 0 else {
+            // Abort asset garbage collection if any local note could not be read/parsed,
+            // so referenced media from temporarily locked or corrupt notes is never deleted.
+            return (0, 0)
+        }
+        var referenced = localScan.names
         referenced.formUnion(additionalReferencedNames)
         if let stickerFiles = try? fm.contentsOfDirectory(at: stickersDirectory, includingPropertiesForKeys: nil) {
             for sf in stickerFiles where !sf.lastPathComponent.hasPrefix(".") {

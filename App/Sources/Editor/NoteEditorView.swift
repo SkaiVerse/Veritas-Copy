@@ -2498,66 +2498,14 @@ private struct AudioRecordingsSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if audioManager.durationSeconds > 0 {
-                    Section("Playback & Scrubbing") {
-                        VStack(spacing: 8) {
-                            Slider(
-                                value: Binding(
-                                    get: { audioManager.currentTimeSeconds },
-                                    set: { audioManager.seek(to: $0) }
-                                ),
-                                in: 0...max(audioManager.durationSeconds, 0.1)
-                            )
-                            HStack {
-                                Text(formatTime(audioManager.currentTimeSeconds))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(palette.secondaryText)
-                                Spacer()
-                                Button { audioManager.skip(by: -15) } label: {
-                                    Image(systemName: "gobackward.15")
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-
-                                Button {
-                                    if let url = audioManager.activeTrackURL ?? document.audioTracks.first.map({ PDFAndExportManager.resolveAssetURL(filename: $0.filename, assetDirectory: assetDirectory) }) {
-                                        audioManager.playOrPause(url: url)
-                                    }
-                                } label: {
-                                    Image(systemName: audioManager.isPlaying ? "pause.fill" : "play.fill")
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-
-                                Button { audioManager.skip(by: 15) } label: {
-                                    Image(systemName: "goforward.15")
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-
-                                Spacer()
-                                Text(formatTime(audioManager.durationSeconds))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(palette.secondaryText)
-                            }
-                            HStack(spacing: 6) {
-                                Text("Speed:")
-                                    .font(.caption)
-                                    .foregroundStyle(palette.secondaryText)
-                                ForEach([Float(0.5), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
-                                    Button(String(format: "%.2gx", rate)) {
-                                        audioManager.setPlaybackRate(rate)
-                                    }
-                                    .font(.caption2.weight(.semibold))
-                                    .buttonStyle(.bordered)
-                                    .tint(abs(audioManager.playbackRate - rate) < 0.05 ? palette.accentBlue : Color.secondary)
-                                    .controlSize(.mini)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
+                AudioInspectorPlaybackSection(
+                    document: document,
+                    assetDirectory: assetDirectory,
+                    audioManager: audioManager,
+                    clock: audioManager.clock,
+                    palette: palette,
+                    formatTime: formatTime
+                )
 
                 if let err = audioManager.lastError {
                     Section {
@@ -2877,3 +2825,75 @@ private struct DocumentCameraScannerView: UIViewControllerRepresentable {
     }
 }
 #endif
+
+private struct AudioInspectorPlaybackSection: View {
+    let document: VeritasDocument
+    let assetDirectory: URL
+    @ObservedObject var audioManager: AudioSyncManager
+    @ObservedObject var clock: AudioSyncClock
+    let palette: VeritasThemePalette
+    let formatTime: (Double) -> String
+
+    var body: some View {
+        if clock.durationSeconds > 0 {
+            Section("Playback & Scrubbing") {
+                VStack(spacing: 8) {
+                    Slider(
+                        value: Binding(
+                            get: { clock.currentTimeSeconds },
+                            set: { audioManager.seek(to: $0) }
+                        ),
+                        in: 0...max(clock.durationSeconds, 0.1)
+                    )
+                    HStack {
+                        Text(formatTime(clock.currentTimeSeconds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(palette.secondaryText)
+                        Spacer()
+                        Button { audioManager.skip(by: -15) } label: {
+                            Image(systemName: "gobackward.15")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button {
+                            if let url = audioManager.activeTrackURL ?? document.audioTracks.first.map({ PDFAndExportManager.resolveAssetURL(filename: $0.filename, assetDirectory: assetDirectory) }) {
+                                audioManager.playOrPause(url: url)
+                            }
+                        } label: {
+                            Image(systemName: audioManager.isPlaying ? "pause.fill" : "play.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+
+                        Button { audioManager.skip(by: 15) } label: {
+                            Image(systemName: "goforward.15")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Spacer()
+                        Text(formatTime(clock.durationSeconds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    HStack(spacing: 6) {
+                        Text("Speed:")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryText)
+                        ForEach([Float(0.5), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
+                            Button(String(format: "%.2gx", rate)) {
+                                audioManager.setPlaybackRate(rate)
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .buttonStyle(.bordered)
+                            .tint(abs(audioManager.playbackRate - rate) < 0.05 ? palette.accentBlue : Color.secondary)
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+}

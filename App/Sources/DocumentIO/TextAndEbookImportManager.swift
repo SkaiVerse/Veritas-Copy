@@ -136,7 +136,7 @@ enum TextAndEbookImportManager {
         for anchor in imageAnchors {
             guard let parsedImage = parsed.images.first(where: { $0.id == anchor.id }) else { continue }
             guard let uiImage = UIImage(data: parsedImage.data) else { continue }
-            let filename = store.importDeduplicatedAssetData(parsedImage.data, fileExtension: parsedImage.fileExtension)
+            let filename = try store.importDeduplicatedAssetDataOrThrow(parsedImage.data, fileExtension: parsedImage.fileExtension)
             let width = min(max(160.0, 320.0), max(160.0, Double(uiImage.size.width)))
             let aspect = uiImage.size.width > 1 ? Double(uiImage.size.height) / Double(uiImage.size.width) : 0.75
             let height = min(max(80.0, width * aspect), 420.0)
@@ -516,7 +516,7 @@ enum TextAndEbookImportManager {
                 guard uiImage.size.width > 0, uiImage.size.height > 0 else { continue }
                 let rect = clamp(slideImage.frame, pageWidth: width, pageHeight: height)
                 guard rect.width > 8, rect.height > 8 else { continue }
-                let filename = store.importDeduplicatedAssetData(
+                let filename = try store.importDeduplicatedAssetDataOrThrow(
                     slideImage.image.data,
                     fileExtension: slideImage.image.fileExtension
                 )

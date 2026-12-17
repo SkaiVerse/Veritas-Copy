@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PDFKit
+import Combine
 import DocumentModel
 import InkEngineMath
 
@@ -379,7 +380,8 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     let calibrationPreset: InkCalibrationPreset
     let settings: VeritasSettings
     let palette: VeritasThemePalette
-    let audioPlaybackHighlightTime: Double?
+    let audioClock: AudioSyncClock?
+    let isAudioPlaying: Bool
     let activeAudioTimeProvider: () -> Double?
     let pageIndexForPoint: (Vec2) -> Int
     let pageBoundsForPoint: ((Vec2) -> RectD?)?
@@ -519,7 +521,6 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
                 coordinator.lastSelectedIDs != selectedStrokeIDs ||
                 coordinator.lastTranslation != selectedStrokeTranslation ||
                 coordinator.lastViewport != viewportExternal ||
-                coordinator.lastAudioHighlight != audioPlaybackHighlightTime ||
                 structureChanged ||
                 liveInkChanged
             )
@@ -536,7 +537,6 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             coordinator.lastSelectedIDs = selectedStrokeIDs
             coordinator.lastTranslation = selectedStrokeTranslation
             coordinator.lastViewport = viewportExternal
-            coordinator.lastAudioHighlight = audioPlaybackHighlightTime
 
             renderer.isDarkPaper = isPaperDark
             renderer.isNativeDarkPaper = isPaperDark
@@ -547,12 +547,12 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             if !canvas.isActivelyDraggingLasso {
                 renderer.selectedStrokeTranslation = selectedStrokeTranslation
             }
-            renderer.audioPlaybackHighlightTime = audioPlaybackHighlightTime
+            coordinator.syncPlaybackSubscription(isPlaying: isAudioPlaying, clock: audioClock, canvas: canvas)
             if !canvas.isActivelyNavigating {
                 if renderer.viewport != viewportExternal {
                     renderer.viewport = canvas.clampedViewport(viewportExternal)
                 }
-                if needsRedraw || audioPlaybackHighlightTime != nil {
+                if needsRedraw {
                     canvas.mtkView.setNeedsDisplay()
                 }
             } else if needsRedraw && strokeCountChanged {
@@ -574,7 +574,8 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         var lastSelectedIDs: Set<UUID> = []
         var lastTranslation: Vec2 = .zero
         var lastViewport: CanvasViewportTransform = CanvasViewportTransform()
-        var lastAudioHighlight: Double? = nil
+        var playbackClockCancellable: AnyCancellable?
+        weak var subscribedClock: AudioSyncClock?
         var lastStructureNonce: Int = 0
         var lastLiveInkNonce: Int = 0
         var lastCachedPagesDocID: UUID?
@@ -586,6 +587,33 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
 
         init(parent: InkCanvasViewRepresentable) {
             self.parent = parent
+        }
+
+        func syncPlaybackSubscription(isPlaying: Bool, clock: AudioSyncClock?, canvas: InkCanvasView) {
+            guard isPlaying, let clock else {
+                playbackClockCancellable?.cancel()
+                playbackClockCancellable = nil
+                subscribedClock = nil
+                if canvas.renderer?.audioPlaybackHighlightTime != nil {
+                    canvas.renderer?.audioPlaybackHighlightTime = nil
+                    canvas.mtkView.setNeedsDisplay()
+                }
+                return
+            }
+            if playbackClockCancellable != nil && subscribedClock === clock {
+                return
+            }
+            subscribedClock = clock
+            canvas.renderer?.audioPlaybackHighlightTime = clock.currentTimeSeconds
+            playbackClockCancellable = clock.$currentTimeSeconds.sink { [weak canvas] time in
+                Task { @MainActor [weak canvas] in
+                    guard let canvas, let renderer = canvas.renderer else { return }
+                    if abs((renderer.audioPlaybackHighlightTime ?? -1.0) - time) >= 0.05 {
+                        renderer.audioPlaybackHighlightTime = time
+                        canvas.mtkView.setNeedsDisplay()
+                    }
+                }
+            }
         }
 
         func strokes(in visibleRect: RectD) -> [InkStroke] {
