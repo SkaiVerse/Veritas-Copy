@@ -255,6 +255,11 @@ extension VeritasCanvasPaneView {
 
     func handlePaneDisappear() {
         VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        stagedLiveDocument = nil
+        liveChildTextBoxTransforms.removeAll()
+        liveShapeCustomVertices = nil
+        stickerRotateBaseShapes = []
+        stickerRotateBaseTextBoxes = []
         // Only persist when this pane still owns the document it appeared with: during a
         // split-side swap (or a note replacement) the binding already points at the
         // incoming note, and writing this pane's stale viewport would reset that note's
@@ -688,9 +693,9 @@ extension VeritasCanvasPaneView {
                 insertSpaceUndoMarker = undoStack.count - 1
             }
             insertSpaceDidMutate = true
-            // Non-ink elements move via the document; ink is offset live through the Metal
-            // renderer and baked in on release.
-            document = insertSpaceAppliedDocument(
+            // Non-ink elements preview into the pane-local staged document and ink offsets
+            // via Metal; both commit cleanly to `document` once on release.
+            stagedLiveDocument = insertSpaceAppliedDocument(
                 base: base,
                 axis: dragAxis,
                 linePos: startLinePos,
@@ -701,7 +706,7 @@ extension VeritasCanvasPaneView {
         } else if insertSpaceDidPushUndo {
             // Dragged back to the exact origin: return to the clean pre-drag base.
             insertSpaceDidMutate = false
-            document = base
+            stagedLiveDocument = nil
             insertSpaceLiveStrokeDelta = .zero
         }
     }
@@ -769,6 +774,7 @@ extension VeritasCanvasPaneView {
         insertSpaceDragAnchorPos = nil
         insertSpaceDragStartLinePos = nil
         insertSpaceDragBaseDocument = nil
+        stagedLiveDocument = nil
         insertSpaceShiftedStrokeIDs = nil
         insertSpaceLiveStrokeDelta = nil
         insertSpaceDidPushUndo = false
@@ -3354,6 +3360,7 @@ extension VeritasCanvasPaneView {
                                 case "pdf": return "doc.richtext"
                                 case "handwriting": return "scribble.variable"
                                 case "image": return "photo"
+                                case "media": return "play.circle.fill"
                                 default: return "text.alignleft"
                                 }
                             }()
@@ -3571,7 +3578,11 @@ extension VeritasCanvasPaneView {
         committedLassoBoundsOverride = nil
         liveStickerTransform = nil
         stickerRotateStartAngle = nil
-        stickerRotateBaseDocument = nil
+        stickerRotateBaseShapes = []
+        stickerRotateBaseTextBoxes = []
+        liveChildTextBoxTransforms.removeAll()
+        stagedLiveDocument = nil
+        liveShapeCustomVertices = nil
         stickerRotateAttachedStrokes = []
         liveWhiteboardPDFRect = nil
         pdfRotateStartAngle = nil
@@ -4999,6 +5010,10 @@ extension VeritasCanvasPaneView {
                 }
                 document.shapes[idx].rect = targetRect
                 document.shapes[idx].rotation = fin.rotation
+                if let liveVerts = liveShapeCustomVertices, liveVerts.id == shapeID {
+                    document.shapes[idx].customVertices = liveVerts.vertices
+                }
+                liveShapeCustomVertices = nil
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &document.shapes[idx],
                     in: document.stickers,
@@ -5023,6 +5038,7 @@ extension VeritasCanvasPaneView {
         }
         shapeDragStartRect = nil
         shapeDragStartVertices = nil
+        liveShapeCustomVertices = nil
         shapeRotateStartAngle = nil
         if liveShapeTransform?.id == shapeID {
             liveShapeTransform = nil
@@ -6929,6 +6945,7 @@ extension VeritasCanvasPaneView {
         showShapeActionStrokePopover = false
         shapeDragStartRect = nil
         shapeDragStartVertices = nil
+        liveShapeCustomVertices = nil
         shapeRotateStartAngle = nil
         arrowDragStart = nil
         selectedShapeID = shape.id
@@ -7820,10 +7837,11 @@ extension VeritasCanvasPaneView {
 
     @ViewBuilder
     var whiteboardPDFOverlaysLayer: some View {
+        let renderDoc = displayDocument
         ZStack(alignment: .topLeading) {
             Color.clear.allowsHitTesting(false)
-            if document.layoutMode == .whiteboard {
-            ForEach(document.pages.filter { $0.pdfAssetFilename != nil }, id: \.id) { page in
+            if renderDoc.layoutMode == .whiteboard {
+            ForEach(renderDoc.pages.filter { $0.pdfAssetFilename != nil }, id: \.id) { page in
                 let isSel = (selectedWhiteboardPDFPageID == page.id)
                 let committed = committedWhiteboardPDFOverrides[page.id]
                 let liveOv = (liveWhiteboardPDFRect?.id == page.id) ? liveWhiteboardPDFRect : nil
@@ -8401,11 +8419,7 @@ extension VeritasCanvasPaneView {
             tx.disablesAnimations = true
             withTransaction(tx) {
                 document.stickers[idx].rotation = finalAngle
-                // When a base snapshot exists the live preview already rotated the children in
-                // place this gesture; only apply the (still missing) rotation when there was no
-                // preview (e.g. a tap-only flick that never fired onChanged).
-                if stickerRotateBaseDocument == nil,
-                   isPaperCanvasSticker(document.stickers[idx]),
+                if isPaperCanvasSticker(document.stickers[idx]),
                    abs(deltaAngle) > 1e-4 {
                     if rotateStickerAttachedChildren(
                         in: &document,
@@ -8416,6 +8430,12 @@ extension VeritasCanvasPaneView {
                         spatialIndex.rebuild(from: document.strokes)
                     }
                 }
+                for sh in stickerRotateBaseShapes {
+                    if let cur = document.shapes.first(where: { $0.id == sh.id }) {
+                        lassoCommittedShapeOverrides[sh.id] = cur
+                    }
+                }
+                liveChildTextBoxTransforms.removeAll()
                 UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
                 document.modifiedAt = Date()
             }
@@ -8425,7 +8445,8 @@ extension VeritasCanvasPaneView {
             onSaveDocument(document)
         }
         stickerRotateStartAngle = nil
-        stickerRotateBaseDocument = nil
+        stickerRotateBaseShapes = []
+        stickerRotateBaseTextBoxes = []
         stickerRotateAttachedStrokes = []
         stickerRotateLiveAngle = nil
         DispatchQueue.main.async {

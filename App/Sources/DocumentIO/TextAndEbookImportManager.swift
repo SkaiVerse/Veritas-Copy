@@ -135,8 +135,11 @@ enum TextAndEbookImportManager {
         let maxAnchor = max(0, (plain as NSString).length)
         for anchor in imageAnchors {
             guard let parsedImage = parsed.images.first(where: { $0.id == anchor.id }) else { continue }
-            guard let uiImage = UIImage(data: parsedImage.data) else { continue }
-            let filename = try store.importDeduplicatedAssetDataOrThrow(parsedImage.data, fileExtension: parsedImage.fileExtension)
+            guard let uiImage = PDFAndExportManager.downsampledImage(data: parsedImage.data, maxPixelEdge: 2048.0) else { continue }
+            let prepared = PDFAndExportManager.preparedImageAssetData(from: uiImage, maxPixelEdge: 2048.0)
+            let assetBytes = prepared?.data ?? parsedImage.data
+            let assetExt = prepared?.fileExtension ?? parsedImage.fileExtension
+            let filename = try store.importDeduplicatedAssetDataOrThrow(assetBytes, fileExtension: assetExt)
             let width = min(max(160.0, 320.0), max(160.0, Double(uiImage.size.width)))
             let aspect = uiImage.size.width > 1 ? Double(uiImage.size.height) / Double(uiImage.size.width) : 0.75
             let height = min(max(80.0, width * aspect), 420.0)
@@ -306,9 +309,10 @@ enum TextAndEbookImportManager {
         var coverExt: String? = nil
         if let coverID = parsed.coverImageID,
            let cover = parsed.images.first(where: { $0.id == coverID }),
-           UIImage(data: cover.data) != nil {
-            coverData = cover.data
-            coverExt = cover.fileExtension
+           let coverImage = PDFAndExportManager.downsampledImage(data: cover.data, maxPixelEdge: 2048.0) {
+            let preparedCover = PDFAndExportManager.preparedImageAssetData(from: coverImage, maxPixelEdge: 2048.0)
+            coverData = preparedCover?.data ?? cover.data
+            coverExt = preparedCover?.fileExtension ?? cover.fileExtension
         }
         return PreparedBookPDF(
             title: title,
@@ -512,13 +516,14 @@ enum TextAndEbookImportManager {
             }
 
             for slideImage in slide.images {
-                guard let uiImage = UIImage(data: slideImage.image.data) else { continue }
+                guard let uiImage = PDFAndExportManager.downsampledImage(data: slideImage.image.data, maxPixelEdge: 2048.0) else { continue }
                 guard uiImage.size.width > 0, uiImage.size.height > 0 else { continue }
                 let rect = clamp(slideImage.frame, pageWidth: width, pageHeight: height)
                 guard rect.width > 8, rect.height > 8 else { continue }
+                let preparedSlide = PDFAndExportManager.preparedImageAssetData(from: uiImage, maxPixelEdge: 2048.0)
                 let filename = try store.importDeduplicatedAssetDataOrThrow(
-                    slideImage.image.data,
-                    fileExtension: slideImage.image.fileExtension
+                    preparedSlide?.data ?? slideImage.image.data,
+                    fileExtension: preparedSlide?.fileExtension ?? slideImage.image.fileExtension
                 )
                 images.append(VeritasImageObject(
                     assetFilename: filename,

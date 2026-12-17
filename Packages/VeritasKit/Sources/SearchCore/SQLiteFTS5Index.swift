@@ -112,6 +112,8 @@ public final class SQLiteFTS5Index {
             signature TEXT NOT NULL DEFAULT '',
             PRIMARY KEY (note_id, page_index, source_type)
         );
+        CREATE INDEX IF NOT EXISTS idx_indexed_page_state_note_page
+            ON indexed_page_state(note_id, page_index);
         """
         try execute(stateSQL)
     }
@@ -302,20 +304,27 @@ public final class SQLiteFTS5Index {
 
     public func removeNote(noteID: UUID) throws {
         try queue.sync {
-            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-            let sql = "DELETE FROM search_fts WHERE note_id = ?;"
-            var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
-            defer { sqlite3_finalize(stmt) }
-            sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, transient)
-            sqlite3_step(stmt)
+            try execute("BEGIN IMMEDIATE TRANSACTION;")
+            do {
+                let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+                let sql = "DELETE FROM search_fts WHERE note_id = ?;"
+                var stmt: OpaquePointer?
+                guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
+                defer { sqlite3_finalize(stmt) }
+                sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, transient)
+                if sqlite3_step(stmt) != SQLITE_DONE { throw lastError() }
 
-            let stateSQL = "DELETE FROM indexed_page_state WHERE note_id = ?;"
-            var stateStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
-                defer { sqlite3_finalize(stateStmt) }
-                sqlite3_bind_text(stateStmt, 1, noteID.uuidString, -1, transient)
-                sqlite3_step(stateStmt)
+                let stateSQL = "DELETE FROM indexed_page_state WHERE note_id = ?;"
+                var stateStmt: OpaquePointer?
+                if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
+                    defer { sqlite3_finalize(stateStmt) }
+                    sqlite3_bind_text(stateStmt, 1, noteID.uuidString, -1, transient)
+                    if sqlite3_step(stateStmt) != SQLITE_DONE { throw lastError() }
+                }
+                try execute("COMMIT TRANSACTION;")
+            } catch {
+                try? execute("ROLLBACK TRANSACTION;")
+                throw error
             }
         }
     }
@@ -325,34 +334,57 @@ public final class SQLiteFTS5Index {
     /// stop surfacing in search results.
     public func removePages(from noteID: UUID, startingAt startPageIndex: Int) throws {
         try queue.sync {
-            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-            let sql = "DELETE FROM search_fts WHERE note_id = ? AND page_index >= ?;"
-            var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
-            defer { sqlite3_finalize(stmt) }
-            sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, transient)
-            sqlite3_bind_int(stmt, 2, Int32(startPageIndex))
-            sqlite3_step(stmt)
+            try execute("BEGIN IMMEDIATE TRANSACTION;")
+            do {
+                let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+                let sql = "DELETE FROM search_fts WHERE note_id = ? AND page_index >= ?;"
+                var stmt: OpaquePointer?
+                guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
+                defer { sqlite3_finalize(stmt) }
+                sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, transient)
+                sqlite3_bind_int(stmt, 2, Int32(startPageIndex))
+                if sqlite3_step(stmt) != SQLITE_DONE { throw lastError() }
 
-            let stateSQL = "DELETE FROM indexed_page_state WHERE note_id = ? AND page_index >= ?;"
-            var stateStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
-                defer { sqlite3_finalize(stateStmt) }
-                sqlite3_bind_text(stateStmt, 1, noteID.uuidString, -1, transient)
-                sqlite3_bind_int(stateStmt, 2, Int32(startPageIndex))
-                sqlite3_step(stateStmt)
+                let stateSQL = "DELETE FROM indexed_page_state WHERE note_id = ? AND page_index >= ?;"
+                var stateStmt: OpaquePointer?
+                if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
+                    defer { sqlite3_finalize(stateStmt) }
+                    sqlite3_bind_text(stateStmt, 1, noteID.uuidString, -1, transient)
+                    sqlite3_bind_int(stateStmt, 2, Int32(startPageIndex))
+                    if sqlite3_step(stateStmt) != SQLITE_DONE { throw lastError() }
+                }
+                try execute("COMMIT TRANSACTION;")
+            } catch {
+                try? execute("ROLLBACK TRANSACTION;")
+                throw error
             }
         }
     }
 
-    /// Returns distinct `(note_id, page_index, source_type)` combinations currently stored in FTS5.
+    /// Returns distinct `(note_id, page_index, source_type)` combinations currently tracked.
+    /// Prefers the B-tree indexed `indexed_page_state` table to avoid full FTS5 table scans.
     public func allIndexedPageSources() throws -> [IndexedPageSourceKey] {
         try queue.sync {
+            let stateSQL = "SELECT note_id, page_index, source_type FROM indexed_page_state;"
+            var stateStmt: OpaquePointer?
+            var results: [IndexedPageSourceKey] = []
+            if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
+                defer { sqlite3_finalize(stateStmt) }
+                while sqlite3_step(stateStmt) == SQLITE_ROW {
+                    guard let idPtr = sqlite3_column_text(stateStmt, 0) else { continue }
+                    let noteIDStr = String(cString: idPtr)
+                    let pageIdx = Int(sqlite3_column_int(stateStmt, 1))
+                    let srcType = sqlite3_column_text(stateStmt, 2).map { String(cString: $0) } ?? ""
+                    results.append(IndexedPageSourceKey(noteIDString: noteIDStr, pageIndex: pageIdx, sourceType: srcType))
+                }
+            }
+            if !results.isEmpty {
+                return results
+            }
             let sql = "SELECT DISTINCT note_id, page_index, source_type FROM search_fts;"
             var stmt: OpaquePointer?
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
             defer { sqlite3_finalize(stmt) }
-            var results: [IndexedPageSourceKey] = []
             while sqlite3_step(stmt) == SQLITE_ROW {
                 guard let idPtr = sqlite3_column_text(stmt, 0) else { continue }
                 let noteIDStr = String(cString: idPtr)
@@ -626,6 +658,7 @@ public final class SQLiteFTS5Index {
 
     private func collectHits(from stmt: OpaquePointer?) -> [HandwritingSearchHit] {
         var hits: [HandwritingSearchHit] = []
+        var countsBySignature: [String: Int] = [:]
         while sqlite3_step(stmt) == SQLITE_ROW {
             guard let idStr = sqlite3_column_text(stmt, 0).map({ String(cString: $0) }),
                   let noteID = UUID(uuidString: idStr) else { continue }
@@ -638,16 +671,50 @@ public final class SQLiteFTS5Index {
             let src = sqlite3_column_text(stmt, 7).map { String(cString: $0) } ?? "handwriting"
             let text = sqlite3_column_text(stmt, 8).map { String(cString: $0) } ?? ""
 
+            let normRect = RectD(x: nx, y: ny, width: nw, height: nh)
+            let sig = "\(idStr)|\(pageIdx)|\(src)|\(nx.bitPattern)|\(ny.bitPattern)|\(nw.bitPattern)|\(nh.bitPattern)|\(text)"
+            let occurrence = countsBySignature[sig, default: 0]
+            countsBySignature[sig] = occurrence + 1
+            let stableID = Self.deterministicHitID(signature: "\(sig)|\(occurrence)")
+
             hits.append(HandwritingSearchHit(
+                id: stableID,
                 noteID: noteID,
                 noteTitle: title,
                 pageIndex: pageIdx,
-                normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh),
+                normalizedRect: normRect,
                 matchedText: text,
                 sourceType: src
             ))
         }
         return hits
+    }
+
+    /// Produces a stable RFC-4122-shaped UUID from two independent 64-bit FNV-1a passes so live
+    /// search result lists keep stable SwiftUI `Identifiable` IDs across unchanged rows.
+    private static func deterministicHitID(signature: String) -> UUID {
+        let bytes = Array(signature.utf8)
+        var h1: UInt64 = 14_695_981_039_346_656_037
+        var h2: UInt64 = 7_809_847_782_465_536_327
+        for b in bytes {
+            h1 ^= UInt64(b)
+            h1 &*= 1_099_511_628_211
+            h2 &*= 1_099_511_628_211
+            h2 ^= UInt64(b) &+ 0x9E37_79B9_7F4A_7C15
+        }
+        var raw = (
+            UInt8((h1 >> 56) & 0xFF), UInt8((h1 >> 48) & 0xFF),
+            UInt8((h1 >> 40) & 0xFF), UInt8((h1 >> 32) & 0xFF),
+            UInt8((h1 >> 24) & 0xFF), UInt8((h1 >> 16) & 0xFF),
+            UInt8(((h1 >> 8) & 0x0F) | 0x40), UInt8(h1 & 0xFF),
+            UInt8(((h2 >> 56) & 0x3F) | 0x80), UInt8((h2 >> 48) & 0xFF),
+            UInt8((h2 >> 40) & 0xFF), UInt8((h2 >> 32) & 0xFF),
+            UInt8((h2 >> 24) & 0xFF), UInt8((h2 >> 16) & 0xFF),
+            UInt8((h2 >> 8) & 0xFF), UInt8(h2 & 0xFF)
+        )
+        return withUnsafePointer(to: &raw) { ptr in
+            UUID(uuid: ptr.pointee)
+        }
     }
 
     private static func buildFTS5PrefixQuery(_ raw: String) -> String {

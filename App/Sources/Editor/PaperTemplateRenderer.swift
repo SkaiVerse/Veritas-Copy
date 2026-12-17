@@ -711,44 +711,14 @@ public struct PaperCanvasUnderlayView: View, Equatable {
 
     // MARK: - Embedded Photos & Scanned Document Images
 
-    private static let imageCache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        c.countLimit = 48
-        c.totalCostLimit = 64 * 1024 * 1024
-        return c
-    }()
+    private static var imageCache: NSCache<NSString, UIImage> { PDFAndExportManager.sharedImageCache }
 
     private static func decodedImageByteCost(_ image: UIImage) -> Int {
-        if let cg = image.cgImage {
-            return max(1, cg.bytesPerRow * cg.height)
-        }
-        let w = Int((image.size.width * image.scale).rounded())
-        let h = Int((image.size.height * image.scale).rounded())
-        return max(1, w * h * 4)
+        PDFAndExportManager.decodedImageByteCost(image)
     }
 
     private static func loadBoundedCanvasImage(at url: URL, maxPixelDimension: CGFloat = 1800.0) -> UIImage? {
-        let sourceOpts: [CFString: Any] = [kCGImageSourceShouldCache: false]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOpts as CFDictionary) else {
-            return UIImage(contentsOfFile: url.path)
-        }
-        var targetMax = maxPixelDimension
-        if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let pxW = props[kCGImagePropertyPixelWidth] as? CGFloat,
-           let pxH = props[kCGImagePropertyPixelHeight] as? CGFloat,
-           max(pxW, pxH) > 0 {
-            targetMax = min(maxPixelDimension, max(pxW, pxH))
-        }
-        let thumbOpts: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: targetMax
-        ]
-        if let cgImg = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOpts as CFDictionary) {
-            return UIImage(cgImage: cgImg)
-        }
-        return UIImage(contentsOfFile: url.path)
+        PDFAndExportManager.downsampledImage(at: url, maxPixelEdge: maxPixelDimension)
     }
 
     private func drawSingleEmbeddedImage(
@@ -781,17 +751,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
         }
 
         let fileURL = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
-        let cacheKey = fileURL.path as NSString
-        let uiImage: UIImage?
-        if let cached = Self.imageCache.object(forKey: cacheKey) {
-            uiImage = cached
-        } else if let loaded = Self.loadBoundedCanvasImage(at: fileURL) {
-            Self.imageCache.setObject(loaded, forKey: cacheKey, cost: Self.decodedImageByteCost(loaded))
-            uiImage = loaded
-        } else {
-            uiImage = nil
-        }
-        guard let uiImage else { return }
+        guard let uiImage = PDFAndExportManager.cachedDownsampledImage(at: fileURL, maxPixelEdge: 1800.0) else { return }
 
         ctx.drawLayer { layer in
             if abs(effRot) > 1e-4 {
@@ -840,11 +800,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
             let candidateURLs = [resolvedDir, stickersDirectory?.appendingPathComponent(customFile)].compactMap { $0 }
             var found: UIImage?
             for url in candidateURLs {
-                let key = url.path as NSString
-                if let cached = Self.imageCache.object(forKey: key) {
-                    found = cached; break
-                } else if let loaded = Self.loadBoundedCanvasImage(at: url) {
-                    Self.imageCache.setObject(loaded, forKey: key, cost: Self.decodedImageByteCost(loaded))
+                if let loaded = PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 1800.0) {
                     found = loaded; break
                 }
             }

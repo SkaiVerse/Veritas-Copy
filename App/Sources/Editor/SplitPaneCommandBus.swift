@@ -182,16 +182,18 @@ func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
     // would trim a 250-step stack down to ~25 entries on stroke-heavy notes.
     let fixedBytes = 8_192
     let strokeBytes = document.strokes.count * MemoryLayout<InkStroke>.stride
-    let pageBytes = document.pages.count * 192
-    let shapeBytes = document.shapes.count * 256
-    let textBoxBytes = document.textBoxes.count * 160
-    let imageBytes = document.images.count * 160
-    let stickerBytes = document.stickers.count * 160
-    let mediaBytes = document.mediaEmbeds.count * 160
-    let tableBytes = document.tables.count * 384
-    let mindMapBytes = document.mindMaps.count * 384
-    let pinBytes = document.pins.count * 128
-    let tapeBytes = document.tapes.count * 192
+    let pageBytes = document.pages.count * MemoryLayout<VeritasPage>.stride
+    let shapeBytes = document.shapes.count * MemoryLayout<ShapeObject>.stride
+    let textBoxBytes = document.textBoxes.count * MemoryLayout<NoteTextBox>.stride
+    let imageBytes = document.images.count * MemoryLayout<VeritasImageObject>.stride
+    let stickerBytes = document.stickers.count * MemoryLayout<StickerObject>.stride
+    let mediaBytes = document.mediaEmbeds.count * MemoryLayout<MediaEmbedObject>.stride
+    let tableCellBytes = document.tables.reduce(0) { $0 + $1.cells.count * MemoryLayout<VeritasTableCell>.stride }
+    let tableBytes = document.tables.count * MemoryLayout<VeritasTableObject>.stride + tableCellBytes
+    let mindMapNodeBytes = document.mindMaps.reduce(0) { $0 + $1.nodes.count * MemoryLayout<VeritasMindMapNode>.stride }
+    let mindMapBytes = document.mindMaps.count * MemoryLayout<VeritasMindMapObject>.stride + mindMapNodeBytes
+    let pinBytes = document.pins.count * MemoryLayout<VeritasPinObject>.stride
+    let tapeBytes = document.tapes.count * MemoryLayout<TapeStrip>.stride
     return fixedBytes
         + strokeBytes
         + pageBytes

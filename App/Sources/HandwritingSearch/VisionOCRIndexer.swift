@@ -138,22 +138,20 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         return sinceActivity < Self.idleResumeSeconds
     }
 
-    /// Blocks the background indexing queue until the writing idle window has elapsed, then
-    /// enforces the minimum spacing between two page indexes. `maxWait` bounds the pause so a
-    /// broken activity bracket can never park the queue forever.
-    private func waitForIndexableWindow(maxWait: TimeInterval = 90.0) {
-        let deadline = Date().addingTimeInterval(maxWait)
-        while shouldPauseForWriting() {
-            if Date() >= deadline { break }
-            Thread.sleep(forTimeInterval: 0.15)
+    /// Returns a non-blocking reschedule delay if writing activity or the inter-page cooldown
+    /// is active so `queue` is never blocked with `Thread.sleep`.
+    private func deferredDelayForIndexableWindow() -> TimeInterval? {
+        if shouldPauseForWriting() {
+            return 0.25
         }
         let minGap = max(0, Self.minimumInterPageSeconds)
         if minGap > 0 {
             let elapsed = Date().timeIntervalSince(lastPageIndexedAt)
             if elapsed < minGap {
-                Thread.sleep(forTimeInterval: minGap - elapsed)
+                return max(0.05, minGap - elapsed)
             }
         }
+        return nil
     }
 
     public init() {
@@ -190,6 +188,8 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
+    private var priorityRetryScheduled = false
+
     private func enqueuePriorityIncremental(document: VeritasDocument, pageIndex: Int, key: String) {
         priorityIncrementalLock.lock()
         if pendingIncrementalByKey[key] == nil {
@@ -215,8 +215,34 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         return nil
     }
 
+    private func schedulePriorityRetry(after delay: TimeInterval) {
+        priorityIncrementalLock.lock()
+        let alreadyScheduled = priorityRetryScheduled
+        if !alreadyScheduled { priorityRetryScheduled = true }
+        priorityIncrementalLock.unlock()
+        guard !alreadyScheduled else { return }
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            self.priorityIncrementalLock.lock()
+            self.priorityRetryScheduled = false
+            self.priorityIncrementalLock.unlock()
+            self.drainPriorityIncrementalWork()
+        }
+    }
+
     private func drainPriorityIncrementalWork() {
         while let next = popNextPriorityIncremental() {
+            if let delay = deferredDelayForIndexableWindow() {
+                priorityIncrementalLock.lock()
+                let key = "\(next.document.id.uuidString)_\(next.pageIndex)"
+                if pendingIncrementalByKey[key] == nil {
+                    pendingIncrementalOrder.insert(key, at: 0)
+                }
+                pendingIncrementalByKey[key] = next
+                priorityIncrementalLock.unlock()
+                schedulePriorityRetry(after: delay)
+                return
+            }
             indexPageNow(
                 document: next.document,
                 pageIndex: next.pageIndex,
@@ -231,7 +257,6 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
             self.fullIndexGenerationByNote[document.id] = token
-            let totalPages = document.pages.count
             // Priority 1: by default do NOT wipe the note's rows first. A wipe reset every
             // PDF page's `hasIndexedSourceType` flag, so each full pass re-ran Vision OCR on
             // all 300+ pages — repeatedly, on every pane appear/disappear. `indexPageNow`
@@ -241,23 +266,53 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             if !Self.skipsRedundantFullReindex {
                 try? self.ftsIndex?.removeNote(noteID: document.id)
             }
-            for idx in 0..<totalPages {
-                if self.fullIndexGenerationByNote[document.id] != token { return }
-                // Yield between pages so freshly written handwriting always indexes ahead of
-                // long background PDF passes.
-                self.drainPriorityIncrementalWork()
-                let didExpensive = self.indexPageNow(document: document, pageIndex: idx, forcePDFReindex: false)
-                if totalPages > 12 && (didExpensive || idx % 32 == 31) {
-                    Thread.sleep(forTimeInterval: 0.008)
+            self.stepFullDocumentIndex(document: document, pageIndex: 0, token: token)
+        }
+    }
+
+    private func stepFullDocumentIndex(document: VeritasDocument, pageIndex: Int, token: UUID) {
+        guard fullIndexGenerationByNote[document.id] == token else { return }
+        let totalPages = document.pages.count
+        var idx = pageIndex
+        var batchCount = 0
+        while idx < totalPages {
+            guard fullIndexGenerationByNote[document.id] == token else { return }
+            drainPriorityIncrementalWork()
+            if pageNeedsExpensiveWindowWait(document: document, pageIndex: idx),
+               let delay = deferredDelayForIndexableWindow() {
+                queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    self?.stepFullDocumentIndex(document: document, pageIndex: idx, token: token)
                 }
+                return
             }
-            if Self.skipsRedundantFullReindex,
-               self.fullIndexGenerationByNote[document.id] == token {
-                // Drop rows for pages past the (possibly shrunken) end so deleted PDF pages
-                // never linger in search.
-                try? self.ftsIndex?.removePages(from: document.id, startingAt: totalPages)
+            let didExpensive = indexPageNow(document: document, pageIndex: idx, forcePDFReindex: false)
+            idx += 1
+            batchCount += 1
+            if totalPages > 12 && (didExpensive || batchCount >= 16) {
+                let nextIdx = idx
+                let stepDelay: TimeInterval = didExpensive ? max(0.012, Self.minimumInterPageSeconds) : 0.008
+                queue.asyncAfter(deadline: .now() + stepDelay) { [weak self] in
+                    self?.stepFullDocumentIndex(document: document, pageIndex: nextIdx, token: token)
+                }
+                return
             }
         }
+        if Self.skipsRedundantFullReindex,
+           fullIndexGenerationByNote[document.id] == token {
+            // Drop rows for pages past the (possibly shrunken) end so deleted PDF pages
+            // never linger in search.
+            try? ftsIndex?.removePages(from: document.id, startingAt: totalPages)
+        }
+    }
+
+    private func pageNeedsExpensiveWindowWait(document: VeritasDocument, pageIndex: Int) -> Bool {
+        guard pageIndex < document.pages.count else { return false }
+        let page = document.pages[pageIndex]
+        if page.pdfAssetFilename != nil,
+           !(ftsIndex?.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "pdf") ?? false) {
+            return true
+        }
+        return false
     }
 
     /// Updates the live set of non-deleted note IDs so `search(...)` never returns
@@ -546,6 +601,46 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             sourceType: "typed",
             pageSnippets: pageSnippets
         )
+        var mediaSnippets: [(pageIndex: Int, snippets: [RecognizedPageSnippet])] = []
+        for pIdx in 0..<pageCount {
+            let page = document.pages.indices.contains(pIdx)
+                ? document.pages[pIdx]
+                : VeritasPage(index: pIdx)
+            let originY = pageOriginY(for: pIdx, in: document)
+            let snips = Self.mediaTitleSnippets(for: document, pageIndex: pIdx, pageOriginY: originY, page: page)
+            if !snips.isEmpty {
+                mediaSnippets.append((pageIndex: pIdx, snippets: snips))
+            }
+        }
+        try? ftsIndex.replaceNoteSourceType(
+            noteID: document.id,
+            noteTitle: document.title,
+            sourceType: "media",
+            pageSnippets: mediaSnippets
+        )
+    }
+
+    private static func mediaTitleSnippets(
+        for document: VeritasDocument,
+        pageIndex: Int,
+        pageOriginY: Double,
+        page: VeritasPage
+    ) -> [RecognizedPageSnippet] {
+        let isWhiteboard = (document.layoutMode == .whiteboard)
+        let pageW = max(page.width, 1.0)
+        let pageH = max(page.height, 1.0)
+        var snippets: [RecognizedPageSnippet] = []
+        for embed in document.mediaEmbeds where (isWhiteboard ? (pageIndex == 0) : (embed.pageIndex == pageIndex)) {
+            let titleText = embed.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !titleText.isEmpty else { continue }
+            let localY = embed.rect.y - pageOriginY
+            let nx = max(0.0, min(0.98, embed.rect.x / pageW))
+            let ny = max(0.0, min(0.98, localY / pageH))
+            let nw = max(0.04, min(1.0 - nx, embed.rect.width / pageW))
+            let nh = max(0.04, min(1.0 - ny, embed.rect.height / pageH))
+            snippets.append(RecognizedPageSnippet(text: titleText, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "media"))
+        }
+        return snippets
     }
 
     private static func typedSnippets(
@@ -594,17 +689,6 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             if !joined.isEmpty {
                 snippets.append(RecognizedPageSnippet(text: joined, normalizedRect: RectD(x: 0.1, y: 0.1, width: 0.8, height: 0.8), sourceType: "typed"))
             }
-        }
-
-        for embed in document.mediaEmbeds where effectivePageIdx(embed.pageIndex) {
-            let titleText = embed.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !titleText.isEmpty else { continue }
-            let localY = embed.rect.y - pageOriginY
-            let nx = max(0.0, min(0.98, embed.rect.x / pageW))
-            let ny = max(0.0, min(0.98, localY / pageH))
-            let nw = max(0.04, min(1.0 - nx, embed.rect.width / pageW))
-            let nh = max(0.04, min(1.0 - ny, embed.rect.height / pageH))
-            snippets.append(RecognizedPageSnippet(text: titleText, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "typed"))
         }
 
         for pin in document.pins where effectivePageIdx(pin.pageIndex) {
@@ -713,24 +797,37 @@ public final class VisionOCRIndexer: @unchecked Sendable {
 
         let hasTypedOrImageContent = !pageTexts.isEmpty || !pageImages.isEmpty || !pageTables.isEmpty || !pageMindMaps.isEmpty || !pageMediaEmbeds.isEmpty || !pagePins.isEmpty || hasTextDocBody
         if !shouldIndexPDF && !shouldIndexHandwriting && !hasTypedOrImageContent {
-            // Completely up-to-date page with nothing new to update; skip immediately
-            // without blocking on the writing window.
+            // Clear stale typed/media/image FTS5 rows if those elements were all removed,
+            // then return early without triggering Vision OCR work.
+            let staleTypes: Set<String> = ["typed", "media", "image"]
+            if ftsIndex.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "typed")
+                || ftsIndex.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "media")
+                || ftsIndex.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "image") {
+                try? ftsIndex.replacePageIndex(
+                    noteID: document.id,
+                    noteTitle: document.title,
+                    pageIndex: pageIndex,
+                    snippets: [],
+                    deletingOnlySourceTypes: staleTypes
+                )
+            }
             return false
         }
 
         let sp = VeritasTelemetry.shared.signposter.beginInterval("OCRPage")
         defer { VeritasTelemetry.shared.signposter.endInterval("OCRPage", sp) }
-        // Priority 1: park the queue while a stroke is in flight, resume only after the writing
-        // idle window. The inter-page rate cap is applied only after a page that actually ran
-        // Vision/PDF work (see `performedExpensiveWork`), so a cheap already-indexed page never
-        // throttles the queue and can never starve another note's indexing.
-        waitForIndexableWindow()
         var performedExpensiveWork = false
 
         var snippets: [RecognizedPageSnippet] = []
 
-        // 1. Index typed text boxes, rich body, tables, mind maps, media embed titles & pins
+        // 1. Index typed text boxes, rich body, tables, mind maps & pins, plus self-added media titles ("media")
         snippets.append(contentsOf: Self.typedSnippets(
+            for: document,
+            pageIndex: pageIndex,
+            pageOriginY: pageOriginY,
+            page: page
+        ))
+        snippets.append(contentsOf: Self.mediaTitleSnippets(
             for: document,
             pageIndex: pageIndex,
             pageOriginY: pageOriginY,
@@ -901,7 +998,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             )
         }
 
-        var deleteTypes: Set<String> = ["typed", "image"]
+        var deleteTypes: Set<String> = ["typed", "media", "image"]
         if shouldIndexPDF { deleteTypes.insert("pdf") }
         if shouldIndexHandwriting { deleteTypes.insert("handwriting") }
         try? ftsIndex.replacePageIndex(

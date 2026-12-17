@@ -50,6 +50,12 @@ private enum PagesReaderPDFCache {
         return c
     }()
 
+    static let rotatedSinglePages: NSCache<NSString, PDFDocument> = {
+        let c = NSCache<NSString, PDFDocument>()
+        c.countLimit = 24
+        return c
+    }()
+
     static func sourcePDF(forFilename filename: String, assetDirectory: URL) -> PDFDocument? {
         let url = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory)
         let key = url.path as NSString
@@ -61,8 +67,29 @@ private enum PagesReaderPDFCache {
         return opened
     }
 
-    static func nativePageKey(docID: UUID, pageIndex: Int, modifiedAt: Date) -> String {
-        "\(docID.uuidString)|\(pageIndex)|\(modifiedAt.timeIntervalSince1970)"
+    static func rotatedSinglePagePDF(
+        source: PDFDocument,
+        assetFilename: String,
+        pdfPageIndex: Int,
+        extraDegrees: Int
+    ) -> PDFDocument? {
+        let key = "\(assetFilename)|\(pdfPageIndex)|rot\(extraDegrees)" as NSString
+        if let cached = rotatedSinglePages.object(forKey: key) {
+            return cached
+        }
+        guard let page = source.page(at: pdfPageIndex),
+              let copied = page.copy() as? PDFPage else {
+            return nil
+        }
+        copied.rotation = ((copied.rotation + extraDegrees) % 360 + 360) % 360
+        let singleDoc = PDFDocument()
+        singleDoc.insert(copied, at: 0)
+        rotatedSinglePages.setObject(singleDoc, forKey: key)
+        return singleDoc
+    }
+
+    static func nativePageKey(docID: UUID, pageIndex: Int, rotationDegrees: Int = 0, modifiedAt: Date) -> String {
+        "\(docID.uuidString)|\(pageIndex)|rot\(rotationDegrees)|\(modifiedAt.timeIntervalSince1970)"
     }
 
     static func nativeSinglePagePDF(
@@ -73,7 +100,8 @@ private enum PagesReaderPDFCache {
         assetDirectory: URL,
         contentMatchesTheme: Bool
     ) -> PDFDocument? {
-        let key = nativePageKey(docID: docID, pageIndex: pageIndex, modifiedAt: modifiedAt)
+        let rot = (pageIndex >= 0 && pageIndex < document.pages.count) ? document.pages[pageIndex].rotationDegrees : 0
+        let key = nativePageKey(docID: docID, pageIndex: pageIndex, rotationDegrees: rot, modifiedAt: modifiedAt)
         if let cached = nativeSinglePages.object(forKey: key as NSString) {
             return cached
         }
@@ -2024,9 +2052,16 @@ struct PagesReaderOverlay: View {
                     Label("Copy Linked Excerpt", systemImage: "doc.on.clipboard")
                 }
             } label: {
-                Image(systemName: "arrow.up.right.doc.on.clipboard")
-                    .foregroundStyle(palette.accentBlue)
-                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
+                HStack(spacing: 4) {
+                    Image(systemName: "text.quote")
+                        .font(.system(size: 10, weight: .bold))
+                    Text("Excerpt")
+                        .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
+                }
+                .foregroundStyle(palette.accentBadgeForeground)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(palette.accentBadgeBackground, in: Capsule())
             }
             .help("Linked Excerpt")
 
@@ -2325,8 +2360,9 @@ private struct ReaderOverviewThumbnailCell: View {
                     )
             }
         }
-        .task(id: "\(document.id.uuidString)|\(pageIndex)|\(document.modifiedAt.timeIntervalSince1970)") {
-            let key = PagesReaderPDFCache.nativePageKey(docID: document.id, pageIndex: pageIndex, modifiedAt: document.modifiedAt)
+        .task(id: "\(document.id.uuidString)|\(pageIndex)|rot\((pageIndex >= 0 && pageIndex < document.pages.count) ? document.pages[pageIndex].rotationDegrees : 0)|\(document.modifiedAt.timeIntervalSince1970)") {
+            let rot = (pageIndex >= 0 && pageIndex < document.pages.count) ? document.pages[pageIndex].rotationDegrees : 0
+            let key = PagesReaderPDFCache.nativePageKey(docID: document.id, pageIndex: pageIndex, rotationDegrees: rot, modifiedAt: document.modifiedAt)
             if let cached = PagesReaderPDFCache.overviewThumbnails.object(forKey: key as NSString) {
                 thumbImage = cached
                 return
@@ -2353,17 +2389,22 @@ private struct ReaderOverviewThumbnailCell: View {
                             pageIndex: pdfIdx,
                             size: size
                         )
-                    } else if let nativePDF = PagesReaderPDFCache.nativeSinglePagePDF(
-                        docID: doc.id,
-                        pageIndex: idx,
-                        modifiedAt: doc.modifiedAt,
-                        document: doc,
-                        assetDirectory: dir,
-                        contentMatchesTheme: true
-                    ), let nativePage = nativePDF.page(at: 0) {
-                        img = nativePage.thumbnail(of: size, for: .cropBox)
                     } else {
-                        img = nil
+                        // Keep worker-thread `PDFDocument` completely isolated from the
+                        // main-thread `PagesReaderPDFCache.nativeSinglePages` cache.
+                        let data = PDFAndExportManager.renderSingleNativePagePDFData(
+                            pageIndex: idx,
+                            in: doc,
+                            assetDirectory: dir,
+                            contentMatchesTheme: true
+                        )
+                        if !data.isEmpty,
+                           let workerPDF = PDFDocument(data: data),
+                           let workerPage = workerPDF.page(at: 0) {
+                            img = workerPage.thumbnail(of: size, for: .cropBox)
+                        } else {
+                            img = nil
+                        }
                     }
                     if let img {
                         PagesReaderPDFCache.overviewThumbnails.setObject(img, forKey: key as NSString)
@@ -2659,22 +2700,42 @@ private final class ReaderSpreadContainerView: UIView {
         let page = document.pages[slotIdx]
         if let pdfName = page.pdfAssetFilename,
            let pdfIdx = page.pdfPageIndex,
-           let sourcePDF = PagesReaderPDFCache.sourcePDF(forFilename: pdfName, assetDirectory: assetDirectory),
-           let pdfPage = sourcePDF.page(at: pdfIdx) {
-            if pdfView.document !== sourcePDF {
-                pdfView.document = sourcePDF
+           let sourcePDF = PagesReaderPDFCache.sourcePDF(forFilename: pdfName, assetDirectory: assetDirectory) {
+            let extraRotation = ((page.rotationDegrees % 360) + 360) % 360
+            let targetDoc: PDFDocument?
+            let targetPage: PDFPage?
+            if extraRotation != 0,
+               let rotatedDoc = PagesReaderPDFCache.rotatedSinglePagePDF(
+                   source: sourcePDF,
+                   assetFilename: pdfName,
+                   pdfPageIndex: pdfIdx,
+                   extraDegrees: extraRotation
+               ),
+               let rotatedPage = rotatedDoc.page(at: 0) {
+                targetDoc = rotatedDoc
+                targetPage = rotatedPage
+            } else {
+                targetDoc = sourcePDF
+                targetPage = sourcePDF.page(at: pdfIdx)
             }
-            if pdfView.currentPage !== pdfPage {
-                pdfView.go(to: pdfPage)
-            }
-            if PDFAndExportManager.pageHasForegroundAnnotations(slotIdx, in: document) {
-                overlayView.update(
-                    document: document,
-                    pageIndex: slotIdx,
-                    assetDirectory: assetDirectory,
-                    contentMatchesTheme: true
-                )
-                overlayView.isHidden = false
+            if let displayDoc = targetDoc, let displayPage = targetPage {
+                if pdfView.document !== displayDoc {
+                    pdfView.document = displayDoc
+                }
+                if pdfView.currentPage !== displayPage {
+                    pdfView.go(to: displayPage)
+                }
+                if PDFAndExportManager.pageHasForegroundAnnotations(slotIdx, in: document) {
+                    overlayView.update(
+                        document: document,
+                        pageIndex: slotIdx,
+                        assetDirectory: assetDirectory,
+                        contentMatchesTheme: true
+                    )
+                    overlayView.isHidden = false
+                } else {
+                    overlayView.isHidden = true
+                }
             } else {
                 overlayView.isHidden = true
             }

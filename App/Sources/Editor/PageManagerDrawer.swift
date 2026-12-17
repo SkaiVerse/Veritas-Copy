@@ -538,7 +538,7 @@ public struct PageManagerDrawer: View {
                         }
                         ForEach(document.stickers) { st in
                             let stURL: URL? = st.customAssetFilename.flatMap { fn in
-                                let a = assetDirectory?.appendingPathComponent(fn)
+                                let a = assetDirectory.map { PDFAndExportManager.resolveAssetURL(filename: fn, assetDirectory: $0) }
                                 if let a, FileManager.default.fileExists(atPath: a.path) { return a }
                                 return stickersDirectory?.appendingPathComponent(fn)
                             }
@@ -564,8 +564,7 @@ public struct PageManagerDrawer: View {
                                     onPushUndo?()
                                     document.stickers.removeAll { $0.id == st.id }
                                     UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
-                                    document.modifiedAt = Date()
-                                    onSaveDocument?()
+                                    finishMutation()
                                 },
                                 onEditTag: {
                                     customTagDraft = ""
@@ -581,7 +580,7 @@ public struct PageManagerDrawer: View {
                         }
                         ForEach(document.mediaEmbeds) { emb in
                             let embURL = emb.thumbnailFilename.flatMap { fn in
-                                assetDirectory.map { $0.appendingPathComponent(fn) }
+                                assetDirectory.map { PDFAndExportManager.resolveAssetURL(filename: fn, assetDirectory: $0) }
                             }
                             let embBaseSub = emb.kind == .webArticle ? (emb.urlString ?? "Web Article") : "Video"
                             let embSub = emb.tags.isEmpty ? embBaseSub : "\(emb.tags.joined(separator: " ")) • \(embBaseSub)"
@@ -606,8 +605,7 @@ public struct PageManagerDrawer: View {
                                     onPushUndo?()
                                     document.mediaEmbeds.removeAll { $0.id == emb.id }
                                     UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
-                                    document.modifiedAt = Date()
-                                    onSaveDocument?()
+                                    finishMutation()
                                 },
                                 onEditTag: {
                                     customTagDraft = ""
@@ -1367,10 +1365,11 @@ public struct PageManagerDrawer: View {
             let sz = doc.paperSize.pointSize
             cleanPages = [VeritasPage(index: 0, width: sz.width, height: sz.height)]
         }
+        let earliestRemovedIdx = oldPages.enumerated().first(where: { ids.contains($0.element.id) })?.offset ?? cleanPages.count
         for i in cleanPages.indices { cleanPages[i].index = i }
         doc.pages = cleanPages
         document = doc
-        onPagesRemovedFrom?(cleanPages.count)
+        onPagesRemovedFrom?(min(earliestRemovedIdx, cleanPages.count))
         if !selectedPageIDs.isDisjoint(with: ids) {
             selectedPageIDs.subtract(ids)
         }
@@ -2264,9 +2263,11 @@ public struct PageManagerDrawer: View {
         remapContent(oldToNewPageIndex: newIndexByOldIndex, oldYOffsets: oldOffsets, newYOffsets: newOffsets, into: &doc)
 
         let movingIDs = Set(moving.map { $0.id })
+        let earliestAffectedIdx = min(movingIndices.min() ?? 0, insertion)
         for i in remaining.indices { remaining[i].index = i }
         doc.pages = remaining
         document = doc
+        onPagesRemovedFrom?(earliestAffectedIdx)
         finishMutation(newCurrentPage: doc.pages.firstIndex(where: { movingIDs.contains($0.id) }) ?? currentPageIndex)
     }
 
@@ -2930,7 +2931,8 @@ public struct PageManagerDrawer: View {
         guard let assetDirectory,
               let filename = page.pdfAssetFilename,
               let pageIdx = page.pdfPageIndex else { return nil }
-        let key = "wbpdf|\(assetDirectory.path)/\(filename)#\(pageIdx)"
+        let resolvedPath = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: assetDirectory).path
+        let key = "wbpdf|\(resolvedPath)#\(pageIdx)"
         return Self.cachedThumbnail(for: key)
     }
 
@@ -2944,6 +2946,7 @@ public struct PageManagerDrawer: View {
         let pagesSlice = Array(document.pages[lo...hi])
         Task.detached(priority: .utility) {
             for p in pagesSlice {
+                if Task.isCancelled { break }
                 let content = pageContent[p.index] ?? PageDrawerPageContent()
                 let yOff = yOffsets[p.index] ?? 0.0
                 let pdfTag = p.pdfAssetFilename ?? "none"
@@ -3366,7 +3369,7 @@ private struct PageDrawerThumbnailView: View {
             if let assetDirectory {
                 for im in pageImages {
                     let url = PDFAndExportManager.resolveAssetURL(filename: im.assetFilename, assetDirectory: assetDirectory)
-                    if let uiImg = UIImage(contentsOfFile: url.path) {
+                    if let uiImg = PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 900.0) {
                         let r = CGRect(
                             x: im.rect.x * scale,
                             y: (im.rect.y - pageYOffset) * scale,

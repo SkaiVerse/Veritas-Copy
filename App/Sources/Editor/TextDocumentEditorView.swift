@@ -181,6 +181,8 @@ public struct TextDocumentEditorView: View {
     @State private var docRedoTimeline: [TextDocUndoSource] = []
     @State private var canTextUndo = false
     @State private var canTextRedo = false
+    @State private var externalDocumentUndoNonce: Int = 0
+    @State private var textFlushBox = TextDocCoordinatorFlushBox()
     @State private var textCommandNonce: Int = 0
     @State private var pendingTextCommand: TextDocFormatCommand?
     @State private var activeStyleSnapshot = TextDocStyleSnapshot()
@@ -229,6 +231,7 @@ public struct TextDocumentEditorView: View {
     @State private var activeTappedLinkURL: URL?
     @State private var activeTappedLinkCharIndex: Int?
     @State private var exportedDocShareURL: URL?
+    @State private var exportProgressMessage: String? = nil
 
     // Drag tracking for free-moving images & tables inside document space
     @State private var dragBaseRectByID: [UUID: RectD] = [:]
@@ -563,6 +566,25 @@ public struct TextDocumentEditorView: View {
                 .zIndex(64)
             }
 
+            if let exportProgressMessage {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(exportProgressMessage)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.ultraThickMaterial, in: Capsule())
+                    .shadow(radius: 6)
+                    .padding(.bottom, toastMessage != nil ? 66 : 28)
+                }
+                .allowsHitTesting(false)
+                .zIndex(69)
+            }
+
             if let toastMessage {
                 VStack {
                     Spacer()
@@ -598,6 +620,7 @@ public struct TextDocumentEditorView: View {
             UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
         }
         .onDisappear {
+            textFlushBox.flush?()
             textDocRangeAnchorCell = nil
             isMultiSelectCellMode = false
             if !settings.keepScreenAwake {
@@ -760,6 +783,8 @@ public struct TextDocumentEditorView: View {
                 activeBodyMatchIndex: $activeBodyMatchIndex,
                 caretCharLocation: $activeCaretLocation,
                 commandNonce: textCommandNonce,
+                externalDocumentUndoNonce: externalDocumentUndoNonce,
+                flushBox: textFlushBox,
                 pendingCommand: $pendingTextCommand,
                 styleSnapshot: $activeStyleSnapshot,
                 measuredHeight: $measuredTextHeight,
@@ -774,9 +799,19 @@ public struct TextDocumentEditorView: View {
                 isSlashMenuOpen: slashMenuState != nil,
                 hasOppositeSplitPane: onSendLinkedExcerptToOtherPane != nil,
                 onTextUndoPushed: {
+                    canTextUndo = true
+                    canTextRedo = false
                     docUndoTimeline.append(.text)
                     if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
                     docRedoTimeline.removeAll()
+                },
+                onTextUndoTrimmed: { droppedCount in
+                    var remaining = droppedCount
+                    docUndoTimeline.removeAll { kind in
+                        guard kind == .text && remaining > 0 else { return false }
+                        remaining -= 1
+                        return true
+                    }
                 },
                 onTriggerTwoFingerUndo: { performUndo() },
                 onTriggerThreeFingerRedo: { performRedo() },
@@ -1915,7 +1950,7 @@ public struct TextDocumentEditorView: View {
 
         ZStack(alignment: .topLeading) {
             Group {
-                if let uiImage = UIImage(contentsOfFile: url.path) {
+                if let uiImage = PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 1800.0) {
                     Image(uiImage: uiImage)
                         .resizable()
                         .scaledToFill()
@@ -3049,6 +3084,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func pushDocUndo() {
+        textFlushBox.flush?()
         docUndoStack.append(document)
         trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
         docUndoTimeline.append(.document)
@@ -3063,6 +3099,7 @@ public struct TextDocumentEditorView: View {
     /// `"Formula"` → `"OrmulaF"` bug). Paired with `TableCellTextEditorView`'s
     /// `isCommittingLocalChange` guard, `updateUIView` therefore never resets the caret while typing.
     private func pushDocUndoDeferringRender() {
+        textFlushBox.flush?()
         let snapshot = document
         DispatchQueue.main.async {
             self.docUndoStack.append(snapshot)
@@ -3075,6 +3112,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func performUndo() {
+        textFlushBox.flush?()
         while let lastKind = docUndoTimeline.last {
             switch lastKind {
             case .document:
@@ -3083,10 +3121,12 @@ public struct TextDocumentEditorView: View {
                     continue
                 }
                 docUndoTimeline.removeLast()
+                let rtfChanged = (prev.richBodyRTFData != document.richBodyRTFData)
                 docRedoStack.append(document)
                 trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
                 docRedoTimeline.append(.document)
                 document = prev
+                if rtfChanged { externalDocumentUndoNonce &+= 1 }
                 onSaveDocument(document)
                 ocrIndexer.syncImagesImmediately(document: document)
                 return
@@ -3105,10 +3145,12 @@ public struct TextDocumentEditorView: View {
 
         // Fallback if stacks got out of sync
         if let prev = docUndoStack.popLast() {
+            let rtfChanged = (prev.richBodyRTFData != document.richBodyRTFData)
             docRedoStack.append(document)
             trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
             docRedoTimeline.append(.document)
             document = prev
+            if rtfChanged { externalDocumentUndoNonce &+= 1 }
             onSaveDocument(document)
             ocrIndexer.syncImagesImmediately(document: document)
         } else if canTextUndo {
@@ -3118,6 +3160,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func performRedo() {
+        textFlushBox.flush?()
         while let lastKind = docRedoTimeline.last {
             switch lastKind {
             case .document:
@@ -3126,10 +3169,12 @@ public struct TextDocumentEditorView: View {
                     continue
                 }
                 docRedoTimeline.removeLast()
+                let rtfChanged = (next.richBodyRTFData != document.richBodyRTFData)
                 docUndoStack.append(document)
                 trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
                 docUndoTimeline.append(.document)
                 document = next
+                if rtfChanged { externalDocumentUndoNonce &+= 1 }
                 onSaveDocument(document)
                 ocrIndexer.syncImagesImmediately(document: document)
                 return
@@ -3147,10 +3192,12 @@ public struct TextDocumentEditorView: View {
         }
 
         if let next = docRedoStack.popLast() {
+            let rtfChanged = (next.richBodyRTFData != document.richBodyRTFData)
             docUndoStack.append(document)
             trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
             docUndoTimeline.append(.document)
             document = next
+            if rtfChanged { externalDocumentUndoNonce &+= 1 }
             onSaveDocument(document)
             ocrIndexer.syncImagesImmediately(document: document)
         } else if canTextRedo {
@@ -3415,36 +3462,70 @@ public struct TextDocumentEditorView: View {
     }
 
     private func exportDocumentRTF() {
-        guard let rtf = PDFAndExportManager.exportTextDocumentRTF(document: document) else {
-            showToast("Document export failed")
+        guard exportProgressMessage == nil else {
+            showToast("Export in progress…")
             return
         }
-        let trimmedTitle = document.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        textFlushBox.flush?()
+        let docSnapshot = document
+        let trimmedTitle = docSnapshot.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let safeTitle = (trimmedTitle.isEmpty ? "Document" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
         let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).rtf")
-        do {
-            if let previous = exportedDocShareURL { try? FileManager.default.removeItem(at: previous) }
-            try rtf.write(to: outURL, options: .atomic)
-            exportedDocShareURL = outURL
-        } catch {
-            showToast("Document export failed")
+        if let previous = exportedDocShareURL { try? FileManager.default.removeItem(at: previous) }
+        exportProgressMessage = "Exporting RTF…"
+
+        Task {
+            let exported: URL? = await Task.detached(priority: .userInitiated) {
+                guard let rtf = PDFAndExportManager.exportTextDocumentRTF(document: docSnapshot) else { return nil }
+                do {
+                    try rtf.write(to: outURL, options: .atomic)
+                    return outURL
+                } catch {
+                    return nil
+                }
+            }.value
+            await MainActor.run {
+                exportProgressMessage = nil
+                if let exported {
+                    exportedDocShareURL = exported
+                } else {
+                    showToast("Document export failed")
+                }
+            }
         }
     }
 
     private func exportDocumentMarkdown() {
-        guard let mdData = PDFAndExportManager.exportTextDocumentMarkdown(document: document) else {
-            showToast("Markdown export failed")
+        guard exportProgressMessage == nil else {
+            showToast("Export in progress…")
             return
         }
-        let trimmedTitle = document.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        textFlushBox.flush?()
+        let docSnapshot = document
+        let trimmedTitle = docSnapshot.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let safeTitle = (trimmedTitle.isEmpty ? "Document" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
         let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).md")
-        do {
-            if let previous = exportedDocShareURL { try? FileManager.default.removeItem(at: previous) }
-            try mdData.write(to: outURL, options: .atomic)
-            exportedDocShareURL = outURL
-        } catch {
-            showToast("Markdown export failed")
+        if let previous = exportedDocShareURL { try? FileManager.default.removeItem(at: previous) }
+        exportProgressMessage = "Exporting Markdown…"
+
+        Task {
+            let exported: URL? = await Task.detached(priority: .userInitiated) {
+                guard let mdData = PDFAndExportManager.exportTextDocumentMarkdown(document: docSnapshot) else { return nil }
+                do {
+                    try mdData.write(to: outURL, options: .atomic)
+                    return outURL
+                } catch {
+                    return nil
+                }
+            }.value
+            await MainActor.run {
+                exportProgressMessage = nil
+                if let exported {
+                    exportedDocShareURL = exported
+                } else {
+                    showToast("Markdown export failed")
+                }
+            }
         }
     }
 
@@ -3996,6 +4077,10 @@ private final class TextDocSearchHighlightOverlay: UIView {
     }
 }
 
+private final class TextDocCoordinatorFlushBox {
+    var flush: (() -> Void)?
+}
+
 private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var rtfData: Data?
     @Binding var plainText: String
@@ -4017,6 +4102,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var activeBodyMatchIndex: Int
     @Binding var caretCharLocation: Int
     let commandNonce: Int
+    let externalDocumentUndoNonce: Int
+    let flushBox: TextDocCoordinatorFlushBox
     @Binding var pendingCommand: TextDocFormatCommand?
     @Binding var styleSnapshot: TextDocStyleSnapshot
     @Binding var measuredHeight: CGFloat
@@ -4031,6 +4118,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let isSlashMenuOpen: Bool
     let hasOppositeSplitPane: Bool
     let onTextUndoPushed: () -> Void
+    let onTextUndoTrimmed: (Int) -> Void
     let onTriggerTwoFingerUndo: () -> Void
     let onTriggerThreeFingerRedo: () -> Void
     let onSlashMoveSelection: (Int) -> Void
@@ -4102,11 +4190,16 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tv.addGestureRecognizer(redo3)
 
         context.coordinator.attachedTextView = tv
+        let coordinatorRef = context.coordinator
+        flushBox.flush = { [weak coordinatorRef, weak tv] in
+            guard let coordinatorRef, let tv else { return }
+            coordinatorRef.flushPendingCommitIfNeeded(from: tv)
+        }
         loadInitialAttributedText(into: tv, coordinator: context.coordinator)
         context.coordinator.recomputeHeightAndHeadings(for: tv)
         DispatchQueue.main.async {
             context.coordinator.recomputeHeightAndHeadings(for: tv)
-            context.coordinator.syncUndoRedoState(from: tv)
+            context.coordinator.syncUndoRedoState(from: tv, deferToNextRunloop: true)
         }
         return tv
     }
@@ -4114,6 +4207,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
     func updateUIView(_ tv: UITextView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.attachedTextView = tv
+        let coordinatorRef = context.coordinator
+        flushBox.flush = { [weak coordinatorRef, weak tv] in
+            guard let coordinatorRef, let tv else { return }
+            coordinatorRef.flushPendingCommitIfNeeded(from: tv)
+        }
         // Reading mode is read-only: no caret or keyboard, but selection stays available.
         if tv.isEditable == isReadOnly {
             tv.isEditable = !isReadOnly
@@ -4144,11 +4242,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
+        let externalUndoChanged = (context.coordinator.lastExternalDocumentUndoNonce != externalDocumentUndoNonce)
+        if externalUndoChanged {
+            context.coordinator.lastExternalDocumentUndoNonce = externalDocumentUndoNonce
+        }
         if !executedCommandThisPass,
-           !context.coordinator.isLocallyEditing,
-           !context.coordinator.hasPendingAsyncRTFCommit,
+           (externalUndoChanged || (!context.coordinator.isLocallyEditing && !context.coordinator.hasPendingAsyncRTFCommit)),
            let rtfData,
-           rtfData != context.coordinator.lastSavedRTFData {
+           (externalUndoChanged || rtfData != context.coordinator.lastSavedRTFData) {
+            context.coordinator.cancelPendingDebouncedWork()
             loadInitialAttributedText(into: tv, coordinator: context.coordinator)
             context.coordinator.recomputeHeightAndHeadings(for: tv)
         }
@@ -4216,6 +4318,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var parent: TextDocRichTextView
         weak var attachedTextView: UITextView?
         var lastCommandNonce: Int = 0
+        var lastExternalDocumentUndoNonce: Int = 0
         var lastPaperDark: Bool?
         var lastSavedRTFData: Data?
         var lastSearchQuery: String = ""
@@ -4228,6 +4331,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private lazy var searchHighlightOverlay = TextDocSearchHighlightOverlay(frame: .zero)
         var isLocallyEditing = false
         var hasPendingAsyncRTFCommit = false
+        private var pendingSaveWorkItem: DispatchWorkItem?
+        private var pendingHeadingSearchWorkItem: DispatchWorkItem?
         var savedSelectionRange: NSRange = NSRange(location: 0, length: 0)
 
         private var undoStack: [TextUndoSnapshot] = []
@@ -4275,7 +4380,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             isLocallyEditing = false
             activeEditGroup = .none
             lastEditEndLocation = nil
-            saveAttributedText(from: textView)
+            flushPendingCommitIfNeeded(from: textView, forceSave: true)
             syncUndoRedoState(from: textView)
         }
 
@@ -4402,9 +4507,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 )
                 pendingStripLinkFormatting = false
             }
-            saveAttributedText(from: textView)
+            scheduleDebouncedSaveAttributedText(from: textView)
             syncStyleSnapshot(from: textView)
-            recomputeHeightAndHeadings(for: textView)
+            recomputeMeasuredHeightOnly(for: textView)
+            scheduleDebouncedHeadingsAndSearch(for: textView)
             updateCursorAndSlashMenu(in: textView)
             syncUndoRedoState(from: textView)
         }
@@ -5107,14 +5213,21 @@ private struct TextDocRichTextView: UIViewRepresentable {
             2_048 + snapshot.attributedText.length * 32
         }
 
-        private func trimStack(_ stack: inout [TextUndoSnapshot]) {
+        private func trimStack(_ stack: inout [TextUndoSnapshot], notifyTrim: Bool = false) {
+            var droppedCount = 0
             while stack.count > maxUndoDepth {
                 stack.removeFirst()
+                droppedCount += 1
             }
-            guard stack.count > 1 else { return }
-            var total = stack.reduce(0) { $0 + Self.estimatedBytes(for: $1) }
-            while stack.count > 1 && total > veritasUndoMemoryBudgetBytes {
-                total -= Self.estimatedBytes(for: stack.removeFirst())
+            if stack.count > 1 {
+                var total = stack.reduce(0) { $0 + Self.estimatedBytes(for: $1) }
+                while stack.count > 1 && total > veritasUndoMemoryBudgetBytes {
+                    total -= Self.estimatedBytes(for: stack.removeFirst())
+                    droppedCount += 1
+                }
+            }
+            if notifyTrim && droppedCount > 0 {
+                parent.onTextUndoTrimmed(droppedCount)
             }
         }
 
@@ -5130,7 +5243,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard let next = redoStack.popLast() else { return }
             let current = captureUndoSnapshot(for: tv)
             undoStack.append(current)
-            trimStack(&undoStack)
+            trimStack(&undoStack, notifyTrim: true)
             restoreUndoSnapshot(next, on: tv)
         }
 
@@ -5171,7 +5284,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard !suppressNextUndoPush else { return }
             let snap = captureUndoSnapshot(for: tv)
             undoStack.append(snap)
-            trimStack(&undoStack)
+            trimStack(&undoStack, notifyTrim: true)
             if clearRedo {
                 redoStack.removeAll()
                 parent.onTextUndoPushed()
@@ -5669,10 +5782,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
             return base
         }
 
-        func syncUndoRedoState(from tv: UITextView) {
+        func syncUndoRedoState(from tv: UITextView, deferToNextRunloop: Bool = false) {
             let u = !undoStack.isEmpty
             let r = !redoStack.isEmpty
-            DispatchQueue.main.async {
+            if deferToNextRunloop {
+                DispatchQueue.main.async {
+                    if self.parent.canUndo != u { self.parent.canUndo = u }
+                    if self.parent.canRedo != r { self.parent.canRedo = r }
+                }
+            } else {
                 if self.parent.canUndo != u { self.parent.canUndo = u }
                 if self.parent.canRedo != r { self.parent.canRedo = r }
             }
@@ -5790,7 +5908,55 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
-        private func saveAttributedText(from tv: UITextView) {
+        func cancelPendingDebouncedWork() {
+            pendingSaveWorkItem?.cancel()
+            pendingSaveWorkItem = nil
+            pendingHeadingSearchWorkItem?.cancel()
+            pendingHeadingSearchWorkItem = nil
+            hasPendingAsyncRTFCommit = false
+        }
+
+        func flushPendingCommitIfNeeded(from tv: UITextView, forceSave: Bool = false) {
+            let hadPendingSave = (pendingSaveWorkItem != nil) || hasPendingAsyncRTFCommit
+            let hadPendingHeadings = (pendingHeadingSearchWorkItem != nil)
+            pendingSaveWorkItem?.cancel()
+            pendingSaveWorkItem = nil
+            pendingHeadingSearchWorkItem?.cancel()
+            pendingHeadingSearchWorkItem = nil
+            if forceSave || hadPendingSave {
+                saveAttributedText(from: tv, synchronous: true)
+            }
+            if forceSave || hadPendingHeadings {
+                recomputeHeadingsAndSearch(for: tv, synchronous: true)
+            }
+        }
+
+        private func scheduleDebouncedSaveAttributedText(from tv: UITextView) {
+            pendingSaveWorkItem?.cancel()
+            hasPendingAsyncRTFCommit = true
+            let item = DispatchWorkItem { [weak self, weak tv] in
+                guard let self, let tv else { return }
+                self.pendingSaveWorkItem = nil
+                self.saveAttributedText(from: tv, synchronous: true)
+            }
+            pendingSaveWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
+        }
+
+        private func scheduleDebouncedHeadingsAndSearch(for tv: UITextView) {
+            pendingHeadingSearchWorkItem?.cancel()
+            let item = DispatchWorkItem { [weak self, weak tv] in
+                guard let self, let tv else { return }
+                self.pendingHeadingSearchWorkItem = nil
+                self.recomputeHeadingsAndSearch(for: tv, synchronous: true)
+            }
+            pendingHeadingSearchWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: item)
+        }
+
+        private func saveAttributedText(from tv: UITextView, synchronous: Bool = false) {
+            pendingSaveWorkItem?.cancel()
+            pendingSaveWorkItem = nil
             let attr = tv.attributedText ?? NSAttributedString(string: "")
             let rtfCopy = NSMutableAttributedString(attributedString: attr)
             var dividerRanges: [NSRange] = []
@@ -5815,23 +5981,37 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
                 )
                 lastSavedRTFData = data
-                hasPendingAsyncRTFCommit = true
-                DispatchQueue.main.async {
+                if synchronous {
                     self.parent.plainText = plain
                     self.parent.rtfData = data
                     self.hasPendingAsyncRTFCommit = false
                     self.parent.onCommitEdit()
+                } else {
+                    hasPendingAsyncRTFCommit = true
+                    DispatchQueue.main.async {
+                        self.parent.plainText = plain
+                        self.parent.rtfData = data
+                        self.hasPendingAsyncRTFCommit = false
+                        self.parent.onCommitEdit()
+                    }
                 }
             } catch {
                 AppLogManager.shared.log(.error, category: "TEXTDOC", "RTF serialization failed (keeping prior RTF): \(error.localizedDescription)")
-                DispatchQueue.main.async {
+                if synchronous {
                     self.parent.plainText = plain
+                    self.hasPendingAsyncRTFCommit = false
                     self.parent.onCommitEdit()
+                } else {
+                    DispatchQueue.main.async {
+                        self.parent.plainText = plain
+                        self.hasPendingAsyncRTFCommit = false
+                        self.parent.onCommitEdit()
+                    }
                 }
             }
         }
 
-        func recomputeHeightAndHeadings(for tv: UITextView) {
+        private func recomputeMeasuredHeightOnly(for tv: UITextView) {
             let lm = tv.layoutManager
             let tc = tv.textContainer
             // Re-resolve text-anchored objects against the current text so they flow with edits.
@@ -5842,8 +6022,16 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let extraMaxY = lm.extraLineFragmentRect.isEmpty ? 0 : lm.extraLineFragmentRect.maxY
             let contentH = max(used.maxY, extraMaxY) + tv.textContainerInset.top + tv.textContainerInset.bottom
             let totalH = max(460, contentH)
+            DispatchQueue.main.async {
+                if abs(self.parent.measuredHeight - totalH) > 2 {
+                    self.parent.measuredHeight = totalH
+                }
+            }
+        }
 
-            // Scan Heading 1..4 lines for Notion-style right-edge outline
+        private func recomputeHeadingsAndSearch(for tv: UITextView, synchronous: Bool = false) {
+            let lm = tv.layoutManager
+            let tc = tv.textContainer
             let ns = (tv.text ?? "") as NSString
             var foundHeadings: [TextDocHeadingItem] = []
             var cursor = 0
@@ -5875,16 +6063,25 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
                 cursor = NSMaxRange(lineRange)
             }
-
-            DispatchQueue.main.async {
-                if abs(self.parent.measuredHeight - totalH) > 2 {
-                    self.parent.measuredHeight = totalH
-                }
+            if synchronous {
                 if self.parent.headings != foundHeadings {
                     self.parent.headings = foundHeadings
                 }
+            } else {
+                DispatchQueue.main.async {
+                    if self.parent.headings != foundHeadings {
+                        self.parent.headings = foundHeadings
+                    }
+                }
             }
             refreshSearch(in: tv)
+        }
+
+        func recomputeHeightAndHeadings(for tv: UITextView) {
+            pendingHeadingSearchWorkItem?.cancel()
+            pendingHeadingSearchWorkItem = nil
+            recomputeMeasuredHeightOnly(for: tv)
+            recomputeHeadingsAndSearch(for: tv, synchronous: false)
         }
     }
 }

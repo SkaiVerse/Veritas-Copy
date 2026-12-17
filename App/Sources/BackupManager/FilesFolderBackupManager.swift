@@ -19,6 +19,7 @@ public enum BackupRestoreConflictPolicy: String, Sendable {
 public final class FilesFolderBackupManager: ObservableObject {
     private let bookmarkKey = "com.veritas.backup.folderBookmark"
     private let fallbackPathKey = "com.veritas.backup.folderPathFallback"
+    private let displayNameCacheKey = "com.veritas.backup.folderDisplayName"
 
     @Published public private(set) var destinationName: String?
     @Published public private(set) var lastBackupDate: Date?
@@ -42,7 +43,13 @@ public final class FilesFolderBackupManager: ObservableObject {
     private var pendingRestoreCompletion: ((Int) -> Void)?
 
     public init() {
-        restoreSavedFolderDisplayName()
+        if let cachedName = UserDefaults.standard.string(forKey: displayNameCacheKey), !cachedName.isEmpty {
+            destinationName = cachedName
+            statusMessage = "Connected to \(cachedName)"
+        }
+        Task { [weak self] in
+            await self?.restoreSavedFolderDisplayNameAsync()
+        }
     }
 
     // MARK: - Busy Gate Helpers
@@ -69,6 +76,12 @@ public final class FilesFolderBackupManager: ObservableObject {
     private func endBusy() {
         busyDepth = max(0, busyDepth - 1)
         isBusy = busyDepth > 0
+        if !isBusy, !isBackupInFlight, let queuedStore = pendingResyncStore {
+            pendingResyncStore = nil
+            DispatchQueue.main.async { [weak self] in
+                self?.backupLibrary(store: queuedStore)
+            }
+        }
     }
 
     // MARK: - Manifest & Portable Snapshot Schemas
@@ -142,6 +155,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         needsFolderReconnect = false
         reconnectMessage = nil
         destinationName = "On My iPad • Veritas/Backups"
+        UserDefaults.standard.set("On My iPad • Veritas/Backups", forKey: displayNameCacheKey)
         statusMessage = "Connected to On My iPad -> Veritas -> Backups"
         AppLogManager.shared.log(.info, category: "BACKUP", "Connected built-in On My iPad Backups folder")
         backupLibrary(store: store)
@@ -464,8 +478,13 @@ public final class FilesFolderBackupManager: ObservableObject {
 
             for restoredDoc in backup.documents {
                 var doc = restoredDoc
+                let localNoteURL = store.notesDirectory.appendingPathComponent("\(doc.id.uuidString).veritas.json")
+                let existingFileExists = FileManager.default.fileExists(atPath: localNoteURL.path)
                 let existing = try? store.loadDocument(id: doc.id)
-                guard shouldApplyIncomingNote(existing: existing, incoming: doc, policy: conflictPolicy) else {
+                guard shouldApplyIncomingNote(existing: existing, existingFileExists: existingFileExists, incoming: doc, policy: conflictPolicy) else {
+                    if existing == nil && existingFileExists {
+                        AppLogManager.shared.log(.warning, category: "BACKUP", "Skipped overwriting unreadable local note \(doc.id) under \(conflictPolicy.rawValue)")
+                    }
                     continue
                 }
                 if let noteAssets = backup.assetsByNoteID[doc.id.uuidString], !noteAssets.isEmpty {
@@ -820,11 +839,13 @@ public final class FilesFolderBackupManager: ObservableObject {
                 )
             }
             UserDefaults.standard.set(bookmark, forKey: bookmarkKey)
+            UserDefaults.standard.set(finalName, forKey: displayNameCacheKey)
             destinationName = finalName
             statusMessage = "Connected to \(finalName)"
             AppLogManager.shared.log(.info, category: "BACKUP", "Connected backup folder: \(finalName)")
         } catch {
             UserDefaults.standard.removeObject(forKey: bookmarkKey)
+            UserDefaults.standard.set(finalName, forKey: displayNameCacheKey)
             destinationName = finalName
             statusMessage = "Connected to \(finalName) (session access)"
             AppLogManager.shared.log(.warning, category: "BACKUP", "Bookmark fallback for \(finalName): \(error.localizedDescription)")
@@ -838,6 +859,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         }
         UserDefaults.standard.removeObject(forKey: bookmarkKey)
         UserDefaults.standard.removeObject(forKey: fallbackPathKey)
+        UserDefaults.standard.removeObject(forKey: displayNameCacheKey)
         activeFallbackURL = nil
         destinationName = nil
         needsFolderReconnect = false
@@ -874,9 +896,12 @@ public final class FilesFolderBackupManager: ObservableObject {
 
         let folderLabel = destinationName ?? url.lastPathComponent
         let backupDir = url.appendingPathComponent("VeritasBackup", isDirectory: true)
-        // `backupLibrary` is also driven by debounced auto-sync, so it must not be rejected
-        // by an operation that is already running — it only participates in the busy depth.
-        beginBusy("Syncing to \(folderLabel)…", exclusive: false)
+        guard beginBusy("Syncing to \(folderLabel)…", exclusive: true) else {
+            isBackupInFlight = false
+            if accessed { url.stopAccessingSecurityScopedResource() }
+            pendingResyncStore = store
+            return
+        }
 
         Task.detached(priority: .utility) { [weak self] in
             let sp = VeritasTelemetry.shared.signposter.beginInterval("BackupSync")
@@ -1283,7 +1308,7 @@ public final class FilesFolderBackupManager: ObservableObject {
     /// File counting runs on a background utility task; only the published snapshot is
     /// written back on the main actor.
     public func refreshStorageBreakdown(store: VeritasLibraryStore) async {
-        let resolved = resolveBookmarkedURL()
+        let resolved = await resolveBookmarkedURLAsync()
         let backupRoot = resolved?.appendingPathComponent("VeritasBackup", isDirectory: true)
         var accessedURL: URL?
         if let resolved, activeSecurityScopedURL != resolved, resolved.startAccessingSecurityScopedResource() {
@@ -1341,7 +1366,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         defer { endBusy() }
 
         store.flushPendingSaves()
-        let resolved = resolveBookmarkedURL()
+        let resolved = await resolveBookmarkedURLAsync()
         var accessedURL: URL?
         if let resolved, activeSecurityScopedURL != resolved, resolved.startAccessingSecurityScopedResource() {
             accessedURL = resolved
@@ -1567,8 +1592,13 @@ public final class FilesFolderBackupManager: ObservableObject {
             let data = try coordinatedReadData(at: file)
             guard var incoming = try? dec.decode(VeritasDocument.self, from: data) else { continue }
             incoming.sanitizeCanvasElements()
+            let localNoteURL = store.notesDirectory.appendingPathComponent("\(incoming.id.uuidString).veritas.json")
+            let existingFileExists = FileManager.default.fileExists(atPath: localNoteURL.path)
             let existing = try? store.loadDocument(id: incoming.id)
-            guard shouldApplyIncomingNote(existing: existing, incoming: incoming, policy: conflictPolicy) else {
+            guard shouldApplyIncomingNote(existing: existing, existingFileExists: existingFileExists, incoming: incoming, policy: conflictPolicy) else {
+                if existing == nil && existingFileExists {
+                    AppLogManager.shared.log(.warning, category: "BACKUP", "Skipped overwriting unreadable local note \(incoming.id) under \(conflictPolicy.rawValue)")
+                }
                 skippedNotes += 1
                 continue
             }
@@ -1590,10 +1620,16 @@ public final class FilesFolderBackupManager: ObservableObject {
 
     nonisolated private static func shouldApplyIncomingNote(
         existing: VeritasDocument?,
+        existingFileExists: Bool,
         incoming: VeritasDocument,
         policy: BackupRestoreConflictPolicy
     ) -> Bool {
-        guard let existing else { return true }
+        guard let existing else {
+            if existingFileExists && policy != .overwriteLocal {
+                return false
+            }
+            return true
+        }
         switch policy {
         case .keepNewer:
             return incoming.modifiedAt > existing.modifiedAt
@@ -1659,6 +1695,81 @@ public final class FilesFolderBackupManager: ObservableObject {
 
     // MARK: - Bookmark Resolution & Stale Auto-Refresh
 
+    private func resolveBookmarkedURLAsync() async -> URL? {
+        if let activeSecurityScopedURL {
+            return activeSecurityScopedURL
+        }
+        if let data = UserDefaults.standard.data(forKey: bookmarkKey) {
+            enum AsyncBookmarkOutcome: Sendable {
+                case resolved(URL, stale: Bool)
+                case failed(String)
+            }
+            let outcome = await Task.detached(priority: .utility) { () -> AsyncBookmarkOutcome in
+                var stale = false
+                do {
+                    let url = try URL(
+                        resolvingBookmarkData: data,
+                        options: [],
+                        relativeTo: nil,
+                        bookmarkDataIsStale: &stale
+                    )
+                    return .resolved(url, stale: stale)
+                } catch {
+                    return .failed(error.localizedDescription)
+                }
+            }.value
+            switch outcome {
+            case let .resolved(url, stale):
+                if stale {
+                    AppLogManager.shared.log(.info, category: "BACKUP", "Refreshing stale bookmark for \(url.lastPathComponent)")
+                    savePickedFolderBookmark(url: url)
+                }
+                return url
+            case let .failed(message):
+                AppLogManager.shared.log(.warning, category: "BACKUP", "Saved folder bookmark could not resolve: \(message)")
+                if !needsFolderReconnect {
+                    needsFolderReconnect = true
+                    reconnectMessage = "Cloud folder access expired or provider was signed out. Tap Reconnect Backup Folder to resume safely without losing any notes."
+                    statusMessage = "Folder access lost — reconnect to continue syncing"
+                }
+                return nil
+            }
+        }
+        if let activeFallbackURL {
+            return activeFallbackURL
+        }
+        if let path = UserDefaults.standard.string(forKey: fallbackPathKey) {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        return nil
+    }
+
+    private func restoreSavedFolderDisplayNameAsync() async {
+        if let url = await resolveBookmarkedURLAsync() {
+            let isBuiltInBackups: Bool = {
+                guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return false }
+                let builtIn = docs.appendingPathComponent("Backups", isDirectory: true).standardizedFileURL.path
+                return url.standardizedFileURL.path == builtIn
+            }()
+            if isBuiltInBackups {
+                destinationName = "On My iPad • Veritas/Backups"
+                UserDefaults.standard.set("On My iPad • Veritas/Backups", forKey: displayNameCacheKey)
+                statusMessage = "Connected to On My iPad -> Veritas -> Backups"
+                return
+            }
+            let rawName = url.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+            let displayName = (!rawName.isEmpty && rawName != "/")
+                ? rawName
+                : FileManager.default.displayName(atPath: url.path)
+            let finalName = displayName.isEmpty ? "Connected Folder" : displayName
+            destinationName = finalName
+            UserDefaults.standard.set(finalName, forKey: displayNameCacheKey)
+            statusMessage = "Connected to \(destinationName ?? url.lastPathComponent)"
+        } else if UserDefaults.standard.data(forKey: bookmarkKey) != nil {
+            destinationName = "Reconnect Needed"
+        }
+    }
+
     private func resolveBookmarkedURL() -> URL? {
         if let activeSecurityScopedURL {
             return activeSecurityScopedURL
@@ -1705,6 +1816,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             }()
             if isBuiltInBackups {
                 destinationName = "On My iPad • Veritas/Backups"
+                UserDefaults.standard.set("On My iPad • Veritas/Backups", forKey: displayNameCacheKey)
                 statusMessage = "Connected to On My iPad -> Veritas -> Backups"
                 return
             }
@@ -1712,7 +1824,9 @@ public final class FilesFolderBackupManager: ObservableObject {
             let displayName = (!rawName.isEmpty && rawName != "/")
                 ? rawName
                 : FileManager.default.displayName(atPath: url.path)
-            destinationName = displayName.isEmpty ? "Connected Folder" : displayName
+            let finalName = displayName.isEmpty ? "Connected Folder" : displayName
+            destinationName = finalName
+            UserDefaults.standard.set(finalName, forKey: displayNameCacheKey)
             statusMessage = "Connected to \(destinationName ?? url.lastPathComponent)"
         } else if UserDefaults.standard.data(forKey: bookmarkKey) != nil {
             destinationName = "Reconnect Needed"

@@ -47,16 +47,19 @@ enum EBookPDFBuilder {
         // `pagination` is captured so the text storage outlives the layout pass.
         return renderer.pdfData { context in
             for container in pagination.containers {
-                context.beginPage()
-                UIColor.white.setFill()
-                UIBezierPath(rect: pageRect).fill()
+                autoreleasepool {
+                    context.beginPage()
+                    UIColor.white.setFill()
+                    UIBezierPath(rect: pageRect).fill()
 
-                let glyphRange = pagination.layout.glyphRange(for: container)
-                guard glyphRange.length > 0 else { continue }
-                pagination.layout.drawGlyphs(
-                    forGlyphRange: glyphRange,
-                    at: CGPoint(x: margin.left, y: margin.top)
-                )
+                    let glyphRange = pagination.layout.glyphRange(for: container)
+                    if glyphRange.length > 0 {
+                        pagination.layout.drawGlyphs(
+                            forGlyphRange: glyphRange,
+                            at: CGPoint(x: margin.left, y: margin.top)
+                        )
+                    }
+                }
             }
 
             if !tocEntries.isEmpty {
@@ -263,7 +266,7 @@ enum EBookPDFBuilder {
             case let .image(imageID):
                 orderedCounter = 0
                 guard let parsedImage = parsed.images.first(where: { $0.id == imageID }),
-                      let uiImage = UIImage(data: parsedImage.data),
+                      let uiImage = PDFAndExportManager.downsampledImage(data: parsedImage.data, maxPixelEdge: 1600.0),
                       uiImage.size.width > 1, uiImage.size.height > 1 else { continue }
                 let attachment = NSTextAttachment()
                 attachment.image = uiImage

@@ -874,7 +874,7 @@ public struct VeritasStickerDrawerSheet: View {
                                     dismiss()
                                 } label: {
                                     Group {
-                                        if let img = UIImage(contentsOfFile: st.url.path) {
+                                        if let img = PDFAndExportManager.cachedDownsampledImage(at: st.url, maxPixelEdge: 600.0) {
                                             Image(uiImage: img).resizable().scaledToFit()
                                         }
                                     }

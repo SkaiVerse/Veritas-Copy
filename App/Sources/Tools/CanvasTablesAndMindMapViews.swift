@@ -1523,6 +1523,7 @@ public struct VeritasMindMapOverlayLayer: View {
 
     @State private var dragStartPositions: [UUID: Vec2] = [:]
     @State private var descendantBasePositions: [UUID: [(id: UUID, pos: Vec2)]] = [:]
+    @State private var activeNodeDrag: (mapID: UUID, nodeID: UUID, delta: Vec2, descendantIDs: Set<UUID>)? = nil
     @State private var editingNodeTitle = ""
     @State private var showEditNodeAlert = false
     @State private var showNodeColorPopover = false
@@ -1558,18 +1559,48 @@ public struct VeritasMindMapOverlayLayer: View {
         self.onSave = onSave
     }
 
+    private func displayedPosition(for node: VeritasMindMapNode, mapID: UUID, lassoDelta: Vec2) -> Vec2 {
+        var pos = node.position + lassoDelta
+        if let drag = activeNodeDrag,
+           drag.mapID == mapID,
+           (drag.nodeID == node.id || drag.descendantIDs.contains(node.id)) {
+            pos = pos + drag.delta
+        }
+        return pos
+    }
+
     public var body: some View {
+        let visRect = viewport.visibleCanvasRect(viewSize: containerSize).insetBy(dx: -240, dy: -240)
+        let preparedMaps: [(map: VeritasMindMapObject, visible: [VeritasMindMapNode], nodeByID: [UUID: VeritasMindMapNode], childCounts: [UUID: Int])] = document.mindMaps.map { map in
+            let visible = visibleNodes(in: map)
+            let nodeByID = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
+            var counts: [UUID: Int] = [:]
+            for n in map.nodes {
+                if let pid = n.parentId { counts[pid, default: 0] += 1 }
+            }
+            return (map, visible, nodeByID, counts)
+        }
         ZStack(alignment: .topLeading) {
             // Smooth cubic Bezier branch connectors
             Canvas { ctx, _ in
-                for map in document.mindMaps {
+                for item in preparedMaps {
+                    let map = item.map
                     let delta = lassoShiftedMindMapIDs.contains(map.id) ? lassoDragTranslation : .zero
-                    let visible = visibleNodes(in: map)
-                    let nodeByID = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
-                    for node in visible {
-                        guard let pid = node.parentId, let parent = nodeByID[pid] else { continue }
-                        let p0 = viewport.canvasToView(parent.position + delta)
-                        let p1 = viewport.canvasToView(node.position + delta)
+                    for node in item.visible {
+                        guard let pid = node.parentId, let parent = item.nodeByID[pid] else { continue }
+                        let parentCanvas = displayedPosition(for: parent, mapID: map.id, lassoDelta: delta)
+                        let nodeCanvas = displayedPosition(for: node, mapID: map.id, lassoDelta: delta)
+                        let edgeMinX = min(parentCanvas.x, nodeCanvas.x)
+                        let edgeMinY = min(parentCanvas.y, nodeCanvas.y)
+                        let edgeBox = RectD(
+                            x: edgeMinX,
+                            y: edgeMinY,
+                            width: max(1, abs(parentCanvas.x - nodeCanvas.x)),
+                            height: max(1, abs(parentCanvas.y - nodeCanvas.y))
+                        )
+                        guard visRect.intersects(edgeBox) else { continue }
+                        let p0 = viewport.canvasToView(parentCanvas)
+                        let p1 = viewport.canvasToView(nodeCanvas)
                         let midX = (p0.x + p1.x) * 0.5
                         var path = Path()
                         path.move(to: p0)
@@ -1589,12 +1620,29 @@ public struct VeritasMindMapOverlayLayer: View {
             .allowsHitTesting(false)
 
             // Interactive draggable node bubbles
-            ForEach(document.mindMaps, id: \.id) { map in
-                let visible = visibleNodes(in: map)
-                ForEach(visible, id: \.id) { node in
-                    mindMapNodeBubble(map: map, node: node)
+            ForEach(preparedMaps, id: \.map.id) { item in
+                let delta = lassoShiftedMindMapIDs.contains(item.map.id) ? lassoDragTranslation : .zero
+                let visibleCulled = item.visible.filter { node in
+                    if (selectedNodeRef?.mapID == item.map.id && selectedNodeRef?.nodeID == node.id)
+                        || activeNodeDrag?.nodeID == node.id {
+                        return true
+                    }
+                    let pos = displayedPosition(for: node, mapID: item.map.id, lassoDelta: delta)
+                    return visRect.contains(pos)
+                }
+                ForEach(visibleCulled, id: \.id) { node in
+                    mindMapNodeBubble(
+                        map: item.map,
+                        node: node,
+                        childCount: item.childCounts[node.id] ?? 0
+                    )
                 }
             }
+        }
+        .onDisappear {
+            activeNodeDrag = nil
+            dragStartPositions.removeAll()
+            descendantBasePositions.removeAll()
         }
         .onPreferenceChange(MindMapActionBarWidthKey.self) { width in
             if abs(width - nodeActionBarWidth) > 0.5 { nodeActionBarWidth = width }
@@ -1632,16 +1680,15 @@ public struct VeritasMindMapOverlayLayer: View {
     }
 
     @ViewBuilder
-    private func mindMapNodeBubble(map: VeritasMindMapObject, node: VeritasMindMapNode) -> some View {
+    private func mindMapNodeBubble(map: VeritasMindMapObject, node: VeritasMindMapNode, childCount: Int) -> some View {
         let isLassoSelected = lassoShiftedMindMapIDs.contains(map.id)
         let delta = isLassoSelected ? lassoDragTranslation : .zero
-        let pos = viewport.canvasToView(node.position + delta)
+        let pos = viewport.canvasToView(displayedPosition(for: node, mapID: map.id, lassoDelta: delta))
         let isSel = (selectedNodeRef?.mapID == map.id && selectedNodeRef?.nodeID == node.id)
         let isRoot = (node.parentId == nil)
         let nodeColor = Color(rgba: node.color)
         let isBright = node.color.relativeLuminance > 0.68
         let nodeForeground: Color = isBright ? .black : .white
-        let childCount = map.nodes.filter { $0.parentId == node.id }.count
         let cornerR: CGFloat = node.shapeStyle == 0 ? 999 : (node.shapeStyle == 2 ? 999 : 12 * viewport.zoom)
 
         ZStack {
@@ -1707,23 +1754,28 @@ public struct VeritasMindMapOverlayLayer: View {
                         }
                         let dx = Double(val.translation.width / viewport.zoom)
                         let dy = Double(val.translation.height / viewport.zoom)
-                        if let base = dragStartPositions[node.id],
-                           let mIdx = document.mindMaps.firstIndex(where: { $0.id == map.id }) {
+                        let descIDs = Set((descendantBasePositions[node.id] ?? []).map(\.id))
+                        activeNodeDrag = (mapID: map.id, nodeID: node.id, delta: Vec2(dx, dy), descendantIDs: descIDs)
+                    }
+                    .onEnded { _ in
+                        guard let base = dragStartPositions.removeValue(forKey: node.id) else {
+                            descendantBasePositions.removeValue(forKey: node.id)
+                            activeNodeDrag = nil
+                            return
+                        }
+                        let descBases = descendantBasePositions.removeValue(forKey: node.id) ?? []
+                        let finalDelta = activeNodeDrag?.delta ?? .zero
+                        activeNodeDrag = nil
+                        if let mIdx = document.mindMaps.firstIndex(where: { $0.id == map.id }) {
                             if let nIdx = document.mindMaps[mIdx].nodes.firstIndex(where: { $0.id == node.id }) {
-                                document.mindMaps[mIdx].nodes[nIdx].position = Vec2(base.x + dx, base.y + dy)
+                                document.mindMaps[mIdx].nodes[nIdx].position = Vec2(base.x + finalDelta.x, base.y + finalDelta.y)
                             }
-                            if let descBases = descendantBasePositions[node.id] {
-                                for entry in descBases {
-                                    if let dIdx = document.mindMaps[mIdx].nodes.firstIndex(where: { $0.id == entry.id }) {
-                                        document.mindMaps[mIdx].nodes[dIdx].position = Vec2(entry.pos.x + dx, entry.pos.y + dy)
-                                    }
+                            for entry in descBases {
+                                if let dIdx = document.mindMaps[mIdx].nodes.firstIndex(where: { $0.id == entry.id }) {
+                                    document.mindMaps[mIdx].nodes[dIdx].position = Vec2(entry.pos.x + finalDelta.x, entry.pos.y + finalDelta.y)
                                 }
                             }
                         }
-                    }
-                    .onEnded { _ in
-                        guard dragStartPositions.removeValue(forKey: node.id) != nil else { return }
-                        descendantBasePositions.removeValue(forKey: node.id)
                         document.modifiedAt = Date()
                         onSave()
                     }

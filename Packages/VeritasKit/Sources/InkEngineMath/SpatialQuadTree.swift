@@ -84,10 +84,21 @@ public final class SpatialStrokeIndex {
     }
 
     public func remove(id: UUID) {
+        let existing = strokesById.removeValue(forKey: id)
+        insertionOrder.removeValue(forKey: id)
+        overflowItems.removeAll { $0.id == id }
+        if let bounds = existing?.bounds {
+            remove(id: id, bounds: bounds, from: root)
+        } else {
+            remove(id: id, from: root)
+        }
+    }
+
+    public func remove(id: UUID, bounds: RectD) {
         strokesById.removeValue(forKey: id)
         insertionOrder.removeValue(forKey: id)
         overflowItems.removeAll { $0.id == id }
-        remove(id: id, from: root)
+        remove(id: id, bounds: bounds, from: root)
     }
 
     /// Updates a stroke's cached geometry/bounds **without changing its draw order**.
@@ -95,13 +106,13 @@ public final class SpatialStrokeIndex {
     /// Metal renderer reflects the movement immediately instead of after the next
     /// commit/reload, while overlapping strokes keep their exact Z-order.
     public func updatePreservingOrder(_ stroke: InkStroke) {
-        guard strokesById[stroke.id] != nil else {
+        guard let existing = strokesById[stroke.id] else {
             insert(stroke)
             return
         }
         strokesById[stroke.id] = stroke
         overflowItems.removeAll { $0.id == stroke.id }
-        remove(id: stroke.id, from: root)
+        remove(id: stroke.id, bounds: existing.bounds, from: root)
         if root.bounds.intersects(stroke.bounds) {
             insert(id: stroke.id, itemBounds: stroke.bounds, into: root)
         } else {
@@ -447,6 +458,14 @@ public final class SpatialStrokeIndex {
         node.items.removeAll { $0.id == id }
         if let children = node.children {
             for c in children { remove(id: id, from: c) }
+        }
+    }
+
+    private func remove(id: UUID, bounds: RectD, from node: Node) {
+        guard node.bounds.intersects(bounds) else { return }
+        node.items.removeAll { $0.id == id }
+        if let children = node.children {
+            for c in children { remove(id: id, bounds: bounds, from: c) }
         }
     }
 

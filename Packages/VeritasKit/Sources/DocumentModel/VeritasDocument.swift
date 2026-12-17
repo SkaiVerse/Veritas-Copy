@@ -218,12 +218,22 @@ public enum InkToolKind: String, Codable, CaseIterable, Sendable {
     case pencil
     case calligraphy
     case highlighter
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = InkToolKind(rawValue: raw) ?? .pen
+    }
 }
 
 public enum InkDashPattern: String, Codable, CaseIterable, Sendable {
     case solid
     case dashed
     case dotted
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = InkDashPattern(rawValue: raw) ?? .solid
+    }
 }
 
 public struct StrokeInputSample: Codable, Hashable, Sendable {
@@ -251,6 +261,21 @@ public struct StrokeInputSample: Codable, Hashable, Sendable {
         self.azimuth = azimuth
         self.isPredicted = isPredicted
         self.estimationIndex = estimationIndex
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case position, timestamp, force, altitude, azimuth, isPredicted, estimationIndex
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        position = try c.decodeIfPresent(Vec2.self, forKey: .position) ?? .zero
+        timestamp = try c.decodeIfPresent(TimeInterval.self, forKey: .timestamp) ?? 0
+        force = try c.decodeIfPresent(Double.self, forKey: .force) ?? 1.0
+        altitude = try c.decodeIfPresent(Double.self, forKey: .altitude) ?? (.pi / 2.0)
+        azimuth = try c.decodeIfPresent(Double.self, forKey: .azimuth) ?? 0.0
+        isPredicted = try c.decodeIfPresent(Bool.self, forKey: .isPredicted) ?? false
+        estimationIndex = try c.decodeIfPresent(Int.self, forKey: .estimationIndex)
     }
 }
 
@@ -295,6 +320,26 @@ public struct CubicInkSegment: Codable, Hashable, Sendable {
         self.azimuth0 = azimuth0
         self.azimuth1 = azimuth1
     }
+
+    enum CodingKeys: String, CodingKey {
+        case p0, cp1, cp2, p1, width0, width1, force0, force1, altitude0, altitude1, azimuth0, azimuth1
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        p0 = try c.decodeIfPresent(Vec2.self, forKey: .p0) ?? .zero
+        cp1 = try c.decodeIfPresent(Vec2.self, forKey: .cp1) ?? .zero
+        cp2 = try c.decodeIfPresent(Vec2.self, forKey: .cp2) ?? .zero
+        p1 = try c.decodeIfPresent(Vec2.self, forKey: .p1) ?? .zero
+        width0 = try c.decodeIfPresent(Double.self, forKey: .width0) ?? 2.0
+        width1 = try c.decodeIfPresent(Double.self, forKey: .width1) ?? 2.0
+        force0 = try c.decodeIfPresent(Double.self, forKey: .force0) ?? 1.0
+        force1 = try c.decodeIfPresent(Double.self, forKey: .force1) ?? 1.0
+        altitude0 = try c.decodeIfPresent(Double.self, forKey: .altitude0) ?? (.pi / 2.0)
+        altitude1 = try c.decodeIfPresent(Double.self, forKey: .altitude1) ?? (.pi / 2.0)
+        azimuth0 = try c.decodeIfPresent(Double.self, forKey: .azimuth0) ?? 0.0
+        azimuth1 = try c.decodeIfPresent(Double.self, forKey: .azimuth1) ?? 0.0
+    }
 }
 
 /// How a stroke's stored colour relates to the document paper theme.
@@ -309,6 +354,11 @@ public struct CubicInkSegment: Codable, Hashable, Sendable {
 public enum InkColorMode: String, Codable, Hashable, Sendable {
     case adaptive
     case literal
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = InkColorMode(rawValue: raw) ?? .adaptive
+    }
 }
 
 public extension InkColorMode {
@@ -457,10 +507,20 @@ public extension InkStroke {
 
 public enum ConnectorTargetKind: String, Codable, Hashable, Sendable {
     case shape, textBox, image, sticker, mediaEmbed, table, whiteboardPDF
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ConnectorTargetKind(rawValue: raw) ?? .shape
+    }
 }
 
 public enum ConnectorAnchorEdge: String, Codable, Hashable, Sendable {
     case auto, top, right, bottom, left
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ConnectorAnchorEdge(rawValue: raw) ?? .auto
+    }
 }
 
 public struct ArrowEndpointAttachment: Codable, Hashable, Sendable {
@@ -483,6 +543,18 @@ public struct ArrowEndpointAttachment: Codable, Hashable, Sendable {
         self.anchor = anchor
         self.normalizedAnchor = normalizedAnchor
     }
+
+    enum CodingKeys: String, CodingKey {
+        case targetID, targetKind, anchor, normalizedAnchor
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        targetID = try c.decode(UUID.self, forKey: .targetID)
+        targetKind = try c.decodeIfPresent(ConnectorTargetKind.self, forKey: .targetKind) ?? .shape
+        anchor = try c.decodeIfPresent(ConnectorAnchorEdge.self, forKey: .anchor) ?? .auto
+        normalizedAnchor = try c.decodeIfPresent(Vec2.self, forKey: .normalizedAnchor)
+    }
 }
 
 // MARK: - Secondary Canvas Items (Shapes, Tape, Text)
@@ -498,6 +570,11 @@ public enum GeometricShapeKind: String, Codable, CaseIterable, Sendable {
     case star
     case diamond
     case hexagon
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = GeometricShapeKind(rawValue: raw) ?? .rectangle
+    }
 }
 
 public struct ErasedMaskPath: Codable, Hashable, Sendable {
@@ -507,6 +584,16 @@ public struct ErasedMaskPath: Codable, Hashable, Sendable {
     public init(points: [Vec2] = [], radius: Double = 14.0) {
         self.points = points
         self.radius = radius
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case points, radius
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        points = try c.decodeIfPresent([Vec2].self, forKey: .points) ?? []
+        radius = try c.decodeIfPresent(Double.self, forKey: .radius) ?? 14.0
     }
 }
 
@@ -885,6 +972,11 @@ public enum TapePatternStyle: String, Codable, CaseIterable, Sendable {
     case checkerboard
     case dots
     case crosshatch
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TapePatternStyle(rawValue: raw) ?? .solid
+    }
 }
 
 public struct TapeStrip: Identifiable, Codable, Hashable, Sendable {
@@ -976,6 +1068,21 @@ public struct VeritasDeepLinkSource: Codable, Hashable, Sendable {
         self.normalizedRect = normalizedRect
         self.sourceCanvasRect = sourceCanvasRect
         self.excerptPreviewText = excerptPreviewText
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case sourceNoteID, sourceNoteTitle, sourcePageID, sourcePageIndex, normalizedRect, sourceCanvasRect, excerptPreviewText
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sourceNoteID = try c.decode(UUID.self, forKey: .sourceNoteID)
+        sourceNoteTitle = try c.decodeIfPresent(String.self, forKey: .sourceNoteTitle) ?? "Note"
+        sourcePageID = try c.decodeIfPresent(UUID.self, forKey: .sourcePageID)
+        sourcePageIndex = try c.decodeIfPresent(Int.self, forKey: .sourcePageIndex) ?? 0
+        normalizedRect = try c.decodeIfPresent(RectD.self, forKey: .normalizedRect) ?? .zero
+        sourceCanvasRect = try c.decodeIfPresent(RectD.self, forKey: .sourceCanvasRect)
+        excerptPreviewText = try c.decodeIfPresent(String.self, forKey: .excerptPreviewText)
     }
 }
 
@@ -1110,6 +1217,11 @@ public enum TextFlowWrapMode: String, Codable, CaseIterable, Sendable {
     case wrapSquare
     case breakText
     case inFront
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TextFlowWrapMode(rawValue: raw) ?? .breakText
+    }
 }
 
 /// How a rich-text-document image/table is positioned on the flowing page.
@@ -1123,6 +1235,11 @@ public enum TextFlowWrapMode: String, Codable, CaseIterable, Sendable {
 public enum TextObjectPlacement: String, Codable, CaseIterable, Sendable {
     case floating
     case anchored
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TextObjectPlacement(rawValue: raw) ?? .floating
+    }
 }
 
 /// An embedded raster photo, scanned page image, or PNG/JPEG asset placed on a note canvas.
@@ -1256,6 +1373,11 @@ public enum MediaEmbedKind: String, Codable, CaseIterable, Sendable {
     case webArticle
     case videoURL
     case videoFile
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = MediaEmbedKind(rawValue: raw) ?? .webArticle
+    }
 }
 
 /// Embedded clickable Web Article card or playable Video card placed on a note canvas.
@@ -1338,6 +1460,11 @@ public enum PaperSizePreset: String, Codable, CaseIterable, Sendable {
     case widescreen
     case whiteboard
 
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PaperSizePreset(rawValue: raw) ?? .letter
+    }
+
     /// Exact dimensions in points from standard paper PDF MediaBoxes + Widescreen (16:9).
     public var pointSize: (width: Double, height: Double) {
         switch self {
@@ -1385,6 +1512,11 @@ public enum PaperTemplatePattern: String, Codable, CaseIterable, Sendable {
     case weekPlanner
     case storyboard
 
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PaperTemplatePattern(rawValue: raw) ?? .blank
+    }
+
     public var displayName: String {
         switch self {
         case .blank: return "Blank"
@@ -1420,6 +1552,11 @@ public enum PaperThemeColor: String, Codable, CaseIterable, Sendable {
     case blush
     case charcoal
     case chalkboard
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PaperThemeColor(rawValue: raw) ?? .white
+    }
 
     public var displayName: String {
         switch self {
@@ -1475,10 +1612,20 @@ public enum VeritasCoverStyle: String, Codable, CaseIterable, Sendable {
     case cloth
     case print
     case customImage
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = VeritasCoverStyle(rawValue: raw) ?? .firstPage
+    }
 }
 
 public enum VeritasClothColor: String, Codable, CaseIterable, Sendable {
     case oxblood, tomato, mustard, moss, jade, cobalt, navy, plum, slate, rose, oat
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = VeritasClothColor(rawValue: raw) ?? .cobalt
+    }
 
     public var displayName: String { rawValue.capitalized }
 
@@ -1501,6 +1648,11 @@ public enum VeritasClothColor: String, Codable, CaseIterable, Sendable {
 
 public enum VeritasRisoInk: String, Codable, CaseIterable, Sendable {
     case pink, yellow, teal, blue, black
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = VeritasRisoInk(rawValue: raw) ?? .blue
+    }
 
     public var hexRGB: String {
         switch self {
@@ -1536,6 +1688,20 @@ public struct VeritasCoverSpec: Codable, Hashable, Sendable {
         self.seed = seed
         self.customImageFilename = customImageFilename
     }
+
+    enum CodingKeys: String, CodingKey {
+        case style, cloth, primaryInk, secondaryInk, seed, customImageFilename
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        style = try c.decodeIfPresent(VeritasCoverStyle.self, forKey: .style) ?? .firstPage
+        cloth = try c.decodeIfPresent(VeritasClothColor.self, forKey: .cloth) ?? .cobalt
+        primaryInk = try c.decodeIfPresent(VeritasRisoInk.self, forKey: .primaryInk) ?? .blue
+        secondaryInk = try c.decodeIfPresent(VeritasRisoInk.self, forKey: .secondaryInk) ?? .yellow
+        seed = try c.decodeIfPresent(UInt32.self, forKey: .seed) ?? 1
+        customImageFilename = try c.decodeIfPresent(String.self, forKey: .customImageFilename)
+    }
 }
 
 public enum CanvasLayoutMode: String, Codable, CaseIterable, Sendable {
@@ -1543,6 +1709,11 @@ public enum CanvasLayoutMode: String, Codable, CaseIterable, Sendable {
     case singlePage
     case whiteboard
     case textDocument
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = CanvasLayoutMode(rawValue: raw) ?? .seamless
+    }
 }
 
 // MARK: - Interactive Tables, Mind Maps & Pins
@@ -1587,6 +1758,26 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
         self.isUnderline = isUnderline
         self.isStrikethrough = isStrikethrough
         self.alignmentRaw = alignmentRaw
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, row, col, text, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        row = try c.decodeIfPresent(Int.self, forKey: .row) ?? 0
+        col = try c.decodeIfPresent(Int.self, forKey: .col) ?? 0
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        fillColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .fillColor)
+        textColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .textColor)
+        fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 15.0
+        isBold = try c.decodeIfPresent(Bool.self, forKey: .isBold) ?? false
+        isItalic = try c.decodeIfPresent(Bool.self, forKey: .isItalic) ?? false
+        isUnderline = try c.decodeIfPresent(Bool.self, forKey: .isUnderline) ?? false
+        isStrikethrough = try c.decodeIfPresent(Bool.self, forKey: .isStrikethrough) ?? false
+        alignmentRaw = try c.decodeIfPresent(Int.self, forKey: .alignmentRaw) ?? 0
     }
 }
 
@@ -1787,6 +1978,21 @@ public struct VeritasMindMapNode: Identifiable, Codable, Hashable, Sendable {
         self.color = color
         self.shapeStyle = shapeStyle
         self.isCollapsed = isCollapsed
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, parentId, text, position, color, shapeStyle, isCollapsed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        parentId = try c.decodeIfPresent(UUID.self, forKey: .parentId)
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? "Topic"
+        position = try c.decodeIfPresent(Vec2.self, forKey: .position) ?? .zero
+        color = try c.decodeIfPresent(ColorRGBA.self, forKey: .color) ?? .veritasBlue
+        shapeStyle = try c.decodeIfPresent(Int.self, forKey: .shapeStyle) ?? 0
+        isCollapsed = try c.decodeIfPresent(Bool.self, forKey: .isCollapsed) ?? false
     }
 }
 
@@ -2021,6 +2227,19 @@ public struct VeritasAudioTrack: Identifiable, Codable, Hashable, Sendable {
         self.recordedAt = recordedAt
         self.transcriptSegments = transcriptSegments
     }
+
+    enum CodingKeys: String, CodingKey {
+        case id, filename, durationSeconds, recordedAt, transcriptSegments
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        filename = try c.decode(String.self, forKey: .filename)
+        durationSeconds = try c.decodeIfPresent(Double.self, forKey: .durationSeconds) ?? 0
+        recordedAt = try c.decodeIfPresent(Date.self, forKey: .recordedAt) ?? Date()
+        transcriptSegments = try c.decodeIfPresent([AudioTranscriptSegment].self, forKey: .transcriptSegments) ?? []
+    }
 }
 
 public struct AudioTranscriptSegment: Codable, Hashable, Sendable {
@@ -2032,6 +2251,17 @@ public struct AudioTranscriptSegment: Codable, Hashable, Sendable {
         self.startSeconds = startSeconds
         self.endSeconds = endSeconds
         self.text = text
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case startSeconds, endSeconds, text
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        startSeconds = try c.decodeIfPresent(Double.self, forKey: .startSeconds) ?? 0
+        endSeconds = try c.decodeIfPresent(Double.self, forKey: .endSeconds) ?? 0
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
     }
 }
 
@@ -2343,6 +2573,18 @@ public struct LibraryDivider: Identifiable, Codable, Hashable, Sendable {
         self.isCollapsed = isCollapsed
         self.sortOrder = sortOrder
     }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, isCollapsed, sortOrder
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Section"
+        isCollapsed = try c.decodeIfPresent(Bool.self, forKey: .isCollapsed) ?? false
+        sortOrder = try c.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
+    }
 }
 
 public struct LibrarySubject: Identifiable, Codable, Hashable, Sendable {
@@ -2370,6 +2612,20 @@ public struct LibrarySubject: Identifiable, Codable, Hashable, Sendable {
         self.dividerId = dividerId
         self.parentSubjectId = parentSubjectId
         self.sortOrder = sortOrder
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, colorHex, dividerId, parentSubjectId, sortOrder
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Subject"
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#D33157"
+        dividerId = try c.decodeIfPresent(UUID.self, forKey: .dividerId)
+        parentSubjectId = try c.decodeIfPresent(UUID.self, forKey: .parentSubjectId)
+        sortOrder = try c.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
     }
 
     /// True when this subject is nested inside another subject folder.
@@ -2462,6 +2718,11 @@ public enum ToolbarDockEdge: String, Codable, CaseIterable, Sendable {
     case bottom
     case left
     case right
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ToolbarDockEdge(rawValue: raw) ?? .top
+    }
 }
 
 public struct VeritasSettings: Codable, Hashable, Sendable {

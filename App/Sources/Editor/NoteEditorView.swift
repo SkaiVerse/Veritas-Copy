@@ -95,6 +95,7 @@ public struct NoteEditorView: View {
     @State private var splitHighlightJump: (nonce: UUID, noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
     @State private var pendingDeepLinkJump: (noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
     @State private var sharePDFURL: URL?
+    @State private var exportProgressMessage: String? = nil
     @State private var showAudioSheet = false
     @State private var toastMessage: String?
     @State private var toolbarDockDropTarget: ToolbarDockEdge? = nil
@@ -918,6 +919,25 @@ public struct NoteEditorView: View {
                 .zIndex(51)
             }
 
+            if let exportProgressMessage {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(exportProgressMessage)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.ultraThickMaterial, in: Capsule())
+                    .shadow(radius: 6)
+                    .padding(.bottom, toastMessage != nil ? 114 : 76)
+                }
+                .allowsHitTesting(false)
+                .zIndex(51)
+            }
+
             if let toastMessage {
                 VStack {
                     Spacer()
@@ -1698,8 +1718,6 @@ public struct NoteEditorView: View {
         focusedPane = focusedPane.opposite
         splitHighlightJump = nil
         if pagesViewMode != .editing { exitPagesViewMode() }
-        ocrIndexer.indexEntireDocument(currentSec)
-        ocrIndexer.indexEntireDocument(currentPri)
         showToast("Swapped split panes")
     }
 
@@ -1924,45 +1942,86 @@ public struct NoteEditorView: View {
     }
 
     private func exportVectorPDFToShareSheet(role: SplitPaneRole) {
+        guard exportProgressMessage == nil else {
+            showToast("Export in progress…")
+            return
+        }
         var targetDoc = commandBus.handlers(for: role)?.sanitizeForReaderOrExport?()
             ?? ((role == .secondary ? secondaryDocument : nil) ?? document)
         targetDoc.sanitizeCanvasElements()
         let targetDir = store.assetDirectory(for: targetDoc.id)
-        let data = PDFAndExportManager.exportVectorPDF(
-            document: targetDoc,
-            assetDirectory: targetDir,
-            stickersDirectory: store.stickersDirectory,
-            contentMatchesTheme: settings.contentMatchesTheme
-        )
+        let stickersDir = store.stickersDirectory
+        let matchesTheme = settings.contentMatchesTheme
         let trimmedTitle = targetDoc.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let safeTitle = (trimmedTitle.isEmpty ? "Untitled Note" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
         let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).pdf")
         if let prior = sharePDFURL { try? FileManager.default.removeItem(at: prior) }
-        do {
-            try? FileManager.default.removeItem(at: outURL)
-            try data.write(to: outURL, options: .atomic)
-            sharePDFURL = outURL
-        } catch {
-            showToast("Export failed")
+        exportProgressMessage = "Exporting PDF…"
+
+        Task {
+            let exportedURL: URL? = await Task.detached(priority: .userInitiated) {
+                let data = PDFAndExportManager.exportVectorPDF(
+                    document: targetDoc,
+                    assetDirectory: targetDir,
+                    stickersDirectory: stickersDir,
+                    contentMatchesTheme: matchesTheme
+                )
+                guard !data.isEmpty else { return nil }
+                do {
+                    try? FileManager.default.removeItem(at: outURL)
+                    try data.write(to: outURL, options: .atomic)
+                    return outURL
+                } catch {
+                    return nil
+                }
+            }.value
+
+            await MainActor.run {
+                exportProgressMessage = nil
+                if let exportedURL {
+                    sharePDFURL = exportedURL
+                } else {
+                    showToast("Export failed")
+                }
+            }
         }
     }
 
     private func exportVeritasNoteToShareSheet(role: SplitPaneRole) {
+        guard exportProgressMessage == nil else {
+            showToast("Export in progress…")
+            return
+        }
         var targetDoc = commandBus.handlers(for: role)?.sanitizeForReaderOrExport?()
             ?? ((role == .secondary ? secondaryDocument : nil) ?? document)
         targetDoc.sanitizeCanvasElements()
         let targetDir = store.assetDirectory(for: targetDoc.id)
-        do {
-            let data = try PDFAndExportManager.exportVeritasArchive(document: targetDoc, assetDirectory: targetDir)
-            let trimmedTitle = targetDoc.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            let safeTitle = (trimmedTitle.isEmpty ? "Untitled Note" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
-            let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).veritas")
-            if let prior = sharePDFURL { try? FileManager.default.removeItem(at: prior) }
-            try? FileManager.default.removeItem(at: outURL)
-            try data.write(to: outURL, options: .atomic)
-            sharePDFURL = outURL
-        } catch {
-            showToast("Veritas export failed")
+        let trimmedTitle = targetDoc.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeTitle = (trimmedTitle.isEmpty ? "Untitled Note" : trimmedTitle).replacingOccurrences(of: "/", with: "-")
+        let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).veritas")
+        if let prior = sharePDFURL { try? FileManager.default.removeItem(at: prior) }
+        exportProgressMessage = "Packaging Veritas Note…"
+
+        Task {
+            let exportedURL: URL? = await Task.detached(priority: .userInitiated) {
+                do {
+                    let data = try PDFAndExportManager.exportVeritasArchive(document: targetDoc, assetDirectory: targetDir)
+                    try? FileManager.default.removeItem(at: outURL)
+                    try data.write(to: outURL, options: .atomic)
+                    return outURL
+                } catch {
+                    return nil
+                }
+            }.value
+
+            await MainActor.run {
+                exportProgressMessage = nil
+                if let exportedURL {
+                    sharePDFURL = exportedURL
+                } else {
+                    showToast("Veritas export failed")
+                }
+            }
         }
     }
 

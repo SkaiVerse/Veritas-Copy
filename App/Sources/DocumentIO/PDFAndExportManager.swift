@@ -700,10 +700,11 @@ public enum PDFAndExportManager {
 
             var cumulativeY = 0.0
             for (idx, page) in document.pages.enumerated() {
+                autoreleasepool {
                 let pageH = page.height
                 if skipBlankPages && hasAnyNonEmpty && isPageEmpty(idx, in: document) {
                     cumulativeY += pageH + VeritasPageLayout.gap
-                    continue
+                    return
                 }
                 let pageRect = CGRect(x: 0, y: 0, width: page.width, height: page.height)
                 ctx.beginPage(withBounds: pageRect, pageInfo: [:])
@@ -796,6 +797,7 @@ public enum PDFAndExportManager {
                 if extra != 0 { cg.restoreGState() }
 
                 cumulativeY += page.height + VeritasPageLayout.gap
+                }
             }
         }
     }
@@ -1041,7 +1043,7 @@ public enum PDFAndExportManager {
 
             case .image(let imgObj):
                 let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
-                if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
+                if let uiImg = cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0), let cgImg = uiImg.cgImage {
                     let target = CGRect(x: imgObj.rect.x, y: imgObj.rect.y + yShift, width: imgObj.rect.width, height: imgObj.rect.height)
                     cg.saveGState()
                     if abs(imgObj.rotation) > 1e-4 {
@@ -1192,8 +1194,8 @@ public enum PDFAndExportManager {
         if let customName = sticker.customAssetFilename, !customName.isEmpty {
             let assetCand = resolveAssetURL(filename: customName, assetDirectory: assetDirectory)
             let stickerCand = stickersDirectory.appendingPathComponent(customName)
-            let loadedImg = UIImage(contentsOfFile: assetCand.path)
-                ?? UIImage(contentsOfFile: stickerCand.path)
+            let loadedImg = cachedDownsampledImage(at: assetCand, maxPixelEdge: 1800.0)
+                ?? cachedDownsampledImage(at: stickerCand, maxPixelEdge: 1800.0)
             if let uiImg = loadedImg, let cgImg = uiImg.cgImage {
                 cg.translateBy(x: 0, y: target.maxY + target.minY)
                 cg.scaleBy(x: 1, y: -1)
@@ -1313,7 +1315,7 @@ public enum PDFAndExportManager {
 
         if bodyRect.height > 12.0 {
             if let thumbName = embed.thumbnailFilename, !thumbName.isEmpty,
-               let uiThumb = UIImage(contentsOfFile: resolveAssetURL(filename: thumbName, assetDirectory: assetDirectory).path),
+               let uiThumb = cachedDownsampledImage(at: resolveAssetURL(filename: thumbName, assetDirectory: assetDirectory), maxPixelEdge: 1200.0),
                let cgThumb = uiThumb.cgImage {
                 let imgW = CGFloat(cgThumb.width)
                 let imgH = CGFloat(cgThumb.height)
@@ -1546,7 +1548,7 @@ public enum PDFAndExportManager {
                 switch entry.payload {
                 case .image(let imgObj):
                     let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
-                    if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
+                    if let uiImg = cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0), let cgImg = uiImg.cgImage {
                         let target = CGRect(x: origin.x, y: origin.y, width: entry.width, height: entry.height)
                         cg.saveGState()
                         if abs(imgObj.rotation) > 1e-4 {
@@ -1642,46 +1644,48 @@ public enum PDFAndExportManager {
                     break
                 }
 
-                ctx.beginPage(withBounds: pageBounds, pageInfo: [:])
-                let cg = ctx.cgContext
-                cg.setFillColor(paperBG.cgColor)
-                cg.fill(pageBounds)
+                autoreleasepool {
+                    ctx.beginPage(withBounds: pageBounds, pageInfo: [:])
+                    let cg = ctx.cgContext
+                    cg.setFillColor(paperBG.cgColor)
+                    cg.fill(pageBounds)
 
-                if pageIndex == 0 {
-                    (titleString as NSString).draw(
-                        in: CGRect(x: margin, y: margin, width: contentWidth, height: titleHeight + 4.0),
-                        withAttributes: titleAttrs
-                    )
-                    cg.saveGState()
-                    cg.setStrokeColor(secondaryColor.withAlphaComponent(0.28).cgColor)
-                    cg.setLineWidth(0.75)
-                    let divY = margin + titleHeight + 6.0
-                    cg.move(to: CGPoint(x: margin, y: divY))
-                    cg.addLine(to: CGPoint(x: margin + contentWidth, y: divY))
-                    cg.strokePath()
-                    cg.restoreGState()
-                }
+                    if pageIndex == 0 {
+                        (titleString as NSString).draw(
+                            in: CGRect(x: margin, y: margin, width: contentWidth, height: titleHeight + 4.0),
+                            withAttributes: titleAttrs
+                        )
+                        cg.saveGState()
+                        cg.setStrokeColor(secondaryColor.withAlphaComponent(0.28).cgColor)
+                        cg.setLineWidth(0.75)
+                        let divY = margin + titleHeight + 6.0
+                        cg.move(to: CGPoint(x: margin, y: divY))
+                        cg.addLine(to: CGPoint(x: margin + contentWidth, y: divY))
+                        cg.strokePath()
+                        cg.restoreGState()
+                    }
 
-                for placed in placedOnPage where placed.item.wrapMode != .inFront {
-                    drawSingleTextDocItem(
-                        placed.item,
-                        at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
-                        in: cg
-                    )
-                }
+                    for placed in placedOnPage where placed.item.wrapMode != .inFront {
+                        drawSingleTextDocItem(
+                            placed.item,
+                            at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
+                            in: cg
+                        )
+                    }
 
-                if glyphRange.length > 0 {
-                    let textOrigin = CGPoint(x: margin, y: bodyTopY)
-                    layoutManager.drawBackground(forGlyphRange: glyphRange, at: textOrigin)
-                    layoutManager.drawGlyphs(forGlyphRange: glyphRange, at: textOrigin)
-                }
+                    if glyphRange.length > 0 {
+                        let textOrigin = CGPoint(x: margin, y: bodyTopY)
+                        layoutManager.drawBackground(forGlyphRange: glyphRange, at: textOrigin)
+                        layoutManager.drawGlyphs(forGlyphRange: glyphRange, at: textOrigin)
+                    }
 
-                for placed in placedOnPage where placed.item.wrapMode == .inFront {
-                    drawSingleTextDocItem(
-                        placed.item,
-                        at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
-                        in: cg
-                    )
+                    for placed in placedOnPage where placed.item.wrapMode == .inFront {
+                        drawSingleTextDocItem(
+                            placed.item,
+                            at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
+                            in: cg
+                        )
+                    }
                 }
 
                 let usedTextBottom = glyphRange.length > 0 ? layoutManager.usedRect(for: container).maxY : 0.0
@@ -2011,6 +2015,39 @@ public enum PDFAndExportManager {
             return (png, "png")
         }
         return nil
+    }
+
+    /// Shared bounded cache for downsampled canvas, sticker, thumbnail, and export images
+    /// (`64 MB` / `48` decoded bitmaps max so big assets never accumulate across features).
+    public static let sharedImageCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 48
+        c.totalCostLimit = 64 * 1024 * 1024
+        return c
+    }()
+
+    public static func decodedImageByteCost(_ image: UIImage) -> Int {
+        if let cg = image.cgImage {
+            return max(1, cg.bytesPerRow * cg.height)
+        }
+        let w = Int((image.size.width * image.scale).rounded())
+        let h = Int((image.size.height * image.scale).rounded())
+        return max(1, w * h * 4)
+    }
+
+    /// Cached wrapper around `downsampledImage(at:maxPixelEdge:)` using `sharedImageCache`.
+    public static func cachedDownsampledImage(at url: URL, maxPixelEdge: CGFloat = 2048.0) -> UIImage? {
+        let edgeBucket = max(64, Int(maxPixelEdge.rounded()))
+        let key = "\(url.path)|\(edgeBucket)" as NSString
+        if let cached = sharedImageCache.object(forKey: key) {
+            return cached
+        }
+        guard FileManager.default.fileExists(atPath: url.path),
+              let loaded = downsampledImage(at: url, maxPixelEdge: maxPixelEdge) else {
+            return nil
+        }
+        sharedImageCache.setObject(loaded, forKey: key, cost: decodedImageByteCost(loaded))
+        return loaded
     }
 
     /// Loads and downsamples an image file URL via ImageIO without decoding oversized source bitmaps into RAM.
@@ -3167,7 +3204,7 @@ public enum PDFAndExportManager {
             // 2. Images (with rotation)
             for imgObj in document.images where imgObj.rect.intersects(regionRect) {
                 let imgURL = resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
-                if let uiImg = UIImage(contentsOfFile: imgURL.path), let cgImg = uiImg.cgImage {
+                if let uiImg = cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0), let cgImg = uiImg.cgImage {
                     let target = CGRect(x: imgObj.rect.x, y: imgObj.rect.y, width: imgObj.rect.width, height: imgObj.rect.height)
                     cg.saveGState()
                     if abs(imgObj.rotation) > 1e-4 {
@@ -3194,8 +3231,8 @@ public enum PDFAndExportManager {
                 if let customName = st.customAssetFilename {
                     let assetCand = resolveAssetURL(filename: customName, assetDirectory: assetDirectory)
                     let stickerCand = stickersDirectory?.appendingPathComponent(customName)
-                    let loadedImg = UIImage(contentsOfFile: assetCand.path)
-                        ?? stickerCand.flatMap { UIImage(contentsOfFile: $0.path) }
+                    let loadedImg = cachedDownsampledImage(at: assetCand, maxPixelEdge: 1800.0)
+                        ?? stickerCand.flatMap { cachedDownsampledImage(at: $0, maxPixelEdge: 1800.0) }
                     if let uiImg = loadedImg, let cgImg = uiImg.cgImage {
                         cg.translateBy(x: 0, y: target.maxY + target.minY)
                         cg.scaleBy(x: 1, y: -1)

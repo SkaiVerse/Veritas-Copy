@@ -361,7 +361,7 @@ public struct FloatingToolbarView: View {
     }
 
     private var dockDragGesture: some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .global)
+        DragGesture(minimumDistance: 14, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
             .onChanged { value in
                 dockDragTranslation = value.translation
                 onDragDockStateChanged?(nearestDockEdge(forGlobalPoint: value.location))
@@ -463,7 +463,7 @@ public struct FloatingToolbarView: View {
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .gesture(dockDragGesture)
         .simultaneousGesture(
-            DragGesture(minimumDistance: 20, coordinateSpace: .global)
+            DragGesture(minimumDistance: 20, coordinateSpace: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
                 .onChanged { value in
                     let dx = abs(value.translation.width)
                     let dy = abs(value.translation.height)

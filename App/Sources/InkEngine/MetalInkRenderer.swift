@@ -83,8 +83,17 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
     private let highlighterOffscreenPipeline: MTLRenderPipelineState
     private let compositePipeline: MTLRenderPipelineState
 
+    private struct CachedActiveRibbon {
+        let signature: Int
+        let vertices: [InkVertexData]
+        let arcLength: Double
+    }
+
     private var highlighterTexture: MTLTexture?
     private var pencilTexture: MTLTexture?
+    private var unusedHighlighterFrames: Int = 0
+    private var unusedPencilFrames: Int = 0
+    private var cachedActiveCommittedRibbon: CachedActiveRibbon?
     private var meshCache: [UUID: CachedRibbonMesh] = [:]
     private var totalMeshCacheBytes: Int = 0
     private var frameCounter: UInt64 = 0
@@ -252,8 +261,11 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
     }
 
     public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-        ensureHighlighterTexture(size: size)
-        ensurePencilTexture(size: size)
+        highlighterTexture = nil
+        pencilTexture = nil
+        unusedHighlighterFrames = 0
+        unusedPencilFrames = 0
+        cachedActiveCommittedRibbon = nil
     }
 
     public func draw(in view: MTKView) {
@@ -268,7 +280,6 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
               view.bounds.width >= 2, view.bounds.height >= 2 else { return }
         frameCounter &+= 1
         transientVertexOffsets[Int(frameCounter % UInt64(transientRingSlotCount))] = 0
-        ensureHighlighterTexture(size: drawableSize)
         // The dirty region (if any) has now been satisfied by this frame's full redraw.
         pendingDirtyCanvasRect = nil
 
@@ -302,15 +313,32 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         let proj = makeProjectionMatrix(viewSize: viewSize)
         let projSelected = makeProjectionMatrix(viewSize: viewSize, canvasTranslation: selectedStrokeTranslation)
 
-        let highlighterStrokes = visibleStrokes.filter { $0.tool == .highlighter }
-        let foregroundStrokes = visibleStrokes.filter { $0.tool != .highlighter }
+        let hasCommittedHighlighter = visibleStrokes.contains { $0.tool == .highlighter }
+        let highlighterStrokes = hasCommittedHighlighter ? visibleStrokes.filter { $0.tool == .highlighter } : []
+        let foregroundStrokes = hasCommittedHighlighter ? visibleStrokes.filter { $0.tool != .highlighter } : visibleStrokes
+
+        if activeStrokeSnapshot == nil {
+            cachedActiveCommittedRibbon = nil
+        }
 
         let activeIsHighlight = (activeStrokeSnapshot?.tool == .highlighter)
         let hasHighlighterWork = !highlighterStrokes.isEmpty || activeIsHighlight
         let hasPencilWork = foregroundStrokes.contains { $0.tool == .pencil } || activeStrokeSnapshot?.tool == .pencil
 
+        if hasHighlighterWork {
+            ensureHighlighterTexture(size: drawableSize)
+            unusedHighlighterFrames = 0
+        } else if highlighterTexture != nil {
+            unusedHighlighterFrames += 1
+            if unusedHighlighterFrames >= 120 {
+                highlighterTexture = nil
+                unusedHighlighterFrames = 0
+            }
+        }
+
         if hasPencilWork {
             ensurePencilTexture(size: drawableSize)
+            unusedPencilFrames = 0
             if let penTex = pencilTexture {
                 drawWithPencilScratch(
                     cmdBuffer: cmdBuffer,
@@ -325,6 +353,12 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
                 cmdBuffer.present(drawable)
                 cmdBuffer.commit()
                 return
+            }
+        } else if pencilTexture != nil {
+            unusedPencilFrames += 1
+            if unusedPencilFrames >= 120 {
+                pencilTexture = nil
+                unusedPencilFrames = 0
             }
         }
 
@@ -790,6 +824,48 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: mesh.vertexCount)
     }
 
+    private func activeCommittedSignature(
+        segments: [CubicInkSegment],
+        bucket: Int,
+        dash: InkDashPattern,
+        baseWidth: Double,
+        includeEndCap: Bool
+    ) -> Int {
+        var hasher = Hasher()
+        hasher.combine(segments.count)
+        hasher.combine(bucket)
+        hasher.combine(Int((currentScreenScale * 4.0).rounded()))
+        hasher.combine(dash.rawValue)
+        hasher.combine(Int((baseWidth * 16.0).rounded()))
+        hasher.combine(includeEndCap)
+        if let first = segments.first {
+            hasher.combine(Int((first.p0.x * 16.0).rounded()))
+            hasher.combine(Int((first.p0.y * 16.0).rounded()))
+            hasher.combine(Int((first.width0 * 16.0).rounded()))
+        }
+        if !segments.isEmpty {
+            let mid = segments[segments.count / 2]
+            hasher.combine(Int((mid.p0.x * 16.0).rounded()))
+            hasher.combine(Int((mid.p1.x * 16.0).rounded()))
+            hasher.combine(Int((mid.width1 * 16.0).rounded()))
+        }
+        if segments.count >= 2 {
+            let prev = segments[segments.count - 2]
+            hasher.combine(Int((prev.p0.x * 16.0).rounded()))
+            hasher.combine(Int((prev.p1.y * 16.0).rounded()))
+            hasher.combine(Int((prev.width1 * 16.0).rounded()))
+        }
+        if let last = segments.last {
+            hasher.combine(Int((last.p0.x * 16.0).rounded()))
+            hasher.combine(Int((last.p0.y * 16.0).rounded()))
+            hasher.combine(Int((last.p1.x * 16.0).rounded()))
+            hasher.combine(Int((last.p1.y * 16.0).rounded()))
+            hasher.combine(Int((last.width0 * 16.0).rounded()))
+            hasher.combine(Int((last.width1 * 16.0).rounded()))
+        }
+        return hasher.finalize()
+    }
+
     private func encodeActiveStroke(
         _ active: (
             tool: InkToolKind,
@@ -807,29 +883,65 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
     ) {
         let hasPred = !active.predicted.isEmpty
         let isPDFPage = pdfPageIndices.contains(activeStrokePageIndex)
-        // Predicted suffix must continue the committed dash/dot phase or the overlay flickers every frame.
-        let predictedArc: Double = (active.dash != .solid && hasPred)
-            ? StrokeTessellator.approximateArcLength(of: active.committed)
-            : 0.0
+        let bucket = zoomBucket(for: viewport.zoom)
+        var predictedArc: Double = 0.0
+
         if !active.committed.isEmpty {
-            encodeSegmentGroup(
+            let sig = activeCommittedSignature(
                 segments: active.committed,
-                tool: active.tool,
+                bucket: bucket,
                 dash: active.dash,
-                color: active.color,
                 baseWidth: active.baseWidth,
-                encoder: encoder,
-                proj: proj,
-                alphaOverride: alphaOverride,
-                includeStartCap: true,
-                includeEndCap: !hasPred,
-                alphaMultiplier: 1.0,
-                isPDFPage: isPDFPage,
-                colorMode: active.colorMode,
-                authoredPaperDark: active.authoredPaperDark
+                includeEndCap: !hasPred
             )
+            let verts: [InkVertexData]
+            if let cached = cachedActiveCommittedRibbon, cached.signature == sig {
+                verts = cached.vertices
+                predictedArc = cached.arcLength
+            } else {
+                let computed = autoreleasepool {
+                    StrokeTessellator.tessellateRibbon(
+                        segments: active.committed,
+                        zoomScale: Double(viewport.zoom),
+                        screenScale: Double(currentScreenScale),
+                        dashPattern: active.dash,
+                        baseWidth: active.baseWidth,
+                        includeStartCap: true,
+                        includeEndCap: !hasPred,
+                        initialArcLength: 0.0
+                    )
+                }
+                let arc = (active.dash != .solid)
+                    ? StrokeTessellator.approximateArcLength(of: active.committed)
+                    : 0.0
+                cachedActiveCommittedRibbon = CachedActiveRibbon(signature: sig, vertices: computed, arcLength: arc)
+                verts = computed
+                predictedArc = arc
+            }
+            if verts.count >= 3, let upload = uploadTransientVertices(verts) {
+                var uniforms = makeUniforms(
+                    tool: active.tool,
+                    dash: active.dash,
+                    baseWidth: active.baseWidth,
+                    color: active.color,
+                    proj: proj,
+                    alphaOverride: alphaOverride,
+                    alphaMultiplier: 1.0,
+                    isPDFPage: isPDFPage,
+                    colorMode: active.colorMode,
+                    authoredPaperDark: active.authoredPaperDark
+                )
+                encoder.setVertexBuffer(upload.buffer, offset: upload.offset, index: 0)
+                encoder.setVertexBytes(&uniforms, length: MemoryLayout<StrokeUniformsGPU>.stride, index: 1)
+                encoder.setFragmentBytes(&uniforms, length: MemoryLayout<StrokeUniformsGPU>.stride, index: 1)
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: verts.count)
+            }
         }
         if hasPred {
+            // Predicted suffix must continue the committed dash/dot phase or the overlay flickers every frame.
+            if active.dash != .solid && predictedArc == 0.0 && !active.committed.isEmpty {
+                predictedArc = StrokeTessellator.approximateArcLength(of: active.committed)
+            }
             encodeSegmentGroup(
                 segments: active.predicted,
                 tool: active.tool,

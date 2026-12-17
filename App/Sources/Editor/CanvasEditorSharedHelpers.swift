@@ -864,20 +864,14 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
         private static let renderedPageCache: NSCache<NSString, UIImage> = {
             let c = NSCache<NSString, UIImage>()
             c.countLimit = 48
-            c.totalCostLimit = 96 * 1024 * 1024
-            return c
-        }()
-
-        private static let latestPageCache: NSCache<NSString, UIImage> = {
-            let c = NSCache<NSString, UIImage>()
-            c.countLimit = 48
-            c.totalCostLimit = 96 * 1024 * 1024
+            c.totalCostLimit = 64 * 1024 * 1024
             return c
         }()
 
         private static let pdfRenderQueue = DispatchQueue(label: "com.veritas.pdf.bgrender", qos: .userInitiated)
         private static let bgStateLock = NSLock()
         private static var bgInFlightKeys: Set<String> = []
+        private static var latestRenderedExactKeyByPage: [String: String] = [:]
         private static var bgPDFDocs: [String: PDFDocument] = [:]
         private static var bgPDFDocOrder: [String] = []
 
@@ -942,7 +936,12 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                 }
                 let cost = Int(renderW * renderH * 4)
                 Self.renderedPageCache.setObject(rendered, forKey: exactKey as NSString, cost: cost)
-                Self.latestPageCache.setObject(rendered, forKey: latestKey as NSString, cost: cost)
+                Self.bgStateLock.lock()
+                if Self.latestRenderedExactKeyByPage.count > 256 {
+                    Self.latestRenderedExactKeyByPage.removeAll(keepingCapacity: true)
+                }
+                Self.latestRenderedExactKeyByPage[latestKey] = exactKey
+                Self.bgStateLock.unlock()
                 DispatchQueue.main.async {
                     self?.setNeedsDisplay()
                 }
@@ -1015,7 +1014,6 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                     let exactKeyStr = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|\(bucketPx)"
                     let latestKeyStr = "\(assetDirectory.lastPathComponent)|\(filename)|\(pdfIdx)|latest"
                     let exactKey = exactKeyStr as NSString
-                    let latestKey = latestKeyStr as NSString
 
                     let isActivelyTransforming = (liveWhiteboardPDFTransform?.id == page.id) ||
                         lassoShiftedPDFPageIDs.contains(page.id)
@@ -1023,9 +1021,26 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                     var bitmap: UIImage?
                     if let exact = Self.renderedPageCache.object(forKey: exactKey) {
                         bitmap = exact
-                    } else if let fastReuse = Self.latestPageCache.object(forKey: latestKey) {
-                        bitmap = fastReuse
-                        if !isActivelyTransforming {
+                    } else {
+                        Self.bgStateLock.lock()
+                        let fallbackKeyStr = Self.latestRenderedExactKeyByPage[latestKeyStr]
+                        Self.bgStateLock.unlock()
+                        if let fallbackKeyStr,
+                           let fastReuse = Self.renderedPageCache.object(forKey: fallbackKeyStr as NSString) {
+                            bitmap = fastReuse
+                            if !isActivelyTransforming {
+                                scheduleAsyncPDFRender(
+                                    pdfURL: pdfURL,
+                                    pdfIdx: pdfIdx,
+                                    exactKey: exactKeyStr,
+                                    latestKey: latestKeyStr,
+                                    bucketPx: bucketPx
+                                )
+                            }
+                        } else {
+                            // Never block the main thread with synchronous PDFDocument(url:) or
+                            // 1800px PDF rasterization; draw crisp white backing immediately and
+                            // populate asynchronously on pdfRenderQueue.
                             scheduleAsyncPDFRender(
                                 pdfURL: pdfURL,
                                 pdfIdx: pdfIdx,
@@ -1034,17 +1049,6 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                                 bucketPx: bucketPx
                             )
                         }
-                    } else {
-                        // Never block the main thread with synchronous PDFDocument(url:) or
-                        // 1800px PDF rasterization; draw crisp white backing immediately and
-                        // populate asynchronously on pdfRenderQueue.
-                        scheduleAsyncPDFRender(
-                            pdfURL: pdfURL,
-                            pdfIdx: pdfIdx,
-                            exactKey: exactKeyStr,
-                            latestKey: latestKeyStr,
-                            bucketPx: bucketPx
-                        )
                     }
 
                     cg.saveGState()
@@ -1131,11 +1135,21 @@ enum CanvasShapeEraserHelper {
         }
 
         // 1. Tapes: .whole deletes entire strip; .partial splits touched segment cleanly
+        let tapeSegBaseBox = RectD(
+            x: min(a.x, b.x) - radius,
+            y: min(a.y, b.y) - radius,
+            width: abs(b.x - a.x) + radius * 2.0,
+            height: abs(b.y - a.y) + radius * 2.0
+        )
         if mode == .whole {
             var erasedAny = false
             let remainingTapes = doc.tapes.filter { tape in
+                let pad = tape.thickness * 0.45
+                guard tapeBoundingRect(tape).insetBy(dx: -pad, dy: -pad).intersects(tapeSegBaseBox) else {
+                    return true
+                }
                 let pts = tape.pathPoints
-                let hitR = radius + tape.thickness * 0.45
+                let hitR = radius + pad
                 for idx in 0..<max(0, pts.count - 1) {
                     let d0 = HoldToSnapRecognizer.pointToSegmentDistance(pts[idx], a, b)
                     let d1 = HoldToSnapRecognizer.pointToSegmentDistance(pts[idx + 1], a, b)
@@ -1157,7 +1171,12 @@ enum CanvasShapeEraserHelper {
             var updatedTapes: [TapeStrip] = []
             var tapeMutated = false
             for tape in doc.tapes {
-                let hitR = radius + tape.thickness * 0.30
+                let pad = tape.thickness * 0.30
+                guard tapeBoundingRect(tape).insetBy(dx: -pad, dy: -pad).intersects(tapeSegBaseBox) else {
+                    updatedTapes.append(tape)
+                    continue
+                }
+                let hitR = radius + pad
                 let split = splitTapeStrip(tape, erasingFrom: a, to: b, hitRadius: hitR)
                 if split.changed {
                     tapeMutated = true
@@ -1232,7 +1251,18 @@ enum CanvasShapeEraserHelper {
 
     static func shapeIntersectsEraseSegment(_ shape: ShapeObject, a: Vec2, b: Vec2, radius: Double) -> Bool {
         let hitR = radius + max(shape.strokeWidth * 0.5, 4.0)
+        let segBox = RectD(
+            x: min(a.x, b.x) - hitR,
+            y: min(a.y, b.y) - hitR,
+            width: abs(b.x - a.x) + hitR * 2.0,
+            height: abs(b.y - a.y) + hitR * 2.0
+        )
         if shape.isConnectorLike {
+            var connBounds = CanvasSelectionTransforms.tightBoundingRect(for: shape)
+            if let cp = shape.controlPoint {
+                connBounds = connBounds.union(RectD(x: cp.x - 1, y: cp.y - 1, width: 2, height: 2))
+            }
+            guard connBounds.insetBy(dx: -hitR, dy: -hitR).intersects(segBox) else { return false }
             if shape.kind == .orthogonalArrow {
                 let route = UniversalConnectorHelper.orthogonalRoute(for: shape)
                 guard route.count >= 2 else { return false }
@@ -1275,9 +1305,8 @@ enum CanvasShapeEraserHelper {
         }
 
         let r = shape.rect
-        let pad = hitR + max(r.width, r.height) * 0.42
-        let broad = r.insetBy(dx: -pad, dy: -pad)
-        guard broad.contains(a) || broad.contains(b) || broad.contains(Vec2((a.x + b.x) * 0.5, (a.y + b.y) * 0.5)) else {
+        let rotatedBroad = r.rotatedBounds(by: shape.rotation).insetBy(dx: -hitR, dy: -hitR)
+        guard rotatedBroad.intersects(segBox) else {
             return false
         }
 

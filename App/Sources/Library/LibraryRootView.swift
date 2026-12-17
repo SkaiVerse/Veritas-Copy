@@ -81,6 +81,20 @@ public struct LibraryRootView: View {
 
     @State private var isSelectingNotes = false
     @State private var selectedNoteIDs: Set<UUID> = []
+    @State private var filteredNotesMemo = FilteredNotesMemo()
+
+    private final class FilteredNotesMemo {
+        var hasValue = false
+        var summaries: [NoteCardSummary] = []
+        var subjects: [LibrarySubject] = []
+        var destination: LibrarySidebarDestination = .home
+        var filterTab: NotesFilterTab = .all
+        var sortOption: NotesSortOption = .modifiedNewest
+        var searchQuery: String = ""
+        var searchCategories: Set<GlobalSearchCategory> = []
+        var recentMinuteBucket: Int = -1
+        var result: [NoteCardSummary] = []
+    }
 
     @State private var showSettingsSheet = false
     @State private var showNewSubjectAlert = false
@@ -169,6 +183,22 @@ public struct LibraryRootView: View {
     }
 
     private var filteredNotes: [NoteCardSummary] {
+        let minuteBucket = (sidebarDestination == .allNotes && filterTab == .recents)
+            ? Int(Date().timeIntervalSinceReferenceDate / 60.0)
+            : 0
+        let memo = filteredNotesMemo
+        if memo.hasValue,
+           memo.destination == sidebarDestination,
+           memo.filterTab == filterTab,
+           memo.sortOption == sortOption,
+           memo.searchQuery == globalSearchQuery,
+           memo.searchCategories == selectedSearchCategories,
+           memo.recentMinuteBucket == minuteBucket,
+           memo.summaries == manifest.summaries,
+           memo.subjects == manifest.subjects {
+            return memo.result
+        }
+
         var list = activeNotes
 
         // 1. Sidebar filter
@@ -200,22 +230,36 @@ public struct LibraryRootView: View {
         let q = globalSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty {
             if !selectedSearchCategories.contains(.titles) {
-                return []
+                list = []
+            } else {
+                list = list.filter { $0.title.localizedCaseInsensitiveContains(q) }
             }
-            list = list.filter { $0.title.localizedCaseInsensitiveContains(q) }
         }
 
         // 3. Sort
-        switch sortOption {
-        case .modifiedNewest:
-            list.sort { $0.modifiedAt > $1.modifiedAt }
-        case .createdNewest:
-            list.sort { $0.createdAt > $1.createdAt }
-        case .titleAscending:
-            list.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        case .titleDescending:
-            list.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedDescending }
+        if !list.isEmpty {
+            switch sortOption {
+            case .modifiedNewest:
+                list.sort { $0.modifiedAt > $1.modifiedAt }
+            case .createdNewest:
+                list.sort { $0.createdAt > $1.createdAt }
+            case .titleAscending:
+                list.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            case .titleDescending:
+                list.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedDescending }
+            }
         }
+
+        memo.hasValue = true
+        memo.summaries = manifest.summaries
+        memo.subjects = manifest.subjects
+        memo.destination = sidebarDestination
+        memo.filterTab = filterTab
+        memo.sortOption = sortOption
+        memo.searchQuery = globalSearchQuery
+        memo.searchCategories = selectedSearchCategories
+        memo.recentMinuteBucket = minuteBucket
+        memo.result = list
         return list
     }
 
@@ -1781,7 +1825,16 @@ public struct LibraryRootView: View {
     // MARK: - Global Vision OCR + FTS5 Handwriting Search Section
 
     private var selectedOCRSourceTypes: Set<String> {
-        Set(selectedSearchCategories.compactMap(\.ocrSourceType))
+        var result = Set<String>()
+        for cat in selectedSearchCategories {
+            if let src = cat.ocrSourceType {
+                result.insert(src)
+                if src == "typed" {
+                    result.insert("media")
+                }
+            }
+        }
+        return result
     }
 
     private func toggleSearchCategory(_ cat: GlobalSearchCategory) {
@@ -1826,6 +1879,7 @@ public struct LibraryRootView: View {
         case "handwriting": return ("scribble.variable", "Handwriting")
         case "pdf": return ("doc.richtext", "PDF")
         case "image": return ("photo", "Image")
+        case "media": return ("play.circle.fill", "Media")
         default: return ("text.alignleft", "Text")
         }
     }
@@ -3035,7 +3089,9 @@ private struct VirtualTagPageCardView: View {
                                             }
                                         }
                                         .onEnded { _ in
-                                            if drawTool != .eraser {
+                                            if drawTool == .eraser {
+                                                flushPendingEraseSave()
+                                            } else {
                                                 commitDraftStroke(in: pageRect)
                                             }
                                             activeDraftPoints.removeAll()
@@ -3122,6 +3178,10 @@ private struct VirtualTagPageCardView: View {
         guard doc.strokes.count != before else { return }
         doc.modifiedAt = Date()
         loadedDocument = doc
+    }
+
+    private func flushPendingEraseSave() {
+        guard let doc = loadedDocument else { return }
         try? store.saveDocument(doc)
         onDocumentSynced(doc)
     }
@@ -3178,7 +3238,7 @@ private struct VirtualFeedSinglePageCanvas: View {
                 // 2. Embedded images on this page
                 for imgObj in document.images where imgObj.pageIndex == pageIndex || imgObj.rect.intersects(pageRect) {
                     let url = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
-                    if let uiImg = UIImage(contentsOfFile: url.path) {
+                    if let uiImg = PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 900.0) {
                         let dst = CGRect(
                             x: CGFloat(imgObj.rect.x - pageRect.x) * scale,
                             y: CGFloat(imgObj.rect.y - pageRect.y) * scale,
@@ -3668,7 +3728,7 @@ struct CachedNoteThumbnailView: View {
                     return hit
                 }
                 // Disk fast path: the file name encodes `modifiedAt`, so presence == freshness.
-                if let diskImg = UIImage(contentsOfFile: thumbURL.path) {
+                if let diskImg = PDFAndExportManager.downsampledImage(at: thumbURL, maxPixelEdge: 600.0) {
                     ThumbnailMemoryCache.shared.store(diskImg, for: key, noteID: noteID)
                     return diskImg
                 }
@@ -3708,7 +3768,7 @@ struct CachedNoteThumbnailView: View {
         let size = CGSize(width: 280, height: 200)
         if let cover = card.coverSpec {
             let customImg: UIImage? = cover.customImageFilename.flatMap {
-                UIImage(contentsOfFile: store.resolveAssetURL(filename: $0, noteID: card.id).path)
+                PDFAndExportManager.cachedDownsampledImage(at: store.resolveAssetURL(filename: $0, noteID: card.id), maxPixelEdge: 900.0)
             }
             return VeritasCoverRenderer.render(
                 spec: cover,
@@ -3808,7 +3868,7 @@ struct CachedNoteThumbnailView: View {
         // 3. Embedded photos & scans.
         for im in doc.images {
             let imgURL = PDFAndExportManager.resolveAssetURL(filename: im.assetFilename, assetDirectory: assetDir)
-            if let uiImg = UIImage(contentsOfFile: imgURL.path) {
+            if let uiImg = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 900.0) {
                 uiImg.draw(in: rect(im.rect))
             }
         }
@@ -3956,7 +4016,7 @@ struct CachedNoteThumbnailView: View {
             } else if cover.style == .customImage {
                 let customImg: UIImage? = cover.customImageFilename.flatMap {
                     let url = store.resolveAssetURL(filename: $0, noteID: doc.id)
-                    return UIImage(contentsOfFile: url.path)
+                    return PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 900.0)
                 }
                 return VeritasCoverRenderer.render(
                     spec: cover,

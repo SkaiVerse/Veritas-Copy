@@ -259,6 +259,9 @@ public final class LiveInkStrokeBuilder {
     public var currentLookaheadCount: Int { dynamicLookahead }
 
     private var frozenVertexCount: Int = 0
+    private var cumulativeArc: [Double] = []
+    private var lastDetectedAnchors: Set<Int> = [0]
+    private var cachedCommittedSegments: [CubicInkSegment]?
     private var fairedSamples: [StrokeInputSample] = []
     private var finalizedSegments: [CubicInkSegment] = []
     private var speculativeSegments: [CubicInkSegment] = []
@@ -302,6 +305,7 @@ public final class LiveInkStrokeBuilder {
         guard let prev = committedSamples.last, let prevW = committedWidths.last else {
             committedSamples.append(sample)
             committedWidths.append(width)
+            cumulativeArc.append(0.0)
             latchedAnchors.insert(0)
             return
         }
@@ -330,12 +334,16 @@ public final class LiveInkStrokeBuilder {
                     estimationIndex: sample.estimationIndex
                 )
                 let iw = prevW + (width - prevW) * u
+                let stepLen = (committedSamples.last?.position ?? prev.position).distance(to: interp.position)
                 committedSamples.append(interp)
                 committedWidths.append(iw)
+                cumulativeArc.append((cumulativeArc.last ?? 0.0) + stepLen)
             }
         }
+        let finalStepLen = (committedSamples.last?.position ?? prev.position).distance(to: sample.position)
         committedSamples.append(sample)
         committedWidths.append(width)
+        cumulativeArc.append((cumulativeArc.last ?? 0.0) + finalStepLen)
         if forceAnchor {
             latchedAnchors.insert(committedSamples.count - 1)
         }
@@ -384,6 +392,7 @@ public final class LiveInkStrokeBuilder {
     }
 
     public func appendCoalesced(_ samples: [StrokeInputSample]) {
+        cachedCommittedSegments = nil
         if isHUDIsolated {
             pointFilter.updateParameters(minCutoff: 3.4, beta: 0.015, dCutoff: 2.0)
         } else {
@@ -634,17 +643,30 @@ public final class LiveInkStrokeBuilder {
     }
 
     public func currentCommittedSegments() -> [CubicInkSegment] {
-        var liveSamples = committedSamples
-        var liveWidths = committedWidths
-        if let staged = pendingTip {
-            let tipRef = liveSamples.last
-            if tipRef == nil || staged.sample.position.distance(to: tipRef!.position) >= max(0.04, 0.20 / safeZoom) {
-                liveSamples.append(staged.sample)
-                liveWidths.append(staged.width)
-            }
+        if let cached = cachedCommittedSegments {
+            return cached
         }
-        if let short = collapsedShortSegmentsIfNeeded(samples: liveSamples, widths: liveWidths) {
-            return short
+        let shortLimit = max(baseWidth * 1.5, 4.0 / safeZoom)
+        let baseArc = cumulativeArc.last ?? 0.0
+        let tipExtra: Double = {
+            guard let staged = pendingTip, let tipRef = committedSamples.last else { return 0.0 }
+            let dist = staged.sample.position.distance(to: tipRef.position)
+            return dist >= max(0.04, 0.20 / safeZoom) ? dist : 0.0
+        }()
+        if (baseArc + tipExtra) <= shortLimit {
+            var liveSamples = committedSamples
+            var liveWidths = committedWidths
+            if let staged = pendingTip {
+                let tipRef = liveSamples.last
+                if tipRef == nil || staged.sample.position.distance(to: tipRef!.position) >= max(0.04, 0.20 / safeZoom) {
+                    liveSamples.append(staged.sample)
+                    liveWidths.append(staged.width)
+                }
+            }
+            if let short = collapsedShortSegmentsIfNeeded(samples: liveSamples, widths: liveWidths) {
+                cachedCommittedSegments = short
+                return short
+            }
         }
 
         var result = finalizedSegments + speculativeSegments
@@ -663,6 +685,7 @@ public final class LiveInkStrokeBuilder {
                 zoomScale: safeZoom
             )
         }
+        cachedCommittedSegments = result
         return result
     }
 
@@ -686,6 +709,7 @@ public final class LiveInkStrokeBuilder {
     }
 
     public func finalizeStroke() -> InkStroke {
+        cachedCommittedSegments = nil
         predictedSamples.removeAll()
         predictedSegments.removeAll()
 
@@ -701,7 +725,7 @@ public final class LiveInkStrokeBuilder {
             all = short
         } else {
             rebuildTrailingCurves(finalizing: true)
-            let anchors = detectAnchorsOnUnsmoothed().anchors
+            let anchors = lastDetectedAnchors
             all = finalizedSegments
             if committedSamples.count >= 2 && finalizedSegments.count < (committedSamples.count - 1) {
                 all.reserveCapacity(committedSamples.count - 1)
@@ -735,10 +759,14 @@ public final class LiveInkStrokeBuilder {
 
     private func detectAnchorsOnUnsmoothed() -> (anchors: Set<Int>, sortedAnchors: [Int], arc: [Double]) {
         let n = committedSamples.count
-        var arc = [Double](repeating: 0, count: n)
-        for i in 1..<n {
-            arc[i] = arc[i - 1] + committedSamples[i - 1].position.distance(to: committedSamples[i].position)
+        if cumulativeArc.count != n {
+            var rebuilt = [Double](repeating: 0, count: n)
+            for i in 1..<n {
+                rebuilt[i] = rebuilt[i - 1] + committedSamples[i - 1].position.distance(to: committedSamples[i].position)
+            }
+            cumulativeArc = rebuilt
         }
+        let arc = cumulativeArc
         var anchors = Set<Int>(latchedAnchors.filter { $0 < n })
         anchors.insert(0)
         if n > 0 { anchors.insert(n - 1) }
@@ -814,6 +842,7 @@ public final class LiveInkStrokeBuilder {
         for segIdx in 0..<(sortedAnchors.count - 1) {
             let a0 = sortedAnchors[segIdx]
             let a1 = sortedAnchors[segIdx + 1]
+            if a1 <= frozenPrefixCount { continue }
             let spanLen = arc[a1] - arc[a0]
             let countSpan = a1 - a0 + 1
             var rawSig = [Double](repeating: targetSigma, count: countSpan)
@@ -853,10 +882,14 @@ public final class LiveInkStrokeBuilder {
             }
         }
 
-        var result = committedSamples
-        // Preserve already-frozen vertices verbatim
-        for i in 0..<min(frozenPrefixCount, min(fairedSamples.count, n)) {
-            result[i] = fairedSamples[i]
+        let preservedCount = min(frozenPrefixCount, min(fairedSamples.count, n))
+        var result: [StrokeInputSample] = []
+        result.reserveCapacity(n)
+        if preservedCount > 0 {
+            result.append(contentsOf: fairedSamples[0..<preservedCount])
+        }
+        if preservedCount < n {
+            result.append(contentsOf: committedSamples[preservedCount..<n])
         }
 
         for segIdx in 0..<(sortedAnchors.count - 1) {
@@ -937,16 +970,19 @@ public final class LiveInkStrokeBuilder {
     }
 
     private func rebuildTrailingCurves(finalizing: Bool = false) {
+        cachedCommittedSegments = nil
         let n = committedSamples.count
         guard n >= 2 else {
             fairedSamples = committedSamples
             finalizedSegments.removeAll()
             speculativeSegments.removeAll()
             frozenVertexCount = 0
+            lastDetectedAnchors = n > 0 ? [0] : []
             return
         }
 
         let detected = detectAnchorsOnUnsmoothed()
+        lastDetectedAnchors = detected.anchors
         fairedSamples = applyArcLengthFairingFromUnsmoothed(
             strength: effectiveStabilizationStrength,
             sortedAnchors: detected.sortedAnchors,
