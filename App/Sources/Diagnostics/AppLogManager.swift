@@ -5,6 +5,15 @@ import Darwin
 private nonisolated(unsafe) var veritasCrashPathCStr: UnsafeMutablePointer<CChar>?
 private nonisolated(unsafe) var veritasAltStackBuffer: UnsafeMutableRawPointer?
 
+// Best-effort async-signal-safe backtrace capture. `backtrace` / `backtrace_symbols_fd` are looked
+// up with `dlsym` at handler-install time (the same pattern already used for `sigaction`) so this
+// compiles without importing `execinfo.h`, and the frame buffer is pre-allocated so the handler
+// itself never allocates.
+private let veritasBacktraceMaxFrames = 128
+private nonisolated(unsafe) var veritasBacktraceBuffer: UnsafeMutablePointer<UnsafeMutableRawPointer?>?
+private nonisolated(unsafe) var veritasBacktraceFn: (@convention(c) (UnsafeMutablePointer<UnsafeMutableRawPointer?>?, Int32) -> Int32)?
+private nonisolated(unsafe) var veritasBacktraceSymbolsFdFn: (@convention(c) (UnsafeMutablePointer<UnsafeMutableRawPointer?>?, Int32, Int32) -> Void)?
+
 private func veritasSignalHandler(_ sig: Int32) {
     if let path = veritasCrashPathCStr {
         let fd = Darwin.open(path, O_WRONLY | O_CREAT | O_APPEND, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)
@@ -36,6 +45,26 @@ private func veritasSignalHandler(_ sig: Int32) {
             _ = suffix.withUTF8Buffer { buf in
                 Darwin.write(fd, buf.baseAddress, buf.count)
             }
+
+            // Best-effort backtrace of the faulting thread. `backtrace_symbols_fd` writes
+            // directly to the descriptor without allocating, which is the only symbolication
+            // path safe enough to run inside a signal handler.
+            if let buffer = veritasBacktraceBuffer, let backtraceFn = veritasBacktraceFn {
+                let frames = backtraceFn(buffer, 128)
+                let header: StaticString = "=== BACKTRACE (best effort) ===\n"
+                _ = header.withUTF8Buffer { buf in
+                    Darwin.write(fd, buf.baseAddress, buf.count)
+                }
+                if frames > 0, let symbolsFd = veritasBacktraceSymbolsFdFn {
+                    symbolsFd(buffer, frames, fd)
+                } else {
+                    let unavailable: StaticString = "(backtrace unavailable: 0 frames or no symbolizer)\n"
+                    _ = unavailable.withUTF8Buffer { buf in
+                        Darwin.write(fd, buf.baseAddress, buf.count)
+                    }
+                }
+            }
+
             Darwin.close(fd)
         }
     }
@@ -175,6 +204,28 @@ public final class AppLogManager: @unchecked Sendable {
                 veritasAltStackBuffer = mem
                 var ss = stack_t(ss_sp: mem, ss_size: stackSize, ss_flags: 0)
                 _ = Darwin.sigaltstack(&ss, nil)
+            }
+
+            // Resolve + pre-allocate the async-signal-safe backtrace machinery once, here, so the
+            // signal handler never has to allocate or link against `execinfo.h`.
+            if veritasBacktraceBuffer == nil {
+                let buf = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: veritasBacktraceMaxFrames)
+                buf.initialize(repeating: nil, count: veritasBacktraceMaxFrames)
+                veritasBacktraceBuffer = buf
+            }
+            if veritasBacktraceFn == nil,
+               let sym = Darwin.dlsym(UnsafeMutableRawPointer(bitPattern: -2), "backtrace") {
+                veritasBacktraceFn = unsafeBitCast(
+                    sym,
+                    to: (@convention(c) (UnsafeMutablePointer<UnsafeMutableRawPointer?>?, Int32) -> Int32).self
+                )
+            }
+            if veritasBacktraceSymbolsFdFn == nil,
+               let sym = Darwin.dlsym(UnsafeMutableRawPointer(bitPattern: -2), "backtrace_symbols_fd") {
+                veritasBacktraceSymbolsFdFn = unsafeBitCast(
+                    sym,
+                    to: (@convention(c) (UnsafeMutablePointer<UnsafeMutableRawPointer?>?, Int32, Int32) -> Void).self
+                )
             }
 
             typealias CSigactionFn = @convention(c) (Int32, UnsafePointer<sigaction>?, UnsafeMutablePointer<sigaction>?) -> Int32
