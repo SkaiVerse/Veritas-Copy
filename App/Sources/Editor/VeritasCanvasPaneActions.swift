@@ -4691,7 +4691,9 @@ extension VeritasCanvasPaneView {
         }
         let prevOffsetY = viewport.offset.y
         let nextVP = clampedViewport(
-            CanvasViewportTransform(offset: CGPoint(x: viewport.offset.x, y: prevOffsetY + step), zoom: viewport.zoom)
+            CanvasViewportTransform(offset: CGPoint(x: viewport.offset.x, y: prevOffsetY + step), zoom: viewport.zoom),
+            containerWidth: containerSize.width,
+            containerHeight: containerSize.height
         )
         let appliedDelta = nextVP.offset.y - prevOffsetY
         guard abs(appliedDelta) > 0.25 else { return }
