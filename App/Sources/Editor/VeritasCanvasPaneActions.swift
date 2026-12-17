@@ -1106,16 +1106,8 @@ extension VeritasCanvasPaneView {
                 .help("Turn connected shapes into Mind Map")
             }
 
-            // 6. More (To Mind Map, Mirror H/V, Lock, Layer Order)
+            // 6. More (Mirror H/V, Lock, Layer Order)
             Menu {
-                if let shape, !shape.isConnectorLike {
-                    Button {
-                        convertShapesToMindMap(rootShapeID: shapeID, explicitShapeIDs: nil)
-                    } label: {
-                        Label("Turn into Mind Map", systemImage: "point.3.connected.trianglepath.dotted")
-                    }
-                    Divider()
-                }
                 Button("Mirror Horizontal") {
                     guard let i = document.shapes.firstIndex(where: { $0.id == shapeID }) else { return }
                     pushUndoSnapshot()
@@ -2904,7 +2896,7 @@ extension VeritasCanvasPaneView {
             }
             .buttonStyle(.plain)
 
-            // 8. More (Convert to Text, Mind Map, Mirror H/V, Rotate 45°)
+            // 8. More (Convert to Text, Mirror H/V, Rotate 45°, Layer Order)
             Menu {
                 if !lassoSelectedStrokeIDs.isEmpty {
                     Button {
@@ -2912,21 +2904,11 @@ extension VeritasCanvasPaneView {
                     } label: {
                         Label("Convert to Text", systemImage: "textformat.abc")
                     }
-                }
-                if lassoConvertibleShapes {
-                    Button {
-                        convertShapesToMindMap(rootShapeID: nil, explicitShapeIDs: Set(lassoSelectedShapeIDs))
-                    } label: {
-                        Label("Convert Shapes to Mind Map", systemImage: "point.3.connected.trianglepath.dotted")
-                    }
-                }
-                if !lassoSelectedStrokeIDs.isEmpty || lassoConvertibleShapes {
                     Divider()
                 }
                 Button("Mirror Horizontal") { mirrorLassoSelection(horizontal: true) }
                 Button("Mirror Vertical") { mirrorLassoSelection(horizontal: false) }
                 Button("Rotate 45° Clockwise") { rotateLassoSelection(by: .pi * 0.25) }
-                Button("Rotate 90° Clockwise") { rotateLassoSelection(by: .pi * 0.5) }
                 Divider()
                 Menu("Arrange Layer") {
                     layerOrderingMenuContent { action in
@@ -2944,8 +2926,6 @@ extension VeritasCanvasPaneView {
                         onSaveDocument(document)
                     }
                 }
-                Divider()
-                Button("Delete Selection", role: .destructive) { deleteLassoSelection() }
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 15, weight: .medium))
@@ -4088,6 +4068,9 @@ extension VeritasCanvasPaneView {
             eraseGestureRadius = radius
             if eraseGestureCutPath.isEmpty { eraseGestureCutPath.append(a) }
             eraseGestureCutPath.append(b)
+            for sh in document.shapes where eraseGestureInitialMaskCountByShape[sh.id] == nil {
+                eraseGestureInitialMaskCountByShape[sh.id] = sh.erasedPaths.count
+            }
         }
         var touchedShapeIDs: Set<UUID> = []
         let mutated = CanvasShapeEraserHelper.eraseShapesAndTapes(
@@ -4120,46 +4103,56 @@ extension VeritasCanvasPaneView {
     }
 
     /// Turns every shape that a partial-erase gesture cut across into separate selectable
-    /// pieces. The cut is baked into each piece's geometry (no mask); only masks from earlier
-    /// non-split notches are carried over. Called once, when the eraser gesture ends.
+    /// pieces (or removes it completely when 100% erased so no ghost shape remains).
+    /// Called once, when the eraser gesture ends.
     func finalizeEraseGestureShapeSplit() {
         let path = eraseGestureCutPath
         let shapeIDs = eraseGesturePartialShapeIDs
+        let initialMasks = eraseGestureInitialMaskCountByShape
         let radius = eraseGestureRadius
         eraseGestureCutPath.removeAll(keepingCapacity: true)
         eraseGesturePartialShapeIDs.removeAll(keepingCapacity: true)
-        guard path.count >= 2, !shapeIDs.isEmpty else { return }
+        eraseGestureInitialMaskCountByShape.removeAll(keepingCapacity: true)
+        guard !path.isEmpty, !shapeIDs.isEmpty else { return }
 
         var didSplit = false
         var unresolvedMaskFallbacks = 0
         for id in shapeIDs {
             guard let idx = document.shapes.firstIndex(where: { $0.id == id }) else { continue }
             let shape = document.shapes[idx]
-            guard var pieces = ShapeEraseSplitter.split(shape: shape, eraserPath: path, radius: radius) else {
-                // No geometry could be produced: the live erase mask is left in place (documented
-                // fallback). Logged so a leftover "ghost" fragment can be attributed to this path.
-                unresolvedMaskFallbacks += 1
-                continue
+            switch ShapeEraseSplitter.splitOutcome(shape: shape, eraserPath: path, radius: radius) {
+            case .unchanged:
+                if CanvasShapeEraserHelper.isShapeFullyMasked(shape) {
+                    document.shapes.remove(at: idx)
+                    didSplit = true
+                } else {
+                    unresolvedMaskFallbacks += 1
+                }
+            case .replaced(var pieces):
+                if pieces.isEmpty {
+                    document.shapes.remove(at: idx)
+                    didSplit = true
+                    continue
+                }
+                // Drop every live preview mask appended during this gesture; carry over only
+                // masks from earlier non-splitting gestures (if any).
+                let priorCount = min(shape.erasedPaths.count, initialMasks[id] ?? max(0, shape.erasedPaths.count - 1))
+                let carryOverMasks = Array(shape.erasedPaths.prefix(priorCount))
+                for i in pieces.indices { pieces[i].erasedPaths = carryOverMasks }
+                if pieces.count == 1 {
+                    var updated = pieces[0]
+                    updated.id = shape.id
+                    updated.groupID = shape.groupID
+                    document.shapes[idx] = updated
+                } else {
+                    document.shapes.remove(at: idx)
+                    document.shapes.append(contentsOf: pieces)
+                }
+                didSplit = true
             }
-            // The gesture appended exactly one mask (the cut) to this shape; the cut is now
-            // real geometry, so keep only the older masks on the pieces.
-            let carryOverMasks = Array(shape.erasedPaths.dropLast(1))
-            for i in pieces.indices { pieces[i].erasedPaths = carryOverMasks }
-            if pieces.count == 1 {
-                // A bite out of a single outline edge leaves one piece: update the shape in
-                // place so its identity (selection, group, attached arrows) survives.
-                var updated = pieces[0]
-                updated.id = shape.id
-                updated.groupID = shape.groupID
-                document.shapes[idx] = updated
-            } else {
-                document.shapes.remove(at: idx)
-                document.shapes.append(contentsOf: pieces)
-            }
-            didSplit = true
         }
         if didSplit {
-            // A split must never leave a selected/deleted-shape id dangling.
+            UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
             if let selID = selectedShapeID, !document.shapes.contains(where: { $0.id == selID }) {
                 selectedShapeID = nil
                 editingShapeLabelID = nil
@@ -4167,8 +4160,6 @@ extension VeritasCanvasPaneView {
             document.modifiedAt = Date()
             didEraseMutateDocument = true
         }
-        // Diagnostics for "ghost" fragments left after a shape erase: distinguishes leftover
-        // geometry (extra shapes/vertices) from a kept live mask (`unresolved`).
         AppLogManager.shared.logSync(
             .info,
             category: "ERASE",
@@ -4990,7 +4981,11 @@ extension VeritasCanvasPaneView {
         selectedShapeID = nil
         selectedTextBoxID = nil
         editingTextBoxID = nil
-        let newShapeIDs = document.shapes.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon(CanvasSelectionTransforms.tightBoundingRect(for: $0), polygon: polygon) }.map(\.id)
+        let newShapeIDs = document.shapes.filter {
+            !$0.isLocked
+            && !CanvasShapeEraserHelper.isShapeFullyMasked($0)
+            && spatialIndex.rectIntersectsPolygon(CanvasSelectionTransforms.tightBoundingRect(for: $0), polygon: polygon)
+        }.map(\.id)
         let newBoxIDs = document.textBoxes.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon(effectiveTextHitRect(for: $0), polygon: polygon) }.map(\.id)
         let newImageIDs = document.images.filter { spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
         let newStickerIDs = document.stickers.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
@@ -7249,41 +7244,53 @@ extension VeritasCanvasPaneView {
             onShowToast("Open a page or canvas note to import a book")
             return
         }
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        pushUndoSnapshot()
+        let targetDocID = document.id
+        let preferredPage = currentPageIndex
         let visibleCenter = viewport.viewToCanvas(
             CGPoint(x: max(120, containerSize.width) * 0.5, y: max(120, containerSize.height) * 0.45)
         )
-        do {
-            let insertedIdx = try TextAndEbookImportManager.appendBookPages(
-                fileURL: url,
-                to: &document,
-                assetDirectory: assetDirectory,
-                preferredInsertionPage: currentPageIndex,
-                whiteboardVisibleCenter: visibleCenter,
-                store: store
-            )
-            PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
-            hideNewNoteQuickBar = true
-            document.modifiedAt = Date()
-            if document.layoutMode != .whiteboard, document.pages.indices.contains(insertedIdx) {
-                currentPageIndex = insertedIdx
-                jumpToPage(index: insertedIdx)
-            } else if document.layoutMode == .whiteboard,
-                      document.pages.indices.contains(insertedIdx) {
-                let p = document.pages[insertedIdx]
-                let ox = p.originX ?? 0
-                let oy = p.originY ?? 0
-                jumpToCanvasRect(RectD(x: ox, y: oy, width: p.width, height: p.height))
+        onShowToast("Importing \(url.lastPathComponent)…")
+        Task {
+            do {
+                // Priority 4: parse ZIP/OPF/spine and paginate PDF off the main thread.
+                let prepared = try await Task.detached(priority: .userInitiated) {
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    let result = try TextAndEbookImportManager.prepareBookPDF(fileURL: url)
+                    PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
+                    return result
+                }.value
+
+                guard document.id == targetDocID else { return }
+                pushUndoSnapshot()
+                let insertedIdx = try TextAndEbookImportManager.appendPreparedBook(
+                    prepared,
+                    to: &document,
+                    assetDirectory: assetDirectory,
+                    preferredInsertionPage: preferredPage,
+                    whiteboardVisibleCenter: visibleCenter,
+                    store: store
+                )
+                hideNewNoteQuickBar = true
+                document.modifiedAt = Date()
+                if document.layoutMode != .whiteboard, document.pages.indices.contains(insertedIdx) {
+                    currentPageIndex = insertedIdx
+                    jumpToPage(index: insertedIdx)
+                } else if document.layoutMode == .whiteboard,
+                          document.pages.indices.contains(insertedIdx) {
+                    let p = document.pages[insertedIdx]
+                    let ox = p.originX ?? 0
+                    let oy = p.originY ?? 0
+                    jumpToCanvasRect(RectD(x: ox, y: oy, width: p.width, height: p.height))
+                }
+                onSaveDocument(document)
+                ocrIndexer.indexEntireDocument(document)
+                onShowToast("Imported \(url.lastPathComponent)")
+                AppLogManager.shared.log(.info, category: "IMPORT", "Imported book \(url.lastPathComponent) at page \(insertedIdx + 1)")
+            } catch {
+                AppLogManager.shared.log(.error, category: "IMPORT", "Failed in-note book import: \(error.localizedDescription)")
+                onShowToast("Book import failed: \(error.localizedDescription)")
             }
-            onSaveDocument(document)
-            ocrIndexer.indexEntireDocument(document)
-            onShowToast("Imported \(url.lastPathComponent)")
-            AppLogManager.shared.log(.info, category: "IMPORT", "Imported book \(url.lastPathComponent) at page \(insertedIdx + 1)")
-        } catch {
-            AppLogManager.shared.log(.error, category: "IMPORT", "Failed in-note book import: \(error.localizedDescription)")
-            onShowToast("Book import failed: \(error.localizedDescription)")
         }
     }
 

@@ -1062,10 +1062,11 @@ enum CanvasShapeEraserHelper {
                     if let activeMaskIdx = activeMasks[shape.id],
                        doc.shapes[i].erasedPaths.indices.contains(activeMaskIdx) {
                         if let lastPt = doc.shapes[i].erasedPaths[activeMaskIdx].points.last {
-                            if lastPt.distance(to: a) > 1.0 {
-                                doc.shapes[i].erasedPaths[activeMaskIdx].points.append(a)
-                            }
-                            if b.distance(to: a) > 0.5 {
+                            let minStep = max(2.5, radius * 0.25)
+                            if b.distance(to: lastPt) >= minStep {
+                                if lastPt.distance(to: a) > 1.0 {
+                                    doc.shapes[i].erasedPaths[activeMaskIdx].points.append(a)
+                                }
                                 doc.shapes[i].erasedPaths[activeMaskIdx].points.append(b)
                             }
                         }
@@ -1157,7 +1158,7 @@ enum CanvasShapeEraserHelper {
         for s in 0...samples {
             let t = Double(s) / Double(samples)
             let p = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
-            if shape.fillColor != nil && worldPath.contains(p) {
+            if shape.fillColor != nil && shape.isOpenOutline != true && worldPath.contains(p) {
                 return true
             }
             if strokedPath.contains(p) {
@@ -1213,11 +1214,147 @@ enum CanvasShapeEraserHelper {
         return (true, pieces)
     }
 
+    static func isPointMaskedOut(_ pt: Vec2, in erasedPaths: [ErasedMaskPath]) -> Bool {
+        guard !erasedPaths.isEmpty else { return false }
+        for ep in erasedPaths where !ep.points.isEmpty {
+            let r = max(0.5, ep.radius)
+            if ep.points.count == 1 {
+                if pt.distance(to: ep.points[0]) <= r { return true }
+                continue
+            }
+            for i in 0..<(ep.points.count - 1) {
+                if HoldToSnapRecognizer.pointToSegmentDistance(pt, ep.points[i], ep.points[i + 1]) <= r {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    static func isShapeFullyMasked(_ shape: ShapeObject) -> Bool {
+        guard !shape.erasedPaths.isEmpty, !shape.isEraseProtected else { return false }
+        var samples: [Vec2] = []
+        if shape.isConnectorLike {
+            if shape.kind == .orthogonalArrow {
+                let route = UniversalConnectorHelper.orthogonalRoute(for: shape)
+                guard route.count >= 2 else { return false }
+                for k in 0..<(route.count - 1) {
+                    let a = route[k], b = route[k + 1]
+                    let steps = max(2, Int(ceil(a.distance(to: b) / 6.0)))
+                    for s in 0...steps {
+                        let t = Double(s) / Double(steps)
+                        samples.append(Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+                    }
+                }
+            } else {
+                let p1 = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+                let p2 = shape.lineEnd ?? Vec2(shape.rect.x + shape.rect.width, shape.rect.y + shape.rect.height)
+                let steps = max(8, Int(ceil(p1.distance(to: p2) / 6.0)))
+                for s in 0...steps {
+                    let t = Double(s) / Double(steps)
+                    if let cp = shape.controlPoint {
+                        let u = 1.0 - t
+                        samples.append(Vec2(
+                            u * u * p1.x + 2.0 * u * t * cp.x + t * t * p2.x,
+                            u * u * p1.y + 2.0 * u * t * cp.y + t * t * p2.y
+                        ))
+                    } else {
+                        samples.append(Vec2(p1.x + (p2.x - p1.x) * t, p1.y + (p2.y - p1.y) * t))
+                    }
+                }
+            }
+        } else {
+            let r = shape.rect
+            let localRect = CGRect(x: 0, y: 0, width: max(1, r.width), height: max(1, r.height))
+            let swiftPath = PaperCanvasUnderlayView.shapePath(for: shape, in: localRect, zoom: 1.0)
+            var xf = CGAffineTransform(translationX: r.midX, y: r.midY)
+            if abs(shape.rotation) > 1e-4 {
+                xf = xf.rotated(by: CGFloat(shape.rotation))
+            }
+            xf = xf.translatedBy(x: -CGFloat(r.width) * 0.5, y: -CGFloat(r.height) * 0.5)
+            guard let worldPath = swiftPath.cgPath.copy(using: &xf) else { return false }
+
+            var pts: [CGPoint] = []
+            var subStart: CGPoint = .zero
+            var lastPt: CGPoint = .zero
+            worldPath.applyWithBlock { elementPtr in
+                let el = elementPtr.pointee
+                switch el.type {
+                case .moveToPoint:
+                    let p = el.points[0]
+                    subStart = p; lastPt = p
+                    pts.append(p)
+                case .addLineToPoint:
+                    let p = el.points[0]
+                    let dist = hypot(p.x - lastPt.x, p.y - lastPt.y)
+                    let steps = max(1, Int(ceil(dist / 8.0)))
+                    for s in 1...steps {
+                        let t = CGFloat(s) / CGFloat(steps)
+                        pts.append(CGPoint(x: lastPt.x + (p.x - lastPt.x) * t, y: lastPt.y + (p.y - lastPt.y) * t))
+                    }
+                    lastPt = p
+                case .addQuadCurveToPoint:
+                    let c = el.points[0], p = el.points[1]
+                    for s in 1...8 {
+                        let t = CGFloat(s) / 8.0
+                        let u = 1.0 - t
+                        pts.append(CGPoint(
+                            x: u * u * lastPt.x + 2 * u * t * c.x + t * t * p.x,
+                            y: u * u * lastPt.y + 2 * u * t * c.y + t * t * p.y
+                        ))
+                    }
+                    lastPt = p
+                case .addCurveToPoint:
+                    let c1 = el.points[0], c2 = el.points[1], p = el.points[2]
+                    for s in 1...10 {
+                        let t = CGFloat(s) / 10.0
+                        let u = 1.0 - t
+                        pts.append(CGPoint(
+                            x: u * u * u * lastPt.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p.x,
+                            y: u * u * u * lastPt.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p.y
+                        ))
+                    }
+                    lastPt = p
+                case .closeSubpath:
+                    let dist = hypot(subStart.x - lastPt.x, subStart.y - lastPt.y)
+                    let steps = max(1, Int(ceil(dist / 8.0)))
+                    for s in 1...steps {
+                        let t = CGFloat(s) / CGFloat(steps)
+                        pts.append(CGPoint(x: lastPt.x + (subStart.x - lastPt.x) * t, y: lastPt.y + (subStart.y - lastPt.y) * t))
+                    }
+                    lastPt = subStart
+                @unknown default:
+                    break
+                }
+            }
+            samples = pts.map { Vec2(Double($0.x), Double($0.y)) }
+            if shape.fillColor != nil && shape.isOpenOutline != true {
+                let cols = max(3, min(8, Int(ceil(r.width / 16.0))))
+                let rows = max(3, min(8, Int(ceil(r.height / 16.0))))
+                for ix in 1..<cols {
+                    for iy in 1..<rows {
+                        let gx = r.x + r.width * (Double(ix) / Double(cols))
+                        let gy = r.y + r.height * (Double(iy) / Double(rows))
+                        let gp = CGPoint(x: gx, y: gy)
+                        if worldPath.contains(gp) {
+                            samples.append(Vec2(gx, gy))
+                        }
+                    }
+                }
+            }
+        }
+        guard !samples.isEmpty else { return false }
+        return samples.allSatisfy { isPointMaskedOut($0, in: shape.erasedPaths) }
+    }
+
     static func hitTestShape(in document: VeritasDocument, at pt: Vec2, zoom: CGFloat) -> UUID? {
         let zoomScale = max(Double(zoom), 0.25)
         let cgPt = CGPoint(x: pt.x, y: pt.y)
 
         for shape in document.shapes.reversed() {
+            if isPointMaskedOut(pt, in: shape.erasedPaths) {
+                continue
+            }
             let hitWidth = max(28.0 / zoomScale, shape.strokeWidth + 14.0)
             if shape.isConnectorLike {
                 let cgPath: CGPath
@@ -1239,7 +1376,7 @@ enum CanvasShapeEraserHelper {
                     cgPath = mutable
                 }
                 let stroked = cgPath.copy(strokingWithWidth: CGFloat(hitWidth), lineCap: .round, lineJoin: .round, miterLimit: 4.0)
-                if stroked.contains(cgPt) {
+                if stroked.contains(cgPt) && !isShapeFullyMasked(shape) {
                     return shape.id
                 }
                 continue
@@ -1258,12 +1395,14 @@ enum CanvasShapeEraserHelper {
             xf = xf.translatedBy(x: -CGFloat(r.width) * 0.5, y: -CGFloat(r.height) * 0.5)
             guard let worldPath = swiftPath.cgPath.copy(using: &xf) else { continue }
 
-            if shape.fillColor != nil && worldPath.contains(cgPt) {
-                return shape.id
+            if shape.fillColor != nil && shape.isOpenOutline != true && worldPath.contains(cgPt) {
+                if !isShapeFullyMasked(shape) { return shape.id }
+                continue
             }
             let stroked = worldPath.copy(strokingWithWidth: CGFloat(hitWidth), lineCap: .round, lineJoin: .round, miterLimit: 4.0)
             if stroked.contains(cgPt) {
-                return shape.id
+                if !isShapeFullyMasked(shape) { return shape.id }
+                continue
             }
             if let label = shape.labelText, !label.isEmpty, worldPath.contains(cgPt) {
                 return shape.id

@@ -2477,12 +2477,15 @@ public enum PDFAndExportManager {
         // Geometry is built in unrotated canvas coordinates; rotation is applied to the
         // fill/stroke/label only, so eraser masks stay aligned with the unrotated shape.
         let path = CGMutablePath()
-        if let verts = shape.customVertices, verts.count >= 3 {
+        let isOpen = (shape.isOpenOutline == true)
+        if let verts = shape.customVertices, verts.count >= (isOpen ? 2 : 3) {
             path.move(to: CGPoint(x: r.minX + verts[0].x * r.width, y: r.minY + verts[0].y * r.height))
             for v in verts.dropFirst() {
                 path.addLine(to: CGPoint(x: r.minX + v.x * r.width, y: r.minY + v.y * r.height))
             }
-            path.closeSubpath()
+            if !isOpen {
+                path.closeSubpath()
+            }
         } else {
             switch shape.kind {
             case .rectangle:
@@ -2608,7 +2611,7 @@ public enum PDFAndExportManager {
             cg.translateBy(x: -r.midX, y: -r.midY)
         }
 
-        if let fill = shape.fillColor, !shape.isConnectorLike {
+        if let fill = shape.fillColor, !shape.isConnectorLike, shape.isOpenOutline != true {
             cg.addPath(path)
             let resolvedFill = invertColor
                 ? fill.resolvedForPaper(

@@ -693,7 +693,8 @@ public struct NoteEditorView: View {
                 if secondaryDocument != nil && focusedPane != role {
                     focusedPane = role
                 }
-            }
+            },
+            including: secondaryDocument != nil ? .all : .subviews
         )
     }
 

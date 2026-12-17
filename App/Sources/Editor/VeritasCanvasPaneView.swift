@@ -274,6 +274,7 @@ struct VeritasCanvasPaneView: View {
     /// shapes can be split into separate pieces when the gesture ends.
     @State var eraseGestureCutPath: [Vec2] = []
     @State var eraseGesturePartialShapeIDs: Set<UUID> = []
+    @State var eraseGestureInitialMaskCountByShape: [UUID: Int] = [:]
     @State var eraseGestureRadius: Double = 14.0
 
     enum LassoCombineMode {
@@ -1156,7 +1157,7 @@ struct VeritasCanvasPaneView: View {
                     pdfWordSelectionActionPill(selection: pdfWord)
                         .veritasFloatingPillContainer(maxWidth: VeritasFloatingPillMetrics.maxPillWidth(paneWidth: containerSize.width))
                         .padding(.horizontal, 12)
-                } else if hasLassoSelection {
+                } else if hasLassoSelection, editingShapeLabelID == nil, editingTextBoxID == nil {
                     // Unified selection pill — it already folds in the per-type actions
                     // (edit text, shape kind, open, lock, detach, layer order, rotate,
                     // style …) for a lone element. It must win over the legacy per-type
@@ -2121,6 +2122,7 @@ struct VeritasCanvasPaneView: View {
                 activePartialEraseMaskIndexByShape.removeAll()
                 eraseGestureCutPath.removeAll()
                 eraseGesturePartialShapeIDs.removeAll()
+                eraseGestureInitialMaskCountByShape.removeAll()
             },
             onEraseWhole: { ids in
                 if !hasPushedUndoInEraseGesture {
@@ -4557,7 +4559,7 @@ struct VeritasCanvasPaneView: View {
         for shape: ShapeObject,
         base: RectD
     ) -> (aspect: Double, snappedVertices: [Vec2]?) {
-        guard shape.kind == .triangle else {
+        guard shape.kind == .triangle, shape.isOpenOutline != true else {
             return (1.0, nil)
         }
         let eqAspect = sqrt(3.0) * 0.5
@@ -4990,6 +4992,7 @@ struct VeritasCanvasPaneView: View {
             pageIndex: source.pageIndex,
             labelText: nil,
             customVertices: source.customVertices,
+            isOpenOutline: source.isOpenOutline,
             polygonSides: source.polygonSides,
             cornerRadius: source.cornerRadius,
             isLocked: false,

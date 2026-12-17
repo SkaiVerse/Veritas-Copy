@@ -67,7 +67,11 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     private let assetsRootDirectory: URL
     private let imageOCRCacheDirectory: URL
     private let queue = DispatchQueue(label: "com.veritas.ocr.background", qos: .background)
+    private let debounceQueue = DispatchQueue(label: "com.veritas.ocr.debounce", qos: .utility)
     private var pendingDebounceWorkByPage: [String: DispatchWorkItem] = [:]
+    private let priorityIncrementalLock = NSLock()
+    private var pendingIncrementalByKey: [String: (document: VeritasDocument, pageIndex: Int)] = [:]
+    private var pendingIncrementalOrder: [String] = []
     private var fullIndexGenerationByNote: [UUID: UUID] = [:]
     private var rebuildGeneration: Int = 0
     private var memoryImageOCRCache: [String: [ImageOCREntry]] = [:]
@@ -171,15 +175,54 @@ public final class VisionOCRIndexer: @unchecked Sendable {
 
     public func scheduleIncrementalIndex(document: VeritasDocument, pageIndex: Int, delay: TimeInterval = 1.6) {
         let adaptiveDelay = document.strokes.count > 1200 ? max(delay, 3.5) : delay
-        queue.async { [weak self] in
+        // Schedule debounce on `debounceQueue` so a long background `indexEntireDocument` loop
+        // over a large PDF can never delay registering or firing incremental handwriting OCR.
+        debounceQueue.async { [weak self] in
             guard let self else { return }
             let key = "\(document.id.uuidString)_\(pageIndex)"
             self.pendingDebounceWorkByPage[key]?.cancel()
             let work = DispatchWorkItem { [weak self] in
-                self?.indexPageNow(document: document, pageIndex: pageIndex, forcePDFReindex: false)
+                guard let self else { return }
+                self.enqueuePriorityIncremental(document: document, pageIndex: pageIndex, key: key)
             }
             self.pendingDebounceWorkByPage[key] = work
-            self.queue.asyncAfter(deadline: .now() + adaptiveDelay, execute: work)
+            self.debounceQueue.asyncAfter(deadline: .now() + adaptiveDelay, execute: work)
+        }
+    }
+
+    private func enqueuePriorityIncremental(document: VeritasDocument, pageIndex: Int, key: String) {
+        priorityIncrementalLock.lock()
+        if pendingIncrementalByKey[key] == nil {
+            pendingIncrementalOrder.append(key)
+        }
+        pendingIncrementalByKey[key] = (document: document, pageIndex: pageIndex)
+        priorityIncrementalLock.unlock()
+
+        queue.async { [weak self] in
+            self?.drainPriorityIncrementalWork()
+        }
+    }
+
+    private func popNextPriorityIncremental() -> (document: VeritasDocument, pageIndex: Int)? {
+        priorityIncrementalLock.lock()
+        defer { priorityIncrementalLock.unlock() }
+        while !pendingIncrementalOrder.isEmpty {
+            let key = pendingIncrementalOrder.removeFirst()
+            if let item = pendingIncrementalByKey.removeValue(forKey: key) {
+                return item
+            }
+        }
+        return nil
+    }
+
+    private func drainPriorityIncrementalWork() {
+        while let next = popNextPriorityIncremental() {
+            indexPageNow(
+                document: next.document,
+                pageIndex: next.pageIndex,
+                forcePDFReindex: false,
+                forceHandwritingReindex: true
+            )
         }
     }
 
@@ -200,9 +243,12 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             }
             for idx in 0..<totalPages {
                 if self.fullIndexGenerationByNote[document.id] != token { return }
-                self.indexPageNow(document: document, pageIndex: idx, forcePDFReindex: false)
-                if totalPages > 12 {
-                    Thread.sleep(forTimeInterval: 0.015)
+                // Yield between pages so freshly written handwriting always indexes ahead of
+                // long background PDF passes.
+                self.drainPriorityIncrementalWork()
+                let didExpensive = self.indexPageNow(document: document, pageIndex: idx, forcePDFReindex: false)
+                if totalPages > 12 && (didExpensive || idx % 32 == 31) {
+                    Thread.sleep(forTimeInterval: 0.008)
                 }
             }
             if Self.skipsRedundantFullReindex,
@@ -341,10 +387,16 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 return
             }
 
-            for (_, work) in self.pendingDebounceWorkByPage {
-                work.cancel()
+            debounceQueue.sync {
+                for (_, work) in self.pendingDebounceWorkByPage {
+                    work.cancel()
+                }
+                self.pendingDebounceWorkByPage.removeAll()
             }
-            self.pendingDebounceWorkByPage.removeAll()
+            priorityIncrementalLock.lock()
+            self.pendingIncrementalByKey.removeAll()
+            self.pendingIncrementalOrder.removeAll()
+            priorityIncrementalLock.unlock()
             self.fullIndexGenerationByNote.removeAll()
             self.rebuildGeneration &+= 1
             let myGen = self.rebuildGeneration
@@ -375,9 +427,10 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 if self.rebuildGeneration != myGen { return }
                 for pIdx in 0..<doc.pages.count {
                     if self.rebuildGeneration != myGen { return }
-                    self.indexPageNow(document: doc, pageIndex: pIdx, forcePDFReindex: true)
-                    if doc.pages.count > 12 {
-                        Thread.sleep(forTimeInterval: 0.01)
+                    self.drainPriorityIncrementalWork()
+                    let didExpensive = self.indexPageNow(document: doc, pageIndex: pIdx, forcePDFReindex: true)
+                    if doc.pages.count > 12 && (didExpensive || pIdx % 32 == 31) {
+                        Thread.sleep(forTimeInterval: 0.008)
                     }
                 }
                 if let onProgress {
@@ -394,6 +447,21 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     }
 
     public func removeNoteIndex(noteID: UUID) {
+        let prefix = "\(noteID.uuidString)_"
+        debounceQueue.async { [weak self] in
+            guard let self else { return }
+            for (k, work) in self.pendingDebounceWorkByPage where k.hasPrefix(prefix) {
+                work.cancel()
+                self.pendingDebounceWorkByPage.removeValue(forKey: k)
+            }
+        }
+        priorityIncrementalLock.lock()
+        for k in pendingIncrementalOrder where k.hasPrefix(prefix) {
+            pendingIncrementalByKey.removeValue(forKey: k)
+        }
+        pendingIncrementalOrder.removeAll { $0.hasPrefix(prefix) }
+        priorityIncrementalLock.unlock()
+
         queue.async { [weak self] in
             self?.fullIndexGenerationByNote.removeValue(forKey: noteID)
             try? self?.ftsIndex?.removeNote(noteID: noteID)
@@ -459,14 +527,40 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         return y
     }
 
-    private func indexPageNow(document: VeritasDocument, pageIndex: Int, forcePDFReindex: Bool) {
-        guard let ftsIndex, pageIndex >= 0, pageIndex < document.pages.count else { return }
-        // Priority 1: park the queue while a stroke is in flight, resume only after the writing
-        // idle window. The inter-page rate cap is applied only after a page that actually ran
-        // Vision/PDF work (see `performedExpensiveWork`), so a cheap already-indexed page never
-        // throttles the queue and can never starve another note's indexing.
-        waitForIndexableWindow()
-        var performedExpensiveWork = false
+    private static func handwritingSignature(for strokes: [InkStroke]) -> String {
+        guard !strokes.isEmpty else { return "0" }
+        var hash: UInt64 = 14695981039346656037
+        @inline(__always)
+        func mix(_ value: UInt64) {
+            hash ^= value
+            hash &*= 1099511628211
+        }
+        mix(UInt64(strokes.count))
+        for stroke in strokes {
+            let uuid = stroke.id.uuid
+            let hi = UInt64(uuid.0) | (UInt64(uuid.1) << 8) | (UInt64(uuid.2) << 16) | (UInt64(uuid.3) << 24)
+                | (UInt64(uuid.4) << 32) | (UInt64(uuid.5) << 40) | (UInt64(uuid.6) << 48) | (UInt64(uuid.7) << 56)
+            let lo = UInt64(uuid.8) | (UInt64(uuid.9) << 8) | (UInt64(uuid.10) << 16) | (UInt64(uuid.11) << 24)
+                | (UInt64(uuid.12) << 32) | (UInt64(uuid.13) << 40) | (UInt64(uuid.14) << 48) | (UInt64(uuid.15) << 56)
+            mix(hi)
+            mix(lo)
+            mix(UInt64(stroke.segments.count))
+            mix(UInt64(bitPattern: Int64((stroke.bounds.x * 10.0).rounded())))
+            mix(UInt64(bitPattern: Int64((stroke.bounds.y * 10.0).rounded())))
+            mix(UInt64(bitPattern: Int64((stroke.bounds.width * 10.0).rounded())))
+            mix(UInt64(bitPattern: Int64((stroke.bounds.height * 10.0).rounded())))
+        }
+        return "\(strokes.count)_\(String(hash, radix: 16))"
+    }
+
+    @discardableResult
+    private func indexPageNow(
+        document: VeritasDocument,
+        pageIndex: Int,
+        forcePDFReindex: Bool,
+        forceHandwritingReindex: Bool = false
+    ) -> Bool {
+        guard let ftsIndex, pageIndex >= 0, pageIndex < document.pages.count else { return false }
         let page = document.pages[pageIndex]
         let pageOriginY: Double = {
             guard document.layoutMode != .whiteboard, pageIndex > 0 else { return 0.0 }
@@ -491,6 +585,42 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             }
         }()
         let pageTexts = document.textBoxes.filter { $0.pageIndex == pageIndex }
+        let pageImages = document.images.filter { $0.pageIndex == pageIndex }
+        let pageTables = document.tables.filter { $0.pageIndex == pageIndex }
+        let pageMindMaps = document.mindMaps.filter { $0.pageIndex == pageIndex }
+        let hasTextDocBody = (pageIndex == 0 && document.layoutMode == .textDocument)
+
+        let shouldIndexPDF: Bool = {
+            guard page.pdfAssetFilename != nil, page.pdfPageIndex != nil else { return false }
+            if forcePDFReindex { return true }
+            return !ftsIndex.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "pdf")
+        }()
+
+        let hwSignature = Self.handwritingSignature(for: pageStrokes)
+        let shouldIndexHandwriting: Bool = {
+            if forcePDFReindex || forceHandwritingReindex { return true }
+            let storedSig = ftsIndex.indexedPageSignature(noteID: document.id, pageIndex: pageIndex, sourceType: "handwriting")
+            if let storedSig {
+                return storedSig != hwSignature
+            }
+            // Legacy notes indexed before `indexed_page_state`: if strokes exist and no
+            // signature was saved yet, index once to record it; empty pages skip.
+            return !pageStrokes.isEmpty || ftsIndex.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "handwriting")
+        }()
+
+        let hasTypedOrImageContent = !pageTexts.isEmpty || !pageImages.isEmpty || !pageTables.isEmpty || !pageMindMaps.isEmpty || hasTextDocBody
+        if !shouldIndexPDF && !shouldIndexHandwriting && !hasTypedOrImageContent {
+            // Completely up-to-date page with nothing new to update; skip immediately
+            // without blocking on the writing window.
+            return false
+        }
+
+        // Priority 1: park the queue while a stroke is in flight, resume only after the writing
+        // idle window. The inter-page rate cap is applied only after a page that actually ran
+        // Vision/PDF work (see `performedExpensiveWork`), so a cheap already-indexed page never
+        // throttles the queue and can never starve another note's indexing.
+        waitForIndexableWindow()
+        var performedExpensiveWork = false
 
         var snippets: [RecognizedPageSnippet] = []
 
@@ -511,7 +641,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 snippets.append(RecognizedPageSnippet(text: richBody, normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84), sourceType: "typed"))
             }
         }
-        for table in document.tables where table.pageIndex == pageIndex {
+        for table in pageTables {
             let joined = table.cells.map { $0.text }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
             if !joined.isEmpty {
                 let nx = max(0.0, min(0.98, table.rect.x / max(page.width, 1)))
@@ -521,7 +651,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 snippets.append(RecognizedPageSnippet(text: joined, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "typed"))
             }
         }
-        for map in document.mindMaps where map.pageIndex == pageIndex {
+        for map in pageMindMaps {
             let joined = map.nodes.map { $0.text }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
             if !joined.isEmpty {
                 snippets.append(RecognizedPageSnippet(text: joined, normalizedRect: RectD(x: 0.1, y: 0.1, width: 0.8, height: 0.8), sourceType: "typed"))
@@ -664,7 +794,6 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
 
         // 2b. Index text inside embedded Images / Photos (with SHA-256 deduplicated OCR cache)
-        let pageImages = document.images.filter { $0.pageIndex == pageIndex }
         let clampToPage = (document.layoutMode != .whiteboard)
         for imgObj in pageImages {
             snippets.append(contentsOf: recognizedSnippetsForImage(
@@ -678,7 +807,8 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
 
         // 3. Render handwritten ink relative to this page's origin (fixes Page 2+ blank OCR images!)
-        if !pageStrokes.isEmpty,
+        if shouldIndexHandwriting,
+           !pageStrokes.isEmpty,
            let rendered = renderStrokesForOCR(pageStrokes, pageSize: CGSize(width: page.width, height: page.height), pageOriginY: pageOriginY) {
             let inkOCR = performVisionOCR(
                 on: rendered.image,
@@ -698,18 +828,27 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             )
         }
 
-        let deleteFilter: Set<String>? = shouldIndexPDF ? nil : ["handwriting", "typed", "image"]
+        var deleteTypes: Set<String> = ["typed", "image"]
+        if shouldIndexPDF { deleteTypes.insert("pdf") }
+        if shouldIndexHandwriting { deleteTypes.insert("handwriting") }
         try? ftsIndex.replacePageIndex(
             noteID: document.id,
             noteTitle: document.title,
             pageIndex: pageIndex,
             snippets: snippets,
-            deletingOnlySourceTypes: deleteFilter
+            deletingOnlySourceTypes: deleteTypes
         )
+        if shouldIndexPDF {
+            ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: pageIndex, sourceType: "pdf", signature: "1")
+        }
+        if shouldIndexHandwriting {
+            ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: pageIndex, sourceType: "handwriting", signature: hwSignature)
+        }
         // Only an expensive page advances the rate clock; cheap pages must never throttle.
         if performedExpensiveWork {
             lastPageIndexedAt = Date()
         }
+        return performedExpensiveWork
     }
 
     private func recognizedSnippetsForImage(

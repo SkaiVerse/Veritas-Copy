@@ -1134,7 +1134,7 @@ public struct PaperCanvasUnderlayView: View {
                 }
                 inner.translateBy(x: -rect.width * 0.5, y: -rect.height * 0.5)
 
-                if let fill = resolvedFillRGBA {
+                if let fill = resolvedFillRGBA, shape.isOpenOutline != true {
                     inner.fill(path, with: .color(Color(rgba: fill)))
                 }
                 if shape.strokeWidth > 0 {
@@ -1239,13 +1239,16 @@ public struct PaperCanvasUnderlayView: View {
     }
 
     public static func shapePath(for shape: ShapeObject, in rect: CGRect, zoom: CGFloat = 1.0) -> Path {
-        if let verts = shape.customVertices, verts.count >= 3 {
+        let isOpen = (shape.isOpenOutline == true)
+        if let verts = shape.customVertices, verts.count >= (isOpen ? 2 : 3) {
             var poly = Path()
             poly.move(to: CGPoint(x: rect.minX + verts[0].x * rect.width, y: rect.minY + verts[0].y * rect.height))
             for v in verts.dropFirst() {
                 poly.addLine(to: CGPoint(x: rect.minX + v.x * rect.width, y: rect.minY + v.y * rect.height))
             }
-            poly.closeSubpath()
+            if !isOpen {
+                poly.closeSubpath()
+            }
             return poly
         }
         if shape.kind == .rectangle, shape.cornerRadius > 0.5 {

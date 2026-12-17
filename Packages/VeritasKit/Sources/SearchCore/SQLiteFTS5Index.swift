@@ -104,19 +104,73 @@ public final class SQLiteFTS5Index {
         );
         """
         try execute(sql)
+        let stateSQL = """
+        CREATE TABLE IF NOT EXISTS indexed_page_state (
+            note_id TEXT NOT NULL,
+            page_index INTEGER NOT NULL,
+            source_type TEXT NOT NULL,
+            signature TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (note_id, page_index, source_type)
+        );
+        """
+        try execute(stateSQL)
     }
 
     public func hasIndexedSourceType(noteID: UUID, pageIndex: Int, sourceType: String) -> Bool {
         queue.sync {
+            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+            let stateSQL = "SELECT 1 FROM indexed_page_state WHERE note_id = ? AND page_index = ? AND source_type = ? LIMIT 1;"
+            var stateStmt: OpaquePointer?
+            if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
+                defer { sqlite3_finalize(stateStmt) }
+                sqlite3_bind_text(stateStmt, 1, noteID.uuidString, -1, transient)
+                sqlite3_bind_int(stateStmt, 2, Int32(pageIndex))
+                sqlite3_bind_text(stateStmt, 3, sourceType, -1, transient)
+                if sqlite3_step(stateStmt) == SQLITE_ROW {
+                    return true
+                }
+            }
             let sql = "SELECT 1 FROM search_fts WHERE note_id = ? AND page_index = ? AND source_type = ? LIMIT 1;"
             var stmt: OpaquePointer?
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, transient)
+            sqlite3_bind_int(stmt, 2, Int32(pageIndex))
+            sqlite3_bind_text(stmt, 3, sourceType, -1, transient)
+            return sqlite3_step(stmt) == SQLITE_ROW
+        }
+    }
+
+    /// Returns the stored page signature from `indexed_page_state`, or `nil` if never recorded.
+    public func indexedPageSignature(noteID: UUID, pageIndex: Int, sourceType: String) -> String? {
+        queue.sync {
+            let sql = "SELECT signature FROM indexed_page_state WHERE note_id = ? AND page_index = ? AND source_type = ? LIMIT 1;"
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
             defer { sqlite3_finalize(stmt) }
             let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
             sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, transient)
             sqlite3_bind_int(stmt, 2, Int32(pageIndex))
             sqlite3_bind_text(stmt, 3, sourceType, -1, transient)
-            return sqlite3_step(stmt) == SQLITE_ROW
+            guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+            return sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
+        }
+    }
+
+    /// Marks `(noteID, pageIndex, sourceType)` as indexed (even when 0 text snippets were found)
+    /// so blank PDF pages or unchanged handwriting are never re-OCR'd on every open/close.
+    public func markPageSourceIndexed(noteID: UUID, pageIndex: Int, sourceType: String, signature: String = "") {
+        queue.sync {
+            let sql = "INSERT OR REPLACE INTO indexed_page_state (note_id, page_index, source_type, signature) VALUES (?, ?, ?, ?);"
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+            sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, transient)
+            sqlite3_bind_int(stmt, 2, Int32(pageIndex))
+            sqlite3_bind_text(stmt, 3, sourceType, -1, transient)
+            sqlite3_bind_text(stmt, 4, signature, -1, transient)
+            sqlite3_step(stmt)
         }
     }
 
@@ -248,12 +302,21 @@ public final class SQLiteFTS5Index {
 
     public func removeNote(noteID: UUID) throws {
         try queue.sync {
+            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
             let sql = "DELETE FROM search_fts WHERE note_id = ?;"
             var stmt: OpaquePointer?
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
             defer { sqlite3_finalize(stmt) }
-            sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, transient)
             sqlite3_step(stmt)
+
+            let stateSQL = "DELETE FROM indexed_page_state WHERE note_id = ?;"
+            var stateStmt: OpaquePointer?
+            if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
+                defer { sqlite3_finalize(stateStmt) }
+                sqlite3_bind_text(stateStmt, 1, noteID.uuidString, -1, transient)
+                sqlite3_step(stateStmt)
+            }
         }
     }
 
@@ -262,13 +325,23 @@ public final class SQLiteFTS5Index {
     /// stop surfacing in search results.
     public func removePages(from noteID: UUID, startingAt startPageIndex: Int) throws {
         try queue.sync {
+            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
             let sql = "DELETE FROM search_fts WHERE note_id = ? AND page_index >= ?;"
             var stmt: OpaquePointer?
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
             defer { sqlite3_finalize(stmt) }
-            sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            sqlite3_bind_text(stmt, 1, noteID.uuidString, -1, transient)
             sqlite3_bind_int(stmt, 2, Int32(startPageIndex))
             sqlite3_step(stmt)
+
+            let stateSQL = "DELETE FROM indexed_page_state WHERE note_id = ? AND page_index >= ?;"
+            var stateStmt: OpaquePointer?
+            if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
+                defer { sqlite3_finalize(stateStmt) }
+                sqlite3_bind_text(stateStmt, 1, noteID.uuidString, -1, transient)
+                sqlite3_bind_int(stateStmt, 2, Int32(startPageIndex))
+                sqlite3_step(stateStmt)
+            }
         }
     }
 
@@ -313,6 +386,17 @@ public final class SQLiteFTS5Index {
                         sqlite3_bind_text(stmt, 1, idStr, -1, transient)
                         if sqlite3_step(stmt) != SQLITE_DONE { throw lastError() }
                     }
+                    let stateSQL = "DELETE FROM indexed_page_state WHERE note_id = ?;"
+                    var stateStmt: OpaquePointer?
+                    if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
+                        defer { sqlite3_finalize(stateStmt) }
+                        for idStr in noteIDStrings {
+                            sqlite3_reset(stateStmt)
+                            sqlite3_clear_bindings(stateStmt)
+                            sqlite3_bind_text(stateStmt, 1, idStr, -1, transient)
+                            sqlite3_step(stateStmt)
+                        }
+                    }
                 }
                 if !pageEntries.isEmpty {
                     let sql = "DELETE FROM search_fts WHERE note_id = ? AND page_index = ?;"
@@ -325,6 +409,18 @@ public final class SQLiteFTS5Index {
                         sqlite3_bind_text(stmt, 1, entry.noteIDString, -1, transient)
                         sqlite3_bind_int(stmt, 2, Int32(entry.pageIndex))
                         if sqlite3_step(stmt) != SQLITE_DONE { throw lastError() }
+                    }
+                    let stateSQL = "DELETE FROM indexed_page_state WHERE note_id = ? AND page_index = ?;"
+                    var stateStmt: OpaquePointer?
+                    if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
+                        defer { sqlite3_finalize(stateStmt) }
+                        for entry in pageEntries {
+                            sqlite3_reset(stateStmt)
+                            sqlite3_clear_bindings(stateStmt)
+                            sqlite3_bind_text(stateStmt, 1, entry.noteIDString, -1, transient)
+                            sqlite3_bind_int(stateStmt, 2, Int32(entry.pageIndex))
+                            sqlite3_step(stateStmt)
+                        }
                     }
                 }
                 if !pageSourceEntries.isEmpty {
@@ -340,6 +436,19 @@ public final class SQLiteFTS5Index {
                         sqlite3_bind_text(stmt, 3, entry.sourceType, -1, transient)
                         if sqlite3_step(stmt) != SQLITE_DONE { throw lastError() }
                     }
+                    let stateSQL = "DELETE FROM indexed_page_state WHERE note_id = ? AND page_index = ? AND source_type = ?;"
+                    var stateStmt: OpaquePointer?
+                    if sqlite3_prepare_v2(db, stateSQL, -1, &stateStmt, nil) == SQLITE_OK {
+                        defer { sqlite3_finalize(stateStmt) }
+                        for entry in pageSourceEntries {
+                            sqlite3_reset(stateStmt)
+                            sqlite3_clear_bindings(stateStmt)
+                            sqlite3_bind_text(stateStmt, 1, entry.noteIDString, -1, transient)
+                            sqlite3_bind_int(stateStmt, 2, Int32(entry.pageIndex))
+                            sqlite3_bind_text(stateStmt, 3, entry.sourceType, -1, transient)
+                            sqlite3_step(stateStmt)
+                        }
+                    }
                 }
                 try execute("COMMIT TRANSACTION;")
             } catch {
@@ -353,6 +462,7 @@ public final class SQLiteFTS5Index {
     public func clearAll() throws {
         try queue.sync {
             try execute("DELETE FROM search_fts;")
+            try? execute("DELETE FROM indexed_page_state;")
         }
     }
 

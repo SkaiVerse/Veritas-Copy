@@ -282,6 +282,71 @@ enum TextAndEbookImportManager {
         return document
     }
 
+    struct PreparedBookPDF: Sendable {
+        let title: String
+        let pdfData: Data
+        let coverImageData: Data?
+        let coverImageExtension: String?
+    }
+
+    /// Parses a book container and renders its paginated PDF + cover off the main thread.
+    static func prepareBookPDF(fileURL: URL) throws -> PreparedBookPDF {
+        let fallbackTitle = fileURL.deletingPathExtension().lastPathComponent
+        guard let parsed = try parsedBook(fileURL: fileURL) else {
+            let ext = fileURL.pathExtension.lowercased()
+            throw FileParseError.unsupportedFormat(ext.isEmpty ? "file" : ext)
+        }
+        let title = (parsed.title?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            ?? (fallbackTitle.isEmpty ? "Book" : fallbackTitle)
+        guard let pdfData = EBookPDFBuilder.pdfData(from: parsed, title: title), !pdfData.isEmpty else {
+            throw FileParseError.missingContent("book text layout")
+        }
+        var coverData: Data? = nil
+        var coverExt: String? = nil
+        if let coverID = parsed.coverImageID,
+           let cover = parsed.images.first(where: { $0.id == coverID }),
+           UIImage(data: cover.data) != nil {
+            coverData = cover.data
+            coverExt = cover.fileExtension
+        }
+        return PreparedBookPDF(
+            title: title,
+            pdfData: pdfData,
+            coverImageData: coverData,
+            coverImageExtension: coverExt
+        )
+    }
+
+    /// Appends an already-paginated book into `document` (fast PDFKit page registration only).
+    @discardableResult
+    static func appendPreparedBook(
+        _ prepared: PreparedBookPDF,
+        to document: inout VeritasDocument,
+        assetDirectory: URL,
+        preferredInsertionPage: Int? = nil,
+        whiteboardVisibleCenter: Vec2? = nil,
+        store: VeritasLibraryStore
+    ) throws -> Int {
+        let scratch = try writeBookScratchPDF(prepared.pdfData, title: prepared.title)
+        defer { try? FileManager.default.removeItem(at: scratch.directory) }
+
+        let insertedIdx = try PDFAndExportManager.appendPDFPages(
+            pdfURL: scratch.url,
+            to: &document,
+            assetDirectory: assetDirectory,
+            preferredInsertionPage: preferredInsertionPage,
+            whiteboardVisibleCenter: whiteboardVisibleCenter,
+            deduplicationStore: store
+        )
+        if document.coverSpec == nil,
+           let coverData = prepared.coverImageData,
+           let coverExt = prepared.coverImageExtension {
+            let filename = store.importDeduplicatedAssetData(coverData, fileExtension: coverExt)
+            document.coverSpec = VeritasCoverSpec(style: .customImage, customImageFilename: filename)
+        }
+        return insertedIdx
+    }
+
     /// Appends a book's paginated pages into an **existing** note, exactly like the
     /// in-note PDF import (page flip, Reading Mode, ink, word selection). Used by the
     /// Insert Media → Import Book path. Returns the index of the first inserted page.
@@ -294,29 +359,15 @@ enum TextAndEbookImportManager {
         whiteboardVisibleCenter: Vec2? = nil,
         store: VeritasLibraryStore
     ) throws -> Int {
-        let fallbackTitle = fileURL.deletingPathExtension().lastPathComponent
-        guard let parsed = try parsedBook(fileURL: fileURL) else {
-            let ext = fileURL.pathExtension.lowercased()
-            throw FileParseError.unsupportedFormat(ext.isEmpty ? "file" : ext)
-        }
-        let title = (parsed.title?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
-            ?? (fallbackTitle.isEmpty ? "Book" : fallbackTitle)
-        guard let pdfData = EBookPDFBuilder.pdfData(from: parsed, title: title), !pdfData.isEmpty else {
-            throw FileParseError.missingContent("book text layout")
-        }
-        let scratch = try writeBookScratchPDF(pdfData, title: title)
-        defer { try? FileManager.default.removeItem(at: scratch.directory) }
-
-        let insertedIdx = try PDFAndExportManager.appendPDFPages(
-            pdfURL: scratch.url,
+        let prepared = try prepareBookPDF(fileURL: fileURL)
+        return try appendPreparedBook(
+            prepared,
             to: &document,
             assetDirectory: assetDirectory,
             preferredInsertionPage: preferredInsertionPage,
             whiteboardVisibleCenter: whiteboardVisibleCenter,
-            deduplicationStore: store
+            store: store
         )
-        applyBookCover(from: parsed, to: &document, store: store)
-        return insertedIdx
     }
 
     /// Names the working file after the book so `appendPDFPages` records a readable

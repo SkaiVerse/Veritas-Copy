@@ -523,6 +523,8 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     public var labelText: String?
     /// Exact snapped polygon vertices in canvas coordinates (used for right-angle or oblique snapped triangles).
     public var customVertices: [Vec2]?
+    /// True when partial erasing opened an unfilled shape's outline into an open polyline.
+    public var isOpenOutline: Bool?
     /// Polygon side count (5, 6, 7, 8) when kind == .hexagon or regular N-gon.
     public var polygonSides: Int?
     public var cornerRadius: Double
@@ -562,6 +564,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         pageIndex: Int = 0,
         labelText: String? = nil,
         customVertices: [Vec2]? = nil,
+        isOpenOutline: Bool? = nil,
         polygonSides: Int? = nil,
         cornerRadius: Double = 0,
         isLocked: Bool = false,
@@ -589,6 +592,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         self.pageIndex = pageIndex
         self.labelText = labelText
         self.customVertices = customVertices
+        self.isOpenOutline = isOpenOutline
         self.polygonSides = polygonSides
         self.cornerRadius = cornerRadius
         self.isLocked = isLocked
@@ -608,7 +612,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, kind, rect, rotation, strokeColor, fillColor, strokeWidth, dashPattern
-        case pageIndex, labelText, customVertices, polygonSides, cornerRadius, isLocked
+        case pageIndex, labelText, customVertices, isOpenOutline, polygonSides, cornerRadius, isLocked
         case lineStart, lineEnd, controlPoint, orthogonalWaypoints, erasedPaths, toolKind, zOrder, parentStickerID, groupID
         case startAttachment, endAttachment, authoredPaperDark
     }
@@ -626,6 +630,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         pageIndex = try c.decodeIfPresent(Int.self, forKey: .pageIndex) ?? 0
         labelText = try c.decodeIfPresent(String.self, forKey: .labelText)
         customVertices = try c.decodeIfPresent([Vec2].self, forKey: .customVertices)
+        isOpenOutline = try c.decodeIfPresent(Bool.self, forKey: .isOpenOutline)
         polygonSides = try c.decodeIfPresent(Int.self, forKey: .polygonSides)
         cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 0
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
@@ -752,6 +757,10 @@ public extension ShapeObject {
             // rejecting zero-extent ghosts.
             return visible && (rect.width > 0.01 || rect.height > 0.01)
         default:
+            if isOpenOutline == true {
+                guard let verts = customVertices, verts.count >= 2 else { return false }
+                return hasVisibleStroke && (rect.width > 0.01 || rect.height > 0.01)
+            }
             guard rect.width > 0.01, rect.height > 0.01 else { return false }
             return hasVisibleStroke || hasVisibleFill
         }

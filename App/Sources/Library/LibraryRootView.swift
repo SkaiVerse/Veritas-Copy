@@ -1992,8 +1992,21 @@ public struct LibraryRootView: View {
 
     private func importExternalURLs(_ urls: [URL]) {
         let targetSubject = resolvedTargetSubjectID()
+        let libraryStore = store
+        let indexer = ocrIndexer
 
+        var syncURLs: [URL] = []
+        var asyncBookOrDocURLs: [URL] = []
         for url in urls {
+            let ext = url.pathExtension.lowercased()
+            if TextAndEbookImportManager.handles(extension: ext) {
+                asyncBookOrDocURLs.append(url)
+            } else {
+                syncURLs.append(url)
+            }
+        }
+
+        for url in syncURLs {
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             let ext = url.pathExtension.lowercased()
@@ -2012,15 +2025,15 @@ public struct LibraryRootView: View {
                     try PDFAndExportManager.appendPDFPages(
                         pdfURL: url,
                         to: &doc,
-                        assetDirectory: store.assetDirectory(for: doc.id),
-                        deduplicationStore: store
+                        assetDirectory: libraryStore.assetDirectory(for: doc.id),
+                        deduplicationStore: libraryStore
                     )
                     if doc.pages.isEmpty {
                         doc.pages = [VeritasPage(index: 0)]
                     }
-                    try store.saveDocument(doc)
+                    try libraryStore.saveDocument(doc)
                     manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
-                    ocrIndexer.indexEntireDocument(doc)
+                    indexer.indexEntireDocument(doc)
                     AppLogManager.shared.log(.info, category: "PDF", "Imported PDF \(url.lastPathComponent): \(doc.pages.count) pages")
                 } else if ext == "veritas" || ext == "json" {
                     let data = try Data(contentsOf: url)
@@ -2029,35 +2042,17 @@ public struct LibraryRootView: View {
                     doc.id = UUID()
                     doc.subjectId = targetSubject
                     doc.modifiedAt = Date()
-                    let assetDir = store.assetDirectory(for: doc.id)
+                    let assetDir = libraryStore.assetDirectory(for: doc.id)
                     PDFAndExportManager.installRestoredAssets(
                         imported.assets,
                         into: &doc,
                         assetDirectory: assetDir,
-                        store: store
+                        store: libraryStore
                     )
-                    try store.saveDocument(doc)
+                    try libraryStore.saveDocument(doc)
                     manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
-                    ocrIndexer.indexEntireDocument(doc)
+                    indexer.indexEntireDocument(doc)
                     AppLogManager.shared.log(.info, category: "IMPORT", "Imported Veritas archive \(url.lastPathComponent): \(doc.strokes.count) strokes")
-                } else if TextAndEbookImportManager.handles(extension: ext) {
-                    // TXT / CSV / RTF / FB2 / MOBI / DOCX / XLSX / PPTX importers.
-                    // Legacy .doc/.xls/.ppt intentionally throw a clear
-                    // "save as .docx/.xlsx/.pptx" error from the manager.
-                    let doc = try TextAndEbookImportManager.makeDocument(
-                        fileURL: url,
-                        fallbackTitle: url.deletingPathExtension().lastPathComponent,
-                        subjectId: targetSubject,
-                        store: store
-                    )
-                    try store.saveDocument(doc)
-                    manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
-                    ocrIndexer.indexEntireDocument(doc)
-                    AppLogManager.shared.log(
-                        .info,
-                        category: "IMPORT",
-                        "Imported \(ext.uppercased()) \(url.lastPathComponent): \(doc.pages.count) pages, \(doc.richBodyPlainText.count) body chars, \(doc.images.count) images, \(doc.tables.count) tables"
-                    )
                 }
                 PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
             } catch {
@@ -2065,7 +2060,57 @@ public struct LibraryRootView: View {
                 AppLogManager.shared.log(.error, category: "IMPORT", "Import failed for \(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
-        persistManifest()
+        if !syncURLs.isEmpty {
+            persistManifest()
+        }
+
+        // Priority 4: run EPUB/FB2/MOBI/Office extraction, XML parsing and PDF pagination off the
+        // main thread so importing a book never freezes the library UI.
+        guard !asyncBookOrDocURLs.isEmpty else { return }
+        Task {
+            let results: [(url: URL, doc: VeritasDocument?, errorMessage: String?)] = await Task.detached(priority: .userInitiated) {
+                var batch: [(url: URL, doc: VeritasDocument?, errorMessage: String?)] = []
+                for url in asyncBookOrDocURLs {
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    let ext = url.pathExtension.lowercased()
+                    do {
+                        let doc = try TextAndEbookImportManager.makeDocument(
+                            fileURL: url,
+                            fallbackTitle: url.deletingPathExtension().lastPathComponent,
+                            subjectId: targetSubject,
+                            store: libraryStore
+                        )
+                        try libraryStore.saveDocument(doc)
+                        PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
+                        AppLogManager.shared.log(
+                            .info,
+                            category: "IMPORT",
+                            "Imported \(ext.uppercased()) \(url.lastPathComponent): \(doc.pages.count) pages, \(doc.richBodyPlainText.count) body chars, \(doc.images.count) images, \(doc.tables.count) tables"
+                        )
+                        batch.append((url, doc, nil))
+                    } catch {
+                        AppLogManager.shared.log(.error, category: "IMPORT", "Import failed for \(url.lastPathComponent): \(error.localizedDescription)")
+                        batch.append((url, nil, "Failed to import \(url.lastPathComponent): \(error.localizedDescription)"))
+                    }
+                }
+                return batch
+            }.value
+
+            var didInsertAny = false
+            for item in results {
+                if let doc = item.doc {
+                    manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
+                    indexer.indexEntireDocument(doc)
+                    didInsertAny = true
+                } else if let msg = item.errorMessage {
+                    importErrorAlertMessage = msg
+                }
+            }
+            if didInsertAny {
+                persistManifest()
+            }
+        }
     }
 
     private func backfillMissingTextDocFlagsIfNeeded() {
