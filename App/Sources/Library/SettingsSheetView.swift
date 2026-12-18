@@ -47,6 +47,10 @@ public struct SettingsSheetView: View {
     @State private var pendingCloudBackupShareURL: URL?
     @State private var showRestoreBackupFileSheet = false
     @State private var showRestoreFolderConflictDialog = false
+    @State private var showFolderPicker = false
+    @State private var folderRestorePolicy: BackupRestoreConflictPolicy?
+    @State private var folderResult: String?
+    @State private var showingConnectionStatus = false
     @State private var pendingRestoreConflictPolicy: BackupRestoreConflictPolicy = .keepNewer
     @State private var showArchiveConflictDialog = false
     @State private var showSubjectsCleanupConfirm = false
@@ -80,6 +84,19 @@ public struct SettingsSheetView: View {
 
     private var deletedSummaries: [NoteCardSummary] {
         manifest.summaries.filter { $0.deletedAt != nil }.sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
+
+    private func pickFolder(forRestore policy: BackupRestoreConflictPolicy? = nil) {
+        folderRestorePolicy = policy
+        showFolderPicker = true
+    }
+
+    private func restoreFolder(_ url: URL?, policy: BackupRestoreConflictPolicy) {
+        Task { @MainActor in
+            let count = await backupManager.restoreFromCloudFolder(from: url, into: store, conflictPolicy: policy)
+            folderResult = backupManager.statusMessage
+            if count > 0 { onRestoreCompleted(count) }
+        }
     }
 
     public var body: some View {
@@ -132,6 +149,14 @@ public struct SettingsSheetView: View {
                 .background(palette.libraryBackground)
         }
         .preferredColorScheme(palette.isDark ? .dark : .light)
+        .disabled(backupManager.isRestoringFolder)
+        .interactiveDismissDisabled(backupManager.isRestoringFolder)
+        .overlay {
+            if backupManager.isRestoringFolder {
+                ProgressView("Restoring from Files…")
+                    .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
         .tint(palette.accentBlue)
         .sheet(item: Binding(
             get: { exportedLogURL.map { ExportedLogItem(url: $0) } },
@@ -203,11 +228,12 @@ public struct SettingsSheetView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Button {
-                                backupManager.presentNativeFolderPicker(store: store)
+                                pickFolder()
                             } label: {
                                 Label("Reconnect Backup Folder...", systemImage: "folder.badge.plus")
                                     .font(.caption.weight(.semibold))
                             }
+                            .disabled(backupManager.isBackupInFlight)
                             .buttonStyle(.borderedProminent)
                             .tint(.orange)
                             .padding(.top, 2)
@@ -257,7 +283,7 @@ public struct SettingsSheetView: View {
                 }
 
                 Button {
-                    backupManager.presentNativeFolderPicker(store: store)
+                    pickFolder()
                 } label: {
                     Label(
                         backupManager.destinationName == nil ? "Choose Backup Folder (Drive / Files)..." : "Change Backup Folder...",
@@ -267,11 +293,15 @@ public struct SettingsSheetView: View {
 
                 Button {
                     backupManager.connectBuiltInDocumentsFolder(store: store)
+                    showingConnectionStatus = true
                 } label: {
                     Label("Use On My iPad -> Veritas Folder (1-Tap)", systemImage: "ipad.and.arrow.forward")
                 }
 
                 if backupManager.destinationName != nil {
+                    Text("Sync writes to VeritasBackup inside the connected folder. Check VeritasBackup/Notes in Files for your saved notes.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Button {
                         backupManager.backupLibrary(store: store)
                     } label: {
@@ -279,8 +309,7 @@ public struct SettingsSheetView: View {
                     }
 
                     Button {
-                        let count = backupManager.restoreFromCloudFolder(into: store, conflictPolicy: .keepNewer)
-                        if count > 0 { onRestoreCompleted(count) }
+                        restoreFolder(nil, policy: .keepNewer)
                     } label: {
                         Label("Restore Missing / Newer from Connected Folder", systemImage: "square.and.arrow.down")
                     }
@@ -293,7 +322,7 @@ public struct SettingsSheetView: View {
                 Button {
                     showRestoreFolderConflictDialog = true
                 } label: {
-                    Label("Restore from Any Cloud Folder...", systemImage: "folder.badge.questionmark")
+                    Label("Restore from Folder in Files…", systemImage: "folder.badge.questionmark")
                 }
 
                 if backupManager.hasLegacyAppDocumentsBackup {
@@ -318,6 +347,7 @@ public struct SettingsSheetView: View {
             } footer: {
                 Text("Shared assets are named by SHA-256 hash and skipped automatically when unchanged, preventing conflict duplicates on Google Drive, OneDrive, and Dropbox.")
             }
+            .disabled(backupManager.isBackupInFlight)
 
             Section {
                 Button {
@@ -448,20 +478,37 @@ public struct SettingsSheetView: View {
         .onAppear {
             backupManager.refreshStorageBreakdown(store: store)
         }
-        .confirmationDialog("Restore from Cloud Folder", isPresented: $showRestoreFolderConflictDialog, titleVisibility: .visible) {
+        .confirmationDialog("Restore from Files", isPresented: $showRestoreFolderConflictDialog, titleVisibility: .visible) {
             Button("Keep Newer Notes (Recommended)") {
-                backupManager.presentRestoreFolderPicker(store: store, conflictPolicy: .keepNewer) { count in
-                    if count > 0 { onRestoreCompleted(count) }
-                }
+                pickFolder(forRestore: .keepNewer)
             }
             Button("Overwrite Local Notes") {
-                backupManager.presentRestoreFolderPicker(store: store, conflictPolicy: .overwriteLocal) { count in
-                    if count > 0 { onRestoreCompleted(count) }
-                }
+                pickFolder(forRestore: .overwriteLocal)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Choose how to handle notes that already exist locally, then select the VeritasBackup folder in Google Drive, OneDrive, Dropbox, iCloud, or Files.")
+            Text("Select the VeritasBackup folder containing Notes and Assets so Veritas can read both.")
+        }
+        .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url):
+                if let policy = folderRestorePolicy {
+                    restoreFolder(url, policy: policy)
+                } else {
+                    backupManager.connectPickedFolder(url, store: store)
+                    showingConnectionStatus = true
+                }
+            case .failure(let error):
+                folderResult = "Could not open the folder in Files. \(error.localizedDescription)"
+            }
+        }
+        .alert("Backup Folder", isPresented: Binding(
+            get: { showingConnectionStatus || folderResult != nil },
+            set: { if !$0 { folderResult = nil; showingConnectionStatus = false } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(folderResult ?? backupManager.statusMessage)
         }
         .confirmationDialog("Restore from Portable Backup", isPresented: $showArchiveConflictDialog, titleVisibility: .visible) {
             Button("Keep Newer Notes (Recommended)") {
