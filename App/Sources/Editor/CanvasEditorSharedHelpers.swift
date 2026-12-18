@@ -354,6 +354,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     let activeTool: ActiveEditorTool
     let eraserMode: EraserMode
     let eraserRadius: Double
+    var eraserTiltToSize: Bool = true
     let activeColor: ColorRGBA
     let activeColorMode: InkColorMode
     let activeBaseWidth: Double
@@ -453,6 +454,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.activeTool = activeTool
         canvas.eraserMode = eraserMode
         canvas.eraserRadius = eraserRadius
+        canvas.eraserTiltToSize = eraserTiltToSize
         canvas.activeColor = activeColor
         canvas.activeColorMode = activeColorMode
         canvas.activeBaseWidth = activeBaseWidth

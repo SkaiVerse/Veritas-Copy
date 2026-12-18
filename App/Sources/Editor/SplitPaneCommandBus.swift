@@ -71,6 +71,8 @@ public struct PaneCommandHandlers {
     public var insertTableAtCenter: (() -> Void)?
     public var insertMindMapAtCenter: (() -> Void)?
     public var clearAllTapes: (() -> Void)?
+    public var clearHandwritingOnly: (() -> Void)?
+    public var clearAllCanvas: (() -> Void)?
     public var applyAlignment: ((SelectionAlignmentCommand) -> Void)?
     public var applyDistribute: ((_ horizontal: Bool, _ spacingPoints: Double?) -> Void)?
     public var setAlignmentKeyObject: ((UUID?) -> Void)?

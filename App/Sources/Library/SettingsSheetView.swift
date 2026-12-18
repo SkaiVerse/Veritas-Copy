@@ -193,8 +193,12 @@ public struct SettingsSheetView: View {
                     if isRebuildingSearchIndex {
                         ProgressView().controlSize(.small)
                     } else {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                        let isWarning = toast.hasPrefix("Restore failed")
+                            || toast.hasPrefix("No ")
+                            || toast.hasPrefix("Unable")
+                            || toast.hasPrefix("Restore cancelled")
+                        Image(systemName: isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            .foregroundStyle(isWarning ? .orange : .green)
                     }
                     Text(toast)
                         .font(.caption.weight(.semibold))
@@ -325,7 +329,8 @@ public struct SettingsSheetView: View {
                     Button {
                         Task { @MainActor in
                             let count = await backupManager.restoreFromCloudFolder(into: store, conflictPolicy: .keepNewer)
-                            if count > 0 { onRestoreCompleted(count) }
+                            onRestoreCompleted(count)
+                            showBackupToastMessage(backupManager.statusMessage)
                         }
                     } label: {
                         Label("Restore Missing / Newer from Connected Folder", systemImage: "square.and.arrow.down")
@@ -342,6 +347,7 @@ public struct SettingsSheetView: View {
                 } label: {
                     Label("Restore from Any Cloud Folder...", systemImage: "folder.badge.questionmark")
                 }
+                .disabled(backupManager.isBusy)
 
                 if backupManager.hasLegacyAppDocumentsBackup {
                     Button(role: .destructive) {
@@ -520,12 +526,14 @@ public struct SettingsSheetView: View {
         .confirmationDialog("Restore from Cloud Folder", isPresented: $showRestoreFolderConflictDialog, titleVisibility: .visible) {
             Button("Keep Newer Notes (Recommended)") {
                 backupManager.presentRestoreFolderPicker(store: store, conflictPolicy: .keepNewer) { count in
-                    if count > 0 { onRestoreCompleted(count) }
+                    onRestoreCompleted(count)
+                    showBackupToastMessage(backupManager.statusMessage)
                 }
             }
             Button("Overwrite Local Notes") {
                 backupManager.presentRestoreFolderPicker(store: store, conflictPolicy: .overwriteLocal) { count in
-                    if count > 0 { onRestoreCompleted(count) }
+                    onRestoreCompleted(count)
+                    showBackupToastMessage(backupManager.statusMessage)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -579,9 +587,8 @@ public struct SettingsSheetView: View {
                         into: store,
                         conflictPolicy: pendingRestoreConflictPolicy
                     )
-                    if count > 0 {
-                        onRestoreCompleted(count)
-                    }
+                    onRestoreCompleted(count)
+                    showBackupToastMessage(backupManager.statusMessage)
                 }
             }
         }
@@ -599,6 +606,16 @@ public struct SettingsSheetView: View {
                 BackupExportPickerView(exportURL: exp.url) { picked in
                     backupManager.markExportCompleted(count: exp.count, destinationLabel: picked?.lastPathComponent)
                 }
+            }
+        }
+    }
+
+    private func showBackupToastMessage(_ message: String) {
+        guard !message.isEmpty else { return }
+        searchIndexToast = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
+            if searchIndexToast == message {
+                searchIndexToast = nil
             }
         }
     }

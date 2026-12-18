@@ -149,6 +149,7 @@ public extension ToolbarToolStyleState {
     static var persistedToolStyleKey: String { "com.veritas.toolbarToolStyleState.v1" }
     static var persistedEraserModeKey: String { "com.veritas.toolbarEraserMode.v1" }
     static var persistedEraserRadiusKey: String { "com.veritas.toolbarEraserRadius.v1" }
+    static var persistedEraserTiltToSizeKey: String { "com.veritas.toolbarEraserTiltToSize.v1" }
     static var persistedInsertSpaceAxisKey: String { "com.veritas.insertSpaceAxis.v1" }
 
     /// Restores the last-used tool settings, falling back to factory defaults
@@ -187,6 +188,17 @@ public extension ToolbarToolStyleState {
         UserDefaults.standard.set(radius, forKey: persistedEraserRadiusKey)
     }
 
+    static func loadPersistedEraserTiltToSize() -> Bool {
+        if let stored = UserDefaults.standard.object(forKey: persistedEraserTiltToSizeKey) as? Bool {
+            return stored
+        }
+        return true
+    }
+
+    static func persistEraserTiltToSize(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: persistedEraserTiltToSizeKey)
+    }
+
     /// Restores the last-used Insert Space axis (falls back to `.row`, the axis that has
     /// always existed in Pages notes).
     static func loadPersistedInsertSpaceAxis() -> InsertSpaceAxis {
@@ -209,6 +221,7 @@ public struct FloatingToolbarView: View {
     @Binding public var isCompassVisible: Bool
     @Binding public var eraserMode: EraserMode
     @Binding public var eraserRadius: Double
+    @Binding public var eraserTiltToSize: Bool
     /// Row/column axis for the Infinite-Canvas Insert Space tool (drives its toolbar sub-tray).
     @Binding public var insertSpaceAxis: InsertSpaceAxis
     @Binding public var styleState: ToolbarToolStyleState
@@ -227,6 +240,8 @@ public struct FloatingToolbarView: View {
     public let onOpenCalibrationHUD: () -> Void
     public let onColorPickCustom: (Color) -> Void
     public let onClearAllTapes: () -> Void
+    public let onClearHandwritingOnly: () -> Void
+    public let onClearCanvasEverything: () -> Void
     public let onDragDockStateChanged: ((ToolbarDockEdge?) -> Void)?
     /// Alignment tool context (defaults keep the toolbar usable without a host).
     public var isInfiniteCanvas: Bool = false
@@ -283,6 +298,7 @@ public struct FloatingToolbarView: View {
         isCompassVisible: Binding<Bool> = .constant(false),
         eraserMode: Binding<EraserMode>,
         eraserRadius: Binding<Double>,
+        eraserTiltToSize: Binding<Bool> = .constant(true),
         insertSpaceAxis: Binding<InsertSpaceAxis> = .constant(.row),
         styleState: Binding<ToolbarToolStyleState>,
         calibrationPreset: Binding<InkCalibrationPreset>,
@@ -299,6 +315,8 @@ public struct FloatingToolbarView: View {
         onOpenCalibrationHUD: @escaping () -> Void,
         onColorPickCustom: @escaping (Color) -> Void,
         onClearAllTapes: @escaping () -> Void = {},
+        onClearHandwritingOnly: @escaping () -> Void = {},
+        onClearCanvasEverything: @escaping () -> Void = {},
         onDragDockStateChanged: ((ToolbarDockEdge?) -> Void)? = nil,
         isInfiniteCanvas: Bool = false,
         selectedElementCount: Int = 0,
@@ -315,6 +333,7 @@ public struct FloatingToolbarView: View {
         self._isCompassVisible = isCompassVisible
         self._eraserMode = eraserMode
         self._eraserRadius = eraserRadius
+        self._eraserTiltToSize = eraserTiltToSize
         self._insertSpaceAxis = insertSpaceAxis
         self._styleState = styleState
         self._calibrationPreset = calibrationPreset
@@ -331,6 +350,8 @@ public struct FloatingToolbarView: View {
         self.onOpenCalibrationHUD = onOpenCalibrationHUD
         self.onColorPickCustom = onColorPickCustom
         self.onClearAllTapes = onClearAllTapes
+        self.onClearHandwritingOnly = onClearHandwritingOnly
+        self.onClearCanvasEverything = onClearCanvasEverything
         self.onDragDockStateChanged = onDragDockStateChanged
         self.isInfiniteCanvas = isInfiniteCanvas
         self.selectedElementCount = selectedElementCount
@@ -1408,6 +1429,59 @@ public struct FloatingToolbarView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            Button {
+                eraserTiltToSize.toggle()
+            } label: {
+                Label(isVerticalDock ? "" : "Tilt", systemImage: "angle")
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, isVerticalDock ? 10 : 12)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(eraserTiltToSize ? palette.accentBlue.opacity(0.22) : palette.cardBackground))
+                    .overlay(Capsule().stroke(eraserTiltToSize ? palette.accentBlue : palette.pillBorder, lineWidth: 1))
+                    .frame(minWidth: 36, minHeight: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Tilt Apple Pencil to increase eraser size")
+
+            if isVerticalDock {
+                Divider().frame(width: 22).overlay(palette.pillBorder)
+            } else {
+                Divider().frame(height: 22).overlay(palette.pillBorder)
+            }
+
+            Menu {
+                Button(role: .destructive) {
+                    onClearHandwritingOnly()
+                } label: {
+                    Label("Clear Handwriting Only", systemImage: "scribble")
+                }
+                Button(role: .destructive) {
+                    onClearCanvasEverything()
+                } label: {
+                    Label("Clear Canvas (Everything)", systemImage: "trash")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 14, weight: .semibold))
+                    if !isVerticalDock {
+                        Text("Clear All")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(.red)
+                .padding(.horizontal, isVerticalDock ? 8 : 11)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(Color.red.opacity(0.12)))
+                .overlay(Capsule().stroke(Color.red.opacity(0.32), lineWidth: 1))
+                .frame(minWidth: 36, minHeight: 36)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .help("Clear handwriting or entire canvas")
         }
         .foregroundStyle(palette.pillIcon)
     }

@@ -129,6 +129,12 @@ extension VeritasCanvasPaneView {
         handlers.clearAllTapes = {
             clearAllTapes()
         }
+        handlers.clearHandwritingOnly = {
+            clearHandwritingOnly()
+        }
+        handlers.clearAllCanvas = {
+            clearAllCanvas()
+        }
         handlers.applyAlignment = { cmd in
             applySelectionAlignment(cmd)
         }
@@ -4369,6 +4375,93 @@ extension VeritasCanvasPaneView {
         document.modifiedAt = Date()
         onSaveDocument(document)
         onShowToast("Removed all \(count) tape\(count == 1 ? "" : "s")")
+    }
+
+    func clearHandwritingOnly() {
+        guard !document.strokes.isEmpty else {
+            onShowToast("No handwriting to clear")
+            return
+        }
+        pushUndoSnapshot()
+        let count = document.strokes.count
+        document.strokes.removeAll()
+        spatialIndex.rebuild(from: document.strokes)
+        canvasStructureNonce += 1
+        lassoSelectedStrokeIDs.removeAll()
+        if lassoSelectionElementCount == 0 {
+            clearLassoSelection()
+        }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        ocrIndexer.indexEntireDocument(document)
+        onShowToast("Cleared \(count) handwriting stroke\(count == 1 ? "" : "s")")
+    }
+
+    func clearAllCanvas() {
+        let hasWhiteboardPDFs = document.layoutMode == .whiteboard
+            && document.pages.contains(where: { $0.pdfAssetFilename != nil })
+        let hasAnyContent = !document.strokes.isEmpty
+            || !document.shapes.isEmpty
+            || !document.tapes.isEmpty
+            || !document.textBoxes.isEmpty
+            || !document.images.isEmpty
+            || !document.stickers.isEmpty
+            || !document.mediaEmbeds.isEmpty
+            || !document.tables.isEmpty
+            || !document.mindMaps.isEmpty
+            || !document.pins.isEmpty
+            || hasWhiteboardPDFs
+        guard hasAnyContent else {
+            onShowToast("Canvas is already empty")
+            return
+        }
+        pushUndoSnapshot()
+        if !document.mediaEmbeds.isEmpty {
+            let mediaIDs = Set(document.mediaEmbeds.map(\.id))
+            NotificationCenter.default.post(name: .veritasStopMediaEmbed, object: mediaIDs)
+        }
+        document.strokes.removeAll()
+        document.shapes.removeAll()
+        document.tapes.removeAll()
+        document.textBoxes.removeAll()
+        document.images.removeAll()
+        document.stickers.removeAll()
+        document.mediaEmbeds.removeAll()
+        document.tables.removeAll()
+        document.mindMaps.removeAll()
+        document.pins.removeAll()
+        if hasWhiteboardPDFs {
+            document.pages.removeAll { $0.pdfAssetFilename != nil }
+            if document.pages.isEmpty {
+                let sz = document.paperSize.pointSize
+                document.pages = [VeritasPage(index: 0, width: sz.width, height: sz.height)]
+            } else {
+                for i in document.pages.indices { document.pages[i].index = i }
+            }
+            ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: document.pages.count)
+        }
+        spatialIndex.rebuild(from: document.strokes)
+        canvasStructureNonce += 1
+        clearLassoSelection()
+        selectedImageID = nil
+        selectedStickerID = nil
+        selectedMediaEmbedID = nil
+        selectedWhiteboardPDFPageID = nil
+        selectedShapeID = nil
+        editingShapeLabelID = nil
+        selectedTextBoxID = nil
+        editingTextBoxID = nil
+        pendingTextBoxWordSelect = nil
+        selectedTableID = nil
+        editingTableCell = nil
+        editingPinID = nil
+        selectedMindMapNodeRef = nil
+        highlightedHitRect = nil
+        pdfWordSelection = nil
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        ocrIndexer.indexEntireDocument(document)
+        onShowToast("Cleared canvas")
     }
 
     /// Tight actual text bounding box (avoids falsely selecting invisible trailing blank margins of flow textboxes).

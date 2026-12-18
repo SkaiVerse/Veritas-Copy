@@ -302,8 +302,8 @@ public struct LibraryRootView: View {
                 palette: palette,
                 ocrIndexer: ocrIndexer,
                 onSaveManifest: persistManifest,
-                onRestoreCompleted: { _ in
-                    reloadNotesAfterRestore()
+                onRestoreCompleted: { count in
+                    reloadNotesAfterRestore(reindexAll: count > 0)
                 },
                 onRecoverDeleted: { ids in
                     let idSet = Set(ids)
@@ -2308,26 +2308,32 @@ public struct LibraryRootView: View {
         }
     }
 
-    private func reloadNotesAfterRestore() {
+    private func reloadNotesAfterRestore(reindexAll: Bool = true) {
         manifest = store.loadManifestOrBootstrap()
         let files = (try? FileManager.default.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)) ?? []
         let existingIDs = Set(manifest.summaries.map(\.id))
+        var appendedAny = false
         for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
             let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
             if let uuid = UUID(uuidString: rawID),
                let loaded = try? store.loadDocument(id: uuid) {
                 if !existingIDs.contains(uuid) {
                     manifest.summaries.append(NoteCardSummary(from: loaded))
+                    appendedAny = true
                 }
-                if loaded.deletedAt == nil {
+                if reindexAll && loaded.deletedAt == nil {
                     ocrIndexer.indexEntireDocument(loaded)
                 }
-                ThumbnailMemoryCache.shared.invalidate(noteID: uuid)
+                if reindexAll {
+                    ThumbnailMemoryCache.shared.invalidate(noteID: uuid)
+                }
             }
         }
         ocrIndexer.updateActiveSummaries(manifest.summaries)
-        ocrIndexer.reconcileWithLibrary(store: store)
-        persistManifest()
+        if reindexAll || appendedAny {
+            ocrIndexer.reconcileWithLibrary(store: store)
+            persistManifest()
+        }
     }
 
     private func createSubject() {

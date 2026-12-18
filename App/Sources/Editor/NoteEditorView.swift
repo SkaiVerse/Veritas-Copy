@@ -33,6 +33,7 @@ public struct NoteEditorView: View {
     @State private var previousInkTool: ActiveEditorTool = .fountain
     @State private var eraserMode: EraserMode = ToolbarToolStyleState.loadPersistedEraserMode()
     @State private var eraserRadius: Double = ToolbarToolStyleState.loadPersistedEraserRadius()
+    @State private var eraserTiltToSize: Bool = ToolbarToolStyleState.loadPersistedEraserTiltToSize()
     /// Row/column axis for the Infinite-Canvas Insert Space tool. A tool preference like
     /// `eraserMode`, persisted app-globally and never written onto the document.
     @State private var insertSpaceAxis: InsertSpaceAxis = ToolbarToolStyleState.loadPersistedInsertSpaceAxis()
@@ -563,6 +564,7 @@ public struct NoteEditorView: View {
             previousInkTool: $previousInkTool,
             eraserMode: $eraserMode,
             eraserRadius: $eraserRadius,
+            eraserTiltToSize: $eraserTiltToSize,
             insertSpaceAxis: $insertSpaceAxis,
             styleState: $styleState,
             showRulerPersistent: $showRulerPersistent,
@@ -1261,6 +1263,7 @@ public struct NoteEditorView: View {
             isCompassVisible: $showCompassOverlay,
             eraserMode: $eraserMode,
             eraserRadius: $eraserRadius,
+            eraserTiltToSize: $eraserTiltToSize,
             insertSpaceAxis: $insertSpaceAxis,
             styleState: $styleState,
             calibrationPreset: $calibrationPreset,
@@ -1309,6 +1312,12 @@ public struct NoteEditorView: View {
             },
             onClearAllTapes: {
                 targetHandlers?.clearAllTapes?()
+            },
+            onClearHandwritingOnly: {
+                targetHandlers?.clearHandwritingOnly?()
+            },
+            onClearCanvasEverything: {
+                targetHandlers?.clearAllCanvas?()
             },
             onDragDockStateChanged: { hovered in
                 if toolbarDockDropTarget != hovered {
@@ -1468,6 +1477,9 @@ public struct NoteEditorView: View {
             }
             .onChange(of: eraserRadius) { _, newRadius in
                 ToolbarToolStyleState.persistEraserRadius(newRadius)
+            }
+            .onChange(of: eraserTiltToSize) { _, enabled in
+                ToolbarToolStyleState.persistEraserTiltToSize(enabled)
             }
             .onChange(of: insertSpaceAxis) { _, newAxis in
                 ToolbarToolStyleState.persistInsertSpaceAxis(newAxis)

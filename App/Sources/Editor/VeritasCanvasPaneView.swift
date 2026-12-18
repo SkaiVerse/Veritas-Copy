@@ -34,6 +34,7 @@ struct VeritasCanvasPaneView: View {
     @Binding var previousInkTool: ActiveEditorTool
     @Binding var eraserMode: EraserMode
     @Binding var eraserRadius: Double
+    @Binding var eraserTiltToSize: Bool
     /// Row/column axis for the Infinite-Canvas Insert Space tool. Shared app-wide like
     /// `eraserMode`, so both split panes and the unified toolbar stay in step.
     @Binding var insertSpaceAxis: InsertSpaceAxis
@@ -1869,6 +1870,7 @@ struct VeritasCanvasPaneView: View {
             isCompassVisible: $showCompassOverlay,
             eraserMode: $eraserMode,
             eraserRadius: $eraserRadius,
+            eraserTiltToSize: $eraserTiltToSize,
             insertSpaceAxis: $insertSpaceAxis,
             styleState: $styleState,
             calibrationPreset: $calibrationPreset,
@@ -1922,6 +1924,14 @@ struct VeritasCanvasPaneView: View {
             onClearAllTapes: {
                 focusPane()
                 clearAllTapes()
+            },
+            onClearHandwritingOnly: {
+                focusPane()
+                clearHandwritingOnly()
+            },
+            onClearCanvasEverything: {
+                focusPane()
+                clearAllCanvas()
             },
             onDragDockStateChanged: { hovered in
                 if localToolbarDockDropTarget != hovered {
@@ -1990,6 +2000,7 @@ struct VeritasCanvasPaneView: View {
             activeTool: activeTool,
             eraserMode: eraserMode,
             eraserRadius: eraserRadius,
+            eraserTiltToSize: eraserTiltToSize,
             activeColor: activeInkColor,
             activeColorMode: activeInkColorMode,
             activeBaseWidth: activeInkWidth,

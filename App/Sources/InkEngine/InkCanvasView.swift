@@ -364,6 +364,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
     public var eraserMode: EraserMode = .partial
     public var eraserRadius: Double = 14.0
+    public var eraserTiltToSize: Bool = true
     public var activeColor: ColorRGBA = .black
     public var activeColorMode: InkColorMode = .adaptive
     public var activeBaseWidth: Double = 3.1875
@@ -450,6 +451,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     private var activeHoldLine: ActiveHoldSnappedLine?
     private var lastHoverLocation: CGPoint?
+    private var lastHoverAzimuth: CGFloat = -.pi * 0.25
+    private var lastHoverRoll: CGFloat = 0.0
+    private var lastHoverAltitude: CGFloat = .pi * 0.5
 
     // Hover, Lasso, Shape, Tape & Pointer Overlays
     private var isPencilHovering = false
@@ -1017,7 +1021,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 interactionDelegate?.canvasDidBeginEraseGesture()
             }
             lastErasePoint = startPt
-            performErase(from: startPt, to: startPt)
+            performErase(from: startPt, to: startPt, altitude: first.altitude)
 
         case .lasso:
             activeDrawingPageBounds = nil
@@ -1148,7 +1152,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 if idx < samples.count - 1 && prev.distance(to: pt) < 1.5 {
                     continue
                 }
-                performErase(from: prev, to: pt)
+                performErase(from: prev, to: pt, altitude: s.altitude)
                 lastErasePoint = pt
             }
 
@@ -1360,7 +1364,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 if idx < samples.count - 1 && prev.distance(to: pt) < 1.5 {
                     continue
                 }
-                performErase(from: prev, to: pt)
+                performErase(from: prev, to: pt, altitude: s.altitude)
                 lastErasePoint = pt
             }
             snappedRulerEdge = nil
@@ -1725,9 +1729,20 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55, execute: item)
     }
 
-    private func performErase(from a: Vec2, to b: Vec2) {
+    private func tiltAdjustedEraserRadius(baseRadius: Double, altitude: Double) -> Double {
+        guard eraserTiltToSize else { return baseRadius }
+        // Upright (54°–90°, >= 0.94 rad) keeps base size; tilting down toward ~15°
+        // smoothly scales the eraser up to 3.0x so broad sweeps erase rapidly.
+        let clampedAlt = min(max(altitude, 0.22), Double.pi * 0.5)
+        let tiltNorm = min(max((0.94 - clampedAlt) / 0.68, 0.0), 1.0)
+        let tiltCurve = pow(tiltNorm, 1.1)
+        return baseRadius * (1.0 + tiltCurve * 2.0)
+    }
+
+    private func performErase(from a: Vec2, to b: Vec2, altitude: Double = .pi * 0.5) {
         let zoomFactor = min(max(Double(renderer?.viewport.zoom ?? 1.0), 0.70), 2.40)
-        let effectiveRadius = max(2.5, eraserRadius / zoomFactor)
+        let tiltedRadius = tiltAdjustedEraserRadius(baseRadius: eraserRadius, altitude: altitude)
+        let effectiveRadius = max(2.5, tiltedRadius / zoomFactor)
 
         if let spatialIndex {
             switch eraserMode {
@@ -2125,11 +2140,37 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     private func updateHoverPreviewAppearance(at pt: CGPoint) {
         guard let renderer else { return }
-        let rawR = activeTool == .eraser
-            ? CGFloat(eraserRadius) * renderer.viewport.zoom
-            : max(3.5, (CGFloat(activeBaseWidth) * renderer.viewport.zoom) * 0.5)
-        let rect = CGRect(x: pt.x - rawR, y: pt.y - rawR, width: rawR * 2, height: rawR * 2)
-        hoverPreviewLayer.path = UIBezierPath(ovalIn: rect).cgPath
+        if activeTool == .fountain {
+            let zoom = renderer.viewport.zoom
+            let scaledStroke = CGFloat(activeBaseWidth) * zoom
+            let chiselLength = max(14.0, min(46.0, scaledStroke * 2.2))
+            let chiselThickness = max(4.2, min(chiselLength * 0.34, scaledStroke * 0.72))
+            let chiselRect = CGRect(
+                x: -chiselLength * 0.5,
+                y: -chiselThickness * 0.5,
+                width: chiselLength,
+                height: chiselThickness
+            )
+            let path = UIBezierPath(roundedRect: chiselRect, cornerRadius: chiselThickness * 0.45)
+            let centerDot = UIBezierPath(ovalIn: CGRect(x: -1.1, y: -1.1, width: 2.2, height: 2.2))
+            path.append(centerDot)
+            // Apple Pencil barrel roll rotates counter to azimuth in UIKit coordinates.
+            let angle = lastHoverAzimuth - lastHoverRoll + (.pi * 0.5)
+            var xform = CGAffineTransform(translationX: pt.x, y: pt.y)
+            xform = xform.rotated(by: angle)
+            path.apply(xform)
+            hoverPreviewLayer.path = path.cgPath
+        } else {
+            let rawR: CGFloat
+            if activeTool == .eraser {
+                let hoveredRadius = tiltAdjustedEraserRadius(baseRadius: eraserRadius, altitude: Double(lastHoverAltitude))
+                rawR = CGFloat(hoveredRadius) * renderer.viewport.zoom
+            } else {
+                rawR = max(3.5, (CGFloat(activeBaseWidth) * renderer.viewport.zoom) * 0.5)
+            }
+            let rect = CGRect(x: pt.x - rawR, y: pt.y - rawR, width: rawR * 2, height: rawR * 2)
+            hoverPreviewLayer.path = UIBezierPath(ovalIn: rect).cgPath
+        }
 
         let displayHoverCol: UIColor
         if activeTool == .eraser {
@@ -2144,6 +2185,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 displayHoverCol = UIColor(rgba: ink).withAlphaComponent(renderer.isDarkPaper ? 0.85 : 0.75)
             }
         }
+        hoverPreviewLayer.fillColor = activeTool == .fountain
+            ? displayHoverCol.withAlphaComponent(0.16).cgColor
+            : UIColor.clear.cgColor
         hoverPreviewLayer.strokeColor = displayHoverCol.cgColor
         hoverPreviewLayer.lineWidth = renderer.isDarkPaper ? 1.5 : 1.25
         hoverPreviewLayer.shadowColor = (renderer.isDarkPaper ? UIColor.white : UIColor.black).cgColor
@@ -2156,6 +2200,13 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         switch gesture.state {
         case .began, .changed:
             lastHoverLocation = gesture.location(in: self)
+            lastHoverAzimuth = gesture.azimuthAngle(in: self)
+            lastHoverAltitude = gesture.altitudeAngle
+            if #available(iOS 17.5, *) {
+                lastHoverRoll = gesture.rollAngle
+            } else {
+                lastHoverRoll = 0.0
+            }
         default:
             lastHoverLocation = nil
         }
