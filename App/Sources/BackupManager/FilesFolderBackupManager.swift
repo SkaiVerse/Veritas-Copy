@@ -38,14 +38,12 @@ public final class FilesFolderBackupManager: ObservableObject {
     @Published public private(set) var isBusy: Bool = false
 
     private var activePickerCoordinator: NativeFolderPickerCoordinator?
-    private weak var activePickerController: UIDocumentPickerViewController?
     private var isPresentingPicker = false
     private var pendingAutoSyncWorkItem: DispatchWorkItem?
     private var activeFallbackURL: URL?
     private var activeSecurityScopedURL: URL?
     private var isBackupInFlight = false
     private var pendingResyncStore: VeritasLibraryStore?
-    private var pendingRestoreCompletion: ((Int) -> Void)?
 
     public init() {
         if let cachedName = UserDefaults.standard.string(forKey: displayNameCacheKey), !cachedName.isEmpty {
@@ -154,6 +152,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             prev.stopAccessingSecurityScopedResource()
             activeSecurityScopedURL = nil
         }
+        lastBackupDate = nil
         activeFallbackURL = target
         UserDefaults.standard.set(target.path, forKey: fallbackPathKey)
         UserDefaults.standard.removeObject(forKey: bookmarkKey)
@@ -166,121 +165,28 @@ public final class FilesFolderBackupManager: ObservableObject {
         backupLibrary(store: store)
     }
 
-    /// Picks any folder exposed by iPadOS Files (Google Drive, OneDrive, Dropbox, iCloud Drive, Nextcloud, NAS/SMB, USB).
-    @MainActor
-    public func presentNativeFolderPicker(store: VeritasLibraryStore? = nil) {
-        presentFolderPicker { [weak self] url in
-            guard let self, let url else {
-                if url == nil {
-                    self?.statusMessage = "No folder selected in Files"
-                }
-                return
-            }
-            AppLogManager.shared.log(.info, category: "BACKUP", "Picked backup folder URL: \(url.path)")
-            self.savePickedFolderBookmark(url: url)
-            if let store {
-                self.backupLibrary(store: store)
-            }
+    /// A provider may hand back a temporary import copy. Never sync to that copy.
+    func connectPickedFolder(_ url: URL, store: VeritasLibraryStore) {
+        guard !isBusy else {
+            statusMessage = "Wait for the current backup task to finish and try again."
+            return
         }
-    }
-
-    /// Picks any cloud folder via Files and restores/merges notes & missing assets into the local library.
-    @MainActor
-    public func presentRestoreFolderPicker(
-        store: VeritasLibraryStore,
-        conflictPolicy: BackupRestoreConflictPolicy = .keepNewer,
-        onComplete: @escaping (Int) -> Void
-    ) {
-        pendingRestoreCompletion = onComplete
-        presentFolderPicker(
-            onPick: { [weak self] url in
-                guard let self else { return }
-                let completion = self.pendingRestoreCompletion
-                self.pendingRestoreCompletion = nil
-                guard let url else {
-                    self.statusMessage = "Restore cancelled (no folder selected)"
-                    return
-                }
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    let restored = await self.restoreFromCloudFolder(from: url, into: store, conflictPolicy: conflictPolicy)
-                    completion?(restored)
-                }
-            },
-            onCancel: { [weak self] in
-                guard let self else { return }
-                self.pendingRestoreCompletion = nil
-                self.statusMessage = "Restore cancelled (no folder selected)"
-            }
-        )
-    }
-
-    @MainActor
-    private func presentFolderPicker(
-        onPick: @escaping @MainActor @Sendable (URL?) -> Void,
-        onCancel: (@MainActor @Sendable () -> Void)? = nil
-    ) {
-        guard !isPresentingPicker else { return }
-        isPresentingPicker = true
-
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            // Wait briefly if a SwiftUI confirmationDialog / alert is mid-dismissal so UIKit
-            // never drops `present(picker)` on a dismissing UIAlertController.
-            var presenter = Self.topMostViewController()
-            var attempts = 0
-            while attempts < 20,
-                  let current = presenter,
-                  (current is UIAlertController || current.isBeingDismissed || current.presentedViewController != nil) {
-                try? await Task.sleep(for: .milliseconds(50))
-                presenter = Self.topMostViewController()
-                attempts += 1
-            }
-
-            guard let finalPresenter = presenter,
-                  !(finalPresenter is UIAlertController),
-                  !finalPresenter.isBeingDismissed else {
-                self.isPresentingPicker = false
-                self.statusMessage = "Unable to open Files folder picker (busy modal)"
-                AppLogManager.shared.log(.error, category: "BACKUP", "Native folder picker aborted: presenter unavailable or still dismissing")
-                onCancel?()
-                return
-            }
-
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
-            picker.allowsMultipleSelection = false
-            picker.shouldShowFileExtensions = true
-            picker.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-            picker.modalPresentationStyle = .formSheet
-
-            let coordinator = NativeFolderPickerCoordinator(
-                onPick: { url in
-                    onPick(url)
-                },
-                onCancel: {
-                    onCancel?()
-                },
-                onFinish: { [weak self] in
-                    self?.activePickerCoordinator = nil
-                    self?.activePickerController = nil
-                    self?.isPresentingPicker = false
-                }
-            )
-            self.activePickerCoordinator = coordinator
-            self.activePickerController = picker
-            picker.delegate = coordinator
-            picker.presentationController?.delegate = coordinator
-            AppLogManager.shared.log(.info, category: "BACKUP", "Presenting native UIDocumentPickerViewController for folder selection")
-            finalPresenter.present(picker, animated: true)
-            if picker.presentingViewController == nil && finalPresenter.presentedViewController !== picker {
-                self.activePickerCoordinator = nil
-                self.activePickerController = nil
-                self.isPresentingPicker = false
-                self.statusMessage = "Unable to open Files folder picker"
-                AppLogManager.shared.log(.error, category: "BACKUP", "UIDocumentPickerViewController presentation was rejected by UIKit")
-                onCancel?()
-            }
+        let fm = FileManager.default
+        var temporaryRoots = [fm.temporaryDirectory]
+        if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
+            temporaryRoots.append(docs.appendingPathComponent("Inbox", isDirectory: true))
         }
+        let path = url.standardizedFileURL.path
+        guard !temporaryRoots.contains(where: {
+            let root = $0.standardizedFileURL.path
+            return path == root || path.hasPrefix(root + "/")
+        }) else {
+            statusMessage = "Unable to sync to a temporary copy. Turn off Fix File Picker (legacy) in LiveContainer and choose the folder again."
+            return
+        }
+        savePickedFolderBookmark(url: url)
+        lastBackupDate = nil
+        backupLibrary(store: store)
     }
 
     // MARK: - Portable Backup Export & Restore (.zip + Legacy .veritasbackup / .veritas)
@@ -859,7 +765,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             prev.stopAccessingSecurityScopedResource()
             activeSecurityScopedURL = nil
         }
-        let accessed = url.startAccessingSecurityScopedResource()
+        let accessed = activeSecurityScopedURL == url || url.startAccessingSecurityScopedResource()
         if accessed {
             activeSecurityScopedURL = url
         } else {
@@ -1614,6 +1520,41 @@ public final class FilesFolderBackupManager: ObservableObject {
         return nil
     }
 
+    private typealias RestoreResult = (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int, conflictNotice: String?)
+
+    nonisolated private static func readBackupFolder(_ url: URL, into store: VeritasLibraryStore,
+                                                     policy: BackupRestoreConflictPolicy) throws -> RestoreResult {
+        guard let location = resolveBackupLocation(from: url) else {
+            throw NSError(domain: "VeritasBackup", code: 3, userInfo: [
+                NSLocalizedDescriptionKey: "Select the VeritasBackup folder containing Notes and Assets, or compress it in Files and restore the ZIP."
+            ])
+        }
+        return try restoreDirectoryContents(fromBackupRoot: location.backupRoot,
+                                            notesDirectoryOverride: location.notesDirectory,
+                                            into: store, conflictPolicy: policy)
+    }
+
+    /// Ask for the file during the drop. The provider owns this temporary folder
+    /// and may remove it as soon as the completion handler returns.
+    func restoreDroppedFolder(_ provider: NSItemProvider, into store: VeritasLibraryStore,
+                              completion: @escaping @MainActor (Int) -> Void) -> Bool {
+        guard beginBusy("Restoring folder from Files…") else { return false }
+        store.flushPendingSaves()
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.folder.identifier) { @Sendable url, error in
+            let outcome = Result<RestoreResult, Error> {
+                if let error { throw error }
+                guard let url else { throw CocoaError(.fileReadUnknown) }
+                return try Self.readBackupFolder(url, into: store, policy: .keepNewer)
+            }
+            Task { @MainActor in
+                let count = await self.finishFolderRestore(outcome, source: "Files", store: store)
+                self.endBusy()
+                completion(count)
+            }
+        }
+        return true
+    }
+
     /// Restores missing or newer notes & missing shared assets from either the currently connected folder
     /// or any user-selected cloud folder (Google Drive, OneDrive, Dropbox, iCloud Drive, Nextcloud, SMB/NAS).
     @discardableResult
@@ -1637,36 +1578,35 @@ public final class FilesFolderBackupManager: ObservableObject {
 
         // Unsaved editor work must be included before conflict comparison & merge.
         store.flushPendingSaves()
-        do {
-            let location = await Task.detached(priority: .utility) { () -> (backupRoot: URL, notesDirectory: URL)? in
-                Self.resolveBackupLocation(from: url)
-            }.value
-
-            guard let location else {
-                statusMessage = "No VeritasBackup/Notes folder found in '\(url.lastPathComponent)'."
-                AppLogManager.shared.log(.warning, category: "BACKUP", statusMessage)
-                return 0
-            }
-
-            let result = try await Task.detached(priority: .utility) {
-                () throws -> (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int, conflictNotice: String?) in
-                try Self.restoreDirectoryContents(
-                    fromBackupRoot: location.backupRoot,
-                    notesDirectoryOverride: location.notesDirectory,
-                    into: store,
-                    conflictPolicy: conflictPolicy
+        let outcome = await Task.detached(priority: .utility) {
+            if folderURL == nil {
+                // Only read the exact directory written by backupLibrary.
+                return try Self.restoreDirectoryContents(
+                    fromBackupRoot: url.appendingPathComponent("VeritasBackup", isDirectory: true),
+                    into: store, conflictPolicy: conflictPolicy
                 )
-            }.value
-            if result.restoredNotes == 0 && result.skippedNotes > 0 && result.copiedAssets == 0 {
-                statusMessage = "All \(result.skippedNotes) notes in \(url.lastPathComponent) are already up to date (or choose Overwrite Local)"
+            }
+            return try Self.readBackupFolder(url, into: store, policy: conflictPolicy)
+        }.result
+        return await finishFolderRestore(outcome, source: url.lastPathComponent, store: store)
+    }
+
+    private func finishFolderRestore(_ outcome: Result<RestoreResult, Error>, source: String,
+                                     store: VeritasLibraryStore) async -> Int {
+        do {
+            let result = try outcome.get()
+            await refreshStorageBreakdown(store: store)
+            if result.restoredNotes == 0 && result.skippedNotes == 0 {
+                statusMessage = "Restore failed: " + (result.conflictNotice ?? "No readable notes in \(source).")
+            } else if result.restoredNotes == 0 && result.copiedAssets == 0 && result.conflictNotice == nil {
+                statusMessage = "Kept all \(result.skippedNotes) local notes. No newer notes found in \(source)."
             } else {
-                statusMessage = "Restored \(result.restoredNotes) notes (\(result.copiedAssets) new assets, \(result.skippedNotes) kept) from \(url.lastPathComponent)"
+                statusMessage = "Restored \(result.restoredNotes) notes (\(result.copiedAssets) new assets, \(result.skippedNotes) kept) from \(source)"
             }
             if let notice = result.conflictNotice {
                 conflictNoticeMessage = notice
             }
             AppLogManager.shared.log(.info, category: "BACKUP", statusMessage)
-            await refreshStorageBreakdown(store: store)
             return result.restoredNotes
         } catch {
             statusMessage = "Restore failed: \(error.localizedDescription)"
@@ -1694,7 +1634,12 @@ public final class FilesFolderBackupManager: ObservableObject {
         guard directoryExistsCoordinated(notesBackup) else {
             throw NSError(domain: "VeritasBackup", code: 3, userInfo: [NSLocalizedDescriptionKey: "No Notes folder found in backup."])
         }
-        let noteFiles = deduplicatedLogicalEntries(in: notesBackup)
+        let noteFiles = deduplicatedLogicalEntries(in: notesBackup).filter { $0.lastPathComponent.hasSuffix(".veritas.json") }
+        guard !noteFiles.isEmpty else {
+            throw NSError(domain: "VeritasBackup", code: 4, userInfo: [
+                NSLocalizedDescriptionKey: "No readable .veritas.json files in Notes. Check the folder and download it in Files before retrying."
+            ])
+        }
 
         // Load backup manifest if available (supports both v2 CloudBackupManifest & v1 LibraryManifest)
         let dec = makeFlexibleBackupDecoder()
@@ -1796,7 +1741,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         var skippedNotes = 0
         var unreadableSkippedCount = 0
         var failedBackupNotes = 0
-        for file in noteFiles where file.lastPathComponent.hasSuffix(".veritas.json") {
+        for file in noteFiles {
             let data: Data
             do {
                 data = try coordinatedReadData(at: file)
@@ -2326,45 +2271,6 @@ public struct BackupExportPickerView: UIViewControllerRepresentable {
 
         public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
             parent.onComplete(urls.first)
-            parent.dismiss()
-        }
-
-        public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            parent.dismiss()
-        }
-    }
-}
-
-/// SwiftUI wrapper around UIDocumentPickerViewController for picking Google Drive / OneDrive / Dropbox / iCloud Drive / Files folders.
-public struct FolderPickerView: UIViewControllerRepresentable {
-    public let onPick: (URL) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    public init(onPick: @escaping (URL) -> Void) {
-        self.onPick = onPick
-    }
-
-    public func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
-    }
-
-    public func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
-        picker.delegate = context.coordinator
-        picker.allowsMultipleSelection = false
-        return picker
-    }
-
-    public func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    public final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let parent: FolderPickerView
-        init(parent: FolderPickerView) { self.parent = parent }
-
-        public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            if let first = urls.first {
-                parent.onPick(first)
-            }
             parent.dismiss()
         }
 

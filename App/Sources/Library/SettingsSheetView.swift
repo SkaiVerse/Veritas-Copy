@@ -47,6 +47,10 @@ public struct SettingsSheetView: View {
     @State private var pendingCloudBackupShareURL: URL?
     @State private var showRestoreBackupFileSheet = false
     @State private var showRestoreFolderConflictDialog = false
+    @State private var showFolderPicker = false
+    @State private var folderRestorePolicy: BackupRestoreConflictPolicy?
+    @State private var showLocalBackupChoices = false
+    @State private var targetingBackupDrop = false
     @State private var pendingRestoreConflictPolicy: BackupRestoreConflictPolicy = .keepNewer
     @State private var showArchiveConflictDialog = false
     @State private var showSubjectsCleanupConfirm = false
@@ -137,6 +141,19 @@ public struct SettingsSheetView: View {
         }
         .preferredColorScheme(palette.isDark ? .dark : .light)
         .tint(palette.accentBlue)
+        .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url):
+                if let policy = folderRestorePolicy {
+                    restoreFolder(url, policy: policy)
+                } else {
+                    backupManager.connectPickedFolder(url, store: store)
+                    showBackupToastMessage(backupManager.statusMessage)
+                }
+            case .failure(let error):
+                showBackupToastMessage("Unable to open folder in Files. \(error.localizedDescription)")
+            }
+        }
         .sheet(item: Binding(
             get: { exportedLogURL.map { ExportedLogItem(url: $0) } },
             set: { item in
@@ -234,6 +251,65 @@ public struct SettingsSheetView: View {
 
     // MARK: - Cloud & Backup (Cloud-Agnostic Sync, Portable Zip & Storage Dashboard)
 
+    private func pickFolder(forRestore policy: BackupRestoreConflictPolicy? = nil) {
+        folderRestorePolicy = policy
+        showFolderPicker = true
+    }
+
+    @MainActor
+    private func finishFolderRestore(_ count: Int) {
+        let message = backupManager.statusMessage
+        onRestoreCompleted(count)
+        showBackupToastMessage(message)
+    }
+
+    private func restoreFolder(_ url: URL?, policy: BackupRestoreConflictPolicy) {
+        Task { @MainActor in
+            let count = await backupManager.restoreFromCloudFolder(from: url, into: store, conflictPolicy: policy)
+            finishFolderRestore(count)
+        }
+    }
+
+    private func restoreLocalFolder(_ relativePath: String) {
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            showBackupToastMessage("Unable to open Veritas Documents.")
+            return
+        }
+        let root = docs.appendingPathComponent(relativePath, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: root.appendingPathComponent("Notes").path) else {
+            showBackupToastMessage("No Notes folder found in Veritas Documents/\(relativePath).")
+            return
+        }
+        restoreFolder(root, policy: .keepNewer)
+    }
+
+    private var folderRecoverySection: some View {
+        Section {
+            Label("Drop VeritasBackup here to restore", systemImage: "folder.badge.plus")
+                .frame(maxWidth: .infinity, minHeight: 64)
+                .background(palette.accentBlue.opacity(targetingBackupDrop ? 0.20 : 0.05))
+                .contentShape(Rectangle())
+                .onDrop(of: [UTType.folder], isTargeted: $targetingBackupDrop) { providers in
+                    guard providers.count == 1, let provider = providers.first else {
+                        showBackupToastMessage("Unable to restore multiple folders at once.")
+                        return false
+                    }
+                    return backupManager.restoreDroppedFolder(provider, into: store, completion: finishFolderRestore)
+                }
+            Button("Restore from Veritas Documents…") { showLocalBackupChoices = true }
+                .confirmationDialog("Choose the backup in Veritas Documents", isPresented: $showLocalBackupChoices, titleVisibility: .visible) {
+                    Button("VeritasBackup") { restoreLocalFolder("VeritasBackup") }
+                    Button("Backups/VeritasBackup (One-Tap Backup)") { restoreLocalFolder("Backups/VeritasBackup") }
+                    Button("Cancel", role: .cancel) {}
+                }
+        } header: {
+            Text("Restore without the folder picker")
+        } footer: {
+            Text("Drag the folder containing Notes and Assets from Files, or restore a local copy. Both keep newer notes and leave your sync destination unchanged. You can also compress the folder in Files and restore the ZIP as a portable backup.")
+        }
+        .disabled(backupManager.isBusy)
+    }
+
     private var connectedServicesPane: some View {
         let breakdown = backupManager.storageBreakdown
         return Form {
@@ -250,7 +326,7 @@ public struct SettingsSheetView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Button {
-                                backupManager.presentNativeFolderPicker(store: store)
+                                pickFolder()
                             } label: {
                                 Label("Reconnect Backup Folder...", systemImage: "folder.badge.plus")
                                     .font(.caption.weight(.semibold))
@@ -304,7 +380,7 @@ public struct SettingsSheetView: View {
                 }
 
                 Button {
-                    backupManager.presentNativeFolderPicker(store: store)
+                    pickFolder()
                 } label: {
                     Label(
                         backupManager.destinationName == nil ? "Choose Backup Folder (Drive / Files)..." : "Change Backup Folder...",
@@ -314,11 +390,15 @@ public struct SettingsSheetView: View {
 
                 Button {
                     backupManager.connectBuiltInDocumentsFolder(store: store)
+                    showBackupToastMessage(backupManager.statusMessage)
                 } label: {
                     Label("Use On My iPad -> Veritas Folder (1-Tap)", systemImage: "ipad.and.arrow.forward")
                 }
 
                 if backupManager.destinationName != nil {
+                    Text("Check VeritasBackup/Notes inside the connected folder in Files. One-tap backups are in Veritas Documents under Backups/VeritasBackup.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Button {
                         backupManager.backupLibrary(store: store)
                     } label: {
@@ -327,11 +407,7 @@ public struct SettingsSheetView: View {
                     .disabled(backupManager.isBusy)
 
                     Button {
-                        Task { @MainActor in
-                            let count = await backupManager.restoreFromCloudFolder(into: store, conflictPolicy: .keepNewer)
-                            onRestoreCompleted(count)
-                            showBackupToastMessage(backupManager.statusMessage)
-                        }
+                        restoreFolder(nil, policy: .keepNewer)
                     } label: {
                         Label("Restore Missing / Newer from Connected Folder", systemImage: "square.and.arrow.down")
                     }
@@ -345,7 +421,7 @@ public struct SettingsSheetView: View {
                 Button {
                     showRestoreFolderConflictDialog = true
                 } label: {
-                    Label("Restore from Any Cloud Folder...", systemImage: "folder.badge.questionmark")
+                    Label("Restore from Folder in Files…", systemImage: "folder.badge.questionmark")
                 }
                 .disabled(backupManager.isBusy)
 
@@ -371,6 +447,9 @@ public struct SettingsSheetView: View {
             } footer: {
                 Text("Shared assets are named by SHA-256 hash and skipped automatically when unchanged, preventing conflict duplicates on Google Drive, OneDrive, and Dropbox.")
             }
+            .disabled(backupManager.isBusy)
+
+            folderRecoverySection
 
             Section {
                 if backupManager.isBusy {
@@ -523,22 +602,16 @@ public struct SettingsSheetView: View {
         .task {
             await backupManager.refreshStorageBreakdown(store: store)
         }
-        .confirmationDialog("Restore from Cloud Folder", isPresented: $showRestoreFolderConflictDialog, titleVisibility: .visible) {
+        .confirmationDialog("Restore from Files", isPresented: $showRestoreFolderConflictDialog, titleVisibility: .visible) {
             Button("Keep Newer Notes (Recommended)") {
-                backupManager.presentRestoreFolderPicker(store: store, conflictPolicy: .keepNewer) { count in
-                    onRestoreCompleted(count)
-                    showBackupToastMessage(backupManager.statusMessage)
-                }
+                pickFolder(forRestore: .keepNewer)
             }
             Button("Overwrite Local Notes") {
-                backupManager.presentRestoreFolderPicker(store: store, conflictPolicy: .overwriteLocal) { count in
-                    onRestoreCompleted(count)
-                    showBackupToastMessage(backupManager.statusMessage)
-                }
+                pickFolder(forRestore: .overwriteLocal)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Choose how to handle notes that already exist locally, then select the VeritasBackup folder in Google Drive, OneDrive, Dropbox, iCloud, or Files.")
+            Text("Select the VeritasBackup folder containing Notes and Assets. If Open does nothing, cancel and drag the folder into Settings.")
         }
         .confirmationDialog("Restore from Portable Backup", isPresented: $showArchiveConflictDialog, titleVisibility: .visible) {
             Button("Keep Newer Notes (Recommended)") {
