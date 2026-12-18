@@ -293,8 +293,10 @@ public enum PDFAndExportManager {
         assetDirectory: URL,
         preferredInsertionPage: Int? = nil,
         whiteboardVisibleCenter: Vec2? = nil,
-        deduplicationStore: VeritasLibraryStore? = nil
+        deduplicationStore: VeritasLibraryStore? = nil,
+        shouldCancel: (() -> Bool)? = nil
     ) throws -> Int {
+        if shouldCancel?() == true { throw CancellationError() }
         let filename: String
         let resolvedSourceURL: URL
         if let deduplicationStore {
@@ -317,6 +319,7 @@ public enum PDFAndExportManager {
             resolvedSourceURL = dest
         }
 
+        if shouldCancel?() == true { throw CancellationError() }
         guard let pdf = PDFDocument(url: resolvedSourceURL), pdf.pageCount > 0 else {
             throw NSError(domain: "VeritasDocumentIO", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid PDF document"])
         }
@@ -325,24 +328,86 @@ public enum PDFAndExportManager {
         let pdfDisplayName = rawDisplayName.isEmpty ? "Imported PDF" : rawDisplayName
 
         var importedPages: [VeritasPage] = []
+        importedPages.reserveCapacity(pdf.pageCount)
         let targetWidth = (document.layoutMode == .whiteboard) ? 520.0 : (document.pages.first?.width ?? 612.0)
         for pageIdx in 0..<pdf.pageCount {
-            guard let pdfPage = pdf.page(at: pageIdx) else { continue }
-            let crop = pdfPage.bounds(for: .cropBox)
-            let isRotated = (pdfPage.rotation % 180 != 0)
-            let uprightW = isRotated ? crop.height : crop.width
-            let uprightH = isRotated ? crop.width : crop.height
-            let aspect = uprightH / max(uprightW, 1)
-            let scaledHeight = targetWidth * aspect
-            importedPages.append(VeritasPage(
-                index: pageIdx,
+            if pageIdx & 31 == 0, shouldCancel?() == true {
+                throw CancellationError()
+            }
+            autoreleasepool {
+                guard let pdfPage = pdf.page(at: pageIdx) else { return }
+                let crop = pdfPage.bounds(for: .cropBox)
+                let isRotated = (pdfPage.rotation % 180 != 0)
+                let uprightW = isRotated ? crop.height : crop.width
+                let uprightH = isRotated ? crop.width : crop.height
+                let aspect = uprightH / max(uprightW, 1)
+                let scaledHeight = targetWidth * aspect
+                importedPages.append(VeritasPage(
+                    index: pageIdx,
+                    width: targetWidth,
+                    height: scaledHeight,
+                    pdfAssetFilename: filename,
+                    pdfDisplayName: pdfDisplayName,
+                    pdfPageIndex: pageIdx
+                ))
+            }
+        }
+        return insertImportedPages(
+            importedPages,
+            into: &document,
+            targetWidth: targetWidth,
+            preferredInsertionPage: preferredInsertionPage,
+            whiteboardVisibleCenter: whiteboardVisibleCenter
+        )
+    }
+
+    /// Fast path for freshly generated uniform-size PDFs (e.g. EPUB/FB2/MOBI): writes the
+    /// deduplicated asset once from memory and skips re-parsing thousands of `PDFPage` boxes.
+    @discardableResult
+    public static func appendFixedSizePDFPages(
+        pdfData: Data,
+        displayName: String,
+        pageCount: Int,
+        pageSize: CGSize,
+        to document: inout VeritasDocument,
+        preferredInsertionPage: Int? = nil,
+        whiteboardVisibleCenter: Vec2? = nil,
+        store: VeritasLibraryStore
+    ) throws -> Int {
+        guard pageCount > 0 else { return 0 }
+        let filename = try store.importDeduplicatedAssetDataOrThrow(pdfData, fileExtension: "pdf")
+        let rawDisplayName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pdfDisplayName = rawDisplayName.isEmpty ? "Book" : rawDisplayName
+        let targetWidth = (document.layoutMode == .whiteboard) ? 520.0 : (document.pages.first?.width ?? 612.0)
+        let aspect = Double(pageSize.height) / max(Double(pageSize.width), 1.0)
+        let scaledHeight = targetWidth * aspect
+        let importedPages: [VeritasPage] = (0..<pageCount).map { idx in
+            VeritasPage(
+                index: idx,
                 width: targetWidth,
                 height: scaledHeight,
                 pdfAssetFilename: filename,
                 pdfDisplayName: pdfDisplayName,
-                pdfPageIndex: pageIdx
-            ))
+                pdfPageIndex: idx
+            )
         }
+        return insertImportedPages(
+            importedPages,
+            into: &document,
+            targetWidth: targetWidth,
+            preferredInsertionPage: preferredInsertionPage,
+            whiteboardVisibleCenter: whiteboardVisibleCenter
+        )
+    }
+
+    private static func insertImportedPages(
+        _ pagesToInsert: [VeritasPage],
+        into document: inout VeritasDocument,
+        targetWidth: Double,
+        preferredInsertionPage: Int?,
+        whiteboardVisibleCenter: Vec2?
+    ) -> Int {
+        var importedPages = pagesToInsert
         guard !importedPages.isEmpty else { return 0 }
 
         if document.layoutMode == .whiteboard {
@@ -623,13 +688,15 @@ public enum PDFAndExportManager {
             return exportTextDocumentPDF(
                 document: document,
                 assetDirectory: assetDirectory,
-                contentMatchesTheme: contentMatchesTheme
+                contentMatchesTheme: contentMatchesTheme,
+                shouldCancel: shouldCancel
             )
         }
         let resolvedStickersDir = stickersDirectory
             ?? assetDirectory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Stickers", isDirectory: true)
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792))
-        let hasAnyNonEmpty = skipBlankPages && document.pages.indices.contains { !isPageEmpty($0, in: document) }
+        let pageBuckets = (document.layoutMode == .whiteboard) ? nil : ExportPageBuckets(document: document)
+        let hasAnyNonEmpty = skipBlankPages && (pageBuckets?.hasAnyNonEmpty ?? false)
         var sourcePDFCache: [String: PDFDocument] = [:]
         var wasCancelled = false
         let out = renderer.pdfData { ctx in
@@ -708,7 +775,7 @@ public enum PDFAndExportManager {
                 }
                 autoreleasepool {
                 let pageH = page.height
-                if skipBlankPages && hasAnyNonEmpty && isPageEmpty(idx, in: document) {
+                if skipBlankPages && hasAnyNonEmpty && (pageBuckets?.isPageEmpty(idx) ?? true) {
                     cumulativeY += pageH + VeritasPageLayout.gap
                     return
                 }
@@ -788,17 +855,40 @@ public enum PDFAndExportManager {
                 // the exported page stays a clean A4-sized page.
                 cg.saveGState()
                 cg.clip(to: pageRect)
-                drawPageForegroundElements(
-                    pageIndex: idx,
-                    pageRect: pageRect,
-                    cumulativeY: cumulativeY,
-                    document: document,
-                    assetDirectory: assetDirectory,
-                    stickersDirectory: resolvedStickersDir,
-                    contentMatchesTheme: contentMatchesTheme,
-                    cg: cg,
-                    pdfContext: ctx
-                )
+                if let buckets = pageBuckets {
+                    drawPageForegroundElementsPrepared(
+                        pageIndex: idx,
+                        pageRect: pageRect,
+                        cumulativeY: cumulativeY,
+                        document: document,
+                        assetDirectory: assetDirectory,
+                        stickersDirectory: resolvedStickersDir,
+                        contentMatchesTheme: contentMatchesTheme,
+                        pageStrokes: buckets.strokesByPage[idx] ?? [],
+                        pageShapes: buckets.shapesByPage[idx] ?? [],
+                        pageBoxes: buckets.boxesByPage[idx] ?? [],
+                        pageImages: buckets.imagesByPage[idx] ?? [],
+                        pageStickers: buckets.stickersByPage[idx] ?? [],
+                        pageEmbeds: buckets.embedsByPage[idx] ?? [],
+                        pageTapes: buckets.tapesByPage[idx] ?? [],
+                        pageTables: buckets.tablesByPage[idx] ?? [],
+                        pageMindMaps: buckets.mindMapsByPage[idx] ?? [],
+                        cg: cg,
+                        pdfContext: ctx
+                    )
+                } else {
+                    drawPageForegroundElements(
+                        pageIndex: idx,
+                        pageRect: pageRect,
+                        cumulativeY: cumulativeY,
+                        document: document,
+                        assetDirectory: assetDirectory,
+                        stickersDirectory: resolvedStickersDir,
+                        contentMatchesTheme: contentMatchesTheme,
+                        cg: cg,
+                        pdfContext: ctx
+                    )
+                }
                 cg.restoreGState()
                 if extra != 0 { cg.restoreGState() }
 
@@ -901,6 +991,120 @@ public enum PDFAndExportManager {
         }
     }
 
+    /// Pre-buckets page elements in a single pass so multi-thousand-page exports run in
+    /// O(pages + elements) instead of scanning all arrays for every page.
+    private struct ExportPageBuckets {
+        let pageTops: [Double]
+        let pageBottoms: [Double]
+        let pdfPages: [Bool]
+        var strokesByPage: [[InkStroke]]
+        var shapesByPage: [[ShapeObject]]
+        var boxesByPage: [[NoteTextBox]]
+        var imagesByPage: [[VeritasImageObject]]
+        var stickersByPage: [[StickerObject]]
+        var embedsByPage: [[MediaEmbedObject]]
+        var tapesByPage: [[TapeStrip]]
+        var tablesByPage: [[VeritasTableObject]]
+        var mindMapsByPage: [[VeritasMindMapObject]]
+        var nonEmptyPages: [Bool]
+
+        var hasAnyNonEmpty: Bool {
+            nonEmptyPages.contains(true)
+        }
+
+        func isPageEmpty(_ idx: Int) -> Bool {
+            guard nonEmptyPages.indices.contains(idx) else { return true }
+            return !nonEmptyPages[idx]
+        }
+
+        init(document: VeritasDocument) {
+            let count = document.pages.count
+            var tops: [Double] = []
+            var bottoms: [Double] = []
+            var hasPDF: [Bool] = []
+            tops.reserveCapacity(count)
+            bottoms.reserveCapacity(count)
+            hasPDF.reserveCapacity(count)
+            var y = 0.0
+            for page in document.pages {
+                tops.append(y)
+                bottoms.append(y + page.height)
+                hasPDF.append(page.pdfAssetFilename != nil)
+                y += page.height + VeritasPageLayout.gap
+            }
+            self.pageTops = tops
+            self.pageBottoms = bottoms
+            self.pdfPages = hasPDF
+            self.strokesByPage = Array(repeating: [], count: count)
+            self.shapesByPage = Array(repeating: [], count: count)
+            self.boxesByPage = Array(repeating: [], count: count)
+            self.imagesByPage = Array(repeating: [], count: count)
+            self.stickersByPage = Array(repeating: [], count: count)
+            self.embedsByPage = Array(repeating: [], count: count)
+            self.tapesByPage = Array(repeating: [], count: count)
+            self.tablesByPage = Array(repeating: [], count: count)
+            self.mindMapsByPage = Array(repeating: [], count: count)
+            self.nonEmptyPages = hasPDF
+
+            func appendToOverlappingPages(_ minY: Double, _ maxY: Double, body: (Int) -> Void) {
+                guard count > 0, maxY > tops[0], minY < bottoms[count - 1] else { return }
+                var lo = 0
+                var hi = count - 1
+                while lo < hi {
+                    let mid = (lo + hi) / 2
+                    if bottoms[mid] <= minY {
+                        lo = mid + 1
+                    } else {
+                        hi = mid
+                    }
+                }
+                var idx = lo
+                while idx < count && tops[idx] < maxY {
+                    if maxY > tops[idx] && minY < bottoms[idx] {
+                        nonEmptyPages[idx] = true
+                        body(idx)
+                    }
+                    idx += 1
+                }
+            }
+
+            for stroke in document.strokes {
+                appendToOverlappingPages(stroke.bounds.minY, stroke.bounds.maxY) { strokesByPage[$0].append(stroke) }
+            }
+            for shape in document.shapes {
+                appendToOverlappingPages(shape.rect.minY, shape.rect.maxY) { shapesByPage[$0].append(shape) }
+            }
+            for box in document.textBoxes {
+                appendToOverlappingPages(box.rect.minY, box.rect.maxY) { boxesByPage[$0].append(box) }
+            }
+            for image in document.images {
+                appendToOverlappingPages(image.rect.minY, image.rect.maxY) { imagesByPage[$0].append(image) }
+            }
+            for sticker in document.stickers {
+                appendToOverlappingPages(sticker.rect.minY, sticker.rect.maxY) { stickersByPage[$0].append(sticker) }
+            }
+            for embed in document.mediaEmbeds {
+                appendToOverlappingPages(embed.rect.minY, embed.rect.maxY) { embedsByPage[$0].append(embed) }
+            }
+            for tape in document.tapes {
+                let pts = tape.pathPoints
+                guard let first = pts.first else { continue }
+                var lo = first.y, hi = first.y
+                for p in pts { lo = min(lo, p.y); hi = max(hi, p.y) }
+                appendToOverlappingPages(lo - tape.thickness, hi + tape.thickness) { tapesByPage[$0].append(tape) }
+            }
+            for table in document.tables {
+                appendToOverlappingPages(table.rect.minY, table.rect.maxY) { tablesByPage[$0].append(table) }
+            }
+            for map in document.mindMaps {
+                guard let first = map.nodes.first else { continue }
+                var lo = first.position.y, hi = first.position.y
+                for n in map.nodes { lo = min(lo, n.position.y); hi = max(hi, n.position.y) }
+                appendToOverlappingPages(lo - 40, hi + 40) { mindMapsByPage[$0].append(map) }
+            }
+        }
+    }
+
     public static func drawPageForegroundElements(
         pageIndex idx: Int,
         pageRect: CGRect,
@@ -913,27 +1117,6 @@ public enum PDFAndExportManager {
         cg: CGContext,
         pdfContext ctx: UIGraphicsPDFRendererContext? = nil
     ) {
-        // Non-`UIGraphicsPDFRenderer` callers (e.g. a raw `CGContext`) would otherwise
-        // silently drop every `NSString.draw`/`UIImage.draw` text, table, mind-map & icon.
-        // Balanced push/pop keeps the UIKit context stack intact for all callers.
-        UIGraphicsPushContext(cg)
-        defer { UIGraphicsPopContext() }
-
-        let resolvedStickersDir = stickersDirectory
-            ?? assetDirectory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Stickers", isDirectory: true)
-        let paperAdaptsInk = document.paperColor.isDarkPaper && contentMatchesTheme
-        let page = (idx >= 0 && idx < document.pages.count) ? document.pages[idx] : nil
-
-        let yShift = -cumulativeY
-        // Imported PDF pages already carry their own paper colors, so only
-        // native paper pages adapt stored ink colors for dark themes.
-        let pageAdaptsInk = paperAdaptsInk && (page?.pdfAssetFilename == nil)
-        // Black/White content resolves against its authored paper polarity on every native page,
-        // so it flips correctly in exports even when the note is viewed on the other polarity.
-        let pageResolvesTheme = contentMatchesTheme && (page?.pdfAssetFilename == nil)
-
-        // Content may cross page seams, so include every element whose vertical
-        // band overlaps this page; each page clips it to its own sheet.
         let band = pageBand(idx, in: document)
         func onPage(_ minY: Double, _ maxY: Double) -> Bool {
             includeAllPages || (maxY > band.top && minY < band.bottom)
@@ -958,6 +1141,66 @@ public enum PDFAndExportManager {
             for n in map.nodes { lo = min(lo, n.position.y); hi = max(hi, n.position.y) }
             return onPage(lo - 40, hi + 40)
         }
+        drawPageForegroundElementsPrepared(
+            pageIndex: idx,
+            pageRect: pageRect,
+            cumulativeY: cumulativeY,
+            document: document,
+            assetDirectory: assetDirectory,
+            stickersDirectory: stickersDirectory,
+            contentMatchesTheme: contentMatchesTheme,
+            pageStrokes: pageStrokes,
+            pageShapes: pageShapes,
+            pageBoxes: pageBoxes,
+            pageImages: pageImages,
+            pageStickers: pageStickers,
+            pageEmbeds: pageEmbeds,
+            pageTapes: pageTapes,
+            pageTables: pageTables,
+            pageMindMaps: pageMindMaps,
+            cg: cg,
+            pdfContext: ctx
+        )
+    }
+
+    private static func drawPageForegroundElementsPrepared(
+        pageIndex idx: Int,
+        pageRect: CGRect,
+        cumulativeY: Double,
+        document: VeritasDocument,
+        assetDirectory: URL,
+        stickersDirectory: URL? = nil,
+        contentMatchesTheme: Bool = true,
+        pageStrokes: [InkStroke],
+        pageShapes: [ShapeObject],
+        pageBoxes: [NoteTextBox],
+        pageImages: [VeritasImageObject],
+        pageStickers: [StickerObject],
+        pageEmbeds: [MediaEmbedObject],
+        pageTapes: [TapeStrip],
+        pageTables: [VeritasTableObject],
+        pageMindMaps: [VeritasMindMapObject],
+        cg: CGContext,
+        pdfContext ctx: UIGraphicsPDFRendererContext? = nil
+    ) {
+        // Non-`UIGraphicsPDFRenderer` callers (e.g. a raw `CGContext`) would otherwise
+        // silently drop every `NSString.draw`/`UIImage.draw` text, table, mind-map & icon.
+        // Balanced push/pop keeps the UIKit context stack intact for all callers.
+        UIGraphicsPushContext(cg)
+        defer { UIGraphicsPopContext() }
+
+        let resolvedStickersDir = stickersDirectory
+            ?? assetDirectory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Stickers", isDirectory: true)
+        let paperAdaptsInk = document.paperColor.isDarkPaper && contentMatchesTheme
+        let page = (idx >= 0 && idx < document.pages.count) ? document.pages[idx] : nil
+
+        let yShift = -cumulativeY
+        // Imported PDF pages already carry their own paper colors, so only
+        // native paper pages adapt stored ink colors for dark themes.
+        let pageAdaptsInk = paperAdaptsInk && (page?.pdfAssetFilename == nil)
+        // Black/White content resolves against its authored paper polarity on every native page,
+        // so it flips correctly in exports even when the note is viewed on the other polarity.
+        let pageResolvesTheme = contentMatchesTheme && (page?.pdfAssetFilename == nil)
 
         let inkZ = document.inkZOrder
 
@@ -1414,7 +1657,12 @@ public enum PDFAndExportManager {
         }
     }
 
-    private static func exportTextDocumentPDF(document: VeritasDocument, assetDirectory: URL, contentMatchesTheme: Bool) -> Data {
+    private static func exportTextDocumentPDF(
+        document: VeritasDocument,
+        assetDirectory: URL,
+        contentMatchesTheme: Bool,
+        shouldCancel: (() -> Bool)? = nil
+    ) -> Data {
         let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
         let margin: CGFloat = 48.0
         let contentWidth: CGFloat = pageBounds.width - margin * 2.0
@@ -1542,7 +1790,8 @@ public enum PDFAndExportManager {
         }
 
         let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
-        return renderer.pdfData { ctx in
+        var wasCancelled = false
+        let out = renderer.pdfData { ctx in
             let totalGlyphs = layoutManager.numberOfGlyphs
             var nextGlyphIndex = 0
             var unplacedItems = allItems
@@ -1576,7 +1825,11 @@ public enum PDFAndExportManager {
             }
 
             while pageIndex == 0 || nextGlyphIndex < totalGlyphs || !unplacedItems.isEmpty {
-                if pageIndex > 500 { break }
+                if shouldCancel?() == true {
+                    wasCancelled = true
+                    break
+                }
+                if pageIndex >= 5_000 { break }
                 let bodyTopY = (pageIndex == 0) ? page1BodyTopY : pageTopY
                 let availH = pageBottomY - bodyTopY
 
@@ -1810,6 +2063,7 @@ public enum PDFAndExportManager {
                 }
             }
         }
+        return wasCancelled ? Data() : out
     }
 
     private static func drawTables(_ tables: [VeritasTableObject], yShift: Double, invertColor: Bool, in cg: CGContext) {

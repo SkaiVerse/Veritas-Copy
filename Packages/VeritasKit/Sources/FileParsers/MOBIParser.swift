@@ -504,35 +504,42 @@ public enum MOBIParser {
 
         var result = ""
         result.reserveCapacity(text.count)
-        var index = text.startIndex
-        while index < text.endIndex {
-            guard text[index] == "&",
-                  let semicolon = text[index...].firstIndex(of: ";"),
-                  text.distance(from: index, to: semicolon) <= 12 else {
-                result.append(text[index])
-                index = text.index(after: index)
-                continue
+        var cursor = text.startIndex
+        while cursor < text.endIndex {
+            guard let amp = text.range(of: "&", range: cursor..<text.endIndex)?.lowerBound else {
+                result.append(contentsOf: text[cursor..<text.endIndex])
+                break
             }
-            let body = String(text[text.index(after: index)..<semicolon])
-            if body.hasPrefix("#") {
-                let numeric = String(body.dropFirst())
-                var scalarValue: UInt32?
-                if numeric.hasPrefix("x") || numeric.hasPrefix("X") {
-                    scalarValue = UInt32(numeric.dropFirst(), radix: 16)
+            if cursor < amp {
+                result.append(contentsOf: text[cursor..<amp])
+            }
+            let afterAmp = text.index(after: amp)
+            let limit = text.index(amp, offsetBy: 13, limitedBy: text.endIndex) ?? text.endIndex
+            if afterAmp < limit, let semicolon = text[afterAmp..<limit].firstIndex(of: ";") {
+                let body = text[afterAmp..<semicolon]
+                if body.hasPrefix("#") {
+                    let numeric = body.dropFirst()
+                    let scalarValue: UInt32?
+                    if numeric.hasPrefix("x") || numeric.hasPrefix("X") {
+                        scalarValue = UInt32(numeric.dropFirst(), radix: 16)
+                    } else {
+                        scalarValue = UInt32(numeric)
+                    }
+                    if let scalarValue, let scalar = Unicode.Scalar(scalarValue) {
+                        result.append(Character(scalar))
+                    } else {
+                        result.append(contentsOf: text[amp...semicolon])
+                    }
+                } else if let replacement = named[body.lowercased()] {
+                    result.append(replacement)
                 } else {
-                    scalarValue = UInt32(numeric)
+                    result.append(contentsOf: text[amp...semicolon])
                 }
-                if let scalarValue, let scalar = Unicode.Scalar(scalarValue) {
-                    result.append(Character(scalar))
-                } else {
-                    result.append("&\(body);")
-                }
-            } else if let replacement = named[body.lowercased()] {
-                result.append(replacement)
+                cursor = text.index(after: semicolon)
             } else {
-                result.append("&\(body);")
+                result.append("&")
+                cursor = afterAmp
             }
-            index = text.index(after: semicolon)
         }
         return result
     }

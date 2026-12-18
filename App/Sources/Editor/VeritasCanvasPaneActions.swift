@@ -7529,7 +7529,8 @@ extension VeritasCanvasPaneView {
                         assetDirectory: assetDir,
                         preferredInsertionPage: preferredPage,
                         whiteboardVisibleCenter: visibleCenter,
-                        deduplicationStore: libraryStore
+                        deduplicationStore: libraryStore,
+                        shouldCancel: { cancelFlag.isCancelled }
                     )
                     if cancelFlag.isCancelled { return (copy, idx) }
                     PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
@@ -7589,7 +7590,10 @@ extension VeritasCanvasPaneView {
                 let prepared = try await Task.detached(priority: .userInitiated) {
                     let accessed = url.startAccessingSecurityScopedResource()
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                    let result = try TextAndEbookImportManager.prepareBookPDF(fileURL: url)
+                    let result = try TextAndEbookImportManager.prepareBookPDF(
+                        fileURL: url,
+                        shouldCancel: { cancelFlag.isCancelled }
+                    )
                     if cancelFlag.isCancelled { return result }
                     PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
                     return result

@@ -40,7 +40,9 @@ enum TextAndEbookImportManager {
     static func makeDocument(fileURL: URL,
                              fallbackTitle: String,
                              subjectId: UUID?,
-                             store: VeritasLibraryStore) throws -> VeritasDocument {
+                             store: VeritasLibraryStore,
+                             shouldCancel: (@Sendable () -> Bool)? = nil) throws -> VeritasDocument {
+        if shouldCancel?() == true { throw CancellationError() }
         let ext = fileURL.pathExtension.lowercased()
         let cleanTitle = fallbackTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = cleanTitle.isEmpty ? "Imported Document" : cleanTitle
@@ -65,12 +67,12 @@ enum TextAndEbookImportManager {
         case "fb2":
             let data = try readData(fileURL)
             let parsed = try FB2Parser.parse(data)
-            return try bookDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store)
+            return try bookDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store, shouldCancel: shouldCancel)
 
         case "epub":
             let data = try readData(fileURL)
             let parsed = try EPUBParser.parse(data)
-            return try bookDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store)
+            return try bookDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store, shouldCancel: shouldCancel)
 
         case "mobi", "prc", "azw":
             let data = try readData(fileURL)
@@ -78,7 +80,7 @@ enum TextAndEbookImportManager {
                 throw FileParseError.corruptFile("not a Mobipocket file")
             }
             let parsed = try MOBIParser.parse(data)
-            return try bookDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store)
+            return try bookDocument(from: parsed, title: parsed.title ?? title, subjectId: subjectId, store: store, shouldCancel: shouldCancel)
 
         case "docx":
             let data = try readData(fileURL)
@@ -93,13 +95,13 @@ enum TextAndEbookImportManager {
         case "pptx":
             let data = try readData(fileURL)
             let presentation = try PPTXParser.parse(data)
-            return try pageDocument(fromPresentation: presentation, title: title, subjectId: subjectId, store: store)
+            return try pageDocument(fromPresentation: presentation, title: title, subjectId: subjectId, store: store, shouldCancel: shouldCancel)
 
         case "zip":
             // `.fb2.zip` books: only accepted when the archive actually contains
             // a FictionBook, so backup/other archives fall through to a clear error.
             let data = try readData(fileURL)
-            return try bookDocumentFromZippedFB2(data, title: title, subjectId: subjectId, store: store)
+            return try bookDocumentFromZippedFB2(data, title: title, subjectId: subjectId, store: store, shouldCancel: shouldCancel)
 
         case "doc", "xls", "ppt":
             throw FileParseError.legacyOfficeFormat(ext)
@@ -190,12 +192,14 @@ enum TextAndEbookImportManager {
     private static func bookDocumentFromZippedFB2(_ data: Data,
                                                   title: String,
                                                   subjectId: UUID?,
-                                                  store: VeritasLibraryStore) throws -> VeritasDocument {
+                                                  store: VeritasLibraryStore,
+                                                  shouldCancel: (@Sendable () -> Bool)? = nil) throws -> VeritasDocument {
         let parsed = try parsedFB2FromZip(data)
         return try bookDocument(from: parsed,
                                 title: parsed.title ?? title,
                                 subjectId: subjectId,
-                                store: store)
+                                store: store,
+                                shouldCancel: shouldCancel)
     }
 
     private static func parsedFB2FromZip(_ data: Data) throws -> ParsedTextDocument {
@@ -254,13 +258,14 @@ enum TextAndEbookImportManager {
     private static func bookDocument(from parsed: ParsedTextDocument,
                                      title: String,
                                      subjectId: UUID?,
-                                     store: VeritasLibraryStore) throws -> VeritasDocument {
-        guard let pdfData = EBookPDFBuilder.pdfData(from: parsed, title: title), !pdfData.isEmpty else {
+                                     store: VeritasLibraryStore,
+                                     shouldCancel: (@Sendable () -> Bool)? = nil) throws -> VeritasDocument {
+        guard let built = EBookPDFBuilder.buildPDF(from: parsed, title: title, shouldCancel: shouldCancel),
+              !built.data.isEmpty else {
+            if shouldCancel?() == true { throw CancellationError() }
             throw FileParseError.missingContent("book text layout")
         }
-        AppLogManager.shared.log(.info, category: "IMPORT", "Prepared book '\(title)': toc=\(parsed.tableOfContents.count), blocks=\(parsed.blocks.count)")
-        let scratch = try writeBookScratchPDF(pdfData, title: title)
-        defer { try? FileManager.default.removeItem(at: scratch.directory) }
+        AppLogManager.shared.log(.info, category: "IMPORT", "Prepared book '\(title)': pages=\(built.pageCount), toc=\(parsed.tableOfContents.count), blocks=\(parsed.blocks.count)")
 
         var document = VeritasDocument(
             title: title,
@@ -271,11 +276,13 @@ enum TextAndEbookImportManager {
             paperColor: .white,
             pages: []
         )
-        try PDFAndExportManager.appendPDFPages(
-            pdfURL: scratch.url,
+        try PDFAndExportManager.appendFixedSizePDFPages(
+            pdfData: built.data,
+            displayName: title,
+            pageCount: built.pageCount,
+            pageSize: built.pageSize,
             to: &document,
-            assetDirectory: store.assetDirectory(for: document.id),
-            deduplicationStore: store
+            store: store
         )
         if document.pages.isEmpty {
             throw FileParseError.missingContent("book pages")
@@ -288,12 +295,15 @@ enum TextAndEbookImportManager {
     struct PreparedBookPDF: Sendable {
         let title: String
         let pdfData: Data
+        let pageCount: Int
+        let pageSize: CGSize
         let coverImageData: Data?
         let coverImageExtension: String?
     }
 
     /// Parses a book container and renders its paginated PDF + cover off the main thread.
-    static func prepareBookPDF(fileURL: URL) throws -> PreparedBookPDF {
+    static func prepareBookPDF(fileURL: URL, shouldCancel: (@Sendable () -> Bool)? = nil) throws -> PreparedBookPDF {
+        if shouldCancel?() == true { throw CancellationError() }
         let fallbackTitle = fileURL.deletingPathExtension().lastPathComponent
         guard let parsed = try parsedBook(fileURL: fileURL) else {
             let ext = fileURL.pathExtension.lowercased()
@@ -301,10 +311,12 @@ enum TextAndEbookImportManager {
         }
         let title = (parsed.title?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
             ?? (fallbackTitle.isEmpty ? "Book" : fallbackTitle)
-        guard let pdfData = EBookPDFBuilder.pdfData(from: parsed, title: title), !pdfData.isEmpty else {
+        guard let built = EBookPDFBuilder.buildPDF(from: parsed, title: title, shouldCancel: shouldCancel),
+              !built.data.isEmpty else {
+            if shouldCancel?() == true { throw CancellationError() }
             throw FileParseError.missingContent("book text layout")
         }
-        AppLogManager.shared.log(.info, category: "IMPORT", "Prepared book '\(title)': toc=\(parsed.tableOfContents.count), blocks=\(parsed.blocks.count)")
+        AppLogManager.shared.log(.info, category: "IMPORT", "Prepared book '\(title)': pages=\(built.pageCount), toc=\(parsed.tableOfContents.count), blocks=\(parsed.blocks.count)")
         var coverData: Data? = nil
         var coverExt: String? = nil
         if let coverID = parsed.coverImageID,
@@ -316,13 +328,15 @@ enum TextAndEbookImportManager {
         }
         return PreparedBookPDF(
             title: title,
-            pdfData: pdfData,
+            pdfData: built.data,
+            pageCount: built.pageCount,
+            pageSize: built.pageSize,
             coverImageData: coverData,
             coverImageExtension: coverExt
         )
     }
 
-    /// Appends an already-paginated book into `document` (fast PDFKit page registration only).
+    /// Appends an already-paginated book into `document` (fast direct asset write + uniform page registration).
     @discardableResult
     static func appendPreparedBook(
         _ prepared: PreparedBookPDF,
@@ -332,18 +346,16 @@ enum TextAndEbookImportManager {
         whiteboardVisibleCenter: Vec2? = nil,
         store: VeritasLibraryStore
     ) throws -> Int {
-        let scratch = try writeBookScratchPDF(prepared.pdfData, title: prepared.title)
-        defer { try? FileManager.default.removeItem(at: scratch.directory) }
-
-        let insertedIdx = try PDFAndExportManager.appendPDFPages(
-            pdfURL: scratch.url,
+        try PDFAndExportManager.appendFixedSizePDFPages(
+            pdfData: prepared.pdfData,
+            displayName: prepared.title,
+            pageCount: prepared.pageCount,
+            pageSize: prepared.pageSize,
             to: &document,
-            assetDirectory: assetDirectory,
             preferredInsertionPage: preferredInsertionPage,
             whiteboardVisibleCenter: whiteboardVisibleCenter,
-            deduplicationStore: store
+            store: store
         )
-        return insertedIdx
     }
 
     /// Appends a book's paginated pages into an **existing** note, exactly like the
@@ -367,31 +379,6 @@ enum TextAndEbookImportManager {
             whiteboardVisibleCenter: whiteboardVisibleCenter,
             store: store
         )
-    }
-
-    /// Names the working file after the book so `appendPDFPages` records a readable
-    /// `pdfDisplayName` instead of a UUID, and hands back a directory to clean up.
-    private static func writeBookScratchPDF(_ pdfData: Data, title: String) throws -> (url: URL, directory: URL) {
-        let safeStem = title
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ":", with: "-")
-        let stem = safeStem.isEmpty ? "Book" : safeStem
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("VeritasBook-\(UUID().uuidString)", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        } catch {
-            throw FileParseError.corruptFile("book layout scratch directory")
-        }
-        let tempURL = tempDir.appendingPathComponent("\(stem).pdf")
-        do {
-            try pdfData.write(to: tempURL, options: .atomic)
-        } catch {
-            try? FileManager.default.removeItem(at: tempDir)
-            throw FileParseError.corruptFile("generated book PDF")
-        }
-        return (tempURL, tempDir)
     }
 
     // MARK: - Page-based notes (spreadsheets & slides)
@@ -472,7 +459,8 @@ enum TextAndEbookImportManager {
     private static func pageDocument(fromPresentation presentation: ParsedPresentation,
                                      title: String,
                                      subjectId: UUID?,
-                                     store: VeritasLibraryStore) throws -> VeritasDocument {
+                                     store: VeritasLibraryStore,
+                                     shouldCancel: (@Sendable () -> Bool)? = nil) throws -> VeritasDocument {
         guard !presentation.slides.isEmpty else {
             throw FileParseError.missingContent("slides")
         }
@@ -481,8 +469,10 @@ enum TextAndEbookImportManager {
         var textBoxes: [NoteTextBox] = []
         var images: [VeritasImageObject] = []
         var cumulativeY = 0.0
+        var assetFilenameByImageID: [String: String] = [:]
 
         for (index, slide) in presentation.slides.enumerated() {
+            if shouldCancel?() == true { throw CancellationError() }
             let width = max(320.0, min(2_000.0, Double(slide.size.width)))
             let height = max(240.0, min(2_000.0, Double(slide.size.height)))
             let pageTopY = cumulativeY
@@ -516,15 +506,22 @@ enum TextAndEbookImportManager {
             }
 
             for slideImage in slide.images {
-                guard let uiImage = PDFAndExportManager.downsampledImage(data: slideImage.image.data, maxPixelEdge: 2048.0) else { continue }
-                guard uiImage.size.width > 0, uiImage.size.height > 0 else { continue }
                 let rect = clamp(slideImage.frame, pageWidth: width, pageHeight: height)
                 guard rect.width > 8, rect.height > 8 else { continue }
-                let preparedSlide = PDFAndExportManager.preparedImageAssetData(from: uiImage, maxPixelEdge: 2048.0)
-                let filename = try store.importDeduplicatedAssetDataOrThrow(
-                    preparedSlide?.data ?? slideImage.image.data,
-                    fileExtension: preparedSlide?.fileExtension ?? slideImage.image.fileExtension
-                )
+                let filename: String
+                if let cached = assetFilenameByImageID[slideImage.image.id] {
+                    filename = cached
+                } else {
+                    guard let uiImage = PDFAndExportManager.downsampledImage(data: slideImage.image.data, maxPixelEdge: 2048.0),
+                          uiImage.size.width > 0, uiImage.size.height > 0 else { continue }
+                    let preparedSlide = PDFAndExportManager.preparedImageAssetData(from: uiImage, maxPixelEdge: 2048.0)
+                    let saved = try store.importDeduplicatedAssetDataOrThrow(
+                        preparedSlide?.data ?? slideImage.image.data,
+                        fileExtension: preparedSlide?.fileExtension ?? slideImage.image.fileExtension
+                    )
+                    assetFilenameByImageID[slideImage.image.id] = saved
+                    filename = saved
+                }
                 images.append(VeritasImageObject(
                     assetFilename: filename,
                     rect: RectD(x: rect.minX, y: pageTopY + rect.minY, width: rect.width, height: rect.height),

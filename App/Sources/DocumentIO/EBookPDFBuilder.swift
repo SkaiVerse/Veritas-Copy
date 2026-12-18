@@ -13,28 +13,39 @@ import FileParsers
 enum EBookPDFBuilder {
 
     /// US Letter at 72 pt/in — the paper size the importer gives fresh notes.
-    private static let pageSize = CGSize(width: 612, height: 792)
+    static let pageSize = CGSize(width: 612, height: 792)
     private static let margin = UIEdgeInsets(top: 64, left: 54, bottom: 72, right: 54)
-    /// Guards against a pathological document generating an unbounded PDF.
-    private static let maxPages = 1200
+    /// High safety bound for pathological documents; supports full multi-thousand-page books.
+    private static let maxPages = 10_000
+    /// Rolling chunk size (~25 pages per TextKit pass) keeps layout O(N) instead of TextKit's
+    /// quadratic slowdown on multi-megabyte attributed strings.
+    private static let chunkCharThreshold = 48_000
+
+    private struct StyleKey: Hashable {
+        let sizeTenths: Int
+        let bold: Bool
+        let italic: Bool
+        let underline: Bool
+        let isSecondaryColor: Bool
+        let spacingBeforeTenths: Int
+        let spacingAfterTenths: Int
+    }
 
     static func pdfData(from parsed: ParsedTextDocument, title: String) -> Data? {
+        buildPDF(from: parsed, title: title)?.data
+    }
+
+    static func buildPDF(
+        from parsed: ParsedTextDocument,
+        title: String,
+        shouldCancel: (() -> Bool)? = nil
+    ) -> (data: Data, pageCount: Int, pageSize: CGSize)? {
+        if shouldCancel?() == true { return nil }
+
         let textSize = CGSize(
             width: pageSize.width - margin.left - margin.right,
             height: pageSize.height - margin.top - margin.bottom
         )
-        let (body, blockCharOffsets) = attributedBody(from: parsed, title: title, contentWidth: textSize.width)
-        let pagination = paginate(body, textSize: textSize)
-        guard !pagination.containers.isEmpty else { return nil }
-
-        var pageCharStarts: [Int] = []
-        pageCharStarts.reserveCapacity(pagination.containers.count)
-        for container in pagination.containers {
-            let glyphRange = pagination.layout.glyphRange(for: container)
-            let charRange = pagination.layout.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
-            pageCharStarts.append(charRange.location)
-        }
-
         let pageRect = CGRect(origin: .zero, size: pageSize)
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [
@@ -43,30 +54,306 @@ enum EBookPDFBuilder {
         ]
         let renderer = UIGraphicsPDFRenderer(bounds: pageRect, format: format)
         let tocEntries = resolvedTOCEntries(from: parsed)
+        let imagesByID = Dictionary(
+            parsed.images.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
-        // `pagination` is captured so the text storage outlives the layout pass.
-        return renderer.pdfData { context in
-            for container in pagination.containers {
-                autoreleasepool {
-                    context.beginPage()
-                    UIColor.white.setFill()
-                    UIBezierPath(rect: pageRect).fill()
+        var styleCache: [StyleKey: [NSAttributedString.Key: Any]] = [:]
+        func attributes(
+            size: CGFloat,
+            bold: Bool = false,
+            italic: Bool = false,
+            underline: Bool = false,
+            secondaryColor: Bool = false,
+            spacingBefore: CGFloat = 0,
+            spacingAfter: CGFloat = 8
+        ) -> [NSAttributedString.Key: Any] {
+            let key = StyleKey(
+                sizeTenths: Int((size * 10).rounded()),
+                bold: bold,
+                italic: italic,
+                underline: underline,
+                isSecondaryColor: secondaryColor,
+                spacingBeforeTenths: Int((spacingBefore * 10).rounded()),
+                spacingAfterTenths: Int((spacingAfter * 10).rounded())
+            )
+            if let cached = styleCache[key] { return cached }
+            var traits: UIFontDescriptor.SymbolicTraits = []
+            if bold { traits.insert(.traitBold) }
+            if italic { traits.insert(.traitItalic) }
+            let baseFont = UIFont.systemFont(ofSize: size)
+            let resolvedFont: UIFont
+            if traits.isEmpty {
+                resolvedFont = baseFont
+            } else {
+                let descriptor = baseFont.fontDescriptor.withSymbolicTraits(traits)
+                resolvedFont = UIFont(descriptor: descriptor ?? baseFont.fontDescriptor, size: size)
+            }
+            let style = NSMutableParagraphStyle()
+            style.paragraphSpacing = spacingAfter
+            style.paragraphSpacingBefore = spacingBefore
+            style.lineHeightMultiple = 1.05
+            var attrs: [NSAttributedString.Key: Any] = [
+                .font: resolvedFont,
+                .foregroundColor: secondaryColor ? UIColor.darkGray : UIColor.black,
+                .paragraphStyle: style
+            ]
+            if underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            styleCache[key] = attrs
+            return attrs
+        }
 
-                    let glyphRange = pagination.layout.glyphRange(for: container)
-                    if glyphRange.length > 0 {
-                        pagination.layout.drawGlyphs(
-                            forGlyphRange: glyphRange,
-                            at: CGPoint(x: margin.left, y: margin.top)
-                        )
+        let imageTrailingAttrs: [NSAttributedString.Key: Any] = {
+            let style = NSMutableParagraphStyle()
+            style.paragraphSpacing = 10
+            return [
+                .font: UIFont.systemFont(ofSize: 4),
+                .paragraphStyle: style
+            ]
+        }()
+
+        var emittedPages = 0
+        var wasCancelled = false
+        var blockFirstPage = [Int](repeating: -1, count: parsed.blocks.count)
+
+        let data = renderer.pdfData { context in
+            let buffer = NSMutableAttributedString()
+            var pendingBlocks: [(blockIndex: Int, offset: Int)] = []
+
+            func appendText(
+                _ text: String,
+                size: CGFloat,
+                bold: Bool = false,
+                italic: Bool = false,
+                underline: Bool = false,
+                secondaryColor: Bool = false,
+                spacingBefore: CGFloat = 0,
+                spacingAfter: CGFloat = 8
+            ) {
+                guard !text.isEmpty else { return }
+                let attrs = attributes(
+                    size: size,
+                    bold: bold,
+                    italic: italic,
+                    underline: underline,
+                    secondaryColor: secondaryColor,
+                    spacingBefore: spacingBefore,
+                    spacingAfter: spacingAfter
+                )
+                buffer.append(NSAttributedString(string: text, attributes: attrs))
+            }
+
+            func flushChunk(isFinal: Bool) {
+                if wasCancelled || emittedPages >= maxPages { return }
+                if shouldCancel?() == true {
+                    wasCancelled = true
+                    return
+                }
+                guard buffer.length > 0 else { return }
+
+                let storage = NSTextStorage(attributedString: buffer)
+                let layout = NSLayoutManager()
+                layout.allowsNonContiguousLayout = true
+                storage.addLayoutManager(layout)
+
+                var containers: [NSTextContainer] = []
+                var glyphRanges: [NSRange] = []
+                var charRanges: [NSRange] = []
+                var hitEndOfBuffer = false
+
+                while emittedPages + containers.count < maxPages {
+                    if shouldCancel?() == true {
+                        wasCancelled = true
+                        return
                     }
+                    let container = NSTextContainer(size: textSize)
+                    container.lineFragmentPadding = 0
+                    container.lineBreakMode = .byWordWrapping
+                    layout.addTextContainer(container)
+                    layout.ensureLayout(for: container)
+
+                    let gRange = layout.glyphRange(for: container)
+                    if gRange.length == 0 {
+                        layout.removeTextContainer(at: containers.count)
+                        hitEndOfBuffer = true
+                        break
+                    }
+                    let atBufferEnd = (NSMaxRange(gRange) >= layout.numberOfGlyphs)
+                    if !isFinal && atBufferEnd {
+                        // Hold the final partial page in `buffer` so subsequent blocks
+                        // flow seamlessly onto it without artificial half-empty pages.
+                        layout.removeTextContainer(at: containers.count)
+                        hitEndOfBuffer = true
+                        break
+                    }
+                    containers.append(container)
+                    glyphRanges.append(gRange)
+                    charRanges.append(layout.characterRange(forGlyphRange: gRange, actualGlyphRange: nil))
+                    if atBufferEnd {
+                        hitEndOfBuffer = true
+                        break
+                    }
+                }
+
+                guard !containers.isEmpty else { return }
+
+                let consumedEnd = (isFinal && hitEndOfBuffer)
+                    ? buffer.length
+                    : NSMaxRange(charRanges[charRanges.count - 1])
+
+                var blockCursor = 0
+                for pageOffset in 0..<charRanges.count {
+                    let pageEnd = (isFinal && pageOffset == charRanges.count - 1 && hitEndOfBuffer)
+                        ? consumedEnd
+                        : NSMaxRange(charRanges[pageOffset])
+                    let globalPage = emittedPages + pageOffset
+                    while blockCursor < pendingBlocks.count && pendingBlocks[blockCursor].offset < pageEnd {
+                        let bIdx = pendingBlocks[blockCursor].blockIndex
+                        if blockFirstPage[bIdx] < 0 {
+                            blockFirstPage[bIdx] = globalPage
+                        }
+                        blockCursor += 1
+                    }
+                }
+
+                for pageOffset in 0..<containers.count {
+                    autoreleasepool {
+                        context.beginPage()
+                        UIColor.white.setFill()
+                        UIBezierPath(rect: pageRect).fill()
+
+                        let gRange = glyphRanges[pageOffset]
+                        if gRange.length > 0 {
+                            layout.drawGlyphs(
+                                forGlyphRange: gRange,
+                                at: CGPoint(x: margin.left, y: margin.top)
+                            )
+                        }
+                    }
+                    emittedPages += 1
+                }
+
+                if consumedEnd >= buffer.length {
+                    buffer.setAttributedString(NSAttributedString())
+                    pendingBlocks.removeAll(keepingCapacity: true)
+                } else {
+                    buffer.deleteCharacters(in: NSRange(location: 0, length: consumedEnd))
+                    var shifted: [(blockIndex: Int, offset: Int)] = []
+                    shifted.reserveCapacity(max(0, pendingBlocks.count - blockCursor))
+                    for item in pendingBlocks[blockCursor...] {
+                        shifted.append((item.blockIndex, max(0, item.offset - consumedEnd)))
+                    }
+                    pendingBlocks = shifted
                 }
             }
 
-            if !tocEntries.isEmpty {
+            appendText(title + "\n", size: 28, bold: true, spacingAfter: 6)
+            if let author = parsed.author, !author.isEmpty {
+                appendText(author + "\n", size: 14, secondaryColor: true, spacingAfter: 22)
+            }
+
+            var orderedCounter = 0
+            for (blockIndex, block) in parsed.blocks.enumerated() {
+                if blockIndex & 63 == 0, shouldCancel?() == true {
+                    wasCancelled = true
+                    break
+                }
+                if emittedPages >= maxPages { break }
+
+                pendingBlocks.append((blockIndex, buffer.length))
+                switch block {
+                case let .heading(level, runs):
+                    orderedCounter = 0
+                    let size: CGFloat
+                    switch level {
+                    case 1: size = 23
+                    case 2: size = 19
+                    case 3: size = 17
+                    case 4: size = 15.5
+                    case 5: size = 14.5
+                    default: size = 14
+                    }
+                    appendText(
+                        runs.map(\.text).joined() + "\n",
+                        size: size,
+                        bold: true,
+                        spacingBefore: 14,
+                        spacingAfter: 8
+                    )
+
+                case let .paragraph(runs):
+                    orderedCounter = 0
+                    appendText(
+                        runs.map(\.text).joined() + "\n",
+                        size: 13.5,
+                        bold: runs.contains { $0.bold },
+                        italic: runs.contains { $0.italic },
+                        underline: runs.contains { $0.underline },
+                        spacingAfter: 8
+                    )
+
+                case let .listItem(ordered, depth, runs):
+                    let indent = String(repeating: "    ", count: max(0, depth))
+                    let marker: String
+                    if ordered {
+                        orderedCounter += 1
+                        marker = "\(orderedCounter)."
+                    } else {
+                        orderedCounter = 0
+                        marker = "\u{2022}"
+                    }
+                    appendText(
+                        indent + marker + " " + runs.map(\.text).joined() + "\n",
+                        size: 13.5,
+                        bold: runs.contains { $0.bold },
+                        italic: runs.contains { $0.italic },
+                        spacingAfter: 3
+                    )
+
+                case let .image(imageID):
+                    orderedCounter = 0
+                    guard let parsedImage = imagesByID[imageID],
+                          let uiImage = PDFAndExportManager.downsampledImage(data: parsedImage.data, maxPixelEdge: 1600.0),
+                          uiImage.size.width > 1, uiImage.size.height > 1 else { continue }
+                    let attachment = NSTextAttachment()
+                    attachment.image = uiImage
+                    let maxWidth = max(80, textSize.width - 40)
+                    let maxHeight: CGFloat = 420
+                    let scale = min(maxWidth / uiImage.size.width, maxHeight / uiImage.size.height, 1.6)
+                    attachment.bounds = CGRect(
+                        x: 0,
+                        y: -4,
+                        width: uiImage.size.width * scale,
+                        height: uiImage.size.height * scale
+                    )
+                    let attachmentString = NSMutableAttributedString(attachment: attachment)
+                    attachmentString.append(NSAttributedString(string: "\n", attributes: imageTrailingAttrs))
+                    buffer.append(attachmentString)
+                }
+
+                if buffer.length >= chunkCharThreshold {
+                    flushChunk(isFinal: false)
+                }
+            }
+
+            if !wasCancelled && emittedPages < maxPages {
+                flushChunk(isFinal: true)
+            }
+
+            if !wasCancelled && emittedPages > 0 && !tocEntries.isEmpty {
+                var lastKnown = 0
+                for idx in blockFirstPage.indices {
+                    if blockFirstPage[idx] >= 0 {
+                        lastKnown = blockFirstPage[idx]
+                    } else {
+                        blockFirstPage[idx] = lastKnown
+                    }
+                }
                 let outlineNodes = buildCGOutlineItems(
                     entries: tocEntries,
-                    blockCharOffsets: blockCharOffsets,
-                    pageCharStarts: pageCharStarts
+                    blockFirstPage: blockFirstPage,
+                    pageCount: emittedPages
                 )
                 if !outlineNodes.isEmpty {
                     let rootOutline: [CFString: Any] = [
@@ -76,6 +363,9 @@ enum EBookPDFBuilder {
                 }
             }
         }
+
+        guard !wasCancelled, emittedPages > 0 else { return nil }
+        return (data, emittedPages, pageSize)
     }
 
     // MARK: - Table of Contents / PDFOutline
@@ -115,39 +405,16 @@ enum EBookPDFBuilder {
         return roots
     }
 
-    private static func pageIndex(
-        forBlockIndex blockIndex: Int,
-        blockCharOffsets: [Int],
-        pageCharStarts: [Int]
-    ) -> Int {
-        guard !pageCharStarts.isEmpty else { return 0 }
-        guard blockCharOffsets.indices.contains(blockIndex) else { return 0 }
-        let targetChar = blockCharOffsets[blockIndex]
-        var lo = 0
-        var hi = pageCharStarts.count - 1
-        while lo < hi {
-            let mid = (lo + hi + 1) / 2
-            if pageCharStarts[mid] <= targetChar {
-                lo = mid
-            } else {
-                hi = mid - 1
-            }
-        }
-        return lo
-    }
-
     private static func buildCGOutlineItems(
         entries: [ParsedTOCEntry],
-        blockCharOffsets: [Int],
-        pageCharStarts: [Int]
+        blockFirstPage: [Int],
+        pageCount: Int
     ) -> [[CFString: Any]] {
-        let maxPageNumber = max(1, pageCharStarts.count)
+        let maxPageNumber = max(1, pageCount)
         func convert(_ entry: ParsedTOCEntry) -> [CFString: Any] {
-            let zeroBasedPage = pageIndex(
-                forBlockIndex: entry.blockIndex,
-                blockCharOffsets: blockCharOffsets,
-                pageCharStarts: pageCharStarts
-            )
+            let zeroBasedPage = blockFirstPage.indices.contains(entry.blockIndex)
+                ? max(0, blockFirstPage[entry.blockIndex])
+                : 0
             let oneBasedPage = min(max(zeroBasedPage + 1, 1), maxPageNumber)
             var dict: [CFString: Any] = [
                 kCGPDFOutlineTitle: entry.title as CFString,
@@ -159,174 +426,5 @@ enum EBookPDFBuilder {
             return dict
         }
         return entries.map(convert)
-    }
-
-    // MARK: - Text layout
-
-    private static func attributedBody(
-        from parsed: ParsedTextDocument,
-        title: String,
-        contentWidth: CGFloat
-    ) -> (NSAttributedString, [Int]) {
-        let result = NSMutableAttributedString()
-        var blockCharOffsets: [Int] = []
-        blockCharOffsets.reserveCapacity(parsed.blocks.count)
-
-        func font(size: CGFloat, bold: Bool, italic: Bool) -> UIFont {
-            var traits: UIFontDescriptor.SymbolicTraits = []
-            if bold { traits.insert(.traitBold) }
-            if italic { traits.insert(.traitItalic) }
-            let base = UIFont.systemFont(ofSize: size)
-            guard !traits.isEmpty else { return base }
-            let descriptor = base.fontDescriptor.withSymbolicTraits(traits)
-            return UIFont(descriptor: descriptor ?? base.fontDescriptor, size: size)
-        }
-
-        func append(
-            _ text: String,
-            size: CGFloat,
-            bold: Bool = false,
-            italic: Bool = false,
-            underline: Bool = false,
-            color: UIColor = .black,
-            spacingAfter: CGFloat = 8,
-            spacingBefore: CGFloat = 0
-        ) {
-            guard !text.isEmpty else { return }
-            let style = NSMutableParagraphStyle()
-            style.paragraphSpacing = spacingAfter
-            style.paragraphSpacingBefore = spacingBefore
-            style.lineHeightMultiple = 1.05
-            var attributes: [NSAttributedString.Key: Any] = [
-                .font: font(size: size, bold: bold, italic: italic),
-                .foregroundColor: color,
-                .paragraphStyle: style
-            ]
-            if underline { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-            result.append(NSAttributedString(string: text, attributes: attributes))
-        }
-
-        append(title + "\n", size: 28, bold: true, spacingAfter: 6)
-        if let author = parsed.author, !author.isEmpty {
-            append(author + "\n", size: 14, color: .darkGray, spacingAfter: 22)
-        }
-
-        var orderedCounter = 0
-        for block in parsed.blocks {
-            blockCharOffsets.append(result.length)
-            switch block {
-            case let .heading(level, runs):
-                orderedCounter = 0
-                let size: CGFloat
-                switch level {
-                case 1: size = 23
-                case 2: size = 19
-                case 3: size = 17
-                case 4: size = 15.5
-                case 5: size = 14.5
-                default: size = 14
-                }
-                append(
-                    runs.map(\.text).joined() + "\n",
-                    size: size,
-                    bold: true,
-                    spacingAfter: 8,
-                    spacingBefore: 14
-                )
-
-            case let .paragraph(runs):
-                orderedCounter = 0
-                append(
-                    runs.map(\.text).joined() + "\n",
-                    size: 13.5,
-                    bold: runs.contains { $0.bold },
-                    italic: runs.contains { $0.italic },
-                    underline: runs.contains { $0.underline },
-                    spacingAfter: 8
-                )
-
-            case let .listItem(ordered, depth, runs):
-                let indent = String(repeating: "    ", count: max(0, depth))
-                let marker: String
-                if ordered {
-                    orderedCounter += 1
-                    marker = "\(orderedCounter)."
-                } else {
-                    orderedCounter = 0
-                    marker = "\u{2022}"
-                }
-                append(
-                    indent + marker + " " + runs.map(\.text).joined() + "\n",
-                    size: 13.5,
-                    bold: runs.contains { $0.bold },
-                    italic: runs.contains { $0.italic },
-                    spacingAfter: 3
-                )
-
-            case let .image(imageID):
-                orderedCounter = 0
-                guard let parsedImage = parsed.images.first(where: { $0.id == imageID }),
-                      let uiImage = PDFAndExportManager.downsampledImage(data: parsedImage.data, maxPixelEdge: 1600.0),
-                      uiImage.size.width > 1, uiImage.size.height > 1 else { continue }
-                let attachment = NSTextAttachment()
-                attachment.image = uiImage
-                let maxWidth = max(80, contentWidth - 40)
-                let maxHeight: CGFloat = 420
-                let scale = min(maxWidth / uiImage.size.width, maxHeight / uiImage.size.height, 1.6)
-                attachment.bounds = CGRect(
-                    x: 0,
-                    y: -4,
-                    width: uiImage.size.width * scale,
-                    height: uiImage.size.height * scale
-                )
-                let attachmentString = NSMutableAttributedString(attachment: attachment)
-                let style = NSMutableParagraphStyle()
-                style.paragraphSpacing = 10
-                attachmentString.append(NSAttributedString(
-                    string: "\n",
-                    attributes: [
-                        .font: UIFont.systemFont(ofSize: 4),
-                        .paragraphStyle: style
-                    ]
-                ))
-                result.append(attachmentString)
-            }
-        }
-        return (result, blockCharOffsets)
-    }
-
-    // MARK: - Pagination
-
-    /// The text storage is held alongside the layout manager because
-    /// `NSLayoutManager` does not retain its `textStorage`.
-    private struct Pagination {
-        let storage: NSTextStorage
-        let layout: NSLayoutManager
-        let containers: [NSTextContainer]
-    }
-
-    private static func paginate(_ text: NSAttributedString, textSize: CGSize) -> Pagination {
-        let storage = NSTextStorage(attributedString: text)
-        let layout = NSLayoutManager()
-        storage.addLayoutManager(layout)
-
-        var containers: [NSTextContainer] = []
-        while containers.count < maxPages {
-            let container = NSTextContainer(size: textSize)
-            container.lineFragmentPadding = 0
-            container.lineBreakMode = .byWordWrapping
-            layout.addTextContainer(container)
-            layout.ensureLayout(for: container)
-
-            let glyphRange = layout.glyphRange(for: container)
-            if glyphRange.length == 0 {
-                // Everything fit in the previous container (or nothing is left).
-                layout.removeTextContainer(at: containers.count)
-                break
-            }
-            containers.append(container)
-            if NSMaxRange(glyphRange) >= layout.numberOfGlyphs { break }
-        }
-        return Pagination(storage: storage, layout: layout, containers: containers)
     }
 }

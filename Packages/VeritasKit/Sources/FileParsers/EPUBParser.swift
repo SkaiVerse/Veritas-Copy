@@ -57,6 +57,7 @@ public enum EPUBParser {
         document.coverImageID = context.coverImage(from: opf)?.id
 
         var blocks: [ParsedBlock] = []
+        blocks.reserveCapacity(1024)
         var spineStartBlocks: [String: Int] = [:]
         var anchorBlocks: [String: Int] = [:]
         for path in context.spinePaths(from: opf) {
@@ -390,26 +391,26 @@ public enum EPUBParser {
         guard text.contains("&") else { return text }
         var output = String()
         output.reserveCapacity(text.count)
-        var index = text.startIndex
-        while index < text.endIndex {
-            let character = text[index]
-            guard character == "&" else {
-                output.append(character)
-                index = text.index(after: index)
-                continue
+        var cursor = text.startIndex
+        while let amp = text.range(of: "&", range: cursor..<text.endIndex)?.lowerBound {
+            if cursor < amp {
+                output.append(contentsOf: text[cursor..<amp])
             }
             // Bound the scan so a stray '&' can never swallow the document, and
             // leave the five predefined entities (and numeric refs) untouched.
-            let limit = text.index(index, offsetBy: 12, limitedBy: text.endIndex) ?? text.endIndex
-            let nameStart = text.index(after: index)
-            if let semicolon = text[index..<limit].firstIndex(of: ";"),
+            let limit = text.index(amp, offsetBy: 12, limitedBy: text.endIndex) ?? text.endIndex
+            let nameStart = text.index(after: amp)
+            if let semicolon = text[amp..<limit].firstIndex(of: ";"),
                let replacement = namedEntities[String(text[nameStart..<semicolon])] {
                 output.append(replacement)
-                index = text.index(after: semicolon)
+                cursor = text.index(after: semicolon)
             } else {
-                output.append(character)
-                index = nameStart
+                output.append("&")
+                cursor = nameStart
             }
+        }
+        if cursor < text.endIndex {
+            output.append(contentsOf: text[cursor..<text.endIndex])
         }
         return output
     }

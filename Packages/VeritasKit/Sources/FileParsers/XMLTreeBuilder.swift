@@ -28,7 +28,11 @@ final class XMLNode {
 
     fileprivate func appendText(_ value: String) {
         text += value
-        content.append(.text(value))
+        if case let .text(existing) = content.last {
+            content[content.count - 1] = .text(existing + value)
+        } else {
+            content.append(.text(value))
+        }
     }
 
     fileprivate func appendChild(_ node: XMLNode) {
@@ -67,9 +71,14 @@ final class XMLNode {
 
     /// Concatenation of this node's descendant text, preserving order.
     var allText: String {
-        var result = text
-        for child in children { result += child.allText }
+        var result = ""
+        appendAllText(to: &result)
         return result
+    }
+
+    private func appendAllText(to result: inout String) {
+        result += text
+        for child in children { child.appendAllText(to: &result) }
     }
 
     /// First descendant (depth-first) with the given local name, including self.

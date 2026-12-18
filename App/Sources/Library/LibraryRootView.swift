@@ -2179,7 +2179,8 @@ public struct LibraryRootView: View {
                                 fileURL: url,
                                 fallbackTitle: url.deletingPathExtension().lastPathComponent,
                                 subjectId: targetSubject,
-                                store: libraryStore
+                                store: libraryStore,
+                                shouldCancel: { cancelFlag.isCancelled }
                             )
                             if cancelFlag.isCancelled { break }
                             try libraryStore.saveDocument(doc)
@@ -2202,7 +2203,8 @@ public struct LibraryRootView: View {
                                 pdfURL: url,
                                 to: &pdfDoc,
                                 assetDirectory: libraryStore.assetDirectory(for: pdfDoc.id),
-                                deduplicationStore: libraryStore
+                                deduplicationStore: libraryStore,
+                                shouldCancel: { cancelFlag.isCancelled }
                             )
                             if cancelFlag.isCancelled { break }
                             if pdfDoc.pages.isEmpty {
