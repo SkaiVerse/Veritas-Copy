@@ -51,6 +51,8 @@ public struct SettingsSheetView: View {
     @State private var folderRestorePolicy: BackupRestoreConflictPolicy?
     @State private var folderResult: String?
     @State private var showingConnectionStatus = false
+    @State private var showLocalRestore = false
+    @State private var isTargetingBackup = false
     @State private var pendingRestoreConflictPolicy: BackupRestoreConflictPolicy = .keepNewer
     @State private var showArchiveConflictDialog = false
     @State private var showSubjectsCleanupConfirm = false
@@ -94,9 +96,27 @@ public struct SettingsSheetView: View {
     private func restoreFolder(_ url: URL?, policy: BackupRestoreConflictPolicy) {
         Task { @MainActor in
             let count = await backupManager.restoreFromCloudFolder(from: url, into: store, conflictPolicy: policy)
-            folderResult = backupManager.statusMessage
-            if count > 0 { onRestoreCompleted(count) }
+            finishFolderRestore(count)
         }
+    }
+
+    @MainActor
+    private func finishFolderRestore(_ count: Int) {
+        folderResult = backupManager.statusMessage
+        if count > 0 { onRestoreCompleted(count) }
+    }
+
+    private func restoreLocalFolder(_ path: String) {
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            folderResult = "The app’s Documents folder is unavailable."
+            return
+        }
+        let folder = docs.appendingPathComponent(path, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: folder.path) else {
+            folderResult = "Couldn’t find \(path) in Veritas Documents. Copy your VeritasBackup folder there in Files, or drag it onto the restore area."
+            return
+        }
+        restoreFolder(folder, policy: .keepNewer)
     }
 
     public var body: some View {
@@ -211,6 +231,33 @@ public struct SettingsSheetView: View {
     }
 
     // MARK: - Cloud & Backup (Cloud-Agnostic Sync, Portable Zip & Storage Dashboard)
+
+    private var folderRecoverySection: some View {
+        Section {
+            Label("Drop VeritasBackup here to restore", systemImage: "folder.badge.plus")
+                .frame(maxWidth: .infinity, minHeight: 64)
+                .background(palette.accentBlue.opacity(isTargetingBackup ? 0.20 : 0.05))
+                .contentShape(Rectangle())
+                .onDrop(of: [UTType.folder], isTargeted: $isTargetingBackup) { providers in
+                    guard providers.count == 1, let provider = providers.first else {
+                        folderResult = "Drop one backup folder at a time."
+                        return false
+                    }
+                    return backupManager.restoreDroppedFolder(provider, into: store, completion: finishFolderRestore)
+                }
+            Button("Restore from Veritas Documents…") { showLocalRestore = true }
+                .confirmationDialog("Choose the backup in Veritas Documents", isPresented: $showLocalRestore, titleVisibility: .visible) {
+                    Button("VeritasBackup") { restoreLocalFolder("VeritasBackup") }
+                    Button("Backups/VeritasBackup (One-Tap Backup)") { restoreLocalFolder("Backups/VeritasBackup") }
+                    Button("Cancel", role: .cancel) {}
+                }
+        } header: {
+            Text("Restore without the folder picker")
+        } footer: {
+            Text("Drag the folder containing Notes and Assets from Files, or use a local copy. Both options keep newer notes and leave your sync destination unchanged. You can also compress the folder in Files and restore the ZIP as a portable backup.")
+        }
+        .disabled(backupManager.isBackupInFlight)
+    }
 
     private var connectedServicesPane: some View {
         let breakdown = backupManager.storageBreakdown
@@ -348,6 +395,8 @@ public struct SettingsSheetView: View {
                 Text("Shared assets are named by SHA-256 hash and skipped automatically when unchanged, preventing conflict duplicates on Google Drive, OneDrive, and Dropbox.")
             }
             .disabled(backupManager.isBackupInFlight)
+
+            folderRecoverySection
 
             Section {
                 Button {

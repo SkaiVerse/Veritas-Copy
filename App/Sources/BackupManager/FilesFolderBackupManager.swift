@@ -1109,6 +1109,52 @@ public final class FilesFolderBackupManager: ObservableObject {
 
     // MARK: - Cloud Folder Restore & Two-Way Merge
 
+    private typealias FolderRestoreResult = (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int, warning: String)
+
+    private func beginFolderRestore(_ name: String) -> Bool {
+        guard !isRestoringFolder, !isBackupInFlight else {
+            statusMessage = "Wait for the current backup or restore to finish and try again."
+            return false
+        }
+        isRestoringFolder = true
+        statusMessage = "Restoring from \(name)…"
+        return true
+    }
+
+    private func finishFolderRestore(_ outcome: Result<FolderRestoreResult, Error>, source: String, store: VeritasLibraryStore) -> Int {
+        defer { isRestoringFolder = false }
+        switch outcome {
+        case .success(let result):
+            refreshStorageBreakdown(store: store)
+            statusMessage = "Restored \(result.restoredNotes) notes (\(result.copiedAssets) new assets, \(result.skippedNotes) kept) from \(source)" + result.warning
+            AppLogManager.shared.log(.info, category: "BACKUP", statusMessage)
+            return result.restoredNotes
+        case .failure(let error):
+            statusMessage = "Restore failed: \(error.localizedDescription)"
+            AppLogManager.shared.log(.error, category: "BACKUP", statusMessage)
+            return 0
+        }
+    }
+
+    /// Request the representation during the drop. The temporary URL is valid only
+    /// inside the provider callback, so finish reading it before returning to Files.
+    func restoreDroppedFolder(_ provider: NSItemProvider, into store: VeritasLibraryStore,
+                              completion: @escaping @MainActor (Int) -> Void) -> Bool {
+        guard beginFolderRestore("Files") else { return false }
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.folder.identifier) { url, error in
+            let outcome = Result<FolderRestoreResult, Error> {
+                if let error { throw error }
+                guard let url else { throw CocoaError(.fileReadUnknown) }
+                let root = try Self.resolveBackupRoot(url)
+                return try Self.restoreDirectoryContents(fromBackupRoot: root, into: store, conflictPolicy: .keepNewer)
+            }
+            Task { @MainActor in
+                completion(self.finishFolderRestore(outcome, source: "Files", store: store))
+            }
+        }
+        return true
+    }
+
     /// Restores missing or newer notes & missing shared assets from either the currently connected folder
     /// or any user-selected cloud folder (Google Drive, OneDrive, Dropbox, iCloud Drive, Nextcloud, SMB/NAS).
     @discardableResult
@@ -1117,40 +1163,25 @@ public final class FilesFolderBackupManager: ObservableObject {
         into store: VeritasLibraryStore,
         conflictPolicy: BackupRestoreConflictPolicy = .keepNewer
     ) async -> Int {
-        guard !isRestoringFolder, !isBackupInFlight else {
-            statusMessage = "Wait for the current backup or restore to finish and try again."
-            return 0
-        }
         guard let url = folderURL ?? resolveBookmarkedURL() else {
             statusMessage = "Choose a backup folder in Files first."
             return 0
         }
-        isRestoringFolder = true
-        statusMessage = "Restoring from \(url.lastPathComponent)…"
+        guard beginFolderRestore(url.lastPathComponent) else { return 0 }
         let accessed = url.startAccessingSecurityScopedResource()
         defer {
             if accessed { url.stopAccessingSecurityScopedResource() }
-            isRestoringFolder = false
         }
 
-        do {
-            let result = try await Task.detached(priority: .utility) {
-                // Connected sync always writes to this exact child. An unrelated
-                // Notes folder beside it must never become the restore source.
-                let root = folderURL == nil
-                    ? url.appendingPathComponent("VeritasBackup", isDirectory: true)
-                    : (try Self.resolveBackupRoot(url))
-                return try Self.restoreDirectoryContents(fromBackupRoot: root, into: store, conflictPolicy: conflictPolicy)
-            }.value
-            statusMessage = "Restored \(result.restoredNotes) notes (\(result.copiedAssets) new assets, \(result.skippedNotes) kept) from \(url.lastPathComponent)" + result.warning
-            AppLogManager.shared.log(.info, category: "BACKUP", statusMessage)
-            refreshStorageBreakdown(store: store)
-            return result.restoredNotes
-        } catch {
-            statusMessage = "Restore failed: \(error.localizedDescription)"
-            AppLogManager.shared.log(.error, category: "BACKUP", "Cloud folder restore failed: \(error.localizedDescription)")
-            return 0
-        }
+        let outcome = await Task.detached(priority: .utility) {
+            // Connected sync always writes to this exact child. An unrelated
+            // Notes folder beside it must never become the restore source.
+            let root = folderURL == nil
+                ? url.appendingPathComponent("VeritasBackup", isDirectory: true)
+                : (try Self.resolveBackupRoot(url))
+            return try Self.restoreDirectoryContents(fromBackupRoot: root, into: store, conflictPolicy: conflictPolicy)
+        }.result
+        return finishFolderRestore(outcome, source: url.lastPathComponent, store: store)
     }
 
     /// Restore from the currently connected backup folder.
@@ -1204,7 +1235,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         fromBackupRoot backupRoot: URL,
         into store: VeritasLibraryStore,
         conflictPolicy: BackupRestoreConflictPolicy
-    ) throws -> (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int, warning: String) {
+    ) throws -> FolderRestoreResult {
         let fm = FileManager.default
         let notesBackup = backupRoot.appendingPathComponent("Notes", isDirectory: true)
         let assetsBackup = backupRoot.appendingPathComponent("Assets", isDirectory: true)
