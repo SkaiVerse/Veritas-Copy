@@ -4,7 +4,29 @@
 
 **Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
-### Current revision 315e302 — ink position, lasso and hover
+### Current follow-up to 6bf2bc6 — motion preview for lasso and navigation
+
+**Local commits** `bff68b1` adds NativeInkPreviewLayout and regression cases in NativeInkTests. `ee490a8` changes PencilKitWritingSurface and PencilKitDisplay and adds PencilKitMotionPreview. The handover follows in its own commit. No remote push or CI run performed by this agent. Build a revision containing both commits. The code below supersedes the movable stage, quarter-pane selection reset and second PKCanvasView described in the previous milestone.
+
+**What the user saw** Both recordings are external files in the user's Downloads directory and are not stored in Git. The branch was at 6bf2bc6 during inspection. The exact iPad build SHA is unknown.
+
+- `ScreenRecording_12-19-2026 07-44-38_1.mp4` lasts 13.2 s. At roughly 2.7–4.4 s the handwritten word follows the lasso briefly, then appears back near its start while the empty blue box stays farther right. Deselecting reveals the word at the destination. The rest shows navigation among handwriting and connected shapes.
+- `ScreenRecording_12-19-2026 07-45-25_1.mp4` lasts 9.78 s. During the large pinch out to a distant overview, shapes shrink but the word stays large, then ink catches up. Watch the return zoom too. The prior implementation reset the selection transform at one quarter of the pane and reset the stage as its margin ran out. A view could move to the new origin before the new PencilKit pixels became visible. This diagnosis is inferred from the frames and code, without an instrumented run.
+
+**Current display contract**
+
+1. Interactive pen, marker, pencil and eraser still use PKCanvasView. When navigating or when a Veritas tool owns input, hide that view's pixels and project archived strokes in document coordinates into two noninteractive image views. PencilKit renders the images with PKDrawing.image. The document, masks, undo history, lasso model and native stroke archives are unchanged. No image is written to the library.
+2. Each temporary image carries its own document crop. Keep that crop until a replacement image exists. Compute the screen frame from the crop, viewport offset, zoom and optional selection delta. Keep selected ink separate so the entire drag can change position without resetting the delta. Both the SwiftUI Move handle and the UIKit drag use the same update. At drop use the spatial index rebuilt by commitLassoTranslation.
+3. Buffer nearby content and crop around the visible region. A margin crossing can replace image pixels but does not reset the camera or the lasso offset. Raster scale targets at most four million pixels and 3072 pixels per side per image before rounding. Dense notes and very large selections still need profiling. All selected paths can be decoded, and synchronous rasterization may pause on a crop miss. Pinch enlargement may temporarily soften the preview.
+4. Switching back to input keeps the preview until canvasViewDidFinishRendering, an empty drawing or the next tool-down. Check the first stroke, eraser and hover right after a fast pinch. If the problem recurs, inspect previewing, awaitingCanvas, bufferedArea, preview crop and final frame, renderer viewport, selectedStrokeTranslation and delegate order. The old stage positions no longer apply.
+
+**Verification and handoff** All five updated Swift files passed a local syntax parse. git diff --check passed. A separate JavaScript exercise checked 63,021 drop and scale combinations with no measured drop displacement and the expected pixel budgets within floating-point tolerance. This only checks calculations. The Windows host has no Swift compiler, Apple SDK or device. The new XCTest cases and real interaction remain unverified.
+
+1. Run the macOS CI build and swift test --package-path Packages/VeritasKit. Record the revision and device details.
+2. Repeat both recordings. Drag beyond 25%, pause with the box still selected, reverse, release, deselect, undo and reopen. Check a word crossing a grid mark throughout the pinch, including at minimum zoom. Repeat with active pen, eraser, lasso and compass in single and split panes. Test both orientations, a PDF, dark paper, whiteboard and Reading Mode.
+3. Verify rapid tool switching, erase persistence, highlighter order, mixed selections, long strokes at the edge, lasso resize and rotation, one hover icon, Veritas menus and memory while panning a dense page. Report any discrepancy between the displayed position, actual eraser hit and persisted location separately.
+
+### Previous revision 315e302 — ink position, lasso and hover
 
 The user retested after 3cec974 and reported floating ink during pan and resize until closing and reopening the note, delayed lasso movement, and two simultaneous hover icons. The previous scroll-offset approach did not solve the device problem. This revision replaces it. No new recording accompanied the retest. Local implementation complete, awaiting a macOS build and iPad check. No push or CI dispatch by this agent.
 
