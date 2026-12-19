@@ -2583,7 +2583,9 @@ private struct NativeInkControls: View {
                     BrushPercentSlider(title: "Pressure", value: $response.pressure)
                 }
                 BrushPercentSlider(title: "Stabilization", value: $response.stabilization)
-                Text("PencilKit renders custom points as you write. The nib can feel different from Apple’s standard brush.")
+                Text(response.usesLiveInput(monoline: type == .monoline)
+                     ? "PencilKit renders custom points as you write. The nib can feel different from Apple’s standard brush."
+                     : "Using Apple’s standard brush at these settings. Changes take effect on the next stroke.")
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Apple’s standard brush. Turn on Live controls for custom pressure and stabilization.")

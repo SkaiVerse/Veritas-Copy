@@ -274,7 +274,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             (erasing ? eraseMode != host.eraserMode : style.rawValue != host.activeTool.rawValue))
         let started = CACurrentMediaTime()
         let changingInput = enabled && !wantsEraser && !retiredCanvas && presentation == .writing &&
-            host.brushResponse.liveControls != !liveInput.isHidden
+            host.brushResponse.usesLiveInput(monoline: host.activeTool == .pen) != !liveInput.isHidden
         if switching || changingInput {
             flush()
         }
@@ -564,7 +564,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         liveInput.frame = clipView.bounds
         liveInput.pencilOnly = host.settings.fingerPansOnly
         liveInput.response = host.brushResponse
-        liveInput.isHidden = presentation != .writing || !host.brushResponse.liveControls
+        liveInput.isHidden = presentation != .writing || !host.brushResponse.usesLiveInput(monoline: host.activeTool == .pen)
         let zoom = renderer.viewport.zoom
         let configuration = ToolConfiguration(tool: host.activeTool, color: host.activeColor,
             width: host.activeBaseWidth, zoom: zoom, pencilOnly: host.settings.fingerPansOnly,
@@ -644,9 +644,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     // Native input may publish its control points only on lift. Sample a
     // few cross sections after recognition, never on every movement.
-    private func liveMark(in viewport: CanvasViewportTransform, fraction: Double) -> (width: Double, opacity: Double)? {
+    private func liveMark(in viewport: CanvasViewportTransform, index: Double) -> (width: Double, opacity: Double)? {
         guard holdPoints.count >= 4, viewport.zoom > 0 else { return nil }
-        let i = min(holdPoints.count - 2, max(1, Int(Double(holdPoints.count - 1) * fraction)))
+        let i = min(holdPoints.count - 2, max(1, Int(index.rounded())))
         let center = viewport.canvasToView(holdPoints[i])
         let tangent = holdPoints[i+1] - holdPoints[i-1]
         guard tangent.length > 0, canvas.bounds.contains(center) else { return nil }
@@ -691,33 +691,42 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         return (diameter, Double(peak) / Double(cg.width * 255))
     }
 
-    private func nativeDiameter(_ stroke: PKStroke, in viewport: CanvasViewportTransform) -> Double? {
+    private func snappedProfile(_ stroke: PKStroke, viewport: CanvasViewportTransform)
+        -> (width: Double, ink: ShapeObject.SnappedInk)? {
         guard !stroke.path.isEmpty, viewport.zoom > 0 else { return nil }
-        let scale = hypot(stroke.transform.a, stroke.transform.b) / viewport.zoom
+        // The shape renderer interpolates by distance. Measure the source
+        // spline in that same domain rather than by touch sample count.
+        let last = CGFloat(stroke.path.count - 1)
+        let steps = max(1, min(512, stroke.path.count * 2))
+        let step = last / CGFloat(steps)
+        let distance = StrokeDistanceMap((0...steps).map { i -> Vec2 in
+            let point = stroke.path.interpolatedPoint(at: min(last, CGFloat(i) * step))
+            return Vec2(Double(point.location.x), Double(point.location.y))
+        })
+        func atDistance(_ fraction: Double) -> PKStrokePoint {
+            let t = CGFloat(distance.index(at: fraction)) * step
+            return stroke.path.interpolatedPoint(at: min(last, t))
+        }
+        let pathScale = hypot(stroke.transform.a, stroke.transform.b) / viewport.zoom
         let widths = (1...5).compactMap { i -> Double? in
-            let t = CGFloat(stroke.path.count - 1) * CGFloat(i) / 6
-            let diameter = stroke.path.interpolatedPoint(at: t).size.width * scale
+            let diameter = atDistance(Double(i) / 6).size.width * pathScale
             return diameter.isFinite && diameter > 0 ? Double(diameter) : nil
         }.sorted()
-        return widths.isEmpty ? nil : widths[widths.count / 2]
-    }
-
-    private func snappedProfile(_ stroke: PKStroke, viewport: CanvasViewportTransform,
-                                width: Double) -> ShapeObject.SnappedInk {
-        let last = CGFloat(stroke.path.count - 1)
-        let middle = stroke.path.interpolatedPoint(at: last / 2)
+        guard !widths.isEmpty else { return nil }
+        let width = widths[widths.count / 2]
+        let middle = atDistance(0.5)
         var result = ShapeObject.SnappedInk(force: Double(middle.force), altitude: Double(middle.altitude),
                                              azimuth: Double(middle.azimuth))
-        let scale = Double(hypot(stroke.transform.a, stroke.transform.b) / viewport.zoom) / max(0.01, width)
+        let scale = Double(pathScale) / max(0.01, width)
         result.seed = stroke.randomSeed
         result.profile = (0...24).map { i in
-            let p = stroke.path.interpolatedPoint(at: last * CGFloat(i) / 24)
+            let p = atDistance(Double(i) / 24)
             return ShapeObject.SnappedInk.Nib(width: max(0.01, Double(p.size.width) * scale),
                 height: max(0.01, Double(p.size.height) * scale), opacity: Double(p.opacity),
                 force: Double(p.force), altitude: Double(p.altitude), azimuth: Double(p.azimuth),
                 secondaryScale: Double(p.secondaryScale))
         }
-        return result
+        return (width, result)
     }
 
     private func checkHold() {
@@ -741,14 +750,17 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         var source = "tool"
         let paths = canvas.drawing.strokes
         if paths.count == consumed + pending.count, let path = paths.last,
-           let width = nativeDiameter(path, in: input.viewport) {
-            ink.baseWidth = width
-            host.snappedInk = snappedProfile(path, viewport: input.viewport, width: width)
+           let profile = snappedProfile(path, viewport: input.viewport) {
+            ink.baseWidth = profile.width
+            host.snappedInk = profile.ink
             source = "profile"
         } else if let touch = liveInput.contact ?? objectObserver.pencil {
             var sampled = ShapeObject.SnappedInk(force: Double(touch.force),
                 altitude: Double(touch.altitudeAngle), azimuth: Double(touch.azimuthAngle(in: canvas)))
-            let marks = [0.06, 0.28, 0.5, 0.72, 0.94].compactMap { liveMark(in: input.viewport, fraction: $0) }
+            let distance = StrokeDistanceMap(holdPoints)
+            let marks = [0.06, 0.28, 0.5, 0.72, 0.94].compactMap {
+                liveMark(in: input.viewport, index: distance.index(at: $0))
+            }
             if !marks.isEmpty {
                 let widths = marks.map { $0.width }.sorted()
                 let width = widths[widths.count / 2]
@@ -1120,13 +1132,14 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             consumed += 1
             let input = pending.removeFirst()
             let response = input.response
-            let summary = "Ink \(input.template.tool.rawValue) speed=\(response.speedWidth) pressure=\(response.pressure) smoothing=\(response.stabilization) live=\(response.liveControls)"
+            let customInput = response.usesLiveInput(monoline: input.template.tool == .pen)
+            let summary = "Ink \(input.template.tool.rawValue) speed=\(response.speedWidth) pressure=\(response.pressure) smoothing=\(response.stabilization) live=\(customInput)"
             if summary != lastResponseLog {
                 lastResponseLog = summary
                 AppLogManager.shared.log(.info, category: "CANVAS", summary)
             }
             let native = strokes[index]
-            if !response.liveControls {
+            if !customInput {
                 let limits = native.ink.inkType.validWidthRange
                 let nominal = CGFloat(input.template.baseWidth) * input.viewport.zoom
                 liveInput.observeNative(native, kind: input.template.tool,
@@ -1150,10 +1163,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             if host.practiceCommit == nil, input.held, StrokeTessellator.approximateArcLength(of: ink.segments) >= 30,
                let shape = HoldToSnapRecognizer.recognize(stroke: ink) {
                 refreshDrawing = true
-                ink.baseWidth = nativeDiameter(native, in: input.viewport) ?? ink.baseWidth
+                let profile = snappedProfile(native, viewport: input.viewport)
+                ink.baseWidth = profile?.width ?? ink.baseWidth
                 AppLogManager.shared.log(.info, category: "CANVAS",
                     "Hold \(ink.tool.rawValue) on lift tool=\(template.baseWidth) snap=\(ink.baseWidth)")
-                host.snappedInk = snappedProfile(native, viewport: input.viewport, width: ink.baseWidth)
+                host.snappedInk = profile?.ink
                 defer { host.snappedInk = nil }
                 if case .line(let start, let end) = shape {
                     host.interactionDelegate?.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,
