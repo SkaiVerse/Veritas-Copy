@@ -4,7 +4,29 @@
 
 **Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
-### Current follow-up to 31abdf4 — Apple Pen, live holds and intermittent gesture freezes
+### Current work — separate pens and PencilKit controls
+
+Local commits on `Pencil-Kit-switch` after `5e821ae` are `6395f35` (math and XCTest coverage) and `4d5b1c5` (app integration). No push or device validation in this pass. The earlier calligraphy request above was superseded. The three visible pens are now Pen, Ballpoint and Fountain.
+
+**What changed**
+
+- `FloatingToolbarView` and `PencilSqueezeArchMenu` expose all three directly. Pen keeps ToolPenIcon. `ToolbarVectorIcons` draws the clip and ball for Ballpoint and split nib for Fountain with template tint. Model mappings are applePen → PencilKit pen, pen → monoline, fountain → fountainPen. Keep these raw values distinct. The pens continue sharing color and base width. The last selected pen still uses penStyle.
+- Tap the active pen again in the toolbar or use the zigzag style button. In the squeeze menu a second tap still opens sizes. Retired Nib Style and InkCalibrationHUD, including menu callbacks in NoteEditorView and VeritasCanvasPaneView. Keep calibration data used by guides and patterned ink. Dashed and dotted styles prompt for Solid to use the new controls.
+- ToolbarToolStyleState decodes missing nativeAdjustments as an empty dictionary, keyed by tool raw value. Each pen, Pencil and marker has its own stabilization and extra pressure from 0 to 100%. Reset restores zero for the active tool. Existing notes are untouched. Both panes pass the settings via CanvasEditorSharedHelpers to InkCanvasView. The practice canvas reads persisted settings.
+
+**Stroke behavior and limits**
+
+- Apple's PKInkingTool handles live ink. These sliders refine new solid PKStroke paths on lift. Both zero bypass reconstruction. Raising either slider can visibly change a just-finished stroke. Extra pressure needs a pressure-sensitive Pencil and positive force samples. Native brush pressure still works at zero extra pressure.
+- PencilKitWritingSurface snapshots the settings on tool down and records timestamped coalesced Pencil forces through the existing observer when enabled. PencilKitStrokeBridge interpolates by time and scales point sizes. NativeInkAdjustment limits width factors to 0.45–1.75 and smooths interior points with a displacement cap of 2.5 input points at full strength. Preserve point attributes, seed, mask and transform. Archive and editable geometry derive from the refined path. Only replace a changed batch when fully consumed and no refresh is pending. Watch for latency in long batches.
+- PDFAndExportManager allows variable-width Ballpoint segments. Highlighter vector export still uses a continuous path to avoid dark overlap seams, so pressure variation may differ there.
+
+**Verification remaining**
+
+1. Windows static checks found zero syntax errors across 13 edited or added Swift files and no stale HUD references. Run macOS CI, including `swift test --package-path Packages/VeritasKit` and the iPad build. NativeInkTests adds persistence, zero defaults, force bounds, repeated points, corner and jitter checks. Syntax checks do not type-check UIKit.
+2. On iPad check all three buttons, contrast, active underline, size re-tap in squeeze, and reachability at both dock orientations and narrow split widths. Check focus in left and right panes, plus single pane. Set different slider values, relaunch, verify persistence, then reset one tool independently.
+3. Compare zero vs high settings on quick strokes, light-to-heavy lines, dots and sharp turns. Check no unexpected lift change at zero. Test no-force input, dashed and dotted styles, hold-to-snap, quick eraser changes, lasso movement, undo/redo, pinch and pan, reopen and PDF export. Check Reading Mode portrait and landscape. Keep the earlier intermittent gesture issue open until hardware testing confirms recovery.
+
+### Previous follow-up to 31abdf4 — Apple Pen, live holds and intermittent gesture freezes
 
 **State** Local commits `548b3c8` (model, brush mapping, live path geometry and tests), `fafa001` (pen controls, snap timing, input lifecycle) and `c256c04` (projection cache and logging). Build a revision containing all three. The user's new request supersedes the earlier Calligraphy request. Keep Ballpoint and Fountain, replace the duplicate Calligraphy choice with Apple's Pen, recognize held shapes before lift and investigate intermittent unresponsive gestures.
 
