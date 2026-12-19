@@ -342,6 +342,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private var nativeDocumentID: UUID?
     // The Settings practice pad owns an in-memory index and no note.
     var practiceCommit: ((InkStroke) -> Void)?
+    var brushResponse = BrushResponse()
+    // Only populated during the synchronous hold-recognition callback.
+    var snappedInk: ShapeObject.SnappedInk?
 
     func updateWritingSurface(documentID: UUID) {
         let requested = renderer != nil && layoutMode != .textDocument

@@ -19,6 +19,32 @@ enum PencilKitStrokeBridge {
         UIColor(red: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: CGFloat(c.a))
     }
 
+    static func applying(_ response: BrushResponse, to stroke: PKStroke) -> PKStroke? {
+        guard response != BrushResponse(), stroke.path.count > 2 else { return nil }
+        let source = Array(stroke.path)
+        let samples = source.map {
+            BrushResponse.Sample(Vec2(Double($0.location.x), Double($0.location.y)),
+                                 time: $0.timeOffset, force: Double($0.force), width: Double($0.size.width))
+        }
+        let adjusted = response.adjusted(samples)
+        var changed = false
+        let points = source.enumerated().map { i, point -> PKStrokePoint in
+            let sample = adjusted[i]
+            guard sample.p != samples[i].p || abs(sample.width - samples[i].width) > 0.0001 else { return point }
+            changed = true
+            let factor = samples[i].width > 0 ? CGFloat(sample.width / samples[i].width) : 1
+            return PKStrokePoint(location: CGPoint(x: CGFloat(sample.p.x), y: CGFloat(sample.p.y)),
+                timeOffset: point.timeOffset,
+                size: CGSize(width: point.size.width * factor, height: point.size.height * factor),
+                opacity: point.opacity, force: point.force, azimuth: point.azimuth, altitude: point.altitude,
+                secondaryScale: point.secondaryScale)
+        }
+        guard changed else { return nil }
+        var result = stroke
+        result.path = PKStrokePath(controlPoints: points, creationDate: stroke.path.creationDate)
+        return result
+    }
+
     /// Evaluate the B-spline itself. Running this through LiveInkStrokeBuilder
     /// would filter and taper an already finished line a second time.
     static func convert(_ stroke: PKStroke, viewport: CanvasViewportTransform,

@@ -1999,6 +1999,7 @@ struct VeritasCanvasPaneView: View {
             activeColor: activeInkColor,
             activeColorMode: activeInkColorMode,
             activeBaseWidth: activeInkWidth,
+            brushResponse: styleState.brushResponses[activeTool.rawValue] ?? BrushResponse(),
             activeDashPattern: styleState.dashPattern,
             activeShapeKind: styleState.activeShapeKind,
             activeShapeHasStroke: styleState.shapeHasStroke,
@@ -2297,7 +2298,7 @@ struct VeritasCanvasPaneView: View {
                     }
                     didEraseMutateDocument = false
                 }
-                AppLogManager.shared.logSync(.info, category: "ERASE", "Erase gesture end mode=\(eraserMode.rawValue) shapes=\(document.shapes.count) masks=\(document.shapes.reduce(0) { $0 + $1.erasedPaths.count }) strokes=\(document.strokes.count)")
+                AppLogManager.shared.log(.info, category: "ERASE", "Erase gesture end mode=\(eraserMode.rawValue) shapes=\(document.shapes.count) strokes=\(document.strokes.count)")
                 hasPushedUndoInEraseGesture = false
             },
             onCancelEraseGesture: {

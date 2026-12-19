@@ -1812,12 +1812,10 @@ public struct NoteEditorView: View {
     }
 
     private func togglePencilEraser() {
-        if activeTool == .eraser {
-            activeTool = previousInkTool
-            showToast("Switched to \(previousInkTool.rawValue.capitalized)")
-        } else {
-            activeTool = .eraser
-            showToast("Eraser")
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            activeTool = activeTool == .eraser ? previousInkTool : .eraser
         }
     }
 

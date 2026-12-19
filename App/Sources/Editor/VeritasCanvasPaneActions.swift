@@ -465,7 +465,7 @@ extension VeritasCanvasPaneView {
         hasPushedImageMoveUndo = false
         directDraggedImageID = nil
         directImageDragDelta = .zero
-        if [.pen, .fountain, .pencil, .applePen, .highlighter].contains(newTool) {
+        if previousInkTool != newTool && [.pen, .fountain, .pencil, .applePen, .highlighter].contains(newTool) {
             previousInkTool = newTool
         }
         if newTool != .shapes {
@@ -480,7 +480,9 @@ extension VeritasCanvasPaneView {
             editingTextBoxID = nil
             selectedTextBoxID = nil
         }
-        if newTool != .lasso {
+        if newTool != .lasso && (hasLassoSelection || !lassoSelectionPolygon.isEmpty ||
+            lassoSelectionRect != .zero || lassoCombineMode != .replace ||
+            alignmentKeyObjectID != nil || committedLassoBoundsOverride != nil || lassoDragTranslationCanvas != .zero) {
             clearLassoSelection()
         }
         if newTool != .lasso && newTool != .shapes {
@@ -6994,6 +6996,7 @@ extension VeritasCanvasPaneView {
                 )
             }
             if var shape {
+                shape.snappedInk = inkHistoryLink.canvas?.snappedInk ?? ShapeObject.SnappedInk()
                 shape.authoredPaperDark = document.paperColor.isDarkPaper
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &shape,
@@ -7065,7 +7068,7 @@ extension VeritasCanvasPaneView {
             in: document.stickers,
             layoutMode: document.layoutMode
         )
-        let shape = ShapeObject(
+        var shape = ShapeObject(
             kind: .connector,
             rect: rect,
             strokeColor: color,
@@ -7080,6 +7083,7 @@ extension VeritasCanvasPaneView {
             parentStickerID: ownerSticker?.id,
             authoredPaperDark: document.paperColor.isDarkPaper
         )
+        shape.snappedInk = inkHistoryLink.canvas?.snappedInk ?? ShapeObject.SnappedInk()
         document.shapes.append(shape)
         selectedTextBoxID = nil
         selectedImageID = nil
@@ -7094,7 +7098,7 @@ extension VeritasCanvasPaneView {
         shapeRotateStartAngle = nil
         arrowDragStart = nil
         selectedShapeID = shape.id
-        AppLogManager.shared.logSync(.info, category: "SHAPE", "Hold-to-Snap committed line on page \(pageIndex + 1)")
+        AppLogManager.shared.log(.info, category: "SHAPE", "Hold-to-Snap committed line on page \(pageIndex + 1)")
         appendPageIfTouchedLastPage(pageIndex: pageIndex)
         document.modifiedAt = Date()
         onSaveDocument(document)
