@@ -11,24 +11,19 @@ enum NativeBrushWidths {
         Double(PKInkingTool(PencilKitStrokeBridge.inkType(kind), color: .black).width)
     }
 
-    static func choices(_ tool: ActiveEditorTool, quick: Bool = false) -> [Double] {
-        let kind = InkToolKind(rawValue: tool.rawValue) ?? .applePen
-        let limits = PencilKitStrokeBridge.inkType(kind).validWidthRange
-        let low = Double(limits.lowerBound), high = Double(limits.upperBound)
-        let normal = standard(kind)
-        if quick {
-            return [max(low, normal * 0.5), normal, min(high, normal * 2)]
-                .reduce(into: [Double]()) { if $0.last != $1 { $0.append($1) } }
-        }
-        // Reserve more choices for fine writing without exceeding native limits.
-        return (0..<12).map { i in
-            let fraction = Double(i) / 11
-            return low + (high - low) * fraction * fraction
-        }
+    static func range(_ tool: ActiveEditorTool) -> ClosedRange<Double> {
+        let limits = PencilKitStrokeBridge.inkType(InkToolKind(rawValue: tool.rawValue) ?? .applePen).validWidthRange
+        return Double(limits.lowerBound)...Double(limits.upperBound)
+    }
+
+    static var eraserRange: ClosedRange<Double> {
+        let limits = PKEraserTool.EraserType.fixedWidthBitmap.validWidthRange
+        return Double(limits.lowerBound) / 2...Double(limits.upperBound) / 2
     }
 }
 
 public struct ToolbarToolStyleState: Codable, Equatable {
+    var brushResponses: [String: BrushResponse] = [:]
     public var penStyle: InkToolKind = .applePen
     var selectedPenTool: ActiveEditorTool {
         switch penStyle {
@@ -130,7 +125,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case penStyle, penColor, penColorMode, penWidth, pencilColor, pencilColorMode, pencilWidth, highlighterColor, highlighterWidth
-        case dashPattern, ballpointWidth, fountainWidth
+        case dashPattern, ballpointWidth, fountainWidth, brushResponses
         case activeShapeKind, shapeHasStroke, shapeStrokeColor, shapeStrokeWidth, shapeFillOpacity, shapeFillColor
         case lassoBoxMode
         case tapeColor, tapeThickness, tapePattern
@@ -145,15 +140,21 @@ public struct ToolbarToolStyleState: Codable, Equatable {
         if penStyle == .calligraphy { penStyle = .applePen }
         penColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .penColor) ?? .black
         penColorMode = try c.decodeIfPresent(InkColorMode.self, forKey: .penColorMode) ?? .adaptive
-        let previousWidth = try c.decodeIfPresent(Double.self, forKey: .penWidth)
-        penWidth = previousWidth ?? NativeBrushWidths.standard(.applePen)
-        ballpointWidth = try c.decodeIfPresent(Double.self, forKey: .ballpointWidth) ?? previousWidth ?? NativeBrushWidths.standard(.pen)
-        fountainWidth = try c.decodeIfPresent(Double.self, forKey: .fountainWidth) ?? previousWidth ?? NativeBrushWidths.standard(.fountain)
+        let migrated = c.contains(.brushResponses)
+        brushResponses = try c.decodeIfPresent([String: BrushResponse].self, forKey: .brushResponses) ?? [:]
+        func width(_ key: CodingKeys, _ kind: InkToolKind) throws -> Double {
+            // Start with the native defaults once. Keep explicit slider changes thereafter.
+            if migrated, let saved = try c.decodeIfPresent(Double.self, forKey: key) { return saved }
+            return NativeBrushWidths.standard(kind)
+        }
+        penWidth = try width(.penWidth, .applePen)
+        ballpointWidth = try width(.ballpointWidth, .pen)
+        fountainWidth = try width(.fountainWidth, .fountain)
         pencilColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .pencilColor) ?? ColorRGBA(hex: "#2C2F36")
         pencilColorMode = try c.decodeIfPresent(InkColorMode.self, forKey: .pencilColorMode) ?? .adaptive
-        pencilWidth = try c.decodeIfPresent(Double.self, forKey: .pencilWidth) ?? NativeBrushWidths.standard(.pencil)
+        pencilWidth = try width(.pencilWidth, .pencil)
         highlighterColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .highlighterColor) ?? .highlighterYellow
-        highlighterWidth = try c.decodeIfPresent(Double.self, forKey: .highlighterWidth) ?? NativeBrushWidths.standard(.highlighter)
+        highlighterWidth = try width(.highlighterWidth, .highlighter)
         dashPattern = try c.decodeIfPresent(InkDashPattern.self, forKey: .dashPattern) ?? .solid
         activeShapeKind = try c.decodeIfPresent(GeometricShapeKind.self, forKey: .activeShapeKind) ?? .rectangle
         shapeHasStroke = try c.decodeIfPresent(Bool.self, forKey: .shapeHasStroke) ?? true
@@ -210,10 +211,12 @@ public extension ToolbarToolStyleState {
         EraserMode(rawValue: UserDefaults.standard.string(forKey: persistedEraserModeKey) ?? "") ?? .partial
     }
 
-    /// Restores the last-used eraser radius (falls back to 14pt).
+    /// The native bitmap width is a diameter. Veritas stores the radius.
     static func loadPersistedEraserRadius() -> Double {
         let radius = UserDefaults.standard.double(forKey: persistedEraserRadiusKey)
-        return radius > 0 ? radius : 14.0
+        let limits = NativeBrushWidths.eraserRange
+        let value = radius > 0 ? radius : Double(PKEraserTool(.fixedWidthBitmap).width) / 2
+        return min(limits.upperBound, max(limits.lowerBound, value))
     }
 
     static func persistEraserMode(_ mode: EraserMode) {
@@ -291,8 +294,6 @@ public struct FloatingToolbarView: View {
 
     @State private var showInkStylePopover = false
     @State private var editingPen: ActiveEditorTool?
-    @State private var showAllWidths = false
-    @State private var showAllEraserWidths = false
     @State private var showAllTapeWidths = false
     @State private var showAllPointerWidths = false
     @State private var showShapeStrokePopover = false
@@ -471,6 +472,9 @@ public struct FloatingToolbarView: View {
             }
         }
         .onChange(of: activeTool) { _, _ in
+            editingPen = nil
+            showInkStylePopover = false
+            showBrushWidth = false
             // Picking any other tool dismisses the alignment sub-bar so the
             // regular tool sub-tray (swatches, widths, …) takes its slot back.
             if showAlignmentBar {
@@ -633,13 +637,8 @@ public struct FloatingToolbarView: View {
         penButton(.pen, icon: .ballpoint)
         penButton(.fountain, icon: .fountain)
 
-        toolButton(.pencil, icon: .pencil, underline: Color(rgba: displayActiveInkColor(styleState.pencilColor)), isActive: activeTool == .pencil) {
-            activeTool = .pencil
-        }
-
-        toolButton(.highlighter, icon: .highlighter, underline: Color(rgba: styleState.highlighterColor), isActive: activeTool == .highlighter) {
-            activeTool = .highlighter
-        }
+        penButton(.pencil, icon: .pencil)
+        penButton(.highlighter, icon: .highlighter)
 
         toolButton(.eraser, icon: .eraser, underline: Color.pink, isActive: activeTool == .eraser) {
             activeTool = .eraser
@@ -780,7 +779,6 @@ public struct FloatingToolbarView: View {
                     colors: styleState.quickPenColors,
                     selectedColor: $styleState.penColor,
                     selectedWidth: brushWidth,
-                    sizes: NativeBrushWidths.choices(activeTool, quick: true),
                     showStyleSelector: true
                 )
             case .pencil:
@@ -789,7 +787,6 @@ public struct FloatingToolbarView: View {
                     colors: styleState.quickPenColors,
                     selectedColor: $styleState.pencilColor,
                     selectedWidth: brushWidth,
-                    sizes: NativeBrushWidths.choices(activeTool, quick: true),
                     showStyleSelector: true
                 )
             case .highlighter:
@@ -798,7 +795,6 @@ public struct FloatingToolbarView: View {
                     colors: styleState.quickHighlighterColors,
                     selectedColor: $styleState.highlighterColor,
                     selectedWidth: brushWidth,
-                    sizes: NativeBrushWidths.choices(activeTool, quick: true),
                     showStyleSelector: true
                 )
             case .eraser:
@@ -1258,7 +1254,6 @@ public struct FloatingToolbarView: View {
         colors: [ColorRGBA],
         selectedColor: Binding<ColorRGBA>,
         selectedWidth: Binding<Double>,
-        sizes: [Double],
         showStyleSelector: Bool
     ) -> some View {
         adaptiveStack(spacing: 8) {
@@ -1305,38 +1300,7 @@ public struct FloatingToolbarView: View {
                 Divider().frame(height: 22).overlay(palette.pillBorder)
             }
 
-            // 3 Quick Nib Size Dots + tap selected dot for 12-dot size strip
-            ForEach(Array(sizes.enumerated()), id: \.offset) { idx, w in
-                let isSelected = abs(selectedWidth.wrappedValue - w) < 0.001
-                let dotDiameter = CGFloat(6 + idx * 4)
-                Button {
-                    if isSelected {
-                        showAllWidths.toggle()
-                    } else {
-                        selectedWidth.wrappedValue = w
-                    }
-                } label: {
-                    ZStack {
-                        if isSelected {
-                            Circle()
-                                .stroke(Color(rgba: displayActiveInkColor(selectedColor.wrappedValue)), lineWidth: 2)
-                                .frame(width: 26, height: 26)
-                        }
-                        Circle()
-                            .fill(palette.pillIcon)
-                            .frame(width: dotDiameter, height: dotDiameter)
-                    }
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: Binding(
-                    get: { showAllWidths && isSelected },
-                    set: { if !$0 { showAllWidths = false } }
-                )) {
-                    twelveDotWidthStripPopover(selectedWidth: selectedWidth)
-                }
-            }
+            widthControl(selectedWidth, range: NativeBrushWidths.range(activeTool), label: "Width")
 
             if showStyleSelector {
                 if isVerticalDock {
@@ -1373,60 +1337,8 @@ public struct FloatingToolbarView: View {
 
     private var eraserSubTray: some View {
         adaptiveStack(spacing: 8) {
-            ForEach(Array([8.0, 14.0, 24.0].enumerated()), id: \.offset) { idx, radius in
-                let isSelected = abs(eraserRadius - radius) < 1.5
-                let dotDiameter = CGFloat(6 + idx * 5)
-                Button {
-                    if isSelected {
-                        showAllEraserWidths.toggle()
-                    } else {
-                        eraserRadius = radius
-                    }
-                } label: {
-                    ZStack {
-                        if isSelected {
-                            Circle()
-                                .stroke(palette.accentBlue, lineWidth: 2)
-                                .frame(width: 26, height: 26)
-                        }
-                        Circle()
-                            .fill(palette.pillIcon)
-                            .frame(width: dotDiameter, height: dotDiameter)
-                    }
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: Binding(
-                    get: { showAllEraserWidths && isSelected },
-                    set: { if !$0 { showAllEraserWidths = false } }
-                )) {
-                    twelveSizeStripPopover(
-                        sizes: InkCalibrationPreset.veritasEraserRadii,
-                        selectedValue: $eraserRadius,
-                        onClose: { showAllEraserWidths = false }
-                    )
-                }
-            }
-
-            if !([8.0, 14.0, 24.0].contains { abs($0 - eraserRadius) < 1.5 }) {
-                Button {
-                    showAllEraserWidths.toggle()
-                } label: {
-                    Text("\(Int(eraserRadius.rounded()))")
-                        .font(.caption2.monospacedDigit().weight(.bold))
-                        .foregroundStyle(palette.accentBlue)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().stroke(palette.accentBlue, lineWidth: 2))
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $showAllEraserWidths) {
-                    twelveSizeStripPopover(
-                        sizes: InkCalibrationPreset.veritasEraserRadii,
-                        selectedValue: $eraserRadius,
-                        onClose: { showAllEraserWidths = false }
-                    )
-                }
+            if eraserMode == .partial {
+                widthControl($eraserRadius, range: NativeBrushWidths.eraserRange, label: "Radius")
             }
 
             if isVerticalDock {
@@ -1872,7 +1784,9 @@ public struct FloatingToolbarView: View {
             Divider()
             if styleState.dashPattern == .solid, let kind = InkToolKind(rawValue: activeTool.rawValue) {
                 let type = PencilKitStrokeBridge.inkType(kind)
-                NativeInkControls(title: activeTool.tooltipName, type: type, width: brushWidth)
+                NativeInkControls(title: activeTool.tooltipName, type: type, width: brushWidth,
+                    response: Binding(get: { styleState.brushResponses[kind.rawValue] ?? BrushResponse() },
+                                      set: { styleState.brushResponses[kind.rawValue] = $0 }))
             } else {
                 Text("Select Solid to write with PencilKit. Dashed and dotted lines use Veritas geometry.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -1898,13 +1812,24 @@ public struct FloatingToolbarView: View {
     }
 
 
-    private func twelveDotWidthStripPopover(selectedWidth: Binding<Double>) -> some View {
-        twelveSizeStripPopover(
-            sizes: NativeBrushWidths.choices(activeTool),
-            selectedValue: selectedWidth,
-            onClose: { showAllWidths = false }
-        )
+    @ViewBuilder
+    private func widthControl(_ value: Binding<Double>, range: ClosedRange<Double>, label: String) -> some View {
+        if isVerticalDock {
+            Button {
+                showBrushWidth.toggle()
+            } label: {
+                Text(value.wrappedValue, format: .number.precision(.fractionLength(2)))
+                    .font(.caption2.monospacedDigit()).frame(width: 42, height: 36)
+            }
+            .popover(isPresented: $showBrushWidth) {
+                BrushWidthSlider(value: value, range: range, label: label).padding().frame(width: 260)
+            }
+        } else {
+            BrushWidthSlider(value: value, range: range, label: label).frame(width: 155)
+        }
     }
+
+    @State private var showBrushWidth = false
 
     private func twelveSizeStripPopover(
         sizes: [Double],
@@ -2197,13 +2122,15 @@ public struct FloatingToolbarView: View {
 
     private func penButton(_ pen: InkToolKind, icon: ToolbarVectorIcon) -> some View {
         let tool = ActiveEditorTool(rawValue: pen.rawValue) ?? .applePen
-        return toolButton(tool, icon: icon, underline: Color(rgba: displayActiveInkColor(styleState.penColor)),
+        let color = pen == .highlighter ? styleState.highlighterColor :
+            displayActiveInkColor(pen == .pencil ? styleState.pencilColor : styleState.penColor)
+        return toolButton(tool, icon: icon, underline: Color(rgba: color),
                           isActive: activeTool == tool) {
             if activeTool == tool {
                 editingPen = tool
                 return
             }
-            styleState.penStyle = pen
+            if pen != .pencil && pen != .highlighter { styleState.penStyle = pen }
             activeTool = tool
         }
         .popover(isPresented: Binding(
@@ -2602,33 +2529,56 @@ public struct FloatingToolbarView: View {
     }
 }
 
+struct BrushWidthSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let label: String
+    var body: some View {
+        HStack(spacing: 5) {
+            Slider(value: Binding(get: { min(range.upperBound, max(range.lowerBound, value)) },
+                                  set: { value = $0 }), in: range)
+                .accessibilityLabel(Text(label))
+            Text(String(format: "%.2f pt", value)).font(.caption.monospacedDigit()).fixedSize()
+        }
+    }
+}
+
 private struct NativeInkControls: View {
     let title: String
     let type: PKInkingTool.InkType
     @Binding var width: Double
-
-    private var response: String {
-        switch type {
-        case .monoline: return "Ballpoint uses Monoline for even lines. Choose Pen or Fountain for variable strokes."
-        case .marker: return "PencilKit controls the marker tip. Use width and tilt for broader highlights."
-        case .pencil: return "Try light and firm strokes, then tilt the Pencil for shading."
-        default: return "PencilKit responds as you write. Try light and firm strokes with a pressure-sensitive Apple Pencil."
-        }
-    }
+    @Binding var response: BrushResponse
 
     var body: some View {
         let range = type.validWidthRange
-        let low = Double(range.lowerBound), high = Double(range.upperBound)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text(title).font(.headline)
                 Spacer()
-                Button("Default width") { width = Double(PKInkingTool(type, color: .black).width) }
+                Button("Reset") {
+                    width = Double(PKInkingTool(type, color: .black).width)
+                    response = BrushResponse()
+                }
             }
-            Slider(value: Binding(get: { min(high, max(low, width)) }, set: { width = $0 }), in: low...high)
-                .accessibilityLabel("Base width")
-            Text(response).font(.footnote).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text("Width")
+            BrushWidthSlider(value: $width, range: Double(range.lowerBound)...Double(range.upperBound), label: "Width")
+            Toggle("Width follows speed", isOn: $response.speedWidth)
+            adjustment("Pressure", $response.pressure, maximum: 2)
+            adjustment("Stabilization", $response.stabilization, maximum: 1)
+            Text("100% pressure keeps the brush’s response. Adjustments use recorded PencilKit data on lift. Brushes with constant width may show no change.")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+            .font(.subheadline)
+    }
+
+    private func adjustment(_ title: String, _ value: Binding<Double>, maximum: Double) -> some View {
+        VStack(spacing: 2) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(value.wrappedValue, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+            }
+            Slider(value: value, in: 0...maximum, step: 0.01).accessibilityLabel(Text(title))
         }
     }
 }

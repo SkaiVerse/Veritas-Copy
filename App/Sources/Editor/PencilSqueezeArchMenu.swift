@@ -373,25 +373,11 @@ public struct PencilSqueezeArchMenu: View {
             .buttonStyle(.plain)
             .position(x: pt.x, y: pt.y)
         } else {
-            // Ink / Eraser Size circle (opens in-place 12-option Sizes arc!)
-            let dotDiameter = currentSizeDotDiameter(scale: scale)
             Button {
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .sizes }
+                archMode = .sizes
             } label: {
-                ZStack {
-                    Circle()
-                        .fill(palette.isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.08))
-                        .frame(width: d, height: d)
-                        .overlay(
-                            Circle()
-                                .stroke(palette.isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.22), lineWidth: 1.1)
-                        )
-                    Circle()
-                        .fill(palette.pillIcon)
-                        .frame(width: dotDiameter, height: dotDiameter)
-                }
-                .frame(width: 40 * scale, height: 40 * scale)
-                .contentShape(Circle())
+                Image(systemName: "slider.horizontal.3").foregroundStyle(palette.pillIcon)
+                    .frame(width: 40 * scale, height: 40 * scale).contentShape(Circle())
             }
             .buttonStyle(.plain)
             .position(x: pt.x, y: pt.y)
@@ -409,67 +395,19 @@ public struct PencilSqueezeArchMenu: View {
         startDeg: Double,
         endDeg: Double
     ) -> some View {
-        let sizes = activeTool == .eraser
-            ? InkCalibrationPreset.veritasEraserRadii
-            : NativeBrushWidths.choices(activeTool)
-        let binding = activeTool == .eraser ? $eraserRadius : activeWidthBinding
-        let totalSlots = sizes.count + 1 // Active tool / back button + 12 sizes along the curved arch
-        let stepDeg = (endDeg - startDeg) / Double(max(1, totalSlots - 1))
-
-        ArchRadialDividerShape(
-            center: center,
-            radius: radius,
-            halfBand: halfBand,
-            anglesDeg: [startDeg + stepDeg * 0.58]
-        )
-        .stroke(palette.pillBorder.opacity(0.9), lineWidth: 1.0)
-        .allowsHitTesting(false)
-
-        // Leftmost back slot shows return arrow; re-tapping returns to all tools
-        let backPt = slotPosition(angleDeg: startDeg, center: center, radius: radius)
-        Button {
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .tools }
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(palette.accentBlue.opacity(0.20))
-                    .overlay(Circle().stroke(palette.accentBlue.opacity(0.85), lineWidth: 1.4))
-                    .frame(width: 30 * scale, height: 30 * scale)
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14.5 * scale, weight: .semibold))
-                    .foregroundStyle(palette.accentBlue)
+        let eraser = activeTool == .eraser
+        let value = eraser ? $eraserRadius : activeWidthBinding
+        let limits = eraser ? NativeBrushWidths.eraserRange : NativeBrushWidths.range(activeTool)
+        HStack {
+            Button { archMode = .tools } label: {
+                Image(systemName: "chevron.left").frame(width: 32, height: 36)
             }
-            .frame(width: 34 * scale, height: 34 * scale)
-            .contentShape(Circle())
+            BrushWidthSlider(value: value, range: limits, label: eraser ? "Radius" : "Width")
         }
-        .buttonStyle(.plain)
-        .position(x: backPt.x, y: backPt.y)
-
-        ForEach(Array(sizes.enumerated()), id: \.offset) { idx, w in
-            let ang = startDeg + stepDeg * Double(idx + 1)
-            let pt = slotPosition(angleDeg: ang, center: center, radius: radius)
-            let isSelected = abs(binding.wrappedValue - w) < (activeTool == .eraser ? 1.0 : 0.001)
-            let dotDiameter = CGFloat(3.2 + Double(idx) * 1.45) * scale
-            Button {
-                binding.wrappedValue = w
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .tools }
-            } label: {
-                ZStack {
-                    if isSelected {
-                        Circle()
-                            .stroke(palette.accentBlue, lineWidth: 2.0)
-                            .frame(width: 24 * scale, height: 24 * scale)
-                    }
-                    Circle()
-                        .fill(palette.pillIcon)
-                        .frame(width: dotDiameter, height: dotDiameter)
-                }
-                .frame(width: 28 * scale, height: 28 * scale)
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .position(x: pt.x, y: pt.y)
-        }
+        .padding(.horizontal, 10)
+        .frame(width: min(275, containerSize.width - 12), height: 52)
+        .background(.regularMaterial, in: Capsule())
+        .position(x: min(max(140, center.x), max(140, containerSize.width - 140)), y: center.y - radius)
     }
 
     @ViewBuilder
@@ -704,16 +642,6 @@ public struct PencilSqueezeArchMenu: View {
 
     private func colorsMatch(_ a: ColorRGBA, _ b: ColorRGBA) -> Bool {
         abs(a.r - b.r) < 0.04 && abs(a.g - b.g) < 0.04 && abs(a.b - b.b) < 0.04
-    }
-
-    private func currentSizeDotDiameter(scale: CGFloat) -> CGFloat {
-        if activeTool == .eraser {
-            let norm = min(max((eraserRadius - 4.0) / 42.0, 0.0), 1.0)
-            return CGFloat(7.0 + norm * 11.0) * scale
-        }
-        let w = activeWidthBinding.wrappedValue
-        let norm = min(max((w - 1.1) / 22.8, 0.0), 1.0)
-        return CGFloat(6.5 + norm * 11.5) * scale
     }
 
     private func clampedArcCenter(radius: CGFloat, halfBand: CGFloat, startAngleDeg: Double, endAngleDeg: Double) -> CGPoint {
