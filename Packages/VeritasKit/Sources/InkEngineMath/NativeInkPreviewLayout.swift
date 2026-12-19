@@ -2,6 +2,26 @@ import Foundation
 import CoreGraphics
 import DocumentModel
 
+/// Reconcile the pieces returned by PencilKit with the installed drawing.
+/// An ambiguous piece protects only its possible parents. Other missing
+/// originals still represent real deletions.
+public struct NativeEraseMatches {
+    public private(set) var survivors: [Date: [Int]] = [:]
+    public private(set) var protected = Set<Date>()
+    public private(set) var unmatched = 0
+
+    public init() {}
+
+    public mutating func record(_ piece: Int, candidates: [Date], uncertainParents: [Date] = []) {
+        if candidates.count == 1, let parent = candidates.first {
+            survivors[parent, default: []].append(piece)
+        } else {
+            protected.formUnion(candidates.isEmpty ? uncertainParents : candidates)
+            unmatched += 1
+        }
+    }
+}
+
 /// Decide which layer owns previously committed ink. A pen canvas only
 /// contains strokes made since the last document redraw, in one viewport.
 public enum NativeInkPresentation: Equatable, Sendable {
