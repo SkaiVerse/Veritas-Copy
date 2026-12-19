@@ -9,7 +9,7 @@ struct HandwritingPractice: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tool: InkToolKind = .applePen
     @State private var width = NativeBrushWidths.standard(.applePen)
-    @State private var radius = 8.0
+    @State private var radius = ToolbarToolStyleState.loadPersistedEraserRadius()
     @State private var reading = ""
     @State private var erasing = false
     @State private var eraseMode: EraserMode = .partial
@@ -43,14 +43,14 @@ struct HandwritingPractice: View {
                     }
                     Text(erasing ? "Radius" : "Width")
                     if erasing {
-                        Slider(value: $radius, in: 1...20, step: 0.5)
+                        Slider(value: $radius, in: NativeBrushWidths.eraserRange, step: 0.5)
                     } else {
                         let limits = PencilKitStrokeBridge.inkType(tool).validWidthRange
                         Slider(value: $width, in: Double(limits.lowerBound)...Double(limits.upperBound))
                     }
                     Text(erasing ? radius : width, format: .number.precision(.fractionLength(1))).monospacedDigit()
                 }
-                PracticeCanvas(tool: tool, width: erasing ? radius : width, eraser: erasing ? eraseMode : nil,
+                PracticeCanvas(tool: tool, width: width, radius: radius, eraser: erasing ? eraseMode : nil,
                                reading: $reading)
                     .background(Color.white)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -73,6 +73,7 @@ struct HandwritingPractice: View {
 private struct PracticeCanvas: UIViewRepresentable {
     let tool: InkToolKind
     let width: Double
+    let radius: Double
     let eraser: EraserMode?
     @Binding var reading: String
 
@@ -118,7 +119,7 @@ private struct PracticeCanvas: UIViewRepresentable {
     func updateUIView(_ view: InkCanvasView, context: Context) {
         view.activeTool = eraser == nil ? (ActiveEditorTool(rawValue: tool.rawValue) ?? .pen) : .eraser
         view.eraserMode = eraser ?? .partial
-        view.eraserRadius = width
+        view.eraserRadius = radius
         view.activeColor = tool == .highlighter ? ColorRGBA(hex: "#E59B18").withAlpha(0.45) : .black
         view.activeBaseWidth = width
         view.brushResponse = ToolbarToolStyleState.loadPersisted().brushResponses[tool.rawValue] ?? BrushResponse()

@@ -17,8 +17,7 @@ enum NativeBrushWidths {
     }
 
     static var eraserRange: ClosedRange<Double> {
-        let limits = PKEraserTool.EraserType.fixedWidthBitmap.validWidthRange
-        return Double(limits.lowerBound) / 2...Double(limits.upperBound) / 2
+        3...80
     }
 }
 
@@ -185,7 +184,7 @@ public extension ToolbarToolStyleState {
     /// carry across different notes/canvases and app sessions.
     static var persistedToolStyleKey: String { "com.veritas.toolbarToolStyleState.v1" }
     static var persistedEraserModeKey: String { "com.veritas.toolbarEraserMode.v1" }
-    static var persistedEraserRadiusKey: String { "com.veritas.toolbarEraserRadius.v1" }
+    static var persistedEraserRadiusKey: String { "com.veritas.toolbarEraserRadius.screen.v2" }
     static var persistedEraserTiltToSizeKey: String { "com.veritas.toolbarEraserTiltToSize.v1" }
     static var persistedInsertSpaceAxisKey: String { "com.veritas.insertSpaceAxis.v1" }
 
@@ -215,7 +214,8 @@ public extension ToolbarToolStyleState {
     static func loadPersistedEraserRadius() -> Double {
         let radius = UserDefaults.standard.double(forKey: persistedEraserRadiusKey)
         let limits = NativeBrushWidths.eraserRange
-        let value = radius > 0 ? radius : Double(PKEraserTool(.fixedWidthBitmap).width) / 2
+        let oldRadius = UserDefaults.standard.double(forKey: "com.veritas.toolbarEraserRadius.v1")
+        let value = radius > 0 ? radius : max(24, oldRadius)
         return min(limits.upperBound, max(limits.lowerBound, value))
     }
 
@@ -763,7 +763,8 @@ public struct FloatingToolbarView: View {
         case .fountain: return $styleState.fountainWidth
         case .pencil: return $styleState.pencilWidth
         case .highlighter: return $styleState.highlighterWidth
-        default: return $styleState.penWidth
+        case .applePen: return $styleState.penWidth
+        default: return .constant(0)
         }
     }
 
@@ -1301,6 +1302,7 @@ public struct FloatingToolbarView: View {
             }
 
             widthControl(selectedWidth, range: NativeBrushWidths.range(activeTool), label: "Width")
+                .id(activeTool.rawValue)
 
             if showStyleSelector {
                 if isVerticalDock {
@@ -1339,6 +1341,7 @@ public struct FloatingToolbarView: View {
         adaptiveStack(spacing: 8) {
             if eraserMode == .partial {
                 widthControl($eraserRadius, range: NativeBrushWidths.eraserRange, label: "Radius")
+                    .id("eraser-radius")
             }
 
             if isVerticalDock {
@@ -2533,12 +2536,19 @@ struct BrushWidthSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     let label: String
+    @State private var draft: Double?
     var body: some View {
+        let shown = draft ?? min(range.upperBound, max(range.lowerBound, value))
         HStack(spacing: 5) {
-            Slider(value: Binding(get: { min(range.upperBound, max(range.lowerBound, value)) },
-                                  set: { value = $0 }), in: range)
+            Slider(value: Binding(get: { draft ?? shown }, set: { draft = $0 }), in: range,
+                   onEditingChanged: { dragging in
+                       if !dragging, let next = draft {
+                           value = next
+                           draft = nil
+                       }
+                   })
                 .accessibilityLabel(Text(label))
-            Text(String(format: "%.2f pt", value)).font(.caption.monospacedDigit()).fixedSize()
+            Text(String(format: "%.2f pt", shown)).font(.caption.monospacedDigit()).fixedSize()
         }
     }
 }
@@ -2563,22 +2573,33 @@ private struct NativeInkControls: View {
             Text("Width")
             BrushWidthSlider(value: $width, range: Double(range.lowerBound)...Double(range.upperBound), label: "Width")
             Toggle("Width follows speed", isOn: $response.speedWidth)
-            adjustment("Pressure", $response.pressure, maximum: 2)
-            adjustment("Stabilization", $response.stabilization, maximum: 1)
-            Text("100% pressure keeps the brush’s response. Adjustments use recorded PencilKit data on lift. Brushes with constant width may show no change.")
+            BrushPercentSlider(title: "Pressure", value: $response.pressure)
+            BrushPercentSlider(title: "Stabilization", value: $response.stabilization)
+            Text("100% keeps PencilKit’s pressure response. 0% fixes the finished stroke at the selected width. Adjustments apply after writing.")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-            .font(.subheadline)
+        .font(.subheadline)
     }
+}
 
-    private func adjustment(_ title: String, _ value: Binding<Double>, maximum: Double) -> some View {
+private struct BrushPercentSlider: View {
+    let title: String
+    @Binding var value: Double
+    @State private var draft: Double?
+    var body: some View {
         VStack(spacing: 2) {
             HStack {
                 Text(title)
                 Spacer()
-                Text(value.wrappedValue, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+                Text(draft ?? value, format: .percent.precision(.fractionLength(0))).monospacedDigit()
             }
-            Slider(value: value, in: 0...maximum, step: 0.01).accessibilityLabel(Text(title))
+            Slider(value: Binding(get: { draft ?? value }, set: { draft = $0 }),
+                   in: 0...1, step: 0.01, onEditingChanged: { dragging in
+                       if !dragging, let next = draft {
+                           value = next
+                           draft = nil
+                       }
+                   }).accessibilityLabel(Text(title))
         }
     }
 }

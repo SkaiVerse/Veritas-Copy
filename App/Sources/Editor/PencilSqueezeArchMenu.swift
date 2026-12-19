@@ -403,6 +403,7 @@ public struct PencilSqueezeArchMenu: View {
                 Image(systemName: "chevron.left").frame(width: 32, height: 36)
             }
             BrushWidthSlider(value: value, range: limits, label: eraser ? "Radius" : "Width")
+                .id(activeTool.rawValue)
         }
         .padding(.horizontal, 10)
         .frame(width: min(275, containerSize.width - 12), height: 52)
@@ -617,7 +618,8 @@ public struct PencilSqueezeArchMenu: View {
         case .fountain: return $styleState.fountainWidth
         case .pencil: return $styleState.pencilWidth
         case .highlighter: return $styleState.highlighterWidth
-        default: return $styleState.penWidth
+        case .applePen: return $styleState.penWidth
+        default: return .constant(0)
         }
     }
 
