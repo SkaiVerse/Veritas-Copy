@@ -214,8 +214,10 @@ public struct RectD: Codable, Hashable, Sendable {
 
 public enum InkToolKind: String, Codable, CaseIterable, Sendable {
     case pen
+    case applePen
     case fountain
     case pencil
+    // Kept for strokes authored with the retired nib.
     case calligraphy
     case highlighter
 

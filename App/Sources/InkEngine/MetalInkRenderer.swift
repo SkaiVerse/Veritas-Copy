@@ -1040,7 +1040,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
         let finalA = (alphaOverride ?? Float(displayColor.a)) * alphaMultiplier
         let kindVal: Float
         switch tool {
-        case .pen: kindVal = 0
+        case .pen, .applePen: kindVal = 0
         case .fountain: kindVal = 1
         case .pencil: kindVal = 2
         case .calligraphy: kindVal = 3

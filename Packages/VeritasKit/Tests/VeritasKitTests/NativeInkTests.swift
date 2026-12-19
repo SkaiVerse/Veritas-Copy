@@ -5,6 +5,40 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testApplePenIsDistinctFromBallpointAndLegacyCalligraphy() throws {
+        let stroke = InkStroke(tool: .applePen, segments: [])
+        let data = try JSONEncoder().encode(stroke)
+        XCTAssertEqual(try JSONDecoder().decode(InkStroke.self, from: data).tool, .applePen)
+        XCTAssertEqual(InkToolKind(rawValue: "pen"), .pen)
+        XCTAssertEqual(InkToolKind(rawValue: "calligraphy"), .calligraphy)
+    }
+
+    func testLiveHoldUsesClampedPathBeforePencilKitCommits() throws {
+        let template = InkStroke(tool: .applePen, baseWidth: 4, pageIndex: 2, segments: [])
+        let sheet = RectD(x: 0, y: 0, width: 100, height: 100)
+        let line = try XCTUnwrap(HoldToSnapRecognizer.liveCandidate(
+            points: [Vec2(10, 20), Vec2(30, 20), Vec2(70, 20), Vec2(105, 20)],
+            template: template, clip: sheet))
+        XCTAssertEqual(line.pageIndex, 2)
+        XCTAssertEqual(line.tool, .applePen)
+        guard case .line(let start, let end)? = HoldToSnapRecognizer.recognize(stroke: line) else {
+            return XCTFail("Expected a straight line during the hold")
+        }
+        XCTAssertEqual(start, Vec2(10, 20))
+        XCTAssertEqual(end, Vec2(100, 20))
+        let loop = (0...64).map { index -> Vec2 in
+            let angle = Double(index) * Double.pi / 32
+            return Vec2(50 + 35 * cos(angle), 50 + 35 * sin(angle))
+        }
+        let circle = try XCTUnwrap(HoldToSnapRecognizer.liveCandidate(
+            points: loop, template: template, clip: sheet))
+        guard case .circle? = HoldToSnapRecognizer.recognize(stroke: circle) else {
+            return XCTFail("Expected a circle during the hold")
+        }
+        XCTAssertNil(HoldToSnapRecognizer.liveCandidate(
+            points: [Vec2(1, 1), Vec2(2, 1), Vec2(3, 1), Vec2(4, 1)], template: template, clip: nil))
+    }
+
     func testPenPinchReleaseKeepsDocumentInkAndDiscardsOldScreenPixels() {
         let pen = NativeInkPresentation(inputEnabled: true, eraser: false, navigating: false)
         let pinch = NativeInkPresentation(inputEnabled: true, eraser: false, navigating: true)

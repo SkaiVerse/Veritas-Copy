@@ -17,7 +17,7 @@ public enum InkWidthPhysics {
         preset: InkCalibrationPreset
     ) -> Double {
         switch tool {
-        case .pen:
+        case .pen, .applePen:
             // Ballpoint: uniform line width
             return baseWidth
 
@@ -1621,6 +1621,24 @@ public enum StrokeTessellator {
 // MARK: - Hold-to-Snap Geometric Shape Recognizer
 
 public enum HoldToSnapRecognizer {
+    /// Recognition only. PencilKit owns the actual stroke until a hold succeeds.
+    public static func liveCandidate(points: [Vec2], template: InkStroke, clip: RectD?) -> InkStroke? {
+        guard points.count >= 4 else { return nil }
+        let path = points.map { point -> Vec2 in
+            guard let clip else { return point }
+            return Vec2(min(clip.maxX, max(clip.minX, point.x)),
+                        min(clip.maxY, max(clip.minY, point.y)))
+        }
+        var stroke = template
+        stroke.segments = zip(path, path.dropFirst()).map { start, end in
+            let third = (end - start) * (1.0 / 3.0)
+            return CubicInkSegment(p0: start, cp1: start + third, cp2: end - third, p1: end,
+                                   width0: template.baseWidth, width1: template.baseWidth)
+        }
+        stroke.recomputeBounds()
+        return StrokeTessellator.approximateArcLength(of: stroke.segments) >= 30 ? stroke : nil
+    }
+
     public enum RecognizedShape: Sendable {
         case line(start: Vec2, end: Vec2)
         case arrow(start: Vec2, end: Vec2, controlPoint: Vec2?)

@@ -8,6 +8,7 @@ enum PencilKitStrokeBridge {
     static func inkType(_ kind: InkToolKind) -> PKInkingTool.InkType {
         switch kind {
         case .pen: return .monoline
+        case .applePen: return .pen
         case .fountain, .calligraphy: return .fountainPen
         case .pencil: return .pencil
         case .highlighter: return .marker
