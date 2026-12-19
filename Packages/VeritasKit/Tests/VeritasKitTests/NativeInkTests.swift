@@ -5,6 +5,44 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testNativeAdjustmentDefaultsAndPersistence() throws {
+        let defaults = NativeInkAdjustment()
+        XCTAssertFalse(defaults.enabled)
+        XCTAssertEqual(defaults.widthMultiplier(force: 3), 1)
+        let samples = [Vec2(0, 0), Vec2(4, 1), Vec2(8, 0)]
+        XCTAssertEqual(defaults.stabilized(samples), samples)
+        let settings = ["applePen": NativeInkAdjustment(stabilization: 0.8, pressure: 0.4)]
+        let data = try JSONEncoder().encode(settings)
+        XCTAssertEqual(try JSONDecoder().decode([String: NativeInkAdjustment].self, from: data), settings)
+    }
+
+    func testExtraPressureIsBoundedAndNeutralAtNormalForce() {
+        let settings = NativeInkAdjustment(pressure: 1)
+        XCTAssertEqual(settings.widthMultiplier(force: -1), 1)
+        XCTAssertEqual(settings.widthMultiplier(force: .nan), 1)
+        XCTAssertEqual(settings.widthMultiplier(force: 0), 0.45, accuracy: 0.0001)
+        XCTAssertLessThan(settings.widthMultiplier(force: 0.5), 1)
+        XCTAssertEqual(settings.widthMultiplier(force: 1), 1)
+        XCTAssertGreaterThan(settings.widthMultiplier(force: 2), 1)
+        XCTAssertEqual(settings.widthMultiplier(force: 20), 1.75)
+    }
+
+    func testStabilizationPreservesCornersAndLimitsMovement() {
+        let settings = NativeInkAdjustment(stabilization: 1)
+        let corner = [Vec2(0, 0), Vec2(5, 0), Vec2(5, 5)]
+        XCTAssertEqual(settings.stabilized(corner), corner)
+        let repeated = [Vec2(0, 0), Vec2(0, 0), Vec2(5, 5)]
+        XCTAssertEqual(settings.stabilized(repeated), repeated)
+        for height in [1.0, 15.0] {
+            let input = [Vec2(0, 0), Vec2(4 * height, height), Vec2(8 * height, 0)]
+            let output = settings.stabilized(input)
+            XCTAssertEqual(output.first, input.first)
+            XCTAssertEqual(output.last, input.last)
+            XCTAssertLessThan(output[1].y, height)
+            XCTAssertLessThanOrEqual((output[1] - input[1]).length, 2.500001)
+        }
+    }
+
     func testApplePenIsDistinctFromBallpointAndLegacyCalligraphy() throws {
         let stroke = InkStroke(tool: .applePen, segments: [])
         let data = try JSONEncoder().encode(stroke)
