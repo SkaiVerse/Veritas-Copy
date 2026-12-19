@@ -365,6 +365,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         nativeDocumentID = documentID
         guard requested else { return }
         if nativeSurface == nil { nativeSurface = PencilKitWritingSurface(host: self) }
+        if useNative && nativeSurface?.inputEnabled != true { pruneEndedPencil() }
         nativeSurface?.setInputEnabled(useNative)
         nativeSurface?.updateEraserHover(at: lastHoverLocation, altitude: lastHoverAltitude)
         if nativeSurface?.inputEnabled == true {
@@ -826,17 +827,17 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     // MARK: - 240Hz Raw Touch Pipeline (Coalesced + Predicted + Strict Palm Rejection)
 
+    private func pruneEndedPencil() {
+        guard let touch = activePencilTouch,
+              touch.phase == .ended || touch.phase == .cancelled || touch.window == nil else { return }
+        activePencilTouch = nil
+        commitPartialOnCancelOrClear()
+    }
+
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         VeritasFingerModifierTracker.shared.handleTouchesBegan(touches, event: event)
+        pruneEndedPencil()
         guard nativeSurface?.inputEnabled != true else { return }
-        // Recover from a dropped system touch-end (stale weak reference): a dead
-        // Pencil touch must never lock out pan/pinch/long-press or block a fresh
-        // stroke from starting.
-        if let stale = activePencilTouch,
-           stale.phase == .ended || stale.phase == .cancelled || stale.window == nil {
-            commitPartialOnCancelOrClear()
-            activePencilTouch = nil
-        }
         let pencilTouches = touches.filter { $0.type == .pencil }
         if !pencilTouches.isEmpty {
             if shouldResignFirstResponderOnTouch && activeTool != .textBox {
@@ -1805,13 +1806,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     func tiltAdjustedEraserRadius(baseRadius: Double, altitude: Double) -> Double {
-        guard eraserTiltToSize else { return baseRadius }
-        // Upright (54°–90°, >= 0.94 rad) keeps base size; tilting down toward ~15°
-        // smoothly scales the eraser up to 3.0x so broad sweeps erase rapidly.
-        let clampedAlt = min(max(altitude, 0.22), Double.pi * 0.5)
-        let tiltNorm = min(max((0.94 - clampedAlt) / 0.68, 0.0), 1.0)
-        let tiltCurve = pow(tiltNorm, 1.1)
-        return baseRadius * (1.0 + tiltCurve * 2.0)
+        NativeEraserSize.radius(manual: baseRadius, tilt: eraserTiltToSize && eraserMode == .partial,
+                                altitude: altitude)
     }
 
     func performErase(from a: Vec2, to b: Vec2, altitude: Double = .pi * 0.5, excluding nativeIDs: Set<UUID> = [],
@@ -2538,7 +2534,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer != hoverRecognizer {
+        pruneEndedPencil()
+        if gestureRecognizer != hoverRecognizer, nativeSurface?.inputEnabled == true {
             nativeSurface?.recoverEndedGesture()
             if nativeSurface?.active == true { return false }
         }
@@ -2579,6 +2576,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         if touch.type == .pencil {
             return false
         }
+        pruneEndedPencil()
         if (gestureRecognizer == panGesture || gestureRecognizer == pinchGesture || gestureRecognizer == twoFingerTap || gestureRecognizer == singleFingerDoubleTap)
             && VeritasFingerModifierTracker.shared.isActivelyResizingElement {
             return false
@@ -2605,6 +2603,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         if gestureRecognizer === hoverRecognizer || otherGestureRecognizer === hoverRecognizer { return true }
         let zoomPan = (gestureRecognizer == panGesture || gestureRecognizer == pinchGesture)
             && (otherGestureRecognizer == panGesture || otherGestureRecognizer == pinchGesture)
+        if gestureRecognizer == panGesture || gestureRecognizer == pinchGesture ||
+            gestureRecognizer == twoFingerTap || gestureRecognizer == threeFingerTap || gestureRecognizer == singleFingerTap {
+            if nativeSurface?.allowsSimultaneousNavigation(with: otherGestureRecognizer) == true { return true }
+        }
         return zoomPan
     }
 
