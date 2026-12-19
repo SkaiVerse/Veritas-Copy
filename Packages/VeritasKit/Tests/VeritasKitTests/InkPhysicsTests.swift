@@ -135,6 +135,15 @@ final class InkPhysicsTests: XCTestCase {
         let res = index.erasePartial(from: Vec2(100, 40), to: Vec2(100, 60), radius: 8.0, pageIndex: 0)
         XCTAssertEqual(res.removedStrokeIDs, [stroke.id])
         XCTAssertEqual(res.replacementStrokes.count, 2)
+
+        // Overlapping PencilKit ink must not be cut a second time by the guide pass.
+        var native = stroke
+        native.id = UUID()
+        index.insert(native)
+        let mixed = index.erasePartial(from: Vec2(100, 40), to: Vec2(100, 60), radius: 8.0,
+                                       pageIndex: 0, excluding: [native.id])
+        XCTAssertEqual(mixed.removedStrokeIDs, [stroke.id])
+        XCTAssertEqual(mixed.replacementStrokes.count, 2)
     }
 
     func testEllipseAndRightAngleTrianglePreservedInHoldToSnap() {

@@ -165,7 +165,8 @@ public final class SpatialStrokeIndex {
         public var replacementStrokes: [InkStroke]
     }
 
-    public func erasePartial(from pointA: Vec2, to pointB: Vec2, radius: Double, pageIndex: Int? = nil) -> PartialEraseResult {
+    public func erasePartial(from pointA: Vec2, to pointB: Vec2, radius: Double, pageIndex: Int? = nil,
+                             excluding nativeIDs: Set<UUID> = []) -> PartialEraseResult {
         let minX = min(pointA.x, pointB.x) - radius * 3.0
         let minY = min(pointA.y, pointB.y) - radius * 3.0
         let maxX = max(pointA.x, pointB.x) + radius * 3.0
@@ -175,7 +176,7 @@ public final class SpatialStrokeIndex {
         var removed: [UUID] = []
         var added: [InkStroke] = []
 
-        for stroke in candidates {
+        for stroke in candidates where !nativeIDs.contains(stroke.id) {
             var currentRun: [CubicInkSegment] = []
             var newRuns: [[CubicInkSegment]] = []
             var hitAny = false
