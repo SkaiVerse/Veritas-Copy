@@ -37,15 +37,19 @@ public struct BrushResponse: Codable, Equatable, Sendable {
             response.pressure = 1
             response.speedWidth = true
         }
-        guard response.pressure < 1 else { return response.adjusted(points) }
+        if response.speedWidth && response.pressure == 1 { return response.adjusted(points) }
         let widths = points.map(\.width).filter { $0.isFinite && $0 > 0 }.sorted()
         guard !widths.isEmpty else { return points }
         let middle = widths.count / 2
         let typical = (widths[(widths.count - 1) / 2] + widths[middle]) * 0.5
-        return response.adjusted(points, baseWidth: typical)
+        return response.adjusted(points, baseWidth: typical, preserveTapers: true)
     }
 
     public func adjusted(_ points: [Sample], baseWidth: Double? = nil) -> [Sample] {
+        adjusted(points, baseWidth: baseWidth, preserveTapers: false)
+    }
+
+    private func adjusted(_ points: [Sample], baseWidth: Double?, preserveTapers: Bool) -> [Sample] {
         guard self != BrushResponse(), !points.isEmpty else { return points }
         var output = points
         let n = points.count
@@ -100,11 +104,30 @@ public struct BrushResponse: Codable, Equatable, Sendable {
         let overlap = dot(f, s) / (ff + 0.0001)
         for i in s.indices { s[i] -= overlap * f[i] }
         let speedSlope = dot(s, w) / (dot(s, s) + 0.001)
+        // PencilKit tapers tips and tight reversals. Their very low speed
+        // isn't evidence of a wider nib. Fade out speed compensation over
+        // the adjacent spline spans, keeping pressure independent.
+        var weight = Array(repeating: 1.0, count: n)
+        if preserveTapers {
+            for i in points.indices {
+                if i > 0 && i < n - 1 {
+                    let a = points[i].p - points[i-1].p
+                    let b = points[i+1].p - points[i].p
+                    if a.x * b.x + a.y * b.y > 0.5 * a.length * b.length { continue }
+                }
+                for j in max(0, i-3)...min(n-1, i+3) {
+                    weight[j] = min(weight[j], Double(max(0, abs(i-j)-1)) / 3)
+                }
+            }
+        }
         for i in points.indices {
             let difference = -speedSlope * s[i]
-            let scale = exp(min(log(2.0), max(log(0.5), difference)))
+            let scale = exp(weight[i] * min(log(2.0), max(log(0.5), difference)))
             let point = points[i]
-            let width = reference + sensitivity * (point.width * scale - reference)
+            // Don't grow thin native marks into beads after lift. Remove
+            // speed-related excess width relative to the narrower samples.
+            let corrected = preserveTapers ? point.width * min(1, scale) : point.width * scale
+            let width = reference + sensitivity * (corrected - reference)
             output[i] = Sample(output[i].p, time: point.time, force: point.force, width: width)
         }
         return output

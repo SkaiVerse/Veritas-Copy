@@ -5,6 +5,24 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testNativeSpeedCorrectionKeepsTaperedTipsAndReversals() {
+        let x = [0.0, 1, 3, 6, 10, 16, 24, 27, 28, 27, 24, 16, 10, 6, 3, 1, 0]
+        let samples = x.indices.map { i in
+            BrushResponse.Sample(Vec2(x[i], 0), time: Double(i) / 120, force: 0.5,
+                                 width: [0, 8, 16].contains(i) ? 0.2 : 1 + x[i] / 10)
+        }
+        var response = BrushResponse()
+        response.speedWidth = false
+        let result = response.adjustedNative(samples, monoline: false)
+        for i in [0, 1, 7, 8, 9, 15, 16] {
+            XCTAssertEqual(result[i].width, samples[i].width, accuracy: 0.0001)
+        }
+        for i in x.indices {
+            XCTAssertLessThanOrEqual(result[i].width, samples[i].width + 0.0001)
+        }
+        XCTAssertLessThan(result[5].width, samples[5].width)
+    }
+
     func testMonolinePreservesCapturedWidthsAtBothEndsOfSlider() {
         var response = BrushResponse()
         response.pressure = 0
