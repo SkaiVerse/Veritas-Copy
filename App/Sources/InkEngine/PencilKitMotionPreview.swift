@@ -33,7 +33,13 @@ final class PencilKitMotionPreview: UIView {
             let crop = moving ? inkBounds.intersection(padded) : needed
             let requested = layout.rasterScale(for: crop, displayScale: displayScale)
             if region.isNull || !region.contains(needed) || (!moving && requested > resolution * 1.15) {
+                let started = CACurrentMediaTime()
                 let image = drawing.image(from: crop, scale: requested)
+                let elapsed = CACurrentMediaTime() - started
+                if elapsed >= 0.1 {
+                    AppLogManager.shared.log(.warning, category: "PERF",
+                        "PencilKit image took \(Int(elapsed * 1000))ms, strokes=\(drawing.strokes.count) moving=\(moving)")
+                }
                 view.image = image
                 region = crop
                 resolution = requested
@@ -45,6 +51,14 @@ final class PencilKitMotionPreview: UIView {
 
     private let stationary = Patch()
     private let selected = Patch()
+    private struct Projection: Equatable {
+        let viewport: CanvasViewportTransform
+        let translation: Vec2
+        let size: CGSize
+        let scale: CGFloat
+        let navigating: Bool
+    }
+    private var lastProjection: Projection?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -58,11 +72,16 @@ final class PencilKitMotionPreview: UIView {
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
 
     func install(base: PKDrawing?, selection: PKDrawing?) {
+        lastProjection = nil
         if let base { stationary.replace(base) }
         selected.replace(selection ?? PKDrawing())
     }
 
     func update(viewport: CanvasViewportTransform, translation: Vec2, navigating: Bool) {
+        let next = Projection(viewport: viewport, translation: translation, size: bounds.size,
+                              scale: traitCollection.displayScale, navigating: navigating)
+        guard next != lastProjection else { return }
+        lastProjection = next
         let base = NativeInkPreviewLayout(size: bounds.size, offset: viewport.offset, zoom: viewport.zoom)
         let selection = NativeInkPreviewLayout(size: bounds.size, offset: viewport.offset,
                                                zoom: viewport.zoom, translation: translation)

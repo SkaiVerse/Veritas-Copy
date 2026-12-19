@@ -483,7 +483,7 @@ enum EditorOpenBreadcrumbs {
         var w = windows[region] ?? Window(start: now, count: 0, diagnostics: "")
         if now.timeIntervalSince(w.start) >= 1.0 {
             if w.count >= stormThreshold {
-                AppLogManager.shared.logSync(
+                AppLogManager.shared.log(
                     .warning,
                     category: "PERF",
                     "re-render storm \(w.count)/s region=\(region) \(w.diagnostics)"
@@ -499,7 +499,7 @@ enum EditorOpenBreadcrumbs {
         if let last = lastLoggedByKey[throttledKey], now.timeIntervalSince(last) < minimumInterval { return }
         lastLoggedByKey[throttledKey] = now
         if let entryMessage {
-            AppLogManager.shared.logSync(.info, category: "CANVAS", entryMessage())
+            AppLogManager.shared.log(.info, category: "CANVAS", entryMessage())
         }
     }
 
