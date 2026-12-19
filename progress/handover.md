@@ -4,7 +4,19 @@
 
 **Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
-### Current work — build 150 follow-up, optional live input, snap profiles and stale eraser drawings
+### Current work — ProDrafts comparison, neutral input and snap sampling
+
+Branch `Pencil-Kit-switch` from `f71a793`. Local commits `109a054` (routing and distance math with regression tests) and `2405e3e` (surface and style popover). See [the IPA evidence and comparison protocol](prodrafts-ink-review.md) for local evidence E1–E7, hashes, findings, limitations and device tests. No remote push. The user-supplied prodrafts.ipa remains untracked. Do not stage it or the unrelated root handover rename.
+
+**What changed.** The uploaded ProDrafts 5.2.8 build 973 package shows substantial PencilKit integration, separate pressure, stabilization, speed and prediction controls, dynamic ink property access and dedicated shape and stroke previews. Exact runtime behavior remains unknown. No code or assets from the package were copied. No private framework settings, new prediction behavior or Metal input switch were introduced. Veritas continues to use Apple rendering and custom points only where the user selected a non-neutral response.
+
+**Routing.** BrushResponse.usesLiveInput is now shared by the popover, routing transition check, input overlay, diagnostics and native sample calibration. Enabling Live controls alone no longer changes the nib. For solid Pen, Fountain, Pencil and Marker, 100% pressure, speed enabled and zero stabilization use standard Apple input. Ballpoint uses custom input only with stabilization above zero. Custom values remain saved. For a neutral brush the log now shows live=false even with controls visible. Previous guidance about live=true for every enabled brush is superseded.
+
+**Snaps.** PencilKitWritingSurface.snappedProfile uses a bounded cumulative distance map to find the midpoint, median width and 25 profile positions along the original spline. This matches SnappedInkRenderer's output distance interpolation. The unpublished fallback selects the five sample sites from distances along holdPoints. Only new shapes change. No history, eraser, lasso, navigation or archive schema changes in this pass.
+
+**Verification.** Five Swift files passed syntax parsing and whitespace checks. Added routing and uneven-spacing/duplicate-position tests to NativeInkTests. No local Xcode or Swift toolchain. Run package tests, build on Mac CI, then compare dots, pressure accents, lift and rapid erase/write in single and split panes. Confirm reading spreads and old saved shapes. The supplied IPA was inspected statically with local readers because no REA server or CLI was connected. Device results and any latency improvement remain unverified. Prior eraser investigation is still open pending a reproduction.
+
+### Previous work — build 150 follow-up, optional live input, snap profiles and stale eraser drawings
 
 Branch `Pencil-Kit-switch` from `039da0d`. Local commits `f7d535d` (live math and settings), `c5fb4ec` (snap model and renderer), `b5d419e` (package tests), `5068b9d` (UI and custom touch input) and `e2d2a74` (surface integration, remove lift rewriting, isolate eraser). Root HANDOVER.md deletion and HANDOVER old.md existed before work. Leave both alone. No push or device deployment.
 
