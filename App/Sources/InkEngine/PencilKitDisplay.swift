@@ -1,0 +1,96 @@
+import UIKit
+import PencilKit
+import DocumentModel
+import InkEngineMath
+
+/// Pane-local cache. Only visible native strokes participate in the drawing.
+/// A failed decode always leaves the editable curve in the Metal pass.
+@MainActor
+final class PencilKitDisplay {
+    private struct Entry: Equatable {
+        let id: UUID
+        let payload: NativeInkPayload
+        let transform: CGAffineTransform
+        let color: ColorRGBA
+        let width: Double
+        let tool: InkToolKind
+    }
+    private var entries: [Entry] = []
+    private var decoded: [UUID: (Data, PKStroke)] = [:]
+    private(set) var ids = Set<UUID>()
+
+    private func entry(_ s: InkStroke, renderer: MetalInkRenderer) -> Entry? {
+        guard s.dashPattern == .solid, let payload = s.nativeInk,
+              let edit = NativeInkPlacement(payload, segments: s.segments) else { return nil }
+        let translation = renderer.selectedStrokeIDs.contains(s.id) ? renderer.selectedStrokeTranslation : .zero
+        let transform = CGAffineTransform(a: CGFloat(edit.a), b: CGFloat(edit.b), c: CGFloat(edit.c), d: CGFloat(edit.d),
+                                          tx: CGFloat(edit.tx + translation.x), ty: CGFloat(edit.ty + translation.y))
+            .concatenating(renderer.viewport.inkTransform)
+        var color = s.displayColor(isDarkPaper: renderer.isDarkPaper, contentMatchesTheme: renderer.contentMatchesTheme,
+                                   isPDFPage: renderer.pdfPageIndices.contains(s.pageIndex))
+        if let play = renderer.audioPlaybackHighlightTime, let time = s.audioOffsetSeconds, time > play + 0.15 {
+            color.a *= 0.24
+        }
+        return Entry(id: s.id, payload: payload, transform: transform, color: color, width: s.baseWidth, tool: s.tool)
+    }
+
+    private func render(_ item: Entry) -> PKStroke? {
+        var stroke: PKStroke
+        if let cached = decoded[item.id], cached.0 == item.payload.data {
+            stroke = cached.1
+        } else {
+            guard let drawing = try? PKDrawing(data: item.payload.data), drawing.strokes.count == 1,
+                  let original = drawing.strokes.first else { return nil }
+            stroke = original
+            decoded[item.id] = (item.payload.data, original)
+        }
+        stroke.transform = stroke.transform.concatenating(item.transform)
+        stroke.ink = PKInk(PencilKitStrokeBridge.inkType(item.tool), color: PencilKitStrokeBridge.color(item.color))
+        if item.width != item.payload.width && item.payload.width > 0 {
+            let factor = CGFloat(item.width / item.payload.width)
+            let points = stroke.path.map { point in
+                PKStrokePoint(location: point.location, timeOffset: point.timeOffset,
+                              size: CGSize(width: point.size.width * factor, height: point.size.height * factor),
+                              opacity: point.opacity, force: point.force, azimuth: point.azimuth, altitude: point.altitude)
+            }
+            stroke.path = PKStrokePath(controlPoints: points, creationDate: stroke.path.creationDate)
+        }
+        return stroke
+    }
+
+    /// Register a live stroke already on the PKCanvasView. No redraw on lift.
+    func adopted(_ s: InkStroke, renderer: MetalInkRenderer) {
+        guard let item = entry(s, renderer: renderer) else { return }
+        entries.append(item)
+        ids.insert(s.id)
+    }
+
+    func drawingIfChanged(_ strokes: [InkStroke], renderer: MetalInkRenderer, force: Bool) -> PKDrawing? {
+        var next = strokes.compactMap { entry($0, renderer: renderer) }
+        if next.contains(where: { $0.tool == .highlighter }) {
+            let markers = next.filter { $0.tool == .highlighter }
+            let pens = next.filter { $0.tool != .highlighter }
+            next = renderer.isHighlighterBehindText ? markers + pens : pens + markers
+        }
+        guard force || next != entries else { return nil }
+        var drawing: [PKStroke] = []
+        entries.removeAll(keepingCapacity: true)
+        ids.removeAll(keepingCapacity: true)
+        for item in next {
+            guard let stroke = render(item) else { continue }
+            entries.append(item)
+            ids.insert(item.id)
+            drawing.append(stroke)
+        }
+        decoded = decoded.filter { ids.contains($0.key) }
+        return PKDrawing(strokes: drawing)
+    }
+
+    func eraserTarget(_ s: InkStroke, renderer: MetalInkRenderer, key: Date) -> PKStroke? {
+        guard let item = entry(s, renderer: renderer), var stroke = render(item) else { return nil }
+        // A synthetic identity lets native erasing distinguish duplicate pasted
+        // strokes even when their original creation dates are identical.
+        stroke.path = PKStrokePath(controlPoints: Array(stroke.path), creationDate: key)
+        return stroke
+    }
+}

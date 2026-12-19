@@ -27,15 +27,18 @@ enum PencilKitStrokeBridge {
         guard !path.isEmpty, viewport.zoom > 0 else { return nil }
         let interval = range ?? (CGFloat.zero...CGFloat(path.count - 1))
         var segments: [CubicInkSegment] = []
+        var clipped = false
+        let scale = hypot(stroke.transform.a, stroke.transform.b) / viewport.zoom
         func sample(_ t: CGFloat) -> (position: Vec2, width: Double, point: PKStrokePoint) {
             let point = path.interpolatedPoint(at: t)
             var p = viewport.viewToCanvas(point.location.applying(stroke.transform))
             if let clip {
+                if !clip.contains(p) { clipped = true }
                 p.x = min(clip.maxX, max(clip.minX, p.x))
                 p.y = min(clip.maxY, max(clip.minY, p.y))
             }
             let uniform = template.tool == .pen || template.tool == .highlighter
-            let width = uniform ? template.baseWidth : max(0.05, Double(point.size.width / viewport.zoom))
+            let width = uniform ? template.baseWidth : max(0.05, Double(point.size.width * scale))
             return (p, width, point)
         }
         var t = interval.lowerBound
@@ -62,7 +65,20 @@ enum PencilKitStrokeBridge {
         result.id = UUID()
         result.segments = segments
         result.recomputeBounds()
-        return result.isRenderableInk ? result : nil
+        guard result.isRenderableInk else { return nil }
+        result.nativeInk = nil
+        // Keep the actual PencilKit path, texture seed, opacity and mask. The
+        // archive is independent of the viewport in which the user drew it.
+        var saved = stroke
+        if clipped || (range != nil && stroke.maskedPathRanges.count > 1) {
+            // Do not resurrect out-of-page ink or adjoining masked fragments.
+            saved = target(result, viewport: CanvasViewportTransform(), key: path.creationDate, displayColor: result.color)
+        } else {
+            saved.transform = stroke.transform.concatenating(viewport.inkTransform.inverted())
+        }
+        let data = PKDrawing(strokes: [saved]).dataRepresentation()
+        result.nativeInk = NativeInkPayload(data: data, width: result.baseWidth, segments: segments)
+        return result
     }
 
     /// Build temporary eraser targets in screen coordinates. A unique synthetic
@@ -91,5 +107,11 @@ enum PencilKitStrokeBridge {
         }
         let ink = PKInk(inkType(stroke.tool), color: color(displayColor))
         return PKStroke(ink: ink, path: PKStrokePath(controlPoints: points, creationDate: key))
+    }
+}
+
+extension CanvasViewportTransform {
+    var inkTransform: CGAffineTransform {
+        CGAffineTransform(a: zoom, b: 0, c: 0, d: zoom, tx: offset.x, ty: offset.y)
     }
 }
