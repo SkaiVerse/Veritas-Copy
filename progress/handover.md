@@ -4,7 +4,24 @@
 
 **Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
-### Current work — separate pens and PencilKit controls
+### Current work — erasing before navigation and native brush behavior
+
+Branch `Pencil-Kit-switch`, starting at `2ab223c`. Local code commits `e8d5ddb` and `73c5ca5`. This section supersedes the post-lift controls below. No push or device build from this Windows session.
+
+**Evidence.** The 12.83 s recording ending 08-50-48 shows multiple lines erased from a whiteboard before zooming brings them back near 10 s. Veritas-AppLog (3) has partial erase endings at 03:20:25, 03:20:41 and 03:20:58 UTC with 80 strokes and subsequent navigation still at undo depth 134. No per-piece trace in that build. A failed model update is consistent with the evidence. The exact callback sequence needs device verification.
+
+**Erase handling.** PencilKitWritingSurface now records the projected drawing before installation, skips stale index entries independently, and checks the outgoing eraser canvas for late changes before viewport replacement and the next gesture. Fully masked paths with empty render bounds no longer count as survivors. Re-keyed pieces use brush, projected bounds, seed and path evidence. NativeEraseMatches in InkEngineMath groups pieces by original and isolates ambiguity instead of abandoning the entire batch. Possible parents are retained when identity is uncertain, so overlapping copies still need testing. Inspect ERASE messages for PencilKit removed, fragments, late, unmatched and protected counts. Removals and replacements go through the spatial index and existing pane undo and save callbacks.
+
+**Writing.** Extra pressure, stabilization, force interpolation and post-lift path adjustment were removed. Old nativeAdjustments settings are ignored. Solid freehand strokes use PKInkingTool directly. Ink geometry reads PencilKit point widths for all five brushes and preserves secondaryScale on width edits. Pen is the fresh default. Ballpoint remains Monoline. Fountain, Pencil and Highlighter use fountainPen, pencil and marker. The native brush controls pressure response. No public pressure gain or stabilization property is available on these tools. Dashed and dotted lines and ruler or compass geometry retain Veritas behavior. Color controls stay in the existing toolbar.
+
+**Where to look.** FloatingToolbarView derives width choices from validWidthRange, exposes Default width and keeps independent widths for all five tools. A previously shared pen width seeds new fields for existing users. PencilSqueezeArchMenu and VeritasCanvasPaneView use the same values. Try PencilKit now reports the last stroke's sampled force and width range. This measures the saved brush output, not hardware capabilities. A flat reading alone cannot diagnose the Pencil.
+
+**Verification.** Static syntax parse passed for all 12 changed Swift files still present. Diff whitespace checks passed. NativeInkTests covers ambiguous and spatially unmatched survivors. Swift tests, app type checking, iPad behavior and reference-app comparisons remain unverified. Run macOS CI and test on a pressure-capable Pencil.
+
+1. Repeat the video on whiteboard, then a paged note in both split panes. Erase many lines in one partial swipe and immediately pinch or pan. Repeat with whole erase, rapid successive strokes, copied overlaps, dots, edge bites and a line split in several places. Check undo once, redo, close and reopen. Confirm no unrelated strokes disappear. Compare log counts with the visible edit.
+2. Try a light-to-heavy line on each brush at default width in Try PencilKit, then a note at several zoom levels. Compare lift, zoom, lasso, reopening, PDF and portrait and landscape reading views. Check width restoration in the toolbar and squeeze menu. Verify ruler, shapes, highlighter transparency and gestures separately. Do not promise pressure-driven width on Monoline or identical behavior to ProDraft.
+
+### Previous work — separate pens and PencilKit controls
 
 Local commits on `Pencil-Kit-switch` after `5e821ae` are `6395f35` (math and XCTest coverage) and `4d5b1c5` (app integration). No push or device validation in this pass. The earlier calligraphy request above was superseded. The three visible pens are now Pen, Ballpoint and Fountain.
 
