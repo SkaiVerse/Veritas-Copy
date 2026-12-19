@@ -15,9 +15,11 @@ final class PencilKitDisplay {
         let width: Double
         let tool: InkToolKind
     }
+    var drawingViewport = CanvasViewportTransform()
     private var entries: [Entry] = []
     private var decoded: [UUID: (Data, PKStroke)] = [:]
     private(set) var ids = Set<UUID>()
+    var orderedIDs: [UUID] { entries.map(\.id) }
 
     private func entry(_ s: InkStroke, renderer: MetalInkRenderer) -> Entry? {
         guard s.dashPattern == .solid, let payload = s.nativeInk,
@@ -25,7 +27,7 @@ final class PencilKitDisplay {
         let translation = renderer.selectedStrokeIDs.contains(s.id) ? renderer.selectedStrokeTranslation : .zero
         let transform = CGAffineTransform(a: CGFloat(edit.a), b: CGFloat(edit.b), c: CGFloat(edit.c), d: CGFloat(edit.d),
                                           tx: CGFloat(edit.tx + translation.x), ty: CGFloat(edit.ty + translation.y))
-            .concatenating(renderer.viewport.inkTransform)
+            .concatenating(drawingViewport.inkTransform)
         var color = s.displayColor(isDarkPaper: renderer.isDarkPaper, contentMatchesTheme: renderer.contentMatchesTheme,
                                    isPDFPage: renderer.pdfPageIndices.contains(s.pageIndex))
         if let play = renderer.audioPlaybackHighlightTime, let time = s.audioOffsetSeconds, time > play + 0.15 {
@@ -65,7 +67,7 @@ final class PencilKitDisplay {
         ids.insert(s.id)
     }
 
-    func drawingIfChanged(_ strokes: [InkStroke], renderer: MetalInkRenderer, force: Bool) -> PKDrawing? {
+    func drawingIfChanged(_ strokes: [InkStroke], renderer: MetalInkRenderer, force: Bool, erasing: Bool) -> PKDrawing? {
         var next = strokes.compactMap { entry($0, renderer: renderer) }
         if next.contains(where: { $0.tool == .highlighter }) {
             let markers = next.filter { $0.tool == .highlighter }
@@ -77,7 +79,13 @@ final class PencilKitDisplay {
         entries.removeAll(keepingCapacity: true)
         ids.removeAll(keepingCapacity: true)
         for item in next {
-            guard let stroke = render(item) else { continue }
+            guard var stroke = render(item) else { continue }
+            if erasing {
+                // Pasted copies may share a date. Assign distinct identities once
+                // per visible drawing, before the gesture recognizer starts.
+                let key = Date(timeIntervalSinceReferenceDate: Double(drawing.count + 1))
+                stroke.path = PKStrokePath(controlPoints: Array(stroke.path), creationDate: key)
+            }
             entries.append(item)
             ids.insert(item.id)
             drawing.append(stroke)
@@ -86,11 +94,4 @@ final class PencilKitDisplay {
         return PKDrawing(strokes: drawing)
     }
 
-    func eraserTarget(_ s: InkStroke, renderer: MetalInkRenderer, key: Date) -> PKStroke? {
-        guard let item = entry(s, renderer: renderer), var stroke = render(item) else { return nil }
-        // A synthetic identity lets native erasing distinguish duplicate pasted
-        // strokes even when their original creation dates are identical.
-        stroke.path = PKStrokePath(controlPoints: Array(stroke.path), creationDate: key)
-        return stroke
-    }
 }

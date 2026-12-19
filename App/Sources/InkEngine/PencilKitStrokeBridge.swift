@@ -72,7 +72,7 @@ enum PencilKitStrokeBridge {
         var saved = stroke
         if clipped || (range != nil && stroke.maskedPathRanges.count > 1) {
             // Do not resurrect out-of-page ink or adjoining masked fragments.
-            saved = target(result, viewport: CanvasViewportTransform(), key: path.creationDate, displayColor: result.color)
+            saved = reconstructedPath(result, creationDate: path.creationDate)
         } else {
             saved.transform = stroke.transform.concatenating(viewport.inkTransform.inverted())
         }
@@ -81,10 +81,10 @@ enum PencilKitStrokeBridge {
         return result
     }
 
-    /// Build temporary eraser targets in screen coordinates. A unique synthetic
-    /// path date links masked fragments back to the original metadata and UUID.
-    static func target(_ stroke: InkStroke, viewport: CanvasViewportTransform,
-                       key: Date, displayColor: ColorRGBA) -> PKStroke {
+    /// Only reconstruct when page clipping or separating masked islands
+    /// makes it unsafe to archive the entire original path.
+    private static func reconstructedPath(_ stroke: InkStroke, creationDate: Date) -> PKStroke {
+        let viewport = CanvasViewportTransform()
         var points: [PKStrokePoint] = []
         func add(_ p: Vec2, _ width: Double, _ force: Double, _ altitude: Double, _ azimuth: Double) {
             let size = max(0.1, CGFloat(width) * viewport.zoom)
@@ -105,8 +105,8 @@ enum PencilKitStrokeBridge {
                     blend(s.altitude0, s.altitude1), blend(s.azimuth0, s.azimuth1))
             }
         }
-        let ink = PKInk(inkType(stroke.tool), color: color(displayColor))
-        return PKStroke(ink: ink, path: PKStrokePath(controlPoints: points, creationDate: key))
+        let ink = PKInk(inkType(stroke.tool), color: color(stroke.color))
+        return PKStroke(ink: ink, path: PKStrokePath(controlPoints: points, creationDate: creationDate))
     }
 }
 

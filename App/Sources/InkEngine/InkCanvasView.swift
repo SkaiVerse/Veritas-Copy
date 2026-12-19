@@ -333,13 +333,11 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public weak var interactionDelegate: InkCanvasInteractionDelegate?
     private var nativeSurface: PencilKitWritingSurface?
     private var nativeDocumentID: UUID?
-    // The isolated Settings comparison owns an in-memory index and no note.
+    // The Settings practice pad owns an in-memory index and no note.
     var practiceCommit: ((InkStroke) -> Void)?
 
-    func updateWritingSurface(documentID: UUID, enabled: Bool? = nil) {
-        // Only the isolated comparison pad opts out. Older experimental
-        // preferences must not change how a real note is rendered.
-        let requested = (enabled ?? true) && renderer != nil && layoutMode != .textDocument
+    func updateWritingSurface(documentID: UUID) {
+        let requested = renderer != nil && layoutMode != .textDocument
         let eligible: Bool
         switch activeTool {
         case .pen, .fountain, .pencil, .calligraphy, .highlighter:
@@ -380,11 +378,6 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         else { interactionDelegate?.canvasDidCommitStroke(ink) }
     }
 
-    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let target = super.hitTest(point, with: event)
-        if target != nil && event?.type == .touches { nativeSurface?.prepareTouch() }
-        return target
-    }
 
     public var activeTool: ActiveEditorTool = .pen {
         didSet {
@@ -731,6 +724,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 renderer.viewport = clamped
                 mtkView.setNeedsDisplay()
             }
+            nativeSurface?.viewportDidChange()
         }
     }
 
@@ -1796,7 +1790,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         return baseRadius * (1.0 + tiltCurve * 2.0)
     }
 
-    private func performErase(from a: Vec2, to b: Vec2, altitude: Double = .pi * 0.5) {
+    func performErase(from a: Vec2, to b: Vec2, altitude: Double = .pi * 0.5, excluding nativeIDs: Set<UUID> = []) {
         let zoomFactor = min(max(Double(renderer?.viewport.zoom ?? 1.0), 0.70), 2.40)
         let tiltedRadius = tiltAdjustedEraserRadius(baseRadius: eraserRadius, altitude: altitude)
         let effectiveRadius = max(2.5, tiltedRadius / zoomFactor)
@@ -1807,6 +1801,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 // Query across all pages by canvas coordinates so strokes with
                 // stale pageIndex or straddling a page edge never become ghosts.
                 let hit = spatialIndex.strokesIntersecting(point: b, radius: effectiveRadius, pageIndex: nil)
+                    .filter { !nativeIDs.contains($0.id) }
                 if !hit.isEmpty {
                     for s in hit {
                         spatialIndex.remove(id: s.id)
@@ -1818,7 +1813,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     mtkView.setNeedsDisplay()
                 }
             case .partial:
-                let res = spatialIndex.erasePartial(from: a, to: b, radius: effectiveRadius, pageIndex: nil)
+                let res = spatialIndex.erasePartial(from: a, to: b, radius: effectiveRadius, pageIndex: nil, excluding: nativeIDs)
                 if !res.removedStrokeIDs.isEmpty {
                     for id in res.removedStrokeIDs {
                         spatialIndex.remove(id: id)
@@ -1843,7 +1838,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
     }
 
-    private func flushPendingEraseBatch() {
+    func flushPendingEraseBatch() {
+        lastShapeErasePoint = nil
         guard !eraseSessionRemovedIDs.isEmpty || !eraseSessionAddedByID.isEmpty else { return }
         let removed = Array(eraseSessionRemovedIDs)
         let added = Array(eraseSessionAddedByID.values)
@@ -2350,6 +2346,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         next.offset.x += trans.x * speed
         next.offset.y += trans.y * speed
         renderer.viewport = clampedViewport(next)
+        nativeSurface?.viewportDidChange()
         gesture.setTranslation(.zero, in: self)
         mtkView.setNeedsDisplay()
         interactionDelegate?.canvasDidUpdateViewport(renderer.viewport)
@@ -2380,6 +2377,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 y: loc.y - CGFloat(pinchAnchorCanvas.y) * newZoom
             )
             renderer.viewport = clampedViewport(next)
+            nativeSurface?.viewportDidChange()
             mtkView.setNeedsDisplay()
             interactionDelegate?.canvasDidUpdateViewport(renderer.viewport)
         default:

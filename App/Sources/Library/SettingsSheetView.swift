@@ -46,7 +46,7 @@ public struct SettingsSheetView: View {
     @State private var pendingBackupExport: (url: URL, count: Int)?
     @State private var pendingCloudBackupShareURL: URL?
     @State private var showRestoreBackupFileSheet = false
-    @State private var comparingInk = false
+    @State private var practicingInk = false
     @State private var showRestoreFolderConflictDialog = false
     @State private var showFolderPicker = false
     @State private var folderRestorePolicy: BackupRestoreConflictPolicy?
@@ -765,12 +765,12 @@ public struct SettingsSheetView: View {
     private var noteEditorPane: some View {
         Form {
             Section {
-                Button("Compare handwriting…") { comparingInk = true }
-                    .sheet(isPresented: $comparingInk) { HandwritingComparison() }
+                Button("Try PencilKit…") { practicingInk = true }
+                    .sheet(isPresented: $practicingInk) { HandwritingPractice() }
             } header: {
                 Text("Handwriting")
             } footer: {
-                Text("Notes use PencilKit for freehand writing, highlighting and ink erasing. Drawing guides and patterned lines use Veritas. The comparison pad is separate from your notes.")
+                Text("Notes use PencilKit for freehand writing, highlighting and ink erasing. Drawing guides and patterned lines use Veritas. The practice pad is separate from your notes.")
             }
 
             Section("Canvas & Toolbar") {
