@@ -140,6 +140,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private var pending: [Pending] = []
     private var consumed = 0
     private var adjustedPaths: [Int: PKStroke] = [:]
+    private var lastResponseLog: String?
     private var settleTask: DispatchWorkItem?
     private var cancelled = false
     private var needsConfiguration = false
@@ -267,8 +268,10 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private var inputViewport: CanvasViewportTransform?
     private var retiredCanvas = false
     private var transitionCover: UIView?
+    private let replacementMask = UIView(frame: .zero)
 
     private func removeCover() {
+        if canvas.mask === replacementMask { canvas.mask = nil }
         transitionCover?.removeFromSuperview()
         transitionCover = nil
     }
@@ -545,6 +548,10 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             cover.frame = canvas.frame
             transitionCover = cover
             clipView.addSubview(cover)
+            // The snapshot already contains the whole batch. Don't composite
+            // the incoming tiles through translucent pencil and marker pixels.
+            // Keep the view interactive so a new stroke can end the swap.
+            if canvas.mask == nil { canvas.mask = replacementMask }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self, weak cover] in
                 if self?.transitionCover === cover { self?.removeCover() }
             }
@@ -589,6 +596,63 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
+    // PencilKit may not publish the path until lift. Read a narrow strip
+    // across the live mark once, only after recognition. The surface is
+    // transparent, so neither the paper nor the page image contributes.
+    private func liveMark(in viewport: CanvasViewportTransform) -> (width: Double, opacity: Double)? {
+        guard holdPoints.count >= 4, viewport.zoom > 0 else { return nil }
+        let i = holdPoints.count / 2
+        let center = viewport.canvasToView(holdPoints[i])
+        let tangent = holdPoints[i+1] - holdPoints[i-1]
+        guard tangent.length > 0, canvas.bounds.contains(center) else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        format.scale = 2
+        let size = CGSize(width: 8, height: 96)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let c = context.cgContext
+            c.translateBy(x: size.width / 2, y: size.height / 2)
+            c.rotate(by: -CGFloat(atan2(tangent.y, tangent.x)))
+            c.translateBy(x: -center.x, y: -center.y)
+            canvas.drawHierarchy(in: canvas.bounds, afterScreenUpdates: false)
+        }
+        guard let cg = image.cgImage,
+              let rgba = CGContext(data: nil, width: cg.width, height: cg.height,
+                                   bitsPerComponent: 8, bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue),
+              let bytes = rgba.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        rgba.draw(cg, in: CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        var rows = [Int]()
+        for y in 0..<cg.height {
+            var sum = 0
+            for x in 0..<cg.width { sum += Int(bytes[y * rgba.bytesPerRow + 4 * x + 3]) }
+            rows.append(sum)
+        }
+        let middle = rows.count / 2
+        let centerRows = (middle - 6)...(middle + 6)
+        let peak = rows[centerRows].max() ?? 0
+        guard peak > cg.width * 2 else { return nil }
+        let threshold = max(1, peak / 6)
+        guard let seed = centerRows.filter({ rows[$0] >= threshold })
+            .min(by: { abs($0 - middle) < abs($1 - middle) }) else { return nil }
+        var low = seed, high = seed
+        while low > 0 && rows[low-1] >= threshold { low -= 1 }
+        while high+1 < rows.count && rows[high+1] >= threshold { high += 1 }
+        guard low > 0, high+1 < rows.count else { return nil }
+        return (Double(high-low+1) / Double(format.scale * viewport.zoom), Double(peak) / Double(cg.width * 255))
+    }
+
+    private func nativeDiameter(_ stroke: PKStroke, in viewport: CanvasViewportTransform) -> Double? {
+        guard !stroke.path.isEmpty, viewport.zoom > 0 else { return nil }
+        let scale = hypot(stroke.transform.a, stroke.transform.b) / viewport.zoom
+        let widths = (1...5).compactMap { i -> Double? in
+            let t = CGFloat(stroke.path.count - 1) * CGFloat(i) / 6
+            let diameter = stroke.path.interpolatedPoint(at: t).size.width * scale
+            return diameter.isFinite && diameter > 0 ? Double(diameter) : nil
+        }.sorted()
+        return widths.isEmpty ? nil : widths[widths.count / 2]
+    }
+
     private func checkHold() {
         guard active, !cancelled, !erasing, !retiredCanvas, let host, let input = pending.last,
               let delegate = host.interactionDelegate, let start = holdPoints.first else { return }
@@ -605,8 +669,23 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         var template = input.template
         template.pageIndex = host.pageHeightProvider?(start) ?? 0
         let clip = sheet.map { host.drawingClampBounds(forSheet: $0) }
-        guard let ink = HoldToSnapRecognizer.liveCandidate(points: holdPoints, template: template, clip: clip),
+        guard var ink = HoldToSnapRecognizer.liveCandidate(points: holdPoints, template: template, clip: clip),
               let shape = HoldToSnapRecognizer.recognize(stroke: ink) else { return }
+        var source = "tool"
+        if let mark = liveMark(in: input.viewport) {
+            ink.baseWidth = mark.width
+            if ink.tool == .pencil { ink.color.a = min(ink.color.a, mark.opacity) }
+            source = "live"
+        } else {
+            let paths = canvas.drawing.strokes
+            if paths.count == consumed + pending.count, let path = paths.last,
+               let width = nativeDiameter(path, in: input.viewport) {
+                ink.baseWidth = width
+                source = "path"
+            }
+        }
+        AppLogManager.shared.log(.info, category: "CANVAS",
+            "Hold \(ink.tool.rawValue) widthSource=\(source) tool=\(template.baseWidth) snap=\(ink.baseWidth)")
 
         // Consume the freehand transaction before cancelling its recognizer.
         // Neither cancellation nor a delayed tool-up can insert a second stroke.
@@ -925,6 +1004,12 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             consumed += 1
             let input = pending.removeFirst()
             let adjusted = PencilKitStrokeBridge.applying(input.response, to: strokes[index])
+            let response = input.response
+            let summary = "Ink \(input.template.tool.rawValue) speed=\(response.speedWidth) pressure=\(response.pressure) smoothing=\(response.stabilization) adjusted=\(adjusted != nil)"
+            if summary != lastResponseLog {
+                lastResponseLog = summary
+                AppLogManager.shared.log(.info, category: "CANVAS", summary)
+            }
             let native = adjusted ?? strokes[index]
             guard let first = native.path.first else { refreshDrawing = true; continue }
             let start = input.viewport.viewToCanvas(first.location.applying(native.transform))
@@ -936,7 +1021,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 continue
             }
             let clip = sheet.map { host.drawingClampBounds(forSheet: $0) }
-            guard let ink = PencilKitStrokeBridge.convert(native, viewport: input.viewport, template: template,
+            guard var ink = PencilKitStrokeBridge.convert(native, viewport: input.viewport, template: template,
                                                           clip: clip) else {
                 refreshDrawing = true
                 continue
@@ -945,6 +1030,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                let shape = HoldToSnapRecognizer.recognize(stroke: ink) {
                 refreshDrawing = true
                 let middle = native.path.interpolatedPoint(at: CGFloat(native.path.count - 1) / 2)
+                ink.baseWidth = nativeDiameter(native, in: input.viewport) ?? ink.baseWidth
+                AppLogManager.shared.log(.info, category: "CANVAS",
+                    "Hold \(ink.tool.rawValue) on lift tool=\(template.baseWidth) snap=\(ink.baseWidth)")
                 host.snappedInk = ShapeObject.SnappedInk(force: Double(middle.force),
                     altitude: Double(middle.altitude), azimuth: Double(middle.azimuth))
                 defer { host.snappedInk = nil }

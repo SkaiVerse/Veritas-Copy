@@ -37,7 +37,9 @@ public struct BrushResponse: Codable, Equatable, Sendable {
             response.pressure = 1
             response.speedWidth = true
         }
-        if response.speedWidth && response.pressure == 1 { return response.adjusted(points) }
+        if response.pressure == 1 {
+            return response.adjusted(points, baseWidth: 0, preserveTapers: true)
+        }
         let widths = points.map(\.width).filter { $0.isFinite && $0 > 0 }.sorted()
         guard !widths.isEmpty else { return points }
         let middle = widths.count / 2
@@ -79,13 +81,32 @@ public struct BrushResponse: Codable, Equatable, Sendable {
                 return Sample($0.p, time: $0.time, force: $0.force, width: width)
             }
         }
+        // PencilKit tapers tips and tight reversals. Their very low speed
+        // isn't evidence of a wider nib. Fade out speed compensation over
+        // the adjacent spline spans, keeping pressure independent.
+        var weight = Array(repeating: 1.0, count: n)
+        if preserveTapers {
+            for i in points.indices {
+                if i > 0 && i < n - 1 {
+                    let a = points[i].p - points[i-1].p
+                    let b = points[i+1].p - points[i].p
+                    if a.x * b.x + a.y * b.y > 0.5 * a.length * b.length { continue }
+                }
+                for j in max(0, i-3)...min(n-1, i+3) {
+                    weight[j] = min(weight[j], Double(max(0, abs(i-j)-1)) / 3)
+                }
+            }
+        }
+        let totalWeight = max(0.0001, weight.reduce(0, +))
         func centered(_ values: [Double]) -> [Double] {
-            let mean = values.reduce(0, +) / Double(n)
+            var sum = 0.0
+            for i in values.indices { sum += weight[i] * values[i] }
+            let mean = sum / totalWeight
             return values.map { $0 - mean }
         }
         func dot(_ a: [Double], _ b: [Double]) -> Double {
             var sum = 0.0
-            for i in a.indices { sum += a[i] * b[i] }
+            for i in a.indices { sum += weight[i] * a[i] * b[i] }
             return sum
         }
         let f = centered(points.map { log1p(max(0, $0.force)) })
@@ -104,22 +125,6 @@ public struct BrushResponse: Codable, Equatable, Sendable {
         let overlap = dot(f, s) / (ff + 0.0001)
         for i in s.indices { s[i] -= overlap * f[i] }
         let speedSlope = dot(s, w) / (dot(s, s) + 0.001)
-        // PencilKit tapers tips and tight reversals. Their very low speed
-        // isn't evidence of a wider nib. Fade out speed compensation over
-        // the adjacent spline spans, keeping pressure independent.
-        var weight = Array(repeating: 1.0, count: n)
-        if preserveTapers {
-            for i in points.indices {
-                if i > 0 && i < n - 1 {
-                    let a = points[i].p - points[i-1].p
-                    let b = points[i+1].p - points[i].p
-                    if a.x * b.x + a.y * b.y > 0.5 * a.length * b.length { continue }
-                }
-                for j in max(0, i-3)...min(n-1, i+3) {
-                    weight[j] = min(weight[j], Double(max(0, abs(i-j)-1)) / 3)
-                }
-            }
-        }
         for i in points.indices {
             let difference = -speedSlope * s[i]
             let scale = exp(weight[i] * min(log(2.0), max(log(0.5), difference)))
