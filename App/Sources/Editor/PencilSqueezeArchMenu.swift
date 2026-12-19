@@ -657,15 +657,11 @@ public struct PencilSqueezeArchMenu: View {
     // MARK: - Synced Tool State Helpers
 
     private var isPenActive: Bool {
-        activeTool == .pen || activeTool == .fountain || activeTool == .calligraphy
+        activeTool == .pen || activeTool == .fountain || activeTool == .applePen
     }
 
     private func selectPen() {
-        switch styleState.penStyle {
-        case .fountain: activeTool = .fountain
-        case .calligraphy: activeTool = .calligraphy
-        default: activeTool = .pen
-        }
+        activeTool = styleState.selectedPenTool
     }
 
     private var activeColorBinding: Binding<ColorRGBA> {

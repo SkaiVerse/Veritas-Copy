@@ -22,7 +22,7 @@ private final class PaneInkCanvas: PKCanvasView {
             view.removeInteraction(interaction)
         }
         for gesture in view.gestureRecognizers ?? [] where gesture !== drawingGestureRecognizer {
-            if gesture is UILongPressGestureRecognizer || gesture is UITapGestureRecognizer {
+            if gesture.isEnabled && (gesture is UILongPressGestureRecognizer || gesture is UITapGestureRecognizer) {
                 gesture.isEnabled = false
             }
         }
@@ -30,22 +30,31 @@ private final class PaneInkCanvas: PKCanvasView {
     }
 }
 
-/// Observe the Pencil without competing for the gesture. PencilKit erases ink,
-/// while the existing shape/tape handler still receives tilt and coalesced points.
+/// Sample the live path for hold recognition and shape/tape erasing without
+/// competing with PencilKit for the Pencil gesture.
 private final class ObjectEraseObserver: UIGestureRecognizer {
     weak var pencil: UITouch?
+    var start: CGPoint?
     var moved: ((UITouch, UIEvent) -> Void)?
+    var finished: ((Bool) -> Void)?
     override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         pencil = touches.first(where: { $0.type == .pencil })
+        start = pencil?.preciseLocation(in: view)
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         if let pencil, touches.contains(pencil) { moved?(pencil, event) }
     }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
-    override func reset() { pencil = nil; super.reset() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        finished?(false)
+        state = .failed
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        finished?(true)
+        state = .failed
+    }
+    override func reset() { pencil = nil; start = nil; super.reset() }
 }
 
 /// The document layer owns saved ink. The input canvas owns new strokes
@@ -84,6 +93,17 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private var consumed = 0
     private var cancelled = false
     private var needsConfiguration = false
+    private struct ToolConfiguration: Equatable {
+        let tool: ActiveEditorTool
+        let color: ColorRGBA
+        let width: Double
+        let zoom: CGFloat
+        let pencilOnly: Bool
+        let mode: EraserMode
+        let radius: Double
+        let tilt: Bool
+    }
+    private var appliedTool: ToolConfiguration?
 
     init(host: InkCanvasView) {
         self.host = host
@@ -97,6 +117,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
 
     private func setupInput() {
+        appliedTool = nil
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.overrideUserInterfaceStyle = .light
@@ -109,16 +130,25 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         objectObserver.cancelsTouchesInView = false
         objectObserver.delaysTouchesEnded = false
         objectObserver.moved = { [weak self] touch, event in
-            guard let self, self.active, self.erasing else { return }
+            guard let self, self.active else { return }
             for sample in event.coalescedTouches(for: touch) ?? [touch] {
-                self.eraseOtherObjects(at: sample.preciseLocation(in: self.canvas), altitude: Double(sample.altitudeAngle))
+                let point = sample.preciseLocation(in: self.canvas)
+                if self.erasing {
+                    self.eraseOtherObjects(at: point, altitude: Double(sample.altitudeAngle))
+                } else {
+                    self.sampleHold(point)
+                }
             }
+        }
+        objectObserver.finished = { [weak self] cancelled in
+            self?.finishIfUnreported(cancelled: cancelled)
         }
         canvas.addGestureRecognizer(objectObserver)
         canvas.delegate = self
     }
 
     func detach(finishing: Bool) {
+        cancelHold()
         if finishing { flush() }
         canvas.delegate = nil
         clipView.removeFromSuperview()
@@ -133,9 +163,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             (erasing ? eraseMode != host.eraserMode : style.rawValue != host.activeTool.rawValue))
         if switching { flush() }
         inputEnabled = enabled
-        clipView.isUserInteractionEnabled = enabled
-        canvas.isUserInteractionEnabled = enabled
-        objectObserver.isEnabled = wantsEraser
+        if clipView.isUserInteractionEnabled != enabled { clipView.isUserInteractionEnabled = enabled }
+        if canvas.isUserInteractionEnabled != enabled { canvas.isUserInteractionEnabled = enabled }
+        if objectObserver.isEnabled != enabled { objectObserver.isEnabled = enabled }
         let changed = wantsEraser != erasing
         if changed {
             erasing = wantsEraser
@@ -332,6 +362,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         }
         needsConfiguration = false
         let zoom = renderer.viewport.zoom
+        let configuration = ToolConfiguration(tool: host.activeTool, color: host.activeColor,
+            width: host.activeBaseWidth, zoom: zoom, pencilOnly: host.settings.fingerPansOnly,
+            mode: host.eraserMode, radius: host.eraserRadius, tilt: host.eraserTiltToSize)
+        guard configuration != appliedTool else { return }
+        appliedTool = configuration
         canvas.drawingPolicy = host.settings.fingerPansOnly ? .pencilOnly : .anyInput
         if host.activeTool == .eraser {
             eraseMode = host.eraserMode
@@ -361,25 +396,121 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
 
 
-    @objc private func trackMotion(_ recognizer: UIGestureRecognizer) {
-        guard !retiredCanvas, recognizer === canvas.drawingGestureRecognizer else { return }
-        if recognizer.state == .cancelled || recognizer.state == .failed {
-            guard active else { return }
-            cancelled = true
-            DispatchQueue.main.async { [weak self, weak recognizer] in
-                guard let self, self.cancelled, self.active, !self.retiredCanvas,
-                      self.canvas.drawingGestureRecognizer === recognizer else { return }
-                self.canvasViewDidEndUsingTool(self.canvas)
-            }
+    private var holdPoints: [Vec2] = []
+    private var holdTimer: DispatchWorkItem?
+    private var gestureID = 0
+    private let holdDelay = 0.56
+
+    private func cancelHold() {
+        holdTimer?.cancel()
+        holdTimer = nil
+        holdPoints.removeAll(keepingCapacity: true)
+    }
+
+    private func sampleHold(_ point: CGPoint) {
+        guard active, !erasing, !cancelled, let input = pending.last,
+              let host, host.practiceCommit == nil else { return }
+        let position = input.viewport.viewToCanvas(point)
+        if let last = holdPoints.last, last.distance(to: position) * Double(input.viewport.zoom) < 1 { return }
+        if holdPoints.count >= 2048 {
+            holdPoints = stride(from: 0, to: holdPoints.count, by: 2).map { holdPoints[$0] }
+        }
+        holdPoints.append(position)
+        if let anchor = lastLocation, hypot(point.x - anchor.x, point.y - anchor.y) <= 4.5 { return }
+        lastLocation = point
+        lastMotion = CACurrentMediaTime()
+        if holdTimer == nil { scheduleHold(after: holdDelay) }
+    }
+
+    private func scheduleHold(after delay: TimeInterval) {
+        let id = gestureID
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.gestureID == id else { return }
+            self.holdTimer = nil
+            self.checkHold()
+        }
+        holdTimer = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func checkHold() {
+        guard active, !cancelled, !erasing, !retiredCanvas, let host, let input = pending.last,
+              let delegate = host.interactionDelegate, let start = holdPoints.first else { return }
+        let gesture = canvas.drawingGestureRecognizer
+        let touching = objectObserver.pencil.map { $0.phase == .moved || $0.phase == .stationary || $0.phase == .began }
+        guard touching ?? (gesture.state == .began || gesture.state == .changed) else { return }
+        let remaining = holdDelay - (CACurrentMediaTime() - lastMotion)
+        if remaining > 0 {
+            scheduleHold(after: remaining)
             return
         }
-        guard recognizer.state == .began || recognizer.state == .changed else { return }
-        let p = recognizer.location(in: canvas)
-        if erasing && active && objectObserver.pencil == nil { eraseOtherObjects(at: p) }
-        if recognizer.state == .began || lastLocation == nil ||
-            hypot(p.x - (lastLocation?.x ?? p.x), p.y - (lastLocation?.y ?? p.y)) > 4.5 {
-            lastMotion = CACurrentMediaTime()
-            lastLocation = p
+        let sheet = host.layoutMode == .whiteboard ? nil : host.pageBoundsForPoint?(start)
+        if host.layoutMode != .whiteboard && host.pageBoundsForPoint != nil && sheet == nil { return }
+        var template = input.template
+        template.pageIndex = host.pageHeightProvider?(start) ?? 0
+        let clip = sheet.map { host.drawingClampBounds(forSheet: $0) }
+        guard let ink = HoldToSnapRecognizer.liveCandidate(points: holdPoints, template: template, clip: clip),
+              let shape = HoldToSnapRecognizer.recognize(stroke: ink) else { return }
+
+        // Consume the freehand transaction before cancelling its recognizer.
+        // Neither cancellation nor a delayed tool-up can insert a second stroke.
+        active = false
+        gestureID &+= 1
+        cancelHold()
+        pending.removeAll()
+        retireInput()
+        gesture.isEnabled = false
+        refreshDrawing = true
+        synchronizeDrawing()
+        prepareInput()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if case .line(let start, let end) = shape {
+            delegate.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,
+                width: ink.baseWidth, dashPattern: ink.dashPattern, pageIndex: ink.pageIndex)
+        } else {
+            delegate.canvasDidRequestHoldShapeSnap(for: ink)
+        }
+    }
+
+    // PencilKit delegate events and UIKit gesture termination can arrive in
+    // either order. Allow the normal delegate one turn to finish the stroke.
+    private func finishIfUnreported(cancelled wasCancelled: Bool) {
+        guard active else { return }
+        let id = gestureID
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.gestureID == id, self.active, !self.retiredCanvas else { return }
+            let gesture = self.canvas.drawingGestureRecognizer
+            if gesture.numberOfTouches > 0 && (gesture.state == .began || gesture.state == .changed) { return }
+            self.cancelled = self.cancelled || wasCancelled
+            self.canvasViewDidEndUsingTool(self.canvas)
+        }
+    }
+
+    func recoverEndedGesture() {
+        guard active, !retiredCanvas else { return }
+        let gesture = canvas.drawingGestureRecognizer
+        guard gesture.numberOfTouches == 0, gesture.state != .began, gesture.state != .changed else { return }
+        if let touch = objectObserver.pencil, touch.window != nil,
+           touch.phase != .ended && touch.phase != .cancelled { return }
+        cancelled = cancelled || gesture.state == .failed || gesture.state == .cancelled
+        AppLogManager.shared.log(.warning, category: "CANVAS", "Released stale PencilKit gesture before navigation")
+        canvasViewDidEndUsingTool(canvas)
+    }
+
+    @objc private func trackMotion(_ recognizer: UIGestureRecognizer) {
+        guard !retiredCanvas, recognizer === canvas.drawingGestureRecognizer else { return }
+        switch recognizer.state {
+        case .cancelled, .failed:
+            cancelled = true
+            finishIfUnreported(cancelled: true)
+        case .ended:
+            finishIfUnreported(cancelled: false)
+        case .began, .changed:
+            guard active, objectObserver.pencil == nil else { return }
+            let point = recognizer.location(in: canvas)
+            if erasing { eraseOtherObjects(at: point) }
+            else { sampleHold(point) }
+        default: break
         }
     }
 
@@ -390,6 +521,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         commitAvailable()
         // An empty, cancelled pen gesture must not consume the next stroke.
         pending.removeAll()
+        gestureID &+= 1
+        cancelHold()
         active = true
         cancelled = false
         lastMotion = CACurrentMediaTime()
@@ -409,6 +542,10 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                                 nibAngle: host.activeNibAngle, audioOffsetSeconds: host.activeAudioOffsetProvider?(),
                                 segments: [])
             pending.append(Pending(viewport: renderer.viewport, template: ink))
+            if let start = objectObserver.start { sampleHold(start) }
+            else if canvas.drawingGestureRecognizer.numberOfTouches > 0 {
+                sampleHold(canvas.drawingGestureRecognizer.location(in: canvas))
+            }
         }
     }
 
@@ -433,6 +570,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
         guard canvasView === canvas, !retiredCanvas, active else { return }
+        cancelHold()
         active = false
         if erasing {
             eraseEnded = true
@@ -446,7 +584,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             if cancelled && canvas.drawing.strokes.count < consumed + pending.count {
                 _ = pending.popLast()
             } else if !pending.isEmpty {
-                pending[pending.count - 1].held = CACurrentMediaTime() - lastMotion >= 0.56
+                pending[pending.count - 1].held = CACurrentMediaTime() - lastMotion >= holdDelay
             }
             // PencilKit can deliver the last pressure update after tool-up.
             DispatchQueue.main.async { [weak self, weak canvasView] in
@@ -459,6 +597,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
 
     func flush() {
+        cancelHold()
         if active {
             // Let PencilKit finish/cancel its gesture while the original pane
             // and its delegate are still available.

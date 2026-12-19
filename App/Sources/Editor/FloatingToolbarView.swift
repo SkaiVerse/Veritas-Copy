@@ -5,6 +5,13 @@ import InkEngineMath
 
 public struct ToolbarToolStyleState: Codable, Equatable {
     public var penStyle: InkToolKind = .fountain
+    var selectedPenTool: ActiveEditorTool {
+        switch penStyle {
+        case .applePen, .calligraphy: return .applePen
+        case .fountain: return .fountain
+        default: return .pen
+        }
+    }
     public var penColor: ColorRGBA = .black
     public var penColorMode: InkColorMode = .adaptive
     public var penWidth: Double = 3.1875
@@ -109,6 +116,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         penStyle = try c.decodeIfPresent(InkToolKind.self, forKey: .penStyle) ?? .fountain
+        if penStyle == .calligraphy { penStyle = .applePen }
         penColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .penColor) ?? .black
         penColorMode = try c.decodeIfPresent(InkColorMode.self, forKey: .penColorMode) ?? .adaptive
         penWidth = try c.decodeIfPresent(Double.self, forKey: .penWidth) ?? 3.1875
@@ -603,7 +611,7 @@ public struct FloatingToolbarView: View {
             if isPenActive {
                 showPenPopover.toggle()
             } else {
-                activeTool = styleState.penStyle == .fountain ? .fountain : (styleState.penStyle == .calligraphy ? .calligraphy : .pen)
+                activeTool = styleState.selectedPenTool
             }
         }
         .popover(isPresented: $showPenPopover) {
@@ -729,7 +737,7 @@ public struct FloatingToolbarView: View {
             return isInfiniteCanvas
         }
         switch activeTool {
-        case .pen, .fountain, .calligraphy, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
+        case .pen, .fountain, .applePen, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
             return true
         default:
             return false
@@ -742,7 +750,7 @@ public struct FloatingToolbarView: View {
             alignmentSubBar
         } else {
             switch activeTool {
-            case .pen, .fountain, .calligraphy:
+            case .pen, .fountain, .applePen:
                 inkSubTray(
                     paletteKind: .ink,
                     colors: styleState.quickPenColors,
@@ -951,7 +959,7 @@ public struct FloatingToolbarView: View {
                         onPickCustom(newColor)
                     }
 
-                if activeTool == .pen || activeTool == .fountain || activeTool == .calligraphy || activeTool == .pencil || activeTool == .highlighter || activeTool == .tape {
+                if activeTool == .pen || activeTool == .fountain || activeTool == .applePen || activeTool == .pencil || activeTool == .highlighter || activeTool == .tape {
                     let kind: SwatchPaletteKind = activeTool == .highlighter ? .highlighter : (activeTool == .tape ? .tape : .ink)
                     let currentSwatches = swatches(for: kind)
                     Divider()
@@ -1882,28 +1890,11 @@ public struct FloatingToolbarView: View {
             Picker("Nib Style", selection: $styleState.penStyle) {
                 Text("Ballpoint").tag(InkToolKind.pen)
                 Text("Fountain").tag(InkToolKind.fountain)
-                Text("Calligraphy").tag(InkToolKind.calligraphy)
+                Text("Pen").tag(InkToolKind.applePen)
             }
             .pickerStyle(.segmented)
-            .onChange(of: styleState.penStyle) { _, newKind in
-                switch newKind {
-                case .pen: activeTool = .pen
-                case .fountain: activeTool = .fountain
-                case .calligraphy: activeTool = .calligraphy
-                default: break
-                }
-            }
-
-            if styleState.penStyle == .calligraphy {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Calligraphy Nib Angle")
-                        Spacer()
-                        Text("\(Int(styleState.calligraphyAngleDegrees))°").monospacedDigit()
-                    }
-                    .font(.caption)
-                    Slider(value: $styleState.calligraphyAngleDegrees, in: 0...90)
-                }
+            .onChange(of: styleState.penStyle) { _, _ in
+                activeTool = styleState.selectedPenTool
             }
 
             Button("Open Ink Calibration HUD") {
@@ -2214,7 +2205,7 @@ public struct FloatingToolbarView: View {
     }
 
     private var isPenActive: Bool {
-        activeTool == .pen || activeTool == .fountain || activeTool == .calligraphy
+        activeTool == .pen || activeTool == .fountain || activeTool == .applePen
     }
 
     /// Swatch chips always show the exact stored colour. The Black ⇄ White auto-switch happens on the
@@ -2611,7 +2602,7 @@ private extension ActiveEditorTool {
         case .pen: return "Pen"
         case .fountain: return "Fountain Pen"
         case .pencil: return "Pencil"
-        case .calligraphy: return "Calligraphy Pen"
+        case .applePen: return "Pen"
         case .highlighter: return "Highlighter"
         case .eraser: return "Eraser"
         case .lasso: return "Lasso Select"

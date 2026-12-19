@@ -465,7 +465,7 @@ extension VeritasCanvasPaneView {
         hasPushedImageMoveUndo = false
         directDraggedImageID = nil
         directImageDragDelta = .zero
-        if [.pen, .fountain, .pencil, .calligraphy, .highlighter].contains(newTool) {
+        if [.pen, .fountain, .pencil, .applePen, .highlighter].contains(newTool) {
             previousInkTool = newTool
         }
         if newTool != .shapes {
@@ -7009,7 +7009,7 @@ extension VeritasCanvasPaneView {
                 shapeRotateStartAngle = nil
                 arrowDragStart = nil
                 selectedShapeID = shape.id
-                AppLogManager.shared.logSync(.info, category: "SHAPE", "Hold-to-Snap created \(shape.kind.rawValue) on page \(shape.pageIndex + 1) strokes=\(document.strokes.count) shapes=\(document.shapes.count)")
+                AppLogManager.shared.log(.info, category: "SHAPE", "Hold-to-Snap created \(shape.kind.rawValue) on page \(shape.pageIndex + 1) strokes=\(document.strokes.count) shapes=\(document.shapes.count)")
             }
             appendPageIfTouchedLastPage(pageIndex: rawStroke.pageIndex)
             document.modifiedAt = Date()
@@ -7049,7 +7049,7 @@ extension VeritasCanvasPaneView {
             switch activeTool {
             case .pencil: return .pencil
             case .highlighter: return .highlighter
-            case .calligraphy: return .calligraphy
+            case .applePen: return .applePen
             case .pen: return .pen
             default: return .fountain
             }

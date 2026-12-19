@@ -19,7 +19,7 @@ struct HandwritingPractice: View {
                     Text("Ballpoint").tag(InkToolKind.pen)
                     Text("Fountain").tag(InkToolKind.fountain)
                     Text("Pencil").tag(InkToolKind.pencil)
-                    Text("Calligraphy").tag(InkToolKind.calligraphy)
+                    Text("Pen").tag(InkToolKind.applePen)
                     Text("Marker").tag(InkToolKind.highlighter)
                 }
                 .pickerStyle(.segmented)

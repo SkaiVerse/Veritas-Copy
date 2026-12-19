@@ -29,15 +29,15 @@ public struct NoteEditorView: View {
     public let initialSearchJump: (pageIndex: Int, normRect: RectD)?
 
     // Shared Tool, Ruler & Compass State
-    @State private var activeTool: ActiveEditorTool = .fountain
-    @State private var previousInkTool: ActiveEditorTool = .fountain
+    @State private var activeTool: ActiveEditorTool
+    @State private var previousInkTool: ActiveEditorTool
     @State private var eraserMode: EraserMode = ToolbarToolStyleState.loadPersistedEraserMode()
     @State private var eraserRadius: Double = ToolbarToolStyleState.loadPersistedEraserRadius()
     @State private var eraserTiltToSize: Bool = ToolbarToolStyleState.loadPersistedEraserTiltToSize()
     /// Row/column axis for the Infinite-Canvas Insert Space tool. A tool preference like
     /// `eraserMode`, persisted app-globally and never written onto the document.
     @State private var insertSpaceAxis: InsertSpaceAxis = ToolbarToolStyleState.loadPersistedInsertSpaceAxis()
-    @State private var styleState = ToolbarToolStyleState.loadPersisted()
+    @State private var styleState: ToolbarToolStyleState
 
     @State private var rulerCenter: CGPoint = CGPoint(x: 512, y: 384)
     @State private var rulerAngleDegrees: Double = 0.0
@@ -150,6 +150,10 @@ public struct NoteEditorView: View {
         self._document = document
         self._settings = settings
         self._calibrationPreset = calibrationPreset
+        let savedStyle = ToolbarToolStyleState.loadPersisted()
+        self._styleState = State(initialValue: savedStyle)
+        self._activeTool = State(initialValue: savedStyle.selectedPenTool)
+        self._previousInkTool = State(initialValue: savedStyle.selectedPenTool)
         self.store = store
         self.ocrIndexer = ocrIndexer
         self.audioManager = audioManager
@@ -223,7 +227,7 @@ public struct NoteEditorView: View {
 
     private var hasActiveToolbarSubTray: Bool {
         switch activeTool {
-        case .pen, .fountain, .calligraphy, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
+        case .pen, .fountain, .applePen, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
             return true
         default:
             return false

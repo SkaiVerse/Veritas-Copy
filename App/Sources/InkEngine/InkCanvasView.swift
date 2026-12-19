@@ -104,6 +104,7 @@ public final class VeritasFingerModifierTracker: ObservableObject {
         }
         modifierRecognizer = nil
         attachedWindow = nil
+        isActivelyResizingElement = false
         activeDirectTouches.removeAllObjects()
         activePencilTouches.removeAllObjects()
         lastReportedShift = false
@@ -145,6 +146,12 @@ public final class VeritasFingerModifierTracker: ObservableObject {
             activeDirectTouches.remove(t)
         }
         syncFromEvent(event)
+        // A cancelled SwiftUI resize may never reach onEnded. No resize
+        // can still own the window once every contact has gone away.
+        if isActivelyResizingElement, let all = event?.allTouches,
+           all.allSatisfy({ $0.phase == .ended || $0.phase == .cancelled }) {
+            isActivelyResizingElement = false
+        }
     }
 
     private func pruneEndedTouches() {
@@ -270,7 +277,7 @@ public enum ActiveEditorTool: String, CaseIterable {
     case pen
     case fountain
     case pencil
-    case calligraphy
+    case applePen
     case highlighter
     case eraser
     case lasso
@@ -340,7 +347,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         let requested = renderer != nil && layoutMode != .textDocument
         let eligible: Bool
         switch activeTool {
-        case .pen, .fountain, .pencil, .calligraphy, .highlighter:
+        case .pen, .fountain, .pencil, .applePen, .highlighter:
             eligible = activeDashPattern == .solid
         case .eraser:
             eligible = true
@@ -734,7 +741,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     public func setPanOneFingerEnabled(_ enabled: Bool) {
-        panGesture.minimumNumberOfTouches = (enabled || settings.fingerPansOnly) ? 1 : 2
+        let minimum = (enabled || settings.fingerPansOnly) ? 1 : 2
+        if panGesture.minimumNumberOfTouches != minimum { panGesture.minimumNumberOfTouches = minimum }
     }
 
     // MARK: - Render Loop Idle Guard (Priority 2)
@@ -1004,7 +1012,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard let first = samples.first else { return false }
 
         switch activeTool {
-        case .pen, .fountain, .pencil, .calligraphy, .highlighter:
+        case .pen, .fountain, .pencil, .applePen, .highlighter:
             if layoutMode != .whiteboard, let lookup = pageBoundsForPoint {
                 guard let sheet = lookup(first.position) else {
                     activeDrawingPageBounds = nil
@@ -1164,7 +1172,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
 
         switch activeTool {
-        case .pen, .fountain, .pencil, .calligraphy, .highlighter:
+        case .pen, .fountain, .pencil, .applePen, .highlighter:
             guard let builder = liveBuilder else { return }
             if let sheet = activeDrawingPageBounds {
                 samples = samples.map { clampSample($0, to: sheet) }
@@ -1308,7 +1316,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         activeDrawingPageBounds = nil
 
         switch activeTool {
-        case .pen, .fountain, .pencil, .calligraphy, .highlighter:
+        case .pen, .fountain, .pencil, .applePen, .highlighter:
             guard let builder = liveBuilder else { return }
             if let sheetBounds {
                 samples = samples.map { clampSample($0, to: sheetBounds) }
@@ -1666,7 +1674,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         switch activeTool {
         case .fountain: return .fountain
         case .pencil: return .pencil
-        case .calligraphy: return .calligraphy
+        case .applePen: return .applePen
         case .highlighter: return .highlighter
         default: return .pen
         }
@@ -2159,7 +2167,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     /// preview after lifting so quick strokes don't flash the nib ring between letters.
     private var usesDelayedHoverPreview: Bool {
         switch activeTool {
-        case .pen, .fountain, .calligraphy, .pencil, .highlighter, .eraser:
+        case .pen, .fountain, .applePen, .pencil, .highlighter, .eraser:
             return true
         default:
             return false
@@ -2516,7 +2524,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if nativeSurface?.active == true && gestureRecognizer != hoverRecognizer { return false }
+        if gestureRecognizer != hoverRecognizer {
+            nativeSurface?.recoverEndedGesture()
+            if nativeSurface?.active == true { return false }
+        }
         if gestureRecognizer == longPressGesture {
             // Long-press summons the press-and-hold menu for EVERY tool, including
             // Lasso / Eraser / Laser Pointer. In-flight finger tool actions are

@@ -404,7 +404,7 @@ struct VeritasCanvasPaneView: View {
         case .highlighter: return styleState.highlighterColor
         case .eraser, .shapes, .lasso, .textBox, .tape, .pointer, .pan, .ruler, .insertSpace:
             return styleState.penColor
-        case .pen, .fountain, .calligraphy:
+        case .pen, .fountain, .applePen:
             return styleState.penColor
         }
     }
@@ -499,7 +499,7 @@ struct VeritasCanvasPaneView: View {
 
     var hasActiveToolbarSubTray: Bool {
         switch activeTool {
-        case .pen, .fountain, .calligraphy, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
+        case .pen, .fountain, .applePen, .pencil, .highlighter, .eraser, .shapes, .lasso, .tape, .pointer:
             return true
         default:
             return false
@@ -2111,6 +2111,7 @@ struct VeritasCanvasPaneView: View {
                 )
             },
             onHoldShapeSnap: { rawStroke in
+                ocrIndexer.endWritingActivity()
                 focusPane()
                 pendingPasteCanvasPoint = nil
                 handleHoldShapeSnap(rawStroke: rawStroke)
@@ -6840,7 +6841,7 @@ struct VeritasCanvasPaneView: View {
         case .pencil: return .pencil
         case .highlighter: return .highlighter
         case .fountain: return .fountain
-        case .calligraphy: return .calligraphy
+        case .applePen: return .applePen
         default: return .pen
         }
     }
