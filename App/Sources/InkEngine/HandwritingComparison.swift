@@ -88,7 +88,10 @@ private struct PracticeCanvas: UIViewRepresentable {
         view.hasErasableShapesOrTapes = false
         let index = context.coordinator.index
         view.spatialIndex = index
-        view.renderer?.committedStrokesProvider = { index.queryStrokes(in: $0) }
+        view.renderer?.committedStrokesProvider = { [weak view] rect in
+            let strokes = index.queryStrokes(in: rect)
+            return view?.metalStrokes(in: strokes) ?? strokes
+        }
         view.practiceCommit = { [weak view] ink in
             index.insert(ink)
             view?.mtkView.setNeedsDisplay()

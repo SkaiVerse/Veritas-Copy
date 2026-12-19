@@ -337,29 +337,31 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     var practiceCommit: ((InkStroke) -> Void)?
 
     func updateWritingSurface(documentID: UUID, enabled: Bool? = nil) {
-        let defaults = UserDefaults.standard
-        let requested = enabled ?? defaults.bool(forKey: WritingPreferences.enabled)
+        // Only the isolated comparison pad opts out. Older experimental
+        // preferences must not change how a real note is rendered.
+        let requested = (enabled ?? true) && renderer != nil && layoutMode != .textDocument
         let eligible: Bool
         switch activeTool {
         case .pen, .fountain, .pencil, .calligraphy, .highlighter:
-            eligible = activeDashPattern == .solid &&
-                (activeTool != .calligraphy || enabled != nil || !defaults.bool(forKey: WritingPreferences.classicNib))
+            eligible = activeDashPattern == .solid
         case .eraser:
-            eligible = !hasErasableShapesOrTapes &&
-                (enabled != nil || !defaults.bool(forKey: WritingPreferences.classicEraser))
+            eligible = true
         default:
             eligible = false
         }
-        let useNative = requested && eligible && renderer != nil && layoutMode != .textDocument &&
-            activeRulerGeometry == nil && activeCompassGeometry == nil
-        if nativeDocumentID != documentID || !useNative {
+        let useNative = eligible && activeRulerGeometry == nil && activeCompassGeometry == nil
+        if nativeDocumentID != documentID || !requested {
             nativeSurface?.detach(finishing: nativeDocumentID == documentID)
             nativeSurface = nil
         }
         nativeDocumentID = documentID
-        guard useNative else { return }
+        guard requested else { return }
         if nativeSurface == nil { nativeSurface = PencilKitWritingSurface(host: self) }
-        nativeSurface?.configure()
+        nativeSurface?.setInputEnabled(useNative)
+    }
+
+    func metalStrokes(in strokes: [InkStroke]) -> [InkStroke] {
+        nativeSurface?.metalStrokes(in: strokes) ?? strokes
     }
 
     func flushNativeInk() { nativeSurface?.flush() }
@@ -809,7 +811,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         VeritasFingerModifierTracker.shared.handleTouchesBegan(touches, event: event)
-        guard nativeSurface == nil else { return }
+        guard nativeSurface?.inputEnabled != true else { return }
         // Recover from a dropped system touch-end (stale weak reference): a dead
         // Pencil touch must never lock out pan/pinch/long-press or block a fresh
         // stroke from starting.
@@ -1784,7 +1786,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55, execute: item)
     }
 
-    private func tiltAdjustedEraserRadius(baseRadius: Double, altitude: Double) -> Double {
+    func tiltAdjustedEraserRadius(baseRadius: Double, altitude: Double) -> Double {
         guard eraserTiltToSize else { return baseRadius }
         // Upright (54°–90°, >= 0.94 rad) keeps base size; tilting down toward ~15°
         // smoothly scales the eraser up to 3.0x so broad sweeps erase rapidly.

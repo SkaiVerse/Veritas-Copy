@@ -438,8 +438,9 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         let canvas = InkCanvasView(frame: .zero)
         canvas.interactionDelegate = context.coordinator
         canvas.spatialIndex = spatialIndex
-        canvas.renderer?.committedStrokesProvider = { [weak coordinator = context.coordinator] visibleRect in
-            coordinator?.strokes(in: visibleRect) ?? []
+        canvas.renderer?.committedStrokesProvider = { [weak canvas, weak coordinator = context.coordinator] visibleRect in
+            let strokes = coordinator?.strokes(in: visibleRect) ?? []
+            return canvas?.metalStrokes(in: strokes) ?? strokes
         }
         applyConfig(to: canvas, coordinator: context.coordinator)
         return canvas

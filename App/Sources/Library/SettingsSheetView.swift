@@ -46,9 +46,6 @@ public struct SettingsSheetView: View {
     @State private var pendingBackupExport: (url: URL, count: Int)?
     @State private var pendingCloudBackupShareURL: URL?
     @State private var showRestoreBackupFileSheet = false
-    @AppStorage(WritingPreferences.enabled) private var nativeWriting = false
-    @AppStorage(WritingPreferences.classicNib) private var classicNib = false
-    @AppStorage(WritingPreferences.classicEraser) private var classicEraser = false
     @State private var comparingInk = false
     @State private var showRestoreFolderConflictDialog = false
     @State private var showFolderPicker = false
@@ -768,17 +765,12 @@ public struct SettingsSheetView: View {
     private var noteEditorPane: some View {
         Form {
             Section {
-                Toggle("Use Apple PencilKit (Experimental)", isOn: $nativeWriting)
-                if nativeWriting {
-                    Toggle("Use Classic adjustable calligraphy nib", isOn: $classicNib)
-                    Toggle("Use Classic eraser", isOn: $classicEraser)
-                }
                 Button("Compare handwriting…") { comparingInk = true }
                     .sheet(isPresented: $comparingInk) { HandwritingComparison() }
             } header: {
                 Text("Handwriting")
             } footer: {
-                Text("PencilKit handles solid pens, pencil, calligraphy, highlighter and ink erasing. Ruler, compass, patterned strokes and erasing in notes with shapes or tape use Classic. Switch back to Classic for live hold-to-adjust lines. Existing notes keep their format.")
+                Text("Notes use PencilKit for freehand writing, highlighting and ink erasing. Drawing guides and patterned lines use Veritas. The comparison pad is separate from your notes.")
             }
 
             Section("Canvas & Toolbar") {
@@ -817,7 +809,7 @@ public struct SettingsSheetView: View {
         Form {
             Section("Veritas Note-Taking Engine") {
                 LabeledContent("Version", value: "V\(AppLogManager.formattedAppVersion) (Offline Local-First)")
-                LabeledContent("Ink Pipeline", value: nativeWriting ? "PencilKit + Veritas Metal" : "Veritas Classic + Metal")
+                LabeledContent("Ink Pipeline", value: "PencilKit + Veritas Metal")
                 LabeledContent("Handwriting Search", value: "On-Device Vision OCR + SQLite FTS5")
                 LabeledContent("Archive Formats", value: ".veritas, .pdf")
                 LabeledContent("Build Entitlements", value: "Zero Paid Entitlements (Sideloadly Ready)")
