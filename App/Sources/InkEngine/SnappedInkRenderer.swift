@@ -32,7 +32,6 @@ enum SnappedInkRenderer {
         hash.combine(shape.id)
         hash.combine(shape.toolKind)
         hash.combine(sample)
-        hash.combine(color)
         hash.combine(width)
         func local(_ p: CGPoint) -> CGPoint {
             CGPoint(x: (p.x - box.minX) / zoom, y: (p.y - box.minY) / zoom)
@@ -50,11 +49,23 @@ enum SnappedInkRenderer {
             }
         }
         let key = String(hash.finalize()) as NSString
+        // Use PencilKit only for coverage. The canvas already resolved the
+        // correct paper color. A second dark-mode conversion can invert it.
+        func composite(_ image: UIImage, in context: inout GraphicsContext) {
+            let paint = GraphicsContext.Shading.color(Color(rgba: color))
+            // A valid UIImage can still contain entirely transparent pixels.
+            // Keep the editable outline visible even if no texture is returned.
+            let core = max(0.5, width * zoom * (shape.toolKind == .pencil ? 0.35 : 0.72))
+            context.stroke(path, with: paint, style: StrokeStyle(lineWidth: core, lineCap: .round, lineJoin: .round))
+            var texture = context.resolve(Image(uiImage: image).renderingMode(.template))
+            texture.shading = paint
+            context.draw(texture, in: destination)
+        }
         if let cached = images.object(forKey: key) {
-            layer.draw(Image(uiImage: cached), in: destination)
+            composite(cached, in: &layer)
             return true
         }
-        let ink = PKInk(PencilKitStrokeBridge.inkType(shape.toolKind), color: PencilKitStrokeBridge.color(color))
+        let ink = PKInk(PencilKitStrokeBridge.inkType(shape.toolKind), color: .black)
         var strokes: [PKStroke] = []
         var points: [PKStrokePoint] = []
         var cursor = CGPoint.zero, start = CGPoint.zero
@@ -102,7 +113,7 @@ enum SnappedInkRenderer {
         let image = PKDrawing(strokes: strokes).image(from: bounds, scale: scale)
         guard let cg = image.cgImage else { return false }
         images.setObject(image, forKey: key, cost: cg.bytesPerRow * cg.height)
-        layer.draw(Image(uiImage: image), in: destination)
+        composite(image, in: &layer)
         return true
     }
 }
