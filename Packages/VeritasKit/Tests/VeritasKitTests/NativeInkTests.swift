@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import XCTest
 import DocumentModel
 import InkEngineMath
@@ -33,8 +34,10 @@ final class NativeInkTests: XCTestCase {
                 XCTAssertEqual(frame.width, 200 * zoom, accuracy: 0.00001)
                 XCTAssertEqual(layout.frame(for: layout.visible).width, width, accuracy: 0.00001)
                 let scale = layout.rasterScale(for: layout.visible, displayScale: 3)
-                XCTAssertLessThanOrEqual(layout.visible.width * layout.visible.height * scale * scale, 4_000_001)
-                XCTAssertLessThanOrEqual(layout.visible.width * scale, 3072.001)
+                let pixelWidth: CGFloat = layout.visible.width * scale
+                let pixelHeight: CGFloat = layout.visible.height * scale
+                XCTAssertLessThanOrEqual(pixelWidth * pixelHeight, 4_000_001)
+                XCTAssertLessThanOrEqual(max(pixelWidth, pixelHeight), 3072.001)
             }
         }
     }

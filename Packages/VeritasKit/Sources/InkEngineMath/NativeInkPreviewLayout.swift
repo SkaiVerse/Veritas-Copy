@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import DocumentModel
 
 /// Screen placement of a PencilKit image whose crop is in document points.
@@ -11,20 +12,27 @@ public struct NativeInkPreviewLayout {
     public init(size: CGSize, offset: CGPoint, zoom: CGFloat, translation: Vec2 = .zero) {
         precondition(zoom > 0)
         self.zoom = zoom
-        let start = CGPoint(x: offset.x + CGFloat(translation.x) * zoom,
-                            y: offset.y + CGFloat(translation.y) * zoom)
-        origin = start
-        visible = CGRect(x: -start.x / zoom, y: -start.y / zoom,
-                         width: size.width / zoom, height: size.height / zoom)
+        let startX: CGFloat = offset.x + CGFloat(translation.x) * zoom
+        let startY: CGFloat = offset.y + CGFloat(translation.y) * zoom
+        origin = CGPoint(x: startX, y: startY)
+        let topLeft = CGPoint(x: -startX / zoom, y: -startY / zoom)
+        let extent = CGSize(width: size.width / zoom, height: size.height / zoom)
+        visible = CGRect(origin: topLeft, size: extent)
     }
 
     public func frame(for crop: CGRect) -> CGRect {
-        CGRect(x: origin.x + crop.minX * zoom, y: origin.y + crop.minY * zoom,
-               width: crop.width * zoom, height: crop.height * zoom)
+        let x: CGFloat = origin.x + crop.minX * zoom
+        let y: CGFloat = origin.y + crop.minY * zoom
+        let extent = CGSize(width: crop.width * zoom, height: crop.height * zoom)
+        return CGRect(origin: CGPoint(x: x, y: y), size: extent)
     }
 
     public func rasterScale(for crop: CGRect, displayScale: CGFloat) -> CGFloat {
-        let pixelBudget = sqrt(4_000_000 / max(1, crop.width * crop.height))
-        return min(zoom * max(1, displayScale), pixelBudget, 3072 / max(1, max(crop.width, crop.height)))
+        let area: CGFloat = max(1, crop.width * crop.height)
+        let longestEdge: CGFloat = max(1, max(crop.width, crop.height))
+        let areaLimit: CGFloat = (4_000_000 / area).squareRoot()
+        let edgeLimit: CGFloat = 3072 / longestEdge
+        let requested: CGFloat = zoom * max(1, displayScale)
+        return min(requested, min(areaLimit, edgeLimit))
     }
 }
