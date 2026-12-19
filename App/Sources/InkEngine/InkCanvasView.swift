@@ -356,6 +356,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard requested else { return }
         if nativeSurface == nil { nativeSurface = PencilKitWritingSurface(host: self) }
         nativeSurface?.setInputEnabled(useNative)
+        if nativeSurface?.inputEnabled == true {
+            cancelDelayedHoverPreviewReveal()
+            Self.withoutImplicitActions { hoverPreviewLayer.isHidden = true }
+        }
     }
 
     func metalStrokes(in strokes: [InkStroke]) -> [InkStroke] {
@@ -393,7 +397,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             if oldValue != activeTool {
                 cancelDelayedHoverPreviewReveal()
                 Self.withoutImplicitActions {
-                    if isPencilHovering, activePencilTouch == nil, settings.applePencilHoverEnabled, let pt = lastHoverLocation {
+                    if nativeSurface?.inputEnabled != true, isPencilHovering, activePencilTouch == nil,
+                       settings.applePencilHoverEnabled, let pt = lastHoverLocation {
                         if usesDelayedHoverPreview {
                             hoverPreviewLayer.isHidden = true
                             scheduleHoverPreviewRevealIfNeeded()
@@ -898,7 +903,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             activePencilTouch = nil
             cancelDelayedHoverPreviewReveal()
             Self.withoutImplicitActions { hoverPreviewLayer.isHidden = true }
-            if isPencilHovering && settings.applePencilHoverEnabled {
+            if nativeSurface?.inputEnabled != true && isPencilHovering && settings.applePencilHoverEnabled {
                 if usesDelayedHoverPreview {
                     scheduleHoverPreviewRevealIfNeeded()
                 } else if let pt = lastHoverLocation {
@@ -1211,6 +1216,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 let delta = last.position - anchor
                 if !renderer.selectedStrokeIDs.isEmpty {
                     renderer.selectedStrokeTranslation = delta
+                    nativeSurface?.selectionDidMove()
                     mtkView.setNeedsDisplay()
                 }
                 interactionDelegate?.canvasDidUpdateLassoDrag(translation: delta, ended: false)
@@ -2167,6 +2173,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     private func scheduleHoverPreviewRevealIfNeeded() {
+        guard nativeSurface?.inputEnabled != true else { return }
         guard usesDelayedHoverPreview else {
             isHoverRevealArmed = true
             return
@@ -2175,7 +2182,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.hoverRevealWorkItem = nil
-            guard self.isPencilHovering,
+            guard self.nativeSurface?.inputEnabled != true, self.isPencilHovering,
                   self.activePencilTouch == nil,
                   self.settings.applePencilHoverEnabled,
                   let pt = self.lastHoverLocation else {
@@ -2274,6 +2281,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             switch gesture.state {
             case .began, .changed:
                 isPencilHovering = true
+                // Keep hover state for palm rejection, but only one cursor.
+                guard nativeSurface?.inputEnabled != true else {
+                    cancelDelayedHoverPreviewReveal()
+                    hoverPreviewLayer.isHidden = true
+                    return
+                }
                 let pt = gesture.location(in: self)
                 if activePencilTouch != nil {
                     cancelDelayedHoverPreviewReveal()
@@ -2381,7 +2394,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             mtkView.setNeedsDisplay()
             interactionDelegate?.canvasDidUpdateViewport(renderer.viewport)
         default:
-            break
+            nativeSurface?.viewportDidChange()
         }
     }
 

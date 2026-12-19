@@ -14,8 +14,11 @@ final class PencilKitDisplay {
         let color: ColorRGBA
         let width: Double
         let tool: InkToolKind
+        let movesWithLasso: Bool
     }
     var drawingViewport = CanvasViewportTransform()
+    var separateLasso = false
+    var selectionOrigin = Vec2.zero
     private var entries: [Entry] = []
     private var decoded: [UUID: (Data, PKStroke)] = [:]
     private(set) var ids = Set<UUID>()
@@ -24,7 +27,10 @@ final class PencilKitDisplay {
     private func entry(_ s: InkStroke, renderer: MetalInkRenderer) -> Entry? {
         guard s.dashPattern == .solid, let payload = s.nativeInk,
               let edit = NativeInkPlacement(payload, segments: s.segments) else { return nil }
-        let translation = renderer.selectedStrokeIDs.contains(s.id) ? renderer.selectedStrokeTranslation : .zero
+        let selected = renderer.selectedStrokeIDs.contains(s.id)
+        // The selected view follows the drag. Its drawing stays in the original
+        // coordinates until the document commits the new geometry.
+        let translation = selected ? (separateLasso ? selectionOrigin : renderer.selectedStrokeTranslation) : .zero
         let transform = CGAffineTransform(a: CGFloat(edit.a), b: CGFloat(edit.b), c: CGFloat(edit.c), d: CGFloat(edit.d),
                                           tx: CGFloat(edit.tx + translation.x), ty: CGFloat(edit.ty + translation.y))
             .concatenating(drawingViewport.inkTransform)
@@ -33,7 +39,8 @@ final class PencilKitDisplay {
         if let play = renderer.audioPlaybackHighlightTime, let time = s.audioOffsetSeconds, time > play + 0.15 {
             color.a *= 0.24
         }
-        return Entry(id: s.id, payload: payload, transform: transform, color: color, width: s.baseWidth, tool: s.tool)
+        return Entry(id: s.id, payload: payload, transform: transform, color: color, width: s.baseWidth,
+                     tool: s.tool, movesWithLasso: selected && separateLasso)
     }
 
     private func render(_ item: Entry) -> PKStroke? {
@@ -67,7 +74,8 @@ final class PencilKitDisplay {
         ids.insert(s.id)
     }
 
-    func drawingIfChanged(_ strokes: [InkStroke], renderer: MetalInkRenderer, force: Bool, erasing: Bool) -> PKDrawing? {
+    func drawingIfChanged(_ strokes: [InkStroke], renderer: MetalInkRenderer, force: Bool,
+                          erasing: Bool) -> (base: PKDrawing?, selection: PKDrawing?)? {
         var next = strokes.compactMap { entry($0, renderer: renderer) }
         if next.contains(where: { $0.tool == .highlighter }) {
             let markers = next.filter { $0.tool == .highlighter }
@@ -75,10 +83,18 @@ final class PencilKitDisplay {
             next = renderer.isHighlighterBehindText ? markers + pens : pens + markers
         }
         guard force || next != entries else { return nil }
+        let reuseBase = !force && separateLasso && !erasing &&
+            next.lazy.filter { !$0.movesWithLasso }.elementsEqual(entries.lazy.filter { !$0.movesWithLasso })
         var drawing: [PKStroke] = []
+        var selection: [PKStroke] = []
         entries.removeAll(keepingCapacity: true)
         ids.removeAll(keepingCapacity: true)
         for item in next {
+            if reuseBase && !item.movesWithLasso {
+                entries.append(item)
+                ids.insert(item.id)
+                continue
+            }
             guard var stroke = render(item) else { continue }
             if erasing {
                 // Pasted copies may share a date. Assign distinct identities once
@@ -88,10 +104,11 @@ final class PencilKitDisplay {
             }
             entries.append(item)
             ids.insert(item.id)
-            drawing.append(stroke)
+            if item.movesWithLasso { selection.append(stroke) }
+            else { drawing.append(stroke) }
         }
         decoded = decoded.filter { ids.contains($0.key) }
-        return PKDrawing(strokes: drawing)
+        return (reuseBase ? nil : PKDrawing(strokes: drawing), selection.isEmpty ? nil : PKDrawing(strokes: selection))
     }
 
 }
