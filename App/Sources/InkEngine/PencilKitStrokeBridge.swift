@@ -19,26 +19,26 @@ enum PencilKitStrokeBridge {
         UIColor(red: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: CGFloat(c.a))
     }
 
-    static func applying(_ response: BrushResponse, to stroke: PKStroke, baseWidth: Double) -> PKStroke? {
+    static func applying(_ response: BrushResponse, to stroke: PKStroke) -> PKStroke? {
         guard response != BrushResponse(), !stroke.path.isEmpty else { return nil }
+        let monoline = stroke.ink.inkType == .monoline
+        if monoline && response.stabilization == 0 { return nil }
         let source = Array(stroke.path)
         let samples = source.map {
             BrushResponse.Sample(Vec2(Double($0.location.x), Double($0.location.y)),
                                  time: $0.timeOffset, force: Double($0.force), width: Double($0.size.width))
         }
-        let scale = max(0.0001, Double(hypot(stroke.transform.a, stroke.transform.b)))
-        let adjusted = response.adjusted(samples, baseWidth: baseWidth / scale)
+        let adjusted = response.adjustedNative(samples, monoline: monoline)
         var changed = false
         let points = source.enumerated().map { i, point -> PKStrokePoint in
             let sample = adjusted[i]
-            guard sample.p != samples[i].p || abs(sample.width - samples[i].width) > 0.0001 ||
-                    (response.pressure == 0 && point.force != 0) else { return point }
+            guard sample.p != samples[i].p || abs(sample.width - samples[i].width) > 0.0001 else { return point }
             changed = true
             let factor = samples[i].width > 0 ? CGFloat(sample.width / samples[i].width) : 1
             return PKStrokePoint(location: CGPoint(x: CGFloat(sample.p.x), y: CGFloat(sample.p.y)),
                 timeOffset: point.timeOffset,
                 size: CGSize(width: CGFloat(sample.width), height: samples[i].width > 0 ? point.size.height * factor : CGFloat(sample.width)),
-                opacity: point.opacity, force: response.pressure == 0 ? 0 : point.force,
+                opacity: point.opacity, force: point.force,
                 azimuth: point.azimuth, altitude: point.altitude,
                 secondaryScale: point.secondaryScale)
         }

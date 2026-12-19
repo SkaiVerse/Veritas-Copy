@@ -2572,10 +2572,14 @@ private struct NativeInkControls: View {
             }
             Text("Width")
             BrushWidthSlider(value: $width, range: Double(range.lowerBound)...Double(range.upperBound), label: "Width")
-            Toggle("Width follows speed", isOn: $response.speedWidth)
-            BrushPercentSlider(title: "Pressure", value: $response.pressure)
+            if type != .monoline {
+                Toggle("Width follows speed", isOn: $response.speedWidth)
+                BrushPercentSlider(title: "Pressure", value: $response.pressure)
+            }
             BrushPercentSlider(title: "Stabilization", value: $response.stabilization)
-            Text("100% keeps PencilKit’s pressure response. 0% fixes the finished stroke at the selected width. Adjustments apply after writing.")
+            Text(type == .monoline
+                 ? "Ballpoint keeps PencilKit’s uniform line width."
+                 : "100% keeps PencilKit’s pressure response. 0% uses the typical width of each stroke. Adjustments apply after writing.")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .font(.subheadline)

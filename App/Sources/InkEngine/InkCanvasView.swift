@@ -366,6 +366,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard requested else { return }
         if nativeSurface == nil { nativeSurface = PencilKitWritingSurface(host: self) }
         nativeSurface?.setInputEnabled(useNative)
+        nativeSurface?.updateEraserHover(at: lastHoverLocation, altitude: lastHoverAltitude)
         if nativeSurface?.inputEnabled == true {
             cancelDelayedHoverPreviewReveal()
             Self.withoutImplicitActions { hoverPreviewLayer.isHidden = true }
@@ -703,6 +704,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
         // Apple Pencil hover nib preview (restricted to Pencil touch type so trackpad/mouse pointers never lock finger gestures)
         hoverRecognizer = UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:)))
+        hoverRecognizer.delegate = self
         hoverRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         addGestureRecognizer(hoverRecognizer)
 
@@ -2287,6 +2289,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         default:
             lastHoverLocation = nil
         }
+        nativeSurface?.updateEraserHover(at: lastHoverLocation, altitude: lastHoverAltitude)
 
         Self.withoutImplicitActions {
             guard settings.applePencilHoverEnabled, renderer != nil else {
@@ -2599,6 +2602,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
+        if gestureRecognizer === hoverRecognizer || otherGestureRecognizer === hoverRecognizer { return true }
         let zoomPan = (gestureRecognizer == panGesture || gestureRecognizer == pinchGesture)
             && (otherGestureRecognizer == panGesture || otherGestureRecognizer == pinchGesture)
         return zoomPan
