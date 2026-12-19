@@ -36,19 +36,54 @@ final class NativeInkTests: XCTestCase {
         XCTAssertTrue(mid > 3 && mid < 80)
     }
 
-    func testSavedBrushCannotRewriteInkWithoutOptIn() throws {
-        let data = Data(#"{"pressure":0,"stabilization":1,"speedWidth":false}"#.utf8)
+    func testLiveControlsArePerBrushAndOlderSettingsKeepTheirValues() throws {
+        let data = Data(#"{"pressure":0,"stabilization":1,"speedWidth":false,"applyOnLift":true}"#.utf8)
         var saved = try JSONDecoder().decode(BrushResponse.self, from: data)
-        XCTAssertEqual(saved.writingResponse, BrushResponse())
+        XCTAssertFalse(saved.liveControls)
         XCTAssertEqual(saved.pressure, 0)
-        saved.applyOnLift = true
-        let restored = try JSONDecoder().decode(BrushResponse.self, from: JSONEncoder().encode(saved))
-        XCTAssertEqual(restored.writingResponse.stabilization, 1)
-        XCTAssertFalse(restored.writingResponse.speedWidth)
-        XCTAssertEqual(restored.writingResponse.pressure, 0)
-        saved.applyOnLift = false
-        XCTAssertTrue(saved.writingResponse.isNativeDefault(monoline: false))
-        XCTAssertTrue(saved.writingResponse.isNativeDefault(monoline: true))
+        XCTAssertEqual(saved.stabilization, 1)
+        XCTAssertFalse(saved.speedWidth)
+        saved.liveControls = true
+        XCTAssertEqual(try JSONDecoder().decode(BrushResponse.self, from: JSONEncoder().encode(saved)), saved)
+    }
+
+    func testLiveSmoothingDoesNotChangePressureOrVelocityWidths() {
+        var settings = BrushResponse()
+        var plain = LiveBrushFilter(response: settings)
+        settings.stabilization = 1
+        var smoothed = LiveBrushFilter(response: settings)
+        var jitter = 0.0
+        for i in 0..<80 {
+            let p = Vec2(Double(i), i.isMultiple(of: 2) ? 0.25 : -0.25)
+            let t = Double(i) / 120
+            let pressure = Double(i % 10) / 10
+            let a = plain.append(p, timestamp: t, pressure: pressure, monoline: false)
+            let b = smoothed.append(p, timestamp: t, pressure: pressure, monoline: false)
+            XCTAssertEqual(a.position, p)
+            XCTAssertEqual(a.scale, b.scale, accuracy: 0.00001)
+            jitter += abs(b.position.y)
+        }
+        XCTAssertLessThan(jitter, 10)
+    }
+
+    func testLiveForceAndCornerResponse() {
+        var settings = BrushResponse()
+        settings.speedWidth = false
+        settings.stabilization = 1
+        var pen = LiveBrushFilter(response: settings)
+        let thin = pen.append(.zero, timestamp: 0, pressure: 0, monoline: false)
+        let thick = pen.append(Vec2(4, 0), timestamp: 0.01, pressure: 1, monoline: false)
+        XCTAssertGreaterThan(thick.scale, thin.scale)
+        let turn = pen.append(Vec2(4, 4), timestamp: 0.02, pressure: 1, monoline: false)
+        XCTAssertEqual(turn.position, Vec2(4, 4))
+        settings.pressure = 0
+        var flat = LiveBrushFilter(response: settings)
+        for i in 0...10 {
+            XCTAssertEqual(flat.append(Vec2(Double(i), 0), timestamp: Double(i) / 120,
+                                       pressure: Double(i) / 10, monoline: false).scale, 1)
+            XCTAssertEqual(pen.append(Vec2(3, 3), timestamp: 1 + Double(i) / 120,
+                                      pressure: Double(i) / 10, monoline: true).scale, 1)
+        }
     }
 
     func testBrushPresetsKeepContinuousSettings() {
@@ -130,6 +165,11 @@ final class NativeInkTests: XCTestCase {
         let old = try JSONEncoder().encode(shape)
         XCTAssertNil(try JSONDecoder().decode(ShapeObject.self, from: old).snappedInk)
         shape.snappedInk = ShapeObject.SnappedInk(force: 0.75, altitude: 0.51, azimuth: 1.2)
+        let legacy = try JSONEncoder().encode(shape)
+        XCTAssertNil(try JSONDecoder().decode(ShapeObject.self, from: legacy).snappedInk?.profile)
+        shape.snappedInk?.seed = 123
+        shape.snappedInk?.profile = [.init(width: 1, height: 0.6, opacity: 0.5, force: 0.8,
+                                           altitude: 0.8, azimuth: 0.1, secondaryScale: 0.9)]
         let data = try JSONEncoder().encode(shape)
         XCTAssertEqual(try JSONDecoder().decode(ShapeObject.self, from: data).snappedInk, shape.snappedInk)
     }
