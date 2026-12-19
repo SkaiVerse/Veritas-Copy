@@ -37,7 +37,8 @@ enum SnappedInkRenderer {
         let width = CGFloat(shape.strokeWidth)
         let extent = max(box.width, box.height) / zoom
         guard extent > 0, extent.isFinite, width > 0 else { return false }
-        let margin = width * 2 + 2
+        let peak = sample.profile?.map { max($0.width, $0.height) }.max() ?? 1
+        let margin = width * max(2, min(8, CGFloat(peak))) + 2
         let bounds = CGRect(x: 0, y: 0, width: box.width / zoom, height: box.height / zoom)
             .insetBy(dx: -margin, dy: -margin)
         let scale = min(2, 1536 / max(bounds.width, bounds.height))
@@ -82,18 +83,40 @@ enum SnappedInkRenderer {
         }
         let ink = PKInk(PencilKitStrokeBridge.inkType(shape.toolKind), color: .black)
         var strokes: [PKStroke] = []
-        var points: [PKStrokePoint] = []
+        var points: [CGPoint] = []
         var cursor = CGPoint.zero, start = CGPoint.zero
         func append(_ p: CGPoint) {
-            points.append(PKStrokePoint(location: p, timeOffset: Double(points.count) / 120,
-                size: CGSize(width: width, height: width), opacity: 1, force: CGFloat(sample.force),
-                azimuth: CGFloat(sample.azimuth), altitude: CGFloat(sample.altitude)))
+            points.append(p)
             cursor = p
         }
         func finish() {
             guard points.count > 1 else { points.removeAll(); return }
-            let curve = PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSinceReferenceDate: 1))
-            strokes.append(PKStroke(ink: ink, path: curve, transform: .identity, mask: nil, randomSeed: 17))
+            var distance = [CGFloat](repeating: 0, count: points.count)
+            for i in 1..<points.count {
+                distance[i] = distance[i-1] + hypot(points[i].x - points[i-1].x, points[i].y - points[i-1].y)
+            }
+            let total = max(0.001, distance.last ?? 0)
+            let controls = points.indices.map { i -> PKStrokePoint in
+                let time = Double(i) / 120
+                guard let profile = sample.profile, profile.count > 1 else {
+                    return PKStrokePoint(location: points[i], timeOffset: time,
+                        size: CGSize(width: width, height: width), opacity: 1, force: CGFloat(sample.force),
+                        azimuth: CGFloat(sample.azimuth), altitude: CGFloat(sample.altitude))
+                }
+                let position = Double(distance[i] / total) * Double(profile.count - 1)
+                let lower = min(profile.count - 2, Int(position))
+                let a = profile[lower], b = profile[lower + 1]
+                let fraction = position - Double(lower)
+                func mix(_ x: Double, _ y: Double) -> CGFloat { CGFloat(x + (y - x) * fraction) }
+                let turn = atan2(sin(b.azimuth - a.azimuth), cos(b.azimuth - a.azimuth))
+                let size = CGSize(width: width * mix(a.width, b.width), height: width * mix(a.height, b.height))
+                return PKStrokePoint(location: points[i], timeOffset: time, size: size,
+                    opacity: mix(a.opacity, b.opacity), force: mix(a.force, b.force),
+                    azimuth: CGFloat(a.azimuth + turn * fraction), altitude: mix(a.altitude, b.altitude),
+                    secondaryScale: mix(a.secondaryScale, b.secondaryScale))
+            }
+            let curve = PKStrokePath(controlPoints: controls, creationDate: Date(timeIntervalSinceReferenceDate: 1))
+            strokes.append(PKStroke(ink: ink, path: curve, transform: .identity, mask: nil, randomSeed: sample.seed ?? 17))
             points.removeAll(keepingCapacity: true)
         }
         func segment(to end: CGPoint, c1: CGPoint? = nil, c2: CGPoint? = nil) {

@@ -672,6 +672,22 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     public var toolKind: InkToolKind
     /// Present only on outlines recognized from a held ink stroke.
     public struct SnappedInk: Codable, Hashable, Sendable {
+        /// Relative dimensions follow subsequent shape resizing.
+        public struct Nib: Codable, Hashable, Sendable {
+            public let width, height, opacity, force, altitude, azimuth, secondaryScale: Double
+            public init(width: Double, height: Double, opacity: Double, force: Double,
+                        altitude: Double, azimuth: Double, secondaryScale: Double = 1) {
+                self.width = width
+                self.height = height
+                self.opacity = opacity
+                self.force = force
+                self.altitude = altitude
+                self.azimuth = azimuth
+                self.secondaryScale = secondaryScale
+            }
+        }
+        public var profile: [Nib]?
+        public var seed: UInt32?
         public var force: Double
         public var altitude: Double
         public var azimuth: Double
