@@ -4,6 +4,8 @@ import SwiftUI
 /// Pen, Pencil, and Highlighter render from custom template assets; all sibling icons match their ~1.3pt stroke weight and ~21pt visual height inside a uniform 24x24 frame.
 public enum ToolbarVectorIcon: View {
     case pen
+    case ballpoint
+    case fountain
     case pencil
     case highlighter
     case eraser
@@ -38,6 +40,49 @@ public enum ToolbarVectorIcon: View {
                 .interpolation(.high)
                 .scaledToFit()
                 .frame(width: 23, height: 23)
+
+        case .ballpoint, .fountain:
+            // Use the same diagonal and template tint as ToolPenIcon.
+            Canvas { context, _ in
+                context.translateBy(x: 12, y: 12)
+                context.rotate(by: .degrees(45))
+                context.translateBy(x: -12, y: -12)
+                let outline = StrokeStyle(lineWidth: 1.32, lineCap: .round, lineJoin: .round)
+                var p = Path()
+                func line(_ x: CGFloat, _ y: CGFloat, _ endX: CGFloat, _ endY: CGFloat) {
+                    p.move(to: CGPoint(x: x, y: y))
+                    p.addLine(to: CGPoint(x: endX, y: endY))
+                }
+                if self == .ballpoint {
+                    // Retractable button, pocket clip, ribbed grip and ball.
+                    p.addRoundedRect(in: CGRect(x: 9.4, y: 2, width: 5.2, height: 17),
+                                     cornerSize: CGSize(width: 1, height: 1))
+                    line(10.6, 2, 10.6, -0.7)
+                    line(10.6, -0.7, 13.4, -0.7)
+                    line(13.4, -0.7, 13.4, 2)
+                    line(14.6, 4, 17, 4)
+                    line(17, 4, 17, 10)
+                    line(9.4, 13, 14.6, 13)
+                    line(9.4, 16, 14.6, 16)
+                    line(9.8, 19, 12, 23.6)
+                    line(14.2, 19, 12, 23.6)
+                    line(12, 23.6, 12, 25)
+                } else {
+                    // Short capped barrel and a flared, split fountain nib.
+                    p.addRoundedRect(in: CGRect(x: 8.5, y: -0.6, width: 7, height: 12),
+                                     cornerSize: CGSize(width: 1.6, height: 1.6))
+                    line(8.5, 8.4, 15.5, 8.4)
+                    p.move(to: CGPoint(x: 10, y: 11.4))
+                    p.addQuadCurve(to: CGPoint(x: 7.1, y: 17), control: CGPoint(x: 10, y: 14.4))
+                    p.addLine(to: CGPoint(x: 12, y: 25))
+                    p.addLine(to: CGPoint(x: 16.9, y: 17))
+                    p.addQuadCurve(to: CGPoint(x: 14, y: 11.4), control: CGPoint(x: 14, y: 14.4))
+                    p.closeSubpath()
+                    p.addEllipse(in: CGRect(x: 10.85, y: 16.1, width: 2.3, height: 2.3))
+                    line(12, 18.4, 12, 25)
+                }
+                context.stroke(p, with: .foreground, style: outline)
+            }
 
         case .pencil:
             Image("ToolPencilIcon")

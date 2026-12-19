@@ -93,6 +93,7 @@ private struct PracticeCanvas: UIViewRepresentable {
         view.eraserRadius = width
         view.activeColor = tool == .highlighter ? ColorRGBA(hex: "#E59B18").withAlpha(0.45) : .black
         view.activeBaseWidth = width
+        view.nativeAdjustment = ToolbarToolStyleState.loadPersisted().nativeAdjustments[tool.rawValue] ?? NativeInkAdjustment()
         view.updateWritingSurface(documentID: context.coordinator.identifier)
     }
 }

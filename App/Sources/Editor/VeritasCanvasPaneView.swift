@@ -76,7 +76,6 @@ struct VeritasCanvasPaneView: View {
     let onOpenPDFImport: () -> Void
     let onOpenInsertDialog: () -> Void
     let onOpenAudioSheet: () -> Void
-    let onOpenCalibrationHUD: () -> Void
     let onToggleCalculator: () -> Void
     let onOpenWebArticle: (MediaEmbedObject) -> Void
     let onOpenVideoEmbed: (MediaEmbedObject, URL) -> Void
@@ -1771,12 +1770,6 @@ struct VeritasCanvasPaneView: View {
                 } label: {
                     Label("Templates & Paper", systemImage: "doc.richtext")
                 }
-                Button {
-                    focusPane()
-                    onOpenCalibrationHUD()
-                } label: {
-                    Label("Ink Calibration HUD", systemImage: "slider.horizontal.3")
-                }
                 if paneRole == .primary {
                     Button {
                         focusPane()
@@ -1873,7 +1866,6 @@ struct VeritasCanvasPaneView: View {
             eraserTiltToSize: $eraserTiltToSize,
             insertSpaceAxis: $insertSpaceAxis,
             styleState: $styleState,
-            calibrationPreset: $calibrationPreset,
             dockEdge: $settings.toolbarDock,
             palette: palette,
             isDarkPaper: document.paperColor.isDarkPaper,
@@ -1902,7 +1894,6 @@ struct VeritasCanvasPaneView: View {
                 }
             },
             onOpenEditorSettings: { onOpenSettings() },
-            onOpenCalibrationHUD: { onOpenCalibrationHUD() },
             onColorPickCustom: { pickedColor in
                 let uiColor = UIColor(pickedColor)
                 var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
@@ -2005,7 +1996,7 @@ struct VeritasCanvasPaneView: View {
             activeColorMode: activeInkColorMode,
             activeBaseWidth: activeInkWidth,
             activeDashPattern: styleState.dashPattern,
-            activeNibAngle: styleState.calligraphyAngleDegrees * .pi / 180.0,
+            nativeAdjustment: styleState.nativeAdjustments[activeTool.rawValue] ?? NativeInkAdjustment(),
             activeShapeKind: styleState.activeShapeKind,
             activeShapeHasStroke: styleState.shapeHasStroke,
             activeShapeFillColor: styleState.shapeFillColor,

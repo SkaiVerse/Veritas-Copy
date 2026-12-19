@@ -21,7 +21,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
     public var highlighterColor: ColorRGBA = .highlighterYellow
     public var highlighterWidth: Double = 15.9375
     public var dashPattern: InkDashPattern = .solid
-    public var calligraphyAngleDegrees: Double = 45.0
+    public var nativeAdjustments: [String: NativeInkAdjustment] = [:]
 
     // Shapes
     public var activeShapeKind: GeometricShapeKind = .rectangle
@@ -104,7 +104,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case penStyle, penColor, penColorMode, penWidth, pencilColor, pencilColorMode, pencilWidth, highlighterColor, highlighterWidth
-        case dashPattern, calligraphyAngleDegrees
+        case dashPattern, nativeAdjustments
         case activeShapeKind, shapeHasStroke, shapeStrokeColor, shapeStrokeWidth, shapeFillOpacity, shapeFillColor
         case lassoBoxMode
         case tapeColor, tapeThickness, tapePattern
@@ -126,7 +126,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
         highlighterColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .highlighterColor) ?? .highlighterYellow
         highlighterWidth = try c.decodeIfPresent(Double.self, forKey: .highlighterWidth) ?? 15.9375
         dashPattern = try c.decodeIfPresent(InkDashPattern.self, forKey: .dashPattern) ?? .solid
-        calligraphyAngleDegrees = try c.decodeIfPresent(Double.self, forKey: .calligraphyAngleDegrees) ?? 45.0
+        nativeAdjustments = try c.decodeIfPresent([String: NativeInkAdjustment].self, forKey: .nativeAdjustments) ?? [:]
         activeShapeKind = try c.decodeIfPresent(GeometricShapeKind.self, forKey: .activeShapeKind) ?? .rectangle
         shapeHasStroke = try c.decodeIfPresent(Bool.self, forKey: .shapeHasStroke) ?? true
         shapeStrokeColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .shapeStrokeColor) ?? penColor
@@ -233,7 +233,6 @@ public struct FloatingToolbarView: View {
     /// Row/column axis for the Infinite-Canvas Insert Space tool (drives its toolbar sub-tray).
     @Binding public var insertSpaceAxis: InsertSpaceAxis
     @Binding public var styleState: ToolbarToolStyleState
-    @Binding public var calibrationPreset: InkCalibrationPreset
     @Binding public var dockEdge: ToolbarDockEdge
 
     public let palette: VeritasThemePalette
@@ -245,7 +244,6 @@ public struct FloatingToolbarView: View {
     public let onInsertAction: () -> Void
     public let onToggleAudioRecording: () -> Void
     public let onOpenEditorSettings: () -> Void
-    public let onOpenCalibrationHUD: () -> Void
     public let onColorPickCustom: (Color) -> Void
     public let onClearAllTapes: () -> Void
     public let onClearHandwritingOnly: () -> Void
@@ -263,8 +261,8 @@ public struct FloatingToolbarView: View {
     @Binding public var isKeyObjectAnchorActive: Bool
     public var onAlignmentBarVisibilityChanged: ((Bool) -> Void)? = nil
 
-    @State private var showPenPopover = false
     @State private var showStyleStabilizationPopover = false
+    @State private var editingPen: ActiveEditorTool?
     @State private var showAllWidths = false
     @State private var showAllEraserWidths = false
     @State private var showAllTapeWidths = false
@@ -309,7 +307,6 @@ public struct FloatingToolbarView: View {
         eraserTiltToSize: Binding<Bool> = .constant(true),
         insertSpaceAxis: Binding<InsertSpaceAxis> = .constant(.row),
         styleState: Binding<ToolbarToolStyleState>,
-        calibrationPreset: Binding<InkCalibrationPreset>,
         dockEdge: Binding<ToolbarDockEdge>,
         palette: VeritasThemePalette,
         isDarkPaper: Bool = false,
@@ -320,7 +317,6 @@ public struct FloatingToolbarView: View {
         onInsertAction: @escaping () -> Void,
         onToggleAudioRecording: @escaping () -> Void,
         onOpenEditorSettings: @escaping () -> Void,
-        onOpenCalibrationHUD: @escaping () -> Void,
         onColorPickCustom: @escaping (Color) -> Void,
         onClearAllTapes: @escaping () -> Void = {},
         onClearHandwritingOnly: @escaping () -> Void = {},
@@ -344,7 +340,6 @@ public struct FloatingToolbarView: View {
         self._eraserTiltToSize = eraserTiltToSize
         self._insertSpaceAxis = insertSpaceAxis
         self._styleState = styleState
-        self._calibrationPreset = calibrationPreset
         self._dockEdge = dockEdge
         self.palette = palette
         self.isDarkPaper = isDarkPaper
@@ -355,7 +350,6 @@ public struct FloatingToolbarView: View {
         self.onInsertAction = onInsertAction
         self.onToggleAudioRecording = onToggleAudioRecording
         self.onOpenEditorSettings = onOpenEditorSettings
-        self.onOpenCalibrationHUD = onOpenCalibrationHUD
         self.onColorPickCustom = onColorPickCustom
         self.onClearAllTapes = onClearAllTapes
         self.onClearHandwritingOnly = onClearHandwritingOnly
@@ -607,16 +601,9 @@ public struct FloatingToolbarView: View {
 
     @ViewBuilder
     private var primaryInkToolButtons: some View {
-        toolButton(.pen, icon: .pen, underline: Color(rgba: displayActiveInkColor(styleState.penColor)), isActive: isPenActive) {
-            if isPenActive {
-                showPenPopover.toggle()
-            } else {
-                activeTool = styleState.selectedPenTool
-            }
-        }
-        .popover(isPresented: $showPenPopover) {
-            penAdvancedPopover
-        }
+        penButton(.applePen, icon: .pen)
+        penButton(.pen, icon: .ballpoint)
+        penButton(.fountain, icon: .fountain)
 
         toolButton(.pencil, icon: .pencil, underline: Color(rgba: displayActiveInkColor(styleState.pencilColor)), isActive: activeTool == .pencil) {
             activeTool = .pencil
@@ -718,7 +705,6 @@ public struct FloatingToolbarView: View {
             Button("Dock Right") { dockEdge = .right }
             Divider()
             Button("App Settings") { onOpenEditorSettings() }
-            Button("Ink Calibration HUD") { onOpenCalibrationHUD() }
         } label: {
             Image(systemName: "arrow.up.left.and.arrow.down.right")
                 .font(.system(size: 18, weight: .light))
@@ -1342,6 +1328,7 @@ public struct FloatingToolbarView: View {
                 .popover(isPresented: $showStyleStabilizationPopover) {
                     styleAndStabilizationPopover
                 }
+                .accessibilityLabel("Stroke style, stabilization and pressure")
             }
         }
     }
@@ -1845,26 +1832,18 @@ public struct FloatingToolbarView: View {
             }
 
             Divider()
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Stabilization")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(Int(calibrationPreset.stabilizationStrength * 100))%")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                HStack(spacing: 8) {
-                    Text("Low").font(.caption2).foregroundStyle(.secondary)
-                    Slider(value: $calibrationPreset.stabilizationStrength, in: 0.0...1.0)
-                    Text("High").font(.caption2).foregroundStyle(.secondary)
-                }
+            if styleState.dashPattern == .solid {
+                NativeInkControls(title: activeTool.tooltipName, adjustment: Binding(
+                    get: { styleState.nativeAdjustments[activeTool.rawValue] ?? NativeInkAdjustment() },
+                    set: { styleState.nativeAdjustments[activeTool.rawValue] = $0 }
+                ))
+            } else {
+                Text("Choose Solid for PencilKit stabilization and pressure.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .padding(14)
-        .frame(width: 265)
+        .frame(width: 295)
     }
 
     private func dashStyleChip(_ pattern: InkDashPattern, title: String) -> some View {
@@ -1882,30 +1861,6 @@ public struct FloatingToolbarView: View {
         .buttonStyle(.plain)
     }
 
-    private var penAdvancedPopover: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Pen Physics & Calibration")
-                .font(.headline)
-
-            Picker("Nib Style", selection: $styleState.penStyle) {
-                Text("Ballpoint").tag(InkToolKind.pen)
-                Text("Fountain").tag(InkToolKind.fountain)
-                Text("Pen").tag(InkToolKind.applePen)
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: styleState.penStyle) { _, _ in
-                activeTool = styleState.selectedPenTool
-            }
-
-            Button("Open Ink Calibration HUD") {
-                showPenPopover = false
-                onOpenCalibrationHUD()
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .padding(16)
-        .frame(width: 280)
-    }
 
     private func twelveDotWidthStripPopover(selectedWidth: Binding<Double>) -> some View {
         twelveSizeStripPopover(
@@ -2204,8 +2159,23 @@ public struct FloatingToolbarView: View {
         .padding(10)
     }
 
-    private var isPenActive: Bool {
-        activeTool == .pen || activeTool == .fountain || activeTool == .applePen
+    private func penButton(_ pen: InkToolKind, icon: ToolbarVectorIcon) -> some View {
+        let tool = ActiveEditorTool(rawValue: pen.rawValue) ?? .applePen
+        return toolButton(tool, icon: icon, underline: Color(rgba: displayActiveInkColor(styleState.penColor)),
+                          isActive: activeTool == tool) {
+            if activeTool == tool {
+                editingPen = tool
+                return
+            }
+            styleState.penStyle = pen
+            activeTool = tool
+        }
+        .popover(isPresented: Binding(
+            get: { editingPen == tool && activeTool == tool },
+            set: { if !$0 && editingPen == tool { editingPen = nil } }
+        )) {
+            styleAndStabilizationPopover
+        }
     }
 
     /// Swatch chips always show the exact stored colour. The Black ⇄ White auto-switch happens on the
@@ -2596,10 +2566,42 @@ public struct FloatingToolbarView: View {
     }
 }
 
+private struct NativeInkControls: View {
+    let title: String
+    @Binding var adjustment: NativeInkAdjustment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                Button("Reset") { adjustment = NativeInkAdjustment() }
+                    .font(.subheadline).disabled(!adjustment.enabled)
+            }
+            slider("Stabilization", value: $adjustment.stabilization)
+            slider("Extra pressure sensitivity", value: $adjustment.pressure)
+            Text("PencilKit handles live writing. These settings smooth new solid strokes and vary their width with Pencil pressure when you lift. Zero keeps Apple’s original stroke.")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func slider(_ name: String, value: Binding<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(name)
+                Spacer()
+                Text(value.wrappedValue, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+            }.font(.subheadline)
+            Slider(value: value, in: 0...1, step: 0.01)
+                .accessibilityLabel(Text(name))
+        }
+    }
+}
+
 private extension ActiveEditorTool {
     var tooltipName: String {
         switch self {
-        case .pen: return "Pen"
+        case .pen: return "Ballpoint"
         case .fountain: return "Fountain Pen"
         case .pencil: return "Pencil"
         case .applePen: return "Pen"

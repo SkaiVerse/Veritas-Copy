@@ -4,8 +4,7 @@ import DocumentModel
 import InkEngineMath
 
 /// Curved arch palette triggered near Apple Pencil hover via Apple Pencil Pro squeeze.
-/// Mirrors the exact arc curvature, divider placement, and slot angles of the Pencil Pro squeeze palette
-/// while using Veritas icons, 12-dot size strips, color swatches, and synced toolbar state.
+/// Shares independent pen choices, sizes and colors with the floating toolbar.
 public struct PencilSqueezeArchMenu: View {
     @Binding public var activeTool: ActiveEditorTool
     @Binding public var styleState: ToolbarToolStyleState
@@ -34,24 +33,23 @@ public struct PencilSqueezeArchMenu: View {
     @State private var customColor: Color = .blue
     @State private var showFullColorSwatchPopover = false
 
-    // Exact arc geometry fitted to reference screenshot:
-    // Centerline radius R = 192pt, tube half-width = 27pt (54pt capsule), start = -168 deg, end = -53.5 deg
+    // Ten tools, spaced 14 degrees apart (46.8 pt between 42 pt targets).
     private let baseRadius: CGFloat = 192
     private let baseHalfBand: CGFloat = 27
-    private let startAngleDeg: Double = -168.0
-    private let endAngleDeg: Double = -53.5
-
-    // Slot angles along the circular arc (degrees in UI top-left coordinate system)
-    private let undoAngle: Double = -168.0
-    private let penAngle: Double = -151.0
-    private let pencilAngle: Double = -135.5
-    private let highlighterAngle: Double = -119.0
-    private let eraserAngle: Double = -102.0
-    private let lassoAngle: Double = -86.0
-    private let option1Angle: Double = -67.5
-    private let option2Angle: Double = -53.5
-    private let divider1Angle: Double = -159.5
-    private let divider2Angle: Double = -77.0
+    private let startAngleDeg: Double = -170
+    private let endAngleDeg: Double = -44
+    private let undoAngle: Double = -170
+    private let penAngle: Double = -156
+    private let ballpointAngle: Double = -142
+    private let fountainAngle: Double = -128
+    private let pencilAngle: Double = -114
+    private let highlighterAngle: Double = -100
+    private let eraserAngle: Double = -86
+    private let lassoAngle: Double = -72
+    private let option1Angle: Double = -58
+    private let option2Angle: Double = -44
+    private let divider1Angle: Double = -163
+    private let divider2Angle: Double = -65
 
     public init(
         activeTool: Binding<ActiveEditorTool>,
@@ -86,7 +84,7 @@ public struct PencilSqueezeArchMenu: View {
     }
 
     public var body: some View {
-        let scale = min(1.0, max(0.72, (containerSize.width - 32.0) / 400.0))
+        let scale = min(1.0, max(0.6, (containerSize.width - 32.0) / 400.0))
         let effectiveStart = (archMode == .sizes || archMode == .colors) ? -172.0 : startAngleDeg
         let effectiveEnd = (archMode == .sizes || archMode == .colors) ? -42.0 : endAngleDeg
         let radius = baseRadius * scale
@@ -145,20 +143,14 @@ public struct PencilSqueezeArchMenu: View {
                 }
                 .disabled(!canUndo)
 
-                // Slot 1: Pen (re-tapping active Pen brings in-place Sizes arc)
-                archToolSlot(angleDeg: penAngle, center: arcCenter, radius: radius, scale: scale, isActive: isPenActive) {
-                    if isPenActive {
-                        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .sizes }
-                    } else {
-                        selectPen()
-                    }
-                } icon: {
-                    ToolbarVectorIcon.pen
-                        .scaleEffect(scale)
-                        .foregroundStyle(isPenActive ? palette.accentBlue : palette.pillIcon)
-                }
+                penSlot(.applePen, icon: .pen, title: "Pen", angle: penAngle,
+                        center: arcCenter, radius: radius, scale: scale)
+                penSlot(.pen, icon: .ballpoint, title: "Ballpoint", angle: ballpointAngle,
+                        center: arcCenter, radius: radius, scale: scale)
+                penSlot(.fountain, icon: .fountain, title: "Fountain", angle: fountainAngle,
+                        center: arcCenter, radius: radius, scale: scale)
 
-                // Slot 2: Pencil (re-tapping active Pencil brings in-place Sizes arc)
+                // Pencil (re-tapping active Pencil brings in-place Sizes arc)
                 archToolSlot(angleDeg: pencilAngle, center: arcCenter, radius: radius, scale: scale, isActive: activeTool == .pencil) {
                     if activeTool == .pencil {
                         withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .sizes }
@@ -171,7 +163,7 @@ public struct PencilSqueezeArchMenu: View {
                         .foregroundStyle(activeTool == .pencil ? palette.accentBlue : palette.pillIcon)
                 }
 
-                // Slot 3: Highlighter (re-tapping active Highlighter brings in-place Sizes arc)
+                // Highlighter (re-tapping active Highlighter brings in-place Sizes arc)
                 archToolSlot(angleDeg: highlighterAngle, center: arcCenter, radius: radius, scale: scale, isActive: activeTool == .highlighter) {
                     if activeTool == .highlighter {
                         withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .sizes }
@@ -184,7 +176,7 @@ public struct PencilSqueezeArchMenu: View {
                         .foregroundStyle(activeTool == .highlighter ? palette.accentBlue : palette.pillIcon)
                 }
 
-                // Slot 4: Eraser (re-tapping active Eraser brings in-place Eraser Sizes arc)
+                // Eraser (re-tapping active Eraser brings in-place Eraser Sizes arc)
                 archToolSlot(angleDeg: eraserAngle, center: arcCenter, radius: radius, scale: scale, isActive: activeTool == .eraser) {
                     if activeTool == .eraser {
                         withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .sizes }
@@ -197,7 +189,7 @@ public struct PencilSqueezeArchMenu: View {
                         .foregroundStyle(activeTool == .eraser ? palette.accentBlue : palette.pillIcon)
                 }
 
-                // Slot 5: Lasso
+                // Lasso
                 archToolSlot(angleDeg: lassoAngle, center: arcCenter, radius: radius, scale: scale, isActive: activeTool == .lasso) {
                     activeTool = .lasso
                 } icon: {
@@ -656,12 +648,21 @@ public struct PencilSqueezeArchMenu: View {
 
     // MARK: - Synced Tool State Helpers
 
-    private var isPenActive: Bool {
-        activeTool == .pen || activeTool == .fountain || activeTool == .applePen
-    }
-
-    private func selectPen() {
-        activeTool = styleState.selectedPenTool
+    private func penSlot(_ pen: InkToolKind, icon: ToolbarVectorIcon, title: String, angle: Double,
+                         center: CGPoint, radius: CGFloat, scale: CGFloat) -> some View {
+        let selected = activeTool.rawValue == pen.rawValue
+        return archToolSlot(angleDeg: angle, center: center, radius: radius, scale: scale, isActive: selected) {
+            if selected {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { archMode = .sizes }
+            } else {
+                styleState.penStyle = pen
+                activeTool = styleState.selectedPenTool
+            }
+        } icon: {
+            icon.scaleEffect(scale)
+                .foregroundStyle(selected ? palette.accentBlue : palette.pillIcon)
+        }
+        .accessibilityLabel(Text(title))
     }
 
     private var activeColorBinding: Binding<ColorRGBA> {

@@ -78,7 +78,6 @@ public struct NoteEditorView: View {
     @State private var readerSnapshotDoc: VeritasDocument? = nil
 
     // Shared Sheets, Pickers & Alerts
-    @State private var showCalibrationHUD = false
     @State private var showPaperTemplateSheet = false
     @State private var showPDFImportPicker = false
     @State private var showBookImportPicker = false
@@ -635,9 +634,6 @@ public struct NoteEditorView: View {
                 splitActionTargetRole = role
                 showAudioSheet = true
             },
-            onOpenCalibrationHUD: {
-                withAnimation(.spring(response: 0.25)) { showCalibrationHUD.toggle() }
-            },
             onToggleCalculator: {
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) { showCalculator.toggle() }
             },
@@ -892,11 +888,6 @@ public struct NoteEditorView: View {
         ZStack {
             if showSqueezeArchMenu {
                 squeezeArchMenuOverlay(containerSize: rootSize)
-            }
-
-            if showCalibrationHUD {
-                InkCalibrationHUD(preset: $calibrationPreset, isPresented: $showCalibrationHUD)
-                    .zIndex(50)
             }
 
             if showCalculator {
@@ -1177,9 +1168,6 @@ public struct NoteEditorView: View {
                 } label: {
                     Label("Templates & Paper", systemImage: "doc.richtext")
                 }
-                Button { showCalibrationHUD.toggle() } label: {
-                    Label("Ink Calibration HUD", systemImage: "slider.horizontal.3")
-                }
                 Button {
                     withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
                 } label: {
@@ -1270,7 +1258,6 @@ public struct NoteEditorView: View {
             eraserTiltToSize: $eraserTiltToSize,
             insertSpaceAxis: $insertSpaceAxis,
             styleState: $styleState,
-            calibrationPreset: $calibrationPreset,
             dockEdge: $settings.toolbarDock,
             palette: palette,
             isDarkPaper: targetDoc.paperColor.isDarkPaper,
@@ -1293,9 +1280,6 @@ public struct NoteEditorView: View {
                 toggleAudioRecording(for: targetRole)
             },
             onOpenEditorSettings: { onOpenSettings() },
-            onOpenCalibrationHUD: {
-                withAnimation(.spring(response: 0.25)) { showCalibrationHUD.toggle() }
-            },
             onColorPickCustom: { swiftUIColor in
                 let uiColor = UIColor(swiftUIColor)
                 var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1

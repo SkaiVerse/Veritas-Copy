@@ -87,6 +87,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private struct Pending {
         let viewport: CanvasViewportTransform
         let template: InkStroke
+        let adjustment: NativeInkAdjustment
+        var pencilForces: [(time: TimeInterval, force: Double)] = []
         var held = false
     }
     private var pending: [Pending] = []
@@ -136,6 +138,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 if self.erasing {
                     self.eraseOtherObjects(at: point, altitude: Double(sample.altitudeAngle))
                 } else {
+                    self.recordForce(sample)
                     self.sampleHold(point)
                 }
             }
@@ -407,6 +410,13 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         holdPoints.removeAll(keepingCapacity: true)
     }
 
+    private func recordForce(_ touch: UITouch) {
+        guard touch.type == .pencil, touch.force.isFinite, let i = pending.indices.last,
+              pending[i].adjustment.pressure > 0 else { return }
+        if let previous = pending[i].pencilForces.last, previous.time >= touch.timestamp { return }
+        pending[i].pencilForces.append((touch.timestamp, Double(touch.force)))
+    }
+
     private func sampleHold(_ point: CGPoint) {
         guard active, !erasing, !cancelled, let input = pending.last,
               let host, host.practiceCommit == nil else { return }
@@ -541,7 +551,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             let ink = InkStroke(tool: style, color: host.activeColor, baseWidth: host.activeBaseWidth,
                                 nibAngle: host.activeNibAngle, audioOffsetSeconds: host.activeAudioOffsetProvider?(),
                                 segments: [])
-            pending.append(Pending(viewport: renderer.viewport, template: ink))
+            pending.append(Pending(viewport: renderer.viewport, template: ink, adjustment: host.nativeAdjustment))
+            if let pencil = objectObserver.pencil { recordForce(pencil) }
             if let start = objectObserver.start { sampleHold(start) }
             else if canvas.drawingGestureRecognizer.numberOfTouches > 0 {
                 sampleHold(canvas.drawingGestureRecognizer.location(in: canvas))
@@ -626,11 +637,15 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     private func commitAvailable() {
         guard let host, !active, !pending.isEmpty else { return }
-        let strokes = canvas.drawing.strokes
+        var strokes = canvas.drawing.strokes
+        var updated = false
         while consumed < strokes.count && !pending.isEmpty {
-            let native = strokes[consumed]
+            let index = consumed
             consumed += 1
             let input = pending.removeFirst()
+            let refined = PencilKitStrokeBridge.adjusted(strokes[index], settings: input.adjustment,
+                                                         pencilForces: input.pencilForces)
+            let native = refined ?? strokes[index]
             guard let first = native.path.first else { refreshDrawing = true; continue }
             let start = input.viewport.viewToCanvas(first.location.applying(native.transform))
             var template = input.template
@@ -641,8 +656,12 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 continue
             }
             let clip = sheet.map { host.drawingClampBounds(forSheet: $0) }
+            let pressureApplied = input.adjustment.pressure > 0 && input.pencilForces.contains { $0.force > 0 }
             guard let ink = PencilKitStrokeBridge.convert(native, viewport: input.viewport, template: template,
-                                                          clip: clip) else { refreshDrawing = true; continue }
+                                                          clip: clip, variableWidth: pressureApplied) else {
+                refreshDrawing = true
+                continue
+            }
             if host.practiceCommit == nil, input.held, StrokeTessellator.approximateArcLength(of: ink.segments) >= 30,
                let shape = HoldToSnapRecognizer.recognize(stroke: ink) {
                 refreshDrawing = true
@@ -654,6 +673,10 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 }
             } else {
                 if let renderer = host.renderer {
+                    if let refined {
+                        strokes[index] = refined
+                        updated = true
+                    }
                     display.adopted(ink, renderer: renderer)
                     if let clip {
                         let bounds = native.renderBounds
@@ -665,6 +688,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 }
                 host.commitWritingInk(ink)
             }
+        }
+        // Keep the current batch native. Only replace the edited path, and
+        // never feed adjusted strokes back through the refinement step.
+        if updated && !refreshDrawing && consumed == strokes.count {
+            replaceDrawing(PKDrawing(strokes: strokes))
         }
         if pending.isEmpty && consumed > 0 {
             host.mtkView.setNeedsDisplay()

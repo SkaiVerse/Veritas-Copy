@@ -429,6 +429,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public var activeBaseWidth: Double = 3.1875
     public var activeDashPattern: InkDashPattern = .solid
     public var activeNibAngle: Double = .pi / 4.0
+    var nativeAdjustment = NativeInkAdjustment()
     public var activeShapeKind: GeometricShapeKind = .rectangle
     public var activeShapeHasStroke: Bool = true
     public var activeShapeFillColor: ColorRGBA?

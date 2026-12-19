@@ -3089,14 +3089,14 @@ public enum PDFAndExportManager {
             cg.setStrokeColor(UIColor(rgba: color).cgColor)
         }
 
-        // Uniform-width strokes (`.pen`, `.highlighter`, or all segment widths within
-        // 0.15 pt) draw as ONE continuous path so translucent ink never darkens at joins.
+        // Keep translucent marker joins continuous. Pressure-adjusted
+        // ballpoint strokes can now have different widths along the path.
         let widths = stroke.segments.flatMap { [$0.width0, $0.width1] }
         let uniformWidths: Bool = {
             guard let lo = widths.min(), let hi = widths.max() else { return true }
             return (hi - lo) <= 0.15
         }()
-        let useSinglePath = stroke.tool == .pen || stroke.tool == .highlighter || uniformWidths
+        let useSinglePath = stroke.tool == .highlighter || uniformWidths
 
         func appendSegments(to path: CGMutablePath) -> Bool {
             var started = false
