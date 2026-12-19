@@ -670,6 +670,18 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
     public var erasedPaths: [ErasedMaskPath]
     /// Original ink tool that created a Hold-to-Snap shape (`.pen`, `.pencil`, `.highlighter`, etc.).
     public var toolKind: InkToolKind
+    /// Present only on outlines recognized from a held ink stroke.
+    public struct SnappedInk: Codable, Hashable, Sendable {
+        public var force: Double
+        public var altitude: Double
+        public var azimuth: Double
+        public init(force: Double = 1, altitude: Double = .pi / 2, azimuth: Double = 0) {
+            self.force = force
+            self.altitude = altitude
+            self.azimuth = azimuth
+        }
+    }
+    public var snappedInk: SnappedInk?
     /// Unified canvas stacking order (relative to `VeritasDocument.inkZOrder`).
     public var zOrder: Double
     /// Optional ID of a `Family.paper` ("Notes and Tape") sticker that acts as this shape's mini-canvas parent.
@@ -747,6 +759,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         case id, kind, rect, rotation, strokeColor, fillColor, strokeWidth, dashPattern
         case pageIndex, labelText, customVertices, customHoles, isOpenOutline, isPartiallyErased, polygonSides, cornerRadius, isLocked
         case lineStart, lineEnd, controlPoint, orthogonalWaypoints, erasedPaths, toolKind, zOrder, parentStickerID, groupID
+        case snappedInk
         case startAttachment, endAttachment, authoredPaperDark
     }
 
@@ -775,6 +788,7 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         orthogonalWaypoints = try c.decodeIfPresent([Vec2].self, forKey: .orthogonalWaypoints)
         erasedPaths = try c.decodeIfPresent([ErasedMaskPath].self, forKey: .erasedPaths) ?? []
         toolKind = try c.decodeIfPresent(InkToolKind.self, forKey: .toolKind) ?? .pen
+        snappedInk = try c.decodeIfPresent(SnappedInk.self, forKey: .snappedInk)
         zOrder = try c.decodeIfPresent(Double.self, forKey: .zOrder) ?? -10.0
         parentStickerID = try c.decodeIfPresent(UUID.self, forKey: .parentStickerID)
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)

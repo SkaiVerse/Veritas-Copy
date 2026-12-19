@@ -5,6 +5,53 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testShapeWithoutSnapMetadataAndNewSnappedStrokeRoundTrip() throws {
+        var shape = ShapeObject(kind: .rectangle, rect: RectD(x: 0, y: 0, width: 80, height: 40),
+                                strokeColor: .black, toolKind: .pencil)
+        let old = try JSONEncoder().encode(shape)
+        XCTAssertNil(try JSONDecoder().decode(ShapeObject.self, from: old).snappedInk)
+        shape.snappedInk = ShapeObject.SnappedInk(force: 0.75, altitude: 0.51, azimuth: 1.2)
+        let data = try JSONEncoder().encode(shape)
+        XCTAssertEqual(try JSONDecoder().decode(ShapeObject.self, from: data).snappedInk, shape.snappedInk)
+    }
+
+    func testBrushResponseIsNeutralUntilAdjusted() throws {
+        let stroke = [BrushResponse.Sample(Vec2(0, 0), time: 0, force: 0.1, width: 1),
+                      BrushResponse.Sample(Vec2(5, 1), time: 0.1, force: 0.5, width: 2),
+                      BrushResponse.Sample(Vec2(10, 0), time: 0.2, force: 1, width: 3)]
+        var settings = BrushResponse()
+        XCTAssertEqual(settings.adjusted(stroke).map(\.width), [1, 2, 3])
+        settings.stabilization = 1
+        let smooth = settings.adjusted(stroke)
+        XCTAssertEqual(smooth[0].p, stroke[0].p)
+        XCTAssertEqual(smooth[2].p, stroke[2].p)
+        XCTAssertLessThan(smooth[1].p.y, 1)
+        settings.pressure = 1.6
+        let expanded = settings.adjusted(stroke)
+        XCTAssertLessThan(expanded[0].width, 1)
+        XCTAssertGreaterThan(expanded[2].width, 3)
+        let data = try JSONEncoder().encode(settings)
+        XCTAssertEqual(try JSONDecoder().decode(BrushResponse.self, from: data), settings)
+    }
+
+    func testSpeedCompensationUsesTimestampsAndDoesNotInventPressure() {
+        let stroke = [BrushResponse.Sample(Vec2(0, 0), time: 0, force: 1, width: 4),
+                      BrushResponse.Sample(Vec2(1, 0), time: 0.1, force: 1, width: 2),
+                      BrushResponse.Sample(Vec2(10, 0), time: 0.2, force: 1, width: 1)]
+        var settings = BrushResponse()
+        settings.pressure = 2
+        XCTAssertEqual(settings.adjusted(stroke).map(\.width), [4, 2, 1])
+        settings.speedWidth = false
+        let balanced = settings.adjusted(stroke)
+        XCTAssertLessThan(abs(balanced[0].width - balanced[2].width), 3)
+        let corner = [BrushResponse.Sample(Vec2(0, 0), time: 0, force: 0, width: 1),
+                      BrushResponse.Sample(Vec2(5, 0), time: 0, force: 0, width: 1),
+                      BrushResponse.Sample(Vec2(5, 5), time: 0, force: 0, width: 1)]
+        settings.stabilization = 1
+        XCTAssertEqual(settings.adjusted(corner).map(\.p), corner.map(\.p))
+        XCTAssertEqual(settings.adjusted(corner).map(\.width), [1, 1, 1])
+    }
+
     func testMissingSpatialMatchCannotDeletePossibleParent() {
         let parent = Date(timeIntervalSinceReferenceDate: 1)
         var matches = NativeEraseMatches()
