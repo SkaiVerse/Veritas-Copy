@@ -4,7 +4,21 @@
 
 **Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
-### Current work — erasing before navigation and native brush behavior
+### Current work — delayed PencilKit erases and undo chronology
+
+Local changes on `Pencil-Kit-switch` starting at `7e81844`. Recovery math and test changes are in `0f0bf90`. App changes are in `1a257c8`. No push or device build from this session.
+
+**New evidence.** Veritas-Diagnostics-Report (3), build 143, shows the earlier fix was insufficient. All recorded PencilKit removal batches are marked late=true. At 03:44:08.734 UTC the erase gesture ended, then at 03:44:09.131 a batch removed one stroke and added three fragments. At 03:47:55.284 the gesture ended with 54 strokes, then at 03:47:55.449 a second end reported 43. Previously an early end closed history and the late callback started a separate gesture. A tool switch or navigation could discard the snapshot first. This explains a failure path, not proof of every reported symptom.
+
+**New behavior.** PencilKitWritingSurface leaves the original transaction open until the native edit arrives. A 600 ms deadline covers the observed delays. The existing Pencil observer also collects a spaced trail in original document coordinates, including tap endpoints. Pan, pinch, Pencil double-tap, next gesture, teardown, tool changes and pane-local undo/redo finish a pending transaction before proceeding. The deadline checks canvas identity and gesture number. Once committed, later callbacks cannot start a second undo step. A weak PaneInkHistoryLink keeps history scoped to the canvas that owns it.
+
+**Recovery tradeoff.** If no native change has arrived when forced to finish, SpatialStrokeIndex.replayErase uses only unchanged captured originals in a scratch index and returns the final deletion and fragment list. PencilKitStrokeBridge archives recovered fragments as native strokes. This fallback approximates eraser edges with sampled geometry and base radius. Tilt, shallow cuts, texture and dense-page latency need hardware checks. An available native edit takes precedence. Cancellation bypasses replay. Inspect ERASE messages with transaction, removed, fragments, recovered and cancelled. A mixed shape/ink swipe should push only one snapshot. Separately, redo now retains the forward CanvasInkDelta because performUndo already inverts it.
+
+**Settings question.** No new brush UI changes in this pass. The previous pass removed custom post-lift smoothing and pressure adjustment to honor the PencilKit-only request. Width is a separate native brush setting. It does not control pressure sensitivity or stabilization. No native slider for either is exposed by the selected PKInkingTool brushes.
+
+**Verification.** Eight Swift files passed syntax parsing and diff whitespace checks. Windows cannot run Swift XCTest or Xcode. Run package tests including testQuadTreePartialEraserSplitsStroke and an iPad build. Test a partial swipe followed immediately by double-tap, zoom, pan, undo and tool changes in separate trials. Repeat after a one-second pause. Check Undo → Redo → Undo for ink and erasures, successive fast strokes, no-hit taps, both eraser modes, mixed shape/ink, cancellation, save/reopen, left and right split panes and single pane. Expect one transaction and one undo step per mutating swipe. Check that old unrelated ink stays absent. Confirm Reading Mode in both orientations. No repair of prior saved data or history was attempted.
+
+### Previous work — erasing before navigation and native brush behavior
 
 Branch `Pencil-Kit-switch`, starting at `2ab223c`. Local code commits `e8d5ddb` and `73c5ca5`. This section supersedes the post-lift controls below. No push or device build from this Windows session.
 
