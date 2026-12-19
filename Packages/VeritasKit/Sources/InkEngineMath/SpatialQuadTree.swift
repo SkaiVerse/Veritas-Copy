@@ -165,6 +165,33 @@ public final class SpatialStrokeIndex {
         public var replacementStrokes: [InkStroke]
     }
 
+    /// Recover a gesture whose native canvas must go away before the bitmap
+    /// edit is published. Only the captured originals participate. Intermediate
+    /// fragments stay private so history sees one edit for the entire swipe.
+    public static func replayErase(originals: [InkStroke], samples: [(point: Vec2, radius: Double)],
+                                   whole: Bool) -> PartialEraseResult {
+        let scratch = SpatialStrokeIndex()
+        scratch.rebuild(from: originals)
+        var additions: [UUID] = []
+        var last: Vec2?
+        for sample in samples {
+            let cut = scratch.erasePartial(from: last ?? sample.point, to: sample.point,
+                                           radius: sample.radius, pageIndex: nil)
+            last = sample.point
+            for id in cut.removedStrokeIDs { scratch.remove(id: id) }
+            if !whole {
+                for fragment in cut.replacementStrokes {
+                    scratch.insert(fragment)
+                    additions.append(fragment.id)
+                }
+            }
+            if scratch.count == 0 { break }
+        }
+        return PartialEraseResult(
+            removedStrokeIDs: originals.compactMap { scratch.stroke(for: $0.id) == nil ? $0.id : nil },
+            replacementStrokes: additions.compactMap { scratch.stroke(for: $0) })
+    }
+
     public func erasePartial(from pointA: Vec2, to pointB: Vec2, radius: Double, pageIndex: Int? = nil,
                              excluding nativeIDs: Set<UUID> = []) -> PartialEraseResult {
         let minX = min(pointA.x, pointB.x) - radius * 3.0
