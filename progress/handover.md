@@ -1,0 +1,95 @@
+# Veritas engineering handover
+
+## Resume here
+
+**Current milestone** — Experimental opt-in implementation and scratch comparison committed locally. Classic is still the default. No Xcode build, XCTest run or device result is available. Next, build this branch in macOS CI and run the scratch tests below before touching an important note. The implementation checkpoint further down records earlier work in this session.
+
+Local commits in order are `2f12cf8` (math and tests), `1472823` (native pane integration), and `e29ccfe` (preferences and comparison). This handover and AGENTS.md follow in a documentation commit. No remote push or CI dispatch was performed. Transfer the full branch including the documentation commit when moving machines.
+
+Branch `Pencil-Kit-switch` (exact local spelling). Starting commit `46feb2b` ("File picker fix"). The user explicitly chose this branch for all PencilKit work. Do not switch to Best-Build or Split-Screen-Fixes for this work. Check git status and read AGENTS.md, this file and the current diff before continuing.
+
+The user authorized implementation after the read-only planning review. Scope includes ballpoint, fountain, pencil, calligraphy, highlighter AND eraser. Preserve the Veritas lasso, mixed object editing, existing documents, offline backups, Split View and custom fallbacks. No destructive conversion of old notes. Keep Classic available until the iPad comparison succeeds.
+
+## Status at kickoff
+
+Clean working tree at start. No native writing surface in the inspected canvas. Current ink path is InkCanvasView → LiveInkStrokeBuilder → MetalInkRenderer → canvasDidCommitStroke → VeritasCanvasPaneView.onCommitStroke. Existing commit handles focus, sticker overlap, paper polarity, page growth, compact undo, spatial indexing, OCR and saving. Reuse it.
+
+Windows host has no Swift or Xcode toolchain. XcodeGen uses project.yml, iPadOS 17+, Swift 5, Release -O. Run VeritasKit tests and build via macOS CI. Physical iPad testing inside LiveContainer is required. No build or device success claimed.
+
+## Previous work
+
+The previous backup issue was Files staying open after Open. Portable backups worked. Folder selection, drag and drop and local recovery changes are in the starting commit. Device verification is outstanding. Keep backup work separate from handwriting changes.
+
+## Maintenance
+
+Update this file at every milestone and before handoff. Record branch, base, changed files, decisions, failures, actual verification, remaining risks, rollback and concrete next steps. Never record a proposed feature or untested behavior as verified.
+
+## Implementation checkpoint
+
+Added PencilKitStrokeBridge.swift and PencilKitWritingSurface.swift in App/Sources/InkEngine. Hooked pane-specific configuration in CanvasEditorSharedHelpers and routing in InkCanvasView. Kept the original document schema. Subsequent work extracted pure curve mathematics into InkEngineMath, added tests and integrated Settings.
+
+## User priorities and decision history
+
+The reported problem is handwriting feel. There is no measured latency baseline and no specific device model or stroke sample yet. Prioritize a natural tip response, fine writing, predictable pressure, shading and no visible change on lift. Do not assume PencilKit is faster until measured. Classic already filters input, predicts a tip, resamples, reconstructs curves, collapses short marks and finalizes taper. Inspect InkPhysics.swift and InkCanvasView.makeSamples if Classic needs tuning. The old pencil and calligraphy tools use separate fixed smoothing settings. No tuning was performed.
+
+The initial proposal kept calligraphy, highlighter and eraser custom. The user superseded that part and requested PencilKit for all three while approving the automatic Classic fallback. Full document replacement was rejected because it would disrupt mixed-object lasso, editing, graph geometry, the spatial index, OCR, PDF export, notes and backups. Do not silently migrate the library or store duplicate native drawings. Apple PencilKit is used for live input. Veritas remains the owner of persisted geometry.
+
+## Try it
+
+1. Open Settings → Note Editor → Compare handwriting. The two columns are scratch canvases. They have separate in-memory SpatialStrokeIndex instances and no document or store. Use an Apple Pencil. Switch among all five brushes, try both eraser modes and Clear Both. Samples are discarded on dismissal. The right column shows the converted Metal result after lift. It is not a permanent native drawing.
+2. Only after scratch testing, enable Use Apple PencilKit (Experimental) and open a disposable note. The local preference is `veritas.pencilKit.enabled`. Its default is false. Toggle Classic adjustable calligraphy nib or Classic eraser independently if needed (`veritas.pencilKit.classicNib`, `veritas.pencilKit.classicEraser`). These controls do not edit a note. The scratch comparison overrides them to compare the two routes.
+3. Turn the main switch off to roll back input. Reopen the editor if needed. Already committed ink remains editable. Changing engines cannot undo an erasure or restore the native appearance that was discarded during conversion. Use Undo for an edit and keep a separate backup before device trials.
+
+## Implementation map
+
+| File | Responsibility |
+| --- | --- |
+| App/Sources/Library/SettingsSheetView.swift | Local switches, comparison sheet, About pipeline label. |
+| App/Sources/InkEngine/HandwritingComparison.swift | Two scratch views with common width, tool, partial/whole eraser and clearing. No persistence. |
+| App/Sources/Editor/CanvasEditorSharedHelpers.swift | Applies routing after each pane's viewport, tool and document settings are assigned. Flushes on teardown. |
+| App/Sources/InkEngine/InkCanvasView.swift | Owns at most one native surface per pane. Retains Metal, finger navigation, Pencil interactions and Classic gestures. Routes finished ink to practice or the editor. |
+| App/Sources/InkEngine/PencilKitWritingSurface.swift | Temporary transparent PKCanvasView, input policy, pending stroke contexts, callback ordering, hold detection and temporary eraser targets. |
+| App/Sources/InkEngine/PencilKitStrokeBridge.swift | Ink mapping, native path to CubicInkSegment, sampled Veritas strokes to eraser targets. UIKit and PencilKit stay in the app. |
+| Packages/VeritasKit/Sources/InkEngineMath/CubicSpanFit.swift | Reconstructs cubic control points from four equally spaced parameter samples. Constrains controls to the permitted drawing bounds. |
+| Packages/VeritasKit/Tests/VeritasKitTests/CubicSpanFitTests.swift | Tests full and fractional spans, a tiny interval, a dot and clipping. |
+| AGENTS.md | Adds the handover workflow and the branch exception specifically for this work. |
+
+### Tool routing
+
+- Ballpoint uses monoline. Fountain and calligraphy both use fountainPen, with distinct Veritas tool identities. The custom angle requires Classic. Pencil uses pencil. Highlighter uses marker. Native widths are constrained to the system range. Veritas uses uniform stored thickness for ballpoint and highlighter and samples widths for expressive brushes.
+- Ruler, compass, dashed and dotted writing, text documents, lasso, shapes, connectors, tape, pointer and Insert Space stay with Veritas. Native input follows fingerPansOnly. Navigation and tool ownership remain pane-local.
+- Whole ink erasing uses PKEraserTool.vector. Partial uses bitmap or fixedWidthBitmap according to the tilt setting. The presence of ANY shapes or tape anywhere in a note routes erasing to Classic, including when they are on another page. This is a conservative fallback for the existing mixed eraser.
+- Native hold recognition uses motion timing and the finished stroke at lift. The original live, adjustable line interaction remains in Classic. The comparison pad excludes hold recognition.
+
+### Write path and data contracts
+
+Each surface snapshots its viewport, tool, width, color, nib angle and audio offset at tool start. The native path's transformed start identifies its page. Use the pane's viewport exactly once when converting to document coordinates. The bridge samples each spline span at both endpoints and at one and two thirds, including fractional eraser boundaries. Do not run the result through LiveInkStrokeBuilder again. The converted stroke receives a UUID and recomputed bounds, and must pass isRenderableInk. Normal commits go through canvasDidCommitStroke and VeritasCanvasPaneView.onCommitStroke. Keep the existing 250-step and 128 MB undo budget. No new Codable fields, asset files, entitlements or cloud services.
+
+PencilKit can finish pressure updates after tool-up. The implementation pairs pending contexts with available strokes in order, drains changes after tool-up and guards programmatic resets. A detached surface drops its reference to the old host. Rapid switches, interrupted touches and app suspension still need physical testing. Check missing or duplicated dots before changing callback order. See [Apple's tool lifecycle discussion](https://developer.apple.com/videos/play/wwdc2019/221/).
+
+### Erase path and data contracts
+
+On a touch with the native eraser, the surface queries visible strokes and creates temporary PKStroke paths in view coordinates. A synthetic creation date identifies each original during one erase pass. Metal is hidden during native erasing and restored afterward. Surviving masked ranges are converted to editable fragments with fresh IDs and inherited metadata. A shallow bite with no representable centerline retains the original. Unknown path identities abort the batch. The index and Metal caches are updated alongside canvasDidFlushStrokeEraseBatch, bracketed by the existing begin/end delegates. Keep Veritas as the sole document undo owner.
+
+This is an approximation. Masks can preserve texture or edge fragments that centerline geometry cannot express. Rebuilding a sampled proxy can change the curve. Verify masked pieces retain their synthetic path dates across supported OS versions. Profile dense pages because visible target construction currently runs on the main thread during hit testing. See [Apple's stroke and mask explanation](https://developer.apple.com/videos/play/wwdc2020/10148/).
+
+## Verification and remaining risks
+
+Local checks on Windows included git diff --check and parsing all eight changed Swift files with the Swift grammar from @ast-grep/lang-swift installed outside the repository. An independent JavaScript calculation evaluated 21,000 positions on 1,000 reconstructed full or partial cubic spans. Maximum absolute error was approximately 7.28e-12. These checks do not verify Apple SDK signatures, actor isolation, bridging, build success, rendering or device behavior. No CI run was started. Both .github/workflows/build-ipa.yml and .circleci/config.yml contain the package test command.
+
+| Priority | Unverified test | Pass condition |
+| --- | --- | --- |
+| P0 | macOS CI on the exact branch and commit | swift test --package-path Packages/VeritasKit passes, XcodeGen includes new Swift files and Release IPA builds. |
+| P0 | Scratch comparison and 100 fast strokes | No disappearing or duplicate marks. Dots survive. Record visible changes on lift by tool, zoom, pressure and tilt. |
+| P0 | Both eraser modes, repeated partial cuts, undo and redo | Unrelated strokes survive. No ghost selections. One undo per erase gesture. Verify old strokes and new strokes, including groups, audio and sticker attachments. |
+| P0 | Rapid pen → eraser → lasso, pane change, close, background and reopen | No stranded native overlay, lost final stroke, double commit, locked pan, hidden Metal view or cross-document edits. |
+| P1 | Single pane, both split panes, whiteboard, seamless and single-page layouts | Independent zoom and focus. Test page gaps, edges, negative coordinates, first and last pages, rotation and rapid navigation. |
+| P1 | Mixed selections, ruler, compass, custom nib, patterned ink, shape and tape erasing | Classic paths retain their original tools and reset gesture locks. Check hover, squeeze, double-tap, Shift, two-finger undo and three-finger redo. |
+| P1 | PDFs, dark paper, marker overlaps, pencil texture, audio, OCR, thumbnails | Compare live, committed, reopened, exported and restored results. Check portrait and landscape Reading Mode. |
+| P1 | Large existing notes and long writing sessions | Record memory, frame pacing and eraser preparation time. Check GPU/CPU usage, thermal behavior, zoom 0.1–10 and device model. |
+
+Native graphite texture, per-point opacity, custom nib angle and marker layering are not guaranteed to match Metal or vector PDF output. If the change at lift is distracting, first compare widths, colors and coordinates. Consider optional native appearance data only after measuring a real need and designing compatible partial erase, transforms, backups and exports.
+
+## Next handoff
+
+Run git status -sb and git log -1. Include new untracked files when transferring work. Record the exact tested revision, CI link, device model, Pencil model, iPadOS and LiveContainer versions, and the user's preferred brushes. Keep Classic as default until the P0 checks pass and the user approves a change. Do not declare the experimental eraser or handwriting feel production-ready based on the parser or curve tests.

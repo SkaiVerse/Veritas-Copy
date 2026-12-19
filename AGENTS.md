@@ -64,6 +64,7 @@
 ---
 
 ## 5. Agent Working Rules
+0. **Project continuity:** Read `progress/handover.md` and check the actual Git branch and working tree before starting. Update the handover at meaningful milestones and before finishing. Include the current branch, implemented work, unverified assumptions, test results, outstanding issues, rollback and next steps. For the user-requested PencilKit work, stay on `Pencil-Kit-switch`.
 1. **Inspect before editing:** Open only the relevant slice of target files; avoid broad repository scans.
 2. **Surgical edits only:** Do not refactor Split View wiring, gesture recognizers, or unrelated UI unless required by the task.
 3. **Verify both Split View panes:** Confirm gesture coordinate spaces, focus (`focusPane()`), undo hooks, and live overlays work identically in Left (`.primary`), Right (`.secondary`), and single-pane modes, plus Portrait & Landscape Reading Mode spreads.
