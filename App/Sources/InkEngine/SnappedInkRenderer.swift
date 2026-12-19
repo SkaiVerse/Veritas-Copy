@@ -13,6 +13,23 @@ enum SnappedInkRenderer {
         return cache
     }()
 
+    // Check once on cache miss. A transparent image needs the editor's
+    // fallback outline, never a second pass beneath a valid texture.
+    private static func hasCoverage(_ image: CGImage) -> Bool {
+        let width = min(image.width, 256), height = min(image.height, 256)
+        guard let context = CGContext(data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue),
+              let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return true }
+        context.interpolationQuality = .high
+        context.setBlendMode(.copy)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
+        for offset in stride(from: 3, to: width * height * 4, by: 4) {
+            if pixels[offset] > 0 { return true }
+        }
+        return false
+    }
+
     static func draw(_ path: Path, shape: ShapeObject, color: ColorRGBA, zoom: CGFloat,
                      in layer: inout GraphicsContext) -> Bool {
         guard let sample = shape.snappedInk, shape.dashPattern == .solid, zoom > 0 else { return false }
@@ -53,14 +70,8 @@ enum SnappedInkRenderer {
         // correct paper color. A second dark-mode conversion can invert it.
         func composite(_ image: UIImage, in context: inout GraphicsContext) {
             let paint = GraphicsContext.Shading.color(Color(rgba: color))
-            // A valid UIImage can still contain entirely transparent pixels.
-            // Keep the editable outline visible even if no texture is returned.
-            // Pencil has translucent grain. An opaque central stripe makes
-            // the held line look like a marker even at the correct width.
-            var fallback = context
-            if shape.toolKind == .pencil { fallback.opacity *= 0.18 }
-            let core = max(0.5, width * zoom * (shape.toolKind == .pencil ? 0.35 : 0.72))
-            fallback.stroke(path, with: paint, style: StrokeStyle(lineWidth: core, lineCap: .round, lineJoin: .round))
+            // Composite the brush exactly once. A solid underlay fills in
+            // pencil grain and adds a second round line through the nib.
             var texture = context.resolve(Image(uiImage: image).renderingMode(.template))
             texture.shading = paint
             context.draw(texture, in: destination)
@@ -115,7 +126,7 @@ enum SnappedInkRenderer {
         finish()
         guard !strokes.isEmpty else { return false }
         let image = PKDrawing(strokes: strokes).image(from: bounds, scale: scale)
-        guard let cg = image.cgImage else { return false }
+        guard let cg = image.cgImage, hasCoverage(cg) else { return false }
         images.setObject(image, forKey: key, cost: cg.bytesPerRow * cg.height)
         composite(image, in: &layer)
         return true

@@ -1097,7 +1097,9 @@ public struct PaperCanvasUnderlayView: View, Equatable {
                         with: .tiledImage(Image(uiImage: pencilTile), origin: viewport.offset, scale: max(0.35, viewport.zoom * 0.5)),
                         style: style
                     )
-                    layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: lw * 0.52, lineCap: .round, lineJoin: .round, dash: dashArr))
+                    if shape.snappedInk == nil {
+                        layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: lw * 0.52, lineCap: .round, lineJoin: .round, dash: dashArr))
+                    }
                 } else {
                     layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA)), style: style)
                 }
@@ -1150,7 +1152,9 @@ public struct PaperCanvasUnderlayView: View, Equatable {
                         with: .tiledImage(Image(uiImage: pencilTile), origin: viewport.offset, scale: max(0.35, viewport.zoom * 0.5)),
                         style: style
                     )
-                    layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: lw * 0.52, lineCap: .round, lineJoin: .round, dash: dashArr))
+                    if shape.snappedInk == nil {
+                        layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: lw * 0.52, lineCap: .round, lineJoin: .round, dash: dashArr))
+                    }
                 } else {
                     layer.stroke(combined, with: .color(Color(rgba: opaqueStrokeRGBA)), style: style)
                 }
@@ -1195,7 +1199,9 @@ public struct PaperCanvasUnderlayView: View, Equatable {
                         if isPencilShape {
                             let pencilTile = Self.makePencilTileImage(baseColor: opaqueStrokeRGBA)
                             strokeInner.stroke(path, with: .tiledImage(Image(uiImage: pencilTile), origin: .zero, scale: max(0.35, viewport.zoom * 0.5)), style: style)
-                            strokeInner.stroke(path, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: style.lineWidth * 0.52, lineCap: .round, lineJoin: .round, dash: dashArr))
+                            if shape.snappedInk == nil {
+                                strokeInner.stroke(path, with: .color(Color(rgba: opaqueStrokeRGBA).opacity(0.58)), style: StrokeStyle(lineWidth: style.lineWidth * 0.52, lineCap: .round, lineJoin: .round, dash: dashArr))
+                            }
                         } else {
                             strokeInner.stroke(path, with: .color(Color(rgba: opaqueStrokeRGBA)), style: style)
                         }
