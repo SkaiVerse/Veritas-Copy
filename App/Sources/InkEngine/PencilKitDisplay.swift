@@ -18,7 +18,6 @@ final class PencilKitDisplay {
     }
     var drawingViewport = CanvasViewportTransform()
     var separateLasso = false
-    var selectionOrigin = Vec2.zero
     private var entries: [Entry] = []
     private var decoded: [UUID: (Data, PKStroke)] = [:]
     private(set) var ids = Set<UUID>()
@@ -30,7 +29,7 @@ final class PencilKitDisplay {
         let selected = renderer.selectedStrokeIDs.contains(s.id)
         // The selected view follows the drag. Its drawing stays in the original
         // coordinates until the document commits the new geometry.
-        let translation = selected ? (separateLasso ? selectionOrigin : renderer.selectedStrokeTranslation) : .zero
+        let translation = selected && !separateLasso ? renderer.selectedStrokeTranslation : .zero
         let transform = CGAffineTransform(a: CGFloat(edit.a), b: CGFloat(edit.b), c: CGFloat(edit.c), d: CGFloat(edit.d),
                                           tx: CGFloat(edit.tx + translation.x), ty: CGFloat(edit.ty + translation.y))
             .concatenating(drawingViewport.inkTransform)

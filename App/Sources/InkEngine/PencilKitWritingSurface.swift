@@ -53,9 +53,8 @@ private final class ObjectEraseObserver: UIGestureRecognizer {
 final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private weak var host: InkCanvasView?
     private let clipView = UIView()
-    private let stage = UIView()
+    private let preview = PencilKitMotionPreview(frame: .zero)
     private let canvas = PaneInkCanvas(frame: .zero)
-    private var selectionCanvas: PaneInkCanvas?
     private let display = PencilKitDisplay()
     private var refreshDrawing = true
     private var originalMasks: [Date: CGPath] = [:]
@@ -109,8 +108,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         canvas.delegate = self
         clipView.clipsToBounds = true
         clipView.frame = host.bounds
-        clipView.addSubview(stage)
-        stage.addSubview(canvas)
+        clipView.addSubview(canvas)
+        preview.isHidden = true
+        clipView.addSubview(preview)
         host.insertSubview(clipView, aboveSubview: host.mtkView)
     }
 
@@ -146,99 +146,77 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let dragEnded = lastTranslation != .zero && host.renderer?.selectedStrokeTranslation == Vec2.zero
         display.separateLasso = !selection.isEmpty
         lastSelection = selection
+        if selectionChanged || dragEnded || changed { bufferedArea = .null }
         viewportDidChange()
         configure()
-        if changed || selectionChanged || dragEnded {
-            navigationBuffered = false
-            synchronizeDrawing()
-        }
+        if changed || selectionChanged || dragEnded { synchronizeDrawing() }
     }
 
-    // Keep PencilKit's scroll origin fixed. Both native drawings live in a
-    // clipped UIView that follows the same world-to-pane transform as Metal.
-    private var paneSize = CGSize.zero
-    private var navigationBuffered = false
     private var lastSelection = Set<UUID>()
     private var lastTranslation = Vec2.zero
+    private var bufferedArea = CGRect.null
+    private var previewing = false
+    private var awaitingCanvas = false
 
     func viewportDidChange() {
-        guard let host, let viewport = host.renderer?.viewport else { return }
+        guard let host, let renderer = host.renderer else { return }
         let size = host.bounds.size
         guard size.width > 0, size.height > 0 else { return }
-        let anchor = display.drawingViewport
-        let scale = viewport.zoom / anchor.zoom
-        let origin = CGPoint(x: viewport.offset.x - anchor.offset.x * scale,
-                             y: viewport.offset.y - anchor.offset.y * scale)
-        let projected = CGRect(origin: origin, size: CGSize(width: stage.bounds.width * scale,
-                                                           height: stage.bounds.height * scale))
-        let needsRebase = paneSize != size || !projected.contains(CGRect(origin: .zero, size: size)) ||
-            (scale != 1 && !host.isActivelyNavigating)
-        UIView.performWithoutAnimation {
+        let usePreview = !inputEnabled || host.isActivelyNavigating
+        let resized = clipView.bounds.size != size
+        let projection = usePreview ? CanvasViewportTransform() : renderer.viewport
+        let switching = previewing != usePreview
+        let reproject = display.drawingViewport != projection
+        if !active && (switching || resized || reproject) {
+            if eraseEnded { finishErase() }
+            if !pending.isEmpty { flush() }
             clipView.frame = host.bounds
-            if !host.isActivelyNavigating { navigationBuffered = false }
-            if needsRebase && !active {
-                navigationBuffered = false
-                if eraseEnded { finishErase() }
-                if !pending.isEmpty { flush() }
-                paneSize = size
-                // Leave room for small pans and pinch gestures without having
-                // to change the drawing or its coordinate system each frame.
-                let pad = CGPoint(x: ceil(size.width / 4), y: ceil(size.height / 4))
-                stage.transform = .identity
-                stage.frame = CGRect(x: -pad.x, y: -pad.y, width: size.width + 2 * pad.x,
-                                     height: size.height + 2 * pad.y)
-                canvas.frame = stage.bounds
-                canvas.contentSize = stage.bounds.size
-                selectionCanvas?.bounds = stage.bounds
-                selectionCanvas?.contentSize = stage.bounds.size
-                display.drawingViewport = CanvasViewportTransform(
-                    offset: CGPoint(x: viewport.offset.x + pad.x, y: viewport.offset.y + pad.y), zoom: viewport.zoom)
-                refreshDrawing = true
-                configure()
-                synchronizeDrawing()
-            } else {
-                let transform = CGAffineTransform(scaleX: scale, y: scale)
-                let center = CGPoint(x: projected.midX, y: projected.midY)
-                if stage.transform != transform { stage.transform = transform }
-                if stage.center != center { stage.center = center }
+            canvas.frame = clipView.bounds
+            canvas.contentSize = clipView.bounds.size
+            preview.frame = clipView.bounds
+            previewing = usePreview
+            display.drawingViewport = projection
+            bufferedArea = .null
+            refreshDrawing = true
+            if previewing {
+                awaitingCanvas = false
+                canvas.layer.opacity = 0
+                preview.isHidden = false
+            } else if switching || awaitingCanvas {
+                // Keep the last correctly positioned frame while PencilKit
+                // prepares the interactive drawing for the final zoom.
+                awaitingCanvas = true
+                preview.update(viewport: renderer.viewport, translation: .zero, navigating: false)
             }
+            synchronizeDrawing()
+            configure()
+        }
+        if previewing {
+            let visible = clipView.bounds.applying(renderer.viewport.inkTransform.inverted())
+            if host.isActivelyNavigating && !bufferedArea.contains(visible) { synchronizeDrawing() }
             selectionDidMove()
         }
     }
 
-    // Called directly from UIKit drags as well as SwiftUI selection updates.
-    func selectionDidMove() {
-        guard let renderer = host?.renderer, let selectionCanvas else { return }
-        let delta = renderer.selectedStrokeTranslation - display.selectionOrigin
-        let zoom = display.drawingViewport.zoom
-        UIView.performWithoutAnimation {
-            selectionCanvas.center = CGPoint(x: stage.bounds.midX + CGFloat(delta.x) * zoom,
-                                             y: stage.bounds.midY + CGFloat(delta.y) * zoom)
-        }
-        lastTranslation = renderer.selectedStrokeTranslation
+    func canvasViewDidFinishRendering(_ canvasView: PKCanvasView) {
+        guard awaitingCanvas, !previewing else { return }
+        showInteractiveInk()
     }
 
-    private func installSelection(_ drawing: PKDrawing?) {
-        guard let drawing else {
-            selectionCanvas?.removeFromSuperview()
-            selectionCanvas = nil
-            lastTranslation = .zero
-            return
-        }
-        if selectionCanvas == nil {
-            let view = PaneInkCanvas(frame: stage.bounds)
-            view.isUserInteractionEnabled = false
-            view.isScrollEnabled = false
-            view.backgroundColor = .clear
-            view.isOpaque = false
-            view.overrideUserInterfaceStyle = .light
-            view.contentInsetAdjustmentBehavior = .never
-            view.contentSize = stage.bounds.size
-            stage.addSubview(view)
-            selectionCanvas = view
-        }
-        selectionCanvas?.drawing = drawing
-        selectionDidMove()
+    private func showInteractiveInk() {
+        awaitingCanvas = false
+        lastTranslation = .zero
+        preview.isHidden = true
+        preview.install(base: PKDrawing(), selection: nil)
+        canvas.layer.opacity = 1
+    }
+
+    // Both the UIKit hit area and the SwiftUI Move handle use this path.
+    func selectionDidMove() {
+        guard previewing, let host, let renderer = host.renderer else { return }
+        lastTranslation = display.separateLasso ? renderer.selectedStrokeTranslation : .zero
+        preview.update(viewport: renderer.viewport, translation: lastTranslation,
+                       navigating: host.isActivelyNavigating)
     }
 
     private func synchronizeDrawing() {
@@ -250,49 +228,43 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     func metalStrokes(in strokes: [InkStroke]) -> [InkStroke] {
         guard let host, let renderer = host.renderer else { return strokes }
-        let navigating = host.isActivelyNavigating
-        let delta = display.separateLasso ? renderer.selectedStrokeTranslation : Vec2.zero
-        let previousOrigin = display.selectionOrigin
-        let travel = delta - previousOrigin
-        let zoom = Double(display.drawingViewport.zoom)
-        let beyondMargin = abs(travel.x) * zoom > Double(paneSize.width) / 4 ||
-            abs(travel.y) * zoom > Double(paneSize.height) / 4
-        let movingSelection = display.separateLasso && selectionCanvas != nil &&
-            delta != .zero && !beyondMargin && lastSelection == renderer.selectedStrokeIDs
-        // The Metal query expands during a lasso drag. Do not interpret each
-        // newly queried offscreen stroke as an edit to the stationary drawing.
-        let movingViews = navigating ? navigationBuffered : movingSelection
-        if !active && !eraseEnded && pending.isEmpty && (refreshDrawing || !movingViews) {
-            var visible = strokes
-            if delta == .zero || beyondMargin || refreshDrawing {
-                display.selectionOrigin = delta
-            }
-            if (navigating || display.separateLasso), let index = host.spatialIndex {
-                let area = display.drawingViewport.visibleCanvasRect(viewSize: stage.bounds.size)
-                visible = index.queryStrokes(in: area)
-                // A long drag can bring initially clipped ink into the pane.
-                // Recenter the selection independently at each margin crossing.
-                let shift = display.selectionOrigin
-                if shift != .zero {
-                    var source = area
-                    source.x -= shift.x
-                    source.y -= shift.y
-                    visible.removeAll { lastSelection.contains($0.id) }
-                    visible += index.queryStrokes(in: source).filter { lastSelection.contains($0.id) }
+        let viewport = renderer.viewport
+        let visible = clipView.bounds.applying(viewport.inkTransform.inverted())
+        let navigating = previewing && host.isActivelyNavigating
+        let translating = previewing && display.separateLasso && renderer.selectedStrokeTranslation != .zero
+        let reuse = (navigating || translating) && bufferedArea.contains(visible)
+        if !active && !eraseEnded && pending.isEmpty && (refreshDrawing || !reuse) {
+            var source = strokes
+            if previewing, let index = host.spatialIndex {
+                if bufferedArea.isNull || !bufferedArea.contains(visible) || !navigating && !display.separateLasso {
+                    bufferedArea = visible.insetBy(dx: -visible.width / 4, dy: -visible.height / 4)
                 }
-                navigationBuffered = navigating
+                let area = RectD(x: Double(bufferedArea.minX), y: Double(bufferedArea.minY),
+                                 width: Double(bufferedArea.width), height: Double(bufferedArea.height))
+                source = index.queryStrokes(in: area)
+                if display.separateLasso {
+                    // Keep selected paths in document space for the entire drag.
+                    // Include offscreen members, but rasterize only the visible crop.
+                    let present = Set(source.map(\.id))
+                    for id in lastSelection.subtracting(present).sorted(by: { $0.uuidString < $1.uuidString }) {
+                        if let stroke = index.stroke(for: id) { source.append(stroke) }
+                    }
+                }
             }
-            if let drawing = display.drawingIfChanged(visible, renderer: renderer, force: refreshDrawing, erasing: erasing) {
+            if let drawing = display.drawingIfChanged(source, renderer: renderer, force: refreshDrawing,
+                                                      erasing: erasing && !previewing) {
                 originals.removeAll()
-                if let base = drawing.base { replaceDrawing(base) }
-                installSelection(drawing.selection)
-                if erasing { recordErasePaths() }
+                if previewing {
+                    preview.install(base: drawing.base, selection: drawing.selection)
+                } else if let base = drawing.base {
+                    replaceDrawing(base)
+                    if erasing { recordErasePaths() }
+                    if awaitingCanvas && base.strokes.isEmpty { showInteractiveInk() }
+                }
             }
             refreshDrawing = false
         }
-        if previousOrigin != display.selectionOrigin || lastTranslation != renderer.selectedStrokeTranslation {
-            selectionDidMove()
-        }
+        if previewing { selectionDidMove() }
         let geometry = strokes.filter { !display.ids.contains($0.id) }
         hasGeometryInk = !geometry.isEmpty
         return geometry
@@ -385,7 +357,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
 
     func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
-        guard !applying, !active, inputEnabled, let host else { return }
+        guard !applying, !active, inputEnabled, !previewing, let host else { return }
+        if awaitingCanvas { showInteractiveInk() }
         if eraseEnded { finishErase() }
         commitAvailable()
         // An empty, cancelled pen gesture must not consume the next stroke.
