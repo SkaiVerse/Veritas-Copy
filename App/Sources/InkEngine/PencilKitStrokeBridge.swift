@@ -19,65 +19,17 @@ enum PencilKitStrokeBridge {
         UIColor(red: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: CGFloat(c.a))
     }
 
-    // PKInkingTool controls the live stroke. Refine a fresh path once,
-    // before the native archive and editable geometry are generated together.
-    static func adjusted(_ stroke: PKStroke, settings: NativeInkAdjustment,
-                         pencilForces: [(time: TimeInterval, force: Double)]) -> PKStroke? {
-        guard settings.enabled, !stroke.path.isEmpty else { return nil }
-        let points = Array(stroke.path)
-        let locations = points.map { Vec2(Double($0.location.x), Double($0.location.y)) }
-        let smoothed = settings.stabilized(locations)
-        let hasPressure = settings.pressure > 0 && pencilForces.contains { $0.force > 0 }
-        let firstTime = pencilForces.first?.time ?? 0
-        var cursor = 0
-        var changed = false
-        var result: [PKStrokePoint] = []
-        result.reserveCapacity(points.count)
-        for (i, point) in points.enumerated() {
-            var multiplier: CGFloat = 1
-            if hasPressure {
-                // Match the coalesced Pencil samples by time, including on
-                // brushes whose stored point force is constant.
-                let time = firstTime + point.timeOffset
-                while cursor + 1 < pencilForces.count && pencilForces[cursor + 1].time <= time {
-                    cursor += 1
-                }
-                let a = pencilForces[cursor]
-                let b = pencilForces[min(cursor + 1, pencilForces.count - 1)]
-                let fraction = min(1, max(0, (time - a.time) / max(0.000001, b.time - a.time)))
-                let force = a.force + (b.force - a.force) * fraction
-                multiplier = CGFloat(settings.widthMultiplier(force: force))
-            }
-            let position = CGPoint(x: CGFloat(smoothed[i].x), y: CGFloat(smoothed[i].y))
-            if position == point.location && multiplier == 1 {
-                result.append(point)
-                continue
-            }
-            changed = true
-            let size = CGSize(width: point.size.width * multiplier, height: point.size.height * multiplier)
-            result.append(PKStrokePoint(location: position, timeOffset: point.timeOffset, size: size,
-                opacity: point.opacity, force: point.force, azimuth: point.azimuth, altitude: point.altitude,
-                secondaryScale: point.secondaryScale))
-        }
-        guard changed else { return nil }
-        let path = PKStrokePath(controlPoints: result, creationDate: stroke.path.creationDate)
-        return PKStroke(ink: stroke.ink, path: path, transform: stroke.transform,
-                        mask: stroke.mask, randomSeed: stroke.randomSeed)
-    }
-
     /// Evaluate the B-spline itself. Running this through LiveInkStrokeBuilder
     /// would filter and taper an already finished line a second time.
     static func convert(_ stroke: PKStroke, viewport: CanvasViewportTransform,
                         template: InkStroke, clip: RectD? = nil,
-                        range: ClosedRange<CGFloat>? = nil, variableWidth: Bool = false) -> InkStroke? {
+                        range: ClosedRange<CGFloat>? = nil) -> InkStroke? {
         let path = stroke.path
         guard !path.isEmpty, viewport.zoom > 0 else { return nil }
         let interval = range ?? (CGFloat.zero...CGFloat(path.count - 1))
         var segments: [CubicInkSegment] = []
         var clipped = false
         let scale = hypot(stroke.transform.a, stroke.transform.b) / viewport.zoom
-        let uniform = (template.tool == .pen || template.tool == .highlighter) && !variableWidth &&
-            !template.segments.contains { $0.width0 != template.baseWidth || $0.width1 != template.baseWidth }
         func sample(_ t: CGFloat) -> (position: Vec2, width: Double, point: PKStrokePoint) {
             let point = path.interpolatedPoint(at: t)
             var p = viewport.viewToCanvas(point.location.applying(stroke.transform))
@@ -86,7 +38,7 @@ enum PencilKitStrokeBridge {
                 p.x = min(clip.maxX, max(clip.minX, p.x))
                 p.y = min(clip.maxY, max(clip.minY, p.y))
             }
-            let width = uniform ? template.baseWidth : max(0.05, Double(point.size.width * scale))
+            let width = max(0.05, Double(point.size.width * scale))
             return (p, width, point)
         }
         var t = interval.lowerBound

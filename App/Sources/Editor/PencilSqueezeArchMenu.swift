@@ -411,7 +411,7 @@ public struct PencilSqueezeArchMenu: View {
     ) -> some View {
         let sizes = activeTool == .eraser
             ? InkCalibrationPreset.veritasEraserRadii
-            : InkCalibrationPreset.veritasPenWidths
+            : NativeBrushWidths.choices(activeTool)
         let binding = activeTool == .eraser ? $eraserRadius : activeWidthBinding
         let totalSlots = sizes.count + 1 // Active tool / back button + 12 sizes along the curved arch
         let stepDeg = (endDeg - startDeg) / Double(max(1, totalSlots - 1))
@@ -448,7 +448,7 @@ public struct PencilSqueezeArchMenu: View {
         ForEach(Array(sizes.enumerated()), id: \.offset) { idx, w in
             let ang = startDeg + stepDeg * Double(idx + 1)
             let pt = slotPosition(angleDeg: ang, center: center, radius: radius)
-            let isSelected = abs(binding.wrappedValue - w) < (activeTool == .eraser ? 1.0 : 0.45)
+            let isSelected = abs(binding.wrappedValue - w) < (activeTool == .eraser ? 1.0 : 0.001)
             let dotDiameter = CGFloat(3.2 + Double(idx) * 1.45) * scale
             Button {
                 binding.wrappedValue = w
@@ -675,6 +675,8 @@ public struct PencilSqueezeArchMenu: View {
 
     private var activeWidthBinding: Binding<Double> {
         switch activeTool {
+        case .pen: return $styleState.ballpointWidth
+        case .fountain: return $styleState.fountainWidth
         case .pencil: return $styleState.pencilWidth
         case .highlighter: return $styleState.highlighterWidth
         default: return $styleState.penWidth

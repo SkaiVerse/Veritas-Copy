@@ -359,7 +359,6 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     let activeColorMode: InkColorMode
     let activeBaseWidth: Double
     let activeDashPattern: InkDashPattern
-    let nativeAdjustment: NativeInkAdjustment
     let activeShapeKind: GeometricShapeKind
     let activeShapeHasStroke: Bool
     let activeShapeFillColor: ColorRGBA?
@@ -464,7 +463,6 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.activeColorMode = activeColorMode
         canvas.activeBaseWidth = activeBaseWidth
         canvas.activeDashPattern = activeDashPattern
-        canvas.nativeAdjustment = nativeAdjustment
         canvas.activeShapeKind = activeShapeKind
         canvas.activeShapeHasStroke = activeShapeHasStroke
         canvas.activeShapeFillColor = activeShapeFillColor

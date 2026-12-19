@@ -418,6 +418,8 @@ struct VeritasCanvasPaneView: View {
 
     var activeInkWidth: Double {
         switch activeTool {
+        case .pen: return styleState.ballpointWidth
+        case .fountain: return styleState.fountainWidth
         case .highlighter: return styleState.highlighterWidth
         case .pencil: return styleState.pencilWidth
         default: return styleState.penWidth
@@ -1996,7 +1998,6 @@ struct VeritasCanvasPaneView: View {
             activeColorMode: activeInkColorMode,
             activeBaseWidth: activeInkWidth,
             activeDashPattern: styleState.dashPattern,
-            nativeAdjustment: styleState.nativeAdjustments[activeTool.rawValue] ?? NativeInkAdjustment(),
             activeShapeKind: styleState.activeShapeKind,
             activeShapeHasStroke: styleState.shapeHasStroke,
             activeShapeFillColor: styleState.shapeFillColor,

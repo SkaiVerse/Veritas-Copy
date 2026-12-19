@@ -59,7 +59,8 @@ final class PencilKitDisplay {
             let points = stroke.path.map { point in
                 PKStrokePoint(location: point.location, timeOffset: point.timeOffset,
                               size: CGSize(width: point.size.width * factor, height: point.size.height * factor),
-                              opacity: point.opacity, force: point.force, azimuth: point.azimuth, altitude: point.altitude)
+                              opacity: point.opacity, force: point.force, azimuth: point.azimuth, altitude: point.altitude,
+                              secondaryScale: point.secondaryScale)
             }
             stroke.path = PKStrokePath(controlPoints: points, creationDate: stroke.path.creationDate)
         }

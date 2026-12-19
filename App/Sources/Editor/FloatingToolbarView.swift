@@ -1,10 +1,35 @@
 import SwiftUI
 import UIKit
+import PencilKit
 import DocumentModel
 import InkEngineMath
 
+// Widths are in document points at 100%. The writing surface applies
+// viewport zoom and clamps the final device width to the same native range.
+enum NativeBrushWidths {
+    static func standard(_ kind: InkToolKind) -> Double {
+        Double(PKInkingTool(PencilKitStrokeBridge.inkType(kind), color: .black).width)
+    }
+
+    static func choices(_ tool: ActiveEditorTool, quick: Bool = false) -> [Double] {
+        let kind = InkToolKind(rawValue: tool.rawValue) ?? .applePen
+        let limits = PencilKitStrokeBridge.inkType(kind).validWidthRange
+        let low = Double(limits.lowerBound), high = Double(limits.upperBound)
+        let normal = standard(kind)
+        if quick {
+            return [max(low, normal * 0.5), normal, min(high, normal * 2)]
+                .reduce(into: [Double]()) { if $0.last != $1 { $0.append($1) } }
+        }
+        // Reserve more choices for fine writing without exceeding native limits.
+        return (0..<12).map { i in
+            let fraction = Double(i) / 11
+            return low + (high - low) * fraction * fraction
+        }
+    }
+}
+
 public struct ToolbarToolStyleState: Codable, Equatable {
-    public var penStyle: InkToolKind = .fountain
+    public var penStyle: InkToolKind = .applePen
     var selectedPenTool: ActiveEditorTool {
         switch penStyle {
         case .applePen, .calligraphy: return .applePen
@@ -14,14 +39,15 @@ public struct ToolbarToolStyleState: Codable, Equatable {
     }
     public var penColor: ColorRGBA = .black
     public var penColorMode: InkColorMode = .adaptive
-    public var penWidth: Double = 3.1875
+    public var penWidth: Double = NativeBrushWidths.standard(.applePen)
+    public var ballpointWidth: Double = NativeBrushWidths.standard(.pen)
+    public var fountainWidth: Double = NativeBrushWidths.standard(.fountain)
     public var pencilColor: ColorRGBA = ColorRGBA(hex: "#2C2F36")
     public var pencilColorMode: InkColorMode = .adaptive
-    public var pencilWidth: Double = 2.390625
+    public var pencilWidth: Double = NativeBrushWidths.standard(.pencil)
     public var highlighterColor: ColorRGBA = .highlighterYellow
-    public var highlighterWidth: Double = 15.9375
+    public var highlighterWidth: Double = NativeBrushWidths.standard(.highlighter)
     public var dashPattern: InkDashPattern = .solid
-    public var nativeAdjustments: [String: NativeInkAdjustment] = [:]
 
     // Shapes
     public var activeShapeKind: GeometricShapeKind = .rectangle
@@ -104,7 +130,7 @@ public struct ToolbarToolStyleState: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case penStyle, penColor, penColorMode, penWidth, pencilColor, pencilColorMode, pencilWidth, highlighterColor, highlighterWidth
-        case dashPattern, nativeAdjustments
+        case dashPattern, ballpointWidth, fountainWidth
         case activeShapeKind, shapeHasStroke, shapeStrokeColor, shapeStrokeWidth, shapeFillOpacity, shapeFillColor
         case lassoBoxMode
         case tapeColor, tapeThickness, tapePattern
@@ -115,18 +141,20 @@ public struct ToolbarToolStyleState: Codable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        penStyle = try c.decodeIfPresent(InkToolKind.self, forKey: .penStyle) ?? .fountain
+        penStyle = try c.decodeIfPresent(InkToolKind.self, forKey: .penStyle) ?? .applePen
         if penStyle == .calligraphy { penStyle = .applePen }
         penColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .penColor) ?? .black
         penColorMode = try c.decodeIfPresent(InkColorMode.self, forKey: .penColorMode) ?? .adaptive
-        penWidth = try c.decodeIfPresent(Double.self, forKey: .penWidth) ?? 3.1875
+        let previousWidth = try c.decodeIfPresent(Double.self, forKey: .penWidth)
+        penWidth = previousWidth ?? NativeBrushWidths.standard(.applePen)
+        ballpointWidth = try c.decodeIfPresent(Double.self, forKey: .ballpointWidth) ?? previousWidth ?? NativeBrushWidths.standard(.pen)
+        fountainWidth = try c.decodeIfPresent(Double.self, forKey: .fountainWidth) ?? previousWidth ?? NativeBrushWidths.standard(.fountain)
         pencilColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .pencilColor) ?? ColorRGBA(hex: "#2C2F36")
         pencilColorMode = try c.decodeIfPresent(InkColorMode.self, forKey: .pencilColorMode) ?? .adaptive
-        pencilWidth = try c.decodeIfPresent(Double.self, forKey: .pencilWidth) ?? 2.390625
+        pencilWidth = try c.decodeIfPresent(Double.self, forKey: .pencilWidth) ?? NativeBrushWidths.standard(.pencil)
         highlighterColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .highlighterColor) ?? .highlighterYellow
-        highlighterWidth = try c.decodeIfPresent(Double.self, forKey: .highlighterWidth) ?? 15.9375
+        highlighterWidth = try c.decodeIfPresent(Double.self, forKey: .highlighterWidth) ?? NativeBrushWidths.standard(.highlighter)
         dashPattern = try c.decodeIfPresent(InkDashPattern.self, forKey: .dashPattern) ?? .solid
-        nativeAdjustments = try c.decodeIfPresent([String: NativeInkAdjustment].self, forKey: .nativeAdjustments) ?? [:]
         activeShapeKind = try c.decodeIfPresent(GeometricShapeKind.self, forKey: .activeShapeKind) ?? .rectangle
         shapeHasStroke = try c.decodeIfPresent(Bool.self, forKey: .shapeHasStroke) ?? true
         shapeStrokeColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .shapeStrokeColor) ?? penColor
@@ -261,7 +289,7 @@ public struct FloatingToolbarView: View {
     @Binding public var isKeyObjectAnchorActive: Bool
     public var onAlignmentBarVisibilityChanged: ((Bool) -> Void)? = nil
 
-    @State private var showStyleStabilizationPopover = false
+    @State private var showInkStylePopover = false
     @State private var editingPen: ActiveEditorTool?
     @State private var showAllWidths = false
     @State private var showAllEraserWidths = false
@@ -730,6 +758,16 @@ public struct FloatingToolbarView: View {
         }
     }
 
+    private var brushWidth: Binding<Double> {
+        switch activeTool {
+        case .pen: return $styleState.ballpointWidth
+        case .fountain: return $styleState.fountainWidth
+        case .pencil: return $styleState.pencilWidth
+        case .highlighter: return $styleState.highlighterWidth
+        default: return $styleState.penWidth
+        }
+    }
+
     @ViewBuilder
     private var contextSubTray: some View {
         if showAlignmentBar {
@@ -741,8 +779,8 @@ public struct FloatingToolbarView: View {
                     paletteKind: .ink,
                     colors: styleState.quickPenColors,
                     selectedColor: $styleState.penColor,
-                    selectedWidth: $styleState.penWidth,
-                    sizes: InkCalibrationPreset.quickPenSizes,
+                    selectedWidth: brushWidth,
+                    sizes: NativeBrushWidths.choices(activeTool, quick: true),
                     showStyleSelector: true
                 )
             case .pencil:
@@ -750,8 +788,8 @@ public struct FloatingToolbarView: View {
                     paletteKind: .ink,
                     colors: styleState.quickPenColors,
                     selectedColor: $styleState.pencilColor,
-                    selectedWidth: $styleState.pencilWidth,
-                    sizes: InkCalibrationPreset.quickPenSizes,
+                    selectedWidth: brushWidth,
+                    sizes: NativeBrushWidths.choices(activeTool, quick: true),
                     showStyleSelector: true
                 )
             case .highlighter:
@@ -759,8 +797,8 @@ public struct FloatingToolbarView: View {
                     paletteKind: .highlighter,
                     colors: styleState.quickHighlighterColors,
                     selectedColor: $styleState.highlighterColor,
-                    selectedWidth: $styleState.highlighterWidth,
-                    sizes: InkCalibrationPreset.quickHighlighterSizes,
+                    selectedWidth: brushWidth,
+                    sizes: NativeBrushWidths.choices(activeTool, quick: true),
                     showStyleSelector: true
                 )
             case .eraser:
@@ -1269,7 +1307,7 @@ public struct FloatingToolbarView: View {
 
             // 3 Quick Nib Size Dots + tap selected dot for 12-dot size strip
             ForEach(Array(sizes.enumerated()), id: \.offset) { idx, w in
-                let isSelected = abs(selectedWidth.wrappedValue - w) < 0.25
+                let isSelected = abs(selectedWidth.wrappedValue - w) < 0.001
                 let dotDiameter = CGFloat(6 + idx * 4)
                 Button {
                     if isSelected {
@@ -1308,7 +1346,7 @@ public struct FloatingToolbarView: View {
                 }
 
                 Button {
-                    showStyleStabilizationPopover.toggle()
+                    showInkStylePopover.toggle()
                 } label: {
                     Canvas { ctx, size in
                         var wave = Path()
@@ -1325,10 +1363,10 @@ public struct FloatingToolbarView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .popover(isPresented: $showStyleStabilizationPopover) {
-                    styleAndStabilizationPopover
+                .popover(isPresented: $showInkStylePopover) {
+                    inkStylePopover
                 }
-                .accessibilityLabel("Stroke style, stabilization and pressure")
+                .accessibilityLabel("Stroke style and PencilKit brush")
             }
         }
     }
@@ -1819,7 +1857,7 @@ public struct FloatingToolbarView: View {
 
     // MARK: - Popovers Matching Tools.mp4 & Tape Video
 
-    private var styleAndStabilizationPopover: some View {
+    private var inkStylePopover: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Style")
                 .font(.caption.weight(.semibold))
@@ -1832,13 +1870,11 @@ public struct FloatingToolbarView: View {
             }
 
             Divider()
-            if styleState.dashPattern == .solid {
-                NativeInkControls(title: activeTool.tooltipName, adjustment: Binding(
-                    get: { styleState.nativeAdjustments[activeTool.rawValue] ?? NativeInkAdjustment() },
-                    set: { styleState.nativeAdjustments[activeTool.rawValue] = $0 }
-                ))
+            if styleState.dashPattern == .solid, let kind = InkToolKind(rawValue: activeTool.rawValue) {
+                let type = PencilKitStrokeBridge.inkType(kind)
+                NativeInkControls(title: activeTool.tooltipName, type: type, width: brushWidth)
             } else {
-                Text("Choose Solid for PencilKit stabilization and pressure.")
+                Text("Select Solid to write with PencilKit. Dashed and dotted lines use Veritas geometry.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -1864,7 +1900,7 @@ public struct FloatingToolbarView: View {
 
     private func twelveDotWidthStripPopover(selectedWidth: Binding<Double>) -> some View {
         twelveSizeStripPopover(
-            sizes: InkCalibrationPreset.veritasPenWidths,
+            sizes: NativeBrushWidths.choices(activeTool),
             selectedValue: selectedWidth,
             onClose: { showAllWidths = false }
         )
@@ -1897,7 +1933,7 @@ public struct FloatingToolbarView: View {
         onClose: @escaping () -> Void
     ) -> some View {
         ForEach(Array(sizes.enumerated()), id: \.offset) { idx, w in
-            let isSelected = abs(selectedValue.wrappedValue - w) < 0.45
+            let isSelected = abs(selectedValue.wrappedValue - w) < 0.001
             let dotDiameter = CGFloat(3.5 + Double(idx) * 1.65)
             Button {
                 selectedValue.wrappedValue = w
@@ -2174,7 +2210,7 @@ public struct FloatingToolbarView: View {
             get: { editingPen == tool && activeTool == tool },
             set: { if !$0 && editingPen == tool { editingPen = nil } }
         )) {
-            styleAndStabilizationPopover
+            inkStylePopover
         }
     }
 
@@ -2568,32 +2604,31 @@ public struct FloatingToolbarView: View {
 
 private struct NativeInkControls: View {
     let title: String
-    @Binding var adjustment: NativeInkAdjustment
+    let type: PKInkingTool.InkType
+    @Binding var width: Double
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                Button("Reset") { adjustment = NativeInkAdjustment() }
-                    .font(.subheadline).disabled(!adjustment.enabled)
-            }
-            slider("Stabilization", value: $adjustment.stabilization)
-            slider("Extra pressure sensitivity", value: $adjustment.pressure)
-            Text("PencilKit handles live writing. These settings smooth new solid strokes and vary their width with Pencil pressure when you lift. Zero keeps Apple’s original stroke.")
-                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    private var response: String {
+        switch type {
+        case .monoline: return "Ballpoint uses Monoline for even lines. Choose Pen or Fountain for variable strokes."
+        case .marker: return "PencilKit controls the marker tip. Use width and tilt for broader highlights."
+        case .pencil: return "Try light and firm strokes, then tilt the Pencil for shading."
+        default: return "PencilKit responds as you write. Try light and firm strokes with a pressure-sensitive Apple Pencil."
         }
     }
 
-    private func slider(_ name: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    var body: some View {
+        let range = type.validWidthRange
+        let low = Double(range.lowerBound), high = Double(range.upperBound)
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(name)
+                Text(title).font(.headline)
                 Spacer()
-                Text(value.wrappedValue, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-            }.font(.subheadline)
-            Slider(value: value, in: 0...1, step: 0.01)
-                .accessibilityLabel(Text(name))
+                Button("Default width") { width = Double(PKInkingTool(type, color: .black).width) }
+            }
+            Slider(value: Binding(get: { min(high, max(low, width)) }, set: { width = $0 }), in: low...high)
+                .accessibilityLabel("Base width")
+            Text(response).font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

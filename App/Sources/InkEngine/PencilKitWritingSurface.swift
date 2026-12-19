@@ -87,8 +87,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private struct Pending {
         let viewport: CanvasViewportTransform
         let template: InkStroke
-        let adjustment: NativeInkAdjustment
-        var pencilForces: [(time: TimeInterval, force: Double)] = []
         var held = false
     }
     private var pending: [Pending] = []
@@ -138,7 +136,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 if self.erasing {
                     self.eraseOtherObjects(at: point, altitude: Double(sample.altitudeAngle))
                 } else {
-                    self.recordForce(sample)
                     self.sampleHold(point)
                 }
             }
@@ -234,6 +231,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let changed = next != presentation
         if !active && (changed || moved) {
             if eraseEnded { finishErase() }
+            // A bitmap edit can land after tool-up but before its delegate
+            // notification. Read the old canvas before retiring its viewport.
+            if presentation == .erasing && !originals.isEmpty { applyErase(late: true) }
             if !pending.isEmpty { flush() }
             let hasInk = !retiredCanvas && (consumed > 0 || !canvas.drawing.strokes.isEmpty)
             let rebuild = next.needsInkRefresh(from: presentation, viewportChanged: moved, hasLiveInk: hasInk)
@@ -316,8 +316,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                         if presentation == .writing { prepareInput() }
                     }
                 } else if let base = drawing.base {
+                    if erasing { recordErasePaths(base) }
                     replaceDrawing(base)
-                    if erasing { recordErasePaths() }
                 }
             }
             refreshDrawing = false
@@ -330,11 +330,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     // Capture the unmodified paths on installation. A tap may already have
     // removed a stroke by the time the begin callback is delivered.
-    private func recordErasePaths() {
+    private func recordErasePaths(_ installed: PKDrawing) {
         erasePaths.removeAll(keepingCapacity: true)
         originalMasks.removeAll(keepingCapacity: true)
         eraseKeys.removeAll(keepingCapacity: true)
-        for path in canvas.drawing.strokes {
+        for path in installed.strokes {
             let key = path.path.creationDate
             eraseKeys.append(key)
             erasePaths[key] = path
@@ -346,13 +346,10 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         originals.removeAll(keepingCapacity: true)
         eraseViewport = display.drawingViewport
         let ids = display.orderedIDs
-        guard erasePaths.count == ids.count, let index = host?.spatialIndex else { return }
+        guard let index = host?.spatialIndex else { return }
         for (id, key) in zip(ids, eraseKeys) {
-            guard let stroke = index.stroke(for: id) else {
-                originals.removeAll()
-                return
-            }
-            originals[key] = stroke
+            // A stale entry must not disable erasing every other visible stroke.
+            originals[key] = index.stroke(for: id)
         }
     }
 
@@ -408,13 +405,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         holdTimer?.cancel()
         holdTimer = nil
         holdPoints.removeAll(keepingCapacity: true)
-    }
-
-    private func recordForce(_ touch: UITouch) {
-        guard touch.type == .pencil, touch.force.isFinite, let i = pending.indices.last,
-              pending[i].adjustment.pressure > 0 else { return }
-        if let previous = pending[i].pencilForces.last, previous.time >= touch.timestamp { return }
-        pending[i].pencilForces.append((touch.timestamp, Double(touch.force)))
     }
 
     private func sampleHold(_ point: CGPoint) {
@@ -528,6 +518,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guard canvasView === canvas, !retiredCanvas, !applying, !active, inputEnabled,
               presentation != .document, let host, let renderer = host.renderer else { return }
         if eraseEnded { finishErase() }
+        if erasing && !originals.isEmpty { applyErase(late: true) }
         commitAvailable()
         // An empty, cancelled pen gesture must not consume the next stroke.
         pending.removeAll()
@@ -551,8 +542,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             let ink = InkStroke(tool: style, color: host.activeColor, baseWidth: host.activeBaseWidth,
                                 nibAngle: host.activeNibAngle, audioOffsetSeconds: host.activeAudioOffsetProvider?(),
                                 segments: [])
-            pending.append(Pending(viewport: renderer.viewport, template: ink, adjustment: host.nativeAdjustment))
-            if let pencil = objectObserver.pencil { recordForce(pencil) }
+            pending.append(Pending(viewport: renderer.viewport, template: ink))
             if let start = objectObserver.start { sampleHold(start) }
             else if canvas.drawingGestureRecognizer.numberOfTouches > 0 {
                 sampleHold(canvas.drawingGestureRecognizer.location(in: canvas))
@@ -637,15 +627,12 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     private func commitAvailable() {
         guard let host, !active, !pending.isEmpty else { return }
-        var strokes = canvas.drawing.strokes
-        var updated = false
+        let strokes = canvas.drawing.strokes
         while consumed < strokes.count && !pending.isEmpty {
             let index = consumed
             consumed += 1
             let input = pending.removeFirst()
-            let refined = PencilKitStrokeBridge.adjusted(strokes[index], settings: input.adjustment,
-                                                         pencilForces: input.pencilForces)
-            let native = refined ?? strokes[index]
+            let native = strokes[index]
             guard let first = native.path.first else { refreshDrawing = true; continue }
             let start = input.viewport.viewToCanvas(first.location.applying(native.transform))
             var template = input.template
@@ -656,9 +643,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 continue
             }
             let clip = sheet.map { host.drawingClampBounds(forSheet: $0) }
-            let pressureApplied = input.adjustment.pressure > 0 && input.pencilForces.contains { $0.force > 0 }
             guard let ink = PencilKitStrokeBridge.convert(native, viewport: input.viewport, template: template,
-                                                          clip: clip, variableWidth: pressureApplied) else {
+                                                          clip: clip) else {
                 refreshDrawing = true
                 continue
             }
@@ -673,10 +659,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 }
             } else {
                 if let renderer = host.renderer {
-                    if let refined {
-                        strokes[index] = refined
-                        updated = true
-                    }
                     display.adopted(ink, renderer: renderer)
                     if let clip {
                         let bounds = native.renderBounds
@@ -688,11 +670,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 }
                 host.commitWritingInk(ink)
             }
-        }
-        // Keep the current batch native. Only replace the edited path, and
-        // never feed adjusted strokes back through the refinement step.
-        if updated && !refreshDrawing && consumed == strokes.count {
-            replaceDrawing(PKDrawing(strokes: strokes))
         }
         if pending.isEmpty && consumed > 0 {
             host.mtkView.setNeedsDisplay()
@@ -720,30 +697,56 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     // is visible yet, retain the snapshot until the next edit or redraw.
     private func applyErase(late: Bool) {
         guard !originals.isEmpty, let host, let index = host.spatialIndex else { return }
-        var survivors: [Date: [PKStroke]] = [:]
-        for piece in canvas.drawing.strokes {
-            var key = piece.path.creationDate
-            if originals[key] == nil {
-                // Some edits replace the path. Only accept a unique match,
-                // never infer deletion from an ambiguous pasted copy.
-                let matches = erasePaths.filter { _, before in
-                    before.transform == piece.transform && before.path.count == piece.path.count &&
+        let drawing = canvas.drawing.strokes
+        var matches = NativeEraseMatches()
+        for (offset, piece) in drawing.enumerated() {
+            // A fully masked path can remain in the drawing with no visible
+            // bounds. It must not bring the original curve back on rebuild.
+            guard !piece.renderBounds.isEmpty else { continue }
+            let date = piece.path.creationDate
+            if erasePaths[date] != nil {
+                matches.record(offset, candidates: [date])
+                continue
+            }
+            // PencilKit can split a bitmap-erased path, changing its date,
+            // point count and endpoints. Match in the installed viewport.
+            let sameBrush = eraseKeys.filter { erasePaths[$0]?.ink.inkType == piece.ink.inkType }
+            let candidates = sameBrush.filter { key in
+                guard let before = erasePaths[key] else { return false }
+                return before.renderBounds.insetBy(dx: -2, dy: -2).intersects(piece.renderBounds)
+            }
+            if candidates.isEmpty {
+                // Without spatial evidence, do not delete a potential parent
+                // or assign this piece to an unrelated page.
+                let sameSeed = sameBrush.filter { erasePaths[$0]?.randomSeed == piece.randomSeed }
+                matches.record(offset, candidates: [], uncertainParents: sameSeed.isEmpty ? sameBrush : sameSeed)
+                continue
+            }
+            let seeded = candidates.filter { erasePaths[$0]?.randomSeed == piece.randomSeed }
+            let possible = seeded.isEmpty ? candidates : seeded
+            let exact = possible.filter { key in
+                guard let before = erasePaths[key] else { return false }
+                return before.transform == piece.transform && before.path.count == piece.path.count &&
                     before.path.first?.location == piece.path.first?.location &&
                     before.path.last?.location == piece.path.last?.location
-                }
-                guard matches.count == 1, let match = matches.first else { return }
-                key = match.key
             }
-            survivors[key, default: []].append(piece)
+            matches.record(offset, candidates: exact.isEmpty ? possible : exact)
+        }
+        if matches.unmatched > 0 {
+            AppLogManager.shared.log(.warning, category: "ERASE",
+                "Unmatched native pieces=\(matches.unmatched) protected=\(matches.protected.count) originals=\(originals.count)")
         }
         var removed: [UUID] = []
         var added: [InkStroke] = []
-        for (date, original) in originals {
-            guard index.stroke(for: original.id) == original else { continue }
-            if let pieces = survivors[date] {
+        for date in eraseKeys where !matches.protected.contains(date) {
+            guard let original = originals[date], index.stroke(for: original.id) == original else { continue }
+            if let offsets = matches.survivors[date] {
                 guard eraseMode == .partial else { continue }
+                let pieces = offsets.map { drawing[$0] }
                 if pieces.count == 1, originalMasks[date] == pieces[0].mask?.cgPath,
                    let before = erasePaths[date], before.path.count == pieces[0].path.count,
+                   before.renderBounds == pieces[0].renderBounds,
+                   before.maskedPathRanges == pieces[0].maskedPathRanges,
                    before.path.first?.location == pieces[0].path.first?.location,
                    before.path.last?.location == pieces[0].path.last?.location { continue }
                 var replacements: [InkStroke] = []
@@ -767,6 +770,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             removed.append(original.id)
         }
         guard !removed.isEmpty else { return }
+        AppLogManager.shared.log(.info, category: "ERASE",
+            "PencilKit removed=\(removed.count) fragments=\(added.count) late=\(late)")
         originals.removeAll()
         if late { host.interactionDelegate?.canvasDidBeginEraseGesture() }
         for id in removed {

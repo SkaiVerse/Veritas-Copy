@@ -3089,8 +3089,8 @@ public enum PDFAndExportManager {
             cg.setStrokeColor(UIColor(rgba: color).cgColor)
         }
 
-        // Keep translucent marker joins continuous. Pressure-adjusted
-        // ballpoint strokes can now have different widths along the path.
+        // Keep translucent marker joins continuous. Use the actual sampled
+        // widths for variable-width pen strokes.
         let widths = stroke.segments.flatMap { [$0.width0, $0.width1] }
         let uniformWidths: Bool = {
             guard let lo = widths.min(), let hi = widths.max() else { return true }
