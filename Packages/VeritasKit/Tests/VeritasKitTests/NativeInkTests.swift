@@ -36,6 +36,33 @@ final class NativeInkTests: XCTestCase {
         XCTAssertTrue(mid > 3 && mid < 80)
     }
 
+    func testNeutralControlsKeepNativeInputUntilCustomResponseIsNeeded() {
+        var response = BrushResponse()
+        response.liveControls = true
+        XCTAssertFalse(response.usesLiveInput(monoline: false))
+        response.pressure = 0.5
+        XCTAssertTrue(response.usesLiveInput(monoline: false))
+        XCTAssertFalse(response.usesLiveInput(monoline: true))
+        response.pressure = 1
+        response.speedWidth = false
+        XCTAssertTrue(response.usesLiveInput(monoline: false))
+        XCTAssertFalse(response.usesLiveInput(monoline: true))
+        response.stabilization = 0.01
+        XCTAssertTrue(response.usesLiveInput(monoline: true))
+        response.liveControls = false
+        XCTAssertFalse(response.usesLiveInput(monoline: false))
+    }
+
+    func testProfileSamplesByDistanceDespitePausesAndUnevenSpeed() {
+        let map = StrokeDistanceMap([Vec2.zero, Vec2(1, 0), Vec2(1, 0), Vec2(1, 0), Vec2(1, 9)])
+        XCTAssertEqual(map.index(at: 0), 0)
+        XCTAssertEqual(map.index(at: 0.05), 0.5, accuracy: 1e-8)
+        XCTAssertEqual(map.index(at: 0.55), 3.5, accuracy: 1e-8)
+        XCTAssertEqual(map.index(at: 1), 4)
+        XCTAssertEqual(StrokeDistanceMap([.zero, .zero]).index(at: 0.5), 0)
+        XCTAssertEqual(StrokeDistanceMap([]).index(at: 0.5), 0)
+    }
+
     func testLiveControlsArePerBrushAndOlderSettingsKeepTheirValues() throws {
         let data = Data(#"{"pressure":0,"stabilization":1,"speedWidth":false,"applyOnLift":true}"#.utf8)
         var saved = try JSONDecoder().decode(BrushResponse.self, from: data)

@@ -18,6 +18,12 @@ public struct BrushResponse: Codable, Equatable, Sendable {
     public var liveControls = false
     public init() {}
 
+    /// Showing the controls should not change the standard nib. Only
+    /// intercept input when the brush has a non-neutral adjustment.
+    public func usesLiveInput(monoline: Bool) -> Bool {
+        liveControls && !isNativeDefault(monoline: monoline)
+    }
+
     public func isNativeDefault(monoline: Bool) -> Bool {
         stabilization == 0 && (monoline || (pressure == 1 && speedWidth))
     }
