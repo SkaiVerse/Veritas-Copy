@@ -1088,7 +1088,9 @@ public struct PaperCanvasUnderlayView: View, Equatable {
             let style = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round, dash: dashArr)
             ctx.drawLayer { layer in
                 layer.opacity = strokeAlpha
-                if isPencilShape {
+                if SnappedInkRenderer.draw(combined, shape: shape, color: opaqueStrokeRGBA, zoom: viewport.zoom, in: &layer) {
+                    // Native outline already composited. Apply the same masks below.
+                } else if isPencilShape {
                     let pencilTile = Self.makePencilTileImage(baseColor: opaqueStrokeRGBA)
                     layer.stroke(
                         combined,
@@ -1139,7 +1141,9 @@ public struct PaperCanvasUnderlayView: View, Equatable {
             let style = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round, dash: dashArr)
             ctx.drawLayer { layer in
                 layer.opacity = strokeAlpha
-                if isPencilShape {
+                if SnappedInkRenderer.draw(combined, shape: shape, color: opaqueStrokeRGBA, zoom: viewport.zoom, in: &layer) {
+                    // Native outline already composited. Apply the same masks below.
+                } else if isPencilShape {
                     let pencilTile = Self.makePencilTileImage(baseColor: opaqueStrokeRGBA)
                     layer.stroke(
                         combined,
@@ -1185,6 +1189,9 @@ public struct PaperCanvasUnderlayView: View, Equatable {
                     )
                     inner.drawLayer { strokeInner in
                         strokeInner.opacity = strokeAlpha
+                        if SnappedInkRenderer.draw(path, shape: shape, color: opaqueStrokeRGBA, zoom: viewport.zoom, in: &strokeInner) {
+                            return
+                        }
                         if isPencilShape {
                             let pencilTile = Self.makePencilTileImage(baseColor: opaqueStrokeRGBA)
                             strokeInner.stroke(path, with: .tiledImage(Image(uiImage: pencilTile), origin: .zero, scale: max(0.35, viewport.zoom * 0.5)), style: style)

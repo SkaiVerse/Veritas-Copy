@@ -1,0 +1,108 @@
+import SwiftUI
+import UIKit
+import PencilKit
+import DocumentModel
+
+/// Keep shape geometry, handles and masks editable. Only the outline is a
+/// PencilKit image. Normalize translation and zoom before caching the texture.
+enum SnappedInkRenderer {
+    private static let images: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 24 * 1024 * 1024
+        cache.countLimit = 48
+        return cache
+    }()
+
+    static func draw(_ path: Path, shape: ShapeObject, color: ColorRGBA, zoom: CGFloat,
+                     in layer: inout GraphicsContext) -> Bool {
+        guard let sample = shape.snappedInk, shape.dashPattern == .solid, zoom > 0 else { return false }
+        let box = path.boundingRect
+        let width = CGFloat(shape.strokeWidth)
+        let extent = max(box.width, box.height) / zoom
+        guard extent > 0, extent.isFinite, width > 0 else { return false }
+        let margin = width * 2 + 2
+        let bounds = CGRect(x: 0, y: 0, width: box.width / zoom, height: box.height / zoom)
+            .insetBy(dx: -margin, dy: -margin)
+        let scale = min(2, 1536 / max(bounds.width, bounds.height))
+        guard scale >= 0.25 else { return false }
+        let destination = box.insetBy(dx: -margin * zoom, dy: -margin * zoom)
+        // Include control points so a reshaped arrow with identical bounds
+        // cannot reuse a previous outline.
+        var hash = Hasher()
+        hash.combine(shape.id)
+        hash.combine(shape.toolKind)
+        hash.combine(sample)
+        hash.combine(color)
+        hash.combine(width)
+        func local(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: (p.x - box.minX) / zoom, y: (p.y - box.minY) / zoom)
+        }
+        let normalized = path.applying(CGAffineTransform(a: 1 / zoom, b: 0, c: 0, d: 1 / zoom,
+                                                          tx: -box.minX / zoom, ty: -box.minY / zoom))
+        normalized.cgPath.applyWithBlock { element in
+            let kind = element.pointee.type
+            hash.combine(kind.rawValue)
+            let count = kind == .addCurveToPoint ? 3 : kind == .addQuadCurveToPoint ? 2 : kind == .closeSubpath ? 0 : 1
+            for i in 0..<count {
+                let point = element.pointee.points[i]
+                hash.combine((point.x * 100).rounded())
+                hash.combine((point.y * 100).rounded())
+            }
+        }
+        let key = String(hash.finalize()) as NSString
+        if let cached = images.object(forKey: key) {
+            layer.draw(Image(uiImage: cached), in: destination)
+            return true
+        }
+        let ink = PKInk(PencilKitStrokeBridge.inkType(shape.toolKind), color: PencilKitStrokeBridge.color(color))
+        var strokes: [PKStroke] = []
+        var points: [PKStrokePoint] = []
+        var cursor = CGPoint.zero, start = CGPoint.zero
+        func append(_ p: CGPoint) {
+            points.append(PKStrokePoint(location: p, timeOffset: Double(points.count) / 120,
+                size: CGSize(width: width, height: width), opacity: 1, force: CGFloat(sample.force),
+                azimuth: CGFloat(sample.azimuth), altitude: CGFloat(sample.altitude)))
+            cursor = p
+        }
+        func finish() {
+            guard points.count > 1 else { points.removeAll(); return }
+            let curve = PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSinceReferenceDate: 1))
+            strokes.append(PKStroke(ink: ink, path: curve, transform: .identity, mask: nil, randomSeed: 17))
+            points.removeAll(keepingCapacity: true)
+        }
+        func segment(to end: CGPoint, c1: CGPoint? = nil, c2: CGPoint? = nil) {
+            let from = cursor
+            let n = Int(min(512, max(2, ceil(hypot(end.x - from.x, end.y - from.y) / 2))))
+            func blend(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
+                CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+            }
+            for i in 1...n {
+                let t = CGFloat(i) / CGFloat(n)
+                if let a = c1, let b = c2 {
+                    let mid = blend(a, b, t)
+                    append(blend(blend(blend(from, a, t), mid, t), blend(mid, blend(b, end, t), t), t))
+                } else if let a = c1 {
+                    append(blend(blend(from, a, t), blend(a, end, t), t))
+                } else {
+                    append(blend(from, end, t))
+                }
+            }
+        }
+        path.forEach { element in
+            switch element {
+            case .move(let p): finish(); start = local(p); append(start)
+            case .line(let p): segment(to: local(p))
+            case .quadCurve(let p, let a): segment(to: local(p), c1: local(a))
+            case .curve(let p, let a, let b): segment(to: local(p), c1: local(a), c2: local(b))
+            case .closeSubpath: segment(to: start)
+            }
+        }
+        finish()
+        guard !strokes.isEmpty else { return false }
+        let image = PKDrawing(strokes: strokes).image(from: bounds, scale: scale)
+        guard let cg = image.cgImage else { return false }
+        images.setObject(image, forKey: key, cost: cg.bytesPerRow * cg.height)
+        layer.draw(Image(uiImage: image), in: destination)
+        return true
+    }
+}
