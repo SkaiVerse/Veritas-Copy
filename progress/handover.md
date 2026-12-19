@@ -2,9 +2,27 @@
 
 ## Resume here
 
-**Current work, starting at 3805cf4** — The user tested the comparison, prefers PencilKit and requested it for all freehand pens, pencil, marker and eraser. They observed the visual switch to Classic on lift. This supersedes the opt-in plan below. Keep native stroke data for appearance alongside editable geometry and keep lasso, text, shapes and drawing guides under Veritas control. The following milestone describes the prior prototype.
+**Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
-**Current milestone** — Native ink retention implemented locally on `Pencil-Kit-switch`. Build and test the new revision. The user's positive iPad result applied to the previous prototype only. The comparison pad still has a Classic column for reference. It no longer selects a note engine. Old UserDefaults values are ignored.
+### Erasing and page movement follow-up after 246c12d
+
+- `9b5a8aa` adds an exclusion set to SpatialStrokeIndex.erasePartial and covers coincident geometry and native strokes in InkPhysicsTests. Whole erase filters the same IDs at the call site.
+- `0f4b68e` changes InkCanvasView, PencilKitWritingSurface, PencilKitDisplay, PencilKitStrokeBridge and the Settings practice pad. Both commits and this handover are local. No push or CI run from this host.
+- The supplied recording `ScreenRecording_12-19-2026 06-17-42_1.MP4` shows erased white ink returning on dark paper around 18–21 seconds. The user also reported pen input while eraser was selected, needing to reopen a note, floating ink while panning and an unwanted Select All / Insert Space menu. The recording covers the prior build only.
+- Previously hit testing rebuilt temporary targets, a pending pen could prevent reconfiguration, and a tool-up callback could discard the erase before the drawing change arrived. The new surface flushes on tool transitions, handles cancellation and checks the actual drawing on tool-up. The native overlay stays visible. Metal stays available for other geometry. The same SwiftUI representable configures single, primary and secondary panes.
+- PencilKitDisplay assigns distinct dates when installing a visible eraser drawing so pasted paths can be distinguished. The surface records paths and mask copies before touch, then pairs their ordered IDs with the spatial index at gesture start. Do not change stroke order without updating this mapping. An unchanged result leaves the snapshot available for a delayed notification until replacement or another interaction. Ambiguous unknown path identities are ignored to avoid deleting the wrong ink. A late edit after object erasure can use a separate undo step. Check both on device.
+- The pane projects into a five-pane-wide and five-pane-high scroll area. InkCanvasView updates the native content offset directly during pan, zoom and layout. The drawing projection is rebuilt at a margin crossing, resize or zoom change. For each axis, content offset equals projection origin minus current paper origin. Both Pencil samples and object erasing use the content projection. Keep scroll interaction disabled so the pane owns navigation.
+- PaneInkCanvas suppresses system edit and context menu interactions plus secondary tap and long-press recognizers only inside the native drawing view. Check this on the actual iPadOS version. Veritas parent gestures, text views, lasso and Insert Space remain separate. Settings → Note Editor → Try PencilKit is scratch-only.
+- Static verification covered all eight modified Swift files with the local Swift grammar, call sites and git diff --check. An independent JavaScript calculation checked 30,000 pan, zoom and inverse coordinate samples across widths 320, 768, 1366 and zoom 0.1 through 10. Maximum absolute error was below 3e-11. This does not verify UIKit scrolling or delegate order. Windows has no Swift compiler, Apple SDK or device. The new regression test has not run.
+
+**Next build and acceptance checks**
+
+1. Build a revision containing `0f4b68e` with the macOS workflow and run `swift test --package-path Packages/VeritasKit`. Record the exact SHA, iPadOS release and device.
+2. On fresh black paper write fast dots, loops and shading. Immediately swap pen → partial eraser → whole eraser → pen repeatedly with the toolbar and Pencil shortcut. Include a blank eraser tap, a cancelled drag, pasted duplicates, shallow mask cuts and several rapid cuts. Check the first touch after each swap, lift, undo, redo and reopen.
+3. Pan while the eraser is selected, cross several page lengths and zoom back. Check a mark stays on a known grid intersection and can still be erased there. Repeat on whiteboard, PDF, both split panes, after rotation and in the practice pad.
+4. Hold and tap on ink and blank paper. The system handwriting menu should stay absent. Check Veritas Insert Space, text selection menus, lasso, ruler projection, compass, patterned lines, mixed shape/tape erasure and portrait/landscape Reading Mode. Record any additional undo step or changes in mask texture.
+
+### Native retention milestone through 246c12d
 
 | Commit | Changes |
 | --- | --- |
@@ -18,10 +36,10 @@ The comparison build erased its PKDrawing on completion and rendered only the co
 
 ### Current contracts
 
-- The editor uses PencilKit for solid freehand pens, calligraphy, pencil, marker and eraser. Calligraphy shares Apple's fountainPen brush. Ruler, compass and dashed/dotted tools retain Veritas projection and pattern behavior. Classic remains available in the separate scratch comparison only for ordinary handwriting.
+- The editor uses PencilKit for solid freehand pens, calligraphy, pencil, marker and eraser. Calligraphy shares Apple's fountainPen brush. Ruler, compass and dashed/dotted tools retain Veritas projection and pattern behavior.
 - InkStroke.nativeInk contains opaque Data from a one-stroke PKDrawing plus width and landmarks. Existing curve geometry drives spatial queries and edits. No up-front migration. Missing, corrupt or unsupported native data falls back to Metal. Strokes from older builds have no original native archive. They cannot regain their original live PencilKit appearance. Older binaries may discard the optional payload when saving, so keep a separate backup before downgrading.
 - NativeInkPlacement uses the starting point, farthest endpoint and largest triangle to reconstruct the lasso transform. A line uses direction and scale, a dot uses translation. Invalid placements fall back to geometry. New visible entries apply the viewport, selection preview, theme, PDF exception, playback opacity and highlighter ordering. The native overlay sits above legacy Metal ink. Mixed legacy and native stacking needs a device check.
-- A native erase gesture uses original paths for archived ink and temporary targets for old ink. ObjectEraseObserver forwards Pencil tilt and movement to the Veritas shape and tape handler. Both use one erase transaction. Masked fragments retain their metadata. A clipped stroke or a mask with multiple surviving intervals can require a reconstructed path to prevent disconnected ink from reappearing. A shallow edge bite with no visible centerline may still retain the original. Test repeated partial cuts, cancellation, shape-only and mixed notes.
+- Native ink uses the PencilKit eraser. ObjectEraseObserver forwards coalesced samples and tilt for geometry, shapes and tape. A clipped stroke or a mask with multiple surviving intervals can require a reconstructed path to prevent disconnected ink from reappearing. Check texture after repeated cuts.
 - Reading Mode, vector PDF generation, thumbnails and OCR continue to use existing geometry. Texture and opacity can differ from the editing canvas. No changes to export, backup infrastructure or lasso algorithms. Additional archived data increases storage and backup sizes. Measure large-note memory, cold decode and pan/zoom frame pacing.
 
 ### Verification and next actions
