@@ -29,6 +29,22 @@ public struct BrushResponse: Codable, Equatable, Sendable {
         }
     }
 
+    /// A tool's nominal size is not a PKStrokePoint diameter. Stay in the
+    /// captured brush's own units and keep a constant-width brush unchanged.
+    public func adjustedNative(_ points: [Sample], monoline: Bool) -> [Sample] {
+        var response = self
+        if monoline {
+            response.pressure = 1
+            response.speedWidth = true
+        }
+        guard response.pressure < 1 else { return response.adjusted(points) }
+        let widths = points.map(\.width).filter { $0.isFinite && $0 > 0 }.sorted()
+        guard !widths.isEmpty else { return points }
+        let middle = widths.count / 2
+        let typical = (widths[(widths.count - 1) / 2] + widths[middle]) * 0.5
+        return response.adjusted(points, baseWidth: typical)
+    }
+
     public func adjusted(_ points: [Sample], baseWidth: Double? = nil) -> [Sample] {
         guard self != BrushResponse(), !points.isEmpty else { return points }
         var output = points

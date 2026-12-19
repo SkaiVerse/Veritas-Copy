@@ -5,6 +5,35 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testMonolinePreservesCapturedWidthsAtBothEndsOfSlider() {
+        var response = BrushResponse()
+        response.pressure = 0
+        response.speedWidth = false
+        for width in [0.5, 4.0] {
+            let marks = (0..<5).map { i in
+                BrushResponse.Sample(Vec2(Double(i), 0), time: Double(i) / 120,
+                                     force: Double(i) / 4, width: width)
+            }
+            let result = response.adjustedNative(marks, monoline: true)
+            XCTAssertEqual(result.map(\.width), marks.map(\.width))
+            XCTAssertEqual(result.map(\.p), marks.map(\.p))
+        }
+        let variable = [0.8, 1.1, 1.3].map { BrushResponse.Sample(.zero, time: 0, force: 0, width: $0) }
+        XCTAssertEqual(response.adjustedNative(variable, monoline: true).map(\.width), variable.map(\.width))
+    }
+
+    func testZeroPressureUsesMeasuredFountainDiameterWithoutInflatingThinMarks() {
+        let widths = [0.2, 0.8, 1.4, 1.8, 6.0]
+        let points = widths.map { BrushResponse.Sample(.zero, time: 0, force: 0.4, width: $0) }
+        var response = BrushResponse()
+        XCTAssertEqual(response.adjustedNative(points, monoline: false).map(\.width), widths)
+        response.pressure = 0
+        XCTAssertEqual(response.adjustedNative(points, monoline: false).map(\.width), Array(repeating: 1.4, count: 5))
+        XCTAssertEqual(response.adjustedNative([points[0]], monoline: false).first?.width, 0.2)
+        response.pressure = 0.5
+        XCTAssertEqual(response.adjustedNative(points, monoline: false)[0].width, 0.8, accuracy: 0.0001)
+    }
+
     func testShapeWithoutSnapMetadataAndNewSnappedStrokeRoundTrip() throws {
         var shape = ShapeObject(kind: .rectangle, rect: RectD(x: 0, y: 0, width: 80, height: 40),
                                 strokeColor: .black, toolKind: .pencil)
