@@ -2,7 +2,40 @@
 
 ## Resume here
 
-**Current milestone** — Experimental opt-in implementation and scratch comparison committed locally. Classic is still the default. No Xcode build, XCTest run or device result is available. Next, build this branch in macOS CI and run the scratch tests below before touching an important note. The implementation checkpoint further down records earlier work in this session.
+**Current work, starting at 3805cf4** — The user tested the comparison, prefers PencilKit and requested it for all freehand pens, pencil, marker and eraser. They observed the visual switch to Classic on lift. This supersedes the opt-in plan below. Keep native stroke data for appearance alongside editable geometry and keep lasso, text, shapes and drawing guides under Veritas control. The following milestone describes the prior prototype.
+
+**Current milestone** — Native ink retention implemented locally on `Pencil-Kit-switch`. Build and test the new revision. The user's positive iPad result applied to the previous prototype only. The comparison pad still has a Classic column for reference. It no longer selects a note engine. Old UserDefaults values are ignored.
+
+| Commit | Changes |
+| --- | --- |
+| `94ca4ff` | DocumentModel optional NativeInkPayload, InkEngineMath NativeInkPlacement, package tests and ink delta byte accounting. |
+| `5a27825` | PencilKitStrokeBridge serializes a single stroke normalized to canvas coordinates. PencilKitDisplay caches decoded strokes and projects them into each pane. |
+| `ef6af13` | Persistent pane drawing and input routing, marker and pen tools, eraser with shape/tape forwarding, settings cleanup and scratch pad integration. |
+
+### Why the lift changed the ink
+
+The comparison build erased its PKDrawing on completion and rendered only the converted segments with Metal. Those segments cannot fully describe opacity, graphite texture, seed, mask or nib behavior. The new surface registers completed strokes with PencilKitDisplay and keeps the drawing on screen. It stays visible with input disabled for lasso, shapes, text and other tools. The same Metal visibility query supplies native entries and returns only the remaining strokes to Metal. Do not draw native strokes twice or clear the native canvas on every commit.
+
+### Current contracts
+
+- The editor uses PencilKit for solid freehand pens, calligraphy, pencil, marker and eraser. Calligraphy shares Apple's fountainPen brush. Ruler, compass and dashed/dotted tools retain Veritas projection and pattern behavior. Classic remains available in the separate scratch comparison only for ordinary handwriting.
+- InkStroke.nativeInk contains opaque Data from a one-stroke PKDrawing plus width and landmarks. Existing curve geometry drives spatial queries and edits. No up-front migration. Missing, corrupt or unsupported native data falls back to Metal. Strokes from older builds have no original native archive. They cannot regain their original live PencilKit appearance. Older binaries may discard the optional payload when saving, so keep a separate backup before downgrading.
+- NativeInkPlacement uses the starting point, farthest endpoint and largest triangle to reconstruct the lasso transform. A line uses direction and scale, a dot uses translation. Invalid placements fall back to geometry. New visible entries apply the viewport, selection preview, theme, PDF exception, playback opacity and highlighter ordering. The native overlay sits above legacy Metal ink. Mixed legacy and native stacking needs a device check.
+- A native erase gesture uses original paths for archived ink and temporary targets for old ink. ObjectEraseObserver forwards Pencil tilt and movement to the Veritas shape and tape handler. Both use one erase transaction. Masked fragments retain their metadata. A clipped stroke or a mask with multiple surviving intervals can require a reconstructed path to prevent disconnected ink from reappearing. A shallow edge bite with no visible centerline may still retain the original. Test repeated partial cuts, cancellation, shape-only and mixed notes.
+- Reading Mode, vector PDF generation, thumbnails and OCR continue to use existing geometry. Texture and opacity can differ from the editing canvas. No changes to export, backup infrastructure or lasso algorithms. Additional archived data increases storage and backup sizes. Measure large-note memory, cold decode and pan/zoom frame pacing.
+
+### Verification and next actions
+
+All eleven changed Swift files parsed with the local Swift grammar. git diff --check passed. An independent JavaScript calculation checked 12,000 transformed positions, maximum absolute distance below 1e-12. NativeInkTests.swift covers JSON round-trip, malformed payload fallback, placement, lines and dots. The tests were written but not executed. No Swift compiler, Apple SDK or iPad is available on this host. No push or CI dispatch performed for this milestone.
+
+1. Build the current branch in macOS CI and run swift test --package-path Packages/VeritasKit. Check the precise revision tested.
+2. On a disposable note, compare fast writing and pencil shading before lift, after lift, after switching to text/shape/lasso and after closing and reopening. Pan far enough to evict the stroke and return. Confirm no flash, double ink or missing marks. Repeat on both split panes and a zoomed whiteboard.
+3. Lasso a mixed selection, move, rotate, resize, recolor, copy, undo, redo and reopen. Test old and new stroke erasing alongside tape and shapes. Check ruler and compass projection, text editing, audio, OCR, backup/restore and Reading Mode in both orientations.
+4. Rollback is now a build decision. Preserve new notes before using the old build. The previous prototype is `3805cf4`. The old settings switches cannot disable the current editor's native writing. Do not reset the shared branch or delete user notes.
+
+## Historical record through 3805cf4
+
+The following sections describe the opt-in comparison prototype. Its default, settings, fallback matrix and next steps were superseded by the native retention milestone above.
 
 Local commits in order are `2f12cf8` (math and tests), `1472823` (native pane integration), and `e29ccfe` (preferences and comparison). This handover and AGENTS.md follow in a documentation commit. No remote push or CI dispatch was performed. Transfer the full branch including the documentation commit when moving machines.
 
