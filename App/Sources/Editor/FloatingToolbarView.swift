@@ -2576,17 +2576,17 @@ private struct NativeInkControls: View {
             }
             Text("Width")
             BrushWidthSlider(value: $width, range: Double(range.lowerBound)...Double(range.upperBound), label: "Width")
-            Toggle("Adjust after lift", isOn: $response.applyOnLift)
-            if response.applyOnLift {
+            Toggle("Live controls", isOn: $response.liveControls)
+            if response.liveControls {
                 if type != .monoline {
                     Toggle("Width follows speed", isOn: $response.speedWidth)
                     BrushPercentSlider(title: "Pressure", value: $response.pressure)
                 }
                 BrushPercentSlider(title: "Stabilization", value: $response.stabilization)
-                Text("These corrections can change the finished stroke. Turn off Adjust after lift to keep the live PencilKit style.")
+                Text("PencilKit renders custom points as you write. The nib can feel different from Apple’s standard brush.")
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Keeps the original PencilKit stroke. Your saved adjustments are paused.")
+                Text("Apple’s standard brush. Turn on Live controls for custom pressure and stabilization.")
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
