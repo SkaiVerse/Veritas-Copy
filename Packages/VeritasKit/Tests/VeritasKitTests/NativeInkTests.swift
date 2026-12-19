@@ -36,6 +36,21 @@ final class NativeInkTests: XCTestCase {
         XCTAssertTrue(mid > 3 && mid < 80)
     }
 
+    func testSavedBrushCannotRewriteInkWithoutOptIn() throws {
+        let data = Data(#"{"pressure":0,"stabilization":1,"speedWidth":false}"#.utf8)
+        var saved = try JSONDecoder().decode(BrushResponse.self, from: data)
+        XCTAssertEqual(saved.writingResponse, BrushResponse())
+        XCTAssertEqual(saved.pressure, 0)
+        saved.applyOnLift = true
+        let restored = try JSONDecoder().decode(BrushResponse.self, from: JSONEncoder().encode(saved))
+        XCTAssertEqual(restored.writingResponse.stabilization, 1)
+        XCTAssertFalse(restored.writingResponse.speedWidth)
+        XCTAssertEqual(restored.writingResponse.pressure, 0)
+        saved.applyOnLift = false
+        XCTAssertTrue(saved.writingResponse.isNativeDefault(monoline: false))
+        XCTAssertTrue(saved.writingResponse.isNativeDefault(monoline: true))
+    }
+
     func testBrushPresetsKeepContinuousSettings() {
         XCTAssertEqual(BrushLevel.allCases.map(\.rawValue), [0, 0.33, 0.66, 1])
         XCTAssertEqual(BrushLevel.nearest(0.61), .medium)

@@ -15,6 +15,14 @@ public struct BrushResponse: Codable, Equatable, Sendable {
     public var pressure = 1.0
     public var stabilization = 0.0
     public var speedWidth = true
+    /// Keep saved tuning available without silently rewriting a native mark.
+    public var applyOnLift = false
+    public var writingResponse: BrushResponse {
+        guard applyOnLift else { return BrushResponse() }
+        var response = self
+        response.applyOnLift = false
+        return response
+    }
     public init() {}
 
     public func isNativeDefault(monoline: Bool) -> Bool {
@@ -26,6 +34,7 @@ public struct BrushResponse: Codable, Equatable, Sendable {
         pressure = min(1, max(0, try c.decodeIfPresent(Double.self, forKey: .pressure) ?? 1))
         stabilization = min(1, max(0, try c.decodeIfPresent(Double.self, forKey: .stabilization) ?? 0))
         speedWidth = try c.decodeIfPresent(Bool.self, forKey: .speedWidth) ?? true
+        applyOnLift = try c.decodeIfPresent(Bool.self, forKey: .applyOnLift) ?? false
     }
 
     public struct Sample {
