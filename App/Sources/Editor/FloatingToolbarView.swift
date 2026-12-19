@@ -2576,17 +2576,19 @@ private struct NativeInkControls: View {
             }
             Text("Width")
             BrushWidthSlider(value: $width, range: Double(range.lowerBound)...Double(range.upperBound), label: "Width")
-            if type != .monoline {
-                Toggle("Width follows speed", isOn: $response.speedWidth)
-                BrushPercentSlider(title: "Pressure", value: $response.pressure)
+            Toggle("Adjust after lift", isOn: $response.applyOnLift)
+            if response.applyOnLift {
+                if type != .monoline {
+                    Toggle("Width follows speed", isOn: $response.speedWidth)
+                    BrushPercentSlider(title: "Pressure", value: $response.pressure)
+                }
+                BrushPercentSlider(title: "Stabilization", value: $response.stabilization)
+                Text("These corrections can change the finished stroke. Turn off Adjust after lift to keep the live PencilKit style.")
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Keeps the original PencilKit stroke. Your saved adjustments are paused.")
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            BrushPercentSlider(title: "Stabilization", value: $response.stabilization)
-            Text("PencilKit draws live. Corrections apply on lift.")
-                .font(.footnote).foregroundStyle(.secondary)
-            Text(type == .monoline
-                 ? "Ballpoint keeps PencilKit’s uniform line width."
-                 : "100% keeps PencilKit’s pressure response. 0% evens out width while keeping tapered tips.")
-                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .font(.subheadline)
     }

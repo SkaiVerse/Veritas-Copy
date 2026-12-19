@@ -6,6 +6,25 @@ import DocumentModel
 import InkEngineMath
 
 private final class PaneInkCanvas: PKCanvasView {
+    // Hover belongs to the parent while tilt supplies the variable cursor.
+    // Contact still goes to this canvas and its PencilKit drawing gesture.
+    private let pausedHover = NSHashTable<UIHoverGestureRecognizer>.weakObjects()
+    var parentHandlesHover = false {
+        didSet {
+            guard oldValue != parentHandlesHover else { return }
+            if parentHandlesHover {
+                suppressEditing(in: self)
+            } else {
+                for hover in pausedHover.allObjects { hover.isEnabled = true }
+                pausedHover.removeAllObjects()
+            }
+        }
+    }
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if parentHandlesHover, event?.type == .hover { return nil }
+        return super.hitTest(point, with: event)
+    }
+
     // Only the document's ink deltas and erase snapshots should respond to undo.
     override var undoManager: UndoManager? { nil }
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool { false }
@@ -22,6 +41,10 @@ private final class PaneInkCanvas: PKCanvasView {
             view.removeInteraction(interaction)
         }
         for gesture in view.gestureRecognizers ?? [] where gesture !== drawingGestureRecognizer {
+            if parentHandlesHover, let hover = gesture as? UIHoverGestureRecognizer, hover.isEnabled {
+                pausedHover.add(hover)
+                hover.isEnabled = false
+            }
             if gesture.isEnabled && (gesture is UILongPressGestureRecognizer || gesture is UITapGestureRecognizer) {
                 gesture.isEnabled = false
             }
@@ -274,6 +297,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private var renderToken: UInt = 0
     private var revealing = false
     private var armedRender: UInt?
+    private var retiringMask: LiveEraseMask?
 
     private func revealInput() {
         guard revealing else { return }
@@ -281,6 +305,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         revealing = false
         armedRender = nil
         UIView.performWithoutAnimation {
+            if let retiringMask, canvas.mask === retiringMask { canvas.mask = nil }
+            retiringMask = nil
             canvas.alpha = retiredCanvas ? 0 : 1
             preview.isHidden = !presentation.usesDocumentLayer
         }
@@ -288,21 +314,32 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     private func stageProjection(_ drawing: PKDrawing) {
         revealInput()
-        guard !drawing.strokes.isEmpty else { return }
+        // The mask is the last frame of a partial erase. Keep it over the
+        // old tiles until their replacements are ready, including clear-all.
+        let finishingCut = liveMask != nil
+        guard finishingCut || !drawing.strokes.isEmpty else { return }
         renderToken &+= 1
         let token = renderToken
         revealing = true
-        // The projected drawing already uses screen coordinates.
-        preview.install(base: drawing, selection: nil)
-        preview.update(viewport: CanvasViewportTransform(), translation: .zero, navigating: false)
-        preview.isHidden = false
-        // UIKit excludes fully transparent views from hit testing.
-        canvas.alpha = 0.02
+        if finishingCut {
+            retiringMask = liveMask
+            liveMask = nil
+        } else {
+            // The projected drawing already uses screen coordinates.
+            preview.install(base: drawing, selection: nil)
+            preview.update(viewport: CanvasViewportTransform(), translation: .zero, navigating: false)
+            preview.isHidden = false
+            // UIKit excludes fully transparent views from hit testing.
+            canvas.alpha = 0.02
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.renderToken == token else { return }
             self.armedRender = token
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+        // An erasure mask hides only pixels that are already gone. Give
+        // slower tile redraws more time without delaying the next gesture.
+        let timeout = finishingCut ? 0.6 : 0.12
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
             guard let self, self.renderToken == token else { return }
             self.revealInput()
         }
@@ -450,7 +487,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                         if presentation == .writing { prepareInput() }
                     }
                 } else if let base = drawing.base {
-                    if !active && liveMask == nil { stageProjection(base) }
+                    if !active { stageProjection(base) }
                     recordErasePaths(base)
                     replaceDrawing(base)
                 }
@@ -503,6 +540,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guard configuration != appliedTool else { return }
         eraserFootprint.path = nil
         appliedTool = configuration
+        canvas.parentHandlesHover = host.activeTool == .eraser && host.eraserMode == .partial && host.eraserTiltToSize
         canvas.drawingPolicy = host.settings.fingerPansOnly ? .pencilOnly : .anyInput
         if host.activeTool == .eraser {
             eraseMode = host.eraserMode
@@ -650,7 +688,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         while low > 0 && rows[low-1] >= threshold { low -= 1 }
         while high+1 < rows.count && rows[high+1] >= threshold { high += 1 }
         guard low > 0, high+1 < rows.count else { return nil }
-        return (Double(high-low+1) / Double(format.scale * viewport.zoom), Double(peak) / Double(cg.width * 255))
+        // A pencil's translucent fringe contributes partial coverage.
+        // Counting every faint edge pixel at full width thickens the snap.
+        let coverage = rows[low...high].reduce(0) { $0 + min(peak, $1) }
+        let diameter = Double(coverage) / Double(peak) / Double(format.scale * viewport.zoom)
+        return (diameter, Double(peak) / Double(cg.width * 255))
     }
 
     private func nativeDiameter(_ stroke: PKStroke, in viewport: CanvasViewportTransform) -> Double? {
@@ -824,7 +866,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             let ink = InkStroke(tool: style, color: host.activeColor, baseWidth: host.activeBaseWidth,
                                 nibAngle: host.activeNibAngle, audioOffsetSeconds: host.activeAudioOffsetProvider?(),
                                 segments: [])
-            pending.append(Pending(viewport: renderer.viewport, template: ink, response: host.brushResponse))
+            pending.append(Pending(viewport: renderer.viewport, template: ink, response: host.brushResponse.writingResponse))
             if let start = objectObserver.start { sampleHold(start) }
             else if canvas.drawingGestureRecognizer.numberOfTouches > 0 {
                 sampleHold(canvas.drawingGestureRecognizer.location(in: canvas))
@@ -858,9 +900,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             return
         }
         let radius = host.tiltAdjustedEraserRadius(baseRadius: host.eraserRadius, altitude: Double(altitude))
-        // At the native diameter PencilKit already supplies the hover cursor.
-        // Draw an outer boundary only for an extended footprint.
-        if let tool = canvas.tool as? PKEraserTool, abs(CGFloat(radius) - tool.width / 2) < 0.5 {
+        guard canvas.parentHandlesHover else {
             eraserFootprint.path = nil
             return
         }
@@ -874,7 +914,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             ? host.tiltAdjustedEraserRadius(baseRadius: host.eraserRadius, altitude: altitude) / Double(eraseViewport.zoom)
             : eraseSampleRadius
         if radius > nativeRadius + 0.001 { needsExtendedCut = true }
-        if eraseMode == .partial {
+        if eraseMode == .partial && canvas.parentHandlesHover {
             showFootprint(at: point, radius: CGFloat(radius) * eraseViewport.zoom)
         }
         if !originals.isEmpty && eraseSampleRadius > 0 {
@@ -1145,6 +1185,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         AppLogManager.shared.log(.info, category: "ERASE",
             "PencilKit transaction=\(gestureID) removed=\(removed.count) fragments=\(added.count) recovered=\(recovered) cancelled=\(cancelled) processingMs=\(Int((CACurrentMediaTime() - started) * 1000))")
         host.interactionDelegate?.canvasDidEndEraseGesture()
+        if cancelled { clearErasePreview() }
         if cancelled || !removed.isEmpty {
             refreshDrawing = true
             synchronizeDrawing()
