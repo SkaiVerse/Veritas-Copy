@@ -2,6 +2,18 @@ import Foundation
 import CoreGraphics
 import DocumentModel
 
+/// Radius is always measured in screen points. Convert once at the
+/// gesture's captured viewport for both the live mask and replay.
+public enum NativeEraserSize {
+    public static let range: ClosedRange<Double> = 3...80
+
+    public static func radius(manual: Double, tilt: Bool, altitude: Double) -> Double {
+        guard tilt else { return manual }
+        let normalized = min(1, max(0, (0.94 - altitude) / 0.68))
+        return range.lowerBound + (range.upperBound - range.lowerBound) * pow(normalized, 1.1)
+    }
+}
+
 /// Reconcile the pieces returned by PencilKit with the installed drawing.
 /// An ambiguous piece protects only its possible parents. Other missing
 /// originals still represent real deletions.

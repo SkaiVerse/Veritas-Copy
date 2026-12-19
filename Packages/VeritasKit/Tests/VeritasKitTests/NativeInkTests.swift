@@ -18,9 +18,66 @@ final class NativeInkTests: XCTestCase {
             XCTAssertEqual(result[i].width, samples[i].width, accuracy: 0.0001)
         }
         for i in x.indices {
-            XCTAssertLessThanOrEqual(result[i].width, samples[i].width + 0.0001)
+            XCTAssertLessThanOrEqual(result[i].width, 1.25 * samples[i].width + 0.0001)
         }
+        XCTAssertEqual(result.map(\.width).reduce(0, +), samples.map(\.width).reduce(0, +), accuracy: 0.0001)
+        XCTAssertTrue(x.indices.contains { result[$0].width > samples[$0].width + 0.0001 })
         XCTAssertLessThan(result[5].width, samples[5].width)
+    }
+
+    func testTiltUsesTheSameRangeAtBothManualExtremes() {
+        for manual in [3.0, 80.0] {
+            XCTAssertEqual(NativeEraserSize.radius(manual: manual, tilt: true, altitude: .pi / 2), 3)
+            XCTAssertEqual(NativeEraserSize.radius(manual: manual, tilt: true, altitude: 0.22), 80)
+            XCTAssertEqual(NativeEraserSize.radius(manual: manual, tilt: false, altitude: 0.22), manual)
+        }
+        let mid = NativeEraserSize.radius(manual: 3, tilt: true, altitude: 0.6)
+        XCTAssertEqual(mid, NativeEraserSize.radius(manual: 80, tilt: true, altitude: 0.6))
+        XCTAssertTrue(mid > 3 && mid < 80)
+    }
+
+    func testBrushPresetsKeepContinuousSettings() {
+        XCTAssertEqual(BrushLevel.allCases.map(\.rawValue), [0, 0.33, 0.66, 1])
+        XCTAssertEqual(BrushLevel.nearest(0.61), .medium)
+        var response = BrushResponse()
+        XCTAssertTrue(response.isNativeDefault(monoline: false))
+        response.pressure = 0.99
+        XCTAssertFalse(response.isNativeDefault(monoline: false))
+        XCTAssertTrue(response.isNativeDefault(monoline: true))
+        response.stabilization = 0.01
+        XCTAssertFalse(response.isNativeDefault(monoline: true))
+    }
+
+    func testArcSmoothingReducesWavesAndPinsCorners() {
+        let wave = (0...60).map { i in
+            BrushResponse.Sample(Vec2(Double(i), sin(Double(i) * .pi / 5)), time: Double(i) / 120,
+                                 force: 0.5, width: 2)
+        }
+        var response = BrushResponse()
+        response.stabilization = 1
+        let smoothed = response.adjustedNative(wave, monoline: false)
+        XCTAssertEqual(smoothed.first?.p, wave.first?.p)
+        XCTAssertEqual(smoothed.last?.p, wave.last?.p)
+        let before = wave.reduce(0.0) { $0 + abs($1.p.y) }
+        let after = smoothed.reduce(0.0) { $0 + abs($1.p.y) }
+        XCTAssertLessThan(after, before * 0.5)
+        let turn = [Vec2(0, 0), Vec2(1, 0), Vec2(6, 0), Vec2(6, 3), Vec2(6, 7)]
+            .map { BrushResponse.Sample($0, time: 0, force: 1, width: 1) }
+        XCTAssertEqual(response.adjustedNative(turn, monoline: true).map(\.p), turn.map(\.p))
+    }
+
+    func testZeroPressureProtectsNativeTapers() {
+        var response = BrushResponse()
+        response.pressure = 0
+        let widths = [0.1, 0.5, 1, 3, 2, 1, 1, 0.4, 0.1]
+        let input = widths.indices.map { i in
+            BrushResponse.Sample(Vec2(Double(i), 0), time: Double(i), force: 1, width: widths[i])
+        }
+        let output = response.adjustedNative(input, monoline: false)
+        XCTAssertEqual(output.first?.width, 0.1)
+        XCTAssertEqual(output.last?.width, 0.1)
+        XCTAssertEqual(output[3].width, 1)
+        XCTAssertEqual(output[4].width, 1)
     }
 
     func testMonolinePreservesCapturedWidthsAtBothEndsOfSlider() {
