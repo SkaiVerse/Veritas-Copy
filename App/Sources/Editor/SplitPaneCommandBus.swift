@@ -242,7 +242,9 @@ public struct CanvasInkDelta {
     public var estimatedBytes: Int {
         let stride = MemoryLayout<InkStroke>.stride
         let segStride = MemoryLayout<CubicInkSegment>.stride
-        return (addedStrokes + removedStrokes).reduce(0) { $0 + stride + $1.segments.count * segStride }
+        return (addedStrokes + removedStrokes).reduce(0) { total, stroke in
+            total + stride + stroke.segments.count * segStride + (stroke.nativeInk?.data.count ?? 0)
+        }
     }
 
     public var inverse: CanvasInkDelta {

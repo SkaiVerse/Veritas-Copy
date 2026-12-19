@@ -374,7 +374,42 @@ public extension InkColorMode {
     }
 }
 
+/// A native drawing in canvas coordinates and landmarks from its editable twin.
+/// The whole payload is optional so older notes and non-native ink stay valid.
+public struct NativeInkPayload: Codable, Hashable, Sendable {
+    public let data: Data
+    public let width: Double
+    public let segmentCount: Int
+    public let origin: Vec2
+    public let axis: Vec2
+    public let side: Vec2
+    public let axisIndex: Int
+    public let sideIndex: Int
+
+    public init?(data: Data, width: Double, segments: [CubicInkSegment]) {
+        guard let start = segments.first?.p0, !data.isEmpty else { return nil }
+        self.data = data
+        self.width = width
+        segmentCount = segments.count
+        origin = start
+        let far = segments.indices.max { (segments[$0].p1 - start).lengthSquared < (segments[$1].p1 - start).lengthSquared } ?? 0
+        let a = segments[far].p1 - start
+        func area(_ i: Int) -> Double {
+            let p = segments[i].p1 - start
+            return abs(a.x * p.y - a.y * p.x)
+        }
+        let third = segments.indices.max { area($0) < area($1) } ?? far
+        axisIndex = far
+        sideIndex = third
+        axis = a
+        side = segments[third].p1 - start
+    }
+}
+
 public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
+    /// Optional one-stroke PencilKit archive. Segments remain authoritative for
+    /// selection, spatial queries, vector export and readers without PencilKit.
+    public var nativeInk: NativeInkPayload? = nil
     public var id: UUID
     public var tool: InkToolKind
     public var dashPattern: InkDashPattern
@@ -434,7 +469,7 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, tool, dashPattern, color, fillColor, baseWidth, nibAngle
         case pageIndex, createdAtMs, audioOffsetSeconds, parentStickerID, groupID
-        case segments, bounds, colorMode, authoredPaperDark
+        case segments, bounds, colorMode, authoredPaperDark, nativeInk
     }
 
     public init(from decoder: Decoder) throws {
@@ -452,6 +487,7 @@ public struct InkStroke: Identifiable, Codable, Hashable, Sendable {
         parentStickerID = try c.decodeIfPresent(UUID.self, forKey: .parentStickerID)
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
         segments = try c.decodeIfPresent([CubicInkSegment].self, forKey: .segments) ?? []
+        nativeInk = try? c.decodeIfPresent(NativeInkPayload.self, forKey: .nativeInk)
         bounds = try c.decodeIfPresent(RectD.self, forKey: .bounds) ?? Self.computeBounds(segments: segments, baseWidth: baseWidth)
         colorMode = try c.decodeIfPresent(InkColorMode.self, forKey: .colorMode)
         authoredPaperDark = try c.decodeIfPresent(Bool.self, forKey: .authoredPaperDark)
