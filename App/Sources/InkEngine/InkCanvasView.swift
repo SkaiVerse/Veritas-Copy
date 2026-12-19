@@ -1812,10 +1812,11 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         return baseRadius * (1.0 + tiltCurve * 2.0)
     }
 
-    func performErase(from a: Vec2, to b: Vec2, altitude: Double = .pi * 0.5, excluding nativeIDs: Set<UUID> = []) {
+    func performErase(from a: Vec2, to b: Vec2, altitude: Double = .pi * 0.5, excluding nativeIDs: Set<UUID> = [],
+                      capturedRadius: Double? = nil) {
         let zoomFactor = min(max(Double(renderer?.viewport.zoom ?? 1.0), 0.70), 2.40)
         let tiltedRadius = tiltAdjustedEraserRadius(baseRadius: eraserRadius, altitude: altitude)
-        let effectiveRadius = max(2.5, tiltedRadius / zoomFactor)
+        let effectiveRadius = capturedRadius ?? max(2.5, tiltedRadius / zoomFactor)
 
         if let spatialIndex {
             switch eraserMode {
