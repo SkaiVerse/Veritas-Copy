@@ -3,8 +3,8 @@ import PencilKit
 import DocumentModel
 import InkEngineMath
 
-/// A presentation-only copy. Pixels and their document rectangle always
-/// change together, even if PKCanvasView has not yet rendered its next frame.
+/// Document-space display of saved PencilKit ink. The pen surface above
+/// it holds only the current batch of screen-space strokes.
 @MainActor
 final class PencilKitMotionPreview: UIView {
     @MainActor private final class Patch {
@@ -28,7 +28,9 @@ final class PencilKitMotionPreview: UIView {
             // Bound both the captured area and the pixel dimensions. A long
             // whiteboard stroke must never allocate a document-sized image.
             let padded = visible.insetBy(dx: -visible.width * 0.25, dy: -visible.height * 0.25)
-            let crop = inkBounds.intersection(padded)
+            // At rest reserve the pixel budget for visible ink. During
+            // motion, overscan to avoid rerendering on every small pan.
+            let crop = moving ? inkBounds.intersection(padded) : needed
             let requested = layout.rasterScale(for: crop, displayScale: displayScale)
             if region.isNull || !region.contains(needed) || (!moving && requested > resolution * 1.15) {
                 let image = drawing.image(from: crop, scale: requested)
