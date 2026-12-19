@@ -16,9 +16,7 @@ enum NativeBrushWidths {
         return Double(limits.lowerBound)...Double(limits.upperBound)
     }
 
-    static var eraserRange: ClosedRange<Double> {
-        3...80
-    }
+    static let eraserRange = NativeEraserSize.range
 }
 
 public struct ToolbarToolStyleState: Codable, Equatable {
@@ -1340,8 +1338,14 @@ public struct FloatingToolbarView: View {
     private var eraserSubTray: some View {
         adaptiveStack(spacing: 8) {
             if eraserMode == .partial {
-                widthControl($eraserRadius, range: NativeBrushWidths.eraserRange, label: "Radius")
-                    .id("eraser-radius")
+                if eraserTiltToSize {
+                    Text(isVerticalDock ? "Auto" : "Tilt 3–80 pt")
+                        .font(.caption.monospacedDigit())
+                        .accessibilityLabel("Automatic tilt radius, 3 to 80 points")
+                } else {
+                    widthControl($eraserRadius, range: NativeBrushWidths.eraserRange, label: "Radius")
+                        .id("eraser-radius")
+                }
             }
 
             if isVerticalDock {
@@ -2577,9 +2581,11 @@ private struct NativeInkControls: View {
                 BrushPercentSlider(title: "Pressure", value: $response.pressure)
             }
             BrushPercentSlider(title: "Stabilization", value: $response.stabilization)
+            Text("PencilKit draws live. Corrections apply on lift.")
+                .font(.footnote).foregroundStyle(.secondary)
             Text(type == .monoline
                  ? "Ballpoint keeps PencilKit’s uniform line width."
-                 : "100% keeps PencilKit’s pressure response. 0% uses the typical width of each stroke. Adjustments apply after writing.")
+                 : "100% keeps PencilKit’s pressure response. 0% evens out width while keeping tapered tips.")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .font(.subheadline)
@@ -2596,6 +2602,21 @@ private struct BrushPercentSlider: View {
                 Text(title)
                 Spacer()
                 Text(draft ?? value, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+            }
+            HStack(spacing: 4) {
+                ForEach(BrushLevel.allCases, id: \.rawValue) { level in
+                    let selected = abs((draft ?? value) - level.rawValue) < 0.001
+                    Button {
+                        draft = nil
+                        value = level.rawValue
+                    } label: {
+                        Text(level == .zero ? "0" : level == .low ? "Low" : level == .medium ? "Med" : "Heavy")
+                            .font(.caption).frame(maxWidth: .infinity, minHeight: 28)
+                            .background(Capsule().fill(Color.accentColor.opacity(selected ? 0.22 : 0.06)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("\(title) \(Int((level.rawValue * 100).rounded())) percent"))
+                }
             }
             Slider(value: Binding(get: { draft ?? value }, set: { draft = $0 }),
                    in: 0...1, step: 0.01, onEditingChanged: { dragging in

@@ -1381,6 +1381,7 @@ public struct NoteEditorView: View {
                 activeTool: $activeTool,
                 styleState: $styleState,
                 eraserMode: $eraserMode,
+                eraserTiltToSize: eraserTiltToSize,
                 eraserRadius: $eraserRadius,
                 palette: palette,
                 isDarkPaper: activeDoc.paperColor.isDarkPaper,

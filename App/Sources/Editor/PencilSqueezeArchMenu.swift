@@ -9,6 +9,7 @@ public struct PencilSqueezeArchMenu: View {
     @Binding public var activeTool: ActiveEditorTool
     @Binding public var styleState: ToolbarToolStyleState
     @Binding public var eraserMode: EraserMode
+    public let eraserTiltToSize: Bool
     @Binding public var eraserRadius: Double
 
     public let palette: VeritasThemePalette
@@ -55,6 +56,7 @@ public struct PencilSqueezeArchMenu: View {
         activeTool: Binding<ActiveEditorTool>,
         styleState: Binding<ToolbarToolStyleState>,
         eraserMode: Binding<EraserMode>,
+        eraserTiltToSize: Bool = false,
         eraserRadius: Binding<Double>,
         palette: VeritasThemePalette,
         isDarkPaper: Bool = false,
@@ -70,6 +72,7 @@ public struct PencilSqueezeArchMenu: View {
         self._activeTool = activeTool
         self._styleState = styleState
         self._eraserMode = eraserMode
+        self.eraserTiltToSize = eraserTiltToSize
         self._eraserRadius = eraserRadius
         self.palette = palette
         self.isDarkPaper = isDarkPaper
@@ -396,14 +399,19 @@ public struct PencilSqueezeArchMenu: View {
         endDeg: Double
     ) -> some View {
         let eraser = activeTool == .eraser
+        let auto = eraser && eraserMode == .partial && eraserTiltToSize
         let value = eraser ? $eraserRadius : activeWidthBinding
         let limits = eraser ? NativeBrushWidths.eraserRange : NativeBrushWidths.range(activeTool)
         HStack {
             Button { archMode = .tools } label: {
                 Image(systemName: "chevron.left").frame(width: 32, height: 36)
             }
-            BrushWidthSlider(value: value, range: limits, label: eraser ? "Radius" : "Width")
-                .id(activeTool.rawValue)
+            if auto {
+                Text("Tilt 3–80 pt").font(.caption.monospacedDigit())
+            } else {
+                BrushWidthSlider(value: value, range: limits, label: eraser ? "Radius" : "Width")
+                    .id(activeTool.rawValue)
+            }
         }
         .padding(.horizontal, 10)
         .frame(width: min(275, containerSize.width - 12), height: 52)
