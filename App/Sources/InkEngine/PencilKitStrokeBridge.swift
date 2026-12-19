@@ -20,15 +20,16 @@ enum PencilKitStrokeBridge {
     }
 
     static func applying(_ response: BrushResponse, to stroke: PKStroke) -> PKStroke? {
-        guard response != BrushResponse(), !stroke.path.isEmpty else { return nil }
+        guard !stroke.path.isEmpty else { return nil }
         let monoline = stroke.ink.inkType == .monoline
-        if monoline && response.stabilization == 0 { return nil }
+        if response.isNativeDefault(monoline: monoline) { return nil }
         let source = Array(stroke.path)
         let samples = source.map {
             BrushResponse.Sample(Vec2(Double($0.location.x), Double($0.location.y)),
                                  time: $0.timeOffset, force: Double($0.force), width: Double($0.size.width))
         }
-        let adjusted = response.adjustedNative(samples, monoline: monoline)
+        let adjusted = response.adjustedNative(samples, monoline: monoline,
+                                               screenScale: Double(hypot(stroke.transform.a, stroke.transform.b)))
         var changed = false
         let points = source.enumerated().map { i, point -> PKStrokePoint in
             let sample = adjusted[i]

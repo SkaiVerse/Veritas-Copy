@@ -55,8 +55,12 @@ enum SnappedInkRenderer {
             let paint = GraphicsContext.Shading.color(Color(rgba: color))
             // A valid UIImage can still contain entirely transparent pixels.
             // Keep the editable outline visible even if no texture is returned.
+            // Pencil has translucent grain. An opaque central stripe makes
+            // the held line look like a marker even at the correct width.
+            var fallback = context
+            if shape.toolKind == .pencil { fallback.opacity *= 0.18 }
             let core = max(0.5, width * zoom * (shape.toolKind == .pencil ? 0.35 : 0.72))
-            context.stroke(path, with: paint, style: StrokeStyle(lineWidth: core, lineCap: .round, lineJoin: .round))
+            fallback.stroke(path, with: paint, style: StrokeStyle(lineWidth: core, lineCap: .round, lineJoin: .round))
             var texture = context.resolve(Image(uiImage: image).renderingMode(.template))
             texture.shading = paint
             context.draw(texture, in: destination)
