@@ -2,6 +2,28 @@ import Foundation
 import CoreGraphics
 import DocumentModel
 
+/// Decide which layer owns previously committed ink. A pen canvas only
+/// contains strokes made since the last document redraw, in one viewport.
+public enum NativeInkPresentation: Equatable, Sendable {
+    case document, writing, erasing
+
+    public init(inputEnabled: Bool, eraser: Bool, navigating: Bool) {
+        if navigating || !inputEnabled {
+            self = .document
+        } else {
+            self = eraser ? .erasing : .writing
+        }
+    }
+
+    public var usesDocumentLayer: Bool { self != .erasing }
+
+    public func needsInkRefresh(from previous: Self, viewportChanged: Bool, hasLiveInk: Bool) -> Bool {
+        if usesDocumentLayer != previous.usesDocumentLayer { return true }
+        if self == .erasing { return viewportChanged }
+        return hasLiveInk && (self != .writing || viewportChanged)
+    }
+}
+
 /// Screen placement of a PencilKit image whose crop is in document points.
 /// Panning, pinching and dragging never change the stored crop's origin.
 public struct NativeInkPreviewLayout {

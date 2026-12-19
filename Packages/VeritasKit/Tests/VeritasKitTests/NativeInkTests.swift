@@ -5,6 +5,38 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testPenPinchReleaseKeepsDocumentInkAndDiscardsOldScreenPixels() {
+        let pen = NativeInkPresentation(inputEnabled: true, eraser: false, navigating: false)
+        let pinch = NativeInkPresentation(inputEnabled: true, eraser: false, navigating: true)
+        XCTAssertEqual(pen, .writing)
+        XCTAssertEqual(pinch, .document)
+        // A gesture can begin before the first viewport change. Even then
+        // the last pen batch must join the document image before it moves.
+        XCTAssertTrue(pinch.needsInkRefresh(from: pen, viewportChanged: false, hasLiveInk: true))
+        XCTAssertTrue(pinch.usesDocumentLayer)
+        XCTAssertFalse(pinch.needsInkRefresh(from: pinch, viewportChanged: true, hasLiveInk: false))
+        // The recording showed the old zoom returning here, on release.
+        XCTAssertTrue(pen.usesDocumentLayer)
+        XCTAssertFalse(pen.needsInkRefresh(from: pinch, viewportChanged: false, hasLiveInk: false))
+        XCTAssertFalse(pen.needsInkRefresh(from: pinch, viewportChanged: true, hasLiveInk: false))
+        XCTAssertTrue(pen.needsInkRefresh(from: pen, viewportChanged: true, hasLiveInk: true))
+        XCTAssertFalse(pen.needsInkRefresh(from: pen, viewportChanged: false, hasLiveInk: true))
+    }
+
+    func testEraserOnlyReceivesEditableTargetsAtRest() {
+        let eraser = NativeInkPresentation(inputEnabled: true, eraser: true, navigating: false)
+        let pan = NativeInkPresentation(inputEnabled: true, eraser: true, navigating: true)
+        let lasso = NativeInkPresentation(inputEnabled: false, eraser: false, navigating: false)
+        XCTAssertEqual(eraser, .erasing)
+        XCTAssertFalse(eraser.usesDocumentLayer)
+        XCTAssertEqual(pan, .document)
+        XCTAssertEqual(lasso, .document)
+        XCTAssertTrue(pan.needsInkRefresh(from: eraser, viewportChanged: false, hasLiveInk: true))
+        XCTAssertTrue(eraser.needsInkRefresh(from: pan, viewportChanged: false, hasLiveInk: false))
+        XCTAssertTrue(eraser.needsInkRefresh(from: eraser, viewportChanged: true, hasLiveInk: true))
+        XCTAssertTrue(lasso.needsInkRefresh(from: eraser, viewportChanged: false, hasLiveInk: true))
+    }
+
     func testLassoCrossesQuarterPaneWithoutResettingInk() {
         let size = CGSize(width: 1200, height: 800)
         let crop = CGRect(x: 120, y: 50, width: 90, height: 26)
