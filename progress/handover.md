@@ -4,7 +4,15 @@
 
 **Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
-### Current follow-up to 6bf2bc6 — motion preview for lasso and navigation
+### Current build follow-up — CircleCI on 2b03514
+
+- The supplied CircleCI log covers `Pencil-Kit-switch` at `2b035141446670fa7b44bbc81a0faed0ad594048` on macOS arm64, Xcode 26.6 and Swift 6.3.3. The package build stopped during `swift test` before tests or the app build ran. The footage below therefore cannot validate this motion preview revision.
+- All reported source errors came from NativeInkPreviewLayout.swift. Swift could not resolve CGRect width and height in the Foundation-only import context. It also reported a Duration conversion and timed out type-checking the visible rectangle and frame expressions.
+- Local fix `33dd2a7` imports CoreGraphics explicitly in InkEngineMath and NativeInkTests, splits rectangle construction into points and sizes and uses typed CGFloat values for the raster limits. The public API, coordinate formulas, four-million-pixel budget and 3072-pixel edge cap are unchanged. The test checks both edges.
+- Both Swift files passed syntax parsing and git diff --check. A separate calculation checked the old and new scale limits for 63 zoom, pane and display-scale combinations. Swift type checking and XCTest are still unverified on Windows. No push or CI run was performed by the agent.
+- Next verification requires a macOS build including `33dd2a7`. Confirm the package builds, NativeInkTests runs and the iPad target compiles before repeating the two recording scenarios below. Record the build SHA and actual outcome here.
+
+### Previous follow-up to 6bf2bc6 — motion preview for lasso and navigation
 
 **Local commits** `bff68b1` adds NativeInkPreviewLayout and regression cases in NativeInkTests. `ee490a8` changes PencilKitWritingSurface and PencilKitDisplay and adds PencilKitMotionPreview. The handover follows in its own commit. No remote push or CI run performed by this agent. Build a revision containing both commits. The code below supersedes the movable stage, quarter-pane selection reset and second PKCanvasView described in the previous milestone.
 
