@@ -26,12 +26,20 @@ final class NativeInkTests: XCTestCase {
         XCTAssertEqual(smooth[0].p, stroke[0].p)
         XCTAssertEqual(smooth[2].p, stroke[2].p)
         XCTAssertLessThan(smooth[1].p.y, 1)
-        settings.pressure = 1.6
-        let expanded = settings.adjusted(stroke)
-        XCTAssertLessThan(expanded[0].width, 1)
-        XCTAssertGreaterThan(expanded[2].width, 3)
+        settings.pressure = 0.5
+        let reduced = settings.adjusted(stroke, baseWidth: 2)
+        XCTAssertEqual(reduced.map(\.width), [1.5, 2, 2.5])
+        settings.pressure = 0
+        XCTAssertEqual(settings.adjusted(stroke, baseWidth: 2).map(\.width), [2, 2, 2])
+        XCTAssertEqual(settings.adjusted([stroke[0]], baseWidth: 3).first?.width, 3)
+        XCTAssertEqual(settings.adjusted([stroke[0], stroke[2]], baseWidth: 3).map(\.width), [3, 3])
         let data = try JSONEncoder().encode(settings)
         XCTAssertEqual(try JSONDecoder().decode(BrushResponse.self, from: data), settings)
+    }
+
+    func testLegacyPressureClampedToOriginalResponse() throws {
+        let data = Data(#"{"pressure":2,"stabilization":0,"speedWidth":true}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(BrushResponse.self, from: data), BrushResponse())
     }
 
     func testSpeedCompensationUsesTimestampsAndDoesNotInventPressure() {
@@ -39,7 +47,7 @@ final class NativeInkTests: XCTestCase {
                       BrushResponse.Sample(Vec2(1, 0), time: 0.1, force: 1, width: 2),
                       BrushResponse.Sample(Vec2(10, 0), time: 0.2, force: 1, width: 1)]
         var settings = BrushResponse()
-        settings.pressure = 2
+        settings.pressure = 1
         XCTAssertEqual(settings.adjusted(stroke).map(\.width), [4, 2, 1])
         settings.speedWidth = false
         let balanced = settings.adjusted(stroke)

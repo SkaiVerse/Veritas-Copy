@@ -9,6 +9,13 @@ public struct BrushResponse: Codable, Equatable, Sendable {
     public var speedWidth = true
     public init() {}
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pressure = min(1, max(0, try c.decodeIfPresent(Double.self, forKey: .pressure) ?? 1))
+        stabilization = min(1, max(0, try c.decodeIfPresent(Double.self, forKey: .stabilization) ?? 0))
+        speedWidth = try c.decodeIfPresent(Bool.self, forKey: .speedWidth) ?? true
+    }
+
     public struct Sample {
         public let p: Vec2
         let time: Double
@@ -22,12 +29,12 @@ public struct BrushResponse: Codable, Equatable, Sendable {
         }
     }
 
-    public func adjusted(_ points: [Sample]) -> [Sample] {
-        guard self != BrushResponse(), points.count > 2 else { return points }
+    public func adjusted(_ points: [Sample], baseWidth: Double? = nil) -> [Sample] {
+        guard self != BrushResponse(), !points.isEmpty else { return points }
         var output = points
         let n = points.count
         let strength = min(1, max(0, stabilization))
-        if strength > 0 {
+        if strength > 0 && n > 2 {
             for i in 1..<(n - 1) {
                 let a = points[i-1].p, b = points[i].p, c = points[i+1].p
                 let u = b - a, v = c - b
@@ -41,7 +48,17 @@ public struct BrushResponse: Codable, Equatable, Sendable {
                 output[i] = Sample(b + delta, time: s.time, force: s.force, width: s.width)
             }
         }
-        guard pressure != 1 || !speedWidth else { return output }
+        let sensitivity = min(1, max(0, pressure))
+        if sensitivity == 1 && speedWidth { return output }
+        let reference = baseWidth ?? points.map(\.width).reduce(0, +) / Double(n)
+        if sensitivity == 0 || speedWidth {
+            // No speed estimation is needed for ordinary pressure control.
+            // A fixed reference also handles dots and uniform-force strokes.
+            return output.map {
+                let width = reference + sensitivity * ($0.width - reference)
+                return Sample($0.p, time: $0.time, force: $0.force, width: width)
+            }
+        }
         func centered(_ values: [Double]) -> [Double] {
             let mean = values.reduce(0, +) / Double(n)
             return values.map { $0 - mean }
@@ -66,14 +83,13 @@ public struct BrushResponse: Codable, Equatable, Sendable {
         let ff = dot(f, f)
         let overlap = dot(f, s) / (ff + 0.0001)
         for i in s.indices { s[i] -= overlap * f[i] }
-        let speedSlope = speedWidth ? 0 : dot(s, w) / (dot(s, s) + 0.001)
-        let forceSlope = max(0, dot(f, w) / (ff + 0.0001))
-        let gain = min(2, max(0, pressure)) - 1
+        let speedSlope = dot(s, w) / (dot(s, s) + 0.001)
         for i in points.indices {
-            let difference = gain * forceSlope * f[i] - speedSlope * s[i]
+            let difference = -speedSlope * s[i]
             let scale = exp(min(log(2.0), max(log(0.5), difference)))
             let point = points[i]
-            output[i] = Sample(output[i].p, time: point.time, force: point.force, width: point.width * scale)
+            let width = reference + sensitivity * (point.width * scale - reference)
+            output[i] = Sample(output[i].p, time: point.time, force: point.force, width: width)
         }
         return output
     }
