@@ -19,6 +19,12 @@ final class PencilKitDisplay {
     var drawingViewport = CanvasViewportTransform()
     var separateLasso = false
     private var entries: [Entry] = []
+    private var nextEraseKey: TimeInterval = 1
+    func isPastProjection(_ date: Date, firstCurrent: Date?) -> Bool {
+        let value = date.timeIntervalSinceReferenceDate
+        let end = firstCurrent?.timeIntervalSinceReferenceDate ?? nextEraseKey
+        return value >= 1 && value < end && value.rounded() == value
+    }
     private var decoded: [UUID: (Data, PKStroke)] = [:]
     private(set) var ids = Set<UUID>()
     var orderedIDs: [UUID] { entries.map(\.id) }
@@ -99,7 +105,10 @@ final class PencilKitDisplay {
             if erasing {
                 // Pasted copies may share a date. Assign distinct identities once
                 // per visible drawing, before the gesture recognizer starts.
-                let key = Date(timeIntervalSinceReferenceDate: Double(drawing.count + 1))
+                // A late piece from the previous projection must not share
+                // a key with an unrelated stroke at the same array offset.
+                let key = Date(timeIntervalSinceReferenceDate: nextEraseKey)
+                nextEraseKey += 1
                 stroke.path = PKStrokePath(controlPoints: Array(stroke.path), creationDate: key)
             }
             entries.append(item)
