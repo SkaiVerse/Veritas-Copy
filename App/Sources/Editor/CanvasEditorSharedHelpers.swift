@@ -450,6 +450,10 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         applyConfig(to: uiView, coordinator: context.coordinator)
     }
 
+    static func dismantleUIView(_ uiView: InkCanvasView, coordinator: Coordinator) {
+        uiView.flushNativeInk()
+    }
+
     private func applyConfig(to canvas: InkCanvasView, coordinator: Coordinator) {
         canvas.activeTool = activeTool
         canvas.eraserMode = eraserMode
@@ -561,6 +565,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
                 canvas.mtkView.setNeedsDisplay()
             }
         }
+        canvas.updateWritingSurface(documentID: document.id)
     }
 
     @MainActor

@@ -331,6 +331,58 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public let mtkView: MTKView
     public let renderer: MetalInkRenderer?
     public weak var interactionDelegate: InkCanvasInteractionDelegate?
+    private var nativeSurface: PencilKitWritingSurface?
+    private var nativeDocumentID: UUID?
+    // The isolated Settings comparison owns an in-memory index and no note.
+    var practiceCommit: ((InkStroke) -> Void)?
+
+    func updateWritingSurface(documentID: UUID, enabled: Bool? = nil) {
+        let defaults = UserDefaults.standard
+        let requested = enabled ?? defaults.bool(forKey: WritingPreferences.enabled)
+        let eligible: Bool
+        switch activeTool {
+        case .pen, .fountain, .pencil, .calligraphy, .highlighter:
+            eligible = activeDashPattern == .solid &&
+                (activeTool != .calligraphy || enabled != nil || !defaults.bool(forKey: WritingPreferences.classicNib))
+        case .eraser:
+            eligible = !hasErasableShapesOrTapes &&
+                (enabled != nil || !defaults.bool(forKey: WritingPreferences.classicEraser))
+        default:
+            eligible = false
+        }
+        let useNative = requested && eligible && renderer != nil && layoutMode != .textDocument &&
+            activeRulerGeometry == nil && activeCompassGeometry == nil
+        if nativeDocumentID != documentID || !useNative {
+            nativeSurface?.detach(finishing: nativeDocumentID == documentID)
+            nativeSurface = nil
+        }
+        nativeDocumentID = documentID
+        guard useNative else { return }
+        if nativeSurface == nil { nativeSurface = PencilKitWritingSurface(host: self) }
+        nativeSurface?.configure()
+    }
+
+    func flushNativeInk() { nativeSurface?.flush() }
+
+    func beginNativeInteraction() {
+        cancelDelayedHoverPreviewReveal()
+        hoverPreviewLayer.isHidden = true
+        if shouldResignFirstResponderOnTouch {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+        interactionDelegate?.canvasDidStartDrawingInteraction()
+    }
+
+    func commitWritingInk(_ ink: InkStroke) {
+        if let practiceCommit { practiceCommit(ink) }
+        else { interactionDelegate?.canvasDidCommitStroke(ink) }
+    }
+
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let target = super.hitTest(point, with: event)
+        if target != nil && event?.type == .touches { nativeSurface?.prepareTouch() }
+        return target
+    }
 
     public var activeTool: ActiveEditorTool = .pen {
         didSet {
@@ -654,6 +706,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil {
+            flushNativeInk()
             VeritasFingerModifierTracker.shared.detach(listener: self)
         } else {
             VeritasFingerModifierTracker.shared.attach(to: window, listener: self)
@@ -756,6 +809,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         VeritasFingerModifierTracker.shared.handleTouchesBegan(touches, event: event)
+        guard nativeSurface == nil else { return }
         // Recover from a dropped system touch-end (stale weak reference): a dead
         // Pencil touch must never lock out pan/pinch/long-press or block a fresh
         // stroke from starting.
@@ -909,7 +963,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     /// writing on one continuous sheet. It is still confined to the page column
     /// horizontally, so nothing can spill past the left/right page edges, and
     /// vertically to the first/last page so it can't run off the document.
-    private func drawingClampBounds(forSheet sheet: RectD) -> RectD {
+    func drawingClampBounds(forSheet sheet: RectD) -> RectD {
         guard layoutMode != .whiteboard, canvasContentHeight > 0 else { return sheet }
         let bottom = canvasContentHeight
         guard bottom > sheet.height else { return sheet }
@@ -1310,7 +1364,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     )
                 )
             }
-            interactionDelegate?.canvasDidCommitStroke(finished)
+            commitWritingInk(finished)
 
         case .shapes:
             shapePreviewLayer.path = nil
@@ -1681,6 +1735,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     // MARK: - Hold-to-Snap & Erase
 
     private func scheduleHoldToSnap() {
+        guard practiceCommit == nil else { return }
         holdSnapWorkItem?.cancel()
         guard snappedRulerEdge == nil, activeHoldLine == nil, activeTool != .shapes, let builder = liveBuilder else { return }
         let item = DispatchWorkItem { [weak self] in
@@ -2448,6 +2503,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if nativeSurface?.active == true && gestureRecognizer != hoverRecognizer { return false }
         if gestureRecognizer == longPressGesture {
             // Long-press summons the press-and-hold menu for EVERY tool, including
             // Lasso / Eraser / Laser Pointer. In-flight finger tool actions are
