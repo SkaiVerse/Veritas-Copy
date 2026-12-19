@@ -42,11 +42,14 @@ private final class ObjectEraseObserver: UIGestureRecognizer {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         pencil = touches.first(where: { $0.type == .pencil })
         start = pencil?.preciseLocation(in: view)
+        // The PencilKit begin callback can precede this observer on a tap.
+        if let pencil { moved?(pencil, event) }
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         if let pencil, touches.contains(pencil) { moved?(pencil, event) }
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let pencil, touches.contains(pencil) { moved?(pencil, event) }
         finished?(false)
         state = .failed
     }
@@ -72,6 +75,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private var eraseKeys: [Date] = []
     private var hasGeometryInk = false
     private var lastErasePoint: Vec2?
+    private var eraseSamples: [(point: Vec2, radius: Double)] = []
+    private var eraseSampleRadius = 0.0
+    private var eraseDeadline: DispatchWorkItem?
     private let objectObserver = ObjectEraseObserver(target: nil, action: nil)
     private(set) var inputEnabled = false
     private var applying = false
@@ -131,6 +137,12 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         objectObserver.delaysTouchesEnded = false
         objectObserver.moved = { [weak self] touch, event in
             guard let self, self.active else { return }
+            if touch.phase != .moved {
+                if self.erasing {
+                    self.eraseOtherObjects(at: touch.preciseLocation(in: self.canvas), altitude: Double(touch.altitudeAngle))
+                }
+                return
+            }
             for sample in event.coalescedTouches(for: touch) ?? [touch] {
                 let point = sample.preciseLocation(in: self.canvas)
                 if self.erasing {
@@ -150,6 +162,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     func detach(finishing: Bool) {
         cancelHold()
         if finishing { flush() }
+        eraseDeadline?.cancel()
         canvas.delegate = nil
         clipView.removeFromSuperview()
         // A deferred tool-up callback must never write through a reused pane.
@@ -231,9 +244,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let changed = next != presentation
         if !active && (changed || moved) {
             if eraseEnded { finishErase() }
-            // A bitmap edit can land after tool-up but before its delegate
-            // notification. Read the old canvas before retiring its viewport.
-            if presentation == .erasing && !originals.isEmpty { applyErase(late: true) }
             if !pending.isEmpty { flush() }
             let hasInk = !retiredCanvas && (consumed > 0 || !canvas.drawing.strokes.isEmpty)
             let rebuild = next.needsInkRefresh(from: presentation, viewportChanged: moved, hasLiveInk: hasInk)
@@ -518,7 +528,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guard canvasView === canvas, !retiredCanvas, !applying, !active, inputEnabled,
               presentation != .document, let host, let renderer = host.renderer else { return }
         if eraseEnded { finishErase() }
-        if erasing && !originals.isEmpty { applyErase(late: true) }
         commitAvailable()
         // An empty, cancelled pen gesture must not consume the next stroke.
         pending.removeAll()
@@ -533,6 +542,14 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             snapshotEraser()
             host.interactionDelegate?.canvasDidBeginEraseGesture()
             lastErasePoint = nil
+            eraseSamples.removeAll(keepingCapacity: true)
+            // Capture the installed tool and original viewport. On a double
+            // tap the host may already have switched to the next tool.
+            let zoom = Double(eraseViewport.zoom)
+            eraseSampleRadius = host.eraserRadius / min(2.4, max(0.7, zoom))
+            if let tool = canvas.tool as? PKEraserTool, eraseMode == .partial {
+                eraseSampleRadius = Double(tool.width) / (2 * zoom)
+            }
             if let touch = objectObserver.pencil {
                 eraseOtherObjects(at: touch.preciseLocation(in: canvas), altitude: Double(touch.altitudeAngle))
             } else if canvas.drawingGestureRecognizer.numberOfTouches > 0 {
@@ -551,8 +568,15 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
 
     private func eraseOtherObjects(at point: CGPoint, altitude: Double = .pi / 2) {
-        guard let host, hasGeometryInk || host.hasErasableShapesOrTapes else { return }
+        guard let host else { return }
         let p = eraseViewport.viewToCanvas(point)
+        if !originals.isEmpty && eraseSampleRadius > 0 {
+            let spacing = min(eraseSampleRadius * 0.4, 2 / Double(eraseViewport.zoom))
+            if eraseSamples.last.map({ $0.point.distance(to: p) >= spacing }) ?? true {
+                eraseSamples.append((p, eraseSampleRadius))
+            }
+        }
+        guard hasGeometryInk || host.hasErasableShapesOrTapes else { return }
         if let lastErasePoint, lastErasePoint.distance(to: p) < 2 { return }
         // Only shapes, tape and Veritas guide/pattern geometry need a second pass.
         host.performErase(from: lastErasePoint ?? p, to: p, altitude: altitude, excluding: display.ids)
@@ -562,8 +586,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard canvasView === canvas, !retiredCanvas, !applying else { return }
         if erasing {
-            if eraseEnded { finishErase() }
-            else if !active && !originals.isEmpty { applyErase(late: true) }
+            if eraseEnded { finishErase(force: false) }
             return
         }
         if !active { commitAvailable() }
@@ -575,10 +598,19 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         active = false
         if erasing {
             eraseEnded = true
-            // Allow the drawing-change notification for this gesture to arrive.
-            DispatchQueue.main.async { [weak self, weak canvasView] in
-                guard let self, self.canvas === canvasView else { return }
+            // Bitmap erasures can be published hundreds of milliseconds after
+            // tool-up. Keep a single undo transaction open across both callbacks.
+            let id = gestureID
+            let deadline = DispatchWorkItem { [weak self, weak canvasView] in
+                guard let self, self.canvas === canvasView, self.gestureID == id, self.eraseEnded else { return }
                 self.finishErase()
+                self.viewportDidChange()
+            }
+            eraseDeadline = deadline
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: deadline)
+            DispatchQueue.main.async { [weak self, weak canvasView] in
+                guard let self, self.canvas === canvasView, self.gestureID == id else { return }
+                self.finishErase(force: false)
                 self.viewportDidChange()
             }
         } else {
@@ -611,7 +643,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 eraseEnded = true
             }
             if eraseEnded { finishErase() }
-            else if !originals.isEmpty { applyErase(late: true) }
         } else {
             active = false
             commitAvailable()
@@ -677,26 +708,56 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         }
     }
 
-    private func finishErase() {
+    func finishErase(force: Bool = true) {
         guard eraseEnded, !active, let host else { return }
+        var removed: [UUID] = []
+        var added: [InkStroke] = []
+        var recovered = false
+        if !cancelled, !originals.isEmpty, let index = host.spatialIndex {
+            collectErase(removed: &removed, added: &added)
+            if removed.isEmpty {
+                guard force else { return }
+                // Navigation, history and tool changes cannot wait for a
+                // callback on a retired canvas. Replay only if PencilKit
+                // has published no change at all, never on top of a native cut.
+                let live = eraseKeys.compactMap { originals[$0] }.filter { index.stroke(for: $0.id) == $0 }
+                if !eraseSamples.isEmpty {
+                    let edit = SpatialStrokeIndex.replayErase(originals: live, samples: eraseSamples,
+                                                              whole: eraseMode == .whole)
+                    removed = edit.removedStrokeIDs
+                    added = edit.replacementStrokes.map(PencilKitStrokeBridge.archiveRecoveredFragment)
+                    recovered = !removed.isEmpty
+                }
+            }
+        }
+        eraseDeadline?.cancel()
+        eraseDeadline = nil
         eraseEnded = false
+        originals.removeAll()
+        eraseSamples.removeAll(keepingCapacity: true)
         host.flushPendingEraseBatch()
         if cancelled {
-            originals.removeAll()
             host.interactionDelegate?.canvasDidCancelEraseGesture()
+        } else if !removed.isEmpty, let index = host.spatialIndex {
+            for id in removed {
+                index.remove(id: id)
+                host.renderer?.invalidateCache(for: id)
+            }
+            for stroke in added { index.insert(stroke) }
+            host.interactionDelegate?.canvasDidFlushStrokeEraseBatch(removedIDs: removed, addedStrokes: added)
+        }
+        AppLogManager.shared.log(.info, category: "ERASE",
+            "PencilKit transaction=\(gestureID) removed=\(removed.count) fragments=\(added.count) recovered=\(recovered) cancelled=\(cancelled)")
+        host.interactionDelegate?.canvasDidEndEraseGesture()
+        if cancelled || !removed.isEmpty {
             refreshDrawing = true
             synchronizeDrawing()
-        } else {
-            applyErase(late: false)
         }
-        host.interactionDelegate?.canvasDidEndEraseGesture()
         if needsConfiguration { configure() }
     }
 
-    // Tool-up and drawing changes can arrive in either order. If no change
-    // is visible yet, retain the snapshot until the next edit or redraw.
-    private func applyErase(late: Bool) {
-        guard !originals.isEmpty, let host, let index = host.spatialIndex else { return }
+    private func collectErase(removed: inout [UUID], added: inout [InkStroke]) {
+        guard let index = host?.spatialIndex else { return }
         let drawing = canvas.drawing.strokes
         var matches = NativeEraseMatches()
         for (offset, piece) in drawing.enumerated() {
@@ -736,8 +797,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             AppLogManager.shared.log(.warning, category: "ERASE",
                 "Unmatched native pieces=\(matches.unmatched) protected=\(matches.protected.count) originals=\(originals.count)")
         }
-        var removed: [UUID] = []
-        var added: [InkStroke] = []
         for date in eraseKeys where !matches.protected.contains(date) {
             guard let original = originals[date], index.stroke(for: original.id) == original else { continue }
             if let offsets = matches.survivors[date] {
@@ -769,19 +828,5 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             }
             removed.append(original.id)
         }
-        guard !removed.isEmpty else { return }
-        AppLogManager.shared.log(.info, category: "ERASE",
-            "PencilKit removed=\(removed.count) fragments=\(added.count) late=\(late)")
-        originals.removeAll()
-        if late { host.interactionDelegate?.canvasDidBeginEraseGesture() }
-        for id in removed {
-            index.remove(id: id)
-            host.renderer?.invalidateCache(for: id)
-        }
-        for stroke in added { index.insert(stroke) }
-        host.interactionDelegate?.canvasDidFlushStrokeEraseBatch(removedIDs: removed, addedStrokes: added)
-        if late { host.interactionDelegate?.canvasDidEndEraseGesture() }
-        refreshDrawing = true
-        synchronizeDrawing()
     }
 }

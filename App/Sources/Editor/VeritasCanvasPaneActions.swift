@@ -3674,6 +3674,7 @@ extension VeritasCanvasPaneView {
     }
 
     func performUndo() {
+        inkHistoryLink.canvas?.finishPendingErase()
         guard let previous = undoStack.popLast() else { return }
         resetLiveTransformStateForHistoryApply()
         switch previous {
@@ -3692,6 +3693,7 @@ extension VeritasCanvasPaneView {
     }
 
     func performRedo() {
+        inkHistoryLink.canvas?.finishPendingErase()
         guard let next = redoStack.popLast() else { return }
         resetLiveTransformStateForHistoryApply()
         switch next {
@@ -3700,8 +3702,9 @@ extension VeritasCanvasPaneView {
             trimUndoHistory(&undoStack) { $0.estimatedBytes }
             applyUndoSnapshot(snap)
         case .inkDelta(let delta):
-            // Re-apply the forward operation; the inverse goes back on the undo stack.
-            undoStack.append(.inkDelta(delta.inverse))
+            // performUndo inverts the stored operation. Keep the forward
+            // operation here so undo after redo cannot add the stroke twice.
+            undoStack.append(.inkDelta(delta))
             trimUndoHistory(&undoStack) { $0.estimatedBytes }
             applyInkDelta(delta)
         }

@@ -348,9 +348,14 @@ enum VeritasDeepLinkExcerptHelper {
 
 // MARK: - UIViewRepresentable Bridge to InkCanvasView
 
+final class PaneInkHistoryLink {
+    weak var canvas: InkCanvasView?
+}
+
 struct InkCanvasViewRepresentable: UIViewRepresentable {
     @Binding var document: VeritasDocument
     let spatialIndex: SpatialStrokeIndex
+    let historyLink: PaneInkHistoryLink
     let activeTool: ActiveEditorTool
     let eraserMode: EraserMode
     let eraserRadius: Double
@@ -435,6 +440,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     func makeUIView(context: Context) -> InkCanvasView {
         AppLogManager.shared.logSync(.info, category: "CANVAS", "Creating InkCanvasView")
         let canvas = InkCanvasView(frame: .zero)
+        historyLink.canvas = canvas
         canvas.interactionDelegate = context.coordinator
         canvas.spatialIndex = spatialIndex
         canvas.renderer?.committedStrokesProvider = { [weak canvas, weak coordinator = context.coordinator] visibleRect in

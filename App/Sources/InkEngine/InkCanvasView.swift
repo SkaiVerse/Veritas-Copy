@@ -374,6 +374,11 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     func flushNativeInk() { nativeSurface?.flush() }
+    func finishPendingErase() {
+        guard activeTool == .eraser else { return }
+        nativeSurface?.recoverEndedGesture()
+        nativeSurface?.finishErase()
+    }
 
     func beginNativeInteraction() {
         cancelDelayedHoverPreviewReveal()
@@ -2354,6 +2359,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         // While a Pencil stroke or element resize is in flight, held fingers
         // act as a Shift modifier — never navigate the viewport mid-resize.
         guard activePencilTouch == nil, !VeritasFingerModifierTracker.shared.isActivelyResizingElement else { return }
+        if gesture.state == .began { finishPendingErase() }
         let trans = gesture.translation(in: self)
         // Paged notes are a scrolling surface, but the Metal canvas has no UIScrollView
         // momentum, so a 1:1 pan reads as roughly half the speed of the text editor.
@@ -2387,6 +2393,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         let loc = gesture.location(in: self)
         switch gesture.state {
         case .began:
+            finishPendingErase()
             initialPinchZoom = renderer.viewport.zoom
             pinchAnchorCanvas = renderer.viewport.viewToCanvas(loc)
         case .changed:
@@ -2597,6 +2604,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     public func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
         guard isActiveSplitPane, settings.pencilDoubleTapTogglesEraser else { return }
+        finishPendingErase()
         interactionDelegate?.canvasDidRequestPencilDoubleTapToggle()
     }
 

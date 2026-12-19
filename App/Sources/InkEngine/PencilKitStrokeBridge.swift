@@ -81,6 +81,14 @@ enum PencilKitStrokeBridge {
         return result
     }
 
+    static func archiveRecoveredFragment(_ fragment: InkStroke) -> InkStroke {
+        var result = fragment
+        let native = reconstructedPath(fragment, creationDate: Date())
+        result.nativeInk = NativeInkPayload(data: PKDrawing(strokes: [native]).dataRepresentation(),
+                                            width: fragment.baseWidth, segments: fragment.segments)
+        return result
+    }
+
     /// Only reconstruct when page clipping or separating masked islands
     /// makes it unsafe to archive the entire original path.
     private static func reconstructedPath(_ stroke: InkStroke, creationDate: Date) -> PKStroke {
