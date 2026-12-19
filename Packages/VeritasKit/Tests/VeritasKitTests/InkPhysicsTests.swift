@@ -156,6 +156,16 @@ final class InkPhysicsTests: XCTestCase {
         XCTAssertEqual(index.count, 2, "Recovery must leave the live index untouched until commit")
         let miss = SpatialStrokeIndex.replayErase(originals: [native], samples: [(Vec2(500, 500), 5)], whole: false)
         XCTAssertTrue(miss.removedStrokeIDs.isEmpty)
+        let small = SpatialStrokeIndex.replayErase(originals: [native], samples: [(Vec2(100, 10), 10)], whole: false)
+        XCTAssertTrue(small.removedStrokeIDs.isEmpty)
+        let large = SpatialStrokeIndex.replayErase(originals: [native], samples: [(Vec2(100, 10), 60)], whole: false)
+        XCTAssertEqual(large.removedStrokeIDs, [native.id])
+        XCTAssertEqual(large.replacementStrokes.count, 2)
+        for piece in large.replacementStrokes {
+            XCTAssertEqual(piece.baseWidth, native.baseWidth)
+            XCTAssertTrue(piece.segments.allSatisfy { $0.width0 == 3 && $0.width1 == 3 })
+            XCTAssertNil(piece.nativeInk)
+        }
     }
 
     func testEllipseAndRightAngleTrianglePreservedInHoldToSnap() {

@@ -172,24 +172,70 @@ public final class SpatialStrokeIndex {
                                    whole: Bool) -> PartialEraseResult {
         let scratch = SpatialStrokeIndex()
         scratch.rebuild(from: originals)
-        var additions: [UUID] = []
+        // Bin the swept capsules once. Walking the same long curve and
+        // rebuilding its fragments at every Pencil sample stalls tool changes.
+        typealias Sweep = (a: Vec2, b: Vec2, radius: Double, bounds: RectD)
+        var sweeps: [UUID: [Sweep]] = [:]
         var last: Vec2?
         for sample in samples {
-            let cut = scratch.erasePartial(from: last ?? sample.point, to: sample.point,
-                                           radius: sample.radius, pageIndex: nil)
-            last = sample.point
-            for id in cut.removedStrokeIDs { scratch.remove(id: id) }
-            if !whole {
-                for fragment in cut.replacementStrokes {
-                    scratch.insert(fragment)
-                    additions.append(fragment.id)
+            let a = last ?? sample.point, b = sample.point, r = sample.radius
+            last = b
+            let box = RectD(x: min(a.x, b.x) - r, y: min(a.y, b.y) - r,
+                            width: abs(a.x - b.x) + 2*r, height: abs(a.y - b.y) + 2*r)
+            for id in scratch.queryIDs(in: box) {
+                sweeps[id, default: []].append((a, b, r, box))
+            }
+        }
+        var result = PartialEraseResult(removedStrokeIDs: [], replacementStrokes: [])
+        for stroke in originals {
+            guard let nearby = sweeps[stroke.id] else { continue }
+            var hit = false
+            var run: [CubicInkSegment] = []
+            var runs: [[CubicInkSegment]] = []
+            for segment in stroke.segments {
+                let padding = max(segment.width0, segment.width1) * 0.45
+                let x0 = min(segment.p0.x, segment.cp1.x, segment.cp2.x, segment.p1.x) - padding
+                let x1 = max(segment.p0.x, segment.cp1.x, segment.cp2.x, segment.p1.x) + padding
+                let y0 = min(segment.p0.y, segment.cp1.y, segment.cp2.y, segment.p1.y) - padding
+                let y1 = max(segment.p0.y, segment.cp1.y, segment.cp2.y, segment.p1.y) + padding
+                var pieces = [segment]
+                for sweep in nearby {
+                    let box = sweep.bounds
+                    if box.maxX < x0 || box.minX > x1 || box.maxY < y0 || box.minY > y1 { continue }
+                    let radius = sweep.radius + padding
+                    if scratch.segmentDistanceToCubic(segment, sweep.a, sweep.b) > radius { continue }
+                    hit = true
+                    if whole { break }
+                    pieces = pieces.flatMap {
+                        scratch.splitCubicExcludingEraser($0, pointA: sweep.a, pointB: sweep.b,
+                                                          hitRadius: radius, depth: 0)
+                    }
+                    if pieces.isEmpty { break }
+                }
+                if whole && hit { break }
+                if pieces.isEmpty && !run.isEmpty { runs.append(run); run = [] }
+                for piece in pieces {
+                    if let previous = run.last, previous.p1.distance(to: piece.p0) > 0.001 {
+                        runs.append(run)
+                        run = []
+                    }
+                    run.append(piece)
                 }
             }
-            if scratch.count == 0 { break }
+            guard hit else { continue }
+            result.removedStrokeIDs.append(stroke.id)
+            if whole { continue }
+            if !run.isEmpty { runs.append(run) }
+            for segments in runs {
+                var fragment = stroke
+                fragment.id = UUID()
+                fragment.nativeInk = nil
+                fragment.segments = segments
+                fragment.recomputeBounds()
+                if fragment.isRenderableInk { result.replacementStrokes.append(fragment) }
+            }
         }
-        return PartialEraseResult(
-            removedStrokeIDs: originals.compactMap { scratch.stroke(for: $0.id) == nil ? $0.id : nil },
-            replacementStrokes: additions.compactMap { scratch.stroke(for: $0) })
+        return result
     }
 
     public func erasePartial(from pointA: Vec2, to pointB: Vec2, radius: Double, pageIndex: Int? = nil,
