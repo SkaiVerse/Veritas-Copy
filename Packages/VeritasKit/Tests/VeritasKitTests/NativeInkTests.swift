@@ -1,8 +1,44 @@
+import Foundation
 import XCTest
 import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testLassoCrossesQuarterPaneWithoutResettingInk() {
+        let size = CGSize(width: 1200, height: 800)
+        let crop = CGRect(x: 120, y: 50, width: 90, height: 26)
+        for travel in [0.0, 299, 300, 301, 620, -440] {
+            let delta = Vec2(travel / 2, 35)
+            let layout = NativeInkPreviewLayout(size: size, offset: CGPoint(x: -20, y: 10),
+                                                zoom: 2, translation: delta)
+            let frame = layout.frame(for: crop)
+            XCTAssertEqual(frame.minX, 220 + CGFloat(travel))
+            XCTAssertEqual(frame.minY, 180)
+            // Moving the actual stroke on release must keep the exact last preview frame.
+            let dropped = NativeInkPreviewLayout(size: size, offset: CGPoint(x: -20, y: 10), zoom: 2)
+            XCTAssertEqual(frame, dropped.frame(for: crop.offsetBy(dx: CGFloat(delta.x), dy: 35)))
+        }
+    }
+
+    func testInkAndPaperShareZoomAcrossPaneSizes() {
+        let crop = CGRect(x: -100, y: -60, width: 200, height: 120)
+        for zoom: CGFloat in [4, 2, 1, 0.5, 0.125, 0.1, 10] {
+            for width: CGFloat in [390, 810, 1210] {
+                let center = CGPoint(x: width / 2, y: 350)
+                let layout = NativeInkPreviewLayout(size: CGSize(width: width, height: 700),
+                                                    offset: center, zoom: zoom)
+                let frame = layout.frame(for: crop)
+                XCTAssertEqual(frame.midX, center.x, accuracy: 0.00001)
+                XCTAssertEqual(frame.midY, center.y, accuracy: 0.00001)
+                XCTAssertEqual(frame.width, 200 * zoom, accuracy: 0.00001)
+                XCTAssertEqual(layout.frame(for: layout.visible).width, width, accuracy: 0.00001)
+                let scale = layout.rasterScale(for: layout.visible, displayScale: 3)
+                XCTAssertLessThanOrEqual(layout.visible.width * layout.visible.height * scale * scale, 4_000_001)
+                XCTAssertLessThanOrEqual(layout.visible.width * scale, 3072.001)
+            }
+        }
+    }
+
     private func stroke(_ points: [Vec2]) -> InkStroke {
         let segments = zip(points, points.dropFirst()).map { a, b in
             CubicInkSegment(p0: a, cp1: a, cp2: b, p1: b, width0: 3, width1: 3)
