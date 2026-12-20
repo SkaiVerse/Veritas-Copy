@@ -4,7 +4,13 @@
 
 **Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
-### Current work — Pan, selection, guides, snapping and erasing after 7fb7f0c
+### Current work — CircleCI Release type-check timeout
+
+Branch `Pencil-Kit-switch`, starting HEAD `6ce48db`. The supplied arm64 Release log reported one compiler error in VeritasCanvasPaneView.swift at 897, pointing at handlePaneAppear inside a 21-modifier expression. Its CGSize argument matches the declaration. Split attachPaneGeometryModifiers into four separately type-checked groups and extracted empty-box cleanup into a typed method. Single and split panes use the same call site. No intended changes to gestures, rendering or persistence.
+
+Swift syntax parsing and git diff --check passed. A script compared all 21 modifier registrations with the prior source and verified their order. Windows has no Apple SDK. Next run the CircleCI Release build and check pane appearance, keyboard changes and empty-box dismissal in both panes. The device checks below are still outstanding. To roll back only this compiler fix, revert the commit containing this entry.
+
+### Previous work — Pan, selection, guides, snapping and erasing after 7fb7f0c
 
 Branch `Pencil-Kit-switch`. Code commits `d178afa` and `b4d2717` are local. The pre-existing root HANDOVER.md deletion and untracked .gitignore were left alone. No changes to document schemas, backup, tool defaults or deployment.
 

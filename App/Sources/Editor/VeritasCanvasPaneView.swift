@@ -885,7 +885,15 @@ struct VeritasCanvasPaneView: View {
             }
     }
 
+    // Give each modifier group its own type-checking boundary in Release builds.
     private func attachPaneGeometryModifiers<Content: View>(to content: Content, geo: GeometryProxy) -> some View {
+        let lifecycle = attachPaneLifecycle(to: content, geo: geo)
+        let events = attachPaneInputEvents(to: lifecycle, geo: geo)
+        let selection = attachPaneSelectionChanges(to: events)
+        return attachPaneResizeAndAppearanceChanges(to: selection, geo: geo)
+    }
+
+    private func attachPaneLifecycle<Content: View>(to content: Content, geo: GeometryProxy) -> some View {
         content
             .onAppear {
                 containerSize = geo.size
@@ -921,6 +929,10 @@ struct VeritasCanvasPaneView: View {
                 registerCommandBusHandlers()
                 scheduleToolbarPublish()
             }
+    }
+
+    private func attachPaneInputEvents<Content: View>(to content: Content, geo: GeometryProxy) -> some View {
+        content
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
                 updateKeyboardDockedOverlap(note: note, geo: geo)
             }
@@ -933,6 +945,10 @@ struct VeritasCanvasPaneView: View {
             .onChange(of: activeTool) { _, newTool in
                 handleActiveToolChanged(newTool)
             }
+    }
+
+    private func attachPaneSelectionChanges<Content: View>(to content: Content) -> some View {
+        content
             .onChange(of: selectedShapeID) { _, _ in
                 showShapeActionFillPopover = false
                 showShapeActionStrokePopover = false
@@ -959,19 +975,7 @@ struct VeritasCanvasPaneView: View {
                 hasPushedImageMoveUndo = false
             }
             .onChange(of: activeBoxIDs) { previous, current in
-                let released = previous.subtracting(current)
-                guard !released.isEmpty else { return }
-                let count = document.textBoxes.count
-                document.textBoxes.removeAll { box in
-                    released.contains(box.id) && !box.isLocked &&
-                    box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                }
-                if count != document.textBoxes.count {
-                    UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
-                    highlightedHitRect = nil
-                    document.modifiedAt = Date()
-                    onSaveDocument(document)
-                }
+                removeReleasedEmptyBoxes(previous: previous, current: current)
             }
             .onChange(of: selectedTextBoxID) { _, _ in
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
@@ -981,6 +985,26 @@ struct VeritasCanvasPaneView: View {
             .onChange(of: selectedWhiteboardPDFPageID) { _, _ in
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
             }
+    }
+
+    private func removeReleasedEmptyBoxes(previous: Set<UUID>, current: Set<UUID>) {
+        let released = previous.subtracting(current)
+        guard !released.isEmpty else { return }
+        let count = document.textBoxes.count
+        document.textBoxes.removeAll { box in
+            released.contains(box.id) && !box.isLocked &&
+            box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        if count != document.textBoxes.count {
+            UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
+            highlightedHitRect = nil
+            document.modifiedAt = Date()
+            onSaveDocument(document)
+        }
+    }
+
+    private func attachPaneResizeAndAppearanceChanges<Content: View>(to content: Content, geo: GeometryProxy) -> some View {
+        content
             .onChange(of: isElementResizeDragActive) { _, active in
                 if !active {
                     VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
