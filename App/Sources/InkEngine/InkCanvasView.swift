@@ -359,7 +359,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         default:
             eligible = false
         }
-        let useNative = eligible && (activeTool == .eraser || (activeRulerGeometry == nil && activeCompassGeometry == nil))
+        let useNative = eligible
         if nativeDocumentID != documentID || !requested {
             nativeSurface?.detach(finishing: nativeDocumentID == documentID)
             nativeSurface = nil
@@ -555,7 +555,44 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private let pointerOverlayLayer = CAShapeLayer()
 
     // Gestures (explicitly restricted to .direct finger touches so .pencil strokes are never cancelled)
+    var movableSelection: (rect: RectD, angle: Double)?
+    private var selectionPan: UIPanGestureRecognizer!
     private var panGesture: UIPanGestureRecognizer!
+
+    func selectionContains(_ point: CGPoint) -> Bool {
+        guard let box = movableSelection, let viewport = renderer?.viewport else { return false }
+        let p = viewport.viewToCanvas(point)
+        let dx = p.x - box.rect.midX, dy = p.y - box.rect.midY
+        let co = cos(box.angle), si = sin(box.angle)
+        let minimum = 7 / Double(viewport.zoom)
+        return abs(dx * co + dy * si) <= max(minimum, box.rect.width / 2) &&
+               abs(dy * co - dx * si) <= max(minimum, box.rect.height / 2)
+    }
+
+    // Let the pane own a selection contact before PKCanvasView starts ink.
+    // Its existing pinch, pan and history recognizers stay on the touch path.
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let target = super.hitTest(point, with: event)
+        if target != nil && event?.type == .touches && selectionContains(point) { return self }
+        return target
+    }
+
+    @objc private func moveSelection(_ gesture: UIPanGestureRecognizer) {
+        guard let viewport = renderer?.viewport else { return }
+        switch gesture.state {
+        case .began, .changed, .ended:
+            let d = gesture.translation(in: self)
+            interactionDelegate?.canvasDidUpdateLassoDrag(
+                translation: Vec2(Double(d.x / viewport.zoom), Double(d.y / viewport.zoom)),
+                ended: gesture.state == .ended)
+        case .cancelled, .failed:
+            interactionDelegate?.canvasDidUpdateLassoDrag(translation: .zero, ended: true)
+        default: break
+        }
+    }
+    var zoomLocked = false {
+        didSet { if oldValue != zoomLocked { pinchGesture.isEnabled = !zoomLocked } }
+    }
     private var pinchGesture: UIPinchGestureRecognizer!
     private var singleFingerTap: UITapGestureRecognizer!
     private var singleFingerDoubleTap: UITapGestureRecognizer!
@@ -648,6 +685,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         panGesture.cancelsTouchesInView = false
         panGesture.delegate = self
         addGestureRecognizer(panGesture)
+        selectionPan = UIPanGestureRecognizer(target: self, action: #selector(moveSelection(_:)))
+        selectionPan.maximumNumberOfTouches = 1
+        selectionPan.allowedTouchTypes = fingerOnly + [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        selectionPan.delegate = self
+        addGestureRecognizer(selectionPan)
+        panGesture.require(toFail: selectionPan)
 
         pinchGesture = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
         pinchGesture.allowedTouchTypes = fingerOnly
@@ -661,7 +704,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         singleFingerTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleFingerTap(_:)))
         singleFingerTap.numberOfTouchesRequired = 1
         singleFingerTap.numberOfTapsRequired = 1
-        singleFingerTap.allowedTouchTypes = fingerOnly
+        singleFingerTap.allowedTouchTypes = fingerOnly + [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         singleFingerTap.delaysTouchesBegan = false
         singleFingerTap.delaysTouchesEnded = false
         singleFingerTap.cancelsTouchesInView = false
@@ -772,6 +815,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     public func setPanOneFingerEnabled(_ enabled: Bool) {
         let minimum = (enabled || settings.fingerPansOnly) ? 1 : 2
+        let types = (activeTool == .pan ? [UITouch.TouchType.direct, .pencil] : [.direct])
+            .map { NSNumber(value: $0.rawValue) }
+        if panGesture.allowedTouchTypes != types { panGesture.allowedTouchTypes = types }
         if panGesture.minimumNumberOfTouches != minimum { panGesture.minimumNumberOfTouches = minimum }
     }
 
@@ -857,6 +903,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         VeritasFingerModifierTracker.shared.handleTouchesBegan(touches, event: event)
         pruneEndedPencil()
         guard nativeSurface?.inputEnabled != true else { return }
+        guard activeTool != .pan, !touches.contains(where: { selectionContains($0.location(in: self)) }) else { return }
         let pencilTouches = touches.filter { $0.type == .pencil }
         if !pencilTouches.isEmpty {
             if shouldResignFirstResponderOnTouch && activeTool != .textBox {
@@ -1712,6 +1759,25 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     // MARK: - Ruler Straight-Edge Snap
 
+    // Capture the geometry at contact, so moving the guide later cannot
+    // change a pending stroke. Project only location, never PencilKit nib data.
+    func inkGuide(at start: Vec2) -> ((Vec2) -> Vec2)? {
+        if let edge = matchingRulerEdge(near: start) {
+            return { p in
+                let v = p - edge.start
+                return edge.start + edge.dir * (v.x * edge.dir.x + v.y * edge.dir.y)
+            }
+        }
+        if let circle = matchingCompassRing(near: start) {
+            return { p in
+                let angle = atan2(p.y - circle.center.y, p.x - circle.center.x)
+                return Vec2(circle.center.x + cos(angle) * circle.radius,
+                            circle.center.y + sin(angle) * circle.radius)
+            }
+        }
+        return nil
+    }
+
     private func matchingRulerEdge(near pt: Vec2) -> (start: Vec2, dir: Vec2)? {
         guard let ruler = activeRulerGeometry else { return nil }
         let distA = HoldToSnapRecognizer.pointToSegmentDistance(pt, ruler.edgeAStart, ruler.edgeAEnd)
@@ -2462,6 +2528,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
         let loc = gesture.location(in: self)
         let pt = renderer.viewport.viewToCanvas(loc)
+        if selectionContains(loc) {
+            interactionDelegate?.canvasDidSingleFingerTapCanvas(at: pt)
+            return
+        }
         // Always allow tapping Tape strips to toggle reveal/hide without blocking other tools!
         if let hitTape = hitTestTapeStrip(at: pt) {
             interactionDelegate?.canvasDidTapTapeStrip(id: hitTape.id)
@@ -2611,9 +2681,13 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         if gestureRecognizer == hoverRecognizer {
             return true
         }
-        // Strictly ignore Apple Pencil in all pan/pinch/tap gestures so Pencil ink can never be cancelled
+        if gestureRecognizer === selectionPan {
+            return selectionContains(touch.location(in: self)) &&
+                (touch.type == .pencil || touch.majorRadius <= 30)
+        }
         if touch.type == .pencil {
-            return false
+            if gestureRecognizer === singleFingerTap { return selectionContains(touch.location(in: self)) }
+            return gestureRecognizer == panGesture && activeTool == .pan
         }
         pruneEndedPencil()
         if (gestureRecognizer == panGesture || gestureRecognizer == pinchGesture || gestureRecognizer == twoFingerTap || gestureRecognizer == singleFingerDoubleTap)

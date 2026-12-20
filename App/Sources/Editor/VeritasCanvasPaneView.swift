@@ -108,6 +108,7 @@ struct VeritasCanvasPaneView: View {
     /// persist this pane's stale viewport onto the incoming note.
     @State var paneDocID: UUID?
     @State var hasAppliedRestoredPage = false
+    @State var zoomLocked = false
     @State var viewport = CanvasViewportTransform(offset: CGPoint(x: 80, y: 92), zoom: 1.0)
     @State var currentPageIndex: Int = 0
     @State var spatialIndex = SpatialStrokeIndex()
@@ -764,11 +765,11 @@ struct VeritasCanvasPaneView: View {
                 }
                 .zIndex(20)
                 IsolatedEditorNode {
-                    lassoSelectionOverlay
+                    lassoSelectionOverlay.allowsHitTesting(activeTool != .pan)
                 }
                 .zIndex(21)
                 IsolatedEditorNode {
-                    loneUnifiedShapeHandlesOverlay
+                    loneUnifiedShapeHandlesOverlay.allowsHitTesting(activeTool != .pan)
                 }
                 .zIndex(22)
 
@@ -956,6 +957,21 @@ struct VeritasCanvasPaneView: View {
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
                 imageDragStartRect = nil
                 hasPushedImageMoveUndo = false
+            }
+            .onChange(of: activeBoxIDs) { previous, current in
+                let released = previous.subtracting(current)
+                guard !released.isEmpty else { return }
+                let count = document.textBoxes.count
+                document.textBoxes.removeAll { box in
+                    released.contains(box.id) && !box.isLocked &&
+                    box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                if count != document.textBoxes.count {
+                    UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
+                    highlightedHitRect = nil
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                }
             }
             .onChange(of: selectedTextBoxID) { _, _ in
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
@@ -1999,6 +2015,7 @@ struct VeritasCanvasPaneView: View {
             activeColor: activeInkColor,
             activeColorMode: activeInkColorMode,
             activeBaseWidth: activeInkWidth,
+            zoomLocked: zoomLocked,
             brushResponse: styleState.brushResponses[activeTool.rawValue] ?? BrushResponse(),
             activeDashPattern: styleState.dashPattern,
             activeShapeKind: styleState.activeShapeKind,
@@ -2010,6 +2027,8 @@ struct VeritasCanvasPaneView: View {
             activePointerHasTail: styleState.pointerHasTail,
             lassoBoxMode: styleState.lassoBoxMode,
             lassoCombineModeIsReplace: lassoCombineMode == .replace,
+            movableSelection: allowsDirectLassoSelectionDrag && activeTool != .lasso &&
+                !lassoSelectionIsSingleSticker && !lassoSelectionIsSingleMediaEmbed ? lassoOrientedDisplayBox : nil,
             lassoSelectionRect: shiftedLassoRect,
             lassoSelectionPolygon: shiftedLassoPolygon,
             selectedStrokeIDs: {
@@ -2124,10 +2143,13 @@ struct VeritasCanvasPaneView: View {
                 )
             },
             onStartDrawingInteraction: {
-                // Priority 1: a stroke/shape is starting — park the background OCR/indexing queue
-                // so PDFKit + Vision never competes with the Pencil.
                 ocrIndexer.noteWritingActivity()
                 focusPane()
+                if activeTool != .lasso && activeTool != .pan {
+                    if hasLassoSelection { clearLassoSelection() }
+                    selectedTextBoxID = nil
+                    editingTextBoxID = nil
+                }
                 highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
@@ -2368,7 +2390,15 @@ struct VeritasCanvasPaneView: View {
             },
             onSingleFingerTapCanvas: { canvasPt in
                 focusPane()
-                handleFingerSingleTapOnCanvas(at: canvasPt)
+                if currentLassoSelectionSets.count == 1, let id = lassoSelectedShapeIDs.first,
+                   let shape = document.shapes.first(where: { $0.id == id }),
+                   shape.canHoldShapeLabelText, !isKeyObjectAlignmentMode,
+                   inkHistoryLink.canvas?.selectionContains(viewport.canvasToView(canvasPt)) == true {
+                    selectedTextBoxID = nil
+                    editingShapeLabelID = id
+                } else {
+                    handleFingerSingleTapOnCanvas(at: canvasPt)
+                }
             },
             onTapFillShape: { canvasPoint in
                 focusPane()
@@ -4258,14 +4288,10 @@ struct VeritasCanvasPaneView: View {
                                 if pendingTextBoxWordSelect?.boxID == closedID {
                                     pendingTextBoxWordSelect = nil
                                 }
-                                let latestText = document.textBoxes.first(where: { $0.id == closedID })?.text ?? ""
-                                let isEmptyText = latestText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                if isEmptyText {
-                                    document.textBoxes.removeAll { $0.id == closedID }
-                                    UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
-                                    if selectedTextBoxID == closedID { selectedTextBoxID = nil }
-                                    highlightedHitRect = nil
-                                } else if let idx = document.textBoxes.firstIndex(where: { $0.id == closedID }) {
+                                // Selection and editor focus can end in either order.
+                                // activeBoxIDs owns deletion once both have released the box.
+                                if let idx = document.textBoxes.firstIndex(where: { $0.id == closedID }),
+                                   !document.textBoxes[idx].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     scheduleOCRAndSave(pageIndex: document.textBoxes[idx].pageIndex)
                                 }
                             }
@@ -4530,8 +4556,12 @@ struct VeritasCanvasPaneView: View {
     /// shape/tape creation, eraser, laser pointer, ruler, pan, text-box placement) must receive the
     /// drag itself, so its gesture is never intercepted; the `[Move]` handle remains the drag
     /// affordance there. Tap-to-select itself still works under every tool via the canvas tap recognizer.
+    private var activeBoxIDs: Set<UUID> {
+        Set(lassoSelectedTextBoxIDs + [selectedTextBoxID, editingTextBoxID].compactMap { $0 })
+    }
+
     var allowsDirectLassoSelectionDrag: Bool {
-        guard activeTool == .lasso else { return false }
+        guard activeTool != .pan && activeTool != .insertSpace else { return false }
         // While a text box / shape label is being edited, touches must reach the editor instead.
         return editingTextBoxID == nil && editingShapeLabelID == nil
     }
@@ -4691,8 +4721,7 @@ struct VeritasCanvasPaneView: View {
                 // Direct finger/Pencil drag anywhere inside the selection moves the whole selection, so the
                 // user no longer has to grab the tiny [Move] handle. A plain tap is forwarded to the normal
                 // tap-to-select path (Key Object locking, re-selection, …). Corner handles sit above this.
-                // Gated to neutral selection tools so active ink/shape creation is never intercepted.
-                if allowsDirectLassoSelectionDrag {
+                if allowsDirectLassoSelectionDrag && activeTool == .lasso {
                     Color.clear
                         .contentShape(Rectangle())
                         .frame(width: w, height: h)
@@ -4702,7 +4731,14 @@ struct VeritasCanvasPaneView: View {
                         }
                         .onTapGesture(coordinateSpace: .named(paneRole.coordinateSpaceName)) { point in
                             focusPane()
-                            handleFingerSingleTapOnCanvas(at: viewport.viewToCanvas(point))
+                            if currentLassoSelectionSets.count == 1, let id = lassoSelectedShapeIDs.first,
+                               let shape = document.shapes.first(where: { $0.id == id }),
+                               shape.canHoldShapeLabelText, !isKeyObjectAlignmentMode {
+                                selectedTextBoxID = nil
+                                editingShapeLabelID = id
+                            } else {
+                                handleFingerSingleTapOnCanvas(at: viewport.viewToCanvas(point))
+                            }
                         }
                         .simultaneousGesture(
                             LongPressGesture(minimumDuration: 0.48, maximumDistance: 14)
@@ -4720,7 +4756,7 @@ struct VeritasCanvasPaneView: View {
 
                 // Direct dragging already covers the selection. Reserve the
                 // external handle for tools that cannot drag inside the box.
-                if !allowsDirectLassoSelectionDrag {
+                if !allowsDirectLassoSelectionDrag && activeTool != .pan {
                     Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(palette.accentBadgeForeground)
@@ -5867,17 +5903,12 @@ struct VeritasCanvasPaneView: View {
             ZStack(alignment: .topLeading) {
                 Color.clear.allowsHitTesting(false)
                 ZStack {
-                // Keep the "Add text" hint visible only for complete, un-erased shapes.
+                // The selection surface owns taps and drags under this hint.
                 if baseShape.canHoldShapeLabelText, !baseShape.hasShapeLabelText, editingShapeLabelID != baseShape.id {
                     Text("Add text")
                         .font(.system(size: max(0.5, 13 * viewport.zoom)))
                         .foregroundStyle(palette.secondaryText)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            focusPane()
-                            selectedTextBoxID = nil
-                            editingShapeLabelID = baseShape.id
-                        }
+                        .allowsHitTesting(false)
                 }
                 if abs(shift.x) < 1e-4 && abs(shift.y) < 1e-4 {
                     shapeChainDirectionalHandles(shape: baseShape, width: w, height: h)

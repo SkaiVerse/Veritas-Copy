@@ -363,6 +363,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     let activeColor: ColorRGBA
     let activeColorMode: InkColorMode
     let activeBaseWidth: Double
+    let zoomLocked: Bool
     let brushResponse: BrushResponse
     let activeDashPattern: InkDashPattern
     let activeShapeKind: GeometricShapeKind
@@ -374,6 +375,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     let activePointerHasTail: Bool
     let lassoBoxMode: Bool
     let lassoCombineModeIsReplace: Bool
+    let movableSelection: (rect: RectD, angle: Double)?
     let lassoSelectionRect: RectD?
     let lassoSelectionPolygon: [Vec2]
     let selectedStrokeIDs: Set<UUID>
@@ -463,6 +465,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
 
     private func applyConfig(to canvas: InkCanvasView, coordinator: Coordinator) {
         canvas.activeTool = activeTool
+        canvas.zoomLocked = zoomLocked
         canvas.eraserMode = eraserMode
         canvas.eraserRadius = eraserRadius
         canvas.eraserTiltToSize = eraserTiltToSize
@@ -480,6 +483,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.activePointerHasTail = activePointerHasTail
         canvas.lassoBoxMode = lassoBoxMode
         canvas.lassoCombineModeIsReplace = lassoCombineModeIsReplace
+        canvas.movableSelection = movableSelection
         canvas.currentLassoSelectionRect = lassoSelectionRect
         canvas.currentLassoPolygon = lassoSelectionPolygon
         canvas.existingTapes = existingTapes

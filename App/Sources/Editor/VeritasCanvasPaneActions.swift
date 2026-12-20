@@ -2264,6 +2264,15 @@ extension VeritasCanvasPaneView {
     var zoomPillControl: some View {
         HStack(spacing: 4) {
             Button {
+                focusPane()
+                zoomLocked.toggle()
+            } label: {
+                Image(systemName: zoomLocked ? "lock.fill" : "lock.open")
+                    .foregroundStyle(zoomLocked ? palette.accentBlue : palette.pillIcon)
+                    .frame(width: 28, height: 28)
+            }
+            .accessibilityLabel(zoomLocked ? "Unlock zoom" : "Lock zoom")
+            Button {
                 applyZoomPreset(max(0.10, viewport.zoom - 0.25))
             } label: {
                 Image(systemName: "minus")
@@ -2271,6 +2280,7 @@ extension VeritasCanvasPaneView {
                     .foregroundStyle(palette.pillIcon)
                     .frame(width: 28, height: 28)
             }
+            .disabled(zoomLocked)
 
             Menu {
                 if document.layoutMode == .whiteboard {
@@ -2282,7 +2292,7 @@ extension VeritasCanvasPaneView {
                     Divider()
                 }
                 ForEach([0.10, 0.25, 0.50, 0.75, 1.0, 2.0, 3.0, 4.0, 5.0], id: \.self) { z in
-                    Button("\(Int(z * 100))%") { applyZoomPreset(z) }
+                    Button("\(Int(z * 100))%") { applyZoomPreset(z) }.disabled(zoomLocked)
                 }
             } label: {
                 HStack(spacing: 3) {
@@ -2303,6 +2313,7 @@ extension VeritasCanvasPaneView {
                     .foregroundStyle(palette.pillIcon)
                     .frame(width: 28, height: 28)
             }
+            .disabled(zoomLocked)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
@@ -3718,6 +3729,7 @@ extension VeritasCanvasPaneView {
 
 
     func applyZoomPreset(_ z: CGFloat) {
+        guard !zoomLocked else { return }
         let clampedZ = max(0.10, min(10.0, z))
         let screenAnchor = CGPoint(
             x: max(120, containerSize.width) * 0.5,
@@ -3806,7 +3818,7 @@ extension VeritasCanvasPaneView {
             return
         }
         let baseW = CGFloat(document.pages.first?.width ?? 612.0)
-        if !userHasManuallyNavigated && size.width < baseW + 44 {
+        if !zoomLocked && !userHasManuallyNavigated && size.width < baseW + 44 {
             viewport.zoom = max(0.55, (size.width - 40.0) / baseW)
         }
         let cx = centeredOffsetX(for: size.width, zoom: viewport.zoom)
@@ -7904,7 +7916,7 @@ extension VeritasCanvasPaneView {
         animated: Bool = true
     ) {
         let size = overrideSize ?? containerSize
-        let targetZoom = minimumZoom.map { min(10.0, max(viewport.zoom, $0)) } ?? viewport.zoom
+        let targetZoom = zoomLocked ? viewport.zoom : (minimumZoom.map { min(10.0, max(viewport.zoom, $0)) } ?? viewport.zoom)
         let cx = size.width * 0.5 - CGFloat(rect.midX) * targetZoom
         let cy = size.height * 0.45 - CGFloat(rect.midY) * targetZoom
         let targetVP = clampedViewport(
@@ -8918,7 +8930,7 @@ extension VeritasCanvasPaneView {
     }
 
     func jumpToCanvasPin(_ pin: VeritasPinObject, containerSize: CGSize) {
-        let targetZoom = pin.zoomLock ? CGFloat(min(max(pin.savedZoom, 0.25), 5.0)) : viewport.zoom
+        let targetZoom = pin.zoomLock && !zoomLocked ? CGFloat(min(max(pin.savedZoom, 0.25), 5.0)) : viewport.zoom
         let anchorXFrac: CGFloat
         let anchorYFrac: CGFloat
         switch pin.jumpAnchorRaw {
