@@ -2,6 +2,14 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · d5fa348, 40cb07b, 831b916 · overview, floating ink, pins and chains
+
+- Base 8c040e7. User confirmed that ink extending past the page at 12% and floating while navigating are the screenshot issues. Double tap refers to pins on the canvas. Treat the writing within the screenshot as note content. Build 161 logs show a seamless five-page note with 765 strokes, zoom 0.1213 offset (567,333), plus frequent pane updates on a 618-stroke whiteboard. These logs do not measure frame time or prove the exact display failure.
+- PencilKitMotionPreview now uses document crop placement during gestures and below 100% even after release. At rest at 100% or above, batches containing guided Pencil ink use tiles anchored to a document rect. The enclosing view moves with that rect. Tile coverage or scale changes replace the old tile view. The navigation bitmap can be reused across gestures until the drawing changes. NativeInkPreviewLayout exposes that switching rule and NativeInkTests covers the reported viewport and zoom boundaries. SnappedInkRenderer caches Pencil textures in quarter-octave steps. Geometry placement still uses exact viewport scale.
+- CanvasPinsViews places the hit region on the pin before positioning it. Double tap focuses the pane and opens settings, single tap no longer toggles them. Existing drag and outside dismissal remain. VeritasCanvasPaneView.chainNewShapeFrom copies snappedInk to the child and orthogonal connector and preserves the exact width even below 2 pt. Labels, attachments, edge routing and undo are unchanged.
+- Windows checks passed for six Swift syntax trees, whitespace, pin and chain routing and 620 synthetic placement comparisons over 31 logged viewports. 991 sampled zoom positions used 28 texture resolution levels. This is cache-key analysis only. No local Swift toolchain, iPad or frame-time validation. CI should run NativeInkTests. Check 12%, 99–101%, quick pinch reversal, pan then lift, erase and lasso after navigation, both panes, rotation, portrait and landscape reading, and mixed Pencil/marker order. Check double tap, drag and dismiss at low zoom and chain each direction from a thin snapped shape. Watch for a flash on tile replacement and compare lag against build 161. Roll back 831b916, 40cb07b then d5fa348. Unrelated root HANDOVER.md deletion and .gitignore are untouched.
+
+
 ### Pencil-Kit-switch · 858dc98 and edd5cca · missing graphite grain
 
 - Base ac19c09. User clarified that Pencil lines look solid. The 21 Dec diagnostics on whiteboard show Pencil width 8.2, zoom 1.700246920242256, six reference samples, 338 ruler segments indexed and 140 sweep points. Capture succeeded. Logs cannot identify whether actual source particles or later compositing caused the flat appearance.
