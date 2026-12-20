@@ -42,7 +42,9 @@ enum SnappedInkRenderer {
         let bounds = CGRect(x: 0, y: 0, width: box.width / zoom, height: box.height / zoom)
             .insetBy(dx: -margin, dy: -margin)
         let pixels = max(1, bounds.width * bounds.height)
-        let target = max(2, ceil(zoom * layer.environment.displayScale))
+        let graphite = shape.toolKind == .pencil
+        let displayScale = max(1, layer.environment.displayScale)
+        let target = graphite ? zoom * displayScale : max(2, ceil(zoom * displayScale))
         let scale = min(target, 4096 / max(bounds.width, bounds.height), (4_000_000 / pixels).squareRoot())
         guard scale.isFinite, scale > 0 else { return false }
         let destination = box.insetBy(dx: -margin * zoom, dy: -margin * zoom)
@@ -51,6 +53,11 @@ enum SnappedInkRenderer {
         var hash = Hasher()
         hash.combine(shape.id)
         hash.combine(shape.toolKind)
+        if graphite {
+            hash.combine(color)
+            hash.combine(zoom)
+            hash.combine(displayScale)
+        }
         hash.combine(sample)
         hash.combine(width)
         hash.combine(scale)
@@ -70,9 +77,16 @@ enum SnappedInkRenderer {
             }
         }
         let key = String(hash.finalize()) as NSString
-        // Use PencilKit only for coverage. The canvas already resolved the
-        // correct paper color. A second dark-mode conversion can invert it.
+        // Graphite retains its rendered pixels. Other tools continue using
+        // coverage tinted with the editor's resolved paper color.
         func composite(_ image: UIImage, in context: inout GraphicsContext) {
+            if graphite {
+                // Preserve PencilKit's actual color and alpha. Template shading
+                // would replace every graphite particle with the same color.
+                context.draw(Image(uiImage: image).renderingMode(.original).interpolation(.none),
+                             in: destination)
+                return
+            }
             let paint = GraphicsContext.Shading.color(Color(rgba: color))
             // Composite the brush exactly once. A solid underlay fills in
             // pencil grain and adds a second round line through the nib.
@@ -84,7 +98,7 @@ enum SnappedInkRenderer {
             composite(cached, in: &layer)
             return true
         }
-        let template = InkStroke(tool: shape.toolKind, color: .black,
+        let template = InkStroke(tool: shape.toolKind, color: graphite ? color : .black,
                                  baseWidth: shape.strokeWidth, segments: [])
         var strokes: [PKStroke] = []
         var points: [CGPoint] = []
@@ -130,7 +144,27 @@ enum SnappedInkRenderer {
         }
         finish()
         guard !strokes.isEmpty else { return false }
-        let image = PKDrawing(strokes: strokes).image(from: bounds, scale: scale)
+        let image: UIImage
+        if graphite {
+            let projection = CGAffineTransform(scaleX: zoom, y: zoom)
+            let projected = strokes.map { original -> PKStroke in
+                var stroke = original
+                stroke.transform = original.transform.concatenating(projection)
+                return stroke
+            }
+            let drawing = PKDrawing(strokes: projected)
+            let crop = bounds.applying(projection)
+            // Match the light-style writing canvas, including white ink on
+            // dark paper. Use display pixels with the existing raster budget.
+            var rendered: UIImage?
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                rendered = drawing.image(from: crop, scale: scale / zoom)
+            }
+            guard let rendered else { return false }
+            image = rendered
+        } else {
+            image = PKDrawing(strokes: strokes).image(from: bounds, scale: scale)
+        }
         guard let cg = image.cgImage, hasCoverage(cg) else { return false }
         images.setObject(image, forKey: key, cost: cg.bytesPerRow * cg.height)
         composite(image, in: &layer)

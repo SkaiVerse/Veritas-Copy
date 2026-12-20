@@ -536,7 +536,13 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                                                       erasing: presentation == .erasing) {
                 originals.removeAll()
                 if usesDocumentLayer {
-                    preview.install(base: drawing.base, selection: drawing.selection)
+                    // Keep the original stacking order, including markers. Never
+                    // paint a second pencil pass above the same rasterized ink.
+                    let graphite = source.filter { $0.tool == .pencil && $0.nativeInk?.guidedPencil == true }
+                    let selected = display.separateLasso ? renderer.selectedStrokeIDs : Set<UUID>()
+                    preview.install(base: drawing.base, selection: drawing.selection,
+                                    nativeBase: graphite.contains { !selected.contains($0.id) },
+                                    nativeSelection: graphite.contains { selected.contains($0.id) })
                     // An undo, recolor, marker reorder or clipped stroke can
                     // fold the current pen batch into the document image.
                     if !retiredCanvas && (consumed > 0 || !canvas.drawing.strokes.isEmpty) {
@@ -694,9 +700,21 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             let p = input.viewport.viewToCanvas(location)
             return CGPoint(x: p.x, y: p.y)
         }
-        guard var preview = PencilKitStrokeBridge.outline(coordinates, template: input.template,
-                                                         seed: input.guidePreview?.randomSeed) else { return }
-        preview.transform = preview.transform.concatenating(input.viewport.inkTransform)
+        var preview: PKStroke
+        if input.template.tool == .pencil {
+            // Capture runs in view points. Use the same width and positions
+            // for the temporary pencil path until the real path is published.
+            var tool = input.template
+            tool.baseWidth *= Double(input.viewport.zoom)
+            guard let generated = PencilKitStrokeBridge.outline(guidePoints, template: tool,
+                                                                seed: input.guidePreview?.randomSeed) else { return }
+            preview = generated
+        } else {
+            guard let generated = PencilKitStrokeBridge.outline(coordinates, template: input.template,
+                                                                seed: input.guidePreview?.randomSeed) else { return }
+            preview = generated
+            preview.transform = preview.transform.concatenating(input.viewport.inkTransform)
+        }
         if guideView == nil {
             let view = PKCanvasView(frame: canvas.frame)
             view.overrideUserInterfaceStyle = .light
@@ -1197,11 +1215,12 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             return PencilKitStrokeBridge.convert(candidate, viewport: input.viewport, template: template, clip: clip)
         }
         let captured = source.flatMap { convert(input.constrained($0, clip: clip)) }
-        guard let ink = captured ?? convert(preview) else {
+        guard var ink = captured ?? convert(preview) else {
             AppLogManager.shared.log(.warning, category: "CANVAS",
                 "Guide rejected tool=\(template.tool.rawValue) native=\(source?.path.count ?? 0) preview=\(preview?.path.count ?? 0)")
             return false
         }
+        if ink.tool == .pencil { ink.nativeInk?.guidedPencil = true }
         host.commitWritingInk(ink)
         refreshDrawing = true
         let kind = input.rulerUnit == nil ? "compass" : "ruler"
@@ -1376,6 +1395,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         result.id = UUID()
         result.nativeInk = NativeInkPayload(data: PKDrawing(strokes: [path]).dataRepresentation(),
                                             width: payload.width, segments: original.segments)
+        result.nativeInk?.guidedPencil = payload.guidedPencil
         return result
     }
 

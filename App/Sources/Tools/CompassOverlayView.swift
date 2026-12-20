@@ -378,8 +378,9 @@ public struct CompassOverlayView: View {
         if dashPattern == .solid {
             // Archive the same document-space PencilKit stroke the handle displayed.
             guard let native = sweepInk ?? makeSweepInk(),
-                  let ink = PencilKitStrokeBridge.convert(native, viewport: CanvasViewportTransform(),
+                  var ink = PencilKitStrokeBridge.convert(native, viewport: CanvasViewportTransform(),
                                                           template: sweepTemplate) else { return }
+            if ink.tool == .pencil { ink.nativeInk?.guidedPencil = true }
             onCommitArcStroke(ink)
             AppLogManager.shared.log(.info, category: "CANVAS",
                 "Compass sweep PencilKit tool=\(strokeTool.rawValue) width=\(strokeWidth) points=\(native.path.count) page=\(pageIndex)")

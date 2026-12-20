@@ -98,6 +98,16 @@ enum PencilKitStrokeBridge {
         guard zoom.isFinite, zoom > 0 else { return nil }
         let toView = CGAffineTransform(scaleX: zoom, y: zoom)
         let width = CGFloat(template.baseWidth) * zoom
+        // A six-point profile cannot encode all of PencilKit's graphite
+        // texture. Keep the complete generated pencil path when available.
+        if template.tool == .pencil, sample.referenceZoom != nil,
+           let original = generatedGeometry(points.map { $0.applying(toView) }, template: template, zoom: zoom),
+           original.path.count > 1, !original.renderBounds.isEmpty, !original.renderBounds.isInfinite,
+           original.path.contains(where: { $0.opacity > 0 && $0.size.width > 0 && $0.size.height > 0 }) {
+            return PKStroke(ink: original.ink, path: original.path,
+                            transform: original.transform.concatenating(toView.inverted()),
+                            mask: original.mask, randomSeed: sample.seed ?? original.randomSeed)
+        }
         guard sample.profile != nil else {
             // Some narrow tools return no visible points for the short probe.
             // Try the complete path at the same scale as the ruler.
@@ -214,6 +224,7 @@ enum PencilKitStrokeBridge {
         }
         let data = PKDrawing(strokes: [saved]).dataRepresentation()
         result.nativeInk = NativeInkPayload(data: data, width: result.baseWidth, segments: segments)
+        result.nativeInk?.guidedPencil = template.nativeInk?.guidedPencil
         return result
     }
 
