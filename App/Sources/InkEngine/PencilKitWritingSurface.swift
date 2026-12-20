@@ -804,6 +804,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         // Consume the freehand transaction before cancelling its recognizer.
         // Neither cancellation nor a delayed tool-up can insert a second stroke.
         active = false
+        defer { host.finishNativeContact(on: self) }
         gestureID &+= 1
         cancelHold()
         _ = pending.popLast()
@@ -1042,6 +1043,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         rulerReadout.removeFromSuperview()
         cancelHold()
         active = false
+        defer { host?.finishNativeContact(on: self) }
         if erasing {
             eraserFootprint.path = nil
             eraseEnded = true
@@ -1102,6 +1104,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
 
     func flush() {
+        defer { host?.finishNativeContact(on: self) }
         cancelHold()
         if active {
             // Let PencilKit finish/cancel its gesture while the original pane

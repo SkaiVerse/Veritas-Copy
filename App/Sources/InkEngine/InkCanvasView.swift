@@ -348,6 +348,38 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     // Only populated during the synchronous hold-recognition callback.
     var snappedInk: ShapeObject.SnappedInk?
 
+    // Keep the tool that owns a live contact until PencilKit ends it.
+    // The closure captures only tool values, never the editor or document.
+    private var deferredTool: ((InkCanvasView) -> Void)?
+
+    func selectTool(_ tool: ActiveEditorTool, dash: InkDashPattern, eraserChanged: Bool, documentID: UUID,
+                    apply: @escaping (InkCanvasView) -> Void) {
+        let nativeDestination = tool == .eraser ||
+            (dash == .solid && InkToolKind(rawValue: tool.rawValue) != nil)
+        let crossesEraser = (activeTool == .eraser) != (tool == .eraser)
+        if nativeDestination, nativeDocumentID == documentID,
+           let surface = nativeSurface, surface.inputEnabled, surface.active,
+           crossesEraser || (tool == .eraser && eraserChanged) {
+            deferredTool = apply
+            return
+        }
+        deferredTool = nil
+        apply(self)
+    }
+
+    func finishNativeContact(on surface: PencilKitWritingSurface) {
+        guard deferredTool != nil else { return }
+        // Leave the delegate callback before retiring or reconfiguring input.
+        DispatchQueue.main.async { [weak self, weak surface] in
+            guard let self, let surface, self.nativeSurface === surface,
+                  !surface.active, surface.inputEnabled, let id = self.nativeDocumentID,
+                  let apply = self.deferredTool else { return }
+            self.deferredTool = nil
+            apply(self)
+            self.updateWritingSurface(documentID: id)
+        }
+    }
+
     func updateWritingSurface(documentID: UUID) {
         let requested = renderer != nil && layoutMode != .textDocument
         let eligible: Bool
@@ -361,6 +393,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
         let useNative = eligible
         if nativeDocumentID != documentID || !requested {
+            deferredTool = nil
             nativeSurface?.detach(finishing: nativeDocumentID == documentID)
             nativeSurface = nil
         }
@@ -380,7 +413,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         nativeSurface?.metalStrokes(in: strokes) ?? strokes
     }
 
-    func flushNativeInk() { nativeSurface?.flush() }
+    func flushNativeInk() {
+        deferredTool = nil
+        nativeSurface?.flush()
+    }
     func refreshNativeHistory() { nativeSurface?.refreshHistory() }
     func finishPendingErase() {
         nativeSurface?.recoverEndedGesture()

@@ -464,16 +464,24 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     }
 
     private func applyConfig(to canvas: InkCanvasView, coordinator: Coordinator) {
-        canvas.activeTool = activeTool
         canvas.zoomLocked = zoomLocked
-        canvas.eraserMode = eraserMode
-        canvas.eraserRadius = eraserRadius
-        canvas.eraserTiltToSize = eraserTiltToSize
-        canvas.activeColor = activeColor
-        canvas.activeColorMode = activeColorMode
-        canvas.activeBaseWidth = activeBaseWidth
-        canvas.brushResponse = brushResponse
-        canvas.activeDashPattern = activeDashPattern
+        let tool = activeTool
+        let mode = eraserMode, radius = eraserRadius, tilt = eraserTiltToSize
+        let color = activeColor, colorMode = activeColorMode, width = activeBaseWidth
+        let response = brushResponse, dash = activeDashPattern
+        let eraserChanged = canvas.eraserMode != mode || canvas.eraserRadius != radius ||
+            canvas.eraserTiltToSize != tilt
+        canvas.selectTool(tool, dash: dash, eraserChanged: eraserChanged, documentID: document.id) { target in
+            target.activeTool = tool
+            target.eraserMode = mode
+            target.eraserRadius = radius
+            target.eraserTiltToSize = tilt
+            target.activeColor = color
+            target.activeColorMode = colorMode
+            target.activeBaseWidth = width
+            target.brushResponse = response
+            target.activeDashPattern = dash
+        }
         canvas.activeShapeKind = activeShapeKind
         canvas.activeShapeHasStroke = activeShapeHasStroke
         canvas.activeShapeFillColor = activeShapeFillColor
