@@ -370,6 +370,21 @@ final class NativeInkTests: XCTestCase {
         }
     }
 
+    func testOverviewUsesDocumentCropThroughPinchRelease() {
+        let size = CGSize(width: 1210, height: 834)
+        let offset = CGPoint(x: 567, y: 333)
+        let page = CGRect(x: 0, y: 0, width: 612, height: 792)
+        for zoom: CGFloat in [0.1, 0.1213, 0.1337, 0.2988, 0.99, 1, 1.85, 4.22] {
+            let layout = NativeInkPreviewLayout(size: size, offset: offset, zoom: zoom)
+            XCTAssertFalse(layout.usesNativeTiles(moving: true))
+            XCTAssertEqual(layout.usesNativeTiles(moving: false), zoom >= 1)
+            let frame = layout.frame(for: page)
+            XCTAssertEqual(frame.origin, offset)
+            XCTAssertEqual(frame.width, 612 * zoom, accuracy: 0.0001)
+            XCTAssertEqual(frame.height, 792 * zoom, accuracy: 0.0001)
+        }
+    }
+
     func testInkAndPaperShareZoomAcrossPaneSizes() {
         let crop = CGRect(x: -100, y: -60, width: 200, height: 120)
         for zoom: CGFloat in [4, 2, 1, 0.5, 0.125, 0.1, 10] {

@@ -60,7 +60,7 @@ public enum NativeInkPresentation: Equatable, Sendable {
 /// Panning, pinching and dragging never change the stored crop's origin.
 public struct NativeInkPreviewLayout {
     private let origin: CGPoint
-    private let zoom: CGFloat
+    public let zoom: CGFloat
     public let visible: CGRect
 
     public init(size: CGSize, offset: CGPoint, zoom: CGFloat, translation: Vec2 = .zero) {
@@ -72,6 +72,12 @@ public struct NativeInkPreviewLayout {
         let topLeft = CGPoint(x: -startX / zoom, y: -startY / zoom)
         let extent = CGSize(width: size.width / zoom, height: size.height / zoom)
         visible = CGRect(origin: topLeft, size: extent)
+    }
+
+    /// Keep overview ink and moving ink in the same document-space crop as
+    /// the paper. Only use live tiles at rest at actual size or larger.
+    public func usesNativeTiles(moving: Bool) -> Bool {
+        !moving && zoom >= 1
     }
 
     public func frame(for crop: CGRect) -> CGRect {
