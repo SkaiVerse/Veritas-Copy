@@ -379,6 +379,8 @@ public extension InkColorMode {
 /// A native drawing in canvas coordinates and landmarks from its editable twin.
 /// The whole payload is optional so older notes and non-native ink stay valid.
 public struct NativeInkPayload: Codable, Hashable, Sendable {
+    /// Guided graphite should stay on live PencilKit tiles at rest.
+    public var guidedPencil: Bool? = nil
     public let data: Data
     public let width: Double
     public let segmentCount: Int

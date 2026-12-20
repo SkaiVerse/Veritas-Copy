@@ -412,6 +412,10 @@ final class NativeInkTests: XCTestCase {
         ink.nativeInk = try XCTUnwrap(NativeInkPayload(data: Data([1, 2, 3]), width: 3, segments: ink.segments))
         let data = try encoder.encode(ink)
         XCTAssertEqual(try decoder.decode(InkStroke.self, from: data), ink)
+        XCTAssertNil(try decoder.decode(InkStroke.self, from: data).nativeInk?.guidedPencil)
+        ink.nativeInk?.guidedPencil = true
+        let guided = try encoder.encode(ink)
+        XCTAssertEqual(try decoder.decode(InkStroke.self, from: guided), ink)
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         json["nativeInk"] = ["data": "invalid"]
         let fallback = try decoder.decode(InkStroke.self, from: JSONSerialization.data(withJSONObject: json))
