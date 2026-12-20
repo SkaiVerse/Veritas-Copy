@@ -4,7 +4,15 @@
 
 **Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
-### Current work — ProDrafts comparison, neutral input and snap sampling
+### Current work — Ghidra verification of the ProDrafts ink settings
+
+Branch `Pencil-Kit-switch`, starting HEAD `de1bf0c`. Documentation-only follow-up to the user's request for confirmation. See [Ghidra evidence E8–E12](prodrafts-ink-review.md#ghidra-follow-up-on-build-973). The installed Ghidra 12.2 PUBLIC worked headlessly with Java 27. No install, remote upload or app execution. The archive SHA-256 matched the earlier review. The local IPA and unrelated root handover changes remain outside this commit.
+
+**Confirmed.** The ARM64 call chain reaches an active canvas ink setter through tool changes, initialization and settings changes. A guarded copy of the ink behavior receives numeric smoothing values for both stylus and touch. Four levels mean no override or internal values 7, 10 and 12. Pressure has five positions and different Pen radius and Pencil opacity branches. Pen speed suppression has its own capability check. This corrects the previous review's uncertainty about whether writes were actually present.
+
+**Limits and verification.** Ghidra disassembly and independent parsing of function starts, Objective-C dispatch, imports and constants agree. This is static evidence for ProDrafts 5.2.8 build 973. It cannot prove that the device takes the guarded path, that the internal properties remain reliable, or that no other stroke processing occurs. No Swift build or tests were needed for documentation. Prior device checks including split panes, erase persistence and reading mode remain outstanding. Next compare isolated settings on an iPad with the same ink, width, zoom and prediction. Keep undocumented properties out of Veritas. Roll back only this documentation commit with git revert if needed. No application or note data changes.
+
+### Previous work — ProDrafts comparison, neutral input and snap sampling
 
 Branch `Pencil-Kit-switch` from `f71a793`. Local commits `109a054` (routing and distance math with regression tests) and `2405e3e` (surface and style popover). See [the IPA evidence and comparison protocol](prodrafts-ink-review.md) for local evidence E1–E7, hashes, findings, limitations and device tests. No remote push. The user-supplied prodrafts.ipa remains untracked. Do not stage it or the unrelated root handover rename.
 
