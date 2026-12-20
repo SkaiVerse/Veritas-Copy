@@ -1759,17 +1759,22 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     // MARK: - Compass tracing and patterned guide geometry
 
-    // Capture the geometry at contact, so moving the guide later cannot
-    // change a pending compass stroke.
-    func inkGuide(at start: Vec2) -> ((Vec2) -> Vec2)? {
-        // Solid writing uses the actual PKCanvasView ruler. The custom edge
-        // projection remains only in the patterned drawing path.
+    // Freeze both the guide and its measurement unit at contact.
+    func inkGuide(at start: Vec2) -> (project: (Vec2) -> Vec2, unit: RulerUnit?)? {
+        if let edge = matchingRulerEdge(near: start) {
+            let project: (Vec2) -> Vec2 = { p in
+                let delta = p - edge.start
+                return edge.start + edge.dir * (delta.x * edge.dir.x + delta.y * edge.dir.y)
+            }
+            return (project, activeRulerGeometry?.unit)
+        }
         if let circle = matchingCompassRing(near: start) {
-            return { p in
+            let project: (Vec2) -> Vec2 = { p in
                 let angle = atan2(p.y - circle.center.y, p.x - circle.center.x)
                 return Vec2(circle.center.x + cos(angle) * circle.radius,
                             circle.center.y + sin(angle) * circle.radius)
             }
+            return (project, nil)
         }
         return nil
     }

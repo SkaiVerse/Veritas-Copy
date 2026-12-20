@@ -23,6 +23,7 @@ public struct ActiveRulerGeometry: Equatable {
     public var edgeAEnd: Vec2
     public var edgeBStart: Vec2
     public var edgeBEnd: Vec2
+    public var unit: RulerUnit = .cm
     public var snapThresholdCanvas: Double
 
     public init(
@@ -91,6 +92,7 @@ public struct RulerOverlayView: View {
     public static func edgeGeometry(
         center: CGPoint,
         angleDegrees: Double,
+        unit: RulerUnit = .cm,
         viewport: CanvasViewportTransform,
         containerSize: CGSize
     ) -> ActiveRulerGeometry {
@@ -106,17 +108,26 @@ public struct RulerOverlayView: View {
             return viewport.viewToCanvas(CGPoint(x: vx, y: vy))
         }
 
-        return ActiveRulerGeometry(
+        var geometry = ActiveRulerGeometry(
             edgeAStart: viewPoint(localX: -halfLen, localY: -halfH),
             edgeAEnd: viewPoint(localX: halfLen, localY: -halfH),
             edgeBStart: viewPoint(localX: -halfLen, localY: halfH),
             edgeBEnd: viewPoint(localX: halfLen, localY: halfH),
             snapThresholdCanvas: 26.0 / max(Double(viewport.zoom), 0.1)
         )
+        geometry.unit = unit
+        return geometry
     }
 
     private var rulerLength: CGFloat {
         max(containerSize.width, containerSize.height) * 1.8
+    }
+
+    // Keep the rotation handle reachable after a drag, split resize or rotation.
+    private func visibleCenter(_ point: CGPoint, in size: CGSize) -> CGPoint {
+        let inset = min(28, min(size.width, size.height) / 2)
+        return CGPoint(x: min(size.width - inset, max(inset, point.x)),
+                       y: min(size.height - inset, max(inset, point.y)))
     }
 
     private var rulerHeight: CGFloat {
@@ -164,12 +175,17 @@ public struct RulerOverlayView: View {
             .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
             .position(x: containerSize.width * 0.5, y: 128)
+            .zIndex(1)
 
             // 2. Full-span translucent ruler bar (hits outside rotated frame fall cleanly through to InkCanvasView)
             rulerBar
                 .frame(width: rulerLength, height: rulerHeight)
                 .rotationEffect(.degrees(angleDegrees))
                 .position(center)
+        }
+        .onChange(of: containerSize) { _, size in
+            guard size.width > 0, size.height > 0 else { return }
+            center = visibleCenter(center, in: size)
         }
         .alert("Set Ruler Angle", isPresented: $showAngleEditor) {
             TextField("Angle in degrees (e.g. 45)", text: $angleInputText)
@@ -216,9 +232,14 @@ public struct RulerOverlayView: View {
 
             // Graduated millimeter / major tick marks & canvas-scaled numbers along both edges
             Canvas { ctx, size in
-                let minorCanvasPts = unit == .mm ? unit.pointsPerUnit : (unit.pointsPerUnit / 5.0)
-                let minorScreenStep = max(4.5, CGFloat(minorCanvasPts) * viewport.zoom)
-                let majorEvery = (unit == .inch) ? 4 : 5
+                // Thin out graduations at low zoom without stretching the scale.
+                let unitStep = CGFloat(unit.pointsPerUnit) * max(0.1, viewport.zoom)
+                let strideUnits = max(1, Int(ceil(4.5 / unitStep)))
+                let smallUnits = unit == .mm || unit == .pt
+                let divisions = unit == .inch ? 4 : 5
+                let subdivisions = !smallUnits && unitStep >= CGFloat(divisions) * 4.5 ? divisions : 1
+                let majorEvery = smallUnits ? 5 : subdivisions
+                let minorScreenStep = unitStep * CGFloat(strideUnits) / CGFloat(subdivisions)
                 let midX = size.width * 0.5
 
                 // Draw symmetrically outward from center so compass stays at "0"
@@ -240,7 +261,8 @@ public struct RulerOverlayView: View {
                         let majorStepNum = abs(step) / majorEvery
                         let showLabel = minorScreenStep * CGFloat(majorEvery) >= 24.0 || majorStepNum % 5 == 0
                         if showLabel {
-                            let labelStr = "\(majorStepNum)"
+                            let units = smallUnits ? abs(step) : majorStepNum
+                            let labelStr = String(units * strideUnits)
                             let text = Text(labelStr)
                                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                                 .foregroundStyle(Color.white.opacity(0.85))
@@ -261,7 +283,8 @@ public struct RulerOverlayView: View {
                             onInteraction?()
                             if dragStartCenter == nil { dragStartCenter = center }
                             if let start = dragStartCenter {
-                                center = CGPoint(x: start.x + value.translation.width, y: start.y + value.translation.height)
+                                let next = CGPoint(x: start.x + value.translation.width, y: start.y + value.translation.height)
+                                center = visibleCenter(next, in: containerSize)
                             }
                         }
                         .onEnded { _ in dragStartCenter = nil }
