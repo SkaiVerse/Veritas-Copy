@@ -81,25 +81,35 @@ enum PencilKitStrokeBridge {
         return result
     }
 
-    static func archiveRecoveredFragment(_ fragment: InkStroke) -> InkStroke {
+    struct GuideNib {
+        let nominal: Double
+        let zoom: CGFloat
+        let size: CGSize
+        let opacity: CGFloat
+        let secondary: CGFloat
+    }
+
+    static func archiveGuidedStroke(_ fragment: InkStroke, nib: GuideNib?) -> InkStroke {
         var result = fragment
-        let native = reconstructedPath(fragment, creationDate: Date())
+        let native = reconstructedPath(fragment, creationDate: Date(), nib: nib)
         result.nativeInk = NativeInkPayload(data: PKDrawing(strokes: [native]).dataRepresentation(),
                                             width: fragment.baseWidth, segments: fragment.segments)
         return result
     }
 
-    /// Only reconstruct when page clipping or separating masked islands
-    /// makes it unsafe to archive the entire original path.
-    private static func reconstructedPath(_ stroke: InkStroke, creationDate: Date) -> PKStroke {
+    static func reconstructedPath(_ stroke: InkStroke, creationDate: Date, nib: GuideNib? = nil) -> PKStroke {
         let viewport = CanvasViewportTransform()
         var points: [PKStrokePoint] = []
         func add(_ p: Vec2, _ width: Double, _ force: Double, _ altitude: Double, _ azimuth: Double) {
-            let size = max(0.1, CGFloat(width) * viewport.zoom)
+            let diameter = max(0.05, CGFloat(width) * viewport.zoom)
+            let ratio = diameter / max(0.01, CGFloat(stroke.baseWidth))
+            let size = nib.map { CGSize(width: $0.size.width * ratio, height: $0.size.height * ratio) }
+                ?? CGSize(width: diameter, height: diameter)
             let time = Double(points.count) / 120
             points.append(PKStrokePoint(location: viewport.canvasToView(p), timeOffset: time,
-                                        size: CGSize(width: size, height: size), opacity: 1,
-                                        force: CGFloat(force), azimuth: CGFloat(azimuth), altitude: CGFloat(altitude)))
+                                        size: size, opacity: nib?.opacity ?? 1, force: CGFloat(force),
+                                        azimuth: CGFloat(azimuth), altitude: CGFloat(altitude),
+                                        secondaryScale: nib?.secondary ?? 1))
         }
         for s in stroke.segments {
             if points.isEmpty { add(s.p0, s.width0, s.force0, s.altitude0, s.azimuth0) }
@@ -114,7 +124,12 @@ enum PencilKitStrokeBridge {
             }
         }
         let ink = PKInk(inkType(stroke.tool), color: color(stroke.color))
-        return PKStroke(ink: ink, path: PKStrokePath(controlPoints: points, creationDate: creationDate))
+        // Keep the texture stable across preview frames and commit.
+        let seed = stroke.id.uuid.0
+        let bytes = stroke.id.uuid
+        let randomSeed = UInt32(seed) | (UInt32(bytes.1) << 8) | (UInt32(bytes.2) << 16) | (UInt32(bytes.3) << 24)
+        return PKStroke(ink: ink, path: PKStrokePath(controlPoints: points, creationDate: creationDate),
+                        transform: .identity, mask: nil, randomSeed: randomSeed)
     }
 }
 

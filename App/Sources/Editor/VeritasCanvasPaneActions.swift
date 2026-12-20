@@ -3691,6 +3691,7 @@ extension VeritasCanvasPaneView {
             applyInkDelta(delta.inverse)
         }
         syncSessionUndoToCommandBus()
+        inkHistoryLink.canvas?.refreshNativeHistory()
         onShowToast("Undo")
     }
 
@@ -3711,6 +3712,7 @@ extension VeritasCanvasPaneView {
             applyInkDelta(delta)
         }
         syncSessionUndoToCommandBus()
+        inkHistoryLink.canvas?.refreshNativeHistory()
         onShowToast("Redo")
     }
 

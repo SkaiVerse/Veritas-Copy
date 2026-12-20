@@ -2,6 +2,7 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 import Combine
 import MetalKit
+import PencilKit
 import DocumentModel
 import InkEngineMath
 
@@ -338,6 +339,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public let mtkView: MTKView
     public let renderer: MetalInkRenderer?
     public weak var interactionDelegate: InkCanvasInteractionDelegate?
+    private var guidedPreview: PKCanvasView?
     private var nativeSurface: PencilKitWritingSurface?
     private var nativeDocumentID: UUID?
     // The Settings practice pad owns an in-memory index and no note.
@@ -357,7 +359,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         default:
             eligible = false
         }
-        let useNative = eligible && activeRulerGeometry == nil && activeCompassGeometry == nil
+        let useNative = eligible && (activeTool == .eraser || (activeRulerGeometry == nil && activeCompassGeometry == nil))
         if nativeDocumentID != documentID || !requested {
             nativeSurface?.detach(finishing: nativeDocumentID == documentID)
             nativeSurface = nil
@@ -379,9 +381,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     func flushNativeInk() { nativeSurface?.flush() }
+    func refreshNativeHistory() { nativeSurface?.refreshHistory() }
     func finishPendingErase() {
-        guard activeTool == .eraser else { return }
         nativeSurface?.recoverEndedGesture()
+        guard activeTool == .eraser else { return }
         nativeSurface?.finishErase()
     }
 
@@ -392,6 +395,15 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
         interactionDelegate?.canvasDidStartDrawingInteraction()
+    }
+
+    private func commitGuidedStroke(_ stroke: InkStroke) {
+        if stroke.dashPattern == .solid, !stroke.segments.isEmpty,
+           activeRulerGeometry != nil || activeCompassGeometry != nil {
+            commitWritingInk(PencilKitStrokeBridge.archiveGuidedStroke(stroke, nib: nativeSurface?.guideNib(for: stroke)))
+        } else {
+            commitWritingInk(stroke)
+        }
     }
 
     func commitWritingInk(_ ink: InkStroke) {
@@ -482,7 +494,14 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     // Live state
     private weak var activePencilTouch: UITouch?
     private weak var activeFingerDrawTouch: UITouch?
-    private var liveBuilder: LiveInkStrokeBuilder?
+    private var liveBuilder: LiveInkStrokeBuilder? {
+        didSet {
+            if liveBuilder == nil {
+                guidedPreview?.removeFromSuperview()
+                guidedPreview = nil
+            }
+        }
+    }
     private var activeDrawingPageBounds: RectD?
     private var snappedRulerEdge: (start: Vec2, dir: Vec2)?
     private var snappedCompassArc: ActiveCompassGeometry?
@@ -1385,7 +1404,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     )
                 )
             }
-            commitWritingInk(finished)
+            commitGuidedStroke(finished)
 
         case .shapes:
             shapePreviewLayer.path = nil
@@ -1585,7 +1604,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     String(format: "touchesCancelled recovered tool=%@ base=%.2fpt mult(min=%.3fx mean=%.3fx max=%.3fx) segs=%d",
                            finished.tool.rawValue, finished.baseWidth, stats.min, stats.mean, stats.max, finished.segments.count)
                 )
-                interactionDelegate?.canvasDidCommitStroke(finished)
+                commitGuidedStroke(finished)
                 return
             }
         }
@@ -1922,6 +1941,26 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             return
         }
         renderer?.activeStrokePageIndex = builder.pageIndex
+        if builder.dashPattern == .solid, activeRulerGeometry != nil || activeCompassGeometry != nil,
+           let viewport = renderer?.viewport {
+            let snapshot = builder.previewStrokeSnapshot()
+            guard !snapshot.segments.isEmpty else { return }
+            let surface = guidedPreview ?? PKCanvasView(frame: bounds)
+            if guidedPreview == nil {
+                surface.isUserInteractionEnabled = false
+                surface.backgroundColor = .clear
+                surface.isOpaque = false
+                surface.overrideUserInterfaceStyle = .light
+                addSubview(surface)
+                guidedPreview = surface
+            }
+            var path = PencilKitStrokeBridge.reconstructedPath(snapshot, creationDate: Date(),
+                                                                nib: nativeSurface?.guideNib(for: snapshot))
+            path.transform = viewport.inkTransform
+            surface.drawing = PKDrawing(strokes: [path])
+            renderer?.activeStrokeSnapshot = nil
+            return
+        }
         renderer?.activeStrokeSnapshot = (
             tool: builder.tool,
             dash: builder.dashPattern,

@@ -4,6 +4,7 @@ import PDFKit
 import UniformTypeIdentifiers
 import DocumentModel
 import InkEngineMath
+import PencilKit
 import SearchCore
 
 public enum LibrarySidebarDestination: Hashable {
@@ -3525,7 +3526,7 @@ final class ThumbnailCancellationFlag: @unchecked Sendable {
 /// backfill. The drawing itself stays on `CachedNoteThumbnailView`.
 enum VeritasLibraryThumbnailRenderer {
     /// Bump when the thumbnail drawing code changes so cached PNGs invalidate.
-    static let renderVersion = 2
+    static let renderVersion = 3
 
     static func cacheKey(for card: NoteCardSummary, contentMatchesTheme: Bool) -> String {
         let modMs = Int64((card.modifiedAt.timeIntervalSince1970 * 1000.0).rounded())
@@ -3882,9 +3883,36 @@ struct CachedNoteThumbnailView: View {
         }
     }
 
-    /// Full-canvas overview for Infinite Canvas notes: union-fits every element
-    /// (strokes, shapes, images, stickers, embeds, text boxes, tapes, imported
-    /// PDF pages) and draws it zoomed out like a canvas minimap.
+    // Keep the saved path, nib and partial-erase mask. Render one bounded
+    // thumbnail-sized batch rather than one document-sized bitmap per stroke.
+    nonisolated static func drawNativeThumbnail(_ strokes: [InkStroke], size: CGSize,
+        origin: CGPoint, scale: Double, dark: Bool, themed: Bool, pdf: Bool) -> Set<UUID> {
+        var ids = Set<UUID>()
+        var paths = [PKStroke]()
+        let placement = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: origin.x, ty: origin.y)
+        for stroke in strokes {
+            guard stroke.dashPattern == .solid, let payload = stroke.nativeInk,
+                  let edit = NativeInkPlacement(payload, segments: stroke.segments),
+                  let drawing = try? PKDrawing(data: payload.data), drawing.strokes.count == 1,
+                  var path = drawing.strokes.first else { continue }
+            let transform = CGAffineTransform(a: edit.a, b: edit.b, c: edit.c, d: edit.d, tx: edit.tx, ty: edit.ty)
+            path.transform = path.transform.concatenating(transform).concatenating(placement)
+            let color = stroke.displayColor(isDarkPaper: dark, contentMatchesTheme: themed,
+                                            isNativeDarkPaper: dark, isPDFPage: pdf)
+            path.ink = PKInk(path.ink.inkType, color: UIColor(rgba: color))
+            paths.append(path)
+            ids.insert(stroke.id)
+        }
+        if !paths.isEmpty {
+            let rect = CGRect(origin: .zero, size: size)
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                PKDrawing(strokes: paths).image(from: rect, scale: 2).draw(in: rect)
+            }
+        }
+        return ids
+    }
+
+    /// Full-canvas overview for Infinite Canvas notes.
     nonisolated static func drawWhiteboardOverview(
         doc: VeritasDocument,
         cg: CGContext,
@@ -4053,7 +4081,10 @@ struct CachedNoteThumbnailView: View {
         // 8. Ink strokes (prefix cap keeps huge whiteboards responsive).
         cg.setLineCap(.round)
         cg.setLineJoin(.round)
-        for s in doc.strokes.prefix(900) {
+        let visibleInk = Array(doc.strokes.prefix(900))
+        let nativeIDs = drawNativeThumbnail(visibleInk, size: size, origin: pt(Vec2(0, 0)),
+            scale: scale, dark: isPaperDark, themed: contentMatchesTheme, pdf: false)
+        for s in visibleInk where !nativeIDs.contains(s.id) {
             let col = s.displayColor(
                 isDarkPaper: isPaperDark,
                 contentMatchesTheme: contentMatchesTheme,
@@ -4284,7 +4315,10 @@ struct CachedNoteThumbnailView: View {
             guard !pageStrokes.isEmpty else { return }
             cg.setLineCap(.round)
             cg.setLineJoin(.round)
-            for s in pageStrokes {
+            let nativeIDs = drawNativeThumbnail(pageStrokes, size: size,
+                origin: CGPoint(x: -originX * scale, y: -originY * scale),
+                scale: scale, dark: isPaperDark, themed: contentMatchesTheme, pdf: hasPDF0)
+            for s in pageStrokes where !nativeIDs.contains(s.id) {
                 let col = s.displayColor(
                     isDarkPaper: isPaperDark,
                     contentMatchesTheme: contentMatchesTheme,

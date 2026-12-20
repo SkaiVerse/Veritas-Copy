@@ -163,10 +163,16 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
     private var pending: [Pending] = []
     private var consumed = 0
-    private let liveInput = LivePencilInput(frame: .zero)
-    private var liveBase: [PKStroke] = []
     private var lastResponseLog: String?
     private var lastNativeLog: String?
+    private var nibSamples: [InkToolKind: PencilKitStrokeBridge.GuideNib] = [:]
+
+    func guideNib(for stroke: InkStroke) -> PencilKitStrokeBridge.GuideNib? {
+        guard let sample = nibSamples[stroke.tool], sample.nominal == stroke.baseWidth,
+              sample.zoom == host?.renderer?.viewport.zoom else { return nil }
+        return sample
+    }
+
     private var cancelled = false
     private var needsConfiguration = false
     private struct ToolConfiguration: Equatable {
@@ -190,31 +196,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         clipView.addSubview(preview)
         setupInput()
         clipView.addSubview(canvas)
-        liveInput.isHidden = true
-        liveInput.isMultipleTouchEnabled = true
-        liveInput.begin = { [weak self] in
-            guard let self, !self.active, self.inputEnabled, self.presentation == .writing,
-                  let tool = self.canvas.tool as? PKInkingTool else { return nil }
-            self.canvasViewDidBeginUsingTool(self.canvas)
-            guard self.active else { return nil }
-            self.liveInput.selectNib(for: self.style, width: tool.width)
-            self.liveBase = self.canvas.drawing.strokes
-            return tool
-        }
-        liveInput.publish = { [weak self] stroke, point in
-            guard let self, self.active, !self.erasing else { return }
-            self.sampleHold(point)
-            self.applying = true
-            self.canvas.drawing = PKDrawing(strokes: self.liveBase + [stroke])
-            self.applying = false
-        }
-        liveInput.end = { [weak self] in
-            guard let self, self.active else { return }
-            self.liveBase.removeAll()
-            self.canvasViewDidEndUsingTool(self.canvas)
-            self.commitAvailable()
-        }
-        clipView.addSubview(liveInput)
         eraserFootprint.fillColor = UIColor.systemGray.withAlphaComponent(0.10).cgColor
         eraserFootprint.strokeColor = UIColor.systemGray.cgColor
         eraserFootprint.zPosition = 2
@@ -276,9 +257,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let switching = inputEnabled && (!enabled || erasing != wantsEraser ||
             (erasing ? eraseMode != host.eraserMode : style.rawValue != host.activeTool.rawValue))
         let started = CACurrentMediaTime()
-        let changingInput = enabled && !wantsEraser && !retiredCanvas && presentation == .writing &&
-            host.brushResponse.usesLiveInput(monoline: host.activeTool == .pen) != !liveInput.isHidden
-        if switching || changingInput {
+        if switching {
             flush()
         }
         inputEnabled = enabled
@@ -386,16 +365,15 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guard !retiredCanvas else { return }
         revealInput()
         clearErasePreview()
-        liveInput.resetStroke()
-        liveInput.isHidden = true
-        liveBase.removeAll()
         retiredCanvas = true
         gestureID &+= 1
         canvas.isUserInteractionEnabled = false
         canvas.alpha = 0
         // The projected canvas may still publish an old bitmap edit.
         // Detach its delegate before enabling the next writing surface.
-        if preservingUnpublished || presentation == .erasing {
+        // A clear on a reused canvas can leave its old screen-space tiles
+        // visible after an undo or viewport change. Retire the actual view.
+        if preservingUnpublished || presentation == .erasing || consumed > 0 || !canvas.drawing.strokes.isEmpty {
             canvas.delegate = nil
             canvas.drawingGestureRecognizer.removeTarget(self, action: #selector(trackMotion(_:)))
             canvas.removeGestureRecognizer(objectObserver)
@@ -404,9 +382,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             setupInput()
             canvas.alpha = 0
             canvas.isUserInteractionEnabled = false
-            clipView.insertSubview(canvas, belowSubview: liveInput)
-        } else if !canvas.drawing.strokes.isEmpty {
-            replaceDrawing(PKDrawing())
+            clipView.addSubview(canvas)
         }
         consumed = 0
     }
@@ -422,6 +398,10 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
 
     func viewportDidChange() {
+        UIView.performWithoutAnimation { updateProjection() }
+    }
+
+    private func updateProjection() {
         guard let host, let renderer = host.renderer else { return }
         let size = host.bounds.size
         guard size.width > 0, size.height > 0 else { return }
@@ -471,6 +451,17 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         lastTranslation = display.separateLasso ? renderer.selectedStrokeTranslation : .zero
         preview.update(viewport: renderer.viewport, translation: lastTranslation,
                        navigating: host.isActivelyNavigating)
+    }
+
+    func refreshHistory() {
+        refreshDrawing = true
+        bufferedArea = .null
+        guard !active, pending.isEmpty else { return }
+        if presentation == .erasing {
+            retireInput()
+            prepareInput()
+        }
+        synchronizeDrawing()
     }
 
     private func synchronizeDrawing() {
@@ -564,15 +555,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             return
         }
         needsConfiguration = false
-        liveInput.frame = clipView.bounds
-        liveInput.pencilOnly = host.settings.fingerPansOnly
-        liveInput.response = host.brushResponse
-        liveInput.isHidden = presentation != .writing || !host.brushResponse.usesLiveInput(monoline: host.activeTool == .pen)
         let zoom = renderer.viewport.zoom
         let configuration = ToolConfiguration(tool: host.activeTool, color: host.activeColor,
             width: host.activeBaseWidth, zoom: zoom, pencilOnly: host.settings.fingerPansOnly,
             mode: host.eraserMode, radius: host.eraserRadius, tilt: host.eraserTiltToSize,
-            response: presentation == .writing && host.activeTool != .eraser && !host.brushResponse.liveControls
+            response: presentation == .writing && host.activeTool != .eraser
                 ? host.brushResponse : nil)
         guard configuration != appliedTool else { return }
         let previousResponse = appliedTool?.response
@@ -752,7 +739,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guard active, !cancelled, !erasing, !retiredCanvas, let host, let input = pending.last,
               let delegate = host.interactionDelegate, let start = holdPoints.first else { return }
         let gesture = canvas.drawingGestureRecognizer
-        let touching = (liveInput.contact ?? objectObserver.pencil).map { $0.phase == .moved || $0.phase == .stationary || $0.phase == .began }
+        let touching = (objectObserver.pencil).map { $0.phase == .moved || $0.phase == .stationary || $0.phase == .began }
         guard touching ?? (gesture.state == .began || gesture.state == .changed) else { return }
         let remaining = holdDelay - (CACurrentMediaTime() - lastMotion)
         if remaining > 0 {
@@ -773,7 +760,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             ink.baseWidth = profile.width
             host.snappedInk = profile.ink
             source = "profile"
-        } else if let touch = liveInput.contact ?? objectObserver.pencil {
+        } else if let touch = objectObserver.pencil {
             var sampled = ShapeObject.SnappedInk(force: Double(touch.force),
                 altitude: Double(touch.altitudeAngle), azimuth: Double(touch.azimuthAngle(in: canvas)))
             let distance = StrokeDistanceMap(holdPoints)
@@ -787,10 +774,13 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 let peak = marks.map { $0.opacity }.max() ?? 1
                 if ink.tool == .pencil { ink.color.a = min(ink.color.a, peak) }
                 let force = sampled.force, altitude = sampled.altitude, azimuth = sampled.azimuth
+                let nib = guideNib(for: template)
+                let aspect = nib.map { Double($0.size.height / $0.size.width) } ?? 1
                 sampled.profile = marks.map { mark in
                     let ratio = min(3, max(0.1, mark.width / width))
-                    return ShapeObject.SnappedInk.Nib(width: ratio, height: ratio, opacity: mark.opacity / peak,
-                        force: force, altitude: altitude, azimuth: azimuth)
+                    return ShapeObject.SnappedInk.Nib(width: ratio, height: ratio * aspect, opacity: mark.opacity / peak,
+                        force: force, altitude: altitude, azimuth: azimuth,
+                        secondaryScale: Double(nib?.secondary ?? 1))
                 }
                 source = "live"
             }
@@ -851,7 +841,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     func recoverEndedGesture() {
         guard inputEnabled, active, !retiredCanvas else { return }
         let gesture = canvas.drawingGestureRecognizer
-        if let touch = liveInput.contact ?? objectObserver.pencil {
+        if let touch = objectObserver.pencil {
             guard touch.window == nil || touch.phase == .ended || touch.phase == .cancelled else { return }
             cancelled = cancelled || touch.phase == .cancelled
         } else if gesture.numberOfTouches > 0 && (gesture.state == .began || gesture.state == .changed) {
@@ -1067,11 +1057,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     func flush() {
         cancelHold()
-        if liveInput.contact != nil {
-            liveInput.resetStroke()
-            liveBase.removeAll()
-            active = false
-        }
         if active {
             // Let PencilKit finish/cancel its gesture while the original pane
             // and its delegate are still available.
@@ -1151,20 +1136,27 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             consumed += 1
             let input = pending.removeFirst()
             let response = input.response
-            let customInput = response.usesLiveInput(monoline: input.template.tool == .pen)
-            let summary = response.liveControls
-                ? "Ink \(input.template.tool.rawValue) speed=\(response.speedWidth) pressure=\(response.pressure) smoothing=\(response.stabilization) live=\(customInput)"
-                : "Ink \(input.template.tool.rawValue) nativeSpeed=\(response.nativeSpeedWidth) pressureStep=\(response.nativePressureStep) smoothingStep=\(response.nativeSmoothingStep) live=false"
+            let summary = "Ink \(input.template.tool.rawValue) nativeSpeed=\(response.nativeSpeedWidth) pressureStep=\(response.nativePressureStep) smoothingStep=\(response.nativeSmoothingStep) live=false"
             if summary != lastResponseLog {
                 lastResponseLog = summary
                 AppLogManager.shared.log(.info, category: "CANVAS", summary)
             }
             let native = strokes[index]
-            if !customInput {
-                let limits = native.ink.inkType.validWidthRange
-                let nominal = CGFloat(input.template.baseWidth) * input.viewport.zoom
-                liveInput.observeNative(native, kind: input.template.tool,
-                    nominal: min(limits.upperBound, max(limits.lowerBound, nominal)))
+            // A tool's nominal size is not its PKStrokePoint diameter. Use a
+            // real middle-of-stroke sample for constrained paths at this zoom.
+            if native.path.count >= 8, input.viewport.zoom > 0 {
+                let stride = CGFloat(native.path.count - 1) / 10
+                let points: [PKStrokePoint] = (1...9).map { i in
+                    native.path.interpolatedPoint(at: stride * CGFloat(i))
+                }.sorted { $0.size.width < $1.size.width }
+                let point = points[4]
+                let scale = hypot(native.transform.a, native.transform.b) / input.viewport.zoom
+                if point.size.width > 0, point.size.height > 0, point.opacity > 0 {
+                    nibSamples[input.template.tool] = PencilKitStrokeBridge.GuideNib(
+                        nominal: input.template.baseWidth, zoom: input.viewport.zoom,
+                        size: CGSize(width: point.size.width * scale, height: point.size.height * scale),
+                        opacity: point.opacity, secondary: point.secondaryScale)
+                }
             }
             guard let first = native.path.first else { refreshDrawing = true; continue }
             let start = input.viewport.viewToCanvas(first.location.applying(native.transform))
@@ -1239,12 +1231,21 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     !gone.contains($0.id) && index.stroke(for: $0.id) == $0
                 }
                 if !eraseSamples.isEmpty {
-                    let edit = SpatialStrokeIndex.replayErase(originals: live + added, samples: eraseSamples,
-                                                              whole: eraseMode == .whole)
+                    let candidates = live + added
+                    // Only request hit IDs. Partial survivors are masked below,
+                    // so avoid recursively splitting and discarding the cubics.
+                    let edit = SpatialStrokeIndex.replayErase(originals: candidates, samples: eraseSamples,
+                                                              whole: true)
                     let cut = Set(edit.removedStrokeIDs)
                     removed += live.map(\.id).filter { cut.contains($0) }
                     added.removeAll { cut.contains($0.id) }
-                    added += edit.replacementStrokes.map(PencilKitStrokeBridge.archiveRecoveredFragment)
+                    if eraseMode == .partial {
+                        // Geometry establishes hits only. Do not turn a broad
+                        // nib into an all-or-nothing centerline deletion.
+                        for stroke in (candidates) where cut.contains(stroke.id) {
+                            if let survivor = maskedSurvivor(stroke) { added.append(survivor) }
+                        }
+                    }
                     recovered = !cut.isEmpty
                 }
             }
@@ -1275,6 +1276,54 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         }
         clearErasePreview()
         if needsConfiguration { configure() }
+    }
+
+    // Restrict the visible region in the original PKStroke coordinate space.
+    // Keep the complete spline and seed, including prior cuts, for later edits.
+    private func maskedSurvivor(_ original: InkStroke) -> InkStroke? {
+        guard let payload = original.nativeInk,
+              let edit = NativeInkPlacement(payload, segments: original.segments),
+              var path = (try? PKDrawing(data: payload.data))?.strokes.first else { return original }
+        let placement = CGAffineTransform(a: edit.a, b: edit.b, c: edit.c, d: edit.d, tx: edit.tx, ty: edit.ty)
+        let transform = path.transform.concatenating(placement)
+        let scale = hypot(transform.a, transform.b)
+        guard scale > 0 else { return original }
+        let inverse = transform.inverted()
+        let local = path.renderBounds.applying(path.transform.inverted()).insetBy(dx: -1, dy: -1)
+        var mask = path.mask?.cgPath ?? CGPath(rect: local, transform: nil)
+        var last: CGPoint?
+        let sweep = CGMutablePath()
+        for sample in eraseSamples {
+            let p = CGPoint(x: sample.point.x, y: sample.point.y).applying(inverse)
+            let radius = CGFloat(sample.radius) / scale
+            let start = last ?? p
+            last = p
+            let rect = CGRect(origin: p, size: .zero).union(CGRect(origin: start, size: .zero))
+                .insetBy(dx: -radius, dy: -radius)
+            guard rect.intersects(local) else { continue }
+            if start == p {
+                sweep.addEllipse(in: rect)
+            } else {
+                let line = CGMutablePath()
+                line.move(to: start)
+                line.addLine(to: p)
+                sweep.addPath(line.copy(strokingWithWidth: radius * 2, lineCap: .round,
+                                        lineJoin: .round, miterLimit: 1))
+            }
+        }
+        guard !sweep.isEmpty else { return original }
+        mask = mask.subtracting(sweep)
+        guard !mask.isEmpty else { return nil }
+        // The replacement payload's landmarks describe today's geometry.
+        // Bake in the previous lasso placement exactly once.
+        path = PKStroke(ink: path.ink, path: path.path, transform: transform,
+                        mask: UIBezierPath(cgPath: mask), randomSeed: path.randomSeed)
+        guard !path.renderBounds.isEmpty else { return nil }
+        var result = original
+        result.id = UUID()
+        result.nativeInk = NativeInkPayload(data: PKDrawing(strokes: [path]).dataRepresentation(),
+                                            width: payload.width, segments: original.segments)
+        return result
     }
 
     private func collectErase(removed: inout [UUID], added: inout [InkStroke]) {
@@ -1339,21 +1388,22 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                    before.path.last?.location == pieces[0].path.last?.location { continue }
                 var replacements: [InkStroke] = []
                 for piece in pieces {
-                    let ranges = piece.maskedPathRanges
-                    if ranges.isEmpty, let fragment = PencilKitStrokeBridge.convert(
-                        piece, viewport: eraseViewport, template: original) {
+                    // Preserve all islands as one native masked stroke. Splitting
+                    // and rebuilding the spline loses its nib, taper and seed.
+                    if let fragment = PencilKitStrokeBridge.convert(piece, viewport: eraseViewport, template: original) {
                         replacements.append(fragment)
-                    }
-                    for interval in ranges {
-                        if let fragment = PencilKitStrokeBridge.convert(piece, viewport: eraseViewport,
-                                                                      template: original, range: interval) {
-                            replacements.append(fragment)
-                        }
                     }
                 }
                 // A shallow bite can leave visible ink without a surviving centerline.
                 guard !replacements.isEmpty else { continue }
                 added.append(contentsOf: replacements)
+            } else if eraseMode == .partial, !eraseSamples.isEmpty {
+                // A missing callback piece is not proof that a whole stroke
+                // was covered by the sample sweep.
+                if let survivor = maskedSurvivor(original) {
+                    if survivor.id == original.id { continue }
+                    added.append(survivor)
+                }
             }
             removed.append(original.id)
         }

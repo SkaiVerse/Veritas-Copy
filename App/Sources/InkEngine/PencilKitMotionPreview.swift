@@ -18,7 +18,9 @@ final class PencilKitMotionPreview: UIView {
             drawing = next
             inkBounds = next.strokes.isEmpty ? .null : next.bounds.insetBy(dx: -2, dy: -2)
             region = .null
-            view.image = nil
+            // Keep the previous image until position installs the replacement
+            // in the same transaction. Empty drawings must clear immediately.
+            if next.strokes.isEmpty { view.image = nil; view.isHidden = true }
         }
 
         func position(_ layout: NativeInkPreviewLayout, displayScale: CGFloat, moving: Bool) {
@@ -40,6 +42,7 @@ final class PencilKitMotionPreview: UIView {
                     AppLogManager.shared.log(.warning, category: "PERF",
                         "PencilKit image took \(Int(elapsed * 1000))ms, strokes=\(drawing.strokes.count) moving=\(moving)")
                 }
+                view.layer.removeAllAnimations()
                 view.image = image
                 region = crop
                 resolution = requested

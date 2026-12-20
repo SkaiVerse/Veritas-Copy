@@ -41,8 +41,10 @@ enum SnappedInkRenderer {
         let margin = width * max(2, min(8, CGFloat(peak))) + 2
         let bounds = CGRect(x: 0, y: 0, width: box.width / zoom, height: box.height / zoom)
             .insetBy(dx: -margin, dy: -margin)
-        let scale = min(2, 1536 / max(bounds.width, bounds.height))
-        guard scale >= 0.25 else { return false }
+        let pixels = max(1, bounds.width * bounds.height)
+        let target = max(2, ceil(zoom * layer.environment.displayScale))
+        let scale = min(target, 4096 / max(bounds.width, bounds.height), (4_000_000 / pixels).squareRoot())
+        guard scale.isFinite, scale > 0 else { return false }
         let destination = box.insetBy(dx: -margin * zoom, dy: -margin * zoom)
         // Include control points so a reshaped arrow with identical bounds
         // cannot reuse a previous outline.
@@ -51,6 +53,7 @@ enum SnappedInkRenderer {
         hash.combine(shape.toolKind)
         hash.combine(sample)
         hash.combine(width)
+        hash.combine(scale)
         func local(_ p: CGPoint) -> CGPoint {
             CGPoint(x: (p.x - box.minX) / zoom, y: (p.y - box.minY) / zoom)
         }

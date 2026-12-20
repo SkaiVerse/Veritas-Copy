@@ -59,7 +59,11 @@ final class PencilKitDisplay {
             decoded[item.id] = (item.payload.data, original)
         }
         stroke.transform = stroke.transform.concatenating(item.transform)
-        stroke.ink = PKInk(PencilKitStrokeBridge.inkType(item.tool), color: PencilKitStrokeBridge.color(item.color))
+        let type = PencilKitStrokeBridge.inkType(item.tool)
+        let color = PencilKitStrokeBridge.color(item.color)
+        if stroke.ink.inkType != type || !stroke.ink.color.isEqual(color) {
+            stroke.ink = PKInk(type, color: color)
+        }
         if item.width != item.payload.width && item.payload.width > 0 {
             let factor = CGFloat(item.width / item.payload.width)
             let points = stroke.path.map { point in
