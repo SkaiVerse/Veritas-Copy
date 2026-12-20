@@ -213,6 +213,8 @@ final class NativeInkTests: XCTestCase {
         shape.snappedInk = ShapeObject.SnappedInk(force: 0.75, altitude: 0.51, azimuth: 1.2)
         let legacy = try JSONEncoder().encode(shape)
         XCTAssertNil(try JSONDecoder().decode(ShapeObject.self, from: legacy).snappedInk?.profile)
+        XCTAssertNil(try JSONDecoder().decode(ShapeObject.self, from: legacy).snappedInk?.referenceZoom)
+        shape.snappedInk?.referenceZoom = 2.99
         shape.snappedInk?.seed = 123
         shape.snappedInk?.profile = [.init(width: 1, height: 0.6, opacity: 0.5, force: 0.8,
                                            altitude: 0.8, azimuth: 0.1, secondaryScale: 0.9)]

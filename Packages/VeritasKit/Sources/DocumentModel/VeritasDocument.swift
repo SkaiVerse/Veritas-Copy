@@ -686,6 +686,9 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
                 self.secondaryScale = secondaryScale
             }
         }
+        /// View scale at which PencilKit generated this nib. Older profiles
+        /// were authored directly in document coordinates.
+        public var referenceZoom: Double?
         public var profile: [Nib]?
         public var seed: UInt32?
         public var force: Double
