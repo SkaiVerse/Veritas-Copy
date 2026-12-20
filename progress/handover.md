@@ -2,6 +2,14 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · 858dc98 and edd5cca · missing graphite grain
+
+- Base ac19c09. User clarified that Pencil lines look solid. The 21 Dec diagnostics on whiteboard show Pencil width 8.2, zoom 1.700246920242256, six reference samples, 338 ruler segments indexed and 140 sweep points. Capture succeeded. Logs cannot identify whether actual source particles or later compositing caused the flat appearance.
+- Ruler and compass tracing commits plus orange sweeps mark new Pencil payloads with optional guidedPencil. Old payloads decode with nil and are not reclassified. Both partial erase routes carry the flag. PencilKitMotionPreview uses a passive PKCanvasView at rest for a visible batch containing marked Pencil, with document strokes projected to view coordinates. Mixed tools in that batch share this view for z-order. Movement and erasing retain the bitmap path. Look for Guided Pencil display using PencilKit tiles. Freehand capture and brush settings unchanged.
+- Temporary Pencil guides now use screen points and zoomed width. New reference-based Pencil snaps and sweeps request the entire generated PencilKit path at authoring scale, retaining the previous profile if generation fails or rendering is off the main thread. No stylus pressure enters generated shapes. SnappedInkRenderer caches by resolved Pencil color and scale and uses full-color original images in the light canvas trait at display resolution within the raster budget. Other brushes keep existing coverage compositing.
+- Syntax trees for seven edited Swift files, Git whitespace, routing checks and 864 numerical projection cases passed. Extended NativeInkTests for optional flag round trips. No Swift compiler or iPad runtime on this host. Run CI and compare new Pencil lines at 8.2 and 170% against freehand, during drag, lift, navigation and reopening. Check dark and light paper, snap seams, full circles, lasso, eraser and marker order, undo and split panes. Monitor sweep latency and native tile handoff flicker. If still solid compare the generated path opacity and size with captured Pencil at matching width before changing the renderer again. Revert edd5cca then 858dc98. Root HANDOVER.md deletion and untracked .gitignore are unrelated.
+
+
 ### Pencil-Kit-switch · ef96f98 and 7258925 · orange Compass sweep and Hold to Snap only
 
 - Base 1563db6. User wants the ruler's brush appearance independent of physical pressure. Ruler and traced compass still capture handwriting. The orange sweep and new solid snaps share a generated PencilKit reference. They do not capture or reuse any prior handwriting. Matching a particular pressure or tilt variation on the ruler cannot be assumed.
