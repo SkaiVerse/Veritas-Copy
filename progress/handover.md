@@ -2,6 +2,14 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · ced73e4 · restore Veritas ruler and guide capture
+
+- Supersedes 42b301d for ruler and Pencil tracing on the compass ring. The user wants the original ruler UI and PencilKit brush output. Native ruler visibility was tied to a PKCanvasView that is replaced on navigation. The focused pane now owns RulerOverlayView again for solid ink too. The Apple ruler is no longer enabled. Keep the existing angle, unit selector, center control, reset and dismiss UI. Keep the handle in bounds on drag and pane size changes.
+- RulerOverlayView supplies the selected unit with its edge geometry. Markings thin out as needed without changing the unit scale. PencilKitWritingSurface shows a noninteractive length label outside the active edge while writing. It measures endpoint separation in document points divided by the selected unit scale. InkCanvasView captures the edge or ring at contact. Ruler takes precedence if both guides overlap.
+- Ruler and compass tracing project PencilKit control positions while retaining captured ink, nib size, timing, opacity, force, angles, secondary scale and seed. A generated preview is used until a native path is available and as fallback if the projection is unusable. Preview and final pressure can differ. Look for Guide commit ruler captured or compass captured, or preview when capture failed. The orange pivot drag still uses the generated PencilKit sweep because it records handle positions without a native drawing gesture. Hold to Snap, ordinary freehand and erasing were outside this change.
+- All four Swift syntax trees and whitespace passed. 3,360 numerical checks compared marks with length labels in four units, seven zoom levels and six orientations. Source checks covered overlay activation and retained attributes. No iPad runtime or Swift compiler here. Run CI then test pan, pinch, rotate, both edges, reverse drags, single taps, rapid consecutive marks, all units, both split panes, resize and reopen. Compare ring vs orange handle and inspect the preview on lift. Revert ced73e4 for source rollback. Root HANDOVER.md deletion and untracked .gitignore predate these edits.
+
+
 ### Pencil-Kit-switch · 42b301d · native ruler, sweep handle, compass tracing and new snap outlines
 
 - Supersedes fe0fa30 for solid guides. Recording 12-21-2026 00-54-32 shows a native-looking ruler first, Veritas straightedge next, then the locked orange pivot sweep at roughly 37–60 seconds. The 19:22:37 UTC log confirms one indexed Pencil guide path with 280 segments. The sweep handle ran through CompassOverlayView directly, bypassing every previous guide correction. Its old preview used a plain SwiftUI stroke and committed cubics without a native payload.
