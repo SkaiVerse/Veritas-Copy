@@ -2,6 +2,14 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · 6354a43 · contact timing for native eraser switches
+
+- Base d039bac. User requested comparison with ProDrafts and adoption only if scoped. REA server and CLI unavailable. Inspected local prodrafts.ipa build 973, Payload/Prodrafts.app/Prodrafts via Mach-O Objective-C metadata, chained imports and ARM64 disassembly using temporary Capstone. Offsets below are executable file offsets. Static evidence only. No code copied.
+- CanvasView setTool at 0x37f430 cancels flood fill, calls objc_msgSendSuper2 with setTool: at 0x37f470 (superclass PKCanvasView), calls ink adjustment helper 0x1358e4 and updates allowed touches. No direct setDrawing: there. PenBoxToolPicker tap at 0x1f66a0 dispatches to 0x1f6490 which consults last non-eraser, previous tool, restored eraser and sets the selected picker tool. At 0x1f93c4 picker changes update history and notify observers. Squeeze hold at 0x1f5b54 records the restore tool. At 0x1f5c24 updateSqueezeToolBetweenContacts returns when activeToolCanvases.count is nonzero. The temporary tool helper at 0x1f5ae8 tracks pending changes before setting picker selection. This does not prove every switch uses a contact gate, absence of another rendering layer, or flicker-free behavior.
+- Veritas retains d039bac's independent eraser copy for masks, IDs, late callbacks and undo. Idle mode changes already set the tool in place. A live switch previously flushed the gesture by disabling the recognizer. CanvasEditorSharedHelpers now submits native tool values to InkCanvasView.selectTool. While a native contact is active, changes across the eraser boundary and eraser mode, radius or tilt edits wait. The latest request replaces the previous one. Normal tool-up, hold commit and forced flush schedule a main-queue recheck of surface identity and activity. Switching back or leaving the pane clears the queued request. Non-native destinations and document changes retain their immediate paths. No new picker or gesture binding.
+- Windows checks passed for three Swift syntax trees, whitespace, contact exit sites and 192 simulated gating combinations. No Swift SDK, live ProDrafts or iPad comparison. Run CI and check pen to eraser and back during contact, partial to whole, tilt toggling, quick reversal, squeeze and tap, undo/redo after delayed erasure, split panes and close while touching. Idle-switch flicker remains unverified. Revert 6354a43 for this change. Root HANDOVER.md deletion and untracked .gitignore unrelated.
+
+
 ### Pencil-Kit-switch · 32970fd and f42a766 · fixed pin size and ink display handoff
 
 - Base 86c25b2. 04-15-30 video shows a pin while navigating. The user explicitly wants constant screen size. Build 162 diagnostics include a 765-stroke, five-page note, frequent viewport updates and eraser history operations. These do not independently prove why a frame flickers.
