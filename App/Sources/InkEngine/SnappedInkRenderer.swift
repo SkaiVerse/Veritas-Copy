@@ -44,7 +44,10 @@ enum SnappedInkRenderer {
         let pixels = max(1, bounds.width * bounds.height)
         let graphite = shape.toolKind == .pencil
         let displayScale = max(1, layer.environment.displayScale)
-        let target = graphite ? zoom * displayScale : max(2, ceil(zoom * displayScale))
+        // Cache graphite at quarter-octave resolution steps during a pinch.
+        // Only texture resolution is rounded. Placement uses the exact zoom.
+        let textureZoom = graphite ? CGFloat(pow(2.0, ceil(log2(Double(zoom)) * 4) / 4)) : zoom
+        let target = graphite ? textureZoom * displayScale : max(2, ceil(zoom * displayScale))
         let scale = min(target, 4096 / max(bounds.width, bounds.height), (4_000_000 / pixels).squareRoot())
         guard scale.isFinite, scale > 0 else { return false }
         let destination = box.insetBy(dx: -margin * zoom, dy: -margin * zoom)
@@ -55,7 +58,7 @@ enum SnappedInkRenderer {
         hash.combine(shape.toolKind)
         if graphite {
             hash.combine(color)
-            hash.combine(zoom)
+            hash.combine(textureZoom)
             hash.combine(displayScale)
         }
         hash.combine(sample)
@@ -146,7 +149,7 @@ enum SnappedInkRenderer {
         guard !strokes.isEmpty else { return false }
         let image: UIImage
         if graphite {
-            let projection = CGAffineTransform(scaleX: zoom, y: zoom)
+            let projection = CGAffineTransform(scaleX: textureZoom, y: textureZoom)
             let projected = strokes.map { original -> PKStroke in
                 var stroke = original
                 stroke.transform = original.transform.concatenating(projection)
@@ -158,7 +161,7 @@ enum SnappedInkRenderer {
             // dark paper. Use display pixels with the existing raster budget.
             var rendered: UIImage?
             UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-                rendered = drawing.image(from: crop, scale: scale / zoom)
+                rendered = drawing.image(from: crop, scale: scale / textureZoom)
             }
             guard let rendered else { return false }
             image = rendered
