@@ -2,6 +2,14 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · ef96f98 and 7258925 · orange Compass sweep and Hold to Snap only
+
+- Base 1563db6. User wants the ruler's brush appearance independent of physical pressure. Ruler and traced compass still capture handwriting. The orange sweep and new solid snaps share a generated PencilKit reference. They do not capture or reuse any prior handwriting. Matching a particular pressure or tilt variation on the ruler cannot be assumed.
+- PencilKitStrokeBridge.geometryReference requests the six-point straight probe at the ruler's zoomed, clamped tool width. StrokeDistanceMap samples its path by distance. The stored profile contains relative nib dimensions, generated opacity, force, altitude, azimuth, secondary scale and a separate texture seed. User pressure and recognition geometry never enter this probe. referenceStroke fits the profile to each subpath at authoring zoom and applies an inverse transform for document placement. A missing or unusable probe retries the complete outline at that zoom. CANVAS Geometry reference logs tool, nominal width, zoom and samples. Zero samples identifies fallback.
+- CompassOverlayView freezes a reference and creation date per locked sweep. The preview and commit use the same stroke. PencilKitWritingSurface handles both snap recognition routes and SnappedInkRenderer uses the same reference renderer. Optional SnappedInk.referenceZoom preserves scale through saves. Legacy shapes default to the previous document-scale rendering. NativeInkTests extends the metadata round-trip check. No edit to the freehand converter, ruler UI, actual ruler or ring capture, dashed paths or eraser.
+- Git whitespace and six Swift syntax trees passed. 1,800 independent width/zoom/resize calculations and targeted source checks passed. Windows has no Swift SDK. Run CI including NativeInkTests. On iPad compare new 16 pt Pencil arcs and snaps against ruler strokes on the same page at 100%, 147% and 299%. Vary physical pressure and check preview/lift, short sweeps, full circles, closed seams, resize, reopen, dark paper and both panes. Repeat with 0.5 Monoline, Pen, Fountain and highlighter. Check the log for fallback. Actual visual parity and performance remain unverified. Roll back 7258925 then ef96f98. Leave unrelated root HANDOVER.md deletion and untracked .gitignore alone.
+
+
 ### Pencil-Kit-switch · ced73e4 · restore Veritas ruler and guide capture
 
 - Supersedes 42b301d for ruler and Pencil tracing on the compass ring. The user wants the original ruler UI and PencilKit brush output. Native ruler visibility was tied to a PKCanvasView that is replaced on navigation. The focused pane now owns RulerOverlayView again for solid ink too. The Apple ruler is no longer enabled. Keep the existing angle, unit selector, center control, reset and dismiss UI. Keep the handle in bounds on drag and pane size changes.
