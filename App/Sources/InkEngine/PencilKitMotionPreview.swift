@@ -7,13 +7,21 @@ import InkEngineMath
 /// it holds only the current batch of screen-space strokes.
 @MainActor
 final class PencilKitMotionPreview: UIView {
-    @MainActor private final class Patch {
-        let view = UIImageView()
+    @MainActor private final class Patch: NSObject, PKCanvasViewDelegate {
+        let view = UIView()
+        private let bitmap = UIImageView()
+
+        override init() {
+            super.init()
+            view.isUserInteractionEnabled = false
+            view.addSubview(bitmap)
+        }
         private var tiles: PKCanvasView?
         private var tileRegion = CGRect.null
         private var tileScale: CGFloat = 0
         private var useTiles = false
-        private var dirty = true
+        private var tilesReady = false
+        private var wantsTiles = false
         var drawing = PKDrawing()
         private var cachedImage: UIImage?
         var region = CGRect.null
@@ -22,19 +30,37 @@ final class PencilKitMotionPreview: UIView {
 
         func replace(_ next: PKDrawing, native: Bool) {
             useTiles = native && !next.strokes.isEmpty
-            dirty = true
-            if !useTiles {
-                tiles?.removeFromSuperview()
-                tiles = nil
-                tileRegion = .null
-            }
+            // A late render callback must never expose older ink after an
+            // erase, undo or document replacement.
+            discardTiles()
             cachedImage = nil
             drawing = next
             inkBounds = next.strokes.isEmpty ? .null : next.bounds.insetBy(dx: -2, dy: -2)
             region = .null
             // Keep the previous image until position installs the replacement
             // in the same transaction. Empty drawings must clear immediately.
-            if next.strokes.isEmpty { view.image = nil; view.isHidden = true }
+            if next.strokes.isEmpty { bitmap.image = nil; view.isHidden = true }
+        }
+
+        private func discardTiles() {
+            tiles?.delegate = nil
+            tiles?.removeFromSuperview()
+            tiles = nil
+            tilesReady = false
+            tileRegion = .null
+        }
+
+        func canvasViewDidFinishRendering(_ canvasView: PKCanvasView) {
+            guard canvasView === tiles, !canvasView.drawing.strokes.isEmpty else { return }
+            tilesReady = true
+            if wantsTiles { revealTiles(canvasView) }
+        }
+
+        private func revealTiles(_ canvas: PKCanvasView) {
+            UIView.performWithoutAnimation {
+                canvas.alpha = 1
+                bitmap.isHidden = true
+            }
         }
 
         // PKDrawing.image is a useful navigation cache, but a scaled bitmap
@@ -45,28 +71,26 @@ final class PencilKitMotionPreview: UIView {
             guard scale.isFinite, scale > 0 else { return }
             // The tile view belongs to a document rect, not the entire screen.
             // Moving the rect moves its ink even if PencilKit reuses cached tiles.
-            let replace = tiles == nil || !tileRegion.contains(needed) || tileScale != scale
-            if replace {
-                tiles?.removeFromSuperview()
-                tileRegion = needed
-                tileScale = scale
-                let size = layout.frame(for: tileRegion).size
-                let canvas = PKCanvasView(frame: CGRect(origin: .zero, size: size))
-                canvas.isUserInteractionEnabled = false
-                canvas.isScrollEnabled = false
-                canvas.contentInsetAdjustmentBehavior = .never
-                canvas.overrideUserInterfaceStyle = .light
-                canvas.backgroundColor = .clear
-                canvas.isOpaque = false
-                view.addSubview(canvas)
-                tiles = canvas
-                canvas.contentSize = size
+            if let canvas = tiles, tileRegion.contains(needed), tileScale == scale {
+                canvas.frame = layout.frame(for: tileRegion)
+                if tilesReady { revealTiles(canvas) }
+                return
             }
-            guard let canvas = tiles else { return }
-            view.frame = layout.frame(for: tileRegion)
-            view.isHidden = false
-            canvas.isHidden = false
-            guard dirty || replace else { return }
+            discardTiles()
+            tileRegion = needed
+            tileScale = scale
+            let canvas = PKCanvasView(frame: layout.frame(for: tileRegion))
+            canvas.isUserInteractionEnabled = false
+            canvas.isScrollEnabled = false
+            canvas.contentInsetAdjustmentBehavior = .never
+            canvas.overrideUserInterfaceStyle = .light
+            canvas.backgroundColor = .clear
+            canvas.isOpaque = false
+            canvas.alpha = 0
+            canvas.contentSize = canvas.bounds.size
+            tiles = canvas
+            view.addSubview(canvas)
+            canvas.delegate = self
             let projection = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
                 tx: -tileRegion.minX * scale, ty: -tileRegion.minY * scale)
             canvas.drawing = PKDrawing(strokes: drawing.strokes.map { original in
@@ -74,19 +98,26 @@ final class PencilKitMotionPreview: UIView {
                 projected.transform = original.transform.concatenating(projection)
                 return projected
             })
-            dirty = false
         }
 
         func position(_ layout: NativeInkPreviewLayout, displayScale: CGFloat, moving: Bool) {
             let visible = layout.visible
             let needed = visible.intersection(inkBounds)
-            guard !needed.isNull, !needed.isEmpty else { view.isHidden = true; return }
-            if useTiles && layout.usesNativeTiles(moving: moving) {
-                view.image = nil
+            wantsTiles = useTiles && layout.usesNativeTiles(moving: moving)
+            guard !needed.isNull, !needed.isEmpty else {
+                wantsTiles = false
+                view.isHidden = true
+                return
+            }
+            view.frame = layout.frame(for: visible)
+            view.isHidden = false
+            if wantsTiles && tilesReady && tileRegion.contains(needed) && tileScale == layout.zoom {
                 showTiles(layout, needed: needed)
                 return
             }
-            tiles?.isHidden = true
+            // Keep one visible copy throughout the handoff. Use the exact
+            // same crop during motion and while a new tile set is pending.
+            tiles?.alpha = 0
             // Bound both the captured area and the pixel dimensions. A long
             // whiteboard stroke must never allocate a document-sized image.
             let padded = visible.insetBy(dx: -visible.width * 0.25, dy: -visible.height * 0.25)
@@ -107,9 +138,10 @@ final class PencilKitMotionPreview: UIView {
                 region = crop
                 resolution = requested
             }
-            if view.image !== cachedImage { view.image = cachedImage }
-            view.frame = layout.frame(for: region)
-            view.isHidden = false
+            if bitmap.image !== cachedImage { bitmap.image = cachedImage }
+            bitmap.frame = layout.frame(for: region)
+            bitmap.isHidden = false
+            if wantsTiles { showTiles(layout, needed: needed) }
         }
     }
 

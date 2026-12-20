@@ -19,6 +19,10 @@ final class PencilKitDisplay {
     var drawingViewport = CanvasViewportTransform()
     var separateLasso = false
     private var entries: [Entry] = []
+    // A live pen batch or in-progress whole erase can differ from the
+    // installed document layer even when the stroke IDs are unchanged.
+    private var previewMatchesEntries = false
+    func invalidatePreview() { previewMatchesEntries = false }
     private var nextEraseKey: TimeInterval = 1
     func isPastProjection(_ date: Date, firstCurrent: Date?) -> Bool {
         let value = date.timeIntervalSinceReferenceDate
@@ -38,7 +42,6 @@ final class PencilKitDisplay {
         let translation = selected && !separateLasso ? renderer.selectedStrokeTranslation : .zero
         let transform = CGAffineTransform(a: CGFloat(edit.a), b: CGFloat(edit.b), c: CGFloat(edit.c), d: CGFloat(edit.d),
                                           tx: CGFloat(edit.tx + translation.x), ty: CGFloat(edit.ty + translation.y))
-            .concatenating(drawingViewport.inkTransform)
         var color = s.displayColor(isDarkPaper: renderer.isDarkPaper, contentMatchesTheme: renderer.contentMatchesTheme,
                                    isPDFPage: renderer.pdfPageIndices.contains(s.pageIndex))
         if let play = renderer.audioPlaybackHighlightTime, let time = s.audioOffsetSeconds, time > play + 0.15 {
@@ -80,20 +83,26 @@ final class PencilKitDisplay {
     /// Register a live stroke already on the PKCanvasView. No redraw on lift.
     func adopted(_ s: InkStroke, renderer: MetalInkRenderer) {
         guard let item = entry(s, renderer: renderer) else { return }
+        invalidatePreview()
         entries.append(item)
         ids.insert(s.id)
     }
 
     func drawingIfChanged(_ strokes: [InkStroke], renderer: MetalInkRenderer, force: Bool,
-                          erasing: Bool) -> (base: PKDrawing?, selection: PKDrawing?)? {
+                          erasing: Bool) -> (base: PKDrawing?, selection: PKDrawing?,
+                                             eraseInput: PKDrawing?, installPreview: Bool)? {
         var next = strokes.compactMap { entry($0, renderer: renderer) }
         if next.contains(where: { $0.tool == .highlighter }) {
             let markers = next.filter { $0.tool == .highlighter }
             let pens = next.filter { $0.tool != .highlighter }
             next = renderer.isHighlighterBehindText ? markers + pens : pens + markers
         }
-        guard force || next != entries else { return nil }
-        let reuseBase = !force && separateLasso && !erasing &&
+        let unchanged = next == entries
+        guard force || !unchanged else { return nil }
+        let installPreview = !unchanged || !previewMatchesEntries
+        var eraseInput: [PKStroke] = []
+        if !installPreview && !erasing { return (nil, nil, nil, false) }
+        let reuseBase = previewMatchesEntries && !force && separateLasso && !erasing &&
             next.lazy.filter { !$0.movesWithLasso }.elementsEqual(entries.lazy.filter { !$0.movesWithLasso })
         var drawing: [PKStroke] = []
         var selection: [PKStroke] = []
@@ -105,23 +114,30 @@ final class PencilKitDisplay {
                 ids.insert(item.id)
                 continue
             }
-            guard var stroke = render(item) else { continue }
+            guard let stroke = render(item) else { continue }
             if erasing {
+                var projected = stroke
+                projected.transform = stroke.transform.concatenating(drawingViewport.inkTransform)
                 // Pasted copies may share a date. Assign distinct identities once
                 // per visible drawing, before the gesture recognizer starts.
                 // A late piece from the previous projection must not share
                 // a key with an unrelated stroke at the same array offset.
                 let key = Date(timeIntervalSinceReferenceDate: nextEraseKey)
                 nextEraseKey += 1
-                stroke.path = PKStrokePath(controlPoints: Array(stroke.path), creationDate: key)
+                projected.path = PKStrokePath(controlPoints: Array(stroke.path), creationDate: key)
+                eraseInput.append(projected)
             }
             entries.append(item)
             ids.insert(item.id)
+            guard installPreview else { continue }
             if item.movesWithLasso { selection.append(stroke) }
             else { drawing.append(stroke) }
         }
         decoded = decoded.filter { ids.contains($0.key) }
-        return (reuseBase ? nil : PKDrawing(strokes: drawing), selection.isEmpty ? nil : PKDrawing(strokes: selection))
+        previewMatchesEntries = true
+        return (reuseBase || !installPreview ? nil : PKDrawing(strokes: drawing),
+                selection.isEmpty ? nil : PKDrawing(strokes: selection),
+                erasing ? PKDrawing(strokes: eraseInput) : nil, installPreview)
     }
 
 }

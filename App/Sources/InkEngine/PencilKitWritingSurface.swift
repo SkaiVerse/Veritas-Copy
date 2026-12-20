@@ -373,6 +373,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     // The editable PencilKit tiles supply input. Keep a single visible ink
     // layer across erase, navigation and history, independent of tile timing.
     private func stageProjection(_ drawing: PKDrawing) {
+        display.invalidatePreview()
         UIView.performWithoutAnimation {
             let viewport = display.drawingViewport
             let inverse = viewport.inkTransform.inverted()
@@ -535,7 +536,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             if let drawing = display.drawingIfChanged(source, renderer: renderer, force: refreshDrawing,
                                                       erasing: presentation == .erasing) {
                 originals.removeAll()
-                if usesDocumentLayer {
+                if drawing.installPreview {
                     // Keep the original stacking order, including markers. Never
                     // paint a second pencil pass above the same rasterized ink.
                     let graphite = source.filter { $0.tool == .pencil && $0.nativeInk?.guidedPencil == true }
@@ -543,16 +544,20 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     preview.install(base: drawing.base, selection: drawing.selection,
                                     nativeBase: graphite.contains { !selected.contains($0.id) },
                                     nativeSelection: graphite.contains { selected.contains($0.id) })
+                }
+                if usesDocumentLayer {
                     // An undo, recolor, marker reorder or clipped stroke can
                     // fold the current pen batch into the document image.
                     if !retiredCanvas && (consumed > 0 || !canvas.drawing.strokes.isEmpty) {
                         retireInput()
                         if presentation == .writing { prepareInput() }
                     }
-                } else if let base = drawing.base {
-                    if !active { stageProjection(base) }
-                    recordErasePaths(base)
-                    replaceDrawing(base)
+                } else if let input = drawing.eraseInput {
+                    // The eraser edits a hidden screen-space copy. The visible
+                    // drawing stays in the same document coordinates as writing.
+                    preview.update(viewport: viewport, translation: .zero, navigating: false)
+                    recordErasePaths(input)
+                    replaceDrawing(input)
                 }
             }
             refreshDrawing = false
