@@ -16,6 +16,14 @@ public struct BrushResponse: Codable, Equatable, Sendable {
     public var stabilization = 0.0
     public var speedWidth = true
     public var liveControls = false
+    // Separate from the custom point sampler's continuous controls. Step zero
+    // leaves Apple's response alone, including its built-in pressure curve.
+    public var nativeSmoothingStep = 0
+    public var nativePressureStep = 0
+    public var nativeSpeedWidth = true
+    public var hasNativeAdjustment: Bool {
+        nativeSmoothingStep != 0 || nativePressureStep != 0 || !nativeSpeedWidth
+    }
     public init() {}
 
     /// Showing the controls should not change the standard nib. Only
@@ -34,6 +42,9 @@ public struct BrushResponse: Codable, Equatable, Sendable {
         stabilization = min(1, max(0, try c.decodeIfPresent(Double.self, forKey: .stabilization) ?? 0))
         speedWidth = try c.decodeIfPresent(Bool.self, forKey: .speedWidth) ?? true
         liveControls = try c.decodeIfPresent(Bool.self, forKey: .liveControls) ?? false
+        nativeSmoothingStep = min(3, max(0, try c.decodeIfPresent(Int.self, forKey: .nativeSmoothingStep) ?? 0))
+        nativePressureStep = min(4, max(0, try c.decodeIfPresent(Int.self, forKey: .nativePressureStep) ?? 0))
+        nativeSpeedWidth = try c.decodeIfPresent(Bool.self, forKey: .nativeSpeedWidth) ?? true
     }
 
     public struct Sample {

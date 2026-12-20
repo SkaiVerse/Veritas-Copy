@@ -40,6 +40,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Veritas
+        SWIFT_OBJC_BRIDGING_HEADER: App/Sources/InkEngine/VeritasInkBridge.h
         PRODUCT_BUNDLE_IDENTIFIER: com.veritas.notes
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Veritas.entitlements

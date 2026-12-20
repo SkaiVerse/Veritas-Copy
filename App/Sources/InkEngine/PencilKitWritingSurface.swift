@@ -166,6 +166,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private let liveInput = LivePencilInput(frame: .zero)
     private var liveBase: [PKStroke] = []
     private var lastResponseLog: String?
+    private var lastNativeLog: String?
     private var cancelled = false
     private var needsConfiguration = false
     private struct ToolConfiguration: Equatable {
@@ -177,6 +178,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let mode: EraserMode
         let radius: Double
         let tilt: Bool
+        let response: BrushResponse?
     }
     private var appliedTool: ToolConfiguration?
 
@@ -222,6 +224,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     private func setupInput() {
         appliedTool = nil
+        lastNativeLog = nil
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.overrideUserInterfaceStyle = .light
@@ -568,8 +571,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let zoom = renderer.viewport.zoom
         let configuration = ToolConfiguration(tool: host.activeTool, color: host.activeColor,
             width: host.activeBaseWidth, zoom: zoom, pencilOnly: host.settings.fingerPansOnly,
-            mode: host.eraserMode, radius: host.eraserRadius, tilt: host.eraserTiltToSize)
+            mode: host.eraserMode, radius: host.eraserRadius, tilt: host.eraserTiltToSize,
+            response: presentation == .writing && host.activeTool != .eraser && !host.brushResponse.liveControls
+                ? host.brushResponse : nil)
         guard configuration != appliedTool else { return }
+        let previousResponse = appliedTool?.response
         eraserFootprint.path = nil
         appliedTool = configuration
         canvas.parentHandlesHover = host.activeTool == .eraser && host.eraserMode == .partial && host.eraserTiltToSize
@@ -595,6 +601,19 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             let limits = type.validWidthRange
             canvas.tool = PKInkingTool(type, color: PencilKitStrokeBridge.color(host.activeColor),
                                        width: min(limits.upperBound, max(limits.lowerBound, width)))
+            // Equal public tools can leave the prior inner ink installed. Explicitly
+            // restore it on reset or when switching to the custom point sampler.
+            let response = configuration.response ?? BrushResponse()
+            guard type != .marker, response.hasNativeAdjustment || previousResponse?.hasNativeAdjustment == true else { return }
+            let pressure = type == .pen || type == .pencil ? response.nativePressureStep : 0
+            let flatten = type == .pen && !response.nativeSpeedWidth
+            let complete = VeritasApplyNativeInk(canvas, response.nativeSmoothingStep, pressure, flatten, type == .pencil)
+            let status = complete ? "configured" : "unavailable or partial"
+            let message = "Native ink \(status) for \(kind.rawValue) smoothing=\(response.nativeSmoothingStep) pressure=\(pressure) flatten=\(flatten)"
+            if lastNativeLog != message {
+                lastNativeLog = message
+                AppLogManager.shared.log(complete ? .info : .warning, category: "CANVAS", message)
+            }
         }
     }
 
@@ -1133,7 +1152,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             let input = pending.removeFirst()
             let response = input.response
             let customInput = response.usesLiveInput(monoline: input.template.tool == .pen)
-            let summary = "Ink \(input.template.tool.rawValue) speed=\(response.speedWidth) pressure=\(response.pressure) smoothing=\(response.stabilization) live=\(customInput)"
+            let summary = response.liveControls
+                ? "Ink \(input.template.tool.rawValue) speed=\(response.speedWidth) pressure=\(response.pressure) smoothing=\(response.stabilization) live=\(customInput)"
+                : "Ink \(input.template.tool.rawValue) nativeSpeed=\(response.nativeSpeedWidth) pressureStep=\(response.nativePressureStep) smoothingStep=\(response.nativeSmoothingStep) live=false"
             if summary != lastResponseLog {
                 lastResponseLog = summary
                 AppLogManager.shared.log(.info, category: "CANVAS", summary)

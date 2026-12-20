@@ -2576,7 +2576,7 @@ private struct NativeInkControls: View {
             }
             Text("Width")
             BrushWidthSlider(value: $width, range: Double(range.lowerBound)...Double(range.upperBound), label: "Width")
-            Toggle("Live controls", isOn: $response.liveControls)
+            Toggle(type == .marker ? "Live controls" : "Custom point input", isOn: $response.liveControls)
             if response.liveControls {
                 if type != .monoline {
                     Toggle("Width follows speed", isOn: $response.speedWidth)
@@ -2587,12 +2587,32 @@ private struct NativeInkControls: View {
                      ? "PencilKit renders custom points as you write. The nib can feel different from Apple’s standard brush."
                      : "Using Apple’s standard brush at these settings. Changes take effect on the next stroke.")
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else {
+            } else if type == .marker {
                 Text("Apple’s standard brush. Turn on Live controls for custom pressure and stabilization.")
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                nativeSteps("Stabilization", selection: $response.nativeSmoothingStep, maximum: 3)
+                if type == .pen || type == .pencil {
+                    nativeSteps(type == .pencil ? "Pressure · darkness" : "Pressure · width",
+                                selection: $response.nativePressureStep, maximum: 4)
+                }
+                if type == .pen {
+                    Toggle("Width follows speed", isOn: $response.nativeSpeedWidth)
+                }
+                Text("0 keeps PencilKit’s standard response. Native adjustments depend on iPadOS support.")
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .font(.subheadline)
+    }
+
+    private func nativeSteps(_ title: String, selection: Binding<Int>, maximum: Int) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+            Picker(title, selection: selection) {
+                ForEach(0...maximum, id: \.self) { step in Text(String(step)).tag(step) }
+            }.pickerStyle(.segmented)
+        }
     }
 }
 

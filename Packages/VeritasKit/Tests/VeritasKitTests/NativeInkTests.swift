@@ -5,6 +5,25 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testNativeStepsAreIndependentOfSavedCustomInput() throws {
+        let decoder = JSONDecoder()
+        let old = Data(#"{"liveControls":true,"pressure":0.25,"speedWidth":false}"#.utf8)
+        var brush = try decoder.decode(BrushResponse.self, from: old)
+        XCTAssertFalse(brush.hasNativeAdjustment)
+        XCTAssertTrue(brush.usesLiveInput(monoline: false))
+        brush.liveControls = false
+        brush.nativeSmoothingStep = 3
+        brush.nativePressureStep = 4
+        brush.nativeSpeedWidth = false
+        XCTAssertTrue(brush.hasNativeAdjustment)
+        XCTAssertFalse(brush.usesLiveInput(monoline: false))
+        XCTAssertEqual(try decoder.decode(BrushResponse.self, from: JSONEncoder().encode(brush)), brush)
+        let malformed = Data(#"{"nativeSmoothingStep":99,"nativePressureStep":-1}"#.utf8)
+        let clamped = try decoder.decode(BrushResponse.self, from: malformed)
+        XCTAssertEqual(clamped.nativeSmoothingStep, 3)
+        XCTAssertEqual(clamped.nativePressureStep, 0)
+    }
+
     func testNativeSpeedCorrectionKeepsTaperedTipsAndReversals() {
         let x = [0.0, 1, 3, 6, 10, 16, 24, 27, 28, 27, 24, 16, 10, 6, 3, 1, 0]
         let samples = x.indices.map { i in
