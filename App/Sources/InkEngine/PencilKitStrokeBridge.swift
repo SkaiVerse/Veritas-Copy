@@ -22,8 +22,48 @@ enum PencilKitStrokeBridge {
         return stroke
     }
 
-    // Both sweep and snap geometry are already in document space. Do not
-    // clamp the width a second time at display zoom or import stylus pressure.
+    // A fixed straight path gives both geometry tools a native brush sample
+    // without importing the user's gesture force, speed, or tilt.
+    static func geometryReference(template: InkStroke, zoom: CGFloat) -> ShapeObject.SnappedInk {
+        var style = ShapeObject.SnappedInk()
+        style.seed = UInt32.random(in: .min ... .max)
+        guard zoom.isFinite, zoom > 0, template.baseWidth.isFinite, template.baseWidth > 0 else { return style }
+        style.referenceZoom = Double(zoom)
+        defer {
+            let count = style.profile?.count ?? 0
+            AppLogManager.shared.log(.info, category: "CANVAS",
+                "Geometry reference tool=\(template.tool.rawValue) width=\(template.baseWidth) zoom=\(zoom) samples=\(count)")
+        }
+        guard let source = generatedGeometry(referencePoints, template: template, zoom: zoom),
+              source.path.count > 1 else { return style }
+        let path = source.path
+        let distance = StrokeDistanceMap(path.map {
+            Vec2(Double($0.location.x), Double($0.location.y))
+        })
+        let scale = hypot(source.transform.a, source.transform.b) / zoom / CGFloat(template.baseWidth)
+        guard scale.isFinite, scale > 0 else { return style }
+        var profile: [ShapeObject.SnappedInk.Nib] = []
+        for index in 0..<path.count {
+            let fraction = Double(index) / Double(path.count - 1)
+            let p = path.interpolatedPoint(at: CGFloat(distance.index(at: fraction)))
+            guard p.size.width > 0, p.size.height > 0, p.opacity > 0,
+                  [p.size.width, p.size.height, p.opacity, p.force, p.altitude, p.azimuth,
+                   p.secondaryScale].allSatisfy({ $0.isFinite }) else { continue }
+            profile.append(.init(width: Double(p.size.width * scale), height: Double(p.size.height * scale),
+                                 opacity: Double(p.opacity), force: Double(p.force),
+                                 altitude: Double(p.altitude), azimuth: Double(p.azimuth),
+                                 secondaryScale: Double(p.secondaryScale)))
+        }
+        guard let first = profile.first else { return style }
+        if profile.count == 1 { profile.append(first) }
+        style.profile = profile
+        style.seed = source.randomSeed
+        return style
+    }
+
+    private static let referencePoints = [0, 2, 4, 6, 8, 10].map { CGPoint(x: CGFloat($0), y: 0) }
+
+    // Guide preview and fallback for systems without the reference generator.
     static func outline(_ points: [CGPoint], template: InkStroke, seed: UInt32? = nil) -> PKStroke? {
         func stable(_ stroke: PKStroke) -> PKStroke {
             guard let seed else { return stroke }
@@ -47,6 +87,58 @@ enum PencilKitStrokeBridge {
         }
         return stable(PKStroke(ink: PKInk(inkType(template.tool), color: color(template.color)),
                                path: PKStrokePath(controlPoints: controls, creationDate: Date())))
+    }
+
+    /// Recreate the reference at its original sampling scale. The inverse
+    /// transform returns the path and its Pencil texture to document units.
+    static func referenceStroke(_ points: [CGPoint], template: InkStroke,
+                                sample: ShapeObject.SnappedInk, date: Date) -> PKStroke? {
+        guard points.count > 1 else { return nil }
+        let zoom = CGFloat(sample.referenceZoom ?? 1)
+        guard zoom.isFinite, zoom > 0 else { return nil }
+        let toView = CGAffineTransform(scaleX: zoom, y: zoom)
+        let width = CGFloat(template.baseWidth) * zoom
+        guard sample.profile != nil else {
+            // Some narrow tools return no visible points for the short probe.
+            // Try the complete path at the same scale as the ruler.
+            guard sample.referenceZoom != nil else {
+                return outline(points, template: template, seed: sample.seed)
+            }
+            var scaled = template
+            scaled.baseWidth = Double(width)
+            guard var fallback = outline(points.map { $0.applying(toView) }, template: scaled,
+                                         seed: sample.seed) else { return nil }
+            fallback.transform = fallback.transform.concatenating(toView.inverted())
+            return fallback
+        }
+        let ink = PKInk(inkType(template.tool), color: color(template.color))
+        var distance = [CGFloat](repeating: 0, count: points.count)
+        for i in 1..<points.count {
+            distance[i] = distance[i-1] + hypot(points[i].x - points[i-1].x, points[i].y - points[i-1].y)
+        }
+        let total = max(0.001, distance.last ?? 0)
+        let controls = points.indices.map { i -> PKStrokePoint in
+            let time = Double(i) / 120
+            guard let profile = sample.profile, profile.count > 1 else {
+                return PKStrokePoint(location: points[i].applying(toView), timeOffset: time,
+                    size: CGSize(width: width, height: width), opacity: 1, force: CGFloat(sample.force),
+                    azimuth: CGFloat(sample.azimuth), altitude: CGFloat(sample.altitude))
+            }
+            let position = Double(distance[i] / total) * Double(profile.count - 1)
+            let lower = min(profile.count - 2, Int(position))
+            let a = profile[lower], b = profile[lower + 1]
+            let fraction = position - Double(lower)
+            func mix(_ x: Double, _ y: Double) -> CGFloat { CGFloat(x + (y - x) * fraction) }
+            let turn = atan2(sin(b.azimuth - a.azimuth), cos(b.azimuth - a.azimuth))
+            let size = CGSize(width: width * mix(a.width, b.width), height: width * mix(a.height, b.height))
+            return PKStrokePoint(location: points[i].applying(toView), timeOffset: time, size: size,
+                opacity: mix(a.opacity, b.opacity), force: mix(a.force, b.force),
+                azimuth: CGFloat(a.azimuth + turn * fraction), altitude: mix(a.altitude, b.altitude),
+                secondaryScale: mix(a.secondaryScale, b.secondaryScale))
+        }
+        let path = PKStrokePath(controlPoints: controls, creationDate: date)
+        return PKStroke(ink: ink, path: path, transform: toView.inverted(), mask: nil,
+                        randomSeed: sample.seed ?? 17)
     }
 
     static func inkType(_ kind: InkToolKind) -> PKInkingTool.InkType {
@@ -140,8 +232,8 @@ enum PencilKitStrokeBridge {
             color = template.color
             self.zoom = zoom
             // ProDrafts 973 compass probe. No handwriting or pressure samples.
-            let points = [0, 2, 4, 6, 8, 10].map { CGPoint(x: CGFloat($0), y: 0) }
-            let stroke = PencilKitStrokeBridge.generatedGeometry(points, template: template, zoom: zoom)
+            let stroke = PencilKitStrokeBridge.generatedGeometry(PencilKitStrokeBridge.referencePoints,
+                                                                  template: template, zoom: zoom)
             let point = stroke.flatMap { native -> PKStrokePoint? in
                 let path = native.path
                 guard path.count >= 2 else { return nil }

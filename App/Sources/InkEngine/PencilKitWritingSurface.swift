@@ -759,14 +759,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
-    // Generate a repeatable texture per shape. Geometry and selected width
-    // are the only stroke inputs, independent of contact force or canvas zoom.
-    private func snapStyle() -> ShapeObject.SnappedInk {
-        var style = ShapeObject.SnappedInk()
-        style.seed = UInt32.random(in: .min ... .max)
-        return style
-    }
-
     private func checkHold() {
         guard active, !cancelled, !erasing, !retiredCanvas, let host, let input = pending.last,
               let delegate = host.interactionDelegate, let start = holdPoints.first else { return }
@@ -799,7 +791,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         prepareInput()
         synchronizeDrawing()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        host.snappedInk = snapStyle()
+        host.snappedInk = PencilKitStrokeBridge.geometryReference(template: template, zoom: input.viewport.zoom)
         defer { host.snappedInk = nil }
         if case .line(let start, let end) = shape {
             delegate.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,
@@ -1259,7 +1251,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                let shape = HoldToSnapRecognizer.recognize(stroke: ink) {
                 refreshDrawing = true
                 ink.baseWidth = template.baseWidth
-                host.snappedInk = snapStyle()
+                host.snappedInk = PencilKitStrokeBridge.geometryReference(template: template, zoom: input.viewport.zoom)
                 defer { host.snappedInk = nil }
                 if case .line(let start, let end) = shape {
                     host.interactionDelegate?.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,

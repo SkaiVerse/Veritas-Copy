@@ -40,6 +40,8 @@ public struct CompassOverlayView: View {
     @State private var handleAngle: Double = 0.0
     @State private var dragStartCenter: Vec2?
     @State private var sweepInk: PKStroke?
+    @State private var sweepReference: ShapeObject.SnappedInk?
+    @State private var sweepDate = Date()
     @State private var isSweepingArc = false
     @State private var sweepStartAngle: Double = 0.0
     @State private var sweepAccumulatedRadians: Double = 0.0
@@ -274,6 +276,11 @@ public struct CompassOverlayView: View {
                         if isPivotLockedForSweep {
                             if !isSweepingArc {
                                 sweepInk = nil
+                                sweepDate = Date()
+                                if dashPattern == .solid {
+                                    sweepReference = PencilKitStrokeBridge.geometryReference(
+                                        template: sweepTemplate, zoom: viewport.zoom)
+                                }
                                 isSweepingArc = true
                                 sweepStartAngle = angle
                                 lastDragAngle = angle
@@ -301,6 +308,7 @@ public struct CompassOverlayView: View {
                         }
                         isSweepingArc = false
                         sweepInk = nil
+                        sweepReference = nil
                         sweepAccumulatedRadians = 0
                     }
             )
@@ -359,7 +367,9 @@ public struct CompassOverlayView: View {
             return CGPoint(x: centerCanvas.x + radius * cos(theta),
                            y: centerCanvas.y + radius * sin(theta))
         }
-        return PencilKitStrokeBridge.outline(points, template: sweepTemplate, seed: sweepInk?.randomSeed)
+        guard let reference = sweepReference else { return nil }
+        return PencilKitStrokeBridge.referenceStroke(points, template: sweepTemplate,
+                                                      sample: reference, date: sweepDate)
     }
 
     private func commitSweptArcStroke() {
