@@ -190,10 +190,17 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
         func projected(_ stroke: PKStroke) -> PKStroke {
             guard let guide else { return stroke }
+            let points = stroke.path.map { p in
+                viewport.canvasToView(guide(viewport.viewToCanvas(p.location.applying(stroke.transform))))
+            }
+            if let first = points.first, points.contains(where: { $0 != first }),
+               let generated = PencilKitStrokeBridge.generatedGeometry(points, template: template, zoom: viewport.zoom) {
+                return generated
+            }
+            // Preserve native attributes if the generator is unavailable.
             let inverse = stroke.transform.inverted()
-            let controls = stroke.path.map { p -> PKStrokePoint in
-                let position = viewport.viewToCanvas(p.location.applying(stroke.transform))
-                let location = viewport.canvasToView(guide(position)).applying(inverse)
+            let controls = zip(stroke.path, points).map { p, point -> PKStrokePoint in
+                let location = point.applying(inverse)
                 return PKStrokePoint(location: location, timeOffset: p.timeOffset, size: p.size,
                     opacity: p.opacity, force: p.force, azimuth: p.azimuth, altitude: p.altitude,
                     secondaryScale: p.secondaryScale)
@@ -210,8 +217,18 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private var nibSamples: [InkToolKind: PencilKitStrokeBridge.GuideNib] = [:]
 
     func guideNib(for stroke: InkStroke) -> PencilKitStrokeBridge.GuideNib? {
-        guard let sample = nibSamples[stroke.tool], sample.nominal == stroke.baseWidth,
-              sample.zoom == host?.renderer?.viewport.zoom else { return nil }
+        guard let zoom = host?.renderer?.viewport.zoom, zoom > 0 else { return nil }
+        return calibratedNib(for: stroke, zoom: zoom)
+    }
+
+    private func calibratedNib(for template: InkStroke, zoom: CGFloat) -> PencilKitStrokeBridge.GuideNib {
+        if let sample = nibSamples[template.tool], sample.nominal == template.baseWidth,
+           sample.zoom == zoom, sample.color == template.color { return sample }
+        let sample = PencilKitStrokeBridge.GuideNib(template: template, zoom: zoom)
+        nibSamples[template.tool] = sample
+        let source = sample.sample == nil ? "fallback" : "generator"
+        AppLogManager.shared.log(.info, category: "CANVAS",
+            "Geometry nib \(source) tool=\(template.tool.rawValue) nominal=\(template.baseWidth) zoom=\(zoom) size=\(sample.size)")
         return sample
     }
 
@@ -629,6 +646,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private let holdDelay = 0.56
 
     private var guideView: PKCanvasView?
+    private let guideFallbackSeed = UInt32.random(in: .min ... .max)
+    private var guideStart = CACurrentMediaTime()
     private var guidePoints: [PKStrokePoint] = []
     private var guideBase: [PKStroke] = []
 
@@ -645,20 +664,19 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             clipView.addSubview(view)
             guideView = view
         }
-        let nib = guideNib(for: input.template)
         let zoom = input.viewport.zoom
-        let width = CGFloat(input.template.baseWidth)
-        let size = nib?.size ?? CGSize(width: width, height: width)
-        let opacity = input.template.tool == .pencil ? CGFloat(PencilKitStrokeBridge.pencilCoverage) : 1
-        guidePoints.append(PKStrokePoint(location: point, timeOffset: Double(guidePoints.count) / 120,
-            size: CGSize(width: size.width * zoom, height: size.height * zoom),
-            opacity: nib?.opacity ?? opacity, force: 1, azimuth: 0, altitude: .pi / 2,
-            secondaryScale: nib?.secondary ?? 1))
+        let nib = calibratedNib(for: input.template, zoom: zoom)
+        if guidePoints.isEmpty { guideStart = CACurrentMediaTime() }
+        guidePoints.append(PKStrokePoint(location: point, timeOffset: CACurrentMediaTime() - guideStart,
+            size: CGSize(width: nib.size.width * zoom, height: nib.size.height * zoom),
+            opacity: nib.opacity, force: nib.sample?.force ?? 1, azimuth: nib.sample?.azimuth ?? 0,
+            altitude: nib.sample?.altitude ?? .pi / 2, secondaryScale: nib.secondary))
         let ink = PKInk(PencilKitStrokeBridge.inkType(input.template.tool),
                         color: PencilKitStrokeBridge.color(input.template.color))
         let path = PKStrokePath(controlPoints: guidePoints, creationDate: Date(timeIntervalSinceReferenceDate: 0))
-        guideView?.drawing = PKDrawing(strokes: guideBase + [PKStroke(ink: ink, path: path,
-            transform: .identity, mask: nil, randomSeed: 17)])
+        let preview = PKStroke(ink: ink, path: path, transform: .identity, mask: nil,
+                               randomSeed: nib.seed ?? guideFallbackSeed)
+        guideView?.drawing = PKDrawing(strokes: guideBase + [preview])
     }
 
     private func clearGuide() {
@@ -708,14 +726,23 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     // The contact path determines geometry only. Size and texture are
     // independent of the final force and of any earlier freehand nib.
-    private func snapStyle(for template: InkStroke) -> ShapeObject.SnappedInk {
+    private func snapStyle(for template: InkStroke, zoom: CGFloat) -> ShapeObject.SnappedInk {
         var style = ShapeObject.SnappedInk()
-        if template.tool == .pencil {
-            let point = ShapeObject.SnappedInk.Nib(width: 1, height: 1,
-                opacity: PencilKitStrokeBridge.pencilCoverage, force: style.force,
-                altitude: style.altitude, azimuth: style.azimuth)
-            style.profile = [point, point]
+        guard template.baseWidth > 0, zoom > 0 else { return style }
+        let nib = calibratedNib(for: template, zoom: zoom)
+        if let sample = nib.sample {
+            style.force = Double(sample.force)
+            style.altitude = Double(sample.altitude)
+            style.azimuth = Double(sample.azimuth)
+            style.seed = nib.seed
         }
+        // The shape renderer multiplies these ratios by the editable document width.
+        let point = ShapeObject.SnappedInk.Nib(
+            width: Double(nib.size.width) / template.baseWidth,
+            height: Double(nib.size.height) / template.baseWidth,
+            opacity: Double(nib.opacity), force: style.force, altitude: style.altitude,
+            azimuth: style.azimuth, secondaryScale: Double(nib.secondary))
+        style.profile = [point, point]
         return style
     }
 
@@ -738,11 +765,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guard var ink = HoldToSnapRecognizer.liveCandidate(points: holdPoints, template: template, clip: clip),
               let shape = HoldToSnapRecognizer.recognize(stroke: ink) else { return }
         ink.baseWidth = template.baseWidth
-        host.snappedInk = snapStyle(for: template)
-
         // Consume the freehand transaction before cancelling its recognizer.
         // Neither cancellation nor a delayed tool-up can insert a second stroke.
-        defer { host.snappedInk = nil }
         active = false
         gestureID &+= 1
         cancelHold()
@@ -754,6 +778,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         prepareInput()
         synchronizeDrawing()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        host.snappedInk = snapStyle(for: template, zoom: input.viewport.zoom)
+        defer { host.snappedInk = nil }
         if case .line(let start, let end) = shape {
             delegate.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,
                 width: ink.baseWidth, dashPattern: ink.dashPattern, pageIndex: ink.pageIndex)
@@ -1100,22 +1126,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             }
             let native = input.projected(strokes[index])
             if input.guide != nil { refreshDrawing = true }
-            // A tool's nominal size is not its PKStrokePoint diameter. Use a
-            // real middle-of-stroke sample for constrained paths at this zoom.
-            if native.path.count >= 8, input.viewport.zoom > 0 {
-                let stride = CGFloat(native.path.count - 1) / 10
-                let points: [PKStrokePoint] = (1...9).map { i in
-                    native.path.interpolatedPoint(at: stride * CGFloat(i))
-                }.sorted { $0.size.width < $1.size.width }
-                let point = points[4]
-                let scale = hypot(native.transform.a, native.transform.b) / input.viewport.zoom
-                if point.size.width > 0, point.size.height > 0, point.opacity > 0 {
-                    nibSamples[input.template.tool] = PencilKitStrokeBridge.GuideNib(
-                        nominal: input.template.baseWidth, zoom: input.viewport.zoom,
-                        size: CGSize(width: point.size.width * scale, height: point.size.height * scale),
-                        opacity: point.opacity, secondary: point.secondaryScale)
-                }
-            }
             guard let first = native.path.first else { refreshDrawing = true; continue }
             let start = input.viewport.viewToCanvas(first.location.applying(native.transform))
             var template = input.template
@@ -1135,7 +1145,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                let shape = HoldToSnapRecognizer.recognize(stroke: ink) {
                 refreshDrawing = true
                 ink.baseWidth = template.baseWidth
-                host.snappedInk = snapStyle(for: template)
+                host.snappedInk = snapStyle(for: template, zoom: input.viewport.zoom)
                 defer { host.snappedInk = nil }
                 if case .line(let start, let end) = shape {
                     host.interactionDelegate?.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,

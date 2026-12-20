@@ -2,6 +2,7 @@
 #import <PencilKit/PencilKit.h>
 #import <objc/runtime.h>
 #import <math.h>
+#import <string.h>
 
 // Build 973 offsets and preconditions are recorded in progress/prodrafts-ink-review.md.
 // These selectors are undocumented. Keep exceptions on the Objective-C side.
@@ -15,6 +16,63 @@
 @end
 
 static char originalToolKey;
+
+// ProDrafts 5.2.8 build 973, 3599784–3600212. This optional runtime
+// contract is isolated from the freehand ink behavior above.
+@protocol VGeometryGenerator <NSObject>
+- (instancetype)initWithStrokeNoiseSmoothing:(BOOL)enabled;
+- (id)strokeFromPoints:(const CGPoint *)points count:(NSUInteger)count ink:(id)ink
+            inputScale:(CGFloat)scale strokeClass:(Class)strokeClass;
+@end
+
+static BOOL GeometrySignatureMatches(Class cls) {
+    SEL initialize = @selector(initWithStrokeNoiseSmoothing:);
+    SEL generate = @selector(strokeFromPoints:count:ink:inputScale:strokeClass:);
+    if (![cls instancesRespondToSelector:initialize] || ![cls instancesRespondToSelector:generate]) return NO;
+    NSMethodSignature *init = [cls instanceMethodSignatureForSelector:initialize];
+    NSMethodSignature *make = [cls instanceMethodSignatureForSelector:generate];
+    if (init.numberOfArguments != 3 || init.methodReturnType[0] != '@' ||
+        make.numberOfArguments != 7 || make.methodReturnType[0] != '@') return NO;
+    const char *points = [make getArgumentTypeAtIndex:2];
+    if (*points == 'r') ++points;
+    const char flag = [init getArgumentTypeAtIndex:2][0];
+    const char count = [make getArgumentTypeAtIndex:3][0];
+    const char output = [make getArgumentTypeAtIndex:6][0];
+    return (flag == 'B' || flag == 'c') &&
+        strcmp(points, @encode(CGPoint *)) == 0 && (count == 'q' || count == 'Q') &&
+        [make getArgumentTypeAtIndex:4][0] == '@' &&
+        strcmp([make getArgumentTypeAtIndex:5], @encode(CGFloat)) == 0 &&
+        (output == '#' || output == '@');
+}
+
+NSData *VeritasGenerateGeometryInk(NSString *kind, UIColor *color, CGFloat width,
+                                   const CGPoint *points, NSInteger count) {
+    if (!NSThread.isMainThread || !points || count < 2 || !isfinite(width) || width <= 0) return nil;
+    for (NSInteger i = 0; i < count; ++i) {
+        if (!isfinite(points[i].x) || !isfinite(points[i].y)) return nil;
+    }
+    @try {
+        PKInkType type;
+        if ([kind isEqualToString:@"applePen"]) type = PKInkTypePen;
+        else if ([kind isEqualToString:@"pen"]) type = PKInkTypeMonoline;
+        else if ([kind isEqualToString:@"pencil"]) type = PKInkTypePencil;
+        else if ([kind isEqualToString:@"highlighter"]) type = PKInkTypeMarker;
+        else if ([kind isEqualToString:@"fountain"] || [kind isEqualToString:@"calligraphy"]) type = PKInkTypeFountainPen;
+        else return nil;
+
+        Class cls = NSClassFromString(@"PKStrokeGenerator");
+        if (!cls || !GeometrySignatureMatches(cls)) return nil;
+        id<VGeometryGenerator> generator = [(id<VGeometryGenerator>)[cls alloc] initWithStrokeNoiseSmoothing:NO];
+        PKInkingTool *tool = [[PKInkingTool alloc] initWithInkType:type color:color width:width];
+        if (!generator || !tool.ink) return nil;
+        id stroke = [generator strokeFromPoints:points count:(NSUInteger)count ink:tool.ink
+                                    inputScale:1.0 strokeClass:PKStroke.class];
+        if (![stroke isKindOfClass:PKStroke.class]) return nil;
+        return [[[PKDrawing alloc] initWithStrokes:@[stroke]] dataRepresentation];
+    } @catch (NSException *exception) {
+        return nil;
+    }
+}
 
 static id InnerCanvas(UIView *canvas) {
     id tiled = nil;

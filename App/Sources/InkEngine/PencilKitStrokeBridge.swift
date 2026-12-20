@@ -5,9 +5,23 @@ import InkEngineMath
 
 /// No PencilKit types cross the document or package boundary.
 enum PencilKitStrokeBridge {
-    // Relative blue-channel coverage of the two lines in IMG_0583.
-    // A visual calibration for synthesized Pencil points only.
-    static let pencilCoverage = 1614.0 / 3506.0
+    static func geometryWidth(_ template: InkStroke, zoom: CGFloat) -> CGFloat {
+        let limits = inkType(template.tool).validWidthRange
+        return min(limits.upperBound, max(limits.lowerBound, CGFloat(template.baseWidth) * zoom))
+    }
+
+    static func generatedGeometry(_ points: [CGPoint], template: InkStroke, zoom: CGFloat) -> PKStroke? {
+        let width = geometryWidth(template, zoom: zoom)
+        let data = points.withUnsafeBufferPointer { buffer -> Data? in
+            guard let base = buffer.baseAddress else { return nil }
+            return VeritasGenerateGeometryInk(template.tool.rawValue, color(template.color), width, base, buffer.count)
+        }
+        guard let data, let drawing = try? PKDrawing(data: data), drawing.strokes.count == 1,
+              let stroke = drawing.strokes.first, !stroke.path.isEmpty,
+              stroke.ink.inkType == inkType(template.tool) else { return nil }
+        return stroke
+    }
+
     static func inkType(_ kind: InkToolKind) -> PKInkingTool.InkType {
         switch kind {
         case .pen: return .monoline
@@ -90,6 +104,34 @@ enum PencilKitStrokeBridge {
         let size: CGSize
         let opacity: CGFloat
         let secondary: CGFloat
+        let color: ColorRGBA
+        let sample: PKStrokePoint?
+        let seed: UInt32?
+
+        init(template: InkStroke, zoom: CGFloat) {
+            nominal = template.baseWidth
+            color = template.color
+            self.zoom = zoom
+            // ProDrafts 973 compass probe. No handwriting or pressure samples.
+            let points = [0, 2, 4, 6, 8, 10].map { CGPoint(x: CGFloat($0), y: 0) }
+            let stroke = PencilKitStrokeBridge.generatedGeometry(points, template: template, zoom: zoom)
+            let point = stroke.flatMap { native -> PKStrokePoint? in
+                let path = native.path
+                guard path.count >= 2 else { return nil }
+                let p = path.interpolatedPoint(at: CGFloat(path.count) / 2)
+                guard p.size.width > 0, p.size.height > 0, p.opacity > 0,
+                      [p.size.width, p.size.height, p.opacity, p.force, p.altitude,
+                       p.azimuth, p.secondaryScale].allSatisfy({ $0.isFinite }) else { return nil }
+                return p
+            }
+            let fallback = PencilKitStrokeBridge.geometryWidth(template, zoom: zoom)
+            size = CGSize(width: (point?.size.width ?? fallback) / zoom,
+                          height: (point?.size.height ?? fallback) / zoom)
+            opacity = point?.opacity ?? 1
+            secondary = point?.secondaryScale ?? 1
+            sample = point
+            seed = point == nil ? nil : stroke?.randomSeed
+        }
     }
 
     static func archiveGuidedStroke(_ fragment: InkStroke, nib: GuideNib?) -> InkStroke {
