@@ -138,7 +138,13 @@ public struct ToolbarToolStyleState: Codable, Equatable {
         penColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .penColor) ?? .black
         penColorMode = try c.decodeIfPresent(InkColorMode.self, forKey: .penColorMode) ?? .adaptive
         let migrated = c.contains(.brushResponses)
-        brushResponses = try c.decodeIfPresent([String: BrushResponse].self, forKey: .brushResponses) ?? [:]
+        brushResponses = try c.decodeIfPresent([String: BrushResponse].self, forKey: .brushResponses)?.mapValues { saved in
+            var native = BrushResponse()
+            native.nativePressureStep = saved.nativePressureStep
+            native.nativeSmoothingStep = saved.nativeSmoothingStep
+            native.nativeSpeedWidth = saved.nativeSpeedWidth
+            return native
+        } ?? [:]
         func width(_ key: CodingKeys, _ kind: InkToolKind) throws -> Double {
             // Start with the native defaults once. Keep explicit slider changes thereafter.
             if migrated, let saved = try c.decodeIfPresent(Double.self, forKey: key) { return saved }
@@ -1825,7 +1831,7 @@ public struct FloatingToolbarView: View {
             Button {
                 showBrushWidth.toggle()
             } label: {
-                Text(value.wrappedValue, format: .number.precision(.fractionLength(2)))
+                Text(value.wrappedValue, format: .number.precision(.fractionLength(1)))
                     .font(.caption2.monospacedDigit()).frame(width: 42, height: 36)
             }
             .popover(isPresented: $showBrushWidth) {
@@ -2536,6 +2542,12 @@ public struct FloatingToolbarView: View {
     }
 }
 
+func roundedBrushSize(_ size: Double, within limits: ClosedRange<Double>) -> Double {
+    let lower = ceil(limits.lowerBound * 10)
+    let upper = floor(limits.upperBound * 10)
+    return min(upper, max(lower, (size * 10).rounded())) / 10
+}
+
 struct BrushWidthSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
@@ -2544,7 +2556,7 @@ struct BrushWidthSlider: View {
     var body: some View {
         let shown = draft ?? min(range.upperBound, max(range.lowerBound, value))
         HStack(spacing: 5) {
-            Slider(value: Binding(get: { draft ?? shown }, set: { draft = $0 }), in: range,
+            Slider(value: Binding(get: { draft ?? shown }, set: { draft = roundedBrushSize($0, within: range) }), in: range,
                    onEditingChanged: { dragging in
                        if !dragging, let next = draft {
                            value = next
@@ -2552,7 +2564,7 @@ struct BrushWidthSlider: View {
                        }
                    })
                 .accessibilityLabel(Text(label))
-            Text(String(format: "%.2f pt", shown)).font(.caption.monospacedDigit()).fixedSize()
+            Text(String(format: "%.1f pt", shown)).font(.caption.monospacedDigit()).fixedSize()
         }
     }
 }
@@ -2570,27 +2582,14 @@ private struct NativeInkControls: View {
                 Text(title).font(.headline)
                 Spacer()
                 Button("Reset") {
-                    width = Double(PKInkingTool(type, color: .black).width)
+                    width = roundedBrushSize(Double(PKInkingTool(type, color: .black).width),
+                                             within: Double(range.lowerBound)...Double(range.upperBound))
                     response = BrushResponse()
                 }
             }
             Text("Width")
             BrushWidthSlider(value: $width, range: Double(range.lowerBound)...Double(range.upperBound), label: "Width")
-            Toggle(type == .marker ? "Live controls" : "Custom point input", isOn: $response.liveControls)
-            if response.liveControls {
-                if type != .monoline {
-                    Toggle("Width follows speed", isOn: $response.speedWidth)
-                    BrushPercentSlider(title: "Pressure", value: $response.pressure)
-                }
-                BrushPercentSlider(title: "Stabilization", value: $response.stabilization)
-                Text(response.usesLiveInput(monoline: type == .monoline)
-                     ? "PencilKit renders custom points as you write. The nib can feel different from Apple’s standard brush."
-                     : "Using Apple’s standard brush at these settings. Changes take effect on the next stroke.")
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else if type == .marker {
-                Text("Apple’s standard brush. Turn on Live controls for custom pressure and stabilization.")
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else {
+            if type != .marker {
                 nativeSteps("Stabilization", selection: $response.nativeSmoothingStep, maximum: 3)
                 if type == .pen || type == .pencil {
                     nativeSteps(type == .pencil ? "Pressure · darkness" : "Pressure · width",
@@ -2612,43 +2611,6 @@ private struct NativeInkControls: View {
             Picker(title, selection: selection) {
                 ForEach(0...maximum, id: \.self) { step in Text(String(step)).tag(step) }
             }.pickerStyle(.segmented)
-        }
-    }
-}
-
-private struct BrushPercentSlider: View {
-    let title: String
-    @Binding var value: Double
-    @State private var draft: Double?
-    var body: some View {
-        VStack(spacing: 2) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(draft ?? value, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-            }
-            HStack(spacing: 4) {
-                ForEach(BrushLevel.allCases, id: \.rawValue) { level in
-                    let selected = abs((draft ?? value) - level.rawValue) < 0.001
-                    Button {
-                        draft = nil
-                        value = level.rawValue
-                    } label: {
-                        Text(level == .zero ? "0" : level == .low ? "Low" : level == .medium ? "Med" : "Heavy")
-                            .font(.caption).frame(maxWidth: .infinity, minHeight: 28)
-                            .background(Capsule().fill(Color.accentColor.opacity(selected ? 0.22 : 0.06)))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("\(title) \(Int((level.rawValue * 100).rounded())) percent"))
-                }
-            }
-            Slider(value: Binding(get: { draft ?? value }, set: { draft = $0 }),
-                   in: 0...1, step: 0.01, onEditingChanged: { dragging in
-                       if !dragging, let next = draft {
-                           value = next
-                           draft = nil
-                       }
-                   }).accessibilityLabel(Text(title))
         }
     }
 }

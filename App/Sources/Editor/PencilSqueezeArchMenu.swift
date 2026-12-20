@@ -402,21 +402,48 @@ public struct PencilSqueezeArchMenu: View {
         let auto = eraser && eraserMode == .partial && eraserTiltToSize
         let value = eraser ? $eraserRadius : activeWidthBinding
         let limits = eraser ? NativeBrushWidths.eraserRange : NativeBrushWidths.range(activeTool)
-        HStack {
-            Button { archMode = .tools } label: {
-                Image(systemName: "chevron.left").frame(width: 32, height: 36)
-            }
-            if auto {
-                Text("Tilt 3–80 pt").font(.caption.monospacedDigit())
-            } else {
-                BrushWidthSlider(value: value, range: limits, label: eraser ? "Radius" : "Width")
-                    .id(activeTool.rawValue)
-            }
+        let start = startDeg + 17
+        let end = endDeg - 22
+        let span = limits.upperBound - limits.lowerBound
+        let shown = roundedBrushSize(value.wrappedValue, within: limits)
+        let angle = start + (end - start) * (shown - limits.lowerBound) / max(span, 0.001)
+        let track = Path { path in
+            path.addArc(center: center, radius: radius, startAngle: .degrees(start),
+                        endAngle: .degrees(end), clockwise: false)
         }
-        .padding(.horizontal, 10)
-        .frame(width: min(275, containerSize.width - 12), height: 52)
-        .background(.regularMaterial, in: Capsule())
-        .position(x: min(max(140, center.x), max(140, containerSize.width - 140)), y: center.y - radius)
+        Button { archMode = .tools } label: {
+            Image(systemName: "chevron.left").frame(width: 40, height: 40).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .position(slotPosition(angleDeg: startDeg, center: center, radius: radius))
+        if auto {
+            Text("Tilt 3–80 pt").font(.caption.monospacedDigit())
+                .position(slotPosition(angleDeg: -90, center: center, radius: radius))
+        } else {
+            track.stroke(palette.pillIcon.opacity(0.25), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .contentShape(track.strokedPath(StrokeStyle(lineWidth: halfBand * 2, lineCap: .round)))
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    let p = drag.location
+                    let degrees = Double(atan2(p.y - center.y, p.x - center.x)) * 180 / .pi
+                    let fraction = min(1, max(0, ((degrees > 90 ? degrees - 360 : degrees) - start) / (end - start)))
+                    let next = roundedBrushSize(limits.lowerBound + span * fraction, within: limits)
+                    if next != value.wrappedValue { value.wrappedValue = next }
+                })
+                .accessibilityLabel(eraser ? "Radius" : "Width")
+                .accessibilityValue(String(format: "%.1f pt", shown))
+                .accessibilityAdjustableAction { direction in
+                    value.wrappedValue = roundedBrushSize(shown + (direction == .increment ? 0.1 : -0.1), within: limits)
+                }
+            track.trimmedPath(from: 0, to: CGFloat((angle - start) / (end - start)))
+                .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .allowsHitTesting(false)
+            Circle().fill(Color.white).overlay(Circle().stroke(palette.accentBlue, lineWidth: 3))
+                .frame(width: 23 * scale, height: 23 * scale)
+                .position(slotPosition(angleDeg: angle, center: center, radius: radius))
+                .allowsHitTesting(false)
+            Text(String(format: "%.1f", shown)).font(.system(size: 14 * scale, weight: .semibold).monospacedDigit())
+                .position(slotPosition(angleDeg: endDeg - 3, center: center, radius: radius))
+        }
     }
 
     @ViewBuilder

@@ -99,6 +99,7 @@ public struct NoteEditorView: View {
     @State private var activeExportTask: Task<Void, Never>? = nil
     @State private var showAudioSheet = false
     @State private var toastMessage: String?
+    @State private var toastRevision = 0
     @State private var toolbarDockDropTarget: ToolbarDockEdge? = nil
 
     // Excerpt -> Specific Page Sheet
@@ -956,6 +957,12 @@ public struct NoteEditorView: View {
                         .background(.ultraThickMaterial, in: Capsule())
                         .shadow(radius: 6)
                         .padding(.bottom, 76)
+                        .task(id: toastRevision) {
+                            do { try await Task.sleep(nanoseconds: 1_800_000_000) }
+                            catch { return }
+                            guard !Task.isCancelled else { return }
+                            withAnimation { self.toastMessage = nil }
+                        }
                 }
                 .transition(.opacity)
                 .allowsHitTesting(false)
@@ -2131,11 +2138,9 @@ public struct NoteEditorView: View {
     }
 
     private func showToast(_ msg: String) {
-        withAnimation { toastMessage = msg }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-            if toastMessage == msg {
-                withAnimation { toastMessage = nil }
-            }
+        withAnimation {
+            toastRevision &+= 1
+            toastMessage = msg
         }
     }
 

@@ -4718,21 +4718,18 @@ struct VeritasCanvasPaneView: View {
                         .gesture(lassoSelectionMoveGesture)
                 }
 
-                // Compact bounded grab handle at top-left edge so touch OR Pencil can also drag cleanly
-                HStack(spacing: 4) {
+                // Direct dragging already covers the selection. Reserve the
+                // external handle for tools that cannot drag inside the box.
+                if !allowsDirectLassoSelectionDrag {
                     Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
-                        .font(.system(size: 11, weight: .bold))
-                    Text("Move")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(palette.accentBadgeForeground)
+                        .frame(width: 30, height: 30)
+                        .background(palette.accentBadgeBackground, in: Circle())
+                        .contentShape(Circle())
+                        .gesture(lassoSelectionMoveGesture)
+                        .position(x: w * 0.5, y: -38)
                 }
-                .foregroundStyle(palette.accentBadgeForeground)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(palette.accentBadgeBackground, in: Capsule())
-                .shadow(radius: 4)
-                .contentShape(Capsule())
-                .gesture(lassoSelectionMoveGesture)
-                .position(x: min(max(36, w * 0.5), 36), y: -16)
 
                 // Corner resize anchors (same handle visuals as element transforms):
                 // drag a corner to scale the whole selection about the opposite corner.
