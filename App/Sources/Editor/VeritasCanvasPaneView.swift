@@ -6120,6 +6120,7 @@ struct VeritasCanvasPaneView: View {
             parentStickerID: source.parentStickerID,
             authoredPaperDark: source.authoredPaperDark
         )
+        nextShape.snappedInk = source.snappedInk
         StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
             &nextShape,
             in: document.stickers,
@@ -6147,7 +6148,7 @@ struct VeritasCanvasPaneView: View {
             rotation: 0,
             strokeColor: source.strokeColor,
             fillColor: nil,
-            strokeWidth: max(2.0, source.strokeWidth),
+            strokeWidth: source.strokeWidth,
             dashPattern: source.dashPattern,
             pageIndex: source.pageIndex,
             cornerRadius: OrthogonalConnectorRouter.defaultCornerRadius,
@@ -6168,6 +6169,7 @@ struct VeritasCanvasPaneView: View {
             ),
             authoredPaperDark: source.authoredPaperDark
         )
+        connector.snappedInk = source.snappedInk
         StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
             &connector,
             in: document.stickers,

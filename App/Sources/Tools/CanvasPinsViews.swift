@@ -103,12 +103,11 @@ public struct CanvasPinsOverlayLayer: View {
                     }
                 }
                 .scaleEffect(viewport.zoom)
-                .position(x: screenPos.x + offsetPt.width, y: screenPos.y + offsetPt.height)
-                .transaction { $0.animation = nil }
-                .contentShape(Rectangle().size(width: 60, height: 52))
-                .onTapGesture {
+                .frame(minWidth: 60, minHeight: 52)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
                     onInteraction?()
-                    editingPinID = (editingPinID == pin.id) ? nil : pin.id
+                    editingPinID = pin.id
                 }
                 .gesture(
                     DragGesture(minimumDistance: 4, coordinateSpace: .named(coordinateSpaceName))
@@ -136,6 +135,8 @@ public struct CanvasPinsOverlayLayer: View {
                             onSave()
                         }
                 )
+                .position(x: screenPos.x + offsetPt.width, y: screenPos.y + offsetPt.height)
+                .transaction { $0.animation = nil }
             }
 
             if let editID = editingPinID,
