@@ -48,13 +48,14 @@ public struct CanvasPinsOverlayLayer: View {
     }
 
     public var body: some View {
-        let visRect = viewport.visibleCanvasRect(viewSize: containerSize).insetBy(dx: -240, dy: -240)
+        // Pin artwork and its hit target live in screen points, including
+        // the visibility margin. Only the anchor moves with the document.
+        let visible = CGRect(origin: .zero, size: containerSize).insetBy(dx: -240, dy: -240)
         let visiblePins = document.pins.filter { pin in
             if editingPinID == pin.id || livePinPositions[pin.id] != nil || lassoShiftedPinIDs.contains(pin.id) {
                 return true
             }
-            let pinRect = RectD(x: pin.position.x - 40, y: pin.position.y - 40, width: 80, height: 80)
-            return visRect.intersects(pinRect)
+            return visible.contains(viewport.canvasToView(pin.position))
         }
         ZStack(alignment: .topLeading) {
             ForEach(visiblePins, id: \.id) { pin in
@@ -102,7 +103,6 @@ public struct CanvasPinsOverlayLayer: View {
                             .lineLimit(1)
                     }
                 }
-                .scaleEffect(viewport.zoom)
                 .frame(minWidth: 60, minHeight: 52)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) {
