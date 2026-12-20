@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · 32970fd and f42a766 · fixed pin size and ink display handoff
+
+- Base 86c25b2. 04-15-30 video shows a pin while navigating. The user explicitly wants constant screen size. Build 162 diagnostics include a 765-stroke, five-page note, frequent viewport updates and eraser history operations. These do not independently prove why a frame flickers.
+- CanvasPinsViews keeps the 28 pt icon, title and minimum 60 by 52 pt tap area in screen points. Visibility uses screen margins. Document anchors, lasso translation, drag conversion, double-tap settings and saved positions remain unchanged.
+- PencilKitMotionPreview.Patch now owns separate bitmap and read-only tile children. It keeps the bitmap visible until canvasViewDidFinishRendering for the current canvas, ignores replaced canvases and blocks switching back during movement. If readiness never arrives the current bitmap stays visible. Each replacement detaches the old delegate. No timer or crossfade.
+- PencilKitDisplay compares document-coordinate entries. Only the hidden erase input gets a viewport transform and new eraser date keys. PencilKitWritingSurface reuses unchanged visible ink when switching tools and still refreshes after live pen adoption, whole-erase preview, edits, undo or cancellation. Maintain the distinction between live edits and document display when changing this cache.
+- Windows checks passed for four Swift syntax trees, Git whitespace, routing checks and 1,584 pin drag comparisons across 88 logged viewports. No local Swift compiler, CI build or runtime confirmation. Test on iPad at 10%, 100% and 1000%, quick pinch reversals and repeated eraser switches with toolbar, arch and Pencil double tap. Include partial erase, whole erase, undo/redo, lasso, dark paper, split panes, resize, reopening and guided Pencil texture after navigation. Check for a persistent bitmap if iPadOS defers rendering a transparent canvas. Revert f42a766 for the display changes or 32970fd for pin sizing. Existing root HANDOVER.md deletion and untracked .gitignore are unrelated.
+
+
 ### Pencil-Kit-switch · d5fa348, 40cb07b, 831b916 · overview, floating ink, pins and chains
 
 - Base 8c040e7. User confirmed that ink extending past the page at 12% and floating while navigating are the screenshot issues. Double tap refers to pins on the canvas. Treat the writing within the screenshot as note content. Build 161 logs show a seamless five-page note with 765 strokes, zoom 0.1213 offset (567,333), plus frequent pane updates on a 618-stroke whiteboard. These logs do not measure frame time or prove the exact display failure.
