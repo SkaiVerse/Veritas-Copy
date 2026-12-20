@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · a38b9d5 · solid snap, compass and ruler only
+
+Supersedes the screenshot coverage and previous handwriting sample notes below. Base 176648f. No migration. Revert a38b9d5 to roll back the four source files. Leave unrelated root HANDOVER.md deletion and .gitignore alone.
+
+- Reference evidence from local ProDrafts build 973. Compass generator at 3599784 uses PKStrokeGenerator, initWithStrokeNoiseSmoothing:NO, strokeFromPoints:count:ink:inputScale:strokeClass:, CGPoint pairs, selected tool ink, scale 1 and PKStroke. Probe at 3600212 uses horizontal x values 0,2,4,6,8,10 and interpolatedPoint at count/2. Arc generation at 3602988. The verified width probe belongs to compass. ProDrafts has native ruler support and shape templates. Applying this probe to editable Veritas shapes and custom ruler geometry is our adaptation.
+- VeritasInkBridge.h/.m isolates the private call behind signature checks and exception handling. PencilKitStrokeBridge.swift resolves the same zoomed tool limits as freehand and decodes one generated stroke. GuideNib takes size and texture attributes from the probe, converts dimensions to document units once and keeps the seed. PencilKitWritingSurface.swift caches per surface by kind, width, zoom and color. Both hold and lift write two identical profile endpoints relative to editable width. Neither path reads user pressure. Existing saved profiles, dashed tools and freehand remain unchanged.
+- Ruler and compass preview use the probe. The normal and late commit paths generate from projected locations. On unavailable generation, guide commits preserve the projected source stroke and snap/preview use resolved width. Check CANVAS logs for “Geometry nib generator” or “Geometry nib fallback” on a cache miss. This identifies the probe only. A particular guide may still fall back. Preview and commit can differ. Private API availability and texture parity are unverified.
+- Windows checks passed for both Swift syntax trees, Clang ARM64 ARC parsing with stand-in declarations, Git whitespace, source routing and 210 synthetic width round trips. No Apple SDK, runtime test or CI result. Next run CI, then compare new 16 pt Pencil snaps at light/heavy pressure at 100% and 299% before and after freehand. Verify line and closed shape, preview/lift on ruler and compass, writing away from guides, undo, reopening, both split panes, single pane, dark paper and reading spreads. Test real device availability first if output is thick.
+
+
 **Branch `Pencil-Kit-switch`**. The latest iPad report is against the native retention build. The user is starting fresh and wants PencilKit for freehand pens, calligraphy, pencil, marker and ink erasing. Keep Veritas lasso, objects, text, Insert Space and guides. There is no Classic comparison or freehand engine switch. The optional document fields and geometry shared by current tools remain. No library migration, reset or backup changes.
 
 ### Current work — CircleCI Release type-check timeout
