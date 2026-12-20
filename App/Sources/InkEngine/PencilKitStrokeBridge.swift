@@ -22,6 +22,33 @@ enum PencilKitStrokeBridge {
         return stroke
     }
 
+    // Both sweep and snap geometry are already in document space. Do not
+    // clamp the width a second time at display zoom or import stylus pressure.
+    static func outline(_ points: [CGPoint], template: InkStroke, seed: UInt32? = nil) -> PKStroke? {
+        func stable(_ stroke: PKStroke) -> PKStroke {
+            guard let seed else { return stroke }
+            return PKStroke(ink: stroke.ink, path: stroke.path, transform: stroke.transform,
+                            mask: stroke.mask, randomSeed: seed)
+        }
+        guard let first = points.first, points.contains(where: { $0 != first }) else { return nil }
+        if let native = generatedGeometry(points, template: template, zoom: 1),
+           let start = native.path.first, !native.renderBounds.isEmpty, !native.renderBounds.isInfinite,
+           native.path.contains(where: { $0.location != start.location }),
+           native.path.contains(where: { $0.opacity > 0 && $0.size.width > 0 && $0.size.height > 0 }) {
+            return stable(native)
+        }
+        // Unsupported generator or empty path. Keep the fallback inside PencilKit.
+        let nib = GuideNib(template: template, zoom: 1)
+        let controls = points.enumerated().map { index, point in
+            PKStrokePoint(location: point, timeOffset: Double(index) / 120, size: nib.size,
+                          opacity: nib.opacity, force: nib.sample?.force ?? 1,
+                          azimuth: nib.sample?.azimuth ?? 0, altitude: nib.sample?.altitude ?? .pi / 2,
+                          secondaryScale: nib.secondary)
+        }
+        return stable(PKStroke(ink: PKInk(inkType(template.tool), color: color(template.color)),
+                               path: PKStrokePath(controlPoints: controls, creationDate: Date())))
+    }
+
     static func inkType(_ kind: InkToolKind) -> PKInkingTool.InkType {
         switch kind {
         case .pen: return .monoline

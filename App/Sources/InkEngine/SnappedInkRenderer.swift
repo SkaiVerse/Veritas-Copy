@@ -84,6 +84,8 @@ enum SnappedInkRenderer {
             composite(cached, in: &layer)
             return true
         }
+        let template = InkStroke(tool: shape.toolKind, color: .black,
+                                 baseWidth: shape.strokeWidth, segments: [])
         let ink = PKInk(PencilKitStrokeBridge.inkType(shape.toolKind), color: .black)
         var strokes: [PKStroke] = []
         var points: [CGPoint] = []
@@ -94,6 +96,14 @@ enum SnappedInkRenderer {
         }
         func finish() {
             guard points.count > 1 else { points.removeAll(); return }
+            if sample.profile == nil {
+                defer { points.removeAll(keepingCapacity: true) }
+                guard let native = PencilKitStrokeBridge.outline(points, template: template,
+                                                                  seed: sample.seed) else { return }
+                strokes.append(native)
+                return
+            }
+            // Previously saved shapes retain their original stored profiles.
             var distance = [CGFloat](repeating: 0, count: points.count)
             for i in 1..<points.count {
                 distance[i] = distance[i-1] + hypot(points[i].x - points[i-1].x, points[i].y - points[i-1].y)

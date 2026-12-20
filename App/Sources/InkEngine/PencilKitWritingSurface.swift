@@ -190,25 +190,15 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         var guidePreview: PKStroke? = nil
         var guideContact: Vec2? = nil
 
-        // Constrain only position. Keep the actual tool response, timestamps,
-        // texture seed, transform and per-point nib from this Pencil gesture.
-        func projected(_ stroke: PKStroke, clip: RectD? = nil) -> PKStroke {
-            guard let guide, !stroke.path.isEmpty else { return stroke }
-            let inverse = stroke.transform.inverted()
-            let controls = stroke.path.map { p -> PKStrokePoint in
-                var position = guide(viewport.viewToCanvas(p.location.applying(stroke.transform)))
-                if let clip {
-                    position.x = min(clip.maxX, max(clip.minX, position.x))
-                    position.y = min(clip.maxY, max(clip.minY, position.y))
-                }
-                let location = viewport.canvasToView(position).applying(inverse)
-                return PKStrokePoint(location: location, timeOffset: p.timeOffset, size: p.size,
-                    opacity: p.opacity, force: p.force, azimuth: p.azimuth, altitude: p.altitude,
-                    secondaryScale: p.secondaryScale)
+        func ringStroke(from source: PKStroke) -> PKStroke? {
+            guard let guide else { return nil }
+            let points = source.path.map { sample -> CGPoint in
+                let p = guide(viewport.viewToCanvas(sample.location.applying(source.transform)))
+                return CGPoint(x: p.x, y: p.y)
             }
-            var result = stroke
-            result.path = PKStrokePath(controlPoints: controls, creationDate: stroke.path.creationDate)
-            return result
+            guard var native = PencilKitStrokeBridge.outline(points, template: template) else { return nil }
+            native.transform = native.transform.concatenating(viewport.inkTransform)
+            return native
         }
     }
     private var pending: [Pending] = []
@@ -330,6 +320,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         if switching {
             flush()
         }
+        if !enabled && canvas.isRulerActive { canvas.isRulerActive = false }
         inputEnabled = enabled
         let interactive = enabled && presentation != .document && !retiredCanvas
         clipView.isUserInteractionEnabled = interactive
@@ -589,6 +580,12 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             return
         }
         needsConfiguration = false
+        // Apply before the tool cache check, including on replacement canvases.
+        let ruler = !erasing && host.activeRulerGeometry != nil
+        if canvas.isRulerActive != ruler {
+            canvas.isRulerActive = ruler
+            AppLogManager.shared.log(.info, category: "CANVAS", "PencilKit ruler active=\(canvas.isRulerActive)")
+        }
         let zoom = renderer.viewport.zoom
         let configuration = ToolConfiguration(tool: host.activeTool, color: host.activeColor,
             width: host.activeBaseWidth, zoom: zoom, pencilOnly: host.settings.fingerPansOnly,
@@ -651,14 +648,19 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private let holdDelay = 0.56
 
     private var guideView: PKCanvasView?
-    private var guideSeed: UInt32 = 0
-    private var guideStart = CACurrentMediaTime()
-    private var guideDate = Date()
-    private var guidePoints: [PKStrokePoint] = []
+    private var guidePoints: [CGPoint] = []
     private var guideBase: [PKStroke] = []
 
     private func previewGuide(_ input: Pending, at point: CGPoint) {
-        if let last = guidePoints.last, hypot(last.location.x - point.x, last.location.y - point.y) < 1 { return }
+        if let last = guidePoints.last, hypot(last.x - point.x, last.y - point.y) < 1 { return }
+        guidePoints.append(point)
+        let coordinates = guidePoints.map { location -> CGPoint in
+            let p = input.viewport.viewToCanvas(location)
+            return CGPoint(x: p.x, y: p.y)
+        }
+        guard var preview = PencilKitStrokeBridge.outline(coordinates, template: input.template,
+                                                         seed: input.guidePreview?.randomSeed) else { return }
+        preview.transform = preview.transform.concatenating(input.viewport.inkTransform)
         if guideView == nil {
             let view = PKCanvasView(frame: canvas.frame)
             view.overrideUserInterfaceStyle = .light
@@ -670,22 +672,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             clipView.addSubview(view)
             guideView = view
         }
-        let zoom = input.viewport.zoom
-        let nib = calibratedNib(for: input.template, zoom: zoom)
-        if guidePoints.isEmpty {
-            guideStart = CACurrentMediaTime()
-            guideDate = Date()
-            guideSeed = nib.seed ?? UInt32.random(in: .min ... .max)
-        }
-        guidePoints.append(PKStrokePoint(location: point, timeOffset: CACurrentMediaTime() - guideStart,
-            size: CGSize(width: nib.size.width * zoom, height: nib.size.height * zoom),
-            opacity: nib.opacity, force: nib.sample?.force ?? 1, azimuth: nib.sample?.azimuth ?? 0,
-            altitude: nib.sample?.altitude ?? .pi / 2, secondaryScale: nib.secondary))
-        let ink = PKInk(PencilKitStrokeBridge.inkType(input.template.tool),
-                        color: PencilKitStrokeBridge.color(input.template.color))
-        let path = PKStrokePath(controlPoints: guidePoints, creationDate: guideDate)
-        let preview = PKStroke(ink: ink, path: path, transform: .identity, mask: nil,
-                               randomSeed: guideSeed)
         pending[pending.count - 1].guidePreview = preview
         guideView?.drawing = PKDrawing(strokes: guideBase + [preview])
     }
@@ -735,25 +721,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
-    // The contact path determines geometry only. Size and texture are
-    // independent of the final force and of any earlier freehand nib.
-    private func snapStyle(for template: InkStroke, zoom: CGFloat) -> ShapeObject.SnappedInk {
+    // Generate a repeatable texture per shape. Geometry and selected width
+    // are the only stroke inputs, independent of contact force or canvas zoom.
+    private func snapStyle() -> ShapeObject.SnappedInk {
         var style = ShapeObject.SnappedInk()
-        guard template.baseWidth > 0, zoom > 0 else { return style }
-        let nib = calibratedNib(for: template, zoom: zoom)
-        if let sample = nib.sample {
-            style.force = Double(sample.force)
-            style.altitude = Double(sample.altitude)
-            style.azimuth = Double(sample.azimuth)
-            style.seed = nib.seed
-        }
-        // The shape renderer multiplies these ratios by the editable document width.
-        let point = ShapeObject.SnappedInk.Nib(
-            width: Double(nib.size.width) / template.baseWidth,
-            height: Double(nib.size.height) / template.baseWidth,
-            opacity: Double(nib.opacity), force: style.force, altitude: style.altitude,
-            azimuth: style.azimuth, secondaryScale: Double(nib.secondary))
-        style.profile = [point, point]
+        style.seed = UInt32.random(in: .min ... .max)
         return style
     }
 
@@ -789,7 +761,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         prepareInput()
         synchronizeDrawing()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        host.snappedInk = snapStyle(for: template, zoom: input.viewport.zoom)
+        host.snappedInk = snapStyle()
         defer { host.snappedInk = nil }
         if case .line(let start, let end) = shape {
             delegate.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,
@@ -1002,14 +974,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             }
             return
         }
-        if active, let input = pending.last, input.guide != nil, guideView != nil,
-           canvasView.drawing.strokes.count == consumed + pending.count,
-           let source = canvasView.drawing.strokes.last, !source.path.isEmpty {
-            let native = input.projected(source)
-            if !native.renderBounds.isEmpty {
-                guideView?.drawing = PKDrawing(strokes: guideBase + [native])
-            }
-        }
         if !active { commitAvailable() }
     }
 
@@ -1167,14 +1131,16 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         }
     }
 
-    // The guide preview and the Apple drawing can arrive in either order.
+    // The compass preview and the Apple drawing can arrive in either order.
     // Resolve the page from the initial contact, before moving onto a guide
-    // near the page edge. A rejected projection must not discard a visible arc.
+    // near the page edge. Prefer the displayed arc over the unprojected gesture.
     @discardableResult
     private func commitGuide(_ input: Pending, source: PKStroke?) -> Bool {
         guard let host, input.guide != nil else { return false }
         let preview = input.guidePreview
-        let contact = input.guideContact ?? preview?.path.first.map { input.viewport.viewToCanvas($0.location) }
+        let contact = input.guideContact ?? source?.path.first.map {
+            input.viewport.viewToCanvas($0.location.applying(source?.transform ?? .identity))
+        }
         guard let contact else { return false }
         let sheet = host.layoutMode == .whiteboard ? nil : host.pageBoundsForPoint?(contact)
         if host.layoutMode != .whiteboard && host.pageBoundsForPoint != nil && sheet == nil {
@@ -1192,15 +1158,15 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                   !hasPreviewPath || candidate.path.contains(where: { $0.location != first.location }) else { return nil }
             return PencilKitStrokeBridge.convert(candidate, viewport: input.viewport, template: template, clip: clip)
         }
-        let projected = source.flatMap { convert(input.projected($0, clip: clip)) }
-        guard let ink = projected ?? convert(preview) else {
+        let visible = convert(preview)
+        guard let ink = visible ?? source.flatMap({ convert(input.ringStroke(from: $0)) }) else {
             AppLogManager.shared.log(.warning, category: "CANVAS",
                 "Guide rejected tool=\(template.tool.rawValue) native=\(source?.path.count ?? 0) preview=\(preview?.path.count ?? 0)")
             return false
         }
         host.commitWritingInk(ink)
         refreshDrawing = true
-        let mode = projected == nil ? "preview" : "native"
+        let mode = visible == nil ? "recovered ring" : "displayed ring"
         AppLogManager.shared.log(.info, category: "CANVAS",
             "Guide commit \(mode) tool=\(template.tool.rawValue) segments=\(ink.segments.count) page=\(template.pageIndex) indexed=\(host.spatialIndex?.stroke(for: ink.id) != nil)")
         return true
@@ -1246,7 +1212,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                let shape = HoldToSnapRecognizer.recognize(stroke: ink) {
                 refreshDrawing = true
                 ink.baseWidth = template.baseWidth
-                host.snappedInk = snapStyle(for: template, zoom: input.viewport.zoom)
+                host.snappedInk = snapStyle()
                 defer { host.snappedInk = nil }
                 if case .line(let start, let end) = shape {
                     host.interactionDelegate?.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,

@@ -1,4 +1,5 @@
 import SwiftUI
+import PencilKit
 import DocumentModel
 import InkEngineMath
 
@@ -38,6 +39,7 @@ public struct CompassOverlayView: View {
     @State private var isPivotLockedForSweep = false
     @State private var handleAngle: Double = 0.0
     @State private var dragStartCenter: Vec2?
+    @State private var sweepInk: PKStroke?
     @State private var isSweepingArc = false
     @State private var sweepStartAngle: Double = 0.0
     @State private var sweepAccumulatedRadians: Double = 0.0
@@ -154,21 +156,19 @@ public struct CompassOverlayView: View {
                 .allowsHitTesting(false)
 
                 let deg = Int(min(360, abs(sweepAccumulatedRadians * 180.0 / .pi)).rounded())
-                arcPath(
-                    center: centerScreen,
-                    radius: rScreen,
-                    start: sweepStartAngle,
-                    delta: sweepAccumulatedRadians
-                )
-                .stroke(
-                    Color(rgba: displayInkRGBA),
-                    style: StrokeStyle(
-                        lineWidth: max(2.0, CGFloat(strokeWidth) * viewport.zoom),
-                        lineCap: .round,
-                        lineJoin: .round
-                    )
-                )
-                .allowsHitTesting(false)
+                if dashPattern == .solid {
+                    if let sweepInk {
+                        CompassInkPreview(stroke: sweepInk, viewport: viewport)
+                            .allowsHitTesting(false)
+                    }
+                } else {
+                    arcPath(center: centerScreen, radius: rScreen, start: sweepStartAngle,
+                            delta: sweepAccumulatedRadians)
+                        .stroke(Color(rgba: displayInkRGBA),
+                                style: StrokeStyle(lineWidth: max(2.0, CGFloat(strokeWidth) * viewport.zoom),
+                                                   lineCap: .round, lineJoin: .round))
+                        .allowsHitTesting(false)
+                }
 
                 Text("\(deg)°")
                     .font(.system(size: 12, weight: .bold).monospacedDigit())
@@ -273,6 +273,7 @@ public struct CompassOverlayView: View {
 
                         if isPivotLockedForSweep {
                             if !isSweepingArc {
+                                sweepInk = nil
                                 isSweepingArc = true
                                 sweepStartAngle = angle
                                 lastDragAngle = angle
@@ -285,6 +286,7 @@ public struct CompassOverlayView: View {
                                 if sweepAccumulatedRadians > 2 * .pi { sweepAccumulatedRadians = 2 * .pi }
                                 if sweepAccumulatedRadians < -2 * .pi { sweepAccumulatedRadians = -2 * .pi }
                                 lastDragAngle = angle
+                                if dashPattern == .solid { sweepInk = makeSweepInk() }
                             }
                             handleAngle = angle
                         } else {
@@ -298,6 +300,7 @@ public struct CompassOverlayView: View {
                             commitSweptArcStroke()
                         }
                         isSweepingArc = false
+                        sweepInk = nil
                         sweepAccumulatedRadians = 0
                     }
             )
@@ -338,9 +341,40 @@ public struct CompassOverlayView: View {
         return p
     }
 
+    private var sweepTemplate: InkStroke {
+        var ink = InkStroke(tool: strokeTool, color: strokeColor, baseWidth: strokeWidth,
+                            pageIndex: pageIndex, segments: [])
+        ink.authoredPaperDark = isDarkPaper
+        return ink
+    }
+
+    private func makeSweepInk() -> PKStroke? {
+        let angle = sweepAccumulatedRadians
+        guard angle != 0 else { return nil }
+        let radius = clampedRadiusCanvas
+        // Use the same document-space spacing as the PencilKit outline sampler.
+        let count = max(1, Int(ceil(abs(angle) * radius / 2)))
+        let points = (0...count).map { index -> CGPoint in
+            let theta = sweepStartAngle + angle * Double(index) / Double(count)
+            return CGPoint(x: centerCanvas.x + radius * cos(theta),
+                           y: centerCanvas.y + radius * sin(theta))
+        }
+        return PencilKitStrokeBridge.outline(points, template: sweepTemplate, seed: sweepInk?.randomSeed)
+    }
+
     private func commitSweptArcStroke() {
         let total = sweepAccumulatedRadians
         guard abs(total) > 0.04 else { return }
+        if dashPattern == .solid {
+            // Archive the same document-space PencilKit stroke the handle displayed.
+            guard let native = sweepInk ?? makeSweepInk(),
+                  let ink = PencilKitStrokeBridge.convert(native, viewport: CanvasViewportTransform(),
+                                                          template: sweepTemplate) else { return }
+            onCommitArcStroke(ink)
+            AppLogManager.shared.log(.info, category: "CANVAS",
+                "Compass sweep PencilKit tool=\(strokeTool.rawValue) width=\(strokeWidth) points=\(native.path.count) page=\(pageIndex)")
+            return
+        }
         let clampedTotal = total >= 0 ? min(total, 2 * .pi) : max(total, -2 * .pi)
         let steps = max(8, Int((abs(clampedTotal) / (.pi / 16.0)).rounded()))
         let dt = clampedTotal / Double(steps)
@@ -368,5 +402,25 @@ public struct CompassOverlayView: View {
             segments: segs
         )
         onCommitArcStroke(stroke)
+    }
+}
+
+private struct CompassInkPreview: UIViewRepresentable {
+    let stroke: PKStroke
+    let viewport: CanvasViewportTransform
+
+    func makeUIView(context: Context) -> PKCanvasView {
+        let view = PKCanvasView()
+        view.isUserInteractionEnabled = false
+        view.overrideUserInterfaceStyle = .light
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        return view
+    }
+
+    func updateUIView(_ view: PKCanvasView, context: Context) {
+        var projected = stroke
+        projected.transform = stroke.transform.concatenating(viewport.inkTransform)
+        view.drawing = PKDrawing(strokes: [projected])
     }
 }

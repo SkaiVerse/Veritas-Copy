@@ -428,6 +428,14 @@ struct VeritasCanvasPaneView: View {
         }
     }
 
+    private var usesPencilKitRuler: Bool {
+        guard styleState.dashPattern == .solid else { return false }
+        switch activeTool {
+        case .pen, .applePen, .fountain, .pencil, .highlighter: return true
+        default: return false
+        }
+    }
+
     var currentRulerGeometry: ActiveRulerGeometry? {
         guard showRulerAlongsideTools, (!isSplitOpen || isFocusedPane) else { return nil }
         return RulerOverlayView.edgeGeometry(
@@ -784,7 +792,7 @@ struct VeritasCanvasPaneView: View {
                 }
 
                 // 6. Full-Viewport Compass Ruler Overlay (focused pane only)
-                if showRulerAlongsideTools && (!isSplitOpen || isFocusedPane) {
+                if showRulerAlongsideTools && !usesPencilKitRuler && (!isSplitOpen || isFocusedPane) {
                     LazyTypeErasedNode {
                         RulerOverlayView(
                             isPresented: Binding(
