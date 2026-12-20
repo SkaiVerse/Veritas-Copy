@@ -2,6 +2,14 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · fe0fa30 · native Ruler and Compass follow-up
+
+- User tested 492a126 and reported unchanged texture plus disappearing Pen, Monoline and Fountain arcs. Diagnostics from 20 Dec 2026, 10:06 UTC showed generator samples for Apple Pen and Fountain, fallback for 0.5 Monoline. The 16 Pencil probe produced 4 view points at three zoom levels. The old log reported the probe only, so the disappearing ink's exact runtime cause remains unconfirmed.
+- Supersedes the full guide generation step below. PencilKitWritingSurface.Pending.projected now changes positions on the captured PKStroke and preserves its own ink, transform, seed, time, size, opacity, force, azimuth, altitude and secondaryScale. This is a Veritas adaptation to retain actual PencilKit brush response. The native geometry probe still supplies the interim preview and independent snap style. No snap, freehand settings, eraser, other tool or file format edits.
+- Guide previews capture the last contact, store a per-gesture backup and use the constrained native stroke when it becomes available. commitGuide handles immediate and late publications, anchors page selection to initial contact and checks for empty, invisible or collapsed projections. A usable PKStroke preview can recover a rejected or unpublished guide. During the existing publication wait a detached guide cover is removed on viewport change or completion. Regular commits use the same editor callback and spatial index as freehand. Inspect CANVAS “Guide commit native” vs “Guide commit preview”, tool, segments, page and indexed=true. Watch for Guide rejected or outside page. An unpublished warning can accompany a successful preview recovery.
+- Static verification passed for Swift syntax, Git whitespace, both commit routes, point attribute copying and unchanged snapStyle, configure and finishErase sections. 8,664 synthetic coordinate round trips passed including report zoom values. No Xcode, iPad runtime or visual parity check here. Test the three reported pens first at 81% zoom on page three, then Pencil 16, marker, full circles, short arcs and straight lines. Compare on lift, rapid consecutive strokes, undo/redo, tool switches, zoom, page edges, split panes, portrait/landscape reading and reopening. The interim uniform nib can differ from the final captured pressure. If indexed=true but ink is invisible inspect PencilKitDisplay and motion preview rasterization next. Revert fe0fa30 to restore a38b9d5 guide behavior. Root HANDOVER.md deletion and untracked .gitignore pre-existed this pass.
+
+
 ### Pencil-Kit-switch · a38b9d5 · solid snap, compass and ruler only
 
 Supersedes the screenshot coverage and previous handwriting sample notes below. Base 176648f. No migration. Revert a38b9d5 to roll back the four source files. Leave unrelated root HANDOVER.md deletion and .gitignore alone.
