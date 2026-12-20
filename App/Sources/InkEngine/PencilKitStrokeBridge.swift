@@ -5,6 +5,9 @@ import InkEngineMath
 
 /// No PencilKit types cross the document or package boundary.
 enum PencilKitStrokeBridge {
+    // Relative blue-channel coverage of the two lines in IMG_0583.
+    // A visual calibration for synthesized Pencil points only.
+    static let pencilCoverage = 1614.0 / 3506.0
     static func inkType(_ kind: InkToolKind) -> PKInkingTool.InkType {
         switch kind {
         case .pen: return .monoline
