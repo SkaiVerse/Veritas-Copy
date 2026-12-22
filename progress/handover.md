@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · build 178 reselection flicker · local follow-up to 23e9176
+
+Recording 18-30-44 shows the fresh rectangle controls at 6–13s and 19–23s, then unified selection at 26s. The selected rectangle is small at 30.05s, large at 30.10s and small again at 30.15s. The diagnostics log reports repeated pane updates with one selection at 195.07% zoom. It does not identify the individual frame producer.
+
+VeritasCanvasPaneView now uses the creation outline, shapeResizeHandles (all eight) and shapeRotateKnob for one unlocked nonconnector selected via tap or lasso outside text editing and PDF regions. Previously only the edge grips were shared. Corners and rotation also updated lasso state and rendered a separate full-pane dashed outline despite sharing the live ink matrix. The direct controls use the actual shape extent and pane coordinates. Both normal completion and cancellation use finishReselectedShapeTransform, with direct commit reading current masks, refreshing attached arrows and updating bounds once. Clear obsolete selection polygon after transform. Group controls, lasso move and text taps stay separate. No renderer, storage or eraser edits.
+
+Local checks include Swift syntax parsing, source routing assertions and git diff --check. No Xcode or iPad execution here. Retest snapped and toolbar rectangles before and after tap and lasso reselection, fast shrinking and rotation, Shift, cancel, chain buttons, undo, partially erased geometry, pinch after release and multi-item transforms in both panes and single pane. Confirm no size jumps at 195% and low zoom. Reading Mode unchanged and untested. Roll back only this follow-up by restoring its view diff against 23e9176.
+
+### Previous package · 23e9176
+
 The next iPad test combines the two entries below in one commit on Pencil-Kit-switch based on bb86767. The local status notes describe work before packaging. For a full rollback revert the combined commit. Device verification remains pending.
 
 ### Pencil-Kit-switch · missing edge handles on reselection · local follow-up to bb86767

@@ -1011,11 +1011,11 @@ struct VeritasCanvasPaneView: View {
                     VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
                     DispatchQueue.main.async {
                         guard !isElementResizeDragActive else { return }
-                        if shapeRotateStartAngle != nil, let pending = liveShapeTransform {
-                            commitDirectShapeTransform(shapeID: pending.id)
-                        } else if shapeDragStartRect != nil, selectedShapeID == nil,
+                        if (shapeRotateStartAngle != nil || shapeDragStartRect != nil), selectedShapeID == nil,
                                   let pending = liveShapeTransform, lassoSelectedShapeIDs.contains(pending.id) {
-                            finishReselectedShapeResize(pending.id)
+                            finishReselectedShapeTransform(pending.id)
+                        } else if shapeRotateStartAngle != nil, let pending = liveShapeTransform {
+                            commitDirectShapeTransform(shapeID: pending.id)
                         }
                         if arrowDragStart != nil, let pending = liveArrowTransform {
                             commitDirectArrowTransform(shapeID: pending.id)
@@ -4734,6 +4734,14 @@ struct VeritasCanvasPaneView: View {
         return (sRect, 0.0)
     }
 
+    private var reselectedTransformShape: ShapeObject? {
+        guard lassoPDFRegion == nil, selectedShapeID == nil, editingShapeLabelID == nil,
+              let single = singleSelectedElement, case .shape = single.kind,
+              let shape = document.shapes.first(where: { $0.id == single.id }),
+              !shape.isLocked, !shape.isConnectorLike else { return nil }
+        return shape
+    }
+
     @ViewBuilder
     var lassoSelectionOverlay: some View {
         // C. Lasso Visual Selection Outline (snug rectangular bounding/transform box around selected elements).
@@ -4745,11 +4753,14 @@ struct VeritasCanvasPaneView: View {
            !lassoSelectionIsSingleSticker,
            !lassoSelectionIsSingleMediaEmbed,
            !lassoSelectionIsSingleConnector {
+            let directShape = reselectedTransformShape
             let boxRect = displayBox.rect
             let boxAngle = displayBox.angle
             let tl = viewport.canvasToView(Vec2(boxRect.x, boxRect.y))
-            let w = max(14, CGFloat(boxRect.width) * viewport.zoom)
-            let h = max(14, CGFloat(boxRect.height) * viewport.zoom)
+            // Keep the pivot on the actual shape even when zoomed far out.
+            let minimumExtent: CGFloat = directShape == nil ? 14 : 0
+            let w = max(minimumExtent, CGFloat(boxRect.width) * viewport.zoom)
+            let h = max(minimumExtent, CGFloat(boxRect.height) * viewport.zoom)
             let liveCenterScreen = CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
             let isSinglePDF = document.layoutMode == .whiteboard
                 && currentLassoSelectionSets.count == 1
@@ -4758,25 +4769,27 @@ struct VeritasCanvasPaneView: View {
             ZStack(alignment: .topLeading) {
                 Color.clear.allowsHitTesting(false)
 
-                // Draw the dashed selection outline inside a stationary full-screen Canvas
-                // (identical to `PaperCanvasUnderlayView` & `liveLassoDrawingOverlay`), so
-                // releasing a drag can never split a frame transform from SwiftUI layout.
-                Canvas { ctx, _ in
-                    let localRect = CGRect(x: -w * 0.5, y: -h * 0.5, width: w, height: h)
-                    let boxPath = Path(roundedRect: localRect, cornerRadius: 6, style: .continuous)
-                    ctx.translateBy(x: liveCenterScreen.x, y: liveCenterScreen.y)
-                    if abs(boxAngle) > 1e-4 {
-                        ctx.rotate(by: .radians(boxAngle))
+                if directShape == nil {
+                    // Draw the dashed selection outline inside a stationary full-screen Canvas
+                    // (identical to `PaperCanvasUnderlayView` & `liveLassoDrawingOverlay`), so
+                    // releasing a drag can never split a frame transform from SwiftUI layout.
+                    Canvas { ctx, _ in
+                        let localRect = CGRect(x: -w * 0.5, y: -h * 0.5, width: w, height: h)
+                        let boxPath = Path(roundedRect: localRect, cornerRadius: 6, style: .continuous)
+                        ctx.translateBy(x: liveCenterScreen.x, y: liveCenterScreen.y)
+                        if abs(boxAngle) > 1e-4 {
+                            ctx.rotate(by: .radians(boxAngle))
+                        }
+                        ctx.fill(boxPath, with: .color(palette.accentBlue.opacity(0.06)))
+                        ctx.stroke(
+                            boxPath,
+                            with: .color(palette.accentBlue),
+                            style: StrokeStyle(lineWidth: 2, dash: [6, 4])
+                        )
                     }
-                    ctx.fill(boxPath, with: .color(palette.accentBlue.opacity(0.06)))
-                    ctx.stroke(
-                        boxPath,
-                        with: .color(palette.accentBlue),
-                        style: StrokeStyle(lineWidth: 2, dash: [6, 4])
-                    )
+                    .allowsHitTesting(false)
+                    .transaction { $0.animation = nil }
                 }
-                .allowsHitTesting(false)
-                .transaction { $0.animation = nil }
 
                 ZStack(alignment: .topLeading) {
                 // Direct finger/Pencil drag anywhere inside the selection moves the whole selection, so the
@@ -4828,27 +4841,21 @@ struct VeritasCanvasPaneView: View {
                         .position(x: w * 0.5, y: -38)
                 }
 
-                // Reselection uses the unified box. Supply the same four edge
-                // grips as creation, leaving the existing corner gestures intact.
-                if selectedShapeID == nil, editingShapeLabelID == nil,
-                   let single = singleSelectedElement, case .shape = single.kind,
-                   let shape = document.shapes.first(where: { $0.id == single.id }),
-                   !shape.isLocked, !shape.isConnectorLike {
-                    shapeResizeHandles(shape: shape, width: w, height: h, edgesOnly: true)
+                // One pose drives the outline, all eight grips and knob, just
+                // as during creation. Keep lasso taps and moves underneath.
+                if let shape = directShape {
+                    Rectangle()
+                        .stroke(palette.accentBlue, lineWidth: 1.6)
+                        .allowsHitTesting(false)
+                    shapeResizeHandles(shape: shape, width: w, height: h, reselected: true)
+                    shapeRotateKnob(shape: shape, width: w, height: h,
+                                    centerScreen: liveCenterScreen, reselected: true)
+                } else {
+                    ForEach(0..<4, id: \.self) { cornerIdx in
+                        lassoResizeCornerHandle(cornerIndex: cornerIdx, w: w, h: h, boxAngle: boxAngle)
+                    }
+                    lassoGroupRotateHandle(w: w, h: h, centerScreen: liveCenterScreen)
                 }
-
-                // Corner resize anchors (same handle visuals as element transforms):
-                // drag a corner to scale the whole selection about the opposite corner.
-                ForEach(0..<4, id: \.self) { cornerIdx in
-                    lassoResizeCornerHandle(
-                        cornerIndex: cornerIdx,
-                        w: w,
-                        h: h,
-                        boxAngle: boxAngle
-                    )
-                }
-
-                lassoGroupRotateHandle(w: w, h: h, centerScreen: liveCenterScreen)
             }
             .frame(width: w, height: h)
             .rotationEffect(.radians(boxAngle))
@@ -5825,18 +5832,19 @@ struct VeritasCanvasPaneView: View {
         return (eqAspect, eqVerts)
     }
 
-    private func finishReselectedShapeResize(_ id: UUID) {
+    private func finishReselectedShapeTransform(_ id: UUID) {
         guard liveShapeTransform?.id == id else {
             VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
             return
         }
         commitDirectShapeTransform(shapeID: id)
         committedLassoBoundsOverride = nil
+        lassoSelectionPolygon.removeAll()
         recomputeLassoSelectionBounds()
     }
 
     @ViewBuilder
-    func shapeResizeHandles(shape: ShapeObject, width: CGFloat, height: CGFloat, edgesOnly: Bool = false) -> some View {
+    func shapeResizeHandles(shape: ShapeObject, width: CGFloat, height: CGFloat, reselected: Bool = false) -> some View {
         let shapeID = shape.id
         let handleOffsets: [(CGFloat, CGFloat, Bool, Bool, Bool, Bool)] = [
             // (nx, ny, movesMinX, movesMinY, movesMaxX, movesMaxY)
@@ -5850,10 +5858,7 @@ struct VeritasCanvasPaneView: View {
             (1, 1, false, false, true, true)
         ]
 
-        let indices = handleOffsets.indices.filter { index in
-            !edgesOnly || handleOffsets[index].0 == 0.5 || handleOffsets[index].1 == 0.5
-        }
-        ForEach(indices, id: \.self) { i in
+        ForEach(handleOffsets.indices, id: \.self) { i in
             let spec = handleOffsets[i]
             ZStack {
                 Color.clear
@@ -5876,7 +5881,7 @@ struct VeritasCanvasPaneView: View {
                             let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
                             if shapeDragStartRect == nil {
                                 pushUndoSnapshot()
-                                if edgesOnly {
+                                if reselected {
                                     lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
                                     committedLassoBoundsOverride = nil
                                 }
@@ -5988,8 +5993,8 @@ struct VeritasCanvasPaneView: View {
                             liveShapeTransform = (shapeID, nextRect, currentShape.rotation)
                         }
                         .onEnded { _ in
-                            if edgesOnly {
-                                finishReselectedShapeResize(shapeID)
+                            if reselected {
+                                finishReselectedShapeTransform(shapeID)
                             } else {
                                 commitDirectShapeTransform(shapeID: shapeID)
                             }
@@ -6071,7 +6076,7 @@ struct VeritasCanvasPaneView: View {
                 }
                 if abs(shift.x) < 1e-4 && abs(shift.y) < 1e-4 {
                     shapeChainDirectionalHandles(shape: baseShape, width: w, height: h)
-                        .allowsHitTesting(lassoRotateSnapshot == nil && lassoResizeSnapshot == nil && shapeDragStartRect == nil)
+                        .allowsHitTesting(lassoRotateSnapshot == nil && lassoResizeSnapshot == nil && shapeDragStartRect == nil && shapeRotateStartAngle == nil)
                 }
             }
             .rotationEffect(.radians(angle))
@@ -6083,7 +6088,7 @@ struct VeritasCanvasPaneView: View {
     }
 
     @ViewBuilder
-    func shapeRotateKnob(shape: ShapeObject, width: CGFloat, height: CGFloat, centerScreen: CGPoint) -> some View {
+    func shapeRotateKnob(shape: ShapeObject, width: CGFloat, height: CGFloat, centerScreen: CGPoint, reselected: Bool = false) -> some View {
         let shapeID = shape.id
         ZStack {
             Rectangle()
@@ -6112,6 +6117,10 @@ struct VeritasCanvasPaneView: View {
                             let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
                             if shapeRotateStartAngle == nil {
                                 pushUndoSnapshot()
+                                if reselected {
+                                    lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+                                    committedLassoBoundsOverride = nil
+                                }
                                 shapeRotateStartAngle = currentShape.rotation
                             }
                             let dx = Double(val.location.x - centerScreen.x)
@@ -6129,7 +6138,11 @@ struct VeritasCanvasPaneView: View {
                             liveShapeTransform = (shapeID, baseRect, rawAngle)
                         }
                         .onEnded { _ in
-                            commitDirectShapeTransform(shapeID: shapeID)
+                            if reselected {
+                                finishReselectedShapeTransform(shapeID)
+                            } else {
+                                commitDirectShapeTransform(shapeID: shapeID)
+                            }
                         }
                 )
                 .position(x: width * 0.5, y: height + (shape.canStartChain ? 74 : 49))
