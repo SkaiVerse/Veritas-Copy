@@ -30,6 +30,55 @@ enum SnappedInkRenderer {
         return false
     }
 
+    // One sampler for display and erasure. Always measure the brush profile
+    // against the entire uncut, unrotated outline, including its closing seam.
+    static func outlineStrokes(_ path: Path, template: InkStroke, sample: ShapeObject.SnappedInk) -> [PKStroke] {
+        var strokes: [PKStroke] = []
+        var points: [CGPoint] = []
+        var cursor = CGPoint.zero, start = CGPoint.zero
+        func append(_ p: CGPoint) {
+            points.append(p)
+            cursor = p
+        }
+        func finish() {
+            guard points.count > 1 else { points.removeAll(); return }
+            if let stroke = PencilKitStrokeBridge.referenceStroke(points, template: template,
+                    sample: sample, date: Date(timeIntervalSinceReferenceDate: 1), component: strokes.count) {
+                strokes.append(stroke)
+            }
+            points.removeAll(keepingCapacity: true)
+        }
+        func segment(to end: CGPoint, c1: CGPoint? = nil, c2: CGPoint? = nil) {
+            let from = cursor
+            let n = Int(min(512, max(2, ceil(hypot(end.x - from.x, end.y - from.y) / 2))))
+            func blend(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
+                CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+            }
+            for i in 1...n {
+                let t = CGFloat(i) / CGFloat(n)
+                if let a = c1, let b = c2 {
+                    let mid = blend(a, b, t)
+                    append(blend(blend(blend(from, a, t), mid, t), blend(mid, blend(b, end, t), t), t))
+                } else if let a = c1 {
+                    append(blend(blend(from, a, t), blend(a, end, t), t))
+                } else {
+                    append(blend(from, end, t))
+                }
+            }
+        }
+        path.forEach { element in
+            switch element {
+            case .move(let p): finish(); start = p; append(start)
+            case .line(let p): segment(to: p)
+            case .quadCurve(let p, let a): segment(to: p, c1: a)
+            case .curve(let p, let a, let b): segment(to: p, c1: a, c2: b)
+            case .closeSubpath: segment(to: start)
+            }
+        }
+        finish()
+        return strokes
+    }
+
     static func draw(_ path: Path, shape: ShapeObject, color: ColorRGBA, zoom: CGFloat,
                      in layer: inout GraphicsContext) -> Bool {
         guard let sample = shape.snappedInk, shape.dashPattern == .solid, zoom > 0 else { return false }
@@ -64,9 +113,6 @@ enum SnappedInkRenderer {
         hash.combine(sample)
         hash.combine(width)
         hash.combine(scale)
-        func local(_ p: CGPoint) -> CGPoint {
-            CGPoint(x: (p.x - box.minX) / zoom, y: (p.y - box.minY) / zoom)
-        }
         let normalized = path.applying(CGAffineTransform(a: 1 / zoom, b: 0, c: 0, d: 1 / zoom,
                                                           tx: -box.minX / zoom, ty: -box.minY / zoom))
         normalized.cgPath.applyWithBlock { element in
@@ -103,49 +149,7 @@ enum SnappedInkRenderer {
         }
         let template = InkStroke(tool: shape.toolKind, color: graphite ? color : .black,
                                  baseWidth: shape.strokeWidth, segments: [])
-        var strokes: [PKStroke] = []
-        var points: [CGPoint] = []
-        var cursor = CGPoint.zero, start = CGPoint.zero
-        func append(_ p: CGPoint) {
-            points.append(p)
-            cursor = p
-        }
-        func finish() {
-            guard points.count > 1 else { points.removeAll(); return }
-            if let stroke = PencilKitStrokeBridge.referenceStroke(points, template: template,
-                    sample: sample, date: Date(timeIntervalSinceReferenceDate: 1), component: strokes.count) {
-                strokes.append(stroke)
-            }
-            points.removeAll(keepingCapacity: true)
-        }
-        func segment(to end: CGPoint, c1: CGPoint? = nil, c2: CGPoint? = nil) {
-            let from = cursor
-            let n = Int(min(512, max(2, ceil(hypot(end.x - from.x, end.y - from.y) / 2))))
-            func blend(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
-                CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
-            }
-            for i in 1...n {
-                let t = CGFloat(i) / CGFloat(n)
-                if let a = c1, let b = c2 {
-                    let mid = blend(a, b, t)
-                    append(blend(blend(blend(from, a, t), mid, t), blend(mid, blend(b, end, t), t), t))
-                } else if let a = c1 {
-                    append(blend(blend(from, a, t), blend(a, end, t), t))
-                } else {
-                    append(blend(from, end, t))
-                }
-            }
-        }
-        path.forEach { element in
-            switch element {
-            case .move(let p): finish(); start = local(p); append(start)
-            case .line(let p): segment(to: local(p))
-            case .quadCurve(let p, let a): segment(to: local(p), c1: local(a))
-            case .curve(let p, let a, let b): segment(to: local(p), c1: local(a), c2: local(b))
-            case .closeSubpath: segment(to: start)
-            }
-        }
-        finish()
+        let strokes = outlineStrokes(normalized, template: template, sample: sample)
         guard !strokes.isEmpty else { return false }
         let image: UIImage
         if graphite {

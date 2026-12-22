@@ -232,6 +232,64 @@ enum CanvasInkGeometry {
         return pieces.isEmpty ? nil : pieces
     }
 
+    // Keep the complete PencilKit spline, brush samples and texture seed.
+    // The editable segments and bounds describe only the selected island.
+    // Partition the visible outline once, rejecting ambiguous assignments.
+    private static func nativeIslands(_ shape: ShapeObject, runs: [[CGPoint]]) -> [PKStroke]? {
+        guard shape.dashPattern == .solid, !runs.isEmpty else { return nil }
+        let sample: ShapeObject.SnappedInk
+        if let measured = shape.snappedInk {
+            sample = measured
+        } else {
+            // Toolbar shapes have a constant-width outline and no measured nib.
+            guard shape.toolKind == .pen else { return nil }
+            var uniform = ShapeObject.SnappedInk()
+            uniform.literalNib = true
+            sample = uniform
+        }
+        let r = shape.rect
+        let local = shape.isConnectorLike ? Path(outline(shape)) :
+            PaperCanvasUnderlayView.shapePath(for: shape, in: CGRect(x: 0, y: 0, width: r.width, height: r.height))
+        let box = local.boundingRect
+        let normalized = local.applying(CGAffineTransform(translationX: -box.minX, y: -box.minY))
+        let template = InkStroke(tool: shape.toolKind, color: shape.toolKind == .pencil ? shape.strokeColor : .black,
+                                 baseWidth: shape.strokeWidth, segments: [])
+        let sources = SnappedInkRenderer.outlineStrokes(normalized, template: template, sample: sample)
+        guard sources.count == 1, let source = sources.first, !source.path.isEmpty else { return nil }
+        let toCanvas = shape.isConnectorLike ? CGAffineTransform.identity :
+            CGAffineTransform(translationX: r.midX, y: r.midY)
+                .rotated(by: shape.rotation).translatedBy(x: -r.width/2, y: -r.height/2)
+        let placement = toCanvas.translatedBy(x: box.minX, y: box.minY)
+        let transform = source.transform.concatenating(placement)
+        guard abs(transform.a * transform.d - transform.b * transform.c) > 0 else { return nil }
+        var inverse = transform.inverted()
+        let nib = source.path.reduce(CGFloat.zero) { max($0, $1.size.width, $1.size.height) }
+        let reach = max(CGFloat(shape.strokeWidth), nib * hypot(transform.a, transform.b))
+        guard reach.isFinite, reach > 0 else { return nil }
+        var coverage = local.applying(toCanvas).cgPath
+            .copy(strokingWithWidth: 2 * reach, lineCap: .round, lineJoin: .round, miterLimit: 1)
+        for cut in shape.erasedPaths {
+            coverage = coverage.subtracting(band(cut.points, radius: cut.radius), using: .winding)
+        }
+        var islands = coverage.componentsSeparated(using: .winding)
+        guard islands.count == runs.count else { return nil }
+        var result: [PKStroke] = []
+        for points in runs {
+            let middle = points.count / 2
+            let probe = CGPoint(x: (points[middle-1].x + points[middle].x)/2,
+                                y: (points[middle-1].y + points[middle].y)/2)
+            guard let idx = islands.firstIndex(where: { $0.contains(probe) }),
+                  var mask = islands.remove(at: idx).copy(using: &inverse) else { return nil }
+            if let prior = source.mask { mask = mask.intersection(prior.cgPath, using: .winding) }
+            guard !mask.isEmpty else { return nil }
+            let stroke = PKStroke(ink: source.ink, path: source.path, transform: transform,
+                                  mask: UIBezierPath(cgPath: mask), randomSeed: source.randomSeed)
+            guard !stroke.renderBounds.isEmpty else { return nil }
+            result.append(stroke)
+        }
+        return result
+    }
+
     // Clip open centrelines, including every earlier mask. A path's arbitrary
     // start point must not split an otherwise continuous arc in two.
     static func fragments(_ shape: ShapeObject) -> [InkStroke]? {
@@ -277,8 +335,9 @@ enum CanvasInkGeometry {
             let tail = runs.removeLast()
             runs[0] = tail + Array(runs[0].dropFirst())
         }
+        let originals = nativeIslands(shape, runs: runs)
         var result: [InkStroke] = []
-        for points in runs {
+        for (index, points) in runs.enumerated() {
             let vertices = points.map { Vec2(Double($0.x), Double($0.y)) }
             let segments = zip(vertices, vertices.dropFirst()).map { a, b in
                 CubicInkSegment(p0: a, cp1: a, cp2: b, p1: b, width0: width, width1: width)
@@ -288,7 +347,10 @@ enum CanvasInkGeometry {
                 parentStickerID: shape.parentStickerID, segments: segments, authoredPaperDark: shape.authoredPaperDark)
             ink.recomputeBounds()
             guard ink.isRenderableInk else { continue }
-            if shape.dashPattern == .solid {
+            if let originals {
+                let data = PKDrawing(strokes: [originals[index]]).dataRepresentation()
+                ink.nativeInk = NativeInkPayload(data: data, width: ink.baseWidth, segments: segments)
+            } else if shape.dashPattern == .solid {
                 // As in SnappedInkRenderer, give PencilKit intermediate controls
                 // on long straights so a rectangle corner cannot bow into an arc.
                 var controls = [points[0]]

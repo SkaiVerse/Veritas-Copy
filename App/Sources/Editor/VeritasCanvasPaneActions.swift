@@ -8097,7 +8097,7 @@ extension VeritasCanvasPaneView {
 
                         if isSel {
                             Rectangle()
-                                .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                                .stroke(palette.accentBlue, lineWidth: 1.6)
                                 .allowsHitTesting(false)
                             whiteboardPDFResizeHandles(page: page, width: w, height: h)
                             whiteboardPDFRotateKnob(page: page, width: w, height: h, centerScreen: liveCenterScreen)
@@ -8121,7 +8121,7 @@ extension VeritasCanvasPaneView {
             Rectangle()
                 .fill(palette.accentBlue.opacity(0.65))
                 .frame(width: 1.5, height: 14)
-                .position(x: width * 0.5, y: height + 21)
+                .position(x: width * 0.5, y: height + 36)
                 .allowsHitTesting(false)
 
             Image(systemName: "arrow.triangle.2.circlepath")
@@ -8132,7 +8132,7 @@ extension VeritasCanvasPaneView {
                 .overlay(Circle().stroke(palette.accentBlue, lineWidth: 1.8))
                 .shadow(radius: 3)
                 .contentShape(Circle().inset(by: -10))
-                .position(x: width * 0.5, y: height + 38)
+                .position(x: width * 0.5, y: height + 49)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                         .updating($isElementResizeDragActive) { _, state, _ in
@@ -8182,19 +8182,9 @@ extension VeritasCanvasPaneView {
 
     @ViewBuilder
     func whiteboardPDFResizeHandles(page: VeritasPage, width: CGFloat, height: CGFloat) -> some View {
-        let corners: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (0, 1), (1, 1)]
-        ForEach(0..<corners.count, id: \.self) { i in
-            let corner = corners[i]
-            ZStack {
-                Color.clear
-                    .frame(width: 48, height: 48)
-                    .contentShape(Rectangle())
-                Circle()
-                    .fill(Color.white)
-                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2.2))
-                    .frame(width: 18, height: 18)
-                    .shadow(color: .black.opacity(0.20), radius: 2, y: 1)
-            }
+        ForEach(Self.resizeSpecs.indices, id: \.self) { i in
+            let corner = Self.resizeSpecs[i]
+            resizeGrip
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                     .updating($isElementResizeDragActive) { _, state, _ in
@@ -8212,26 +8202,9 @@ extension VeritasCanvasPaneView {
                         let worldDx = Double(val.translation.width / viewport.zoom)
                         let worldDy = Double(val.translation.height / viewport.zoom)
                         let rot = latestPage.rotation
-                        let dx: Double
-                        if abs(rot) > 1e-4 {
-                            dx = worldDx * cos(-rot) - worldDy * sin(-rot)
-                        } else {
-                            dx = worldDx
-                        }
-                        let aspect = base.height / max(base.width, 1.0)
-                        let signedDx = corner.0 == 0 ? -dx : dx
-                        let newW = max(120.0, base.width + signedDx)
-                        let newH = max(120.0, newW * aspect)
-                        let newX = corner.0 == 0 ? (base.maxX - newW) : base.x
-                        let newY = corner.1 == 0 ? (base.maxY - newH) : base.y
-                        var candidate = RectD(x: newX, y: newY, width: newW, height: newH)
-                        if abs(rot) > 1e-4 {
-                            let ldx = candidate.midX - base.midX
-                            let ldy = candidate.midY - base.midY
-                            let worldCx = base.midX + ldx * cos(rot) - ldy * sin(rot)
-                            let worldCy = base.midY + ldx * sin(rot) + ldy * cos(rot)
-                            candidate = RectD(x: worldCx - newW * 0.5, y: worldCy - newH * 0.5, width: newW, height: newH)
-                        }
+                        let candidate = resizedSelection(base, grip: (corner.0, corner.1),
+                            dx: worldDx*cos(rot) + worldDy*sin(rot), dy: worldDy*cos(rot) - worldDx*sin(rot),
+                            angle: rot, lockAspect: true, minimum: CGSize(width: 120, height: 120))
                         liveWhiteboardPDFRect = (id: page.id, rect: candidate, rotation: rot)
                     }
                     .onEnded { _ in

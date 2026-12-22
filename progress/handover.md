@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · erased outline appearance and consistent grips · local changes after a5a76a7
+
+Started clean on a5a76a7 Changes 7. RPReplay_Final1797948074 shows a rotated ellipse with eight grips around 5.3s, erased across its sides around 10.6s, then an independently selected arc with a dashed four-corner box at 15.9–23.8s. The previous conversion was creating real strokes but replayed the brush profile from the beginning of each run on different control points.
+
+- SnappedInkRenderer shares its complete normalized outline sampler with CanvasInkGeometry. For an unambiguous solid single-path outline, reconstruct the pre-cut path once, place its nib with the original rotation and retain the spline, seed and any prior native mask. Subtract the actual eraser sweeps from the coverage band and assign each disconnected area to a unique surviving run. Store independent one-stroke native archives with fragment-local editable segments and bounds. Toolbar monoline uses a uniform literal nib. Existing fragments cannot recover their original shape from disk. Ambiguous geometry, multi-component arrows and filled or patterned shapes retain fallback handling. Full-path archives can take more space per cut. A different raster scale or a subsequent lasso scale can still change apparent weight.
+- VeritasCanvasPaneView and VeritasCanvasPaneActions share eight positions and one grip view for direct shapes, lasso strokes/groups, images, media, stickers and whiteboard PDF pages. Midpoints move one axis, with aspect locking for constrained content. Resize tracks live oriented bounds separately from the group's committed bounds. The chain button still has clearance. Editable connectors retain route/endpoint controls, PDF excerpt crops keep their contour without object handles. No changes to freehand, storage format, eraser callbacks or undo architecture.
+- Local verification: ast-grep parse on four edited Swift files and git diff --check. 4,608 independent rotated/Shift opposite-anchor math cases and source routing assertions passed. No Windows Swift compiler, Xcode build or iPad verification. In single and both split panes, check a new tilted Pencil and Fountain ellipse before and after partial erase at 249%, resize each side, move, erase again, undo, zoom and reopen. Check skinny strokes and mixed selections, rotated photos, sticker children, media controls, whiteboard PDF and PDF excerpt selection. Verify no flicker, sibling return or drag lock on cancellation. Reading Mode untouched. Roll back this follow-up as one four-file diff against a5a76a7.
+
+
 ### Pencil-Kit-switch · partial erasure, lasso overlap and PDF crops · local changes after 8d482af
 
 Base was clean at 8d482af (Flicker fix). RPReplay_Final1797946001 shows a cut ellipse still behaving as a single shape at 8–11s and 22s. RPReplay_Final1797946203 shows the remaining green highlighter and selection extending into the cleared area at 16–19s. No new diagnostics with these recordings. The preceding shape reselection changes are in the base commit.

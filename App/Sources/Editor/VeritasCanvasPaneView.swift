@@ -258,6 +258,8 @@ struct VeritasCanvasPaneView: View {
     @State var isKeyObjectAlignmentMode: Bool = false
     @State var stickerResizeBaseSnapshot: CanvasSelectionTransforms.ScaleSnapshot?
     @State var lassoResizeStartRect: RectD?
+    @State var lassoResizeLiveRect: RectD?
+    @State var lassoResizeBaseAngle = 0.0
     @State var lassoResizeBasePolygon: [Vec2] = []
     @State var lassoResizeSnapshot: CanvasSelectionTransforms.ScaleSnapshot?
     @State var lassoResizeCorner: (CGFloat, CGFloat)?
@@ -450,6 +452,9 @@ struct VeritasCanvasPaneView: View {
 
     var shiftedLassoRect: RectD? {
         guard hasLassoSelection else { return nil }
+        if lassoResizeSnapshot != nil, let base = lassoResizeStartRect {
+            return (lassoResizeLiveRect ?? base).rotatedBounds(by: lassoResizeBaseAngle)
+        }
         if lassoRotateSnapshot == nil, lassoResizeSnapshot == nil,
            let ov = committedLassoBoundsOverride,
            ov.selection == currentLassoSelectionSets {
@@ -3353,7 +3358,7 @@ struct VeritasCanvasPaneView: View {
 
                     if isSel {
                         Rectangle()
-                            .stroke(st.isLocked ? Color.orange : palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                            .stroke(st.isLocked ? Color.orange : palette.accentBlue, lineWidth: 1.6)
                             .allowsHitTesting(false)
                         if !st.isLocked {
                             stickerResizeHandles(sticker: st, width: w, height: h)
@@ -3382,7 +3387,7 @@ struct VeritasCanvasPaneView: View {
             Rectangle()
                 .fill(palette.accentBlue.opacity(0.65))
                 .frame(width: 1.5, height: 14)
-                .position(x: width * 0.5, y: height + 21)
+                .position(x: width * 0.5, y: height + 36)
                 .allowsHitTesting(false)
 
             Image(systemName: "arrow.triangle.2.circlepath")
@@ -3470,25 +3475,15 @@ struct VeritasCanvasPaneView: View {
                             commitDirectStickerRotate(stickerID: stickerID)
                         }
                 )
-                .position(x: width * 0.5, y: height + 35)
+                .position(x: width * 0.5, y: height + 49)
         }
     }
 
     @ViewBuilder
     func stickerResizeHandles(sticker: StickerObject, width: CGFloat, height: CGFloat) -> some View {
-        let corners: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (0, 1), (1, 1)]
-        ForEach(0..<corners.count, id: \.self) { i in
-            let corner = corners[i]
-            ZStack {
-                Color.clear
-                    .frame(width: 48, height: 48)
-                    .contentShape(Rectangle())
-                Circle()
-                    .fill(Color.white)
-                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2.2))
-                    .frame(width: 18, height: 18)
-                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-            }
+        ForEach(Self.resizeSpecs.indices, id: \.self) { i in
+            let corner = Self.resizeSpecs[i]
+            resizeGrip
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                     .updating($isElementResizeDragActive) { _, state, _ in
@@ -3514,20 +3509,18 @@ struct VeritasCanvasPaneView: View {
                         }
                         guard let base = imageDragStartRect else { return }
                         let dx = Double(val.translation.width / viewport.zoom)
-                        let aspect = base.height / max(base.width, 1.0)
-                        let signedDx = corner.0 == 0 ? -dx : dx
-                        let newW = max(28.0, base.width + signedDx)
-                        let newH = max(28.0, newW * aspect)
-                        let newX = corner.0 == 0 ? (base.maxX - newW) : base.x
-                        let newY = corner.1 == 0 ? (base.maxY - newH) : base.y
-                        let candidate = RectD(x: newX, y: newY, width: newW, height: newH)
-                        let bounded = clampedAspectResizeRect(
-                            candidate,
-                            base: base,
-                            movesMinX: corner.0 == 0,
-                            movesMinY: corner.1 == 0,
-                            pageIndex: pageIndex(at: Vec2(base.midX, base.midY))
-                        )
+                        let dy = Double(val.translation.height / viewport.zoom)
+                        let angle = sticker.rotation
+                        let candidate = resizedSelection(base, grip: (corner.0, corner.1),
+                            dx: dx*cos(angle) + dy*sin(angle), dy: dy*cos(angle) - dx*sin(angle),
+                            angle: angle, lockAspect: true, minimum: CGSize(width: 28, height: 28))
+                        let page = pageIndex(at: Vec2(base.midX, base.midY))
+                        let limits = clampedEmbedResizeRect(candidate, pageIndex: page, minWidth: 28, minHeight: 28)
+                        let factor = min(1, limits.width/candidate.width, limits.height/candidate.height)
+                        let fitted = RectD(x: candidate.midX - candidate.width*factor/2,
+                                           y: candidate.midY - candidate.height*factor/2,
+                                           width: candidate.width*factor, height: candidate.height*factor)
+                        let bounded = clampedEmbedResizeRect(fitted, pageIndex: page, minWidth: 28, minHeight: 28)
                         liveStickerTransform = (id: sticker.id, rect: bounded, rotation: sticker.rotation)
                         if let snap = stickerResizeBaseSnapshot, !snap.isEmpty {
                             var miniDoc = VeritasDocument(title: "")
@@ -3811,7 +3804,7 @@ struct VeritasCanvasPaneView: View {
                     RoundedRectangle(cornerRadius: 12 * viewport.zoom, style: .continuous)
                         .stroke(
                             isSel ? (embed.isLocked ? Color.orange : palette.accentBlue) : palette.cardBorder,
-                            lineWidth: isSel ? 2.2 : 1
+                            lineWidth: isSel ? 1.6 : 1
                         )
                         .allowsHitTesting(false)
                 )
@@ -3841,24 +3834,9 @@ struct VeritasCanvasPaneView: View {
 
     @ViewBuilder
     func mediaEmbedResizeHandles(embedID: UUID, width: CGFloat, height: CGFloat, insetPad: CGFloat) -> some View {
-        let corners: [(CGFloat, CGFloat, Bool, Bool)] = [
-            (0, 0, true, true),
-            (1, 0, false, true),
-            (0, 1, true, false),
-            (1, 1, false, false)
-        ]
-        ForEach(0..<corners.count, id: \.self) { i in
-            let spec = corners[i]
-            ZStack {
-                Color.clear
-                    .frame(width: 48, height: 48)
-                    .contentShape(Rectangle())
-                Circle()
-                    .fill(Color.white)
-                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2.5))
-                    .frame(width: 22, height: 22)
-                    .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
-            }
+        ForEach(Self.resizeSpecs.indices, id: \.self) { i in
+            let spec = Self.resizeSpecs[i]
+            resizeGrip
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                     .updating($isElementResizeDragActive) { _, state, _ in
@@ -3887,48 +3865,13 @@ struct VeritasCanvasPaneView: View {
                             dx = worldDx
                             dy = worldDy
                         }
-                        var nx = base.x
-                        var ny = base.y
-                        var nw = base.width
-                        var nh = base.height
-                        if spec.2 {
-                            let shift = min(dx, base.width - 140)
-                            nx += shift
-                            nw -= shift
-                        } else {
-                            nw = max(140, base.width + dx)
-                        }
-                        if spec.3 {
-                            let shift = min(dy, base.height - 96)
-                            ny += shift
-                            nh -= shift
-                        } else {
-                            nh = max(96, base.height + dy)
-                        }
                         let isShift = VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14)
-                        if isShift {
-                            let aspect = base.height / max(base.width, 1.0)
-                            let drivenW = max(140.0, max(nw, nh / max(aspect, 0.1)))
-                            let drivenH = max(96.0, drivenW * aspect)
-                            nx = spec.2 ? (base.maxX - drivenW) : base.x
-                            ny = spec.3 ? (base.maxY - drivenH) : base.y
-                            nw = drivenW
-                            nh = drivenH
-                        }
-                        var candidate = RectD(x: nx, y: ny, width: nw, height: nh)
-                        if abs(rot) > 1e-4 {
-                            let localDx = candidate.midX - base.midX
-                            let localDy = candidate.midY - base.midY
-                            let cosR = cos(rot)
-                            let sinR = sin(rot)
-                            let worldCx = base.midX + localDx * cosR - localDy * sinR
-                            let worldCy = base.midY + localDx * sinR + localDy * cosR
-                            candidate = RectD(x: worldCx - nw * 0.5, y: worldCy - nh * 0.5, width: nw, height: nh)
-                        }
+                        let candidate = resizedSelection(base, grip: (spec.0, spec.1), dx: dx, dy: dy, angle: rot,
+                            minimum: CGSize(width: 140, height: 96))
                         let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
                         let clamped: RectD
                         if document.layoutMode != .whiteboard {
-                            clamped = isShift
+                            clamped = isShift && spec.0 != 0.5 && spec.1 != 0.5 && abs(rot) < 1e-4
                                 ? clampedAspectResizeRect(
                                     candidate,
                                     base: base,
@@ -3991,7 +3934,7 @@ struct VeritasCanvasPaneView: View {
             Rectangle()
                 .fill(palette.accentBlue.opacity(0.65))
                 .frame(width: 1.5, height: 14)
-                .position(x: insetPad + width * 0.5, y: insetPad + height + 21)
+                .position(x: insetPad + width * 0.5, y: insetPad + height + 36)
                 .allowsHitTesting(false)
 
             Image(systemName: "arrow.triangle.2.circlepath")
@@ -4002,7 +3945,7 @@ struct VeritasCanvasPaneView: View {
                 .overlay(Circle().stroke(palette.accentBlue, lineWidth: 1.8))
                 .shadow(radius: 3)
                 .contentShape(Circle().inset(by: -10))
-                .position(x: insetPad + width * 0.5, y: insetPad + height + 38)
+                .position(x: insetPad + width * 0.5, y: insetPad + height + 49)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                         .updating($isElementResizeDragActive) { _, state, _ in
@@ -4698,6 +4641,9 @@ struct VeritasCanvasPaneView: View {
 
     var lassoOrientedDisplayBox: (rect: RectD, angle: Double)? {
         guard hasLassoSelection else { return nil }
+        if lassoResizeSnapshot != nil, let base = lassoResizeStartRect {
+            return (lassoResizeLiveRect ?? base, lassoResizeBaseAngle)
+        }
         if lassoRotateSnapshot != nil, let baseBox = lassoRotateBaseBoxRect {
             let shifted = RectD(
                 x: baseBox.x + lassoDragTranslationCanvas.x,
@@ -4709,8 +4655,7 @@ struct VeritasCanvasPaneView: View {
         }
         // Keep the oriented coordinate system throughout a corner drag. Falling
         // back to an axis-aligned box mid-gesture changes the resize algorithm.
-        if let single = singleSelectedElement,
-           lassoResizeSnapshot == nil || lassoResizeSnapshot?.shapes.first?.id == single.id {
+        if let single = singleSelectedElement {
             let renderDoc = displayDocument
             let dx = lassoDragTranslationCanvas.x
             let dy = lassoDragTranslationCanvas.y
@@ -4791,9 +4736,8 @@ struct VeritasCanvasPaneView: View {
             let boxAngle = displayBox.angle
             let tl = viewport.canvasToView(Vec2(boxRect.x, boxRect.y))
             // Keep the pivot on the actual shape even when zoomed far out.
-            let minimumExtent: CGFloat = directShape == nil && !excerptOnly ? 14 : 0
-            let w = max(minimumExtent, CGFloat(boxRect.width) * viewport.zoom)
-            let h = max(minimumExtent, CGFloat(boxRect.height) * viewport.zoom)
+            let w = CGFloat(boxRect.width) * viewport.zoom
+            let h = CGFloat(boxRect.height) * viewport.zoom
             let liveCenterScreen = CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
             let isSinglePDF = document.layoutMode == .whiteboard
                 && currentLassoSelectionSets.count == 1
@@ -4802,7 +4746,7 @@ struct VeritasCanvasPaneView: View {
             ZStack(alignment: .topLeading) {
                 Color.clear.allowsHitTesting(false)
 
-                if directShape == nil {
+                if excerptOnly {
                     // Draw the dashed selection outline inside a stationary full-screen Canvas
                     // (identical to `PaperCanvasUnderlayView` & `liveLassoDrawingOverlay`), so
                     // releasing a drag can never split a frame transform from SwiftUI layout.
@@ -4813,7 +4757,7 @@ struct VeritasCanvasPaneView: View {
                         if abs(boxAngle) > 1e-4 {
                             ctx.rotate(by: .radians(boxAngle))
                         }
-                        if excerptOnly, lassoSelectionPolygon.count >= 3 {
+                        if lassoSelectionPolygon.count >= 3 {
                             let contour = Path(CanvasInkGeometry.line(lassoSelectionPolygon, closed: true).normalized(using: .evenOdd))
                                 .applying(CGAffineTransform(a: viewport.zoom, b: 0, c: 0, d: viewport.zoom,
                                     tx: viewport.offset.x - liveCenterScreen.x,
@@ -4894,8 +4838,11 @@ struct VeritasCanvasPaneView: View {
                     shapeRotateKnob(shape: shape, width: w, height: h,
                                     centerScreen: liveCenterScreen, reselected: true)
                 } else if !excerptOnly {
-                    ForEach(0..<4, id: \.self) { cornerIdx in
-                        lassoResizeCornerHandle(cornerIndex: cornerIdx, w: w, h: h, boxAngle: boxAngle)
+                    Rectangle()
+                        .stroke(palette.accentBlue, lineWidth: 1.6)
+                        .allowsHitTesting(false)
+                    ForEach(Self.resizeSpecs.indices, id: \.self) { index in
+                        lassoResizeHandle(index: index, w: w, h: h, boxAngle: boxAngle)
                     }
                     lassoGroupRotateHandle(w: w, h: h, centerScreen: liveCenterScreen)
                 }
@@ -5001,31 +4948,35 @@ struct VeritasCanvasPaneView: View {
         }
     }
 
-    /// One corner resize anchor for the lasso selection. Mirrors the white
-    /// circle + accent ring look of the shape/image/text transform handles.
-    @ViewBuilder
-    func lassoResizeCornerHandle(
-        cornerIndex: Int,
-        w: CGFloat,
-        h: CGFloat,
-        boxAngle: Double
-    ) -> some View {
-        // (nx, ny) selects which corner of the selection rect this is.
-        let specs: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (0, 1), (1, 1)]
-        let spec = specs[cornerIndex]
-        Circle()
-            .fill(Color.white)
-            .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
-            .frame(width: 14, height: 14)
-            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-            .overlay(
-                Circle()
-                    .fill(palette.accentBlue)
-                    .frame(width: 4, height: 4)
-                    .allowsHitTesting(false)
-            )
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
+    static let resizeSpecs: [(CGFloat, CGFloat, Bool, Bool, Bool, Bool)] = [
+        // (nx, ny, movesMinX, movesMinY, movesMaxX, movesMaxY)
+        (0, 0, true, true, false, false),
+        (0.5, 0, false, true, false, false),
+        (1, 0, false, true, true, false),
+        (0, 0.5, true, false, false, false),
+        (1, 0.5, false, false, true, false),
+        (0, 1, true, false, false, true),
+        (0.5, 1, false, false, false, true),
+        (1, 1, false, false, true, true)
+    ]
+
+    var resizeGrip: some View {
+        ZStack {
+            Color.clear
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
+            Circle()
+                .fill(Color.white)
+                .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
+                .frame(width: 14, height: 14)
+                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+        }
+    }
+
+    private func lassoResizeHandle(index: Int, w: CGFloat, h: CGFloat, boxAngle: Double) -> some View {
+        let item = Self.resizeSpecs[index]
+        let spec = (item.0, item.1)
+        return resizeGrip
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                     .updating($isElementResizeDragActive) { _, state, _ in
@@ -5076,6 +5027,46 @@ struct VeritasCanvasPaneView: View {
         document = updated
     }
 
+    // A midpoint keeps its perpendicular dimension unchanged. Shift grows
+    // that dimension symmetrically about the stationary edge midpoint.
+    func resizedSelection(_ base: RectD, grip: (CGFloat, CGFloat), dx: Double, dy: Double,
+                                  angle: Double, clampPage: Bool = false, lockAspect: Bool = false,
+                                  minimum: CGSize? = nil) -> RectD {
+        let x = Double(grip.0), y = Double(grip.1)
+        let minW = minimum.map { Double($0.width) } ?? min(base.width, min(24, max(8, base.width / 2)))
+        let minH = minimum.map { Double($0.height) } ?? min(base.height, min(24, max(8, base.height / 2)))
+        var w = max(minW, base.width + (2*x - 1)*dx)
+        var h = max(minH, base.height + (2*y - 1)*dy)
+        let shift = lockAspect || VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14)
+        if shift, base.width > 0, base.height > 0 {
+            let useX = y == 0.5 || (x != 0.5 && abs(dx) >= abs(dy))
+            let factor = max(useX ? w/base.width : h/base.height, minW/base.width, minH/base.height)
+            w = base.width * factor
+            h = base.height * factor
+        }
+        if clampPage, document.layoutMode != .whiteboard, !document.pages.isEmpty {
+            let page = pageColumnBounds(forPageIndex: pageIndex(at: Vec2(base.midX, base.midY)))
+            func limit(_ t: Double, _ lo: Double, _ hi: Double, _ start: Double, _ end: Double) -> Double {
+                if t == 0 { return hi - start - 8 }
+                if t == 1 { return end - lo - 8 }
+                return min(lo + hi - 2*start, 2*end - lo - hi) - 16
+            }
+            let maxW = max(minW, limit(x, base.x, base.maxX, page.x, page.maxX))
+            let maxH = max(minH, limit(y, base.y, base.maxY, page.y, page.maxY))
+            if shift {
+                let factor = min(1, maxW/max(w, 0.0001), maxH/max(h, 0.0001))
+                w = max(minW, w * factor)
+                h = max(minH, h * factor)
+            } else {
+                if x != 0.5 { w = min(w, maxW) }
+                if y != 0.5 { h = min(h, maxH) }
+            }
+        }
+        let u = (x - 0.5)*(w - base.width), v = (y - 0.5)*(h - base.height)
+        return RectD(x: base.midX + u*cos(angle) - v*sin(angle) - w/2,
+                     y: base.midY + u*sin(angle) + v*cos(angle) - h/2, width: w, height: h)
+    }
+
     func startOrContinueLassoResize(
         corner spec: (CGFloat, CGFloat),
         translation: CGSize,
@@ -5097,8 +5088,8 @@ struct VeritasCanvasPaneView: View {
                 committedLassoBoundsOverride = nil
             }
             let orientedBase = lassoOrientedDisplayBox
-            lassoResizeStartRect = (abs(boxAngle) > 1e-4 || snapshot.shapes.count == 1)
-                ? (orientedBase?.rect ?? lassoSelectionRect) : lassoSelectionRect
+            lassoResizeStartRect = orientedBase?.rect ?? lassoSelectionRect
+            lassoResizeBaseAngle = boxAngle
             lassoResizeBasePolygon = lassoSelectionPolygon
             lassoResizeSnapshot = snapshot
             lassoResizeCorner = spec
@@ -5117,33 +5108,11 @@ struct VeritasCanvasPaneView: View {
             let cosNeg = cos(-boxAngle), sinNeg = sin(-boxAngle)
             let dx = worldDx * cosNeg - worldDy * sinNeg
             let dy = worldDx * sinNeg + worldDy * cosNeg
-            let minW = min(24.0, max(8.0, base.width * 0.5))
-            let minH = min(24.0, max(8.0, base.height * 0.5))
-            var newX = corner.0 == 0 ? min(base.maxX - minW, base.x + dx) : base.x
-            var newY = corner.1 == 0 ? min(base.maxY - minH, base.y + dy) : base.y
-            var newW = max(minW, corner.0 == 0 ? base.width - dx : base.width + dx)
-            var newH = max(minH, corner.1 == 0 ? base.height - dy : base.height + dy)
-            let isShift = VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14)
-            if isShift {
-                if abs(dx) >= abs(dy) {
-                    newH = max(minH, newW * base.height / max(base.width, 1.0))
-                    if corner.1 == 0 { newY = base.maxY - newH }
-                } else {
-                    newW = max(minW, newH * base.width / max(base.height, 1.0))
-                    if corner.0 == 0 { newX = base.maxX - newW }
-                }
-            }
-            let localMidX = newX + newW * 0.5
-            let localMidY = newY + newH * 0.5
-            let ldx = localMidX - base.midX
-            let ldy = localMidY - base.midY
-            let cosPos = cos(boxAngle), sinPos = sin(boxAngle)
-            let worldCx = base.midX + ldx * cosPos - ldy * sinPos
-            let worldCy = base.midY + ldx * sinPos + ldy * cosPos
-            var nextRect = RectD(x: worldCx - newW * 0.5, y: worldCy - newH * 0.5, width: newW, height: newH)
+            var nextRect = resizedSelection(base, grip: corner, dx: dx, dy: dy, angle: boxAngle)
             if document.layoutMode != .whiteboard {
                 nextRect = clampedShapeRect(nextRect, within: pageColumnBounds(forPageIndex: pageIndex(at: Vec2(base.midX, base.midY))))
             }
+            lassoResizeLiveRect = nextRect
             if let shape = isolatedLassoShape(snapshot) {
                 liveShapeTransform = (shape.id, nextRect, shape.rotation)
                 lassoSelectionRect = nextRect.rotatedBounds(by: shape.rotation)
@@ -5183,57 +5152,20 @@ struct VeritasCanvasPaneView: View {
             return
         }
 
-        let dx = worldDx
-        let dy = worldDy
-        // Anchor = the corner opposite the dragged one.
-        let anchor = Vec2(
-            corner.0 == 0 ? base.maxX : base.x,
-            corner.1 == 0 ? base.maxY : base.y
-        )
-        let minW = min(24.0, max(8.0, base.width * 0.5))
-        let minH = min(24.0, max(8.0, base.height * 0.5))
-        var newW = max(minW, corner.0 == 0 ? base.width - dx : base.width + dx)
-        var newH = max(minH, corner.1 == 0 ? base.height - dy : base.height + dy)
-        // Two-finger Shift hold: lock the resize to the selection's existing
-        // aspect ratio so strokes/images scale uniformly in their own shape.
-        let isShift = VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14)
-        if isShift {
-            if abs(dx) >= abs(dy) {
-                newH = max(minH, newW * base.height / max(base.width, 1.0))
-            } else {
-                newW = max(minW, newH * base.width / max(base.height, 1.0))
-            }
-        }
-        // Pages mode: keep the scaled selection inside the page column so the
-        // lasso resize can cross top/bottom seams but never push elements past
-        // the left/right page edges.
-        if document.layoutMode != .whiteboard, !document.pages.isEmpty {
-            let bounds = pageColumnBounds(forPageIndex: pageIndex(at: Vec2(base.midX, base.midY)))
-            let margin = 8.0
-            let maxW = max(minW, corner.0 == 0 ? (anchor.x - (bounds.x + margin)) : ((bounds.maxX - margin) - anchor.x))
-            let maxH = max(minH, corner.1 == 0 ? (anchor.y - (bounds.y + margin)) : ((bounds.maxY - margin) - anchor.y))
-            if isShift {
-                let clampScale = min(1.0, min(maxW / max(newW, 1.0), maxH / max(newH, 1.0)))
-                newW = max(minW, newW * clampScale)
-                newH = max(minH, newH * clampScale)
-            } else {
-                newW = min(newW, maxW)
-                newH = min(newH, maxH)
-            }
-        }
-        let sx = newW / max(base.width, 1.0)
-        let sy = newH / max(base.height, 1.0)
+        let anchor = Vec2(base.x + (1 - Double(corner.0)) * base.width,
+                          base.y + (1 - Double(corner.1)) * base.height)
+        let newRect = resizedSelection(base, grip: corner, dx: worldDx, dy: worldDy, angle: 0, clampPage: true)
+        let sx = newRect.width / max(base.width, 0.0001)
+        let sy = newRect.height / max(base.height, 0.0001)
         guard sx > 0.02, sy > 0.02 else { return }
+        lassoResizeLiveRect = newRect
         if let shape = isolatedLassoShape(snapshot) {
-            let rect = RectD(x: corner.0 == 1 ? anchor.x : anchor.x - newW,
-                             y: corner.1 == 1 ? anchor.y : anchor.y - newH,
-                             width: newW, height: newH)
+            let rect = newRect
             liveShapeTransform = (shape.id, rect, shape.rotation)
             lassoSelectionRect = rect
             lassoSelectionPolygon.removeAll()
             return
         }
-        guard sx != 1.0 || sy != 1.0 else { return }
 
         var doc = stagedLiveDocument ?? document
         CanvasSelectionTransforms.applyScale(
@@ -5247,13 +5179,6 @@ struct VeritasCanvasPaneView: View {
         UniversalConnectorHelper.syncAttachedArrows(in: &doc, pageIndexForPoint: { pageIndex(at: $0) })
         stagedLiveDocument = doc
 
-        // Track the selection outline live so the handles stay under the finger.
-        let newRect = RectD(
-            x: corner.0 == 1 ? anchor.x : anchor.x - newW,
-            y: corner.1 == 1 ? anchor.y : anchor.y - newH,
-            width: newW,
-            height: newH
-        )
         lassoSelectionRect = newRect
         lassoSelectionPolygon.removeAll()
         // Keep the Metal ink layer live: selected strokes move in the spatial
@@ -5278,6 +5203,8 @@ struct VeritasCanvasPaneView: View {
         finishLassoGeometry(lassoResizeSnapshot)
         let resizedInk = lassoResizeSnapshot?.strokes.isEmpty == false
         lassoResizeStartRect = nil
+        lassoResizeLiveRect = nil
+        lassoResizeBaseAngle = 0
         lassoResizeSnapshot = nil
         lassoResizeCorner = nil
         lassoResizeBasePolygon = []
@@ -5293,12 +5220,12 @@ struct VeritasCanvasPaneView: View {
         // Leave a full touch target below the chain button at +24.
         let hasChain = currentLassoSelectionSets.count == 1 && lassoSelectedShapeIDs.count == 1 &&
             document.shapes.contains { lassoSelectedShapeIDs.contains($0.id) && $0.canStartChain }
-        let offset: CGFloat = hasChain ? 74 : 38
+        let offset: CGFloat = hasChain ? 74 : 49
         ZStack {
             Rectangle()
                 .fill(palette.accentBlue.opacity(0.65))
-                .frame(width: 1.5, height: offset - 24)
-                .position(x: w * 0.5, y: h + offset / 2 + 2)
+                .frame(width: 1.5, height: hasChain ? 36 : 14)
+                .position(x: w * 0.5, y: h + (hasChain ? 46 : 36))
                 .allowsHitTesting(false)
 
             Image(systemName: "arrow.triangle.2.circlepath")
@@ -5596,7 +5523,7 @@ struct VeritasCanvasPaneView: View {
                     }
 
                 Rectangle()
-                    .stroke(palette.accentBlue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                    .stroke(palette.accentBlue, lineWidth: 1.6)
                     .allowsHitTesting(false)
                 imageResizeHandles(imageID: imgID, width: w, height: h)
                 imageRotateKnob(
@@ -5621,7 +5548,7 @@ struct VeritasCanvasPaneView: View {
             Rectangle()
                 .fill(palette.accentBlue.opacity(0.65))
                 .frame(width: 1.5, height: 14)
-                .position(x: width * 0.5, y: height + 21)
+                .position(x: width * 0.5, y: height + 36)
                 .allowsHitTesting(false)
 
             Image(systemName: "arrow.triangle.2.circlepath")
@@ -5632,7 +5559,7 @@ struct VeritasCanvasPaneView: View {
                 .overlay(Circle().stroke(palette.accentBlue, lineWidth: 1.8))
                 .shadow(radius: 3)
                 .contentShape(Circle().inset(by: -10))
-                .position(x: width * 0.5, y: height + 38)
+                .position(x: width * 0.5, y: height + 49)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                         .updating($isElementResizeDragActive) { _, state, _ in
@@ -5682,24 +5609,9 @@ struct VeritasCanvasPaneView: View {
 
     @ViewBuilder
     func imageResizeHandles(imageID: UUID, width: CGFloat, height: CGFloat) -> some View {
-        let corners: [(CGFloat, CGFloat, Bool, Bool)] = [
-            (0, 0, true, true),
-            (1, 0, false, true),
-            (0, 1, true, false),
-            (1, 1, false, false)
-        ]
-        ForEach(0..<corners.count, id: \.self) { i in
-            let spec = corners[i]
-            ZStack {
-                Color.clear
-                    .frame(width: 48, height: 48)
-                    .contentShape(Rectangle())
-                Circle()
-                    .fill(Color.white)
-                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2.2))
-                    .frame(width: 18, height: 18)
-                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-            }
+        ForEach(Self.resizeSpecs.indices, id: \.self) { i in
+            let spec = Self.resizeSpecs[i]
+            resizeGrip
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                     .updating($isElementResizeDragActive) { _, state, _ in
@@ -5728,48 +5640,13 @@ struct VeritasCanvasPaneView: View {
                             dx = worldDx
                             dy = worldDy
                         }
-                        var nx = base.x
-                        var ny = base.y
-                        var nw = base.width
-                        var nh = base.height
-                        if spec.2 {
-                            let shift = min(dx, base.width - 36)
-                            nx += shift
-                            nw -= shift
-                        } else {
-                            nw = max(36, base.width + dx)
-                        }
-                        if spec.3 {
-                            let shift = min(dy, base.height - 36)
-                            ny += shift
-                            nh -= shift
-                        } else {
-                            nh = max(36, base.height + dy)
-                        }
                         let isShift = VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14)
-                        if isShift {
-                            if abs(dx) >= abs(dy) {
-                                nh = max(36, nw * base.height / max(base.width, 1.0))
-                                if spec.3 { ny = base.maxY - nh }
-                            } else {
-                                nw = max(36, nh * base.width / max(base.height, 1.0))
-                                if spec.2 { nx = base.maxX - nw }
-                            }
-                        }
-                        var candidate = RectD(x: nx, y: ny, width: nw, height: nh)
-                        if abs(rot) > 1e-4 {
-                            let localDx = candidate.midX - base.midX
-                            let localDy = candidate.midY - base.midY
-                            let cosR = cos(rot)
-                            let sinR = sin(rot)
-                            let worldCx = base.midX + localDx * cosR - localDy * sinR
-                            let worldCy = base.midY + localDx * sinR + localDy * cosR
-                            candidate = RectD(x: worldCx - nw * 0.5, y: worldCy - nh * 0.5, width: nw, height: nh)
-                        }
+                        let candidate = resizedSelection(base, grip: (spec.0, spec.1), dx: dx, dy: dy, angle: rot,
+                            minimum: CGSize(width: 36, height: 36))
                         let pIdx = pageIndex(at: Vec2(base.midX, base.midY))
                         let clamped: RectD
                         if document.layoutMode != .whiteboard {
-                            clamped = isShift
+                            clamped = isShift && spec.0 != 0.5 && spec.1 != 0.5 && abs(rot) < 1e-4
                                 ? clampedAspectResizeRect(
                                     candidate,
                                     base: base,
@@ -5889,30 +5766,10 @@ struct VeritasCanvasPaneView: View {
     @ViewBuilder
     func shapeResizeHandles(shape: ShapeObject, width: CGFloat, height: CGFloat, reselected: Bool = false) -> some View {
         let shapeID = shape.id
-        let handleOffsets: [(CGFloat, CGFloat, Bool, Bool, Bool, Bool)] = [
-            // (nx, ny, movesMinX, movesMinY, movesMaxX, movesMaxY)
-            (0, 0, true, true, false, false),
-            (0.5, 0, false, true, false, false),
-            (1, 0, false, true, true, false),
-            (0, 0.5, true, false, false, false),
-            (1, 0.5, false, false, true, false),
-            (0, 1, true, false, false, true),
-            (0.5, 1, false, false, false, true),
-            (1, 1, false, false, true, true)
-        ]
-
+        let handleOffsets = Self.resizeSpecs
         ForEach(handleOffsets.indices, id: \.self) { i in
             let spec = handleOffsets[i]
-            ZStack {
-                Color.clear
-                    .frame(width: 40, height: 40)
-                    .contentShape(Rectangle())
-                Circle()
-                    .fill(Color.white)
-                    .overlay(Circle().stroke(palette.accentBlue, lineWidth: 2))
-                    .frame(width: 14, height: 14)
-                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-            }
+            resizeGrip
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                         .updating($isElementResizeDragActive) { _, state, _ in
