@@ -1167,7 +1167,10 @@ struct VeritasCanvasPaneView: View {
                 let shapeByID = Dictionary(latestShapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 for (id, ov) in lassoCommittedShapeOverrides {
                     if let cur = shapeByID[id] {
-                        if abs(cur.rect.x - ov.rect.x) < 1e-4 && abs(cur.rect.y - ov.rect.y) < 1e-4 {
+                        if abs(cur.rect.x - ov.rect.x) < 1e-4 && abs(cur.rect.y - ov.rect.y) < 1e-4 &&
+                           abs(cur.rotation - ov.rotation) < 1e-4 &&
+                           cur.lineStart == ov.lineStart && cur.lineEnd == ov.lineEnd &&
+                           cur.controlPoint == ov.controlPoint && cur.orthogonalWaypoints == ov.orthogonalWaypoints {
                             lassoCommittedShapeOverrides.removeValue(forKey: id)
                         }
                     } else {
@@ -5111,7 +5114,8 @@ struct VeritasCanvasPaneView: View {
         return shape
     }
 
-    private func finishLassoGeometry(_ snapshot: CanvasSelectionTransforms.ScaleSnapshot?) {
+    @discardableResult
+    private func finishLassoGeometry(_ snapshot: CanvasSelectionTransforms.ScaleSnapshot?) -> VeritasDocument? {
         if let snapshot, !snapshot.strokes.isEmpty {
             var ink = CanvasSelectionTransforms.ScaleSnapshot()
             ink.strokes = snapshot.strokes
@@ -5143,24 +5147,26 @@ struct VeritasCanvasPaneView: View {
                                       base.y + (1 - Double(grip.1)) * base.height)
                     CanvasSelectionTransforms.applyScale(ink, scaleX: rect.width / base.width, scaleY: rect.height / base.height,
                         anchor: anchor, into: &updated, pageIndexForPoint: { pageIndex(at: $0) })
-                } else { return }
-            } else { return }
+                } else { return nil }
+            } else { return nil }
             UniversalConnectorHelper.syncAttachedArrows(in: &updated, pageIndexForPoint: { pageIndex(at: $0) })
+            updated.modifiedAt = Date()
             document = updated
             stagedLiveDocument = nil
-            return
+            return updated
         }
-        if let staged = stagedLiveDocument {
+        if var staged = stagedLiveDocument {
+            staged.modifiedAt = Date()
             document = staged
             stagedLiveDocument = nil
-            return
+            return staged
         }
         guard let live = liveShapeTransform,
-              snapshot?.shapes.first?.id == live.id else { return }
+              snapshot?.shapes.first?.id == live.id else { return nil }
         defer { liveShapeTransform = nil }
         var updated = document
         guard let index = updated.shapes.firstIndex(where: { $0.id == live.id }),
-              !updated.shapes[index].isLocked else { return }
+              !updated.shapes[index].isLocked else { return nil }
         var shape = updated.shapes[index]
         // Use the current masks, never a cached pre-erase shape.
         shape.erasedPaths = PaperCanvasUnderlayView.transformErasedPaths(
@@ -5171,7 +5177,10 @@ struct VeritasCanvasPaneView: View {
         shape.pageIndex = pageIndex(at: Vec2(live.rect.midX, live.rect.midY))
         updated.shapes[index] = shape
         UniversalConnectorHelper.syncAttachedArrows(in: &updated, pageIndexForPoint: { pageIndex(at: $0) })
+        updated.modifiedAt = Date()
+        lassoCommittedShapeOverrides[shape.id] = shape
         document = updated
+        return updated
     }
 
     // A midpoint keeps its perpendicular dimension unchanged. Shift grows
@@ -5232,8 +5241,8 @@ struct VeritasCanvasPaneView: View {
             pushUndoSnapshot()
             if let shape = isolatedLassoShape(snapshot) {
                 lassoCommittedShapeOverrides.removeValue(forKey: shape.id)
-                committedLassoBoundsOverride = nil
             }
+            committedLassoBoundsOverride = nil
             let orientedBase = lassoOrientedDisplayBox
             lassoResizeStartRect = orientedBase?.rect ?? lassoSelectionRect
             lassoResizeBaseAngle = boxAngle
@@ -5357,15 +5366,15 @@ struct VeritasCanvasPaneView: View {
             VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
         }
         let committedPose: (selection: CanvasSelectionSets, rect: RectD, angle: Double)? = {
-            guard abs(lassoResizeBaseAngle) > 1e-4,
-                  let finalRect = lassoResizeLiveRect,
+            guard let finalRect = lassoResizeLiveRect,
                   singleSelectedElement?.kind != .shape else { return nil }
             return (currentLassoSelectionSets, finalRect, lassoResizeBaseAngle)
         }()
+        var savedDoc: VeritasDocument?
         var tx = Transaction()
         tx.disablesAnimations = true
         withTransaction(tx) {
-            finishLassoGeometry(lassoResizeSnapshot)
+            let finalDoc = finishLassoGeometry(lassoResizeSnapshot)
             let resizedInk = lassoResizeSnapshot?.strokes.isEmpty == false
             lassoResizeStartRect = nil
             lassoResizeLiveRect = nil
@@ -5373,12 +5382,20 @@ struct VeritasCanvasPaneView: View {
             lassoResizeSnapshot = nil
             lassoResizeCorner = nil
             lassoResizeBasePolygon = []
-            if resizedInk { spatialIndex.rebuild(from: document.strokes) }
-            recomputeLassoSelectionBounds()
+            let activeDoc = finalDoc ?? document
+            if resizedInk { spatialIndex.rebuild(from: activeDoc.strokes) }
+            recomputeLassoSelectionBounds(in: activeDoc)
+            if let finalDoc {
+                committedLassoBoundsOverride = (
+                    rect: lassoSelectionRect,
+                    selection: currentLassoSelectionSets,
+                    expectedModifiedAt: finalDoc.modifiedAt
+                )
+            }
             lassoSelectionPose = committedPose
-            document.modifiedAt = Date()
+            savedDoc = activeDoc
         }
-        onSaveDocument(document)
+        if let savedDoc { onSaveDocument(savedDoc) }
     }
 
     /// Free-rotation stem + knob displayed below group / lasso selections.
@@ -5442,8 +5459,8 @@ struct VeritasCanvasPaneView: View {
             guard !snap.isEmpty else { return }
             if let shape = isolatedLassoShape(snap) {
                 lassoCommittedShapeOverrides.removeValue(forKey: shape.id)
-                committedLassoBoundsOverride = nil
             }
+            committedLassoBoundsOverride = nil
             let initialBox = lassoOrientedDisplayBox ?? (rect: (shiftedLassoRect ?? lassoSelectionRect), angle: 0.0)
             let pivot = Vec2(initialBox.rect.midX, initialBox.rect.midY)
             let pivotScreen = viewport.canvasToView(pivot)
@@ -5508,10 +5525,11 @@ struct VeritasCanvasPaneView: View {
             )
             return (currentLassoSelectionSets, shifted, lassoRotateBaseBoxAngle + lassoRotateLiveDelta)
         }()
+        var savedDoc: VeritasDocument?
         var tx = Transaction()
         tx.disablesAnimations = true
         withTransaction(tx) {
-            finishLassoGeometry(lassoRotateSnapshot)
+            let finalDoc = finishLassoGeometry(lassoRotateSnapshot)
             lassoRotateAnchorPointerAngle = nil
             lassoRotatePivot = nil
             lassoRotateBaseRect = nil
@@ -5521,12 +5539,20 @@ struct VeritasCanvasPaneView: View {
             lassoRotateBasePolygon = []
             let rotatedInk = lassoRotateSnapshot?.strokes.isEmpty == false
             lassoRotateSnapshot = nil
-            if rotatedInk { spatialIndex.rebuild(from: document.strokes) }
-            recomputeLassoSelectionBounds()
+            let activeDoc = finalDoc ?? document
+            if rotatedInk { spatialIndex.rebuild(from: activeDoc.strokes) }
+            recomputeLassoSelectionBounds(in: activeDoc)
+            if let finalDoc {
+                committedLassoBoundsOverride = (
+                    rect: lassoSelectionRect,
+                    selection: currentLassoSelectionSets,
+                    expectedModifiedAt: finalDoc.modifiedAt
+                )
+            }
             lassoSelectionPose = committedPose
-            document.modifiedAt = Date()
+            savedDoc = activeDoc
         }
-        onSaveDocument(document)
+        if let savedDoc { onSaveDocument(savedDoc) }
     }
 
     var currentLassoSelectionSets: CanvasSelectionSets {
@@ -6441,7 +6467,8 @@ struct VeritasCanvasPaneView: View {
     }
 
     @ViewBuilder
-    func arrowShapeOverlay(shape: ShapeObject, lassoShifted: Bool, forceHandles: Bool = false) -> some View {
+    func arrowShapeOverlay(shape inputShape: ShapeObject, lassoShifted: Bool, forceHandles: Bool = false) -> some View {
+        let shape = lassoCommittedShapeOverrides[inputShape.id] ?? inputShape
         let shapeID = shape.id
         let shift = (lassoShifted && !shape.isLocked) ? lassoDragTranslationCanvas : .zero
         let liveOv = (liveArrowTransform?.id == shapeID) ? liveArrowTransform : nil
@@ -6546,20 +6573,25 @@ struct VeritasCanvasPaneView: View {
                             arrowSnapIndicator = nil
                             if arrowDragStart == nil {
                                 pushUndoSnapshot()
+                                lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
                                 arrowDragStart = (baseStart, baseEnd, baseCtrl)
                             }
                             if let base = arrowDragStart {
-                                let delta = Vec2(Double(value.translation.width / viewport.zoom), Double(value.translation.height / viewport.zoom))
-                                var nextStart = base.start + delta
-                                var nextEnd = base.end + delta
-                                var nextControl = base.control.map { $0 + delta }
-                                if document.layoutMode != .whiteboard {
-                                    let bounds = pageColumnBounds(forPageIndex: currentShape.pageIndex)
-                                    nextStart = clampedShapePoint(nextStart, within: bounds)
-                                    nextEnd = clampedShapePoint(nextEnd, within: bounds)
-                                    nextControl = nextControl.map { clampedShapePoint($0, within: bounds) }
+                                var tx = Transaction()
+                                tx.disablesAnimations = true
+                                withTransaction(tx) {
+                                    let delta = Vec2(Double(value.translation.width / viewport.zoom), Double(value.translation.height / viewport.zoom))
+                                    var nextStart = base.start + delta
+                                    var nextEnd = base.end + delta
+                                    var nextControl = base.control.map { $0 + delta }
+                                    if document.layoutMode != .whiteboard {
+                                        let bounds = pageColumnBounds(forPageIndex: currentShape.pageIndex)
+                                        nextStart = clampedShapePoint(nextStart, within: bounds)
+                                        nextEnd = clampedShapePoint(nextEnd, within: bounds)
+                                        nextControl = nextControl.map { clampedShapePoint($0, within: bounds) }
+                                    }
+                                    liveArrowTransform = (shapeID, nextStart, nextEnd, nextControl)
                                 }
-                                liveArrowTransform = (shapeID, nextStart, nextEnd, nextControl)
                             }
                         }
                         .onEnded { _ in
@@ -6600,6 +6632,7 @@ struct VeritasCanvasPaneView: View {
                 }
             }
         }
+        .transaction { $0.disablesAnimations = true; $0.animation = nil }
     }
 
     @ViewBuilder
@@ -6627,46 +6660,51 @@ struct VeritasCanvasPaneView: View {
                     .onChanged { val in
                         focusPane()
                         VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
-                        if arrowDragStart == nil {
-                            pushUndoSnapshot()
-                            arrowDragStart = (curStart, curEnd, curCtrl)
-                        }
-                        guard let base = arrowDragStart else { return }
-                        let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
-                        var rawTarget = isStart ? (base.start + delta) : (base.end + delta)
-                        let oppositePt = isStart ? base.end : base.start
-                        if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
-                            rawTarget = VeritasShapeConstraintHelper.snapEndpoint45(from: oppositePt, to: rawTarget)
-                        }
-                        let snapTol = 14.0 / Double(max(viewport.zoom, 0.25))
-                        let snapCand = UniversalConnectorHelper.findSnapCandidate(
-                            at: rawTarget,
-                            in: document,
-                            excludingShapeID: shapeID,
-                            oppositeEndpoint: oppositePt,
-                            edgeSnapRadius: snapTol,
-                            bodyMargin: snapTol * 0.85
-                        )
-                        arrowSnapIndicator = snapCand
-                        let curPending = (arrowPendingAttachments?.shapeID == shapeID) ? arrowPendingAttachments : nil
-                        let prevStartAtt = curPending?.start ?? existingShape?.startAttachment
-                        let prevEndAtt = curPending?.end ?? existingShape?.endAttachment
-                        arrowPendingAttachments = isStart
-                            ? (shapeID, snapCand?.attachment, prevEndAtt)
-                            : (shapeID, prevStartAtt, snapCand?.attachment)
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
+                            if arrowDragStart == nil {
+                                pushUndoSnapshot()
+                                lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+                                arrowDragStart = (curStart, curEnd, curCtrl)
+                            }
+                            guard let base = arrowDragStart else { return }
+                            let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
+                            var rawTarget = isStart ? (base.start + delta) : (base.end + delta)
+                            let oppositePt = isStart ? base.end : base.start
+                            if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
+                                rawTarget = VeritasShapeConstraintHelper.snapEndpoint45(from: oppositePt, to: rawTarget)
+                            }
+                            let snapTol = 14.0 / Double(max(viewport.zoom, 0.25))
+                            let snapCand = UniversalConnectorHelper.findSnapCandidate(
+                                at: rawTarget,
+                                in: document,
+                                excludingShapeID: shapeID,
+                                oppositeEndpoint: oppositePt,
+                                edgeSnapRadius: snapTol,
+                                bodyMargin: snapTol * 0.85
+                            )
+                            arrowSnapIndicator = snapCand
+                            let curPending = (arrowPendingAttachments?.shapeID == shapeID) ? arrowPendingAttachments : nil
+                            let prevStartAtt = curPending?.start ?? existingShape?.startAttachment
+                            let prevEndAtt = curPending?.end ?? existingShape?.endAttachment
+                            arrowPendingAttachments = isStart
+                                ? (shapeID, snapCand?.attachment, prevEndAtt)
+                                : (shapeID, prevStartAtt, snapCand?.attachment)
 
-                        var nextS = isStart ? (snapCand?.snappedPoint ?? rawTarget) : base.start
-                        var nextE = isStart ? base.end : (snapCand?.snappedPoint ?? rawTarget)
-                        var nextCtrl = base.control
-                        if snapCand == nil,
-                           document.layoutMode != .whiteboard,
-                           let pageIdx = existingShape?.pageIndex {
-                            let bounds = pageColumnBounds(forPageIndex: pageIdx)
-                            if isStart { nextS = clampedShapePoint(nextS, within: bounds) }
-                            else { nextE = clampedShapePoint(nextE, within: bounds) }
-                            nextCtrl = nextCtrl.map { clampedShapePoint($0, within: bounds) }
+                            var nextS = isStart ? (snapCand?.snappedPoint ?? rawTarget) : base.start
+                            var nextE = isStart ? base.end : (snapCand?.snappedPoint ?? rawTarget)
+                            var nextCtrl = base.control
+                            if snapCand == nil,
+                               document.layoutMode != .whiteboard,
+                               let pageIdx = existingShape?.pageIndex {
+                                let bounds = pageColumnBounds(forPageIndex: pageIdx)
+                                if isStart { nextS = clampedShapePoint(nextS, within: bounds) }
+                                else { nextE = clampedShapePoint(nextE, within: bounds) }
+                                nextCtrl = nextCtrl.map { clampedShapePoint($0, within: bounds) }
+                            }
+                            liveArrowTransform = (shapeID, nextS, nextE, nextCtrl)
                         }
-                        liveArrowTransform = (shapeID, nextS, nextE, nextCtrl)
                     }
                     .onEnded { _ in
                         commitDirectArrowTransform(shapeID: shapeID)
@@ -6717,26 +6755,31 @@ struct VeritasCanvasPaneView: View {
                 .onChanged { val in
                     focusPane()
                     VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
-                    if arrowDragStart == nil {
-                        pushUndoSnapshot()
-                        arrowDragStart = (curStart, curEnd, curCtrl)
-                    }
-                    guard let base = arrowDragStart else { return }
-                    let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
-                    let chordMid = (base.start + base.end) * 0.5
-                    let baseMid = base.control.map { ($0 * 2.0 + base.start + base.end) * 0.25 } ?? chordMid
-                    let targetMid = baseMid + delta
-                    let snapTol = 6.0 / max(Double(viewport.zoom), 0.25)
-                    var control: Vec2? = targetMid.distance(to: chordMid) <= snapTol
-                        ? nil : targetMid * 2.0 - chordMid
-                    if document.layoutMode != .whiteboard,
-                       let pageIdx = document.shapes.first(where: { $0.id == shapeID })?.pageIndex {
-                        let bounds = pageColumnBounds(forPageIndex: pageIdx)
-                        control = control.map {
-                            ConnectorBend.constrained($0, start: base.start, end: base.end, bounds: bounds)
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        if arrowDragStart == nil {
+                            pushUndoSnapshot()
+                            lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+                            arrowDragStart = (curStart, curEnd, curCtrl)
                         }
+                        guard let base = arrowDragStart else { return }
+                        let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
+                        let chordMid = (base.start + base.end) * 0.5
+                        let baseMid = base.control.map { ($0 * 2.0 + base.start + base.end) * 0.25 } ?? chordMid
+                        let targetMid = baseMid + delta
+                        let snapTol = 6.0 / max(Double(viewport.zoom), 0.25)
+                        var control: Vec2? = targetMid.distance(to: chordMid) <= snapTol
+                            ? nil : targetMid * 2.0 - chordMid
+                        if document.layoutMode != .whiteboard,
+                           let pageIdx = document.shapes.first(where: { $0.id == shapeID })?.pageIndex {
+                            let bounds = pageColumnBounds(forPageIndex: pageIdx)
+                            control = control.map {
+                                ConnectorBend.constrained($0, start: base.start, end: base.end, bounds: bounds)
+                            }
+                        }
+                        liveArrowTransform = (shapeID, base.start, base.end, control)
                     }
-                    liveArrowTransform = (shapeID, base.start, base.end, control)
                 }
                 .onEnded { _ in
                     commitDirectArrowTransform(shapeID: shapeID)
@@ -6801,6 +6844,7 @@ struct VeritasCanvasPaneView: View {
                     VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                     if arrowDragStart == nil {
                         pushUndoSnapshot()
+                        lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
                         arrowDragStart = (
                             route.first ?? shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y),
                             route.last ?? shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY),
@@ -6877,6 +6921,7 @@ struct VeritasCanvasPaneView: View {
                     VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                     if orthogonalSegmentDragStart == nil {
                         pushUndoSnapshot()
+                        lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
                         orthogonalSegmentDragStart = (shapeID, route, index)
                     }
                     guard let base = orthogonalSegmentDragStart else { return }

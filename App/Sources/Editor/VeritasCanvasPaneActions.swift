@@ -5185,76 +5185,91 @@ extension VeritasCanvasPaneView {
     func commitDirectArrowTransform(shapeID: UUID) {
         if let fin = liveArrowTransform, fin.id == shapeID,
            let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) {
+            var committedShape: ShapeObject?
+            var updatedDoc: VeritasDocument?
             var tx = Transaction()
             tx.disablesAnimations = true
             withTransaction(tx) {
-                let previous = document.shapes[idx]
+                var updated = document
+                let previous = updated.shapes[idx]
                 if let pending = arrowPendingAttachments, pending.shapeID == shapeID {
-                    document.shapes[idx].startAttachment = pending.start
-                    document.shapes[idx].endAttachment = pending.end
+                    updated.shapes[idx].startAttachment = pending.start
+                    updated.shapes[idx].endAttachment = pending.end
                 }
                 var newStart = fin.start
                 var newEnd = fin.end
                 var newControl: Vec2? = fin.control
-                if document.shapes[idx].startAttachment == nil && document.shapes[idx].endAttachment == nil,
-                   document.layoutMode != .whiteboard {
-                    let bounds = pageColumnBounds(forPageIndex: document.shapes[idx].pageIndex)
+                if updated.shapes[idx].startAttachment == nil && updated.shapes[idx].endAttachment == nil,
+                   updated.layoutMode != .whiteboard {
+                    let bounds = pageColumnBounds(forPageIndex: updated.shapes[idx].pageIndex)
                     newStart = clampedShapePoint(fin.start, within: bounds)
                     newEnd = clampedShapePoint(fin.end, within: bounds)
                     newControl = fin.control.map {
                         ConnectorBend.constrained($0, start: newStart, end: newEnd, bounds: bounds)
                     }
                 }
-                let oldOrthoRoute = document.shapes[idx].kind == .orthogonalArrow
-                    ? UniversalConnectorHelper.orthogonalRoute(for: document.shapes[idx])
+                let oldOrthoRoute = updated.shapes[idx].kind == .orthogonalArrow
+                    ? UniversalConnectorHelper.orthogonalRoute(for: updated.shapes[idx])
                     : []
-                document.shapes[idx].lineStart = newStart
-                document.shapes[idx].lineEnd = newEnd
-                document.shapes[idx].controlPoint = newControl
-                if document.shapes[idx].startAttachment != nil || document.shapes[idx].endAttachment != nil {
-                    let resolved = UniversalConnectorHelper.resolvedEndpoints(for: document.shapes[idx], in: document)
-                    document.shapes[idx].lineStart = resolved.start
-                    document.shapes[idx].lineEnd = resolved.end
-                    document.shapes[idx].controlPoint = resolved.control
+                updated.shapes[idx].lineStart = newStart
+                updated.shapes[idx].lineEnd = newEnd
+                updated.shapes[idx].controlPoint = newControl
+                if updated.shapes[idx].startAttachment != nil || updated.shapes[idx].endAttachment != nil {
+                    let resolved = UniversalConnectorHelper.resolvedEndpoints(for: updated.shapes[idx], in: updated)
+                    updated.shapes[idx].lineStart = resolved.start
+                    updated.shapes[idx].lineEnd = resolved.end
+                    updated.shapes[idx].controlPoint = resolved.control
                 }
-                let finalStart = document.shapes[idx].lineStart ?? newStart
-                let finalEnd = document.shapes[idx].lineEnd ?? newEnd
-                let finalControl = document.shapes[idx].controlPoint
-                document.shapes[idx].erasedPaths = ConnectorBend.masks(
+                let finalStart = updated.shapes[idx].lineStart ?? newStart
+                let finalEnd = updated.shapes[idx].lineEnd ?? newEnd
+                let finalControl = updated.shapes[idx].controlPoint
+                updated.shapes[idx].erasedPaths = ConnectorBend.masks(
                     of: previous, start: finalStart, end: finalEnd, control: finalControl)
-                if document.shapes[idx].kind == .orthogonalArrow {
+                if updated.shapes[idx].kind == .orthogonalArrow {
                     if let live = liveOrthogonalRoute, live.id == shapeID, live.points.count >= 2 {
-                        document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: live.points)
-                    } else if document.shapes[idx].orthogonalWaypoints?.isEmpty == false,
+                        updated.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: live.points)
+                    } else if updated.shapes[idx].orthogonalWaypoints?.isEmpty == false,
                               let reortho = OrthogonalConnectorRouter.reorthogonalizedRoute(
                                   oldRoute: oldOrthoRoute,
                                   newStart: finalStart,
                                   newEnd: finalEnd
                               ) {
-                        document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: reortho)
+                        updated.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: reortho)
                     } else {
-                        document.shapes[idx].orthogonalWaypoints = nil
+                        updated.shapes[idx].orthogonalWaypoints = nil
                     }
-                    let route = UniversalConnectorHelper.orthogonalRoute(for: document.shapes[idx])
-                    document.shapes[idx].rect = UniversalConnectorHelper.arrowBoundingRect(points: route)
+                    let route = UniversalConnectorHelper.orthogonalRoute(for: updated.shapes[idx])
+                    updated.shapes[idx].rect = UniversalConnectorHelper.arrowBoundingRect(points: route)
                 } else {
-                    document.shapes[idx].rect = arrowBoundingRect(start: finalStart, end: finalEnd, control: document.shapes[idx].controlPoint)
+                    updated.shapes[idx].rect = arrowBoundingRect(start: finalStart, end: finalEnd, control: updated.shapes[idx].controlPoint)
                 }
-                document.shapes[idx].pageIndex = pageIndex(at: (finalStart + finalEnd) * 0.5)
-                // A previous lasso/chain override must never win over a
-                // newer bend. Publish the model and retire the preview in
-                // the same transaction as the selection handles.
-                lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+                updated.shapes[idx].pageIndex = pageIndex(at: (finalStart + finalEnd) * 0.5)
+                StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
+                    &updated.shapes[idx],
+                    in: updated.stickers,
+                    layoutMode: updated.layoutMode
+                )
+                updated.modifiedAt = Date()
+                // Hold the committed arrow in local @State while @Binding round-trips
+                // from NoteEditorView, preventing a 1-frame snap back to the old pose.
+                lassoCommittedShapeOverrides[shapeID] = updated.shapes[idx]
+                committedShape = updated.shapes[idx]
+                document = updated
+                updatedDoc = updated
                 if liveArrowTransform?.id == shapeID { liveArrowTransform = nil }
                 if liveOrthogonalRoute?.id == shapeID { liveOrthogonalRoute = nil }
-                StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
-                    &document.shapes[idx],
-                    in: document.stickers,
-                    layoutMode: document.layoutMode
-                )
-                document.modifiedAt = Date()
             }
-            onSaveDocument(document)
+            if let updatedDoc { onSaveDocument(updatedDoc) }
+            if let ov = committedShape {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    if let cur = document.shapes.first(where: { $0.id == shapeID }),
+                       cur.lineStart == ov.lineStart && cur.lineEnd == ov.lineEnd &&
+                       cur.controlPoint == ov.controlPoint && cur.orthogonalWaypoints == ov.orthogonalWaypoints &&
+                       abs(cur.rect.x - ov.rect.x) < 1e-4 && abs(cur.rect.y - ov.rect.y) < 1e-4 {
+                        lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+                    }
+                }
+            }
         }
         arrowDragStart = nil
         arrowPendingAttachments = nil
@@ -5272,29 +5287,41 @@ extension VeritasCanvasPaneView {
     func commitOrthogonalSegmentSlide(shapeID: UUID) {
         if let live = liveOrthogonalRoute, live.id == shapeID, live.points.count >= 2,
            let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) {
+            var committedShape: ShapeObject?
+            var updatedDoc: VeritasDocument?
             var tx = Transaction()
             tx.disablesAnimations = true
             withTransaction(tx) {
-                document.shapes[idx].lineStart = live.points.first
-                document.shapes[idx].lineEnd = live.points.last
-                document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: live.points)
-                document.shapes[idx].rect = UniversalConnectorHelper.arrowBoundingRect(points: live.points)
+                var updated = document
+                updated.shapes[idx].lineStart = live.points.first
+                updated.shapes[idx].lineEnd = live.points.last
+                updated.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: live.points)
+                updated.shapes[idx].rect = UniversalConnectorHelper.arrowBoundingRect(points: live.points)
                 if let s = live.points.first, let e = live.points.last {
-                    document.shapes[idx].pageIndex = pageIndex(at: (s + e) * 0.5)
+                    updated.shapes[idx].pageIndex = pageIndex(at: (s + e) * 0.5)
                 }
-                document.modifiedAt = Date()
+                updated.modifiedAt = Date()
+                lassoCommittedShapeOverrides[shapeID] = updated.shapes[idx]
+                committedShape = updated.shapes[idx]
+                document = updated
+                updatedDoc = updated
+                liveOrthogonalRoute = nil
             }
-            onSaveDocument(document)
+            if let updatedDoc { onSaveDocument(updatedDoc) }
+            if let ov = committedShape {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    if let cur = document.shapes.first(where: { $0.id == shapeID }),
+                       cur.lineStart == ov.lineStart && cur.lineEnd == ov.lineEnd &&
+                       cur.orthogonalWaypoints == ov.orthogonalWaypoints {
+                        lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+                    }
+                }
+            }
         }
         orthogonalSegmentDragStart = nil
         VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
         if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
             VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
-        }
-        DispatchQueue.main.async {
-            if orthogonalSegmentDragStart == nil && liveOrthogonalRoute?.id == shapeID {
-                liveOrthogonalRoute = nil
-            }
         }
     }
 
@@ -5832,31 +5859,32 @@ extension VeritasCanvasPaneView {
         }
     }
 
-    func recomputeLassoSelectionBounds() {
+    func recomputeLassoSelectionBounds(in sourceDoc: VeritasDocument? = nil) {
+        let doc = sourceDoc ?? document
         var rects: [RectD] = []
         let sSet = Set(lassoSelectedStrokeIDs)
         let shSet = Set(lassoSelectedShapeIDs)
         let tbSet = Set(lassoSelectedTextBoxIDs)
         let imSet = Set(lassoSelectedImageIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
-        rects.append(contentsOf: document.strokes.filter { sSet.contains($0.id) }.map(\.bounds))
-        rects.append(contentsOf: document.shapes.filter { shSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
-        rects.append(contentsOf: document.textBoxes.filter { tbSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
-        rects.append(contentsOf: document.images.filter { imSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
+        rects.append(contentsOf: doc.strokes.filter { sSet.contains($0.id) }.map(\.bounds))
+        rects.append(contentsOf: doc.shapes.filter { shSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
+        rects.append(contentsOf: doc.textBoxes.filter { tbSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
+        rects.append(contentsOf: doc.images.filter { imSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
         let stSet = Set(lassoSelectedStickerIDs)
         let mSet = Set(lassoSelectedMediaIDs)
         let pdfSet = Set(lassoSelectedPDFPageIDs)
         let mmSet = Set(lassoSelectedMindMapIDs)
         let pinSet = Set(lassoSelectedPinIDs)
         let tableSet = Set(lassoSelectedTableIDs)
-        rects.append(contentsOf: document.stickers.filter { stSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
-        rects.append(contentsOf: document.mediaEmbeds.filter { mSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
-        rects.append(contentsOf: document.tapes.filter { tpSet.contains($0.id) }.map { tapeBoundingRect($0) })
-        rects.append(contentsOf: document.mindMaps.filter { mmSet.contains($0.id) }.map { mindMapBoundingRect($0) })
-        rects.append(contentsOf: document.pins.filter { pinSet.contains($0.id) }.map { pinBoundingRect($0) })
-        rects.append(contentsOf: document.tables.filter { tableSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
-        if document.layoutMode == .whiteboard {
-            rects.append(contentsOf: document.pages.filter { pdfSet.contains($0.id) }.map { whiteboardPDFRect(for: $0).rotatedBounds(by: $0.rotation) })
+        rects.append(contentsOf: doc.stickers.filter { stSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
+        rects.append(contentsOf: doc.mediaEmbeds.filter { mSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
+        rects.append(contentsOf: doc.tapes.filter { tpSet.contains($0.id) }.map { tapeBoundingRect($0) })
+        rects.append(contentsOf: doc.mindMaps.filter { mmSet.contains($0.id) }.map { mindMapBoundingRect($0) })
+        rects.append(contentsOf: doc.pins.filter { pinSet.contains($0.id) }.map { pinBoundingRect($0) })
+        rects.append(contentsOf: doc.tables.filter { tableSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
+        if doc.layoutMode == .whiteboard {
+            rects.append(contentsOf: doc.pages.filter { pdfSet.contains($0.id) }.map { whiteboardPDFRect(for: $0).rotatedBounds(by: $0.rotation) })
         }
         if let pdfReg = lassoPDFRegion {
             rects.append(pdfReg.canvasRect)

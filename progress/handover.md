@@ -2,6 +2,27 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · build 187 1-frame snap on arrows and erased shapes · local after 5b5370f
+
+FL-07, FL-08, FL-09, FL-10, FL-11, FL-14, CH-04, LS-10, LS-11, LS-16, LS-17 and UN-05. Also check CH-01..CH-03, ER-18, PF-03, PF-06 and PF-09.
+
+Build 187 diagnostics (`Veritas-Diagnostics-Report.txt`, iPad17,1, OS 27.0.1) and 60 fps frame analysis of `RPReplay_Final1797956192.MP4` confirm that separation (`[` and `]` independent selection) and retained rotated anchor pose now work. The remaining flicker was a **1-frame snap-back on gesture release** caused by reading/clearing against the stale `@Binding var document` before `NoteEditorView` re-delivered the updated value:
+- Arrow: `f_0023` (diagonal) → `f_0024` (handles diagonal, white arrow shaft snapped back to horizontal) → `f_0025` (diagonal). Also `f_0072` and `f_0099`. `commitDirectArrowTransform` mutated `document.shapes[idx]` field-by-field, removed `lassoCommittedShapeOverrides[shapeID]` and cleared `liveArrowTransform = nil` without retaining a committed override. `commitOrthogonalSegmentSlide` relied on a `DispatchQueue.main.async` delay.
+- Partially erased `[` stroke: `f_0063` (tall, blue=11972) → `f_0064` (ink tall, blue box snapped back to pre-drag 11641) → `f_0065` (tall, blue=11970). Same exact pattern at `f_0127→128→129` (11977) and `f_0190→191→192` (12622). `finishLassoResize` and `finishLassoRotate` called `spatialIndex.rebuild(from: document.strokes)`, `recomputeLassoSelectionBounds()`, `document.modifiedAt = Date()` and `onSaveDocument(document)` after writing `document = updated` inside `finishLassoGeometry`, reading the stale `@Binding` for one frame.
+
+Changes (no `DocumentModel`, ink/brush, eraser or storage edits):
+- `VeritasCanvasPaneActions.swift`: `commitDirectArrowTransform` and `commitOrthogonalSegmentSlide` now mutate a single `updated` copy, store `lassoCommittedShapeOverrides[shapeID] = updated.shapes[idx]` before clearing `liveArrowTransform`/`liveOrthogonalRoute` (matching `commitDirectShapeTransform`), write `document = updated` once, pass `updated` to `onSaveDocument`, and run the 0.35s fallback cleanup. Added optional `in sourceDoc: VeritasDocument? = nil` parameter to `recomputeLassoSelectionBounds`.
+- `VeritasCanvasPaneView.swift`: `finishLassoGeometry` sets `updated.modifiedAt`, stores `lassoCommittedShapeOverrides` for isolated shapes and returns `updated`. `finishLassoResize` and `finishLassoRotate` rebuild `spatialIndex`, recompute `lassoSelectionRect`, set `committedLassoBoundsOverride` (and `lassoSelectionPose` for both `angle == 0` and rotated non-shape selections) and call `onSaveDocument` using the returned `finalDoc`. `startOrContinueLassoResize`/`startOrContinueLassoRotate` clear `committedLassoBoundsOverride` on drag start for all selection types. `arrowShapeOverlay` reads `lassoCommittedShapeOverrides`, clears it at drag start on body/endpoint/bend/orthogonal knobs, wraps drag updates in disabled-animation transactions and sets `.transaction { disablesAnimations = true; animation = nil }`. `document.shapes` reconciliation now checks full arrow geometry fields (`rotation`, `lineStart`, `lineEnd`, `controlPoint`, `orthogonalWaypoints`) so an override never clears early when only `rect.origin` is unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Build 187 video analysis | FL-08, FL-10, FL-11, CH-04, LS-10 | `ffmpeg` + Python RGB frame scan of `RPReplay_Final1797956192.MP4` | Confirmed | Measured exact 1-frame snap-backs: arrow `f_0024`/`f_0072`, erased `[` `f_0064` (11641), `f_0128` (11977), `f_0191` (12622). |
+| Windows local after 5b5370f | FL-07..11, CH-04, LS-10..11 | `D:/Softwares/Python/python.exe Regression/check.py` + Swift delimiter check | Passed | 181 catalogue entries, 5 portable tests (`0.036s`), handover verification, `git diff --check HEAD` and delimiter balance on both edited Swift files passed. |
+| Local candidate | All hosted/package suites + Release | `Regression/check.py --full` | Unverified | Windows host lacks Swift/Xcode/iPad simulator. Run in macOS CI. |
+| Physical iPad | FL-07..11, FL-14, CH-04, LS-10..11, LS-16..17, UN-05, PF-03 | Repeat `RPReplay_Final1797956192.MP4` arrow endpoint/bend/body drags and repeated resize/rotate/move on split `[` and `]` fragments in single & both split panes | Unverified | Record at 60 fps and verify zero 1-frame snap-backs on release. |
+
+Rollback by reversing the two-file diff in `VeritasCanvasPaneActions.swift` and `VeritasCanvasPaneView.swift` against `5b5370f`.
+
 ### Pencil-Kit-switch · multi-cut separation, unified creation anchor and rotated selection pose · local after 83b0c20
 
 CH-01, CH-02, CH-03, CH-04, CH-05, CH-13, ER-01, ER-02, ER-11, ER-17, ER-18, FL-07, FL-08, FL-09, FL-10, FL-11, FL-14, LS-04, LS-05, LS-06, LS-07, LS-08, LS-10, LS-11, LS-12, LS-13, LS-16, LS-17, SH-13, UN-04, UN-05, UN-10. Also check IN-10, IN-11, IN-15, NV-06, NV-10, PF-03, PF-06, PF-09 and PF-10.
