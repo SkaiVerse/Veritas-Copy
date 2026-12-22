@@ -34,7 +34,10 @@ jobs:
 
       - run:
           name: Check regression catalogue and portable tests
-          command: python3 Regression/check.py --ci
+          command: |
+            set -o pipefail
+            echo "=== STEP: portable regression checks ===" | tee -a "$LOG_FILE"
+            python3 Regression/check.py --ci 2>&1 | tee -a "$LOG_FILE"
 
       - run:
           name: Run VeritasKit Unit Tests (Ink Physics, Document Model, FTS5 Search)
@@ -62,7 +65,10 @@ jobs:
 
       - run:
           name: Run iPad simulator regression tests
-          command: python3 Regression/simulator.py
+          command: |
+            set -o pipefail
+            echo "=== STEP: iPad simulator regression tests ===" | tee -a "$LOG_FILE"
+            python3 Regression/simulator.py 2>&1 | tee -a "$LOG_FILE"
 
       - run:
           name: Build Unsigned iPadOS .app

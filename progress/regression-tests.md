@@ -254,6 +254,7 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | PF-08 | Read large PDF | lazy rendering without full-document memory spike. |
 | PF-09 | Launch optimized Release | no stack overflow or crash. |
 | PF-10 | Cancel each gesture | pan, zoom and writing remain enabled. |
+| PF-11 | Fail the portable or simulator step on a disposable CI run | Downloaded log contains step name, output and error. Job fails before IPA packaging. |
 
 ## Incident history
 

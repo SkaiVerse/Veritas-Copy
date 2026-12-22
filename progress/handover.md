@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · CI diagnostic capture · local after 5323502
+
+PF-11 new. CircleCI log for 5323502 (Xcode 26.6) ends at successful XcodeGen 2.49.1, before simulator output. The portable and simulator steps bypassed both CI log files. Both now append stdout and stderr under named steps with pipefail. Keep PF-09 Release and CH-13 simulator gates intact. No runtime changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| CircleCI 5323502 | Package suite | swift test --package-path Packages/VeritasKit | Passed | 97 tests, zero failures. No simulator error in attachment. |
+| Windows local | PF-11 | PyYAML safe_load and Git Bash extracted step commands with a failing python3 stub | Passed | Four step simulations saved headers and both output streams and returned exit 17. |
+| Windows local | PF-11 | D:/Softwares/Python/python.exe Regression/check.py | Passed | Five portable tests, 181 IDs and git diff --check. The separate --full run stopped at missing Swift. |
+| CircleCI | PF-09, CH-13 | Run iPad simulator regression tests | Unverified | Inspect raw failed step on 5323502 or next build log. No Apple tools locally. Device and pane checks not applicable to logging changes. |
+
+Rollback only the CI logging diff if necessary, keeping both regression commands and their failure status.
+
 ### Pencil-Kit-switch · build 182 fragment sampling · local after 7d5ee66
 
 FL-10, FL-11 and CH-04 reopened. New CH-13. Also check LS-10, ER-18, UN-10, NV-06 and PF-03. Build 182 log 14:58:19 UTC confirms split=true, two strokes, no shapes. Lasso selects one. Video RPReplay_Final1797951552 at 34–46 s shows severe anisotropic reduction and pixelated sides during zoom. e9e16da kept a fixed bitmap in motion regardless of scale. The recording does not prove every flicker has this cause.

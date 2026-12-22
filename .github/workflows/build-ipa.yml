@@ -85,7 +85,11 @@ jobs:
       - name: Check regression catalogue and portable tests
         env:
           REGRESSION_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python3 Regression/check.py --ci
+        run: |
+          set -o pipefail
+          LOG_FILE="build/Veritas-build-log-${DISPLAY_VERSION}.log"
+          echo "=== STEP: portable regression checks ===" | tee -a "$LOG_FILE"
+          python3 Regression/check.py --ci 2>&1 | tee -a "$LOG_FILE"
 
       - name: Run VeritasKit Unit Tests (Ink Physics, Document Model, FTS5 Search)
         run: |
@@ -110,7 +114,11 @@ jobs:
           } 2>&1 | tee -a "build/Veritas-build-log-${DISPLAY_VERSION}.log"
 
       - name: Run iPad simulator regression tests
-        run: python3 Regression/simulator.py
+        run: |
+          set -o pipefail
+          LOG_FILE="build/Veritas-build-log-${DISPLAY_VERSION}.log"
+          echo "=== STEP: iPad simulator regression tests ===" | tee -a "$LOG_FILE"
+          python3 Regression/simulator.py 2>&1 | tee -a "$LOG_FILE"
 
       - name: Upload simulator results and reference documents
         if: always()

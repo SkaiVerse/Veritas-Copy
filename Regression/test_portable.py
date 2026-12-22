@@ -7,6 +7,15 @@ from check import verify_report
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_ci_logs_regression_failures_and_preserves_exit_code(self):
+        for path in (".circleci/config.yml", ".github/workflows/build-ipa.yml"):
+            workflow = Path(path).read_text(encoding="utf-8")
+            for command in ("python3 Regression/check.py --ci", "python3 Regression/simulator.py"):
+                with self.subTest(path=path, command=command):
+                    step = workflow.split(command, 1)[0].rsplit("name:", 1)[-1]
+                    self.assertIn("set -o pipefail", step)
+                    self.assertIn(command + ' 2>&1 | tee -a "$LOG_FILE"', workflow)
+
     def setUp(self):
         storage = tempfile.TemporaryDirectory()
         self.addCleanup(storage.cleanup)
