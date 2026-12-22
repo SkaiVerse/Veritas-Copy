@@ -113,7 +113,7 @@ enum SnappedInkRenderer {
         func finish() {
             guard points.count > 1 else { points.removeAll(); return }
             if let stroke = PencilKitStrokeBridge.referenceStroke(points, template: template,
-                    sample: sample, date: Date(timeIntervalSinceReferenceDate: 1)) {
+                    sample: sample, date: Date(timeIntervalSinceReferenceDate: 1), component: strokes.count) {
                 strokes.append(stroke)
             }
             points.removeAll(keepingCapacity: true)

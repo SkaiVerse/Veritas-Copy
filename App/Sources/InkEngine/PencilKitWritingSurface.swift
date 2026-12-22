@@ -37,6 +37,10 @@ private final class PaneInkCanvas: PKCanvasView {
     }
 
     private func suppressEditing(in view: UIView) {
+        // The owning InkCanvasView already handles Pencil squeeze and tap.
+        for interaction in view.interactions {
+            if let pencil = interaction as? UIPencilInteraction, pencil.isEnabled { pencil.isEnabled = false }
+        }
         for interaction in view.interactions where interaction is UIEditMenuInteraction || interaction is UIContextMenuInteraction {
             view.removeInteraction(interaction)
         }
@@ -429,6 +433,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
 
     private func retireInput(preservingUnpublished: Bool = false, holdWriting: Bool = false) {
+        VeritasConfigureSnap(canvas, false)
+        removeHoldPatch()
         releaseWritingCanvas()
         clearGuide()
         guard !retiredCanvas else { return }
@@ -446,6 +452,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             canvas.drawingGestureRecognizer.removeTarget(self, action: #selector(trackMotion(_:)))
             canvas.removeGestureRecognizer(objectObserver)
             if holdWriting {
+                canvas.parentHandlesHover = true
                 preview.addSubview(canvas)
                 heldWritingCanvas = canvas
             } else {
@@ -664,6 +671,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             mode: host.eraserMode, radius: host.eraserRadius, tilt: host.eraserTiltToSize,
             response: presentation == .writing && host.activeTool != .eraser
                 ? host.brushResponse : nil)
+        VeritasConfigureSnap(canvas, presentation == .writing && host.activeTool == .pencil &&
+                             host.practiceCommit == nil)
         guard configuration != appliedTool else { return }
         let previousResponse = appliedTool?.response
         eraserFootprint.path = nil
@@ -803,7 +812,131 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         canvas.mask = nil
     }
 
+    // A hold can precede publication. Leave the real Pencil contact alive
+    // and replace only the affected screen region until its path arrives.
+    private var holdPatch: UIImageView?
+    private var holdMask: UIView?
+
+    private func removeHoldPatch() {
+        guard let holdPatch else { return }
+        UIView.performWithoutAnimation {
+            if canvas.mask === holdMask { canvas.mask = nil }
+            holdPatch.removeFromSuperview()
+        }
+        self.holdPatch = nil
+        holdMask = nil
+    }
+
+    private func previewHeldPencil(_ shape: HoldToSnapRecognizer.RecognizedShape,
+                                   input: Pending, prior: [PKStroke]) {
+        guard canvas.mask == nil, !holdPoints.isEmpty else { return }
+        let viewport = input.viewport
+        let width = CGFloat(input.template.baseWidth) * viewport.zoom
+        let paths = Self.holdPaths(shape, viewport: viewport, width: width)
+        var template = input.template
+        template.baseWidth = Double(width)
+        let style = input.snapStyle()
+        let projected = paths.compactMap {
+            PencilKitStrokeBridge.referenceStroke($0, template: template, sample: style, date: Date())
+        }
+        guard projected.count == paths.count, !projected.isEmpty,
+              projected.allSatisfy({ !$0.renderBounds.isEmpty && !$0.renderBounds.isInfinite &&
+                  $0.path.contains(where: { $0.opacity > 0 && $0.size.width > 0 && $0.size.height > 0 })
+              }) else { return }
+        var region = projected.reduce(CGRect.null) { $0.union($1.renderBounds) }
+        for p in holdPoints {
+            region = region.union(CGRect(origin: viewport.canvasToView(p), size: CGSize(width: 1, height: 1)))
+        }
+        let margin = max(width * 2, 8)
+        region = region.insetBy(dx: -margin, dy: -margin).integral.intersection(canvas.bounds)
+        guard !region.isEmpty, !region.isNull else { return }
+        let base = prior.filter { $0.renderBounds.intersects(region) }
+        let drawing = PKDrawing(strokes: base + projected)
+        let pixelBudget: CGFloat = 4_000_000
+        let scale = min(canvas.traitCollection.displayScale,
+                        (pixelBudget / (region.width * region.height)).squareRoot())
+        var image: UIImage?
+        canvas.traitCollection.performAsCurrent {
+            image = drawing.image(from: region, scale: scale)
+        }
+        guard let image, image.cgImage != nil else { return }
+        let patch = UIImageView(image: image)
+        patch.frame = canvas.convert(region, to: clipView)
+        patch.isUserInteractionEnabled = false
+        let mask = UIView(frame: canvas.bounds)
+        let outside = UIBezierPath(rect: canvas.bounds)
+        outside.append(UIBezierPath(rect: region))
+        let layer = CAShapeLayer()
+        layer.fillRule = .evenOdd
+        layer.path = outside.cgPath
+        mask.layer.addSublayer(layer)
+        UIView.performWithoutAnimation {
+            clipView.addSubview(patch)
+            canvas.mask = mask
+        }
+        holdPatch = patch
+        holdMask = mask
+        AppLogManager.shared.log(.info, category: "SHAPE", "Pencil hold preview waiting for native ink")
+    }
+
+    private static func holdPaths(_ shape: HoldToSnapRecognizer.RecognizedShape,
+                                  viewport: CanvasViewportTransform, width: CGFloat) -> [[CGPoint]] {
+        func view(_ p: Vec2) -> CGPoint { viewport.canvasToView(p) }
+        func rotated(_ rect: RectD, _ rotation: Double, _ u: Double, _ v: Double) -> CGPoint {
+            let x = u * rect.width / 2, y = v * rect.height / 2
+            return view(Vec2(rect.midX + x * cos(rotation) - y * sin(rotation),
+                             rect.midY + x * sin(rotation) + y * cos(rotation)))
+        }
+        func oval(_ rect: RectD, _ rotation: Double) -> [CGPoint] {
+            let count = Int(min(1024, max(32, ceil(Double.pi * max(rect.width, rect.height) * Double(viewport.zoom) / 2))))
+            return (0...count).map { i in
+                let angle = Double(i) * 2 * Double.pi / Double(count)
+                return rotated(rect, rotation, cos(angle), sin(angle))
+            }
+        }
+        func line(_ a: CGPoint, _ b: CGPoint, control: CGPoint? = nil) -> [CGPoint] {
+            let count = Int(min(512, max(2, ceil(hypot(b.x - a.x, b.y - a.y) / 2))))
+            return (0...count).map { i -> CGPoint in
+                let t = CGFloat(i) / CGFloat(count), s = 1 - t
+                guard let c = control else { return CGPoint(x: s*a.x + t*b.x, y: s*a.y + t*b.y) }
+                let x = s*s*a.x + 2*s*t*c.x + t*t*b.x
+                let y = s*s*a.y + 2*s*t*c.y + t*t*b.y
+                return CGPoint(x: x, y: y)
+            }
+        }
+        func polygon(_ vertices: [CGPoint]) -> [[CGPoint]] {
+            guard let first = vertices.first else { return [] }
+            var result = [first]
+            for i in vertices.indices {
+                result.append(contentsOf: line(vertices[i], vertices[(i+1) % vertices.count]).dropFirst())
+            }
+            return [result]
+        }
+        switch shape {
+        case .line(let a, let b): return [line(view(a), view(b))]
+        case .triangle(let points): return polygon(points.map(view))
+        case .rectangle(let r, let rotation):
+            return polygon([rotated(r, rotation, -1, -1), rotated(r, rotation, 1, -1),
+                            rotated(r, rotation, 1, 1), rotated(r, rotation, -1, 1)])
+        case .circle(let center, let radius):
+            return [oval(RectD(x: center.x-radius, y: center.y-radius, width: 2*radius, height: 2*radius), 0)]
+        case .ellipse(let r, let rotation): return [oval(r, rotation)]
+        case .arrow(let a, let b, let control):
+            let start = view(a), end = view(b), ref = control.map(view) ?? start
+            let shaft = line(start, end, control: control.map(view))
+            let angle = atan2(end.y - ref.y, end.x - ref.x)
+            let length = min(max(12 * viewport.zoom, width * 3.8), hypot(end.x-start.x, end.y-start.y) * 0.45)
+            func wing(_ theta: CGFloat) -> CGPoint {
+                CGPoint(x: end.x - length*cos(theta), y: end.y - length*sin(theta))
+            }
+            var head = line(wing(angle - 0.52), end)
+            head.append(contentsOf: line(end, wing(angle + 0.52)).dropFirst())
+            return [shaft, head]
+        }
+    }
+
     private func cancelHold() {
+        VeritasArmSnap(canvas, nil)
         holdTimer?.cancel()
         holdTimer = nil
         holdPoints.removeAll(keepingCapacity: true)
@@ -819,6 +952,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         }
         if input.heldPencilCandidate != nil {
             guard let anchor = lastLocation, hypot(point.x - anchor.x, point.y - anchor.y) > 4.5 else { return }
+            removeHoldPatch()
             pending[pending.count - 1].heldPencilCandidate = nil
             pending[pending.count - 1].held = false
         }
@@ -865,6 +999,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         ink.baseWidth = template.baseWidth
         var style = input.snapStyle()
         if template.tool == .pencil {
+            if VeritasDetectedInk(canvas) != nil { return }
             // Only the published path contains PencilKit's actual pressure
             // response. Never cancel the live contact to manufacture a nib.
             let index = consumed + pending.count - 1
@@ -872,6 +1007,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             guard paths.indices.contains(index),
                   let captured = PencilKitStrokeBridge.heldPencilStyle(paths[index],
                     width: template.baseWidth, zoom: input.viewport.zoom) else {
+                guard input.heldPencilCandidate == nil else { return }
+                previewHeldPencil(shape, input: input, prior: Array(paths.prefix(index)))
                 pending[pending.count - 1].heldPencilCandidate = ink
                 pending[pending.count - 1].held = true
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -892,7 +1029,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         refreshDrawing = true
         prepareInput()
         synchronizeDrawing()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if input.heldPencilCandidate == nil {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
         host.snappedInk = style
         defer { host.snappedInk = nil }
         if case .line(let start, let end) = shape {
@@ -968,6 +1107,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
               presentation != .document, let host, let renderer = host.renderer else { return }
         if eraseEnded { finishErase() }
         commitAvailable()
+        removeHoldPatch()
         // Tool-up may precede publication. Preserve the FIFO for rapid
         // writing. Explicit cancellations are handled at tool-up.
         gestureID &+= 1
@@ -997,6 +1137,20 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 ? canvas.drawingGestureRecognizer.location(in: canvas) : nil)
             let contact = first.map { renderer.viewport.viewToCanvas($0) }
             let guide = contact.flatMap { host.inkGuide(at: $0) }
+            if style == .pencil {
+                let eligible = guide == nil && host.practiceCommit == nil && pending.isEmpty
+                VeritasConfigureSnap(canvas, eligible)
+                if eligible {
+                    let id = gestureID
+                    VeritasArmSnap(canvas) { [weak self, weak canvasView] in
+                        guard let self, self.active, self.canvas === canvasView, self.gestureID == id else { return }
+                        // PencilKit has already installed its alternative strokes.
+                        // Never put a generated preview on top of that animation.
+                        self.removeHoldPatch()
+                        AppLogManager.shared.log(.info, category: "SHAPE", "Native Pencil shape preview")
+                    }
+                }
+            }
             pending.append(Pending(viewport: renderer.viewport, template: ink, response: host.brushResponse, guide: guide?.project,
                                    guideContact: contact, rulerUnit: guide?.unit))
             if let touch = objectObserver.pencil {
@@ -1030,6 +1184,16 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         eraserFootprint.path = CGPath(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius,
                                                        width: 2 * radius, height: 2 * radius), transform: nil)
         CATransaction.commit()
+    }
+
+    func clearIdleCursor() {
+        guard !active else { return }
+        eraserFootprint.path = nil
+        if !canvas.parentHandlesHover {
+            // End active native hover recognizers before covering the canvas.
+            canvas.parentHandlesHover = true
+            canvas.parentHandlesHover = false
+        }
     }
 
     func updateEraserHover(at point: CGPoint?, altitude: CGFloat) {
@@ -1151,6 +1315,17 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             }
             return
         }
+        if active, pending.last?.heldPencilCandidate != nil,
+           canvasView.drawing.strokes.count == consumed + pending.count {
+            // A real pressure profile is now available. Leave PencilKit's
+            // callback stack before retiring the old input and preview.
+            let id = gestureID
+            DispatchQueue.main.async { [weak self, weak canvasView] in
+                guard let self, self.gestureID == id, self.canvas === canvasView,
+                      self.active, self.pending.last?.heldPencilCandidate != nil else { return }
+                self.checkHold()
+            }
+        }
         if active, guideView != nil, let input = pending.last, input.guide != nil,
            canvasView.drawing.strokes.count == consumed + pending.count,
            let source = canvasView.drawing.strokes.last,
@@ -1163,6 +1338,71 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
         guard canvasView === canvas, !retiredCanvas, active else { return }
         rulerReadout.removeFromSuperview()
+        if !cancelled, !erasing, pending.count == 1, var input = pending.last,
+           input.template.tool == .pencil, input.guide == nil,
+           let data = VeritasDetectedInk(canvas), let detected = try? PKDrawing(data: data),
+           let template = detected.strokes.first, let host,
+           let start = holdPoints.first ?? input.guideContact {
+            let preview = VeritasPreviewAdvanced(canvas) ? "advanced" : "system"
+            AppLogManager.shared.log(.info, category: "SHAPE", "Pencil hold animation=\(preview)")
+            var ink = input.template
+            ink.pageIndex = host.pageHeightProvider?(start) ?? 0
+            let sheet = host.layoutMode == .whiteboard ? nil : host.pageBoundsForPoint?(start)
+            let clip = sheet.map { host.drawingClampBounds(forSheet: $0) }
+            let validPage = host.layoutMode == .whiteboard || host.pageBoundsForPoint == nil || sheet != nil
+            // Prefer the corrected centerline. Multi-component arrows need the
+            // original continuous gesture for Veritas's editable arrow model.
+            var corrected: InkStroke?
+            if validPage && detected.strokes.count == 1 {
+                let points = template.path.map { sample in
+                    input.viewport.viewToCanvas(sample.location.applying(template.transform))
+                }
+                if let path = HoldToSnapRecognizer.liveCandidate(points: points, template: ink, clip: clip),
+                   HoldToSnapRecognizer.recognize(stroke: path) != nil {
+                    corrected = path
+                }
+            }
+            if validPage, let candidate = corrected ?? HoldToSnapRecognizer.liveCandidate(
+                points: holdPoints, template: ink, clip: clip),
+               HoldToSnapRecognizer.recognize(stroke: candidate) != nil, host.interactionDelegate != nil {
+                input.held = true
+                input.heldPencilCandidate = candidate
+                if let profile = PencilKitStrokeBridge.heldPencilStyle(template, width: ink.baseWidth,
+                        zoom: input.viewport.zoom, detected: detected) {
+                    cancelHold()
+                    active = false
+                    pending.removeAll()
+                    // Detach the entire native result, including separate arrowhead
+                    // strokes, so late publication cannot enter the next gesture.
+                    retireInput(preservingUnpublished: true)
+                    refreshDrawing = true
+                    prepareInput()
+                    synchronizeDrawing()
+                    _ = commitHeldPencil(input, native: template, ink: candidate, captured: profile)
+                    host.finishNativeContact(on: self)
+                    return
+                }
+            }
+            // An unrepresentable result must never reserve slots in the
+            // publication queue that might consume the user's next strokes.
+            if validPage && detected.strokes.count > 1 {
+                let pieces = detected.strokes.compactMap {
+                    PencilKitStrokeBridge.convert($0, viewport: input.viewport, template: ink, clip: clip)
+                }
+                if pieces.count == detected.strokes.count {
+                    cancelHold()
+                    active = false
+                    pending.removeAll()
+                    retireInput(preservingUnpublished: true)
+                    for piece in pieces { host.commitWritingInk(piece) }
+                    refreshDrawing = true
+                    prepareInput()
+                    synchronizeDrawing()
+                    host.finishNativeContact(on: self)
+                    return
+                }
+            }
+        }
         cancelHold()
         active = false
         defer { host?.finishNativeContact(on: self) }
@@ -1190,6 +1430,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 self.viewportDidChange()
             }
         } else {
+            if cancelled { removeHoldPatch() }
             if cancelled && canvas.drawing.strokes.count < consumed + pending.count {
                 clearGuide()
                 _ = pending.popLast()
@@ -1362,13 +1603,15 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         return true
     }
 
-    private func commitHeldPencil(_ input: Pending, native: PKStroke, ink: InkStroke) -> Bool {
+    private func commitHeldPencil(_ input: Pending, native: PKStroke, ink: InkStroke,
+                                  captured: ShapeObject.SnappedInk? = nil) -> Bool {
         guard input.held, input.template.tool == .pencil, let host, host.practiceCommit == nil,
               let delegate = host.interactionDelegate else { return false }
         let candidate = input.heldPencilCandidate ?? ink
         guard let shape = HoldToSnapRecognizer.recognize(stroke: candidate),
-              let profile = PencilKitStrokeBridge.heldPencilStyle(native,
+              let profile = captured ?? PencilKitStrokeBridge.heldPencilStyle(native,
                 width: candidate.baseWidth, zoom: input.viewport.zoom) else { return false }
+        AppLogManager.shared.log(.info, category: "SHAPE", "Pencil hold committed from published ink")
         host.snappedInk = profile
         defer { host.snappedInk = nil }
         if case .line(let start, let end) = shape {
@@ -1447,6 +1690,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     }
                 }
             }
+        }
+        if pending.isEmpty && holdPatch != nil && !active {
+            // Project prior strokes before unmasking the original drawing.
+            if refreshDrawing { synchronizeDrawing() }
+            removeHoldPatch()
         }
         if pending.isEmpty && !guidePoints.isEmpty && !active {
             // Install the document projection before dropping the visible

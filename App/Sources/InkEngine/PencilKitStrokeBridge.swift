@@ -91,7 +91,8 @@ enum PencilKitStrokeBridge {
 
     // Sample the published Pencil stroke by distance, so a long stationary
     // hold does not stretch the final pressure reading over the whole shape.
-    static func heldPencilStyle(_ stroke: PKStroke, width: Double, zoom: CGFloat) -> ShapeObject.SnappedInk? {
+    static func heldPencilStyle(_ stroke: PKStroke, width: Double, zoom: CGFloat,
+                                detected: PKDrawing? = nil) -> ShapeObject.SnappedInk? {
         let path = stroke.path
         guard stroke.ink.inkType == .pencil, path.count > 1, width.isFinite, width > 0,
               zoom.isFinite, zoom > 0 else { return nil }
@@ -117,14 +118,66 @@ enum PencilKitStrokeBridge {
         style.seed = stroke.randomSeed
         style.referenceZoom = Double(zoom)
         style.literalNib = true
+        style.pencilTemplates = (detected ?? PKDrawing(strokes: [stroke])).dataRepresentation()
+        style.templateWidth = width
         return style
+    }
+
+    // Build 973, 0x94abc and 0x9a98c. Copy the template and replace its
+    // path. Interpolate the native channels at normalized point indices.
+    private static func replacingPath(_ points: [CGPoint], source: PKStroke, component: Int,
+                                      template: InkStroke, sample: ShapeObject.SnappedInk) -> PKStroke? {
+        guard let originalWidth = sample.templateWidth, originalWidth > 0,
+              let zoom = sample.referenceZoom, zoom > 0, zoom.isFinite,
+              source.path.count > 1, source.ink.inkType == .pencil else { return nil }
+        let path = source.path
+        let last = path.count - 1
+        let duration = path[last].timeOffset - path[0].timeOffset
+        let total = duration > 0 ? duration : Double(points.count - 1) / 120
+        let transform = source.transform.concatenating(CGAffineTransform(scaleX: 1 / zoom, y: 1 / zoom))
+        guard abs(transform.a * transform.d - transform.b * transform.c) > 0 else { return nil }
+        let inverse = transform.inverted()
+        let ratio = CGFloat(template.baseWidth / originalWidth)
+        var copy = source
+        // Keep the original seed, transform and ink. Only take the path
+        // from the bridge, including the additional native texture channels.
+        if let archive = sample.pencilTemplates,
+           let data = points.map({ $0.applying(inverse) }).withUnsafeBufferPointer({ buffer -> Data? in
+               guard let start = buffer.baseAddress else { return nil }
+               return VeritasTexturePath(archive, component, start, buffer.count, ratio, CGFloat(sample.azimuth), total)
+           }), let carrier = try? PKDrawing(data: data), let result = carrier.strokes.first,
+           result.path.count == points.count {
+            copy.path = result.path
+        } else {
+            let controls = points.indices.map { i -> PKStrokePoint in
+                let fraction = Double(i) / Double(points.count - 1)
+                let p = path.interpolatedPoint(at: CGFloat(fraction * Double(last)))
+                let size = CGSize(width: p.size.width * ratio, height: p.size.height * ratio)
+                return PKStrokePoint(location: points[i].applying(inverse), timeOffset: fraction * total,
+                                     size: size, opacity: p.opacity, force: p.force,
+                                     azimuth: p.azimuth + CGFloat(sample.azimuth), altitude: p.altitude,
+                                     secondaryScale: p.secondaryScale)
+            }
+            copy.path = PKStrokePath(controlPoints: controls, creationDate: path.creationDate)
+        }
+        copy.transform = transform
+        let resolved = color(template.color)
+        if !source.ink.color.isEqual(resolved) { copy.ink = PKInk(.pencil, color: resolved) }
+        return copy
     }
 
     /// Recreate the reference at its original sampling scale. The inverse
     /// transform returns the path and its Pencil texture to document units.
     static func referenceStroke(_ points: [CGPoint], template: InkStroke,
-                                sample: ShapeObject.SnappedInk, date: Date) -> PKStroke? {
+                                sample: ShapeObject.SnappedInk, date: Date, component: Int = 0) -> PKStroke? {
         guard points.count > 1 else { return nil }
+        if template.tool == .pencil, let data = sample.pencilTemplates,
+           let native = try? PKDrawing(data: data), !native.strokes.isEmpty,
+           let copy = replacingPath(points, source: native.strokes[min(component, native.strokes.count - 1)],
+                                    component: min(component, native.strokes.count - 1),
+                                    template: template, sample: sample) {
+            return copy
+        }
         if sample.literalNib == true && sample.profile == nil {
             // Generate in document space. Preserve native opacity, texture and
             // nib proportions without applying a second width or zoom curve.

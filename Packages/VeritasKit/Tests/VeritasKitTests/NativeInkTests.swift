@@ -56,6 +56,8 @@ final class NativeInkTests: XCTestCase {
         style.literalNib = true
         style.referenceZoom = 3
         style.seed = 78
+        style.pencilTemplates = Data([1, 2, 3])
+        style.templateWidth = 2.6
         style.profile = [0.2, 0.8].map { pressure in
             .init(width: pressure, height: pressure, opacity: pressure, force: pressure,
                   altitude: 0.6, azimuth: 1.2)
@@ -88,7 +90,10 @@ final class NativeInkTests: XCTestCase {
         var nib = ShapeObject.SnappedInk(altitude: 0.6, azimuth: 1.2)
         let encoder = JSONEncoder(), decoder = JSONDecoder()
         let legacy = try encoder.encode(nib)
-        XCTAssertNil(try decoder.decode(ShapeObject.SnappedInk.self, from: legacy).literalNib)
+        let previous = try decoder.decode(ShapeObject.SnappedInk.self, from: legacy)
+        XCTAssertNil(previous.literalNib)
+        XCTAssertNil(previous.pencilTemplates)
+        XCTAssertNil(previous.templateWidth)
         nib.literalNib = true
         XCTAssertEqual(try decoder.decode(ShapeObject.SnappedInk.self, from: encoder.encode(nib)), nib)
     }

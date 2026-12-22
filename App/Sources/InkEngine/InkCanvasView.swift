@@ -516,6 +516,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public var isActiveSplitPane: Bool = true {
         didSet {
             pencilInteraction?.isEnabled = isActiveSplitPane
+            if !isActiveSplitPane {
+                recentPencilHover = nil
+                squeezeStartPoint = nil
+                lastHoverLocation = nil
+                nativeSurface?.clearIdleCursor()
+            }
         }
     }
     public var shouldResignFirstResponderOnTouch: Bool = false
@@ -575,6 +581,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     private var activeHoldLine: ActiveHoldSnappedLine?
     private var lastHoverLocation: CGPoint?
+    private var recentPencilHover: (point: CGPoint, time: CFTimeInterval)?
+    private var squeezeStartPoint: CGPoint?
     private var lastHoverAzimuth: CGFloat = -.pi * 0.25
     private var lastHoverRoll: CGFloat = 0.0
     private var lastHoverAltitude: CGFloat = .pi * 0.5
@@ -2417,6 +2425,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         switch gesture.state {
         case .began, .changed:
             lastHoverLocation = gesture.location(in: self)
+            if let point = lastHoverLocation, point != .zero, bounds.contains(point) {
+                recentPencilHover = (point, CACurrentMediaTime())
+            }
             lastHoverAzimuth = gesture.azimuthAngle(in: self)
             lastHoverAltitude = gesture.altitudeAngle
             if #available(iOS 17.5, *) {
@@ -2774,9 +2785,31 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze
     ) {
         guard isActiveSplitPane else { return }
-        guard squeeze.phase == .ended else { return }
         guard UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
-        let hoverPoint = squeeze.hoverPose?.location ?? lastHoverLocation
+        // UIKit may terminate hover before delivering the squeeze. Preserve
+        // the pane-local point independently from the visible cursor.
+        let live = lastHoverLocation.flatMap { $0 != .zero && bounds.contains($0) ? $0 : nil }
+        let recent = recentPencilHover.flatMap { sample -> CGPoint? in
+            guard CACurrentMediaTime() - sample.time < 0.35, bounds.contains(sample.point) else { return nil }
+            return sample.point
+        }
+        let pose = squeeze.hoverPose.map { $0.location }.flatMap { point -> CGPoint? in
+            guard point != .zero, bounds.contains(point) else { return nil }
+            return point
+        }
+        if squeeze.phase == .began {
+            squeezeStartPoint = live ?? recent ?? pose
+            return
+        }
+        guard squeeze.phase == .ended else { return }
+        let hoverPoint = live ?? recent ?? squeezeStartPoint ?? pose
+        squeezeStartPoint = nil
+        recentPencilHover = nil
+        lastHoverLocation = nil
+        isPencilHovering = false
+        cancelDelayedHoverPreviewReveal()
+        Self.withoutImplicitActions { hoverPreviewLayer.isHidden = true }
+        nativeSurface?.clearIdleCursor()
         interactionDelegate?.canvasDidRequestPencilSqueezePalette(at: hoverPoint)
     }
 }

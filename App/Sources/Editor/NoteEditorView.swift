@@ -1832,6 +1832,12 @@ public struct NoteEditorView: View {
         let now = Date()
         guard now.timeIntervalSince(lastPencilSqueezeAt) > 0.35 else { return }
         lastPencilSqueezeAt = now
+        // The frontmost overlay receives a locationless squeeze on dismissal.
+        // Do not animate the previous Arch back to the pane fallback point.
+        if showSqueezeArchMenu {
+            withAnimation(.spring(response: 0.22)) { showSqueezeArchMenu = false }
+            return
+        }
         let ratio = secondaryDocument == nil ? 1.0 : (role == .primary ? splitRatio : (1.0 - splitRatio))
         let frame = commandBus.paneFramesInRoot[role] ?? CGRect(
             x: role == .secondary ? (containerSize.width * splitRatio + 5) : 0,
@@ -1842,7 +1848,7 @@ public struct NoteEditorView: View {
         let localPt = localViewPoint ?? CGPoint(x: frame.width * 0.5, y: frame.height * 0.45)
         squeezeArchAnchorPoint = CGPoint(x: frame.minX + localPt.x, y: frame.minY + localPt.y)
         withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
-            showSqueezeArchMenu.toggle()
+            showSqueezeArchMenu = true
         }
     }
 

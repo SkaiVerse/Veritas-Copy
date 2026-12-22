@@ -694,6 +694,9 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         /// New held shapes use the selected point size directly. Older shapes
         /// and compass references retain their sampled width profiles.
         public var literalNib: Bool?
+        /// Native path templates for held Pencil shapes. Optional for older notes.
+        public var pencilTemplates: Data?
+        public var templateWidth: Double?
         public var profile: [Nib]?
         public var seed: UInt32?
         public var force: Double

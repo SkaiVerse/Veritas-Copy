@@ -1,6 +1,7 @@
 #import "VeritasInkBridge.h"
 #import <PencilKit/PencilKit.h>
 #import <objc/runtime.h>
+#import <QuartzCore/QuartzCore.h>
 #import <math.h>
 #import <string.h>
 
@@ -226,4 +227,335 @@ BOOL VeritasApplyNativeInk(UIView *canvas, NSInteger smoothingStep, NSInteger pr
     } @catch (NSException *exception) {
         return NO;
     }
+}
+
+// ProDrafts build 973: 0x49354, 0xa0a14. Only adjust the current contact’s native animation.
+@interface VLiveShapeSession : NSObject
+@property(nonatomic) BOOL enabled;
+@property(nonatomic, weak) UIView *previewOwner;
+@property(nonatomic, strong) id animation;
+@property(nonatomic, strong) id savedShape;
+@property(nonatomic, strong) id savedStrokes;
+@property(nonatomic) double savedStart;
+@property(nonatomic) double savedDimming;
+@property(nonatomic, copy) void (^handler)(void);
+@property(nonatomic, strong) NSData *result;
+@end
+@implementation VLiveShapeSession
+@end
+
+static char liveShapeKey;
+static BOOL (*originalEnabled)(id, SEL);
+static void (*originalDetected)(id, SEL, id, BOOL);
+static void (*originalCancelled)(id, SEL, id);
+
+static VLiveShapeSession *ShapeSession(id view) {
+    if (!NSThread.isMainThread) return nil;
+    while (view) {
+        VLiveShapeSession *session = objc_getAssociatedObject(view, &liveShapeKey);
+        if (session) return session;
+        if (![view isKindOfClass:UIView.class] || [view isKindOfClass:PKCanvasView.class]) break;
+        view = [(UIView *)view superview];
+    }
+    return nil;
+}
+
+static BOOL ShapeEnabled(id view, SEL cmd) {
+    VLiveShapeSession *session = ShapeSession(view);
+    if (!session) return originalEnabled(view, cmd);
+    return session.enabled ? YES : originalEnabled(view, cmd);
+}
+
+static id ShapeObjectIvar(id obj, const char *name) {
+    if (!obj) return nil;
+    Ivar field = class_getInstanceVariable(object_getClass(obj), name);
+    const char *type = field ? ivar_getTypeEncoding(field) : NULL;
+    return type && type[0] == '@' ? object_getIvar(obj, field) : nil;
+}
+
+// 973, 0xa0218 / 0xa0ffc. Resolve the layout on the running OS.
+static Ivar PreviewField(id obj, const char *name, char encoding, size_t bytes) {
+    Class cls = object_getClass(obj);
+    Ivar field = cls ? class_getInstanceVariable(cls, name) : NULL;
+    const char *type = field ? ivar_getTypeEncoding(field) : NULL;
+    if (!type || *type != encoding || (encoding == '@' && type[1] == '?')) return NULL;
+    ptrdiff_t offset = ivar_getOffset(field);
+    if (offset < (ptrdiff_t)sizeof(void *) || (size_t)offset + bytes > class_getInstanceSize(cls)) return NULL;
+    return field;
+}
+
+static void *PreviewAddress(id obj, Ivar field) {
+    return (unsigned char *)(__bridge void *)obj + ivar_getOffset(field);
+}
+
+static double PreviewDouble(id obj, Ivar field) {
+    double value;
+    memcpy(&value, PreviewAddress(obj, field), sizeof(value));
+    return value;
+}
+
+static Method ShapeMethod(Class cls, SEL sel, const char *abi);
+@protocol VPreviewDisplay <NSObject>
+- (void)setNeedsDrawingDisplay;
+@end
+
+// 0x9eb04 and 0x9e7b4. Never detach the canvas, restart a crossfade,
+// or assign canvas.drawing to display the alternative stroke.
+static BOOL UpdatePreview(VLiveShapeSession *session, UIView *view, id shape, NSArray *paths) {
+    Ivar slot = PreviewField(view, "_alternativeStrokesAnimation", '@', sizeof(id));
+    id animation = slot ? object_getIvar(view, slot) : nil;
+    if (!animation || ![animation isKindOfClass:NSClassFromString(@"PKAlternativeStrokesAnimation")] ||
+        (session.animation && (session.animation != animation || session.previewOwner != view)) ||
+        !ShapeMethod(object_getClass(view), @selector(setNeedsDrawingDisplay), "v@:")) return NO;
+    Ivar strokes = PreviewField(animation, "_strokes", '@', sizeof(id));
+    Ivar target = PreviewField(animation, "_shape", '@', sizeof(id));
+    Ivar start = PreviewField(animation, "_startTime", 'd', sizeof(double));
+    Ivar fade = PreviewField(animation, "_fadeDuration", 'd', sizeof(double));
+    Ivar dim = PreviewField(animation, "_originalStrokeDimmingFactor", 'd', sizeof(double));
+    Ivar cross = PreviewField(animation, "_crossFadeStartTime", 'd', sizeof(double));
+    Ivar done = PreviewField(animation, "_forceDone", 'B', 1);
+    Ivar accepted = PreviewField(animation, "_accepted", 'B', 1);
+    if (!strokes || !target || !start || !fade || !dim || !cross || !done || !accepted ||
+        *(unsigned char *)PreviewAddress(animation, done) ||
+        *(unsigned char *)PreviewAddress(animation, accepted) || PreviewDouble(animation, cross) != 0) return NO;
+    double begin = PreviewDouble(animation, start), duration = PreviewDouble(animation, fade);
+    double dimming = PreviewDouble(animation, dim), endOfFade = CACurrentMediaTime() - duration;
+    if (!isfinite(begin) || !isfinite(duration) || duration <= 0 ||
+        !isfinite(dimming) || !isfinite(endOfFade)) return NO;
+    if (shape) {
+        if (!session.animation) {
+            session.previewOwner = view;
+            session.animation = animation;
+            session.savedStart = begin;
+            session.savedDimming = dimming;
+            session.savedShape = object_getIvar(animation, target);
+            session.savedStrokes = object_getIvar(animation, strokes);
+        }
+        begin = fmin(begin, endOfFade);
+        dimming = 1.0;
+    } else {
+        if (session.animation != animation) return NO;
+        begin = session.savedStart;
+        dimming = session.savedDimming;
+        shape = session.savedShape;
+        paths = session.savedStrokes;
+    }
+    if (object_getIvar(animation, strokes) != paths) object_setIvar(animation, strokes, paths);
+    if (object_getIvar(animation, target) != shape) object_setIvar(animation, target, shape);
+    memcpy(PreviewAddress(animation, start), &begin, sizeof(begin));
+    memcpy(PreviewAddress(animation, dim), &dimming, sizeof(dimming));
+    [(id<VPreviewDisplay>)view setNeedsDrawingDisplay];
+    return YES;
+}
+
+static void EndPreview(VLiveShapeSession *session, BOOL cancelled) {
+    if (!session.animation) return;
+    @try {
+        if (cancelled) UpdatePreview(session, session.previewOwner, nil, nil);
+    } @catch (NSException *error) { /* Continue native teardown. */ }
+    session.animation = nil;
+    session.previewOwner = nil;
+    session.savedShape = nil;
+    session.savedStrokes = nil;
+}
+
+static NSData *DetectedInk(id view, id argument, VLiveShapeSession *session) {
+    @try {
+        id controller = ShapeObjectIvar(view, "_shapeDrawingController") ?: argument;
+        id shape = ShapeObjectIvar(controller, "_detectedShape");
+        if (![shape respondsToSelector:NSSelectorFromString(@"type")] ||
+            ![shape respondsToSelector:NSSelectorFromString(@"strokes")]) return nil;
+        NSInteger type = [[shape valueForKey:@"type"] integerValue];
+        if (type < 1 || type > 12) return nil;
+        NSArray *paths = [shape valueForKey:@"strokes"];
+        if (![paths isKindOfClass:NSArray.class] || !paths.count) return nil;
+        for (id stroke in paths) if (![stroke isKindOfClass:PKStroke.class]) return nil;
+        NSData *result = [[[PKDrawing alloc] initWithStrokes:paths] dataRepresentation];
+        if (result) {
+            @try {
+                if (!UpdatePreview(session, view, shape, paths) &&
+                    !ShapeObjectIvar(view, "_alternativeStrokesAnimation")) {
+                    // Some deliveries precede installation of the native preview.
+                    // Retry once, only while the same shape and contact still own it.
+                    __weak UIView *owner = view;
+                    void (^contact)(void) = session.handler;
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        UIView *current = owner;
+                        if (!current || !session.enabled || session.handler != contact ||
+                            session.result != result || ShapeSession(current) != session) return;
+                        @try {
+                            id active = ShapeObjectIvar(current, "_shapeDrawingController");
+                            if (ShapeObjectIvar(active, "_detectedShape") == shape)
+                                UpdatePreview(session, current, shape, paths);
+                        } @catch (NSException *error) { EndPreview(session, YES); }
+                    });
+                }
+            } @catch (NSException *error) { EndPreview(session, YES); }
+        }
+        return result;
+    } @catch (NSException *exception) { return nil; }
+}
+
+static void ShapeDetected(id view, SEL cmd, id controller, BOOL fast) {
+    VLiveShapeSession *session = ShapeSession(view);
+    void (^handler)(void) = session.handler;
+    originalDetected(view, cmd, controller, fast);
+    if (!handler || !session.enabled || session.handler != handler) return;
+    NSData *result = DetectedInk(view, controller, session);
+    if (!session.enabled || session.handler != handler) return;
+    session.result = result;
+    if (session.result) handler();
+}
+
+static void ShapeCancelled(id view, SEL cmd, id controller) {
+    VLiveShapeSession *session = ShapeSession(view);
+    session.result = nil;
+    EndPreview(session, YES);
+    originalCancelled(view, cmd, controller);
+}
+
+// Avoid replacing a superclass method if a future SDK moves the implementation.
+static Method ShapeMethod(Class cls, SEL sel, const char *abi) {
+    Method method = class_getInstanceMethod(cls, sel);
+    if (!method) return NULL;
+    NSMethodSignature *sig = [NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(method)];
+    if (!sig || sig.numberOfArguments + 1 != strlen(abi)) return NULL;
+    for (NSUInteger i = 0; abi[i]; i++) {
+        const char *type = i ? [sig getArgumentTypeAtIndex:i - 1] : sig.methodReturnType;
+        if (!type || (*type != abi[i] && !(abi[i] == 'B' && *type == 'c'))) return NULL;
+    }
+    return method;
+}
+
+static void InstallShapeMethod(Class cls, Method method, IMP replacement) {
+    if (!class_addMethod(cls, method_getName(method), replacement, method_getTypeEncoding(method)))
+        method_setImplementation(method, replacement);
+}
+
+static NSString *InstallShapeRecognition(void) {
+    Class cls = NSClassFromString(@"PKTiledCanvasView");
+    if (!cls) return @"missing PKTiledCanvasView";
+    Method enabled = ShapeMethod(cls, NSSelectorFromString(@"_isShapeRecognitionEnabled"), "B@:");
+    Method detected = ShapeMethod(cls, NSSelectorFromString(@"shapeDrawingControllerShapeGestureDetected:isFastGesture:"), "v@:@B");
+    Method cancelled = ShapeMethod(cls, NSSelectorFromString(@"shapeDrawingControllerShapeDetectionCancelled:"), "v@:@");
+    if (!enabled) return @"recognition switch unavailable";
+    if (!detected || !cancelled) return @"detection callbacks unavailable";
+    originalEnabled = (BOOL (*)(id, SEL))method_getImplementation(enabled);
+    originalDetected = (void (*)(id, SEL, id, BOOL))method_getImplementation(detected);
+    InstallShapeMethod(cls, detected, (IMP)ShapeDetected);
+    originalCancelled = (void (*)(id, SEL, id))method_getImplementation(cancelled);
+    InstallShapeMethod(cls, cancelled, (IMP)ShapeCancelled);
+    InstallShapeMethod(cls, enabled, (IMP)ShapeEnabled);
+    return @"ready";
+}
+
+void VeritasConfigureSnap(UIView *canvas, BOOL enabled) {
+    if (!NSThread.isMainThread) return;
+    VLiveShapeSession *session = objc_getAssociatedObject(canvas, &liveShapeKey);
+    if (!enabled && !session) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ InstallShapeRecognition(); });
+    if (!originalEnabled) return;
+    if (!session) {
+        session = [VLiveShapeSession new];
+        objc_setAssociatedObject(canvas, &liveShapeKey, session, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        // The inner view may still be detached during initial configuration.
+        // Later replacements resolve through their owning PKCanvasView.
+        @try {
+            id inner = InnerCanvas(canvas);
+            if ([inner isKindOfClass:NSClassFromString(@"PKTiledCanvasView")])
+                objc_setAssociatedObject(inner, &liveShapeKey, session, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } @catch (NSException *error) {
+            // Superview lookup remains available.
+        }
+    }
+    session.enabled = enabled;
+    if (!enabled) VeritasArmSnap(canvas, nil);
+}
+
+void VeritasArmSnap(UIView *canvas, void (^detected)(void)) {
+    VLiveShapeSession *session = objc_getAssociatedObject(canvas, &liveShapeKey);
+    session.result = nil;
+    EndPreview(session, detected != nil);
+    session.handler = detected;
+}
+
+BOOL VeritasPreviewAdvanced(UIView *canvas) {
+    VLiveShapeSession *session = objc_getAssociatedObject(canvas, &liveShapeKey);
+    return session.animation != nil;
+}
+
+NSData *VeritasDetectedInk(UIView *canvas) {
+    VLiveShapeSession *session = objc_getAssociatedObject(canvas, &liveShapeKey);
+    return session.result;
+}
+
+// 973, 0x9a98c. Both additional point channels have a double ABI.
+// Use distinct selectors so threshold also survives on systems without jitter.
+@protocol VTexturePoint <NSObject>
+- (double)threshold;
+- (double)lateralJitter;
+- (instancetype)initWithLocation:(CGPoint)location timeOffset:(double)time size:(CGSize)size
+                         opacity:(double)opacity force:(double)force azimuth:(double)azimuth
+                        altitude:(double)altitude secondaryScale:(double)scale threshold:(double)threshold;
+- (instancetype)initWithLocation:(CGPoint)location timeOffset:(double)time size:(CGSize)size
+                         opacity:(double)opacity force:(double)force azimuth:(double)azimuth
+                        altitude:(double)altitude secondaryScale:(double)scale threshold:(double)threshold
+                   lateralJitter:(double)jitter;
+@end
+
+static BOOL TextureInitializer(Class cls, BOOL jitter) {
+    SEL selector = jitter
+        ? @selector(initWithLocation:timeOffset:size:opacity:force:azimuth:altitude:secondaryScale:threshold:lateralJitter:)
+        : @selector(initWithLocation:timeOffset:size:opacity:force:azimuth:altitude:secondaryScale:threshold:);
+    NSMethodSignature *sig = [cls instanceMethodSignatureForSelector:selector];
+    if (sig.numberOfArguments != (jitter ? 12 : 11) || *sig.methodReturnType != '@' ||
+        strcmp([sig getArgumentTypeAtIndex:2], @encode(CGPoint)) ||
+        strcmp([sig getArgumentTypeAtIndex:4], @encode(CGSize))) return NO;
+    for (NSUInteger i = 3; i < sig.numberOfArguments; ++i)
+        if (i != 4 && *[sig getArgumentTypeAtIndex:i] != 'd') return NO;
+    return YES;
+}
+
+NSData *VeritasTexturePath(NSData *archive, NSInteger component, const CGPoint *points,
+                           NSInteger count, CGFloat ratio, CGFloat rotation, double duration) {
+    if (!points || count < 2 || component < 0 || !isfinite(ratio) || ratio <= 0 ||
+        !isfinite(rotation) || !isfinite(duration) || duration <= 0) return nil;
+    @try {
+        Class cls = PKStrokePoint.class;
+        if (!ShapeMethod(cls, @selector(threshold), "d@:") ||
+            !ShapeMethod(cls, @selector(secondaryScale), "d@:")) return nil;
+        BOOL jitter = ShapeMethod(cls, @selector(lateralJitter), "d@:") && TextureInitializer(cls, YES);
+        if (!jitter && !TextureInitializer(cls, NO)) return nil;
+        PKDrawing *drawing = [[PKDrawing alloc] initWithData:archive error:NULL];
+        if ((NSUInteger)component >= drawing.strokes.count) return nil;
+        PKStroke *source = drawing.strokes[component];
+        PKStrokePath *path = source.path;
+        if (path.count < 2) return nil;
+        NSMutableArray *controls = [NSMutableArray arrayWithCapacity:count];
+        for (NSInteger i = 0; i < count; ++i) {
+            double fraction = (double)i / (count - 1);
+            PKStrokePoint *p = [path interpolatedPointAt:fraction * (path.count - 1)];
+            id<VTexturePoint> sample = (id<VTexturePoint>)p;
+            double threshold = [sample threshold];
+            double lateral = jitter ? [sample lateralJitter] : 0;
+            if (!isfinite(threshold) || !isfinite(lateral)) return nil;
+            CGSize size = CGSizeMake(p.size.width * ratio, p.size.height * ratio);
+            id<VTexturePoint> raw = (id<VTexturePoint>)[PKStrokePoint alloc];
+            id point = jitter
+                ? [raw initWithLocation:points[i] timeOffset:fraction * duration size:size
+                                opacity:p.opacity force:p.force azimuth:p.azimuth + rotation
+                               altitude:p.altitude secondaryScale:p.secondaryScale threshold:threshold
+                          lateralJitter:lateral]
+                : [raw initWithLocation:points[i] timeOffset:fraction * duration size:size
+                                opacity:p.opacity force:p.force azimuth:p.azimuth + rotation
+                               altitude:p.altitude secondaryScale:p.secondaryScale threshold:threshold];
+            if (!point) return nil;
+            [controls addObject:point];
+        }
+        PKStrokePath *replacement = [[PKStrokePath alloc] initWithControlPoints:controls creationDate:path.creationDate];
+        PKStroke *carrier = [[PKStroke alloc] initWithInk:source.ink strokePath:replacement
+                                                transform:CGAffineTransformIdentity mask:nil];
+        return [[[PKDrawing alloc] initWithStrokes:@[carrier]] dataRepresentation];
+    } @catch (NSException *error) { return nil; }
 }
