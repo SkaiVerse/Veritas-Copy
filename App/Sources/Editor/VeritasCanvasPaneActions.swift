@@ -7070,7 +7070,9 @@ extension VeritasCanvasPaneView {
         hideNewNoteQuickBar = true
         let rect = arrowBoundingRect(start: start, end: end, control: nil)
         let currentToolKind: InkToolKind = {
-            // A published Pencil hold may arrive just after a tool change.
+            // Publication can follow a tool change. A nib profile alone
+            // no longer identifies graphite.
+            if let tool = inkHistoryLink.canvas?.snappedTool { return tool }
             if let style = inkHistoryLink.canvas?.snappedInk, style.literalNib == true,
                style.profile != nil { return .pencil }
             switch activeTool {

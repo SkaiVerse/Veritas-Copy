@@ -2772,6 +2772,27 @@ struct VeritasCanvasPaneView: View {
         viewport.visibleCanvasRect(viewSize: containerSize).insetBy(dx: -240, dy: -240)
     }
 
+    // The single-item underlay already contains the committed rotation.
+    // Rotate those pixels around the same pane-local center while dragging,
+    // without rebuilding the shape or its PencilKit image for each angle.
+    private func liveInkRotation(_ shape: ShapeObject) -> CGAffineTransform {
+        guard let live = liveShapeTransform, live.id == shape.id,
+              !shape.isConnectorLike, shape.snappedInk != nil,
+              abs(live.rotation - shape.rotation) >= 1e-4,
+              abs(live.rect.width - shape.rect.width) < 1e-4,
+              abs(live.rect.height - shape.rect.height) < 1e-4 else { return .identity }
+        // A clipped source would rotate missing pixels back onto the page.
+        let visible = viewport.visibleCanvasRect(viewSize: containerSize)
+        let source = shape.rect.rotatedBounds(by: shape.rotation)
+            .insetBy(dx: -shape.strokeWidth, dy: -shape.strokeWidth)
+        guard visible.contains(Vec2(source.x, source.y)),
+              visible.contains(Vec2(source.x + source.width, source.y + source.height)) else { return .identity }
+        let center = viewport.canvasToView(Vec2(shape.rect.midX, shape.rect.midY))
+        return CGAffineTransform(translationX: center.x, y: center.y)
+            .rotated(by: CGFloat(live.rotation - shape.rotation))
+            .translatedBy(x: -center.x, y: -center.y)
+    }
+
     var belowInkElementsLayer: some View {
         let renderDoc = displayDocument
         let inkZ = renderDoc.inkZOrder
@@ -2812,11 +2833,12 @@ struct VeritasCanvasPaneView: View {
         return ZStack(alignment: .topLeading) {
             ForEach(visibleShapes, id: \.id) { sh in
                 let committedSh = lassoCommittedShapeOverrides[sh.id] ?? sh
+                let inkRotation = liveInkRotation(committedSh)
                 let isPureLiveMove = !sh.isConnectorLike
                     && liveShapeTransform?.id == sh.id
                     && abs((liveShapeTransform?.rect.width ?? 0) - committedSh.rect.width) < 1e-4
                     && abs((liveShapeTransform?.rect.height ?? 0) - committedSh.rect.height) < 1e-4
-                    && abs((liveShapeTransform?.rotation ?? 0) - committedSh.rotation) < 1e-4
+                    && (!inkRotation.isIdentity || abs((liveShapeTransform?.rotation ?? 0) - committedSh.rotation) < 1e-4)
                 let isPureLassoMove = !sh.isConnectorLike && !isPureLiveMove
                     && lassoCommittedShapeOverrides[sh.id] == nil && lassoShiftedShapes.contains(sh.id) && !sh.isLocked
                 let gpuDelta: Vec2 = {
@@ -2851,6 +2873,7 @@ struct VeritasCanvasPaneView: View {
                     connectorOverrides: sh.isConnectorLike ? activeConnectorOverrides : nil
                 )
                 .equatable()
+                .transformEffect(inkRotation)
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .zIndex(sh.zOrder)
             }
@@ -3008,11 +3031,12 @@ struct VeritasCanvasPaneView: View {
         return ZStack(alignment: .topLeading) {
             ForEach(visibleShapes, id: \.id) { sh in
                 let committedSh = lassoCommittedShapeOverrides[sh.id] ?? sh
+                let inkRotation = liveInkRotation(committedSh)
                 let isPureLiveMove = !sh.isConnectorLike
                     && liveShapeTransform?.id == sh.id
                     && abs((liveShapeTransform?.rect.width ?? 0) - committedSh.rect.width) < 1e-4
                     && abs((liveShapeTransform?.rect.height ?? 0) - committedSh.rect.height) < 1e-4
-                    && abs((liveShapeTransform?.rotation ?? 0) - committedSh.rotation) < 1e-4
+                    && (!inkRotation.isIdentity || abs((liveShapeTransform?.rotation ?? 0) - committedSh.rotation) < 1e-4)
                 let isPureLassoMove = !sh.isConnectorLike && !isPureLiveMove
                     && lassoCommittedShapeOverrides[sh.id] == nil && lassoShiftedShapes.contains(sh.id) && !sh.isLocked
                 let gpuDelta: Vec2 = {
@@ -3047,6 +3071,7 @@ struct VeritasCanvasPaneView: View {
                     connectorOverrides: sh.isConnectorLike ? activeConnectorOverrides : nil
                 )
                 .equatable()
+                .transformEffect(inkRotation)
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .zIndex(sh.zOrder)
             }

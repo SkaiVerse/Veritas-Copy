@@ -491,6 +491,23 @@ final class NativeInkTests: XCTestCase {
         }
     }
 
+    func testEraserLiftKeepsRasterGridOnlyForCoveredStationaryInk() {
+        let size = CGSize(width: 1210, height: 834)
+        let layout = NativeInkPreviewLayout(size: size, offset: CGPoint(x: -13, y: -24), zoom: 2.62)
+        let previous = layout.visible.insetBy(dx: 1.25, dy: 2.75)
+        let smaller = previous.insetBy(dx: 44, dy: 30)
+        let kept = layout.eraseCrop(needed: smaller, previous: previous, previousVisible: layout.visible)
+        XCTAssertEqual(kept, previous)
+        XCTAssertEqual(layout.rasterScale(for: kept, displayScale: 3),
+                       layout.rasterScale(for: previous, displayScale: 3))
+        XCTAssertEqual(layout.eraseCrop(needed: layout.visible, previous: previous,
+                                         previousVisible: layout.visible), layout.visible)
+        XCTAssertEqual(layout.eraseCrop(needed: smaller, previous: previous,
+                                         previousVisible: layout.visible.offsetBy(dx: 1, dy: 0)), smaller)
+        XCTAssertEqual(layout.eraseCrop(needed: smaller, previous: .null,
+                                         previousVisible: layout.visible), smaller)
+    }
+
     func testOverviewUsesDocumentCropThroughPinchRelease() {
         let size = CGSize(width: 1210, height: 834)
         let offset = CGPoint(x: 567, y: 333)

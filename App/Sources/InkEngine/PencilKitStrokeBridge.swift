@@ -89,12 +89,14 @@ enum PencilKitStrokeBridge {
                                path: PKStrokePath(controlPoints: controls, creationDate: Date())))
     }
 
-    // Sample the published Pencil stroke by distance, so a long stationary
+    // Sample the published PencilKit stroke by distance, so a long stationary
     // hold does not stretch the final pressure reading over the whole shape.
-    static func heldPencilStyle(_ stroke: PKStroke, width: Double, zoom: CGFloat,
+    static func heldInkStyle(_ stroke: PKStroke, width: Double, zoom: CGFloat,
                                 detected: PKDrawing? = nil) -> ShapeObject.SnappedInk? {
         let path = stroke.path
-        guard stroke.ink.inkType == .pencil, path.count > 1, width.isFinite, width > 0,
+        let type = stroke.ink.inkType
+        guard type == .pencil || type == .monoline || type == .fountainPen,
+              path.count > 1, width.isFinite, width > 0,
               zoom.isFinite, zoom > 0 else { return nil }
         let scale = Double(hypot(stroke.transform.a, stroke.transform.b) / zoom) / width
         guard scale.isFinite, scale > 0 else { return nil }
@@ -118,8 +120,10 @@ enum PencilKitStrokeBridge {
         style.seed = stroke.randomSeed
         style.referenceZoom = Double(zoom)
         style.literalNib = true
-        style.pencilTemplates = (detected ?? PKDrawing(strokes: [stroke])).dataRepresentation()
-        style.templateWidth = width
+        if stroke.ink.inkType == .pencil {
+            style.pencilTemplates = (detected ?? PKDrawing(strokes: [stroke])).dataRepresentation()
+            style.templateWidth = width
+        }
         return style
     }
 

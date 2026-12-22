@@ -192,7 +192,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let template: InkStroke
         let response: BrushResponse
         var held = false
-        var heldPencilCandidate: InkStroke?
+        var heldCandidate: InkStroke?
         var nib: (altitude: Double, azimuth: Double)?
 
         @MainActor mutating func captureNib(_ touch: UITouch, in view: UIView) {
@@ -287,6 +287,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         eraserFootprint.shadowOffset = .zero
         eraserFootprint.shadowRadius = 1
         eraserFootprint.shadowOpacity = 1
+        // Hide immediately on lift or hover exit, including outside
+        // showFootprint's disabled-actions transaction.
+        eraserFootprint.actions = ["path": NSNull()]
         eraserFootprint.zPosition = 2
         clipView.layer.addSublayer(eraserFootprint)
         host.insertSubview(clipView, aboveSubview: host.mtkView)
@@ -414,7 +417,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     // layer across erase, navigation and history, independent of tile timing.
     private func stageProjection(_ drawing: PKDrawing) {
         releaseWritingCanvas()
-        display.invalidatePreview()
+        display.stageWholeErase(removing: wholeHits, survivorCount: drawing.strokes.count)
         UIView.performWithoutAnimation {
             let viewport = display.drawingViewport
             let inverse = viewport.inkTransform.inverted()
@@ -426,7 +429,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             let graphite = originals.values.contains {
                 !wholeHits.contains($0.id) && $0.tool == .pencil && $0.nativeInk?.guidedPencil == true
             }
-            preview.install(base: PKDrawing(strokes: documentPaths), selection: nil, nativeBase: graphite)
+            preview.install(base: PKDrawing(strokes: documentPaths), selection: nil, nativeBase: graphite, preserveEraseGrid: true)
             preview.update(viewport: viewport, translation: .zero, navigating: false)
             preview.isHidden = false
         }
@@ -503,6 +506,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let moved = inputViewport != viewport || clipView.bounds.size != size
         let changed = next != presentation
         if !active && (changed || moved) {
+            eraserFootprint.path = nil
             if eraseEnded { finishErase() }
             if !pending.isEmpty { flush() }
             let hasInk = !retiredCanvas && (consumed > 0 || !canvas.drawing.strokes.isEmpty)
@@ -605,7 +609,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     let selected = display.separateLasso ? renderer.selectedStrokeIDs : Set<UUID>()
                     preview.install(base: drawing.base, selection: drawing.selection,
                                     nativeBase: graphite.contains { !selected.contains($0.id) },
-                                    nativeSelection: graphite.contains { selected.contains($0.id) })
+                                    nativeSelection: graphite.contains { selected.contains($0.id) },
+                                    preserveEraseGrid: presentation == .erasing && inputViewport == viewport)
                 }
                 if usesDocumentLayer {
                     // An undo, recolor, marker reorder or clipped stroke can
@@ -827,7 +832,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         holdMask = nil
     }
 
-    private func previewHeldPencil(_ shape: HoldToSnapRecognizer.RecognizedShape,
+    private func previewHeldShape(_ shape: HoldToSnapRecognizer.RecognizedShape,
                                    input: Pending, prior: [PKStroke]) {
         guard canvas.mask == nil, !holdPoints.isEmpty else { return }
         let viewport = input.viewport
@@ -836,8 +841,13 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         var template = input.template
         template.baseWidth = Double(width)
         let style = input.snapStyle()
-        let projected = paths.compactMap {
-            PencilKitStrokeBridge.referenceStroke($0, template: template, sample: style, date: Date())
+        let projected = paths.compactMap { points -> PKStroke? in
+            if template.tool == .pen || template.tool == .fountain,
+               let native = PencilKitStrokeBridge.generatedGeometry(points, template: input.template, zoom: viewport.zoom),
+               !native.path.isEmpty, !native.renderBounds.isEmpty {
+                return native
+            }
+            return PencilKitStrokeBridge.referenceStroke(points, template: template, sample: style, date: Date())
         }
         guard projected.count == paths.count, !projected.isEmpty,
               projected.allSatisfy({ !$0.renderBounds.isEmpty && !$0.renderBounds.isInfinite &&
@@ -876,7 +886,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         }
         holdPatch = patch
         holdMask = mask
-        AppLogManager.shared.log(.info, category: "SHAPE", "Pencil hold preview waiting for native ink")
+        AppLogManager.shared.log(.info, category: "SHAPE", "\(template.tool.rawValue) hold preview waiting for native ink")
     }
 
     private static func holdPaths(_ shape: HoldToSnapRecognizer.RecognizedShape,
@@ -950,10 +960,10 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             previewGuide(input, at: input.viewport.canvasToView(guide(position)))
             return
         }
-        if input.heldPencilCandidate != nil {
+        if input.heldCandidate != nil {
             guard let anchor = lastLocation, hypot(point.x - anchor.x, point.y - anchor.y) > 4.5 else { return }
             removeHoldPatch()
-            pending[pending.count - 1].heldPencilCandidate = nil
+            pending[pending.count - 1].heldCandidate = nil
             pending[pending.count - 1].held = false
         }
         if let last = holdPoints.last, last.distance(to: position) * Double(input.viewport.zoom) < 1 { return }
@@ -998,18 +1008,23 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
               let shape = HoldToSnapRecognizer.recognize(stroke: ink) else { return }
         ink.baseWidth = template.baseWidth
         var style = input.snapStyle()
-        if template.tool == .pencil {
+        if template.tool == .pencil || template.tool == .pen || template.tool == .fountain {
             if VeritasDetectedInk(canvas) != nil { return }
             // Only the published path contains PencilKit's actual pressure
             // response. Never cancel the live contact to manufacture a nib.
             let index = consumed + pending.count - 1
             let paths = canvas.drawing.strokes
             guard paths.indices.contains(index),
-                  let captured = PencilKitStrokeBridge.heldPencilStyle(paths[index],
+                  let captured = PencilKitStrokeBridge.heldInkStyle(paths[index],
                     width: template.baseWidth, zoom: input.viewport.zoom) else {
-                guard input.heldPencilCandidate == nil else { return }
-                previewHeldPencil(shape, input: input, prior: Array(paths.prefix(index)))
-                pending[pending.count - 1].heldPencilCandidate = ink
+                guard input.heldCandidate == nil else { return }
+                // Avoid flashing an estimated solid nib just before the
+                // native alternative strokes arrive. Keep the fallback
+                // candidate even when native recognition returns nothing.
+                if !VeritasSnapArmed(canvas) {
+                    previewHeldShape(shape, input: input, prior: Array(paths.prefix(index)))
+                }
+                pending[pending.count - 1].heldCandidate = ink
                 pending[pending.count - 1].held = true
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 return
@@ -1029,11 +1044,12 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         refreshDrawing = true
         prepareInput()
         synchronizeDrawing()
-        if input.heldPencilCandidate == nil {
+        if input.heldCandidate == nil {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
+        host.snappedTool = template.tool
         host.snappedInk = style
-        defer { host.snappedInk = nil }
+        defer { host.snappedInk = nil; host.snappedTool = nil }
         if case .line(let start, let end) = shape {
             delegate.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,
                 width: ink.baseWidth, dashPattern: ink.dashPattern, pageIndex: ink.pageIndex)
@@ -1198,7 +1214,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     func updateEraserHover(at point: CGPoint?, altitude: CGFloat) {
         guard !active else { return }
-        guard let point, let host, inputEnabled, erasing,
+        guard let point, let host, host.bounds.contains(point), host.window != nil,
+              host.activeTool == .eraser, inputEnabled, erasing, !eraseEnded,
               presentation == .erasing, !retiredCanvas, host.settings.applePencilHoverEnabled else {
             eraserFootprint.path = nil
             return
@@ -1315,14 +1332,14 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             }
             return
         }
-        if active, pending.last?.heldPencilCandidate != nil,
+        if active, pending.last?.heldCandidate != nil,
            canvasView.drawing.strokes.count == consumed + pending.count {
             // A real pressure profile is now available. Leave PencilKit's
             // callback stack before retiring the old input and preview.
             let id = gestureID
             DispatchQueue.main.async { [weak self, weak canvasView] in
                 guard let self, self.gestureID == id, self.canvas === canvasView,
-                      self.active, self.pending.last?.heldPencilCandidate != nil else { return }
+                      self.active, self.pending.last?.heldCandidate != nil else { return }
                 self.checkHold()
             }
         }
@@ -1366,8 +1383,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 points: holdPoints, template: ink, clip: clip),
                HoldToSnapRecognizer.recognize(stroke: candidate) != nil, host.interactionDelegate != nil {
                 input.held = true
-                input.heldPencilCandidate = candidate
-                if let profile = PencilKitStrokeBridge.heldPencilStyle(template, width: ink.baseWidth,
+                input.heldCandidate = candidate
+                if let profile = PencilKitStrokeBridge.heldInkStyle(template, width: ink.baseWidth,
                         zoom: input.viewport.zoom, detected: detected) {
                     cancelHold()
                     active = false
@@ -1378,7 +1395,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     refreshDrawing = true
                     prepareInput()
                     synchronizeDrawing()
-                    _ = commitHeldPencil(input, native: template, ink: candidate, captured: profile)
+                    _ = commitMeasuredHold(input, native: template, ink: candidate, captured: profile)
                     host.finishNativeContact(on: self)
                     return
                 }
@@ -1534,7 +1551,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 if host.layoutMode != .whiteboard && host.pageBoundsForPoint != nil && sheet == nil { continue }
                 let clip = sheet.map { host.drawingClampBounds(forSheet: $0) }
                 if let ink = PencilKitStrokeBridge.convert(native, viewport: input.viewport, template: template, clip: clip) {
-                    if !self.commitHeldPencil(input, native: native, ink: ink) {
+                    if !self.commitMeasuredHold(input, native: native, ink: ink) {
                         host.commitWritingInk(ink)
                     }
                     self.refreshDrawing = true
@@ -1603,17 +1620,21 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         return true
     }
 
-    private func commitHeldPencil(_ input: Pending, native: PKStroke, ink: InkStroke,
+    private func commitMeasuredHold(_ input: Pending, native: PKStroke, ink: InkStroke,
                                   captured: ShapeObject.SnappedInk? = nil) -> Bool {
-        guard input.held, input.template.tool == .pencil, let host, host.practiceCommit == nil,
+        let tool = input.template.tool
+        guard input.held, tool == .pencil || tool == .pen || tool == .fountain,
+              let host, host.practiceCommit == nil,
               let delegate = host.interactionDelegate else { return false }
-        let candidate = input.heldPencilCandidate ?? ink
+        var candidate = input.heldCandidate ?? ink
+        candidate.baseWidth = input.template.baseWidth
         guard let shape = HoldToSnapRecognizer.recognize(stroke: candidate),
-              let profile = captured ?? PencilKitStrokeBridge.heldPencilStyle(native,
+              let profile = captured ?? PencilKitStrokeBridge.heldInkStyle(native,
                 width: candidate.baseWidth, zoom: input.viewport.zoom) else { return false }
-        AppLogManager.shared.log(.info, category: "SHAPE", "Pencil hold committed from published ink")
+        AppLogManager.shared.log(.info, category: "SHAPE", "\(tool.rawValue) hold committed from published ink")
+        host.snappedTool = tool
         host.snappedInk = profile
-        defer { host.snappedInk = nil }
+        defer { host.snappedInk = nil; host.snappedTool = nil }
         if case .line(let start, let end) = shape {
             delegate.canvasDidCommitHoldSnappedLine(start: start, end: end, color: candidate.color,
                 width: candidate.baseWidth, dashPattern: candidate.dashPattern, pageIndex: candidate.pageIndex)
@@ -1625,6 +1646,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     private func commitAvailable() {
         guard let host, !active, !pending.isEmpty else { return }
+        var committedShape = false
         let strokes = canvas.drawing.strokes
         while consumed < strokes.count && !pending.isEmpty {
             // An empty provisional path may gain points in the next callback.
@@ -1659,15 +1681,18 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 refreshDrawing = true
                 continue
             }
-            if commitHeldPencil(input, native: native, ink: ink) {
+            if commitMeasuredHold(input, native: native, ink: ink) {
+                committedShape = true
                 refreshDrawing = true
             } else if template.tool != .pencil, host.practiceCommit == nil, input.held,
                       StrokeTessellator.approximateArcLength(of: ink.segments) >= 30,
                let shape = HoldToSnapRecognizer.recognize(stroke: ink) {
                 refreshDrawing = true
                 ink.baseWidth = template.baseWidth
+                committedShape = true
+                host.snappedTool = template.tool
                 host.snappedInk = input.snapStyle()
-                defer { host.snappedInk = nil }
+                defer { host.snappedInk = nil; host.snappedTool = nil }
                 if case .line(let start, let end) = shape {
                     host.interactionDelegate?.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,
                         width: ink.baseWidth, dashPattern: ink.dashPattern, pageIndex: ink.pageIndex)
@@ -1691,8 +1716,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 }
             }
         }
-        if pending.isEmpty && holdPatch != nil && !active {
-            // Project prior strokes before unmasking the original drawing.
+        if pending.isEmpty && (committedShape || holdPatch != nil) && !active {
+            // A late publication can arrive after the last viewport update.
+            // Retire its original even when no synthetic patch was drawn.
             if refreshDrawing { synchronizeDrawing() }
             removeHoldPatch()
         }
@@ -1712,6 +1738,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     func finishErase(force: Bool = true) {
         guard eraseEnded, !active, let host else { return }
         let started = CACurrentMediaTime()
+        // Publish the final raster and remove its cutout in one layer
+        // transaction. Never expose the unmasked pre-erase bitmap.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         eraserFootprint.path = nil
         var removed: [UUID] = []
         var added: [InkStroke] = []
@@ -1762,7 +1793,6 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         AppLogManager.shared.log(.info, category: "ERASE",
             "PencilKit transaction=\(gestureID) removed=\(removed.count) fragments=\(added.count) cancelled=\(cancelled) processingMs=\(Int((CACurrentMediaTime() - started) * 1000))")
         host.interactionDelegate?.canvasDidEndEraseGesture()
-        if cancelled { clearErasePreview() }
         if cancelled || !removed.isEmpty || refreshDrawing || eraseMode == .partial {
             refreshDrawing = true
             synchronizeDrawing()

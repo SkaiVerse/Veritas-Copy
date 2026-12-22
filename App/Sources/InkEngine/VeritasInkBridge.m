@@ -480,6 +480,11 @@ void VeritasArmSnap(UIView *canvas, void (^detected)(void)) {
     session.handler = detected;
 }
 
+BOOL VeritasSnapArmed(UIView *canvas) {
+    VLiveShapeSession *session = ShapeSession(canvas);
+    return session.enabled && session.handler != nil;
+}
+
 BOOL VeritasPreviewAdvanced(UIView *canvas) {
     VLiveShapeSession *session = objc_getAssociatedObject(canvas, &liveShapeKey);
     return session.animation != nil;

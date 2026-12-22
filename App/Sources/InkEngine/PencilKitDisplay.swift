@@ -23,7 +23,15 @@ final class PencilKitDisplay {
     // installed document layer even when the stroke IDs are unchanged.
     private var previewMatchesEntries = false
     private(set) var liveCount = 0
+    private var stagedSurvivors: [Entry]?
+    func stageWholeErase(removing hits: Set<UUID>, survivorCount: Int) {
+        invalidatePreview()
+        let survivors = entries.filter { !hits.contains($0.id) }
+        if survivors.count == survivorCount { stagedSurvivors = survivors }
+    }
+
     func invalidatePreview() {
+        stagedSurvivors = nil
         previewMatchesEntries = false
         liveCount = 0
     }
@@ -122,7 +130,12 @@ final class PencilKitDisplay {
         // The preview alone stays invalid until the held view is retired.
         let keepLive = erasing && heldIndex != nil &&
             (unchanged || matchesVisibleBatch(next, index: heldIndex, visible: visible))
-        let installPreview = !keepLive && (!unchanged || !previewMatchesEntries)
+        // Compare every entry (including transforms, colors and order).
+        // Rebuild the editable copy, but retain the exact live whole-erase
+        // preview when the final document matches it.
+        let alreadyVisible = erasing && stagedSurvivors == next
+        stagedSurvivors = nil
+        let installPreview = !keepLive && !alreadyVisible && (!unchanged || !previewMatchesEntries)
         var eraseInput: [PKStroke] = []
         if !installPreview && !erasing { return (nil, nil, nil, false) }
         let reuseBase = previewMatchesEntries && !force && separateLasso && !erasing &&

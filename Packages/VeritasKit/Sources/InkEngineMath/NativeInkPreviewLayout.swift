@@ -95,6 +95,14 @@ public struct NativeInkPreviewLayout {
         return CGRect(origin: CGPoint(x: x, y: y), size: extent)
     }
 
+    /// Removing edge ink can change both the pixel origin and budget-limited
+    /// scale. Keep the previous grid only for an unchanged, stationary view.
+    public func eraseCrop(needed: CGRect, previous: CGRect, previousVisible: CGRect) -> CGRect {
+        guard previousVisible == visible, !previous.isNull, !previous.isEmpty,
+              !needed.isNull, !needed.isEmpty, previous.contains(needed) else { return needed }
+        return previous
+    }
+
     public func rasterScale(for crop: CGRect, displayScale: CGFloat) -> CGFloat {
         let area: CGFloat = max(1, crop.width * crop.height)
         let longestEdge: CGFloat = max(1, max(crop.width, crop.height))

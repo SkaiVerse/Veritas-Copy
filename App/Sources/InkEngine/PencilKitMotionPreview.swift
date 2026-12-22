@@ -28,7 +28,11 @@ final class PencilKitMotionPreview: UIView {
         var inkBounds = CGRect.null
         var resolution: CGFloat = 0
 
-        func replace(_ next: PKDrawing, native: Bool) {
+        private var previousVisible = CGRect.null
+        private var eraseRegion = CGRect.null
+
+        func replace(_ next: PKDrawing, native: Bool, preserveGrid: Bool = false) {
+            eraseRegion = preserveGrid && !next.strokes.isEmpty ? region : .null
             useTiles = native && !next.strokes.isEmpty
             // A late render callback must never expose older ink after an
             // erase, undo or document replacement.
@@ -102,6 +106,10 @@ final class PencilKitMotionPreview: UIView {
 
         func position(_ layout: NativeInkPreviewLayout, displayScale: CGFloat, moving: Bool) {
             let visible = layout.visible
+            defer {
+                previousVisible = visible
+                eraseRegion = .null
+            }
             let needed = visible.intersection(inkBounds)
             wantsTiles = useTiles && layout.usesNativeTiles(moving: moving)
             guard !needed.isNull, !needed.isEmpty else {
@@ -123,7 +131,8 @@ final class PencilKitMotionPreview: UIView {
             let padded = visible.insetBy(dx: -visible.width * 0.25, dy: -visible.height * 0.25)
             // At rest reserve the pixel budget for visible ink. During
             // motion, overscan to avoid rerendering on every small pan.
-            let crop = moving ? inkBounds.intersection(padded) : needed
+            let crop = moving ? inkBounds.intersection(padded)
+                : layout.eraseCrop(needed: needed, previous: eraseRegion, previousVisible: previousVisible)
             let requested = layout.rasterScale(for: crop, displayScale: displayScale)
             if region.isNull || !region.contains(needed) || (!moving && requested > resolution * 1.15) {
                 let started = CACurrentMediaTime()
@@ -168,9 +177,10 @@ final class PencilKitMotionPreview: UIView {
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
 
     func install(base: PKDrawing?, selection: PKDrawing?,
-                 nativeBase: Bool = false, nativeSelection: Bool = false) {
+                 nativeBase: Bool = false, nativeSelection: Bool = false,
+                 preserveEraseGrid: Bool = false) {
         lastProjection = nil
-        if let base { stationary.replace(base, native: nativeBase) }
+        if let base { stationary.replace(base, native: nativeBase, preserveGrid: preserveEraseGrid) }
         selected.replace(selection ?? PKDrawing(), native: nativeSelection)
     }
 
