@@ -104,8 +104,9 @@ final class PencilKitMotionPreview: UIView {
             })
         }
 
-        func position(_ layout: NativeInkPreviewLayout, displayScale: CGFloat, moving: Bool) {
-            let visible = layout.visible
+        func position(_ layout: NativeInkPreviewLayout, displayScale: CGFloat, moving: Bool,
+                      sourceVisible: CGRect? = nil) {
+            let visible = sourceVisible ?? layout.visible
             defer {
                 previousVisible = visible
                 eraseRegion = .null
@@ -117,9 +118,13 @@ final class PencilKitMotionPreview: UIView {
                 view.isHidden = true
                 return
             }
-            view.frame = layout.frame(for: visible)
+            view.frame = layout.frame(for: layout.visible)
             view.isHidden = false
-            if wantsTiles && tilesReady && tileRegion.contains(needed) && tileScale == layout.zoom {
+            // If the selection is already showing finished PencilKit tiles,
+            // carry those exact pixels with the wrapper. Never reveal a late
+            // tile over a moving bitmap or request new tiles mid-gesture.
+            let carryingTiles = sourceVisible != nil && tiles?.alpha == 1 && bitmap.isHidden
+            if (wantsTiles || carryingTiles) && tilesReady && tileRegion.contains(needed) && tileScale == layout.zoom {
                 showTiles(layout, needed: needed)
                 return
             }
@@ -156,9 +161,13 @@ final class PencilKitMotionPreview: UIView {
 
     private let stationary = Patch()
     private let selected = Patch()
+    // Zero-origin wrapper so the patch can keep laying out its untransformed
+    // bitmap and tiles. Only the wrapper moves during a lasso transform.
+    private let selectionContainer = UIView(frame: .zero)
     private struct Projection: Equatable {
         let viewport: CanvasViewportTransform
         let translation: Vec2
+        let affine: CGAffineTransform?
         let size: CGSize
         let scale: CGFloat
         let navigating: Bool
@@ -171,7 +180,8 @@ final class PencilKitMotionPreview: UIView {
         overrideUserInterfaceStyle = .light
         clipsToBounds = true
         addSubview(stationary.view)
-        addSubview(selected.view)
+        addSubview(selectionContainer)
+        selectionContainer.addSubview(selected.view)
     }
 
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
@@ -184,10 +194,12 @@ final class PencilKitMotionPreview: UIView {
         selected.replace(selection ?? PKDrawing(), native: nativeSelection)
     }
 
-    func update(viewport: CanvasViewportTransform, translation: Vec2, navigating: Bool) {
-        let next = Projection(viewport: viewport, translation: translation, size: bounds.size,
+    func update(viewport: CanvasViewportTransform, translation: Vec2, navigating: Bool, affine: CGAffineTransform? = nil) {
+        let next = Projection(viewport: viewport, translation: translation, affine: affine, size: bounds.size,
                               scale: traitCollection.displayScale, navigating: navigating)
         guard next != lastProjection else { return }
+        let updateBase = lastProjection?.viewport != viewport || lastProjection?.size != bounds.size ||
+            lastProjection?.scale != next.scale || lastProjection?.navigating != navigating
         lastProjection = next
         let base = NativeInkPreviewLayout(size: bounds.size, offset: viewport.offset, zoom: viewport.zoom)
         let selection = NativeInkPreviewLayout(size: bounds.size, offset: viewport.offset,
@@ -195,8 +207,14 @@ final class PencilKitMotionPreview: UIView {
         let scale = traitCollection.displayScale
         UIView.performWithoutAnimation {
             traitCollection.performAsCurrent {
-                stationary.position(base, displayScale: scale, moving: navigating)
-                selected.position(selection, displayScale: scale, moving: navigating || translation != .zero)
+                if updateBase { stationary.position(base, displayScale: scale, moving: navigating) }
+                let screen = viewport.inkTransform
+                selectionContainer.transform = affine.map {
+                    screen.inverted().concatenating($0).concatenating(screen)
+                } ?? .identity
+                let source = affine.map { selection.visible.applying($0.inverted()) }
+                selected.position(selection, displayScale: scale, moving: navigating || translation != .zero || affine != nil,
+                                  sourceVisible: source)
             }
         }
     }

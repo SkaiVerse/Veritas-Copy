@@ -311,6 +311,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         objectObserver.cancelsTouchesInView = false
         objectObserver.delaysTouchesEnded = false
         objectObserver.moved = { [weak self] touch, event in
+            self?.host?.rememberPencilContact(touch)
             guard let self, self.active else { return }
             if !self.erasing, !self.pending.isEmpty, (touch.phase == .began || touch.phase == .moved) {
                 self.pending[self.pending.count - 1].captureNib(touch, in: self.canvas)
@@ -381,12 +382,17 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             eraseKeys.removeAll()
             originalMasks.removeAll()
         }
-        let selection: Set<UUID> = host.activeTool == .lasso ? (host.renderer?.selectedStrokeIDs ?? []) : []
+        let editableSelection = host.activeTool == .lasso || host.movableSelection != nil ||
+            host.renderer?.selectedStrokeAffine != nil
+        let selection: Set<UUID> = editableSelection && !wantsEraser
+            ? (host.renderer?.selectedStrokeIDs ?? []) : []
+        let transformEnded = transformingSelection && host.renderer?.selectedStrokeAffine == nil
+        transformingSelection = host.renderer?.selectedStrokeAffine != nil
         let selectionChanged = selection != lastSelection
         let dragEnded = lastTranslation != .zero && host.renderer?.selectedStrokeTranslation == Vec2.zero
         display.separateLasso = !selection.isEmpty
         lastSelection = selection
-        if selectionChanged || dragEnded || changed { bufferedArea = .null }
+        if selectionChanged || dragEnded || changed || transformEnded { bufferedArea = .null }
         viewportDidChange()
         configure()
         if selectionChanged || dragEnded || (switching && refreshDrawing && !active && !retiredCanvas) {
@@ -401,6 +407,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     private var lastSelection = Set<UUID>()
     private var lastTranslation = Vec2.zero
+    private var transformingSelection = false
     private var bufferedArea = CGRect.null
     private var presentation: NativeInkPresentation = .document
     private var inputViewport: CanvasViewportTransform?
@@ -550,7 +557,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guard presentation.usesDocumentLayer, let host, let renderer = host.renderer else { return }
         lastTranslation = display.separateLasso ? renderer.selectedStrokeTranslation : .zero
         preview.update(viewport: renderer.viewport, translation: lastTranslation,
-                       navigating: host.isActivelyNavigating)
+                       navigating: host.isActivelyNavigating,
+                       affine: display.separateLasso ? renderer.selectedStrokeAffine : nil)
     }
 
     func refreshHistory() {
@@ -578,7 +586,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let usesDocumentLayer = presentation.usesDocumentLayer
         let navigating = usesDocumentLayer && host.isActivelyNavigating
         let translating = usesDocumentLayer && display.separateLasso && renderer.selectedStrokeTranslation != .zero
-        let reuse = (navigating || translating) && bufferedArea.contains(visible)
+        let reuse = (navigating || translating || transformingSelection) && bufferedArea.contains(visible)
         if !active && !eraseEnded && pending.isEmpty && (refreshDrawing || !reuse) {
             var source = strokes
             if usesDocumentLayer, let index = host.spatialIndex {

@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · selection motion and Arch placement · local after c96b33a
+
+- Build 181 report contained single-stroke lasso selections, zero shapes and primary pane updates up to 102/s. No squeeze location data or frame trace. User says intact shapes are steady and fragments and other elements flicker.
+- Both paths already used resizeSpecs and resizeGrip. The important difference was repeated mutation of selected stroke segments and spatial index during generic lasso rotation and resizing. VeritasCanvasPaneView now passes a snapshot-based edit through CanvasEditorSharedHelpers to MetalInkRenderer and PencilKitWritingSurface. PencilKitMotionPreview transforms the selected patch in pane coordinates, carries ready tiles when available, and keeps stationary ink independent. Offscreen ink uses an inverse crop. Metal meshes and closed fills follow the same transform, including attached ink in a paper sticker rotation. End handlers bake the ink once, rebuild the index and save with the existing undo snapshot. Mixed selections still stage non-ink objects. No erased originals are retrieved.
+- Both above and below ink photo/sticker overlays now use the same bounded local-layer math as intact shapes during lasso edits. Oversized layers retain the existing fallback. Native text/table layout, individual shape gestures, split coordinate spaces, reader and eraser algorithms unchanged.
+- InkCanvasView tracks Pencil hover/contact for the Arch independently of cursor expiry. Squeeze uses pose, begin point or a recent same-size pane sample (2 s), then existing fallback. Resets on pane deactivation and document switches. ARCH log records source only. No cursor is drawn from this cache.
+- Local checks: six Swift files parsed with ast-grep, git diff --check, 4000 independent numerical comparisons of preview and commit coordinates across all eight grips, rotation, offsets and five zooms. No Swift build or device verification on Windows. No claim that visual flicker is eliminated.
+- Next: build in CI. Compare intact vs erased outlines, marker and Pencil, photos/stickers and mixed selections via Tap and Lasso. Use side grips, corners, Shift, rotation, lifted/cancelled gestures, page edges, undo/redo and reopen. Check both panes and single pane, portrait/landscape, reader transitions, rapid eraser switching and Arch at multiple hover positions after a pause. Inspect ARCH if it centers. Watch large cropped selections and thickness on release. Rollback by reversing this local selection/Arch diff against c96b33a as a unit, preserving unrelated changes.
+
+
 ### Pencil-Kit-switch · erased outline appearance and consistent grips · local changes after a5a76a7
 
 Started clean on a5a76a7 Changes 7. RPReplay_Final1797948074 shows a rotated ellipse with eight grips around 5.3s, erased across its sides around 10.6s, then an independently selected arc with a dashed four-corner box at 15.9–23.8s. The previous conversion was creating real strokes but replayed the brush profile from the beginning of each run on different control points.

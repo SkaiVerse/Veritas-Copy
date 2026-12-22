@@ -259,6 +259,26 @@ struct VeritasCanvasPaneView: View {
     @State var stickerResizeBaseSnapshot: CanvasSelectionTransforms.ScaleSnapshot?
     @State var lassoResizeStartRect: RectD?
     @State var lassoResizeLiveRect: RectD?
+    // One document-space transform while the original ink and index remain fixed.
+    private var transformingInkIDs: Set<UUID>? {
+        guard let snapshot = lassoRotateSnapshot ?? lassoResizeSnapshot else { return nil }
+        // A paper sticker can bring along strokes outside the original marquee.
+        return Set(snapshot.strokes.map(\.id))
+    }
+
+    var liveInkAffine: CGAffineTransform? {
+        if let base = lassoResizeStartRect, let rect = lassoResizeLiveRect,
+           lassoResizeSnapshot?.strokes.isEmpty == false, base.width > 0, base.height > 0 {
+            return CGAffineTransform(translationX: rect.x, y: rect.y)
+                .scaledBy(x: rect.width/base.width, y: rect.height/base.height)
+                .translatedBy(x: -base.x, y: -base.y)
+        }
+        if let pivot = lassoRotatePivot, lassoRotateSnapshot?.strokes.isEmpty == false {
+            return CGAffineTransform(translationX: pivot.x, y: pivot.y)
+                .rotated(by: lassoRotateLiveDelta).translatedBy(x: -pivot.x, y: -pivot.y)
+        }
+        return nil
+    }
     @State var lassoResizeBaseAngle = 0.0
     @State var lassoResizeBasePolygon: [Vec2] = []
     @State var lassoResizeSnapshot: CanvasSelectionTransforms.ScaleSnapshot?
@@ -2072,6 +2092,7 @@ struct VeritasCanvasPaneView: View {
             lassoSelectionRect: lassoPDFRegion != nil && currentLassoSelectionSets.isEmpty ? nil : shiftedLassoRect,
             lassoSelectionPolygon: shiftedLassoPolygon,
             selectedStrokeIDs: {
+                if let transformingInkIDs { return transformingInkIDs }
                 var ids = Set(lassoSelectedStrokeIDs)
                 if let dragStID = directDraggedStickerID {
                     ids.formUnion(attachedStrokeIDs(for: [dragStID]))
@@ -2081,6 +2102,7 @@ struct VeritasCanvasPaneView: View {
                 }
                 return ids
             }(),
+            selectedStrokeAffine: liveInkAffine,
             selectedStrokeTranslation: insertSpaceLiveStrokeDelta
                 ?? (directDraggedStickerID != nil
                     ? directStickerDragDelta
@@ -2801,13 +2823,32 @@ struct VeritasCanvasPaneView: View {
         }
         let target = live?.rect ?? base
         let angle = live?.rotation ?? shape.rotation
+        return itemPresentation(id: shape.id, base: base, target: target, angle: angle,
+                                strokeWidth: shape.strokeWidth, fallback: live)
+    }
+
+    private typealias ItemPose = (id: UUID, rect: RectD, rotation: Double)
+    private typealias ItemPresentation = (source: ItemPose?, viewport: CanvasViewportTransform,
+                                          size: CGSize?, transform: CGAffineTransform)
+
+    private func assetPresentation(id: UUID, original: RectD?, target: RectD, angle: Double,
+                                   live: ItemPose?) -> ItemPresentation {
+        guard let base = original, base.width > 0, base.height > 0 else {
+            return (live, viewport, nil, .identity)
+        }
+        return itemPresentation(id: id, base: base, target: target, angle: angle,
+                                strokeWidth: 0, fallback: live)
+    }
+
+    private func itemPresentation(id: UUID, base: RectD, target: RectD, angle: Double,
+                                  strokeWidth: Double, fallback: ItemPose?) -> ItemPresentation {
         let zoom = viewport.zoom
-        let pad = ceil(max(0, CGFloat(shape.strokeWidth)) * zoom * 2) + 2
+        let pad = ceil(max(0, CGFloat(strokeWidth)) * zoom * 2) + 2
         let size = CGSize(width: ceil(CGFloat(base.width) * zoom) + pad * 2,
                           height: ceil(CGFloat(base.height) * zoom) + pad * 2)
         // Never allocate a document-sized layer for a huge whiteboard shape.
         guard size.width <= 4096, size.height <= 4096, size.width * size.height <= 4_000_000 else {
-            return (live, viewport, nil, .identity)
+            return (fallback, viewport, nil, .identity)
         }
         var local = viewport
         local.offset = CGPoint(x: pad - CGFloat(base.x) * zoom, y: pad - CGFloat(base.y) * zoom)
@@ -2817,7 +2858,7 @@ struct VeritasCanvasPaneView: View {
             .rotated(by: CGFloat(angle))
             .scaledBy(x: CGFloat(target.width / base.width), y: CGFloat(target.height / base.height))
             .translatedBy(x: -pivot.x, y: -pivot.y)
-        return ((shape.id, base, 0), local, size, matrix)
+        return ((id, base, 0), local, size, matrix)
     }
 
     // Metal renders the perimeter. Keep closed ink fills in the same pane
@@ -2826,7 +2867,9 @@ struct VeritasCanvasPaneView: View {
     private var closedInkFills: some View {
         let doc = displayDocument
         let visible = visibleElementCanvasRect
-        let strokes = doc.strokes.filter { $0.fillColor != nil && ($0.bounds.intersects(visible) || lassoSelectedStrokeIDs.contains($0.id)) }
+        let selected = transformingInkIDs ?? Set(lassoSelectedStrokeIDs)
+        let transform = liveInkAffine ?? .identity
+        let strokes = doc.strokes.filter { $0.fillColor != nil && ($0.bounds.intersects(visible) || selected.contains($0.id)) }
         if !strokes.isEmpty {
             let attached = directDraggedStickerID.map { attachedStrokeIDs(for: [$0]) } ?? []
             Canvas { context, _ in
@@ -2841,7 +2884,8 @@ struct VeritasCanvasPaneView: View {
                     else if attached.contains(ink.id) { shift = directStickerDragDelta }
                     else { shift = lassoSelectedStrokeIDs.contains(ink.id) ? lassoDragTranslationCanvas : .zero }
                     let origin = viewport.canvasToView(shift)
-                    let path = Path(CanvasInkGeometry.inkPath(ink)).applying(
+                    let matrix = selected.contains(ink.id) ? transform : .identity
+                    let path = Path(CanvasInkGeometry.inkPath(ink)).applying(matrix).applying(
                         CGAffineTransform(a: viewport.zoom, b: 0, c: 0, d: viewport.zoom, tx: origin.x, ty: origin.y))
                     context.fill(path, with: .color(Color(rgba: color)), style: FillStyle(eoFill: true))
                 }
@@ -2941,15 +2985,19 @@ struct VeritasCanvasPaneView: View {
                     if isPureLassoMove { return activeElementDelta }
                     return .zero
                 }()
+                let original = (lassoResizeSnapshot ?? lassoRotateSnapshot)?.images.first { $0.id == img.id }
+                let presentation = assetPresentation(id: img.id, original: original?.rect,
+                    target: img.rect, angle: img.rotation,
+                    live: (!isPureLiveMove && liveImageTransform?.id == img.id) ? liveImageTransform : nil)
                 PaperCanvasUnderlayView(
-                    document: renderDoc,
+                    document: presentation.size == nil ? renderDoc : document,
                     palette: palette,
-                    viewport: viewport,
+                    viewport: presentation.viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
                     highlightedHitRect: nil,
                     assetDirectory: assetDirectory,
                     stickersDirectory: store.stickersDirectory,
-                    liveImageOverride: (!isPureLiveMove && liveImageTransform?.id == img.id) ? liveImageTransform : nil,
+                    liveImageOverride: presentation.source,
                     lassoShiftedShapeIDs: [],
                     lassoShiftedStickerIDs: [],
                     lassoShiftedTapeIDs: [],
@@ -2962,7 +3010,11 @@ struct VeritasCanvasPaneView: View {
                     onlyItemID: img.id
                 )
                 .equatable()
+                .frame(width: presentation.size?.width, height: presentation.size?.height)
+                .transformEffect(presentation.transform)
+                .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
+                .transaction { $0.disablesAnimations = true; $0.animation = nil }
                 .zIndex(img.zOrder)
             }
 
@@ -2980,15 +3032,19 @@ struct VeritasCanvasPaneView: View {
                     if isPureLassoMove { return activeElementDelta }
                     return .zero
                 }()
+                let original = (lassoResizeSnapshot ?? lassoRotateSnapshot)?.stickers.first { $0.id == st.id }
+                let presentation = assetPresentation(id: st.id, original: original?.rect,
+                    target: st.rect, angle: st.rotation,
+                    live: (!isPureLiveMove && liveStickerTransform?.id == st.id) ? liveStickerTransform : nil)
                 PaperCanvasUnderlayView(
-                    document: renderDoc,
+                    document: presentation.size == nil ? renderDoc : document,
                     palette: palette,
-                    viewport: viewport,
+                    viewport: presentation.viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
                     highlightedHitRect: nil,
                     assetDirectory: assetDirectory,
                     stickersDirectory: store.stickersDirectory,
-                    liveStickerOverride: (!isPureLiveMove && liveStickerTransform?.id == st.id) ? liveStickerTransform : nil,
+                    liveStickerOverride: presentation.source,
                     lassoShiftedShapeIDs: [],
                     lassoShiftedStickerIDs: [],
                     lassoShiftedTapeIDs: [],
@@ -3001,7 +3057,11 @@ struct VeritasCanvasPaneView: View {
                     onlyItemID: st.id
                 )
                 .equatable()
+                .frame(width: presentation.size?.width, height: presentation.size?.height)
+                .transformEffect(presentation.transform)
+                .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
+                .transaction { $0.disablesAnimations = true; $0.animation = nil }
                 .zIndex(st.zOrder)
             }
 
@@ -3132,15 +3192,19 @@ struct VeritasCanvasPaneView: View {
                     if isPureLassoMove { return activeElementDelta }
                     return .zero
                 }()
+                let original = (lassoResizeSnapshot ?? lassoRotateSnapshot)?.images.first { $0.id == img.id }
+                let presentation = assetPresentation(id: img.id, original: original?.rect,
+                    target: img.rect, angle: img.rotation,
+                    live: (!isPureLiveMove && liveImageTransform?.id == img.id) ? liveImageTransform : nil)
                 PaperCanvasUnderlayView(
-                    document: renderDoc,
+                    document: presentation.size == nil ? renderDoc : document,
                     palette: palette,
-                    viewport: viewport,
+                    viewport: presentation.viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
                     highlightedHitRect: nil,
                     assetDirectory: assetDirectory,
                     stickersDirectory: store.stickersDirectory,
-                    liveImageOverride: (!isPureLiveMove && liveImageTransform?.id == img.id) ? liveImageTransform : nil,
+                    liveImageOverride: presentation.source,
                     lassoShiftedShapeIDs: [],
                     lassoShiftedStickerIDs: [],
                     lassoShiftedTapeIDs: [],
@@ -3153,7 +3217,11 @@ struct VeritasCanvasPaneView: View {
                     onlyItemID: img.id
                 )
                 .equatable()
+                .frame(width: presentation.size?.width, height: presentation.size?.height)
+                .transformEffect(presentation.transform)
+                .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
+                .transaction { $0.disablesAnimations = true; $0.animation = nil }
                 .zIndex(img.zOrder)
             }
 
@@ -3171,15 +3239,19 @@ struct VeritasCanvasPaneView: View {
                     if isPureLassoMove { return activeElementDelta }
                     return .zero
                 }()
+                let original = (lassoResizeSnapshot ?? lassoRotateSnapshot)?.stickers.first { $0.id == st.id }
+                let presentation = assetPresentation(id: st.id, original: original?.rect,
+                    target: st.rect, angle: st.rotation,
+                    live: (!isPureLiveMove && liveStickerTransform?.id == st.id) ? liveStickerTransform : nil)
                 PaperCanvasUnderlayView(
-                    document: renderDoc,
+                    document: presentation.size == nil ? renderDoc : document,
                     palette: palette,
-                    viewport: viewport,
+                    viewport: presentation.viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
                     highlightedHitRect: nil,
                     assetDirectory: assetDirectory,
                     stickersDirectory: store.stickersDirectory,
-                    liveStickerOverride: (!isPureLiveMove && liveStickerTransform?.id == st.id) ? liveStickerTransform : nil,
+                    liveStickerOverride: presentation.source,
                     lassoShiftedShapeIDs: [],
                     lassoShiftedStickerIDs: [],
                     lassoShiftedTapeIDs: [],
@@ -3192,7 +3264,11 @@ struct VeritasCanvasPaneView: View {
                     onlyItemID: st.id
                 )
                 .equatable()
+                .frame(width: presentation.size?.width, height: presentation.size?.height)
+                .transformEffect(presentation.transform)
+                .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
+                .transaction { $0.disablesAnimations = true; $0.animation = nil }
                 .zIndex(st.zOrder)
             }
 
@@ -5003,6 +5079,24 @@ struct VeritasCanvasPaneView: View {
     }
 
     private func finishLassoGeometry(_ snapshot: CanvasSelectionTransforms.ScaleSnapshot?) {
+        if let snapshot, !snapshot.strokes.isEmpty {
+            var ink = CanvasSelectionTransforms.ScaleSnapshot()
+            ink.strokes = snapshot.strokes
+            var updated = stagedLiveDocument ?? document
+            if let pivot = lassoRotatePivot, lassoRotateSnapshot != nil {
+                CanvasSelectionTransforms.applyRotation(ink, radians: lassoRotateLiveDelta, pivot: pivot,
+                    into: &updated, pageIndexForPoint: { pageIndex(at: $0) })
+            } else if let matrix = liveInkAffine, let base = lassoResizeStartRect, let grip = lassoResizeCorner {
+                let anchor = Vec2(base.x + (1 - Double(grip.0)) * base.width,
+                                  base.y + (1 - Double(grip.1)) * base.height)
+                CanvasSelectionTransforms.applyScale(ink, scaleX: Double(matrix.a), scaleY: Double(matrix.d),
+                    anchor: anchor, into: &updated, pageIndexForPoint: { pageIndex(at: $0) })
+            } else { return }
+            UniversalConnectorHelper.syncAttachedArrows(in: &updated, pageIndexForPoint: { pageIndex(at: $0) })
+            document = updated
+            stagedLiveDocument = nil
+            return
+        }
         if let staged = stagedLiveDocument {
             document = staged
             stagedLiveDocument = nil
@@ -5167,9 +5261,14 @@ struct VeritasCanvasPaneView: View {
             return
         }
 
+        lassoSelectionRect = newRect
+        lassoSelectionPolygon.removeAll()
+        var objects = snapshot
+        objects.strokes = []
+        guard !objects.isEmpty else { return }
         var doc = stagedLiveDocument ?? document
         CanvasSelectionTransforms.applyScale(
-            snapshot,
+            objects,
             scaleX: sx,
             scaleY: sy,
             anchor: anchor,
@@ -5179,17 +5278,6 @@ struct VeritasCanvasPaneView: View {
         UniversalConnectorHelper.syncAttachedArrows(in: &doc, pageIndexForPoint: { pageIndex(at: $0) })
         stagedLiveDocument = doc
 
-        lassoSelectionRect = newRect
-        lassoSelectionPolygon.removeAll()
-        // Keep the Metal ink layer live: selected strokes move in the spatial
-        // index as they scale (same incremental pattern as the eraser gesture).
-        let sSet = Set(lassoSelectedStrokeIDs)
-        if !sSet.isEmpty {
-            for stroke in doc.strokes where sSet.contains(stroke.id) {
-                spatialIndex.updatePreservingOrder(stroke)
-            }
-            canvasStructureNonce += 1
-        }
     }
 
     func finishLassoResize() {
@@ -5306,21 +5394,17 @@ struct VeritasCanvasPaneView: View {
             return
         }
 
+        var objects = snap
+        objects.strokes = []
+        guard !objects.isEmpty else { return }
         var doc = stagedLiveDocument ?? document
         CanvasSelectionTransforms.applyRotation(
-            snap,
+            objects,
             radians: delta,
             pivot: pivot,
             into: &doc,
             pageIndexForPoint: { pageIndex(at: $0) }
         )
-        if !snap.strokes.isEmpty {
-            let sSet = Set(snap.strokes.map(\.id))
-            for stroke in doc.strokes where sSet.contains(stroke.id) {
-                spatialIndex.updatePreservingOrder(stroke)
-            }
-            liveInkRotationNonce &+= 1
-        }
         stagedLiveDocument = doc
     }
 

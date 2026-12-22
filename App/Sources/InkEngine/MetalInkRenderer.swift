@@ -124,6 +124,7 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
     public var isHighlighterBehindText = true
     public var clearBackgroundColor: ColorRGBA = .clear
     public var selectedStrokeIDs: Set<UUID> = []
+    var selectedStrokeAffine: CGAffineTransform?
     public var selectedStrokeTranslation: Vec2 = .zero
     public var audioPlaybackHighlightTime: Double? = nil
     /// Pages backed by imported PDF vector assets. Ink drawn on those pages must keep its literal color
@@ -301,6 +302,11 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             )
             queryRect = visibleRect.union(shifted)
         }
+        if let matrix = selectedStrokeAffine {
+            let source = CGRect(x: visibleRect.x, y: visibleRect.y, width: visibleRect.width,
+                                height: visibleRect.height).applying(matrix.inverted())
+            queryRect = queryRect.union(RectD(x: source.minX, y: source.minY, width: source.width, height: source.height))
+        }
         let visibleStrokes = committedStrokesProvider?(queryRect) ?? []
         if frameCounter % 240 == 0,
            meshCache.count > 2000 || totalMeshCacheBytes > 24 * 1024 * 1024 {
@@ -311,7 +317,16 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             )
         }
         let proj = makeProjectionMatrix(viewSize: viewSize)
-        let projSelected = makeProjectionMatrix(viewSize: viewSize, canvasTranslation: selectedStrokeTranslation)
+        var projSelected = makeProjectionMatrix(viewSize: viewSize, canvasTranslation: selectedStrokeTranslation)
+        if let m = selectedStrokeAffine {
+            let edit = simd_float4x4(columns: (
+                simd_float4(Float(m.a), Float(m.b), 0, 0),
+                simd_float4(Float(m.c), Float(m.d), 0, 0),
+                simd_float4(0, 0, 1, 0),
+                simd_float4(Float(m.tx), Float(m.ty), 0, 1)
+            ))
+            projSelected = proj * edit
+        }
 
         let hasCommittedHighlighter = visibleStrokes.contains { $0.tool == .highlighter }
         let highlighterStrokes = hasCommittedHighlighter ? visibleStrokes.filter { $0.tool == .highlighter } : []
@@ -643,12 +658,16 @@ public final class MetalInkRenderer: NSObject, MTKViewDelegate {
             if stroke.tool == .pencil {
                 let pad = stroke.baseWidth * 4.5 + 8.0
                 let shift = selectedStrokeIDs.contains(stroke.id) ? selectedStrokeTranslation : .zero
-                let sRect = RectD(
+                var sRect = RectD(
                     x: stroke.bounds.x + shift.x - pad,
                     y: stroke.bounds.y + shift.y - pad,
                     width: stroke.bounds.width + pad * 2.0,
                     height: stroke.bounds.height + pad * 2.0
                 )
+                if let matrix = selectedStrokeAffine, selectedStrokeIDs.contains(stroke.id) {
+                    let box = CGRect(x: sRect.x, y: sRect.y, width: sRect.width, height: sRect.height).applying(matrix)
+                    sRect = RectD(x: box.minX, y: box.minY, width: box.width, height: box.height)
+                }
                 if pencilRects.contains(where: { $0.intersects(sRect) }) && flushCount < 48 {
                     flushPencilBatch(pencilBatch)
                     pencilBatch.removeAll(keepingCapacity: true)

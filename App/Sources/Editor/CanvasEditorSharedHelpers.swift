@@ -383,6 +383,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     let lassoSelectionRect: RectD?
     let lassoSelectionPolygon: [Vec2]
     let selectedStrokeIDs: Set<UUID>
+    let selectedStrokeAffine: CGAffineTransform?
     let selectedStrokeTranslation: Vec2
     let existingTapes: [TapeStrip]
     let layoutMode: CanvasLayoutMode
@@ -549,6 +550,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
                 coordinator.lastPDFPageIndices != pdfPageIndices ||
                 coordinator.lastSelectedIDs != selectedStrokeIDs ||
                 coordinator.lastTranslation != selectedStrokeTranslation ||
+                renderer.selectedStrokeAffine != selectedStrokeAffine ||
                 coordinator.lastViewport != viewportExternal ||
                 structureChanged ||
                 liveInkChanged
@@ -573,6 +575,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             renderer.isHighlighterBehindText = document.isHighlighterBehindText
             renderer.pdfPageIndices = pdfPageIndices
             renderer.selectedStrokeIDs = selectedStrokeIDs
+            renderer.selectedStrokeAffine = selectedStrokeAffine
             if !canvas.isActivelyDraggingLasso {
                 renderer.selectedStrokeTranslation = selectedStrokeTranslation
             }
