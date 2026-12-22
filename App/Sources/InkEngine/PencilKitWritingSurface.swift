@@ -188,6 +188,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let template: InkStroke
         let response: BrushResponse
         var held = false
+        var heldPencilCandidate: InkStroke?
         var nib: (altitude: Double, azimuth: Double)?
 
         @MainActor mutating func captureNib(_ touch: UITouch, in view: UIView) {
@@ -816,6 +817,11 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             previewGuide(input, at: input.viewport.canvasToView(guide(position)))
             return
         }
+        if input.heldPencilCandidate != nil {
+            guard let anchor = lastLocation, hypot(point.x - anchor.x, point.y - anchor.y) > 4.5 else { return }
+            pending[pending.count - 1].heldPencilCandidate = nil
+            pending[pending.count - 1].held = false
+        }
         if let last = holdPoints.last, last.distance(to: position) * Double(input.viewport.zoom) < 1 { return }
         if holdPoints.count >= 2048 {
             holdPoints = stride(from: 0, to: holdPoints.count, by: 2).map { holdPoints[$0] }
@@ -857,6 +863,22 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guard var ink = HoldToSnapRecognizer.liveCandidate(points: holdPoints, template: template, clip: clip),
               let shape = HoldToSnapRecognizer.recognize(stroke: ink) else { return }
         ink.baseWidth = template.baseWidth
+        var style = input.snapStyle()
+        if template.tool == .pencil {
+            // Only the published path contains PencilKit's actual pressure
+            // response. Never cancel the live contact to manufacture a nib.
+            let index = consumed + pending.count - 1
+            let paths = canvas.drawing.strokes
+            guard paths.indices.contains(index),
+                  let captured = PencilKitStrokeBridge.heldPencilStyle(paths[index],
+                    width: template.baseWidth, zoom: input.viewport.zoom) else {
+                pending[pending.count - 1].heldPencilCandidate = ink
+                pending[pending.count - 1].held = true
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                return
+            }
+            style = captured
+        }
         // Consume the freehand transaction before cancelling its recognizer.
         // Neither cancellation nor a delayed tool-up can insert a second stroke.
         active = false
@@ -871,7 +893,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         prepareInput()
         synchronizeDrawing()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        host.snappedInk = input.snapStyle()
+        host.snappedInk = style
         defer { host.snappedInk = nil }
         if case .line(let start, let end) = shape {
             delegate.canvasDidCommitHoldSnappedLine(start: start, end: end, color: ink.color,
@@ -1172,7 +1194,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 clearGuide()
                 _ = pending.popLast()
             } else if !pending.isEmpty {
-                let shouldSnap = pending.last?.guide == nil && CACurrentMediaTime() - lastMotion >= holdDelay
+                let shouldSnap = !cancelled && pending.last?.guide == nil && CACurrentMediaTime() - lastMotion >= holdDelay
                 pending[pending.count - 1].held = shouldSnap
             }
             // PencilKit can deliver the last pressure update after tool-up.
@@ -1271,7 +1293,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 if host.layoutMode != .whiteboard && host.pageBoundsForPoint != nil && sheet == nil { continue }
                 let clip = sheet.map { host.drawingClampBounds(forSheet: $0) }
                 if let ink = PencilKitStrokeBridge.convert(native, viewport: input.viewport, template: template, clip: clip) {
-                    host.commitWritingInk(ink)
+                    if !self.commitHeldPencil(input, native: native, ink: ink) {
+                        host.commitWritingInk(ink)
+                    }
                     self.refreshDrawing = true
                     host.mtkView.setNeedsDisplay()
                 }
@@ -1338,6 +1362,24 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         return true
     }
 
+    private func commitHeldPencil(_ input: Pending, native: PKStroke, ink: InkStroke) -> Bool {
+        guard input.held, input.template.tool == .pencil, let host, host.practiceCommit == nil,
+              let delegate = host.interactionDelegate else { return false }
+        let candidate = input.heldPencilCandidate ?? ink
+        guard let shape = HoldToSnapRecognizer.recognize(stroke: candidate),
+              let profile = PencilKitStrokeBridge.heldPencilStyle(native,
+                width: candidate.baseWidth, zoom: input.viewport.zoom) else { return false }
+        host.snappedInk = profile
+        defer { host.snappedInk = nil }
+        if case .line(let start, let end) = shape {
+            delegate.canvasDidCommitHoldSnappedLine(start: start, end: end, color: candidate.color,
+                width: candidate.baseWidth, dashPattern: candidate.dashPattern, pageIndex: candidate.pageIndex)
+        } else {
+            delegate.canvasDidRequestHoldShapeSnap(for: candidate)
+        }
+        return true
+    }
+
     private func commitAvailable() {
         guard let host, !active, !pending.isEmpty else { return }
         let strokes = canvas.drawing.strokes
@@ -1374,7 +1416,10 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 refreshDrawing = true
                 continue
             }
-            if host.practiceCommit == nil, input.held, StrokeTessellator.approximateArcLength(of: ink.segments) >= 30,
+            if commitHeldPencil(input, native: native, ink: ink) {
+                refreshDrawing = true
+            } else if template.tool != .pencil, host.practiceCommit == nil, input.held,
+                      StrokeTessellator.approximateArcLength(of: ink.segments) >= 30,
                let shape = HoldToSnapRecognizer.recognize(stroke: ink) {
                 refreshDrawing = true
                 ink.baseWidth = template.baseWidth

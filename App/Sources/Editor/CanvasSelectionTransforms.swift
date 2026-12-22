@@ -1,4 +1,5 @@
 import Foundation
+import struct SwiftUI.Path
 import DocumentModel
 import InkEngineMath
 
@@ -2011,7 +2012,69 @@ public enum UniversalConnectorHelper {
         return (outStart, outEnd, outCtrl)
     }
 
+    // Project onto the same outline used to paint the shape. Work in the
+    // unrotated target space and persist a local fraction for resize/rotation.
+    @MainActor
+    static func outlineCandidate(_ shape: ShapeObject, at point: Vec2,
+                                         tolerance: Double) -> SnapCandidate? {
+        let r = shape.rect
+        guard r.width > 0, r.height > 0 else { return nil }
+        let path = PaperCanvasUnderlayView.shapePath(for: shape,
+            in: CGRect(x: r.x, y: r.y, width: r.width, height: r.height))
+        var best = Vec2.zero
+        var distance = Double.infinity
+        func segment(_ a: Vec2, _ b: Vec2) {
+            let d = b - a
+            guard d.lengthSquared > 0 else { return }
+            let v = point - a
+            let t = min(1, max(0, (v.x * d.x + v.y * d.y) / d.lengthSquared))
+            let p = a + d * t
+            let error = (point - p).lengthSquared
+            if error < distance { distance = error; best = p }
+        }
+        // Subdivide only curved portions, stopping at subpixel flatness.
+        func cubic(_ a: Vec2, _ b: Vec2, _ c: Vec2, _ d: Vec2, depth: Int = 0) {
+            if depth >= 12 || (HoldToSnapRecognizer.pointToSegmentDistance(b, a, d) <= tolerance &&
+                              HoldToSnapRecognizer.pointToSegmentDistance(c, a, d) <= tolerance) {
+                segment(a, d)
+                return
+            }
+            let ab = (a + b) * 0.5, bc = (b + c) * 0.5, cd = (c + d) * 0.5
+            let left = (ab + bc) * 0.5, right = (bc + cd) * 0.5
+            let mid = (left + right) * 0.5
+            cubic(a, ab, left, mid, depth: depth + 1)
+            cubic(mid, right, cd, d, depth: depth + 1)
+        }
+        func vec(_ p: CGPoint) -> Vec2 { Vec2(Double(p.x), Double(p.y)) }
+        var cursor = Vec2.zero, first = Vec2.zero
+        path.forEach { element in
+            switch element {
+            case .move(let p): first = vec(p); cursor = first
+            case .line(let p): segment(cursor, vec(p)); cursor = vec(p)
+            case .quadCurve(let p, let control):
+                let end = vec(p), q = vec(control)
+                cubic(cursor, cursor + (q - cursor) * (2.0 / 3), end + (q - end) * (2.0 / 3), end)
+                cursor = end
+            case .curve(let p, let a, let b):
+                cubic(cursor, vec(a), vec(b), vec(p))
+                cursor = vec(p)
+            case .closeSubpath: segment(cursor, first); cursor = first
+            }
+        }
+        guard distance.isFinite else { return nil }
+        let fraction = Vec2((best.x - r.midX) / r.width, (best.y - r.midY) / r.height)
+        let edge: ConnectorAnchorEdge = abs(fraction.x) >= abs(fraction.y)
+            ? (fraction.x < 0 ? .left : .right) : (fraction.y < 0 ? .top : .bottom)
+        let snapped = worldPoint(on: r, rotation: shape.rotation, normalized: fraction)
+        let attachment = ArrowEndpointAttachment(targetID: shape.id, targetKind: .shape,
+                                                 anchor: edge, normalizedAnchor: fraction)
+        return SnapCandidate(attachment: attachment, snappedPoint: snapped, targetRect: r,
+                             targetRotation: shape.rotation, anchorEdgePoints: [],
+                             cornerPoints: [(fraction, snapped)])
+    }
+
     /// Finds the highest-priority canvas element under or near `point` to snap an arrow endpoint to.
+    @MainActor
     public static func findSnapCandidate(
         at point: Vec2,
         in doc: VeritasDocument,
@@ -2020,6 +2083,10 @@ public enum UniversalConnectorHelper {
         edgeSnapRadius: Double = 14.0,
         bodyMargin: Double = 12.0
     ) -> SnapCandidate? {
+        if let id = excludingShapeID,
+           let connector = doc.shapes.first(where: { $0.id == id }),
+           !connector.canParticipateInChain { return nil }
+
         func unrotate(_ p: Vec2, rect: RectD, rotation: Double) -> Vec2 {
             guard abs(rotation) > 1e-4 else { return p }
             let cx = rect.midX
@@ -2047,7 +2114,7 @@ public enum UniversalConnectorHelper {
         for img in doc.images {
             items.append((img.id, .image, img.rect, img.rotation, img.zOrder))
         }
-        for sh in doc.shapes where sh.id != excludingShapeID && !sh.isConnectorLike {
+        for sh in doc.shapes where sh.id != excludingShapeID && sh.canStartChain {
             items.append((sh.id, .shape, sh.rect, sh.rotation, sh.zOrder))
         }
         if doc.layoutMode == .whiteboard {
@@ -2064,9 +2131,24 @@ public enum UniversalConnectorHelper {
 
         for item in ordered {
             let localPt = unrotate(point, rect: item.rect, rotation: item.rotation)
-            let hitRect = item.rect.insetBy(dx: -bodyMargin, dy: -bodyMargin)
+            let margin = item.kind == .shape ? max(bodyMargin, edgeSnapRadius) : bodyMargin
+            let hitRect = item.rect.insetBy(dx: -margin, dy: -margin)
             guard hitRect.contains(localPt) else { continue }
 
+            if item.kind == .shape {
+                guard let shape = doc.shapes.first(where: { $0.id == item.id }),
+                      let candidate = outlineCandidate(shape, at: localPt, tolerance: edgeSnapRadius / 64)
+                else { continue }
+                // Empty corners of a triangle or ellipse are not part of its edge.
+                if candidate.snappedPoint.distance(to: point) <= edgeSnapRadius { return candidate }
+                if excludingShapeID != nil { continue }
+                // Preserve body attachment when initially drawing into a shape.
+                if PaperCanvasUnderlayView.shapePath(for: shape, in: CGRect(x: item.rect.x, y: item.rect.y,
+                    width: item.rect.width, height: item.rect.height)).contains(CGPoint(x: localPt.x, y: localPt.y)) {
+                    return candidate
+                }
+                continue
+            }
             let anchors = edgeAnchorPoints(for: item.rect, rotation: item.rotation)
             let corners = cornerAnchorPoints(for: item.rect, rotation: item.rotation)
             let nearestEdge = anchors.min(by: { $0.point.distance(to: point) < $1.point.distance(to: point) })

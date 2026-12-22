@@ -899,16 +899,21 @@ public extension ShapeObject {
         return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// The split geometry and the live eraser mask both break a chain target.
+    var canParticipateInChain: Bool {
+        isPartiallyErased != true && isOpenOutline != true &&
+            erasedPaths.isEmpty && (customHoles?.isEmpty ?? true)
+    }
+
+    var canStartChain: Bool { !isConnectorLike && canParticipateInChain }
+
     /// Only complete, intact, non-connector shapes offer "Add text".
     /// Partially erased, split, notched, holed, or opened shapes are excluded
     /// (while preserving editability if they already hold text).
     var canHoldShapeLabelText: Bool {
         guard !isConnectorLike else { return false }
         if hasShapeLabelText { return true }
-        if isPartiallyErased == true || isOpenOutline == true { return false }
-        if !erasedPaths.isEmpty { return false }
-        if let holes = customHoles, !holes.isEmpty { return false }
-        return true
+        return canStartChain
     }
 
     /// Elements the eraser intentionally skips: chained connectors (must be removed from the

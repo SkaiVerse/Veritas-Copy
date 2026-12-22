@@ -89,12 +89,43 @@ enum PencilKitStrokeBridge {
                                path: PKStrokePath(controlPoints: controls, creationDate: Date())))
     }
 
+    // Sample the published Pencil stroke by distance, so a long stationary
+    // hold does not stretch the final pressure reading over the whole shape.
+    static func heldPencilStyle(_ stroke: PKStroke, width: Double, zoom: CGFloat) -> ShapeObject.SnappedInk? {
+        let path = stroke.path
+        guard stroke.ink.inkType == .pencil, path.count > 1, width.isFinite, width > 0,
+              zoom.isFinite, zoom > 0 else { return nil }
+        let scale = Double(hypot(stroke.transform.a, stroke.transform.b) / zoom) / width
+        guard scale.isFinite, scale > 0 else { return nil }
+        let distances = StrokeDistanceMap(path.map { Vec2(Double($0.location.x), Double($0.location.y)) })
+        let count = min(path.count, 512)
+        var samples: [ShapeObject.SnappedInk.Nib] = []
+        samples.reserveCapacity(count)
+        for i in 0..<count {
+            let fraction = Double(i) / Double(count - 1)
+            let p = path.interpolatedPoint(at: CGFloat(distances.index(at: fraction)))
+            guard [p.size.width, p.size.height, p.opacity, p.force, p.altitude, p.azimuth,
+                   p.secondaryScale].allSatisfy({ $0.isFinite }) else { return nil }
+            samples.append(.init(width: Double(p.size.width) * scale, height: Double(p.size.height) * scale,
+                                 opacity: Double(p.opacity), force: Double(p.force),
+                                 altitude: Double(p.altitude), azimuth: Double(p.azimuth),
+                                 secondaryScale: Double(p.secondaryScale)))
+        }
+        guard samples.contains(where: { $0.width > 0 && $0.height > 0 && $0.opacity > 0 }) else { return nil }
+        var style = ShapeObject.SnappedInk()
+        style.profile = samples
+        style.seed = stroke.randomSeed
+        style.referenceZoom = Double(zoom)
+        style.literalNib = true
+        return style
+    }
+
     /// Recreate the reference at its original sampling scale. The inverse
     /// transform returns the path and its Pencil texture to document units.
     static func referenceStroke(_ points: [CGPoint], template: InkStroke,
                                 sample: ShapeObject.SnappedInk, date: Date) -> PKStroke? {
         guard points.count > 1 else { return nil }
-        if sample.literalNib == true {
+        if sample.literalNib == true && sample.profile == nil {
             // Generate in document space. Preserve native opacity, texture and
             // nib proportions without applying a second width or zoom curve.
             let width = CGFloat(template.baseWidth)
@@ -125,7 +156,7 @@ enum PencilKitStrokeBridge {
         let width = CGFloat(template.baseWidth) * zoom
         // A six-point profile cannot encode all of PencilKit's graphite
         // texture. Keep the complete generated pencil path when available.
-        if template.tool == .pencil, sample.referenceZoom != nil,
+        if template.tool == .pencil, sample.literalNib != true, sample.referenceZoom != nil,
            let original = generatedGeometry(points.map { $0.applying(toView) }, template: template, zoom: zoom),
            original.path.count > 1, !original.renderBounds.isEmpty, !original.renderBounds.isInfinite,
            original.path.contains(where: { $0.opacity > 0 && $0.size.width > 0 && $0.size.height > 0 }) {
@@ -166,9 +197,10 @@ enum PencilKitStrokeBridge {
             func mix(_ x: Double, _ y: Double) -> CGFloat { CGFloat(x + (y - x) * fraction) }
             let turn = atan2(sin(b.azimuth - a.azimuth), cos(b.azimuth - a.azimuth))
             let size = CGSize(width: width * mix(a.width, b.width), height: width * mix(a.height, b.height))
+            let offset = sample.literalNib == true ? sample.azimuth : 0
             return PKStrokePoint(location: points[i].applying(toView), timeOffset: time, size: size,
                 opacity: mix(a.opacity, b.opacity), force: mix(a.force, b.force),
-                azimuth: CGFloat(a.azimuth + turn * fraction), altitude: mix(a.altitude, b.altitude),
+                azimuth: CGFloat(a.azimuth + turn * fraction + offset), altitude: mix(a.altitude, b.altitude),
                 secondaryScale: mix(a.secondaryScale, b.secondaryScale))
         }
         let path = PKStrokePath(controlPoints: controls, creationDate: date)

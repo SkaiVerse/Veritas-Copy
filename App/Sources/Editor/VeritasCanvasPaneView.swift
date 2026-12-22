@@ -2719,11 +2719,13 @@ struct VeritasCanvasPaneView: View {
         let h = max(12, CGFloat(r.height) * viewport.zoom)
         let activeNormalized = candidate.attachment.normalizedAnchor
         ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(Color.orange.opacity(0.90), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
-                .frame(width: w + 6, height: h + 6)
-                .rotationEffect(.radians(candidate.targetRotation))
-                .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+            if candidate.attachment.targetKind != .shape {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(Color.orange.opacity(0.90), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                    .frame(width: w + 6, height: h + 6)
+                    .rotationEffect(.radians(candidate.targetRotation))
+                    .position(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
+            }
 
             ForEach(0..<candidate.anchorEdgePoints.count, id: \.self) { idx in
                 let item = candidate.anchorEdgePoints[idx]
@@ -5871,7 +5873,7 @@ struct VeritasCanvasPaneView: View {
     @ViewBuilder
     func shapeChainDirectionalHandles(shape: ShapeObject, width: CGFloat, height: CGFloat) -> some View {
         let shapeID = shape.id
-        if !shape.isConnectorLike {
+        if shape.canStartChain {
             let specs: [(ShapeChainDirection, CGFloat, CGFloat)] = [
                 (.up, width * 0.5, -24),
                 (.right, width + 24, height * 0.5),
@@ -6051,7 +6053,7 @@ struct VeritasCanvasPaneView: View {
     func chainNewShapeFrom(shapeID: UUID, direction: ShapeChainDirection) {
         focusPane()
         guard let source = document.shapes.first(where: { $0.id == shapeID }),
-              !source.isConnectorLike,
+              source.canStartChain,
               !source.isLocked,
               chainDirectionFits(shape: source, direction: direction) else { return }
         pushUndoSnapshot()
@@ -6127,16 +6129,19 @@ struct VeritasCanvasPaneView: View {
             layoutMode: document.layoutMode
         )
 
-        let startPt = UniversalConnectorHelper.anchorPoint(
-            on: source.rect,
-            rotation: source.rotation,
-            anchor: sourceEdge
-        )
-        let endPt = UniversalConnectorHelper.anchorPoint(
-            on: newRect,
-            rotation: source.rotation,
-            anchor: targetEdge
-        )
+        // Project the initial "+" endpoints too. On a triangle or a star the
+        // midpoint of the bounding box side can be outside the visible edge.
+        func attachment(_ target: ShapeObject, edge: ConnectorAnchorEdge) -> (Vec2, ArrowEndpointAttachment) {
+            let local = UniversalConnectorHelper.anchorPoint(on: target.rect, anchor: edge)
+            if let match = UniversalConnectorHelper.outlineCandidate(target, at: local,
+                    tolerance: 0.25 / Double(max(0.25, viewport.zoom))) {
+                return (match.snappedPoint, match.attachment)
+            }
+            return (UniversalConnectorHelper.anchorPoint(on: target.rect, rotation: target.rotation, anchor: edge),
+                    ArrowEndpointAttachment(targetID: target.id, targetKind: .shape, anchor: edge))
+        }
+        let (startPt, startAttachment) = attachment(source, edge: sourceEdge)
+        let (endPt, endAttachment) = attachment(nextShape, edge: targetEdge)
         let route = OrthogonalConnectorRouter.anchoredRoute(
             start: startPt,
             end: endPt,
@@ -6157,16 +6162,8 @@ struct VeritasCanvasPaneView: View {
             orthogonalWaypoints: OrthogonalConnectorRouter.interiorPoints(from: route),
             toolKind: source.toolKind,
             zOrder: source.zOrder - 0.1,
-            startAttachment: ArrowEndpointAttachment(
-                targetID: source.id,
-                targetKind: .shape,
-                anchor: sourceEdge
-            ),
-            endAttachment: ArrowEndpointAttachment(
-                targetID: nextShape.id,
-                targetKind: .shape,
-                anchor: targetEdge
-            ),
+            startAttachment: startAttachment,
+            endAttachment: endAttachment,
             authoredPaperDark: source.authoredPaperDark
         )
         connector.snappedInk = source.snappedInk
@@ -6591,8 +6588,8 @@ struct VeritasCanvasPaneView: View {
                         if isStart { nextS = clampedShapePoint(nextS, within: bounds) }
                         else { nextE = clampedShapePoint(nextE, within: bounds) }
                     }
-                    let fixedAtt = isStart ? prevEndAtt : prevStartAtt
-                    let hf = fixedAtt.map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
+                    let startAtt = isStart ? snapCand?.attachment : prevStartAtt
+                    let hf = startAtt.map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
                     let nextRoute = OrthogonalConnectorRouter.anchoredRoute(start: nextS, end: nextE, horizontalFirst: hf)
                     liveArrowTransform = (shapeID, nextRoute.first ?? nextS, nextRoute.last ?? nextE, nil)
                     liveOrthogonalRoute = (shapeID, nextRoute)

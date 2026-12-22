@@ -19,6 +19,55 @@ final class NativeInkTests: XCTestCase {
         XCTAssertEqual(rotation, angle, accuracy: 0.02)
     }
 
+    func testChainRequiresIntactShapeEvenWhenLabelRemainsEditable() {
+        let original = ShapeObject(kind: .triangle, rect: RectD(x: 0, y: 0, width: 80, height: 60),
+                                   strokeColor: .black, labelText: "A",
+                                   customVertices: [Vec2(0, 1), Vec2(1, 1), Vec2(0.5, 0)])
+        XCTAssertTrue(original.canStartChain)
+        var shape = original
+        shape.isPartiallyErased = true
+        XCTAssertTrue(shape.canHoldShapeLabelText)
+        XCTAssertFalse(shape.canStartChain)
+        shape = original
+        shape.erasedPaths = [ErasedMaskPath(points: [.zero], radius: 5)]
+        XCTAssertFalse(shape.canStartChain)
+        shape = original
+        shape.customHoles = [[.zero, Vec2(0.2, 0), Vec2(0, 0.2)]]
+        XCTAssertFalse(shape.canStartChain)
+        shape = original
+        shape.isOpenOutline = true
+        XCTAssertFalse(shape.canStartChain)
+        shape = original
+        shape.kind = .arrow
+        XCTAssertFalse(shape.canStartChain)
+        XCTAssertTrue(shape.canParticipateInChain)
+        shape.isPartiallyErased = true
+        XCTAssertFalse(shape.canParticipateInChain)
+    }
+
+    func testEdgeAttachmentAndPencilProfileSurviveSave() throws {
+        let fraction = Vec2(0.5, -0.173)
+        let endpoint = ArrowEndpointAttachment(targetID: UUID(), targetKind: .shape,
+                                               anchor: .right, normalizedAnchor: fraction)
+        var connector = ShapeObject(kind: .arrow, rect: RectD(x: 5, y: 10, width: 80, height: 60),
+                                    strokeColor: .black, strokeWidth: 2.6, toolKind: .pencil,
+                                    startAttachment: endpoint)
+        var style = ShapeObject.SnappedInk()
+        style.literalNib = true
+        style.referenceZoom = 3
+        style.seed = 78
+        style.profile = [0.2, 0.8].map { pressure in
+            .init(width: pressure, height: pressure, opacity: pressure, force: pressure,
+                  altitude: 0.6, azimuth: 1.2)
+        }
+        connector.snappedInk = style
+        let data = try JSONEncoder().encode(connector)
+        let decoded = try JSONDecoder().decode(ShapeObject.self, from: data)
+        XCTAssertEqual(decoded.startAttachment?.normalizedAnchor, fraction)
+        XCTAssertEqual(decoded.strokeWidth, 2.6)
+        XCTAssertEqual(decoded.snappedInk, style)
+    }
+
     func testHeldRectanglePreservesDrawnAxes() {
         let corners = [Vec2(0, 0), Vec2(120, 0), Vec2(120, 60), Vec2(0, 60), Vec2(0, 0)]
         for angle in [0.0, Double.pi / 6, -Double.pi / 8] {
