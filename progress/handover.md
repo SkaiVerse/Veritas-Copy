@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · hosted Monoline regression · local after cc0c05f
+
+IN-11, IN-13, BK-08 and PF-11. The supplied Xcode simulator console showed six failures in one test, all raw pen vs monoline at line 52. Grip, deleted-gap sequence and CH-13 masked selection passed on that run. Two DocumentModel classes also loaded twice. The prior log capture fix alone could not fix the assertion.
+
+Compare the stored carrier to independent OS serialization and require the original brush after Veritas restoration. The existing display assignment is now a shared main-actor helper with unchanged mapping and ordering. Both paper variants check stored tool, archive data, width and opacity. Hosted tests now depend on Veritas only to avoid separately linking DocumentModel. No brush tuning, geometry, erase, file format or gesture edits.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Prior simulator console | IN-11 | testBrushReferenceDocuments | Failed | Six carrier mismatches, exit 65. |
+| Windows after cc0c05f | PF-11, IN-11 | D:/Softwares/Python/python.exe Regression/check.py | Passed | Five portable tests, 181 IDs, git diff --check. Both Swift files parsed with ast-grep. PyYAML verified host-only test dependency and retained app model dependency. |
+| Local candidate | IN-11, IN-13, BK-08 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Windows lacks Swift/Xcode. Verify host module imports and absence of duplicate class warnings, all four tests, Release and physical Pen vs Monoline reload on both papers and both panes. |
+
+Rollback this candidate's display helper and hosted test changes together against cc0c05f. If module discovery fails, check test import paths before reintroducing a second linked product.
+
 ### Pencil-Kit-switch · CI diagnostic capture · local after 5323502
 
 PF-11 new. CircleCI log for 5323502 (Xcode 26.6) ends at successful XcodeGen 2.49.1, before simulator output. The portable and simulator steps bypassed both CI log files. Both now append stdout and stderr under named steps with pipefail. Keep PF-09 Release and CH-13 simulator gates intact. No runtime changes.

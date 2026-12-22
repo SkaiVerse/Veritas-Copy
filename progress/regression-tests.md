@@ -258,6 +258,8 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 
 ## Incident history
 
+IN-11, IN-13, BK-08, PF-11 — Simulator output following 5323502 showed six Monoline failures at CanvasRenderingTests.swift line 52. A raw PKDrawing round trip returned pen while the original brush was monoline. Comparing a raw carrier to the displayed tool conflated two different checks. Compare the archive with an independent PencilKit round trip, require Veritas tool identity and native data after JSON reload, and verify the restored brush, width and opacity against the original on both papers. Check for duplicate DocumentModel classes in hosted tests. Confirm on CI and by reopening real Pen and Monoline marks.
+
 Build 182 reopens FL-10, FL-11 and CH-04 alongside CH-13. One cut ellipse became two strokes. Selecting one and compressing it revealed a faint arc and broken-looking edges at high zoom. The affine wrapper in e9e16da alone did not prevent undersampling. Test the axis-filtered selection and masked zoom refresh against the same recording, including the 34–46 s sequence. Physical confirmation outstanding.
 
 Keep evidence distinct from hypotheses. Detailed earlier investigations remain in the [handover](handover.md). Earlier fixes are historical, not proof on this build.

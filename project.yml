@@ -88,5 +88,3 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.veritas.notes.regression
     dependencies:
       - target: Veritas
-      - package: VeritasKit
-        product: DocumentModel

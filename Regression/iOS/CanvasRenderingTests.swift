@@ -46,12 +46,9 @@ final class CanvasRenderingTests: XCTestCase {
                     let stroke = mark(kind, x: CGFloat(column * 160 + 60), y: y, width: width, force: force)
                     let template = InkStroke(tool: kind, baseWidth: Double(width), segments: [])
                     let ink = try XCTUnwrap(PencilKitStrokeBridge.convert(stroke, viewport: .init(), template: template))
-                    let data = try XCTUnwrap(ink.nativeInk?.data)
-                    let drawing = try PKDrawing(data: data)
-                    let saved = try XCTUnwrap(drawing.strokes.first)
-                    XCTAssertEqual(saved.ink.inkType, type)
-                    XCTAssertEqual(saved.path[5].size.width, width, accuracy: 0.01)
-                    XCTAssertEqual(saved.path[5].opacity, stroke.path[5].opacity, accuracy: 0.01)
+                    XCTAssertEqual(ink.tool, kind)
+                    XCTAssertEqual(stroke.ink.inkType, type)
+                    XCTAssertNotNil(ink.nativeInk)
                     fixture.strokes.append(ink)
                     marks.append(stroke)
                 }
@@ -64,6 +61,23 @@ final class CanvasRenderingTests: XCTestCase {
             let bytes = try JSONEncoder().encode(fixture)
             let restored = try JSONDecoder().decode(VeritasDocument.self, from: bytes)
             XCTAssertEqual(restored.strokes.map(\.nativeInk), fixture.strokes.map(\.nativeInk))
+            XCTAssertEqual(restored.strokes.map(\.tool), fixture.strokes.map(\.tool))
+            XCTAssertEqual(restored.strokes.count, marks.count)
+            for (ink, original) in zip(restored.strokes, marks) {
+                let drawing = try PKDrawing(data: XCTUnwrap(ink.nativeInk?.data))
+                XCTAssertEqual(drawing.strokes.count, 1)
+                var saved = try XCTUnwrap(drawing.strokes.first)
+                // Compare raw archives to the OS's own round trip, then verify
+                // the actual displayed tool against the unarchived source.
+                let control = try PKDrawing(data: PKDrawing(strokes: [original]).dataRepresentation())
+                let carrier = try XCTUnwrap(control.strokes.first)
+                XCTAssertEqual(saved.ink.inkType, carrier.ink.inkType)
+                PencilKitDisplay.restoreBrush(&saved, tool: ink.tool, displayColor: ink.color)
+                XCTAssertEqual(saved.ink.inkType, original.ink.inkType)
+                let sample = try XCTUnwrap(saved.path.dropFirst(5).first)
+                XCTAssertEqual(sample.size.width, original.path[5].size.width, accuracy: 0.01)
+                XCTAssertEqual(sample.opacity, original.path[5].opacity, accuracy: 0.01)
+            }
             keep(bytes, name: "\(paper.rawValue).veritas.json", type: "public.json")
         }
         let page = CGRect(x: 0, y: 0, width: 540, height: 720)

@@ -64,6 +64,16 @@ final class PencilKitDisplay {
                      tool: s.tool, movesWithLasso: selected && separateLasso)
     }
 
+    // The document distinguishes Apple Pen and Monoline even when PencilKit
+    // decodes both archive carriers as .pen.
+    static func restoreBrush(_ stroke: inout PKStroke, tool: InkToolKind, displayColor: ColorRGBA) {
+        let type = PencilKitStrokeBridge.inkType(tool)
+        let color = PencilKitStrokeBridge.color(displayColor)
+        if stroke.ink.inkType != type || !stroke.ink.color.isEqual(color) {
+            stroke.ink = PKInk(type, color: color)
+        }
+    }
+
     private func render(_ item: Entry) -> PKStroke? {
         var stroke: PKStroke
         if let cached = decoded[item.id], cached.0 == item.payload.data {
@@ -75,11 +85,7 @@ final class PencilKitDisplay {
             decoded[item.id] = (item.payload.data, original)
         }
         stroke.transform = stroke.transform.concatenating(item.transform)
-        let type = PencilKitStrokeBridge.inkType(item.tool)
-        let color = PencilKitStrokeBridge.color(item.color)
-        if stroke.ink.inkType != type || !stroke.ink.color.isEqual(color) {
-            stroke.ink = PKInk(type, color: color)
-        }
+        Self.restoreBrush(&stroke, tool: item.tool, displayColor: item.color)
         if item.width != item.payload.width && item.payload.width > 0 {
             let factor = CGFloat(item.width / item.payload.width)
             let points = stroke.path.map { point in
