@@ -22,7 +22,12 @@ final class PencilKitDisplay {
     // A live pen batch or in-progress whole erase can differ from the
     // installed document layer even when the stroke IDs are unchanged.
     private var previewMatchesEntries = false
-    func invalidatePreview() { previewMatchesEntries = false }
+    private(set) var liveCount = 0
+    func invalidatePreview() {
+        previewMatchesEntries = false
+        liveCount = 0
+    }
+
     private var nextEraseKey: TimeInterval = 1
     func isPastProjection(_ date: Date, firstCurrent: Date?) -> Bool {
         let value = date.timeIntervalSinceReferenceDate
@@ -83,13 +88,26 @@ final class PencilKitDisplay {
     /// Register a live stroke already on the PKCanvasView. No redraw on lift.
     func adopted(_ s: InkStroke, renderer: MetalInkRenderer) {
         guard let item = entry(s, renderer: renderer) else { return }
-        invalidatePreview()
+        previewMatchesEntries = false
+        liveCount += 1
         entries.append(item)
         ids.insert(s.id)
     }
 
+    // The pen may have prefetched strokes outside the eraser's viewport.
+    // Ignore omissions only if they still exist outside the visible rect.
+    private func matchesVisibleBatch(_ next: [Entry], index: SpatialStrokeIndex?, visible: RectD) -> Bool {
+        guard let index, liveCount > 0, next.count < entries.count else { return false }
+        let visibleIDs = Set(next.map { $0.id })
+        guard entries.suffix(liveCount).allSatisfy({ visibleIDs.contains($0.id) }) else { return false }
+        for old in entries where !visibleIDs.contains(old.id) {
+            guard let stroke = index.stroke(for: old.id), !stroke.bounds.intersects(visible) else { return false }
+        }
+        return entries.lazy.filter { visibleIDs.contains($0.id) }.elementsEqual(next)
+    }
+
     func drawingIfChanged(_ strokes: [InkStroke], renderer: MetalInkRenderer, force: Bool,
-                          erasing: Bool) -> (base: PKDrawing?, selection: PKDrawing?,
+                          erasing: Bool, heldIndex: SpatialStrokeIndex?, visible: RectD) -> (base: PKDrawing?, selection: PKDrawing?,
                                              eraseInput: PKDrawing?, installPreview: Bool)? {
         var next = strokes.compactMap { entry($0, renderer: renderer) }
         if next.contains(where: { $0.tool == .highlighter }) {
@@ -99,7 +117,12 @@ final class PencilKitDisplay {
         }
         let unchanged = next == entries
         guard force || !unchanged else { return nil }
-        let installPreview = !unchanged || !previewMatchesEntries
+        // The original view already displays exactly these paths. Prepare
+        // editable copies as usual without also drawing them into the bitmap.
+        // The preview alone stays invalid until the held view is retired.
+        let keepLive = erasing && heldIndex != nil &&
+            (unchanged || matchesVisibleBatch(next, index: heldIndex, visible: visible))
+        let installPreview = !keepLive && (!unchanged || !previewMatchesEntries)
         var eraseInput: [PKStroke] = []
         if !installPreview && !erasing { return (nil, nil, nil, false) }
         let reuseBase = previewMatchesEntries && !force && separateLasso && !erasing &&
@@ -134,7 +157,8 @@ final class PencilKitDisplay {
             else { drawing.append(stroke) }
         }
         decoded = decoded.filter { ids.contains($0.key) }
-        previewMatchesEntries = true
+        previewMatchesEntries = !keepLive
+        liveCount = 0
         return (reuseBase || !installPreview ? nil : PKDrawing(strokes: drawing),
                 selection.isEmpty ? nil : PKDrawing(strokes: selection),
                 erasing ? PKDrawing(strokes: eraseInput) : nil, installPreview)

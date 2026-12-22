@@ -1928,7 +1928,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     func tiltAdjustedEraserRadius(baseRadius: Double, altitude: Double) -> Double {
-        NativeEraserSize.radius(manual: baseRadius, tilt: eraserTiltToSize && eraserMode == .partial,
+        NativeEraserSize.radius(manual: baseRadius, tilt: eraserTiltToSize,
                                 altitude: altitude)
     }
 

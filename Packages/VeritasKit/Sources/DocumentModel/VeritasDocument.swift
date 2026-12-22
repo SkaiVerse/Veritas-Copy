@@ -691,6 +691,9 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         /// View scale at which PencilKit generated this nib. Older profiles
         /// were authored directly in document coordinates.
         public var referenceZoom: Double?
+        /// New held shapes use the selected point size directly. Older shapes
+        /// and compass references retain their sampled width profiles.
+        public var literalNib: Bool?
         public var profile: [Nib]?
         public var seed: UInt32?
         public var force: Double

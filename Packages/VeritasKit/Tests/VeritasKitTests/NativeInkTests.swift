@@ -5,6 +5,73 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testHeldShallowEllipseKeepsItsTilt() {
+        let angle = Double.pi / 36
+        var points: [Vec2] = []
+        for i in 0...90 {
+            let t = 2 * Double.pi * Double(i) / 90
+            let x = 100 * cos(t), y = 40 * sin(t)
+            points.append(Vec2(x * cos(angle) - y * sin(angle), x * sin(angle) + y * cos(angle)))
+        }
+        guard case .ellipse(_, let rotation)? = HoldToSnapRecognizer.recognize(stroke: stroke(points)) else {
+            return XCTFail("Expected an ellipse")
+        }
+        XCTAssertEqual(rotation, angle, accuracy: 0.02)
+    }
+
+    func testHeldRectanglePreservesDrawnAxes() {
+        let corners = [Vec2(0, 0), Vec2(120, 0), Vec2(120, 60), Vec2(0, 60), Vec2(0, 0)]
+        for angle in [0.0, Double.pi / 6, -Double.pi / 8] {
+            let points = corners.map { p in
+                Vec2(300 + p.x * cos(angle) - p.y * sin(angle),
+                     200 + p.x * sin(angle) + p.y * cos(angle))
+            }
+            guard case .rectangle(let box, let rotation)? = HoldToSnapRecognizer.recognize(stroke: stroke(points)) else {
+                return XCTFail("Expected a rectangle")
+            }
+            XCTAssertEqual(rotation, angle, accuracy: 0.04)
+            XCTAssertEqual(box.width, 120, accuracy: 5)
+            XCTAssertEqual(box.height, 60, accuracy: 5)
+        }
+    }
+
+    func testLiteralNibRoundTripAndLegacyDecode() throws {
+        var nib = ShapeObject.SnappedInk(altitude: 0.6, azimuth: 1.2)
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        let legacy = try encoder.encode(nib)
+        XCTAssertNil(try decoder.decode(ShapeObject.SnappedInk.self, from: legacy).literalNib)
+        nib.literalNib = true
+        XCTAssertEqual(try decoder.decode(ShapeObject.SnappedInk.self, from: encoder.encode(nib)), nib)
+    }
+
+    func testOnlyMatchingStationaryPenBatchSurvivesEraserSwitch() {
+        let eraser = NativeInkPresentation.erasing
+        XCTAssertTrue(eraser.canKeepWritingView(from: .writing, viewportChanged: false,
+                                                committed: 2, published: 2, adopted: 2))
+        XCTAssertFalse(eraser.canKeepWritingView(from: .writing, viewportChanged: true,
+                                                 committed: 2, published: 2, adopted: 2))
+        XCTAssertFalse(eraser.canKeepWritingView(from: .writing, viewportChanged: false,
+                                                 committed: 2, published: 3, adopted: 2))
+        XCTAssertFalse(eraser.canKeepWritingView(from: .writing, viewportChanged: false,
+                                                 committed: 2, published: 2, adopted: 1))
+        for mode in [NativeInkPresentation.document, .writing] {
+            XCTAssertFalse(mode.canKeepWritingView(from: .writing, viewportChanged: false,
+                                                    committed: 2, published: 2, adopted: 2))
+        }
+    }
+
+    func testWholeEraserSweepsBetweenSamplesAndSkipsPreviousHits() {
+        let index = SpatialStrokeIndex()
+        let line = stroke([Vec2(0, 20), Vec2(100, 20)])
+        let other = stroke([Vec2(0, 60), Vec2(100, 60)])
+        index.rebuild(from: [line, other])
+        let a = Vec2(50, 0), b = Vec2(50, 40)
+        XCTAssertEqual(index.wholeEraseHits(from: a, to: b, radius: 3, excluding: []), [line.id])
+        XCTAssertTrue(index.wholeEraseHits(from: a, to: b, radius: 3, excluding: [line.id]).isEmpty)
+        XCTAssertEqual(index.wholeEraseHits(from: b, to: b, radius: 22, excluding: [line.id]), [other.id])
+        XCTAssertNotNil(index.stroke(for: line.id))
+    }
+
     func testNativeStepsAreIndependentOfSavedCustomInput() throws {
         let decoder = JSONDecoder()
         let old = Data(#"{"liveControls":true,"pressure":0.25,"speedWidth":false}"#.utf8)

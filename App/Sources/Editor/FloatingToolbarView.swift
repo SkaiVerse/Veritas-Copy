@@ -1343,15 +1343,13 @@ public struct FloatingToolbarView: View {
 
     private var eraserSubTray: some View {
         adaptiveStack(spacing: 8) {
-            if eraserMode == .partial {
-                if eraserTiltToSize {
-                    Text(isVerticalDock ? "Auto" : "Tilt 3–80 pt")
-                        .font(.caption.monospacedDigit())
-                        .accessibilityLabel("Automatic tilt radius, 3 to 80 points")
-                } else {
-                    widthControl($eraserRadius, range: NativeBrushWidths.eraserRange, label: "Radius")
-                        .id("eraser-radius")
-                }
+            if eraserTiltToSize {
+                Text(isVerticalDock ? "Auto" : "Tilt 3–80 pt")
+                    .font(.caption.monospacedDigit())
+                    .accessibilityLabel("Automatic tilt radius, 3 to 80 points")
+            } else {
+                widthControl($eraserRadius, range: NativeBrushWidths.eraserRange, label: "Radius")
+                    .id("eraser-radius")
             }
 
             if isVerticalDock {

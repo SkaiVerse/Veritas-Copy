@@ -94,6 +94,31 @@ enum PencilKitStrokeBridge {
     static func referenceStroke(_ points: [CGPoint], template: InkStroke,
                                 sample: ShapeObject.SnappedInk, date: Date) -> PKStroke? {
         guard points.count > 1 else { return nil }
+        if sample.literalNib == true {
+            // Generate in document space. Preserve native opacity, texture and
+            // nib proportions without applying a second width or zoom curve.
+            let width = CGFloat(template.baseWidth)
+            guard width.isFinite, width > 0 else { return nil }
+            let source = generatedGeometry(points, template: template, zoom: 1)
+            let controls = points.enumerated().map { index, point -> PKStrokePoint in
+                let fraction = CGFloat(index) / CGFloat(points.count - 1)
+                let nib = source.map { $0.path.interpolatedPoint(at: fraction * CGFloat($0.path.count - 1)) }
+                let ratio: CGFloat
+                if let nib, nib.size.width > 0, nib.size.height > 0 {
+                    ratio = nib.size.height / nib.size.width
+                } else {
+                    ratio = 1
+                }
+                return PKStrokePoint(location: point, timeOffset: Double(index) / 120,
+                    size: CGSize(width: width, height: width * ratio),
+                    opacity: nib?.opacity ?? 1, force: nib?.force ?? CGFloat(sample.force),
+                    azimuth: CGFloat(sample.azimuth), altitude: CGFloat(sample.altitude),
+                    secondaryScale: nib?.secondaryScale ?? 1)
+            }
+            let ink = source?.ink ?? PKInk(inkType(template.tool), color: color(template.color))
+            return PKStroke(ink: ink, path: PKStrokePath(controlPoints: controls, creationDate: date),
+                            transform: .identity, mask: nil, randomSeed: sample.seed ?? 0)
+        }
         let zoom = CGFloat(sample.referenceZoom ?? 1)
         guard zoom.isFinite, zoom > 0 else { return nil }
         let toView = CGAffineTransform(scaleX: zoom, y: zoom)

@@ -49,6 +49,14 @@ public enum NativeInkPresentation: Equatable, Sendable {
 
     public var usesDocumentLayer: Bool { self != .erasing }
 
+    /// A screen-space view is safe only for a published, one-to-one batch
+    /// on the same viewport. Document edits are validated separately.
+    public func canKeepWritingView(from previous: Self, viewportChanged: Bool,
+                                   committed: Int, published: Int, adopted: Int) -> Bool {
+        self == .erasing && previous == .writing && !viewportChanged &&
+            committed > 0 && committed == published && published == adopted
+    }
+
     public func needsInkRefresh(from previous: Self, viewportChanged: Bool, hasLiveInk: Bool) -> Bool {
         if usesDocumentLayer != previous.usesDocumentLayer { return true }
         if self == .erasing { return viewportChanged }

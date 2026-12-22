@@ -6980,10 +6980,11 @@ extension VeritasCanvasPaneView {
                     toolKind: rawStroke.tool
                 )
 
-            case .rectangle(let rect):
+            case .rectangle(let rect, let rotation):
                 shape = ShapeObject(
                     kind: .rectangle,
                     rect: rect,
+                    rotation: rotation,
                     strokeColor: rawStroke.color,
                     fillColor: styleState.shapeFillColor,
                     strokeWidth: rawStroke.baseWidth,
@@ -7010,7 +7011,10 @@ extension VeritasCanvasPaneView {
                 )
             }
             if var shape {
-                shape.snappedInk = inkHistoryLink.canvas?.snappedInk ?? ShapeObject.SnappedInk()
+                var nib = inkHistoryLink.canvas?.snappedInk ?? ShapeObject.SnappedInk()
+                // The shape layer applies its rotation after rendering the nib.
+                if nib.literalNib == true { nib.azimuth -= shape.rotation }
+                shape.snappedInk = nib
                 shape.authoredPaperDark = document.paperColor.isDarkPaper
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &shape,

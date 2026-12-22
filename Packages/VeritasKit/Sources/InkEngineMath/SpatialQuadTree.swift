@@ -159,6 +159,21 @@ public final class SpatialStrokeIndex {
         }
     }
 
+    /// Continuous whole-eraser sweep. A fast drag can cross a narrow line
+    /// even when neither touch sample lands on that line.
+    public func wholeEraseHits(from a: Vec2, to b: Vec2, radius: Double,
+                               excluding: Set<UUID>) -> [UUID] {
+        let box = RectD(x: min(a.x, b.x) - radius, y: min(a.y, b.y) - radius,
+                        width: abs(b.x - a.x) + 2 * radius, height: abs(b.y - a.y) + 2 * radius)
+        return queryIDs(in: box).filter { id in
+            guard !excluding.contains(id), let stroke = strokesById[id] else { return false }
+            return stroke.segments.contains { segment in
+                let padding = max(segment.width0, segment.width1) * 0.45
+                return segmentDistanceToCubic(segment, a, b) <= radius + padding
+            }
+        }
+    }
+
     /// Partial eraser: splits intersecting strokes cleanly using De Casteljau cubic bisection so untouched curve regions stay intact.
     public struct PartialEraseResult: Sendable {
         public var removedStrokeIDs: [UUID]

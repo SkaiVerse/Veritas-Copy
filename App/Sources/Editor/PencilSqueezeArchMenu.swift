@@ -399,7 +399,7 @@ public struct PencilSqueezeArchMenu: View {
         endDeg: Double
     ) -> some View {
         let eraser = activeTool == .eraser
-        let auto = eraser && eraserMode == .partial && eraserTiltToSize
+        let auto = eraser && eraserTiltToSize
         let value = eraser ? $eraserRadius : activeWidthBinding
         let limits = eraser ? NativeBrushWidths.eraserRange : NativeBrushWidths.range(activeTool)
         let start = startDeg + 17

@@ -1,0 +1,89 @@
+# Craft 3.7.3 and Veritas text notes
+
+Feature research only · Pencil-Kit-switch · eb358b1 at review completion · No implementation or dependency changes
+
+## Recommendation
+
+Keep ordinary tables lightweight and make formulas available in every existing Veritas table. Use the same editor commands, calculations and formatted results in text notes, page notes and whiteboards. Build Collections as a second capability for users who need to organize records across notes. A reader recording pages per day needs only a table. A reader filtering hundreds of books by author, status and topic needs a Collection.
+
+## Evidence and boundaries
+
+Read the supplied Craft iOS IPA as an archive without installing or running it. Info.plist identifies Craft 3.7.3, build 2834. The following paths are relative to Payload/Craft.app.
+
+- Craft.Data.API_CraftDataAPI.bundle/table-formula.js contains the calculation, syntax and repair logic. I traced the app's registered functions and parser dispatch. The bundle also contains unrelated mathematical library routines. Their presence alone does not make them user functions.
+- Localization/translations-en.json provides names for table commands, formula suggestions, Collection operations and editor actions. Labels establish intent, not availability in every subscription or on every device.
+- DocumentTemplates contains 86 JSON templates. Reading Tracker.json includes row and column identities and real examples of direct references, running totals and aggregates.
+- Current [Craft table documentation](https://support.craft.do/en/write-and-edit/tables), [Collections documentation](https://support.craft.do/en/organize-and-find/collections) and [block documentation](https://support.craft.do/en/introduction/documents) supplement the package. Current documentation may differ from build 2834. Exact iPad interactions, performance, hidden feature flags, limits and all edge cases require runtime comparison.
+
+## Ordinary tables
+
+| Capability | Evidence | Implementation in Veritas |
+|---|---|---|
+| Create | Craft documents an insert menu, /table and dimension shortcuts through 9 by 9. This is a shortcut limit. | Extend the existing slash menu with /3x4 for three rows and four columns. Offer a size picker on canvas. Keep the existing default insertion action. |
+| Structure | Package labels cover insertion on either side, removal, movement of rows and columns, resetting column size and separate header row and column switches. | Move content, formatting and identities together. Support individual column widths. Reuse range selection to insert or remove several rows. Preserve anchored, wrapped, rotated and locked tables. |
+| Selection | Package has cell, range, row and column actions. Documentation describes selecting the table as a block. | Separate editing a value, selecting cells and moving the table. Let the first tap select, a further edit action enter text, and formula mode pick references. Preserve existing noncontiguous selections. |
+| Formatting | Plain text, number, percentage, currency, currency identifier and decimal precision are in the formatter. Package labels include alternating rows, fill, text color, text style, clearing contents and resetting styling. | Apply options to a selection. Keep computed values numeric. Recalculate alternating bands by visible position after sorting. Reset appearance without deleting data, and clear contents without deleting format. |
+| Sorting | Craft documents ascending and descending whole-row sorts, fixed top headers, numeric order, alphabetical text, blanks last and preserved references. | Use typed evaluated values and a stable tie break. Apply one row permutation and one undo entry. Preview mixed data and protect totals explicitly. A fixed header during sorting does not prove sticky scrolling. |
+| Navigation | Craft documents Tab, Shift-Tab, Enter, edge jumps and boundary growth for desktop. Exact iPad hardware-keyboard behavior is unverified. | Preserve Veritas navigation, add Command-arrow and optional growth at the edge. Guard against growth in locked tables and overflow on bounded paper. |
+| Interchange | Craft describes spreadsheet clipboard use. | Support TSV for other apps, plus an internal typed selection carrying formulas and formatting. Offer Copy Values. Reuse existing range and clipboard operations. |
+
+I did not establish merged cells, frozen panes, arbitrary Excel functions, named ranges, cross-note calculations or pivot tables in the supplied ordinary table implementation. Independent row heights and fit-to-content would be useful Veritas additions. Do not infer a numeric maximum from translated row and column limit placeholders.
+
+## Formula behavior
+
+The package exposes evaluateTable, parseSyntax and fixExpression. The evaluator consumes cells, a separate format grid and header flags. Each cell returns a raw result, formatted result and error state. Formula input begins with an equals sign. Craft documents live recalculation after dependencies change. The bundled logic caches intermediate results within a calculation pass.
+
+| Family | Verified names | Example |
+|---|---|---|
+| Totals | SUM, PRODUCT | =SUM(B2:B8) or =PRODUCT(B2,C2) |
+| Counts | COUNT, COUNTA | =COUNT(B2:B8) counts numbers. =COUNTA(A2:A8) includes nonempty text. |
+| Distribution | MIN, MAX, AVERAGE, MEDIAN, MODE | =MEDIAN(B2:B8) |
+| Numeric | ABS, SIGN, INT, ROUND | =ROUND(AVERAGE(B2:B8),2) |
+| Directional range variables | ABOVE, BELOW, LEFT, RIGHT | =SUM(ABOVE) or =AVERAGE(LEFT) |
+| Constant accessors | E, PI, LN2, LN10, LOG2E, LOG10E, SQRT1_2, SQRT2 | =PI()*B2^2 |
+| Boolean literals | TRUE, FALSE | =B2>0 |
+
+ABOVE and LEFT exclude the current cell and skip the leading header on their respective axes when enabled. BELOW and RIGHT continue to the last row or column. Directional variables are used inside functions without extra parentheses. They are especially useful in tables that grow.
+
+The registered operators cover addition, subtraction, multiplication, division, exponentiation, string joining with &, equality, inequality using <>, and ordered comparisons. The engine recognizes individual A1 addresses and rectangular ranges. Absolute row or column markers are rejected on the inspected paths. There is no evidence for IF, SUMIF, VLOOKUP or cross-table syntax in the exposed list. TeX equation blocks are a separate text feature.
+
+Important compatibility details from static inspection
+
+- Arithmetic converts blank strings to zero. Numeric aggregates accept plain signed decimal strings and skip nonnumeric text. COUNTA excludes nulls and empty strings. Do not parse displayed currency symbols as the source value.
+- The registered INT implementation uses floor, so INT(-1.2) should yield -2. The current documentation describes truncation. Compare on device before promising exact parity. MODE selects the lowest tied mode. Test a sample with no repeats separately.
+- The evaluator rounds numeric results to five decimal places before separate display formatting and guards recursive dependency depth at 100. These are implementation choices, distinct from the user-facing precision. For Veritas I recommend keeping full internal precision unless exact compatibility is required. For example, test one third multiplied by three across cells.
+- Syntax analysis identifies functions and references, including unfinished ranges. The repair helper can close parentheses, add missing parentheses and simplify unfinished or redundant ranges. Show an explicit proposed correction before changing the user's expression. Preserve invalid input so it can be corrected.
+- Guard cycles, invalid addresses, divide by zero, unknown names, invalid operands and malformed syntax. Show a short explanation with the failing cell. Verify the exact mapping of error labels in a live comparison.
+
+### First acceptance example
+
+Use the Reading Tracker pattern. Create columns Date, Book, Pages and Running total. In D2 enter =C2 and in D3 enter =C3+D2. Copy down. Put =SUM(ABOVE) below Pages, and place =AVERAGE(C2:C4) outside that column. With 12, 18 and 30 pages, expect running totals 12, 30 and 60, sum 60 and mean 20. Change 18 to 24. Expect 12, 36 and 66, sum 66 and mean 22. Undo once, reopen, and verify both the numbers and editable expressions. Repeat in a canvas table and both split panes.
+
+## Collections are a different feature
+
+Craft ships labels for single and multiple choices, dates, relations, links, filtering, grouping, multiple sorts, hidden fields, saved views and calculation rows. Its documentation describes opening a record as a page and using Table, Gallery and Kanban views. Table conversion is documented for Web and Windows only. Do not assume iPad conversion or automatic conversion of arbitrary formulas.
+
+Summary options in the package include total, populated, unique and empty counts, empty and nonempty percentages, sum, mean, median, minimum, maximum, spread, earliest and latest dates, spans in days or months, and checked or unchecked counts and percentages.
+
+For Veritas, start with a library-local record set and references from notes to saved views. An assignment can appear in a course note and the weekly planner without copying it. Save sort, filters, grouping, field order and visibility per view. Keep record identities stable. Let users choose whether summaries cover visible or all records. Convert a table by previewing inferred field types and offering to keep the original. Preserve formulas in the original if a Collection cannot represent them. Define backup, duplicate-note, deletion and broken-link behavior before sharing records across notes.
+
+## Text-note features worth adding
+
+1. Paragraph links and nested pages. Link a question to one paragraph in lecture notes. Keep the link valid when moving the paragraph. Support grouping a section into a child page and returning to the original reading position.
+2. Block commands. Move several paragraphs together, duplicate, group, ungroup, move to another note or send to a dated note. Use stable paragraph identities alongside existing rich text. Editing one character must not invalidate a link.
+3. Templates inserted at the cursor. Insert a lab report, expense tracker or revision schedule inside an existing note. Generate fresh object IDs and remap internal formula references.
+4. Task scheduling. Extend checklists with reminders, due dates and a cross-note task list that opens the original paragraph. Use local reminders with consent. Keep the task usable when notifications are disabled.
+5. Code snippets and TeX equations. Preserve editable source, add language selection and copy for code, and render equations for reading and PDF export. Keep the existing calculator separate.
+6. Embedded whiteboards. Open a drawing from a paragraph using the existing Veritas canvas and return to the insertion point. Prefer a local reference and a preview over duplicating the drawing.
+7. Explicit page breaks and focus mode. Preserve print boundaries in PDF and allow a distraction-free editing session without changing the saved content.
+
+## Implementation order and safeguards
+
+1. Extend VeritasTableCell and VeritasTableObject in Packages/VeritasKit/Sources/DocumentModel/VeritasDocument.swift. Keep cell.text as the original source. Add optional formula intent, format, precision, currency, column widths, header flags and stable row and column identities. Old cells beginning with = must remain literal until explicitly enabled. Never write recalculated values back over formulas. Decode older files with defaults and preserve existing cell UUIDs.
+2. Build one UIKit-free Swift calculation module in VeritasKit. Parse a restricted grammar into expressions. Never execute cell text as code. Resolve cells by identity, cache a coordinate index instead of scanning all cells per lookup, derive dependencies and recalculate only changed dependents. Bound expression length, reference expansion and work. Evaluate immutable snapshots off the main thread. Discard stale results by document, table and revision. Never recalculate on every pan or zoom frame.
+3. Centralize structural commands. For a move or sort follow existing referenced cells. For a copied formula offset relative references. On insertion inside a range expand it. On deletion shrink ranges or show a reference error when the target disappears. Recompute directional references from their new positions. Test moving part of a range and running totals before enabling arbitrary sorts. Record changes in the existing undo timelines, including reference updates.
+4. Share the editor and layout calculations across App/Sources/Editor/TextDocumentEditorView.swift, TableCellTextEditorView.swift and App/Sources/Tools/CanvasTablesAndMindMapViews.swift. Use cumulative column edges for placement, selection, hit testing, resizing, rotated canvas input and export. Show source during editing and results otherwise. Add function suggestions with argument help, tap or drag to insert references, highlighted dependencies, a live result preview, cancel and commit. Keep each pane's draft selection independent.
+5. Update PDFAndExportManager, previews, reading, search, copy and accessibility together. PDF and Markdown should show formatted values by default. Include an explicit source-copy option. Find can search source and values, but replace must never overwrite derived results. Keep formulas editable in backups. XLSXParser currently prefers cached values when present. Retain both source and cached value for import, mark unsupported formulas explicitly and never silently substitute zero. Importing external text should not implicitly activate formulas.
+6. Test legacy notes, restore, clipboard round trips, negative rounding, headers, sparse selections, pasted formulas, cycles, large dependency chains, sorting, deleted references, font scaling and page boundaries. Verify Tab and Enter with hardware keyboards, pencil and finger selection, text wrapping, split-pane undo chronology, whiteboard zoom, and portrait and landscape reading and PDF output. Add Collections only after these checks pass.
+
+No code was edited, no app was executed, and no device or build tests were performed. Implement independently in Swift. The supplied bundle is evidence for behavior, not a dependency.

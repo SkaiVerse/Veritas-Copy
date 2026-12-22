@@ -1644,7 +1644,7 @@ public enum HoldToSnapRecognizer {
         case arrow(start: Vec2, end: Vec2, controlPoint: Vec2?)
         case circle(center: Vec2, radius: Double)
         case ellipse(rect: RectD, rotation: Double)
-        case rectangle(rect: RectD)
+        case rectangle(rect: RectD, rotation: Double)
         case triangle(vertices: [Vec2])
     }
 
@@ -1704,9 +1704,29 @@ public enum HoldToSnapRecognizer {
             }
         }
 
+        // All four sides describe the same orientation modulo a quarter turn.
+        // Fit in that frame instead of stretching a rotated box to its AABB.
+        func orientedRectangle(_ corners: [Vec2]) -> RecognizedShape {
+            var x = 0.0, y = 0.0
+            for i in corners.indices {
+                let edge = corners[(i + 1) % corners.count] - corners[i]
+                let angle = 4 * atan2(edge.y, edge.x)
+                let length = hypot(edge.x, edge.y)
+                x += length * cos(angle)
+                y += length * sin(angle)
+            }
+            let angle = atan2(y, x) / 4
+            let c = cos(angle), s = sin(angle)
+            let box = RectD.bounding(points: loop.map { Vec2(c * $0.x + s * $0.y, c * $0.y - s * $0.x) })
+            let u = box.x + box.width / 2, v = box.y + box.height / 2
+            let rect = RectD(x: c * u - s * v - box.width / 2, y: s * u + c * v - box.height / 2,
+                             width: box.width, height: box.height)
+            return .rectangle(rect: rect, rotation: angle)
+        }
+
         // Check Rectangle/Quad vs Ellipse when quad fits tightly (avoid forcing tilted ovals into rectangles)
-        if let qErr = quadErr, qErr <= min(0.075, ellipseFit.meanError * 0.85) {
-            return .rectangle(rect: bounds)
+        if let quad = quadCandidate, let qErr = quadErr, qErr <= min(0.075, ellipseFit.meanError * 0.85) {
+            return orientedRectangle(quad)
         }
 
         // Ellipse / Circle snap
@@ -1725,8 +1745,8 @@ public enum HoldToSnapRecognizer {
             }
         }
 
-        if let qErr = quadErr, qErr < 0.14 {
-            return .rectangle(rect: bounds)
+        if let quad = quadCandidate, let qErr = quadErr, qErr < 0.14 {
+            return orientedRectangle(quad)
         }
         return nil
     }
@@ -1795,10 +1815,9 @@ public enum HoldToSnapRecognizer {
             ixy += dx * dy
         }
         var rot = 0.5 * atan2(2.0 * ixy, ixx - iyy)
-        // Normalize angle cleanly to [-pi/4, pi/4]; snap near-horizontal/vertical ellipses to crisp axis-aligned geometry
+        // Swapping the axes preserves the fitted angle, including shallow tilts.
         while rot > .pi * 0.25 { rot -= .pi * 0.5 }
         while rot < -.pi * 0.25 { rot += .pi * 0.5 }
-        if abs(rot) < 0.14 { rot = 0.0 }
 
         let c = cos(rot)
         let s = sin(rot)
