@@ -4299,6 +4299,11 @@ extension VeritasCanvasPaneView {
             }
         )
         if mode == .partial {
+            // A move/resize may still have a short-lived presentation copy.
+            // Once a new cut exists, only the document owns this shape.
+            for id in touchedShapeIDs where lassoCommittedShapeOverrides[id] != nil {
+                lassoCommittedShapeOverrides.removeValue(forKey: id)
+            }
             eraseGesturePartialShapeIDs.formUnion(touchedShapeIDs)
         }
         if mutated || didTouch {

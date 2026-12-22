@@ -2,6 +2,27 @@
 
 ## Resume here
 
+The next iPad test combines the two entries below in one commit on Pencil-Kit-switch based on bb86767. The local status notes describe work before packaging. For a full rollback revert the combined commit. Device verification remains pending.
+
+### Pencil-Kit-switch · missing edge handles on reselection · local follow-up to bb86767
+
+IMG_0604 shows eight handles on creation. IMG_0605 shows only the four corners at 217% after reselection. The unified lasso box previously only supplied corners. VeritasCanvasPaneView now also requests the four midpoint entries of shapeResizeHandles for a single unlocked nonconnector shape outside label editing. These use pane-local coordinates, the existing direct resize math, constraints, undo and mask handling. The corner and rotation gestures stay separate. Edge drags temporarily disable chain button hits. On release or gesture cancellation the selection bounds are refreshed. Group selection and connector editing retain their existing controls.
+
+The prior build 177 follow-up remains in the working tree. Swift syntax parsing and diff checks passed. A separate numerical check read the eight handle definitions, verified the four edge flags, and checked 288 direction combinations including 217% zoom. No iPad or Xcode test available. Next check each midpoint by finger and Pencil after deselect/reselect, including a rotated partially erased shape, undo/redo, Shift, chain taps and both split panes. For rollback undo only the edgesOnly, finishReselectedShapeResize and related hit-testing edits in VeritasCanvasPaneView. Preserve the earlier local flicker work.
+
+
+### Pencil-Kit-switch · build 177 rotation and resize follow-up · based on bb86767
+
+The branch started clean on Change 6. These edits are local. The latest report is from iPad17,1 on OS 27.0.1, generated 2026-12-22 11:24:47 UTC. One seamless note opened with 2 pages and 65 strokes. The primary pane logged 15–28 evaluations per second with one item selected at 149.24% zoom during the final sequence. Only one InkCanvasView creation was logged. These counts measure view updates, not GPU frames. No new recording in this pass. The user still saw flicker on build 177.
+
+- VeritasCanvasPaneView now uses liveShapeTransform for an unlocked single nonconnector lasso selection. Rotation and both resize paths bypass per-tick staged document writes, arrow synchronization and mask rebuilding. The normal and cancellation finish hooks converge on finishLassoGeometry, which reads current masks, applies the final pose and updates attached arrows once. Existing undo, save, page and Shift handling remain. Mixed groups and connectors retain staged editing. Chain controls stay mounted during direct shape transformations.
+- shapePresentation uses a padded local canvas, including when the source crosses a pane edge. Its unrotated content includes the eraser mask. The outer transform maps the source center to the target center with local scale and rotation. Both z-order passes use the pane viewport. PaperTemplateRenderer excludes shapes from the shared exact-ink-depth pass when each already has its own layer. VeritasCanvasPaneActions drops the affected cached shape as soon as partial erasing records a new mask.
+- Limits to verify on hardware include a potential change in apparent nib width or label size at lift after a large resize because preview scales the whole shape and final rendering uses normal stroke and font sizes. A nonuniform resize still uses the existing scalar radius rule at commit. Sources larger than 4096 points on one side or 4 million square points use the normal viewport renderer to bound allocation. No changes to the PencilKit stroke pipeline, stored format or other tools.
+- Checks on Windows passed ast-grep Swift parsing for all three edited sources and git diff --check. An independent numerical comparison of preview and committed point positions covered 6480 combinations of scale, rotation, pan and zoom, including the reported zoom. Maximum error below 1e-8 screen points. This checks geometry only. No Xcode, Swift build, XCTest, frame capture or on-device verification available here.
+- Next run macOS CI and repeat fast turns and corner resizes at 149.24%, including partly offscreen, directly selected, tap-selected, masked, labeled and chained shapes. Immediately erase, move, rotate, undo/redo and reopen. Check both ink depths, light/dark paper, PDFs, single pane, both split panes, and both Reading Mode orientations. Check very large shapes separately. If flicker persists, capture the affected layer with Instruments and compare the actual frame to the transform before and after tool-up.
+- Rollback only this follow-up diff in VeritasCanvasPaneView.swift, VeritasCanvasPaneActions.swift and PaperTemplateRenderer.swift against bb86767, preserving any later work. Keep the exact-depth caller and renderer option together.
+
+
 ### Pencil-Kit-switch · build 176 recording review · local changes from b8ac266
 
 Working tree was clean on entry. The following edits are local and have not been installed on the iPad. Reviewed the 22 Dec diagnostics and all four new recordings. Repeated pane, toolbar and editor render warnings are present. Frame drops and their exact cost need device profiling. No change to storage, freehand brush generation, eraser input, or the backup format.

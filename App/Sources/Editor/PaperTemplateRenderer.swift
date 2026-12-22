@@ -40,6 +40,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
         return lhs.onlyItemID == rhs.onlyItemID
             && lhs.filterElementsAboveInk == rhs.filterElementsAboveInk
             && lhs.filterExactZOrder == rhs.filterExactZOrder
+            && lhs.includeShapes == rhs.includeShapes
             && lhs.includePattern == rhs.includePattern
             && lhs.includeElements == rhs.includeElements
             && lhs.includeSearchHighlight == rhs.includeSearchHighlight
@@ -92,6 +93,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
     public let includeSearchHighlight: Bool
     public let onlyItemID: UUID?
     public let filterExactZOrder: Double?
+    private let includeShapes: Bool
     public let editingShapeLabelID: UUID?
     public let connectorOverrides: CanvasConnectorLiveOverrides?
 
@@ -122,6 +124,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
         includeSearchHighlight: Bool = true,
         onlyItemID: UUID? = nil,
         filterExactZOrder: Double? = nil,
+        includeShapes: Bool = true,
         editingShapeLabelID: UUID? = nil,
         connectorOverrides: CanvasConnectorLiveOverrides? = nil
     ) {
@@ -151,6 +154,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
         self.includeSearchHighlight = includeSearchHighlight
         self.onlyItemID = onlyItemID
         self.filterExactZOrder = filterExactZOrder
+        self.includeShapes = includeShapes
         self.editingShapeLabelID = editingShapeLabelID
         self.connectorOverrides = connectorOverrides
     }
@@ -671,7 +675,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
             }
             items.append(.sticker(st))
         }
-        for sh in document.shapes {
+        for sh in document.shapes where includeShapes {
             if let only = onlyItemID {
                 if sh.id != only { continue }
             } else if let exactZ = filterExactZOrder {

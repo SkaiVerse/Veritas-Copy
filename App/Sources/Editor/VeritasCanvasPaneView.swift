@@ -1013,6 +1013,9 @@ struct VeritasCanvasPaneView: View {
                         guard !isElementResizeDragActive else { return }
                         if shapeRotateStartAngle != nil, let pending = liveShapeTransform {
                             commitDirectShapeTransform(shapeID: pending.id)
+                        } else if shapeDragStartRect != nil, selectedShapeID == nil,
+                                  let pending = liveShapeTransform, lassoSelectedShapeIDs.contains(pending.id) {
+                            finishReselectedShapeResize(pending.id)
                         }
                         if arrowDragStart != nil, let pending = liveArrowTransform {
                             commitDirectArrowTransform(shapeID: pending.id)
@@ -2778,46 +2781,37 @@ struct VeritasCanvasPaneView: View {
         viewport.visibleCanvasRect(viewSize: containerSize).insetBy(dx: -240, dy: -240)
     }
 
-    // Use the same unrotated source and absolute angle before, during and
-    // after a turn. Switching between a rotated bitmap and an identity layer
-    // at finger-up can show the old orientation for a frame.
+    // Keep the source independent of the pointer. Draw ink, fill, label and
+    // eraser cuts together in local coordinates, including offscreen edges.
+    // Only the outer matrix changes while a single shape is manipulated.
     private func shapePresentation(_ shape: ShapeObject) -> (
         source: (id: UUID, rect: RectD, rotation: Double)?,
-        rotation: CGAffineTransform, translation: Vec2?
+        viewport: CanvasViewportTransform, size: CGSize?, transform: CGAffineTransform
     ) {
         let live = liveShapeTransform.flatMap { $0.id == shape.id ? $0 : nil }
-        guard !shape.isConnectorLike else { return (live, .identity, nil) }
-        let rect = live?.rect ?? shape.rect
-        let angle = live?.rotation ?? shape.rotation
-        let sameSize = abs(rect.width - shape.rect.width) < 1e-4 &&
-            abs(rect.height - shape.rect.height) < 1e-4
-        let delta = live.map { Vec2($0.rect.x - shape.rect.x, $0.rect.y - shape.rect.y) }
-        if sameSize, shape.snappedInk != nil {
-            let visible = viewport.visibleCanvasRect(viewSize: containerSize)
-            let source = shape.rect.insetBy(dx: -shape.strokeWidth, dy: -shape.strokeWidth)
-            if visible.contains(Vec2(source.x, source.y)),
-               visible.contains(Vec2(source.maxX, source.maxY)) {
-                let center = viewport.canvasToView(Vec2(shape.rect.midX, shape.rect.midY))
-                let transform = CGAffineTransform(translationX: center.x, y: center.y)
-                    .rotated(by: CGFloat(angle))
-                    .translatedBy(x: -center.x, y: -center.y)
-                return ((shape.id, shape.rect, 0), transform, delta)
-            }
+        let base = shape.rect
+        guard !shape.isConnectorLike, base.width > 0, base.height > 0 else {
+            return (live, viewport, nil, .identity)
         }
-        // Clipped sources need a complete redraw to reveal offscreen ink.
-        if sameSize && abs(angle - shape.rotation) < 1e-4 { return (nil, .identity, delta) }
-        return (live, .identity, nil)
-    }
-
-    // Both z-order passes must agree. A single shape rotation changes the
-    // staged document every frame. Only attached connectors and shapes
-    // without a complete local rotation source need to render that copy.
-    private func usesOriginalShapeCanvas(_ shape: ShapeObject, hasSource: Bool) -> Bool {
-        guard let snapshot = lassoRotateSnapshot, snapshot.shapes.count == 1,
-              let rotating = snapshot.shapes.first, !shape.isConnectorLike else { return false }
-        if rotating.id != shape.id { return true }
-        return hasSource && shape.snappedInk != nil && liveShapeTransform == nil &&
-            currentLassoSelectionSets.count == 1
+        let target = live?.rect ?? base
+        let angle = live?.rotation ?? shape.rotation
+        let zoom = viewport.zoom
+        let pad = ceil(max(0, CGFloat(shape.strokeWidth)) * zoom * 2) + 2
+        let size = CGSize(width: ceil(CGFloat(base.width) * zoom) + pad * 2,
+                          height: ceil(CGFloat(base.height) * zoom) + pad * 2)
+        // Never allocate a document-sized layer for a huge whiteboard shape.
+        guard size.width <= 4096, size.height <= 4096, size.width * size.height <= 4_000_000 else {
+            return (live, viewport, nil, .identity)
+        }
+        var local = viewport
+        local.offset = CGPoint(x: pad - CGFloat(base.x) * zoom, y: pad - CGFloat(base.y) * zoom)
+        let center = viewport.canvasToView(Vec2(target.midX, target.midY))
+        let pivot = local.canvasToView(Vec2(base.midX, base.midY))
+        let matrix = CGAffineTransform(translationX: center.x, y: center.y)
+            .rotated(by: CGFloat(angle))
+            .scaledBy(x: CGFloat(target.width / base.width), y: CGFloat(target.height / base.height))
+            .translatedBy(x: -pivot.x, y: -pivot.y)
+        return ((shape.id, base, 0), local, size, matrix)
     }
 
     var belowInkElementsLayer: some View {
@@ -2832,7 +2826,7 @@ struct VeritasCanvasPaneView: View {
         let shiftedImages = shiftedImageIDsForLayers
         let activeElementDelta = elementDragDelta
         let visibleShapes = renderDoc.shapes.filter { sh in
-            guard sh.zOrder < inkZ else { return false }
+            guard sh.zOrder <= inkZ else { return false }
             if sh.id == selectedShapeID || sh.id == editingShapeLabelID || sh.id == liveShapeTransform?.id ||
                 sh.id == liveArrowTransform?.id || sh.id == liveOrthogonalRoute?.id || lassoShiftedShapes.contains(sh.id) || sh.isConnectorLike {
                 return true
@@ -2853,22 +2847,20 @@ struct VeritasCanvasPaneView: View {
             }
             return visRect.intersects(st.rect.rotatedBounds(by: st.rotation))
         }
-        let hasExactInkZItems = renderDoc.shapes.contains { abs($0.zOrder - inkZ) <= 0.001 }
-            || renderDoc.images.contains { abs($0.zOrder - inkZ) <= 0.001 }
+        let hasExactInkZItems = renderDoc.images.contains { abs($0.zOrder - inkZ) <= 0.001 }
             || renderDoc.stickers.contains { abs($0.zOrder - inkZ) <= 0.001 }
 
         return ZStack(alignment: .topLeading) {
             ForEach(visibleShapes, id: \.id) { sh in
                 let committedSh = lassoCommittedShapeOverrides[sh.id] ?? sh
                 let presentation = shapePresentation(committedSh)
-                let fixedSource = usesOriginalShapeCanvas(sh, hasSource: presentation.source != nil)
                 let isPureLassoMove = !sh.isConnectorLike && liveShapeTransform?.id != sh.id
                     && lassoCommittedShapeOverrides[sh.id] == nil && lassoShiftedShapes.contains(sh.id) && !sh.isLocked
-                let gpuDelta = presentation.translation ?? (isPureLassoMove ? activeElementDelta : Vec2.zero)
+                let gpuDelta = isPureLassoMove ? activeElementDelta : Vec2.zero
                 PaperCanvasUnderlayView(
-                    document: fixedSource ? document : renderDoc,
+                    document: renderDoc,
                     palette: palette,
-                    viewport: viewport,
+                    viewport: presentation.viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
                     highlightedHitRect: nil,
                     assetDirectory: assetDirectory,
@@ -2890,7 +2882,9 @@ struct VeritasCanvasPaneView: View {
                     connectorOverrides: sh.isConnectorLike ? activeConnectorOverrides : nil
                 )
                 .equatable()
-                .transformEffect(presentation.rotation)
+                .frame(width: presentation.size?.width, height: presentation.size?.height)
+                .transformEffect(presentation.transform)
+                .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .transaction { $0.disablesAnimations = true; $0.animation = nil }
                 .zIndex(sh.zOrder)
@@ -3000,6 +2994,7 @@ struct VeritasCanvasPaneView: View {
                     includePattern: false,
                     includeElements: true,
                     filterExactZOrder: inkZ,
+                    includeShapes: false,
                     editingShapeLabelID: editingShapeLabelID,
                     connectorOverrides: activeConnectorOverrides
                 )
@@ -3050,14 +3045,13 @@ struct VeritasCanvasPaneView: View {
             ForEach(visibleShapes, id: \.id) { sh in
                 let committedSh = lassoCommittedShapeOverrides[sh.id] ?? sh
                 let presentation = shapePresentation(committedSh)
-                let fixedSource = usesOriginalShapeCanvas(sh, hasSource: presentation.source != nil)
                 let isPureLassoMove = !sh.isConnectorLike && liveShapeTransform?.id != sh.id
                     && lassoCommittedShapeOverrides[sh.id] == nil && lassoShiftedShapes.contains(sh.id) && !sh.isLocked
-                let gpuDelta = presentation.translation ?? (isPureLassoMove ? activeElementDelta : Vec2.zero)
+                let gpuDelta = isPureLassoMove ? activeElementDelta : Vec2.zero
                 PaperCanvasUnderlayView(
-                    document: fixedSource ? document : renderDoc,
+                    document: renderDoc,
                     palette: palette,
-                    viewport: viewport,
+                    viewport: presentation.viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
                     highlightedHitRect: nil,
                     assetDirectory: assetDirectory,
@@ -3079,7 +3073,9 @@ struct VeritasCanvasPaneView: View {
                     connectorOverrides: sh.isConnectorLike ? activeConnectorOverrides : nil
                 )
                 .equatable()
-                .transformEffect(presentation.rotation)
+                .frame(width: presentation.size?.width, height: presentation.size?.height)
+                .transformEffect(presentation.transform)
+                .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                 .offset(x: CGFloat(gpuDelta.x) * viewport.zoom, y: CGFloat(gpuDelta.y) * viewport.zoom)
                 .transaction { $0.disablesAnimations = true; $0.animation = nil }
                 .zIndex(sh.zOrder)
@@ -4190,8 +4186,9 @@ struct VeritasCanvasPaneView: View {
                                         .allowsHitTesting(false)
                                 } else {
                                     shapeResizeHandles(shape: shape, width: w, height: h)
-                                    if editingShapeLabelID != shapeID && shapeDragStartRect == nil && !VeritasFingerModifierTracker.shared.isActivelyResizingElement {
+                                    if editingShapeLabelID != shapeID {
                                         shapeChainDirectionalHandles(shape: shape, width: w, height: h)
+                                            .allowsHitTesting(!isElementResizeDragActive && shapeDragStartRect == nil)
                                     }
                                     shapeRotateKnob(
                                         shape: shape,
@@ -4831,6 +4828,15 @@ struct VeritasCanvasPaneView: View {
                         .position(x: w * 0.5, y: -38)
                 }
 
+                // Reselection uses the unified box. Supply the same four edge
+                // grips as creation, leaving the existing corner gestures intact.
+                if selectedShapeID == nil, editingShapeLabelID == nil,
+                   let single = singleSelectedElement, case .shape = single.kind,
+                   let shape = document.shapes.first(where: { $0.id == single.id }),
+                   !shape.isLocked, !shape.isConnectorLike {
+                    shapeResizeHandles(shape: shape, width: w, height: h, edgesOnly: true)
+                }
+
                 // Corner resize anchors (same handle visuals as element transforms):
                 // drag a corner to scale the whole selection about the opposite corner.
                 ForEach(0..<4, id: \.self) { cornerIdx in
@@ -4985,6 +4991,41 @@ struct VeritasCanvasPaneView: View {
             .position(x: spec.0 * w, y: spec.1 * h)
     }
 
+    // Never stage a complete document for a single shape. The same live
+    // geometry drives the selection box, connected arrows and the ink layer.
+    private func isolatedLassoShape(_ snapshot: CanvasSelectionTransforms.ScaleSnapshot) -> ShapeObject? {
+        guard snapshot.shapes.count == 1, let shape = snapshot.shapes.first,
+              !shape.isLocked, !shape.isConnectorLike,
+              currentLassoSelectionSets.count == 1, lassoSelectedShapeIDs.contains(shape.id)
+        else { return nil }
+        return shape
+    }
+
+    private func finishLassoGeometry(_ snapshot: CanvasSelectionTransforms.ScaleSnapshot?) {
+        if let staged = stagedLiveDocument {
+            document = staged
+            stagedLiveDocument = nil
+            return
+        }
+        guard let live = liveShapeTransform,
+              snapshot?.shapes.first?.id == live.id else { return }
+        defer { liveShapeTransform = nil }
+        var updated = document
+        guard let index = updated.shapes.firstIndex(where: { $0.id == live.id }),
+              !updated.shapes[index].isLocked else { return }
+        var shape = updated.shapes[index]
+        // Use the current masks, never a cached pre-erase shape.
+        shape.erasedPaths = PaperCanvasUnderlayView.transformErasedPaths(
+            shape.erasedPaths, fromRect: shape.rect, fromRotation: shape.rotation,
+            toRect: live.rect, toRotation: live.rotation)
+        shape.rect = live.rect
+        shape.rotation = live.rotation
+        shape.pageIndex = pageIndex(at: Vec2(live.rect.midX, live.rect.midY))
+        updated.shapes[index] = shape
+        UniversalConnectorHelper.syncAttachedArrows(in: &updated, pageIndexForPoint: { pageIndex(at: $0) })
+        document = updated
+    }
+
     func startOrContinueLassoResize(
         corner spec: (CGFloat, CGFloat),
         translation: CGSize,
@@ -5001,6 +5042,10 @@ struct VeritasCanvasPaneView: View {
             let snapshot = CanvasSelectionTransforms.captureScaleSnapshot(of: document, selection: selection)
             guard !snapshot.isEmpty else { return }
             pushUndoSnapshot()
+            if let shape = isolatedLassoShape(snapshot) {
+                lassoCommittedShapeOverrides.removeValue(forKey: shape.id)
+                committedLassoBoundsOverride = nil
+            }
             let orientedBase = lassoOrientedDisplayBox
             lassoResizeStartRect = (abs(boxAngle) > 1e-4 || snapshot.shapes.count == 1)
                 ? (orientedBase?.rect ?? lassoSelectionRect) : lassoSelectionRect
@@ -5048,6 +5093,12 @@ struct VeritasCanvasPaneView: View {
             var nextRect = RectD(x: worldCx - newW * 0.5, y: worldCy - newH * 0.5, width: newW, height: newH)
             if document.layoutMode != .whiteboard {
                 nextRect = clampedShapeRect(nextRect, within: pageColumnBounds(forPageIndex: pageIndex(at: Vec2(base.midX, base.midY))))
+            }
+            if let shape = isolatedLassoShape(snapshot) {
+                liveShapeTransform = (shape.id, nextRect, shape.rotation)
+                lassoSelectionRect = nextRect.rotatedBounds(by: shape.rotation)
+                lassoSelectionPolygon.removeAll()
+                return
             }
             var doc = stagedLiveDocument ?? document
             if let sh = snapshot.shapes.first, let idx = doc.shapes.firstIndex(where: { $0.id == sh.id }) {
@@ -5122,7 +5173,17 @@ struct VeritasCanvasPaneView: View {
         }
         let sx = newW / max(base.width, 1.0)
         let sy = newH / max(base.height, 1.0)
-        guard sx > 0.02, sy > 0.02, (sx != 1.0 || sy != 1.0) else { return }
+        guard sx > 0.02, sy > 0.02 else { return }
+        if let shape = isolatedLassoShape(snapshot) {
+            let rect = RectD(x: corner.0 == 1 ? anchor.x : anchor.x - newW,
+                             y: corner.1 == 1 ? anchor.y : anchor.y - newH,
+                             width: newW, height: newH)
+            liveShapeTransform = (shape.id, rect, shape.rotation)
+            lassoSelectionRect = rect
+            lassoSelectionPolygon.removeAll()
+            return
+        }
+        guard sx != 1.0 || sy != 1.0 else { return }
 
         var doc = stagedLiveDocument ?? document
         CanvasSelectionTransforms.applyScale(
@@ -5164,10 +5225,7 @@ struct VeritasCanvasPaneView: View {
         if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
             VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
         }
-        if let staged = stagedLiveDocument {
-            document = staged
-            stagedLiveDocument = nil
-        }
+        finishLassoGeometry(lassoResizeSnapshot)
         let resizedInk = lassoResizeSnapshot?.strokes.isEmpty == false
         lassoResizeStartRect = nil
         lassoResizeSnapshot = nil
@@ -5234,6 +5292,10 @@ struct VeritasCanvasPaneView: View {
             }
             let snap = CanvasSelectionTransforms.captureScaleSnapshot(of: document, selection: selection)
             guard !snap.isEmpty else { return }
+            if let shape = isolatedLassoShape(snap) {
+                lassoCommittedShapeOverrides.removeValue(forKey: shape.id)
+                committedLassoBoundsOverride = nil
+            }
             let initialBox = lassoOrientedDisplayBox ?? (rect: (shiftedLassoRect ?? lassoSelectionRect), angle: 0.0)
             let pivot = Vec2(initialBox.rect.midX, initialBox.rect.midY)
             let pivotScreen = viewport.canvasToView(pivot)
@@ -5262,6 +5324,10 @@ struct VeritasCanvasPaneView: View {
             delta = snapped
         }
         lassoRotateLiveDelta = delta
+        if let shape = isolatedLassoShape(snap) {
+            liveShapeTransform = (shape.id, shape.rect, shape.rotation + delta)
+            return
+        }
 
         var doc = stagedLiveDocument ?? document
         CanvasSelectionTransforms.applyRotation(
@@ -5287,10 +5353,7 @@ struct VeritasCanvasPaneView: View {
         if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
             VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
         }
-        if let staged = stagedLiveDocument {
-            document = staged
-            stagedLiveDocument = nil
-        }
+        finishLassoGeometry(lassoRotateSnapshot)
         lassoRotateAnchorPointerAngle = nil
         lassoRotatePivot = nil
         lassoRotateBaseRect = nil
@@ -5762,8 +5825,18 @@ struct VeritasCanvasPaneView: View {
         return (eqAspect, eqVerts)
     }
 
+    private func finishReselectedShapeResize(_ id: UUID) {
+        guard liveShapeTransform?.id == id else {
+            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            return
+        }
+        commitDirectShapeTransform(shapeID: id)
+        committedLassoBoundsOverride = nil
+        recomputeLassoSelectionBounds()
+    }
+
     @ViewBuilder
-    func shapeResizeHandles(shape: ShapeObject, width: CGFloat, height: CGFloat) -> some View {
+    func shapeResizeHandles(shape: ShapeObject, width: CGFloat, height: CGFloat, edgesOnly: Bool = false) -> some View {
         let shapeID = shape.id
         let handleOffsets: [(CGFloat, CGFloat, Bool, Bool, Bool, Bool)] = [
             // (nx, ny, movesMinX, movesMinY, movesMaxX, movesMaxY)
@@ -5777,7 +5850,10 @@ struct VeritasCanvasPaneView: View {
             (1, 1, false, false, true, true)
         ]
 
-        ForEach(0..<handleOffsets.count, id: \.self) { i in
+        let indices = handleOffsets.indices.filter { index in
+            !edgesOnly || handleOffsets[index].0 == 0.5 || handleOffsets[index].1 == 0.5
+        }
+        ForEach(indices, id: \.self) { i in
             let spec = handleOffsets[i]
             ZStack {
                 Color.clear
@@ -5800,6 +5876,10 @@ struct VeritasCanvasPaneView: View {
                             let currentShape = document.shapes.first(where: { $0.id == shapeID }) ?? shape
                             if shapeDragStartRect == nil {
                                 pushUndoSnapshot()
+                                if edgesOnly {
+                                    lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+                                    committedLassoBoundsOverride = nil
+                                }
                                 shapeDragStartRect = currentShape.rect
                                 shapeDragStartVertices = currentShape.customVertices
                             }
@@ -5908,7 +5988,11 @@ struct VeritasCanvasPaneView: View {
                             liveShapeTransform = (shapeID, nextRect, currentShape.rotation)
                         }
                         .onEnded { _ in
-                            commitDirectShapeTransform(shapeID: shapeID)
+                            if edgesOnly {
+                                finishReselectedShapeResize(shapeID)
+                            } else {
+                                commitDirectShapeTransform(shapeID: shapeID)
+                            }
                         }
                 )
                 .position(x: spec.0 * width, y: spec.1 * height)
@@ -5967,11 +6051,14 @@ struct VeritasCanvasPaneView: View {
     @ViewBuilder
     func loneShapeChainHandlesOverlay(shape: ShapeObject) -> some View {
         let baseShape = lassoCommittedShapeOverrides[shape.id] ?? shape
+        let presented = liveShapeTransform.flatMap { $0.id == shape.id ? $0 : nil }
+        let rect = presented?.rect ?? baseShape.rect
+        let angle = presented?.rotation ?? baseShape.rotation
         let shift = lassoCommittedShapeOverrides[shape.id] == nil ? lassoDragTranslationCanvas : .zero
-        let tl = viewport.canvasToView(Vec2(baseShape.rect.x, baseShape.rect.y))
-        let w = CGFloat(baseShape.rect.width) * viewport.zoom
-        let h = CGFloat(baseShape.rect.height) * viewport.zoom
-        if lassoRotateSnapshot != nil || !VeritasFingerModifierTracker.shared.isActivelyResizingElement {
+        let tl = viewport.canvasToView(Vec2(rect.x, rect.y))
+        let w = CGFloat(rect.width) * viewport.zoom
+        let h = CGFloat(rect.height) * viewport.zoom
+        if presented != nil || !VeritasFingerModifierTracker.shared.isActivelyResizingElement {
             ZStack(alignment: .topLeading) {
                 Color.clear.allowsHitTesting(false)
                 ZStack {
@@ -5984,10 +6071,10 @@ struct VeritasCanvasPaneView: View {
                 }
                 if abs(shift.x) < 1e-4 && abs(shift.y) < 1e-4 {
                     shapeChainDirectionalHandles(shape: baseShape, width: w, height: h)
-                        .allowsHitTesting(lassoRotateSnapshot == nil)
+                        .allowsHitTesting(lassoRotateSnapshot == nil && lassoResizeSnapshot == nil && shapeDragStartRect == nil)
                 }
             }
-            .rotationEffect(.radians(baseShape.rotation))
+            .rotationEffect(.radians(angle))
             .frame(width: w, height: h)
             .offset(x: tl.x + CGFloat(shift.x) * viewport.zoom, y: tl.y + CGFloat(shift.y) * viewport.zoom)
             .transaction { $0.animation = nil }
