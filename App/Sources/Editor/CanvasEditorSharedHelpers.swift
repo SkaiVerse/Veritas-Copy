@@ -23,6 +23,7 @@ enum VeritasDeepLinkExcerptHelper {
         selectedTextBoxIDs: Set<UUID>,
         explicitText: String? = nil,
         explicitImageFilename: String? = nil,
+        clipPolygon: [Vec2] = [],
         store: VeritasLibraryStore
     ) -> VeritasEditorClipboard.LinkedExcerptPayload? {
         let extracted = PDFAndExportManager.extractRegionExcerpt(
@@ -31,11 +32,12 @@ enum VeritasDeepLinkExcerptHelper {
             stickersDirectory: store.stickersDirectory,
             pageIndex: pageIndex,
             canvasRect: canvasRect,
-            contentMatchesTheme: contentMatchesTheme
+            contentMatchesTheme: contentMatchesTheme,
+            clipPolygon: clipPolygon
         )
 
         var text = PDFAndExportManager.cleanExtractedExcerptText(explicitText ?? extracted.extractedText)
-        if text.isEmpty {
+        if text.isEmpty && clipPolygon.isEmpty {
             let matchingBoxes = sourceDoc.textBoxes
                 .filter { box in selectedTextBoxIDs.contains(box.id) || box.rect.intersects(canvasRect) }
                 .sorted { ($0.rect.y, $0.rect.x) < ($1.rect.y, $1.rect.x) }
@@ -72,7 +74,7 @@ enum VeritasDeepLinkExcerptHelper {
                 )
             }
             if let imgData = extracted.imageData {
-                let dedup = store.importDeduplicatedAssetData(imgData, fileExtension: "jpg")
+                let dedup = store.importDeduplicatedAssetData(imgData, fileExtension: clipPolygon.isEmpty ? "jpg" : "png")
                 return VeritasEditorClipboard.LinkedExcerptPayload(
                     kind: .visualSnapshot,
                     source: link,
@@ -115,6 +117,7 @@ enum VeritasDeepLinkExcerptHelper {
         selectedTextBoxIDs: Set<UUID>,
         explicitText: String? = nil,
         explicitImageFilename: String? = nil,
+        clipPolygon: [Vec2] = [],
         into targetDoc: inout VeritasDocument,
         targetStore: VeritasLibraryStore,
         targetAssetDir: URL,
@@ -133,6 +136,7 @@ enum VeritasDeepLinkExcerptHelper {
             selectedTextBoxIDs: selectedTextBoxIDs,
             explicitText: explicitText,
             explicitImageFilename: explicitImageFilename,
+            clipPolygon: clipPolygon,
             store: targetStore
         ) else {
             return false

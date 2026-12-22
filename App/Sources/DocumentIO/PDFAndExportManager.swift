@@ -3104,7 +3104,7 @@ public enum PDFAndExportManager {
         func appendSegments(to path: CGMutablePath) -> Bool {
             var started = false
             for seg in stroke.segments {
-                if !started {
+                if !started || (stroke.fillColor != nil && path.currentPoint != CGPoint(x: seg.p0.x, y: seg.p0.y + yShift)) {
                     path.move(to: CGPoint(x: seg.p0.x, y: seg.p0.y + yShift))
                     started = true
                 }
@@ -3153,7 +3153,7 @@ public enum PDFAndExportManager {
                 fillPath.closeSubpath()
                 cg.addPath(fillPath)
                 cg.setFillColor(UIColor(rgba: resolvedFill).cgColor)
-                cg.fillPath()
+                cg.fillPath(using: .evenOdd)
             }
         }
     }
@@ -3357,14 +3357,69 @@ public enum PDFAndExportManager {
         return bounds
     }
 
+    // Use the same crop and orientation for excerpt detection and capture.
+    private static func drawExcerptPDF(_ pdf: PDFPage, pageRect r: RectD, extra: Int, in cg: CGContext) {
+        let crop = pdf.bounds(for: .cropBox)
+        let swap = pdf.rotation % 180 != 0
+        let w = max(1, swap ? crop.height : crop.width)
+        let h = max(1, swap ? crop.width : crop.height)
+        cg.saveGState()
+        cg.clip(to: CGRect(x: r.x, y: r.y, width: r.width, height: r.height))
+        cg.translateBy(x: r.midX, y: r.midY)
+        cg.scaleBy(x: r.width, y: r.height)
+        cg.rotate(by: CGFloat(extra) * .pi / 180)
+        cg.translateBy(x: -0.5, y: 0.5)
+        cg.scaleBy(x: 1/w, y: -1/h)
+        pdf.draw(with: .cropBox, to: cg)
+        cg.restoreGState()
+    }
+
+    /// Probe only the source page, never note ink, selection chrome or templates.
+    /// Compare pixels inside the crop so uniform margins don't create selections.
+    static func hasPDFContent(document: VeritasDocument, pageIndex: Int, assetDirectory: URL, clip: CGPath) -> Bool {
+        guard document.pages.indices.contains(pageIndex) else { return false }
+        let page = document.pages[pageIndex]
+        guard let name = page.pdfAssetFilename, let index = page.pdfPageIndex else { return false }
+        let box = clip.boundingBoxOfPath
+        guard !box.isEmpty else { return false }
+        let scale = min(3, 512 / max(box.width, box.height))
+        let w = max(1, Int(ceil(box.width * scale))), h = max(1, Int(ceil(box.height * scale)))
+        let url = resolveAssetURL(filename: name, assetDirectory: assetDirectory)
+        return VeritasThumbnailPipeline.shared.withPDFDocument(at: url) { source -> Bool in
+            guard let pdf = source?.page(at: index),
+                  let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 4*w,
+                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue),
+                  let pixels = cg.data?.assumingMemoryBound(to: UInt8.self) else { return false }
+            cg.translateBy(x: 0, y: CGFloat(h))
+            cg.scaleBy(x: scale, y: -scale)
+            cg.translateBy(x: -box.minX, y: -box.minY)
+            cg.setShouldAntialias(false)
+            cg.addPath(clip)
+            cg.clip(using: .evenOdd)
+            cg.setFillColor(UIColor.white.cgColor)
+            cg.fill(box)
+            cg.setShouldAntialias(true)
+            drawExcerptPDF(pdf, pageRect: pageCanvasRect(in: document, pageIndex: pageIndex),
+                           extra: extraPageRotation(page), in: cg)
+            var first: Int?
+            for k in stride(from: 0, to: w*h*4, by: 4) where pixels[k+3] == 255 {
+                guard let base = first else { first = k; continue }
+                for c in 0..<3 where abs(Int(pixels[k+c]) - Int(pixels[base+c])) > 2 { return true }
+            }
+            return false
+        }
+    }
+
     public static func extractRegionExcerpt(
         document: VeritasDocument,
         assetDirectory: URL,
         stickersDirectory: URL? = nil,
         pageIndex: Int,
         canvasRect rawRect: RectD,
-        contentMatchesTheme: Bool = true
+        contentMatchesTheme: Bool = true,
+        clipPolygon: [Vec2] = []
     ) -> RegionExcerptResult {
+        let contour = clipPolygon.count >= 3 ? CanvasInkGeometry.line(clipPolygon, closed: true).normalized(using: .evenOdd) : nil
         let safeIdx = max(0, min(pageIndex, max(0, document.pages.count - 1)))
         let page = document.pages.indices.contains(safeIdx) ? document.pages[safeIdx] : nil
         let pRect = pageCanvasRect(in: document, pageIndex: safeIdx)
@@ -3389,14 +3444,14 @@ public enum PDFAndExportManager {
 
         // Also extract text from intersecting TextBoxes & Tables sorted top-to-bottom
         let intersectingBoxes = document.textBoxes
-            .filter { $0.rect.intersects(regionRect) }
+            .filter { contour == nil && $0.rect.intersects(regionRect) }
             .sorted { abs($0.rect.y - $1.rect.y) > 8 ? ($0.rect.y < $1.rect.y) : ($0.rect.x < $1.rect.x) }
         for box in intersectingBoxes {
             let cleanedBox = cleanExtractedExcerptText(box.text)
             if !cleanedBox.isEmpty { textChunks.append(cleanedBox) }
         }
         let intersectingTables = document.tables
-            .filter { $0.rect.intersects(regionRect) }
+            .filter { contour == nil && $0.rect.intersects(regionRect) }
             .sorted { $0.rect.y < $1.rect.y }
         for table in intersectingTables {
             var rowsText: [String] = []
@@ -3418,7 +3473,7 @@ public enum PDFAndExportManager {
         )
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1.0
-        fmt.opaque = true
+        fmt.opaque = contour == nil
         let renderer = UIGraphicsImageRenderer(size: outSize, format: fmt)
 
         /// Builds the composite snapshot. The PDF layer is drawn under the per-file PDF
@@ -3427,6 +3482,14 @@ public enum PDFAndExportManager {
             renderer.image { ctx in
             let cg = ctx.cgContext
             let isDarkPaper = document.paperColor.isDarkPaper
+            if let contour {
+                var transform = CGAffineTransform(a: scaleFactor, b: 0, c: 0, d: scaleFactor,
+                    tx: -region.x * scaleFactor, ty: -region.y * scaleFactor)
+                if let crop = contour.copy(using: &transform) {
+                    cg.addPath(crop)
+                    cg.clip(using: .evenOdd)
+                }
+            }
             if pdfPageRef != nil {
                 UIColor.white.setFill()
             } else {
@@ -3440,16 +3503,7 @@ public enum PDFAndExportManager {
 
             // 1. PDF page OR native template pattern
             if let pdfPageRef {
-                let crop = pdfPageRef.bounds(for: .cropBox)
-                let isRotated = (pdfPageRef.rotation % 180 != 0)
-                let uprightW = max(1.0, Double(isRotated ? crop.height : crop.width))
-                let uprightH = max(1.0, Double(isRotated ? crop.width : crop.height))
-                cg.saveGState()
-                cg.clip(to: CGRect(x: pRect.x, y: pRect.y, width: pRect.width, height: pRect.height))
-                cg.translateBy(x: CGFloat(pRect.x), y: CGFloat(pRect.maxY))
-                cg.scaleBy(x: CGFloat(pRect.width / uprightW), y: -CGFloat(pRect.height / uprightH))
-                pdfPageRef.draw(with: .cropBox, to: cg)
-                cg.restoreGState()
+                drawExcerptPDF(pdfPageRef, pageRect: pRect, extra: extraPageRotation(page), in: cg)
             } else {
                 drawTemplatePattern(
                     in: cg,
@@ -3627,7 +3681,25 @@ public enum PDFAndExportManager {
                         height: pdfNorm.height * uprightH
                     )
                     let pdfCropRect = uprightRect.applying(pdfPage.transform(for: .cropBox).inverted())
-                    if let selectionText = pdfPage.selection(for: pdfCropRect)?.string {
+                    if let contour, let selection = pdfPage.selection(for: pdfCropRect) {
+                        let pageText = (pdfPage.string ?? "") as NSString
+                        let text = NSMutableString(capacity: 256)
+                        for i in 0..<selection.numberOfTextRanges(on: pdfPage) {
+                            let range = selection.range(at: i, on: pdfPage)
+                            guard range.location != NSNotFound else { continue }
+                            for j in range.location..<NSMaxRange(range) where j < pdfPage.numberOfCharacters && j < pageText.length {
+                                let box = pdfPage.characterBounds(at: j).applying(pdfPage.transform(for: .cropBox))
+                                let norm = rotateNormalized(CGPoint(x: box.midX/uprightW, y: 1-box.midY/uprightH), degrees: extra)
+                                let pt = CGPoint(x: pRect.x + norm.x*pRect.width, y: pRect.y + norm.y*pRect.height)
+                                if contour.contains(pt, using: .evenOdd, transform: .identity) {
+                                    text.append(pageText.substring(with: NSRange(location: j, length: 1)))
+                                } else if !text.hasSuffix(" ") { text.append(" ") }
+                            }
+                            text.append("\n")
+                        }
+                        let cleaned = cleanExtractedExcerptText(text as String)
+                        if !cleaned.isEmpty { textChunks.append(cleaned) }
+                    } else if let selectionText = pdfPage.selection(for: pdfCropRect)?.string {
                         let cleanedPDF = cleanExtractedExcerptText(selectionText)
                         if !cleanedPDF.isEmpty {
                             textChunks.append(cleanedPDF)
@@ -3659,7 +3731,7 @@ public enum PDFAndExportManager {
         }
 
         return RegionExcerptResult(
-            imageData: snapshot.jpegData(compressionQuality: 0.92) ?? snapshot.pngData(),
+            imageData: contour == nil ? (snapshot.jpegData(compressionQuality: 0.92) ?? snapshot.pngData()) : snapshot.pngData(),
             extractedText: combinedText,
             normalizedRect: normRect,
             sourceCanvasRect: region,

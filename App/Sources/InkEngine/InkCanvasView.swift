@@ -1152,9 +1152,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         )
     }
 
-    private func pointHitsCurrentLassoSelection(_ pt: Vec2, pad: Double) -> Bool {
+    private func pointHitsCurrentLassoSelection(_ pt: Vec2) -> Bool {
         if let selRect = currentLassoSelectionRect, selRect.width > 0, selRect.height > 0 {
-            return selRect.insetBy(dx: -pad * 0.5, dy: -pad * 0.5).contains(pt)
+            return selRect.contains(pt)
         }
         return false
     }
@@ -1246,9 +1246,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
         case .lasso:
             activeDrawingPageBounds = nil
-            let pad = 16.0 / max(Double(renderer.viewport.zoom), 0.25)
             let hasActiveSel = (currentLassoSelectionRect?.width ?? 0) > 0 || currentLassoPolygon.count >= 3
-            if hasActiveSel && lassoCombineModeIsReplace && pointHitsCurrentLassoSelection(first.position, pad: pad) {
+            if hasActiveSel && lassoCombineModeIsReplace && pointHitsCurrentLassoSelection(first.position) {
                 isDraggingLassoSelection = true
                 lassoDragAnchor = first.position
                 lassoPoints.removeAll()
@@ -1639,7 +1638,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 }
             } else if lassoPoints.count >= 3 {
                 let closedPoly = lassoPoints + [lassoPoints[0]]
-                let selected = spatialIndex?.strokesInsidePolygon(closedPoly, pageIndex: nil).map { $0.id } ?? []
+                let selected = spatialIndex?.queryIDs(in: bounds) ?? []
                 interactionDelegate?.canvasDidCompleteLasso(polygon: closedPoly, selectedIDs: selected)
             }
             lassoPoints.removeAll()
@@ -1988,8 +1987,14 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             case .whole:
                 // Query across all pages by canvas coordinates so strokes with
                 // stale pageIndex or straddling a page edge never become ghosts.
-                let hit = spatialIndex.strokesIntersecting(point: b, radius: effectiveRadius, pageIndex: nil)
-                    .filter { !nativeIDs.contains($0.id) }
+                let sweepBox = RectD.bounding(points: [a, b], padding: effectiveRadius)
+                let fills = spatialIndex.hasFilledInk ? spatialIndex.queryStrokes(in: sweepBox).filter { $0.fillColor != nil && !nativeIDs.contains($0.id) } : []
+                var hit = spatialIndex.strokesIntersecting(point: b, radius: effectiveRadius, pageIndex: nil)
+                    .filter { !nativeIDs.contains($0.id) && $0.fillColor == nil }
+                if !fills.isEmpty {
+                    let sweep = CanvasInkGeometry.band([a, b], radius: effectiveRadius)
+                    hit.append(contentsOf: fills.filter { CanvasInkGeometry.hits($0, region: sweep) })
+                }
                 if !hit.isEmpty {
                     for s in hit {
                         spatialIndex.remove(id: s.id)
@@ -2001,7 +2006,19 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     mtkView.setNeedsDisplay()
                 }
             case .partial:
-                let res = spatialIndex.erasePartial(from: a, to: b, radius: effectiveRadius, pageIndex: nil, excluding: nativeIDs)
+                // Cutting a filled contour as an open spline would reconnect
+                // the ends across the erased area on the next fill pass.
+                let box = RectD.bounding(points: [a, b], padding: effectiveRadius)
+                let fills = spatialIndex.hasFilledInk ? spatialIndex.queryStrokes(in: box).filter { $0.fillColor != nil && !nativeIDs.contains($0.id) } : []
+                let excluded = fills.isEmpty ? nativeIDs : nativeIDs.union(fills.map(\.id))
+                var res = spatialIndex.erasePartial(from: a, to: b, radius: effectiveRadius, pageIndex: nil, excluding: excluded)
+                for ink in fills {
+                    let mask = ErasedMaskPath(points: [a, b], radius: effectiveRadius)
+                    if let parts = CanvasInkGeometry.cutFill(CanvasInkGeometry.inkPath(ink), template: ink, masks: [mask]) {
+                        res.removedStrokeIDs.append(ink.id)
+                        res.replacementStrokes.append(contentsOf: parts)
+                    }
+                }
                 if !res.removedStrokeIDs.isEmpty {
                     for id in res.removedStrokeIDs {
                         spatialIndex.remove(id: id)
@@ -2634,9 +2651,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             return
         }
         if activeTool == .lasso {
-            let pad = 16.0 / max(Double(renderer.viewport.zoom), 0.25)
             let hasActiveSel = (currentLassoSelectionRect?.width ?? 0) > 0 || currentLassoPolygon.count >= 3
-            if hasActiveSel && lassoCombineModeIsReplace && !pointHitsCurrentLassoSelection(pt, pad: pad) {
+            if hasActiveSel && lassoCombineModeIsReplace && !pointHitsCurrentLassoSelection(pt) {
                 interactionDelegate?.canvasDidClearLassoSelection()
                 return
             }

@@ -32,6 +32,8 @@ public final class SpatialStrokeIndex {
     }
 
     public var count: Int { strokesById.count }
+    private var filledIDs = Set<UUID>()
+    public var hasFilledInk: Bool { !filledIDs.isEmpty }
 
     public func rebuild(from strokes: [InkStroke]) {
         // Expand the root to enclose every stroke (with generous padding) before inserting so deep pages are never dropped.
@@ -62,6 +64,7 @@ public final class SpatialStrokeIndex {
 
         root = Node(bounds: bounds, depth: 0)
         strokesById.removeAll(keepingCapacity: true)
+        filledIDs.removeAll(keepingCapacity: true)
         overflowItems.removeAll(keepingCapacity: true)
         insertionOrder.removeAll(keepingCapacity: true)
         nextOrder = 0
@@ -72,6 +75,8 @@ public final class SpatialStrokeIndex {
 
     public func insert(_ stroke: InkStroke) {
         strokesById[stroke.id] = stroke
+        if stroke.fillColor != nil { filledIDs.insert(stroke.id) }
+        else if !filledIDs.isEmpty { filledIDs.remove(stroke.id) }
         insertionOrder[stroke.id] = nextOrder
         nextOrder += 1
         overflowItems.removeAll { $0.id == stroke.id }
@@ -85,6 +90,7 @@ public final class SpatialStrokeIndex {
 
     public func remove(id: UUID) {
         let existing = strokesById.removeValue(forKey: id)
+        filledIDs.remove(id)
         insertionOrder.removeValue(forKey: id)
         overflowItems.removeAll { $0.id == id }
         if let bounds = existing?.bounds {
@@ -96,6 +102,7 @@ public final class SpatialStrokeIndex {
 
     public func remove(id: UUID, bounds: RectD) {
         strokesById.removeValue(forKey: id)
+        filledIDs.remove(id)
         insertionOrder.removeValue(forKey: id)
         overflowItems.removeAll { $0.id == id }
         remove(id: id, bounds: bounds, from: root)
@@ -111,6 +118,8 @@ public final class SpatialStrokeIndex {
             return
         }
         strokesById[stroke.id] = stroke
+        if stroke.fillColor != nil { filledIDs.insert(stroke.id) }
+        else if !filledIDs.isEmpty { filledIDs.remove(stroke.id) }
         overflowItems.removeAll { $0.id == stroke.id }
         remove(id: stroke.id, bounds: existing.bounds, from: root)
         if root.bounds.intersects(stroke.bounds) {

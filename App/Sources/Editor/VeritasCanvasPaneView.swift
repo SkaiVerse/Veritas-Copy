@@ -88,7 +88,8 @@ struct VeritasCanvasPaneView: View {
         _ canvasRect: RectD,
         _ selectedBoxes: Set<UUID>,
         _ explicitText: String?,
-        _ explicitImageFilename: String?
+        _ explicitImageFilename: String?,
+        _ clipPolygon: [Vec2]
     ) -> Void
     let onRequestPagesViewMode: (PagesViewMode) -> Void
     let onExportPDF: () -> Void
@@ -228,12 +229,9 @@ struct VeritasCanvasPaneView: View {
     @State var hasPushedUndoInEraseGesture = false
     @State var didEraseMutateDocument = false
     @State var activePartialEraseMaskIndexByShape: [UUID: Int] = [:]
-    /// Eraser centre line for the in-flight gesture (partial mode) so partially erased
-    /// shapes can be split into separate pieces when the gesture ends.
-    @State var eraseGestureCutPath: [Vec2] = []
+    // Each touched shape records the actual sampled radii in its live masks.
     @State var eraseGesturePartialShapeIDs: Set<UUID> = []
     @State var eraseGestureInitialMaskCountByShape: [UUID: Int] = [:]
-    @State var eraseGestureRadius: Double = 14.0
 
     enum LassoCombineMode {
         case replace, add, subtract
@@ -655,6 +653,9 @@ struct VeritasCanvasPaneView: View {
                 // 3b. Elements ordered BELOW Ink
                 IsolatedEditorNode {
                     belowInkElementsLayer
+                }
+                IsolatedEditorNode {
+                    if spatialIndex.hasFilledInk { closedInkFills }
                 }
 
                 // 4. 240Hz Raw UIKit Touch + Metal Vector Ink Layer
@@ -2061,9 +2062,9 @@ struct VeritasCanvasPaneView: View {
             activePointerHasTail: styleState.pointerHasTail,
             lassoBoxMode: styleState.lassoBoxMode,
             lassoCombineModeIsReplace: lassoCombineMode == .replace,
-            movableSelection: allowsDirectLassoSelectionDrag && activeTool != .lasso &&
+            movableSelection: lassoPDFRegion == nil && allowsDirectLassoSelectionDrag && activeTool != .lasso &&
                 !lassoSelectionIsSingleSticker && !lassoSelectionIsSingleMediaEmbed ? lassoOrientedDisplayBox : nil,
-            lassoSelectionRect: shiftedLassoRect,
+            lassoSelectionRect: lassoPDFRegion != nil && currentLassoSelectionSets.isEmpty ? nil : shiftedLassoRect,
             lassoSelectionPolygon: shiftedLassoPolygon,
             selectedStrokeIDs: {
                 var ids = Set(lassoSelectedStrokeIDs)
@@ -2284,13 +2285,13 @@ struct VeritasCanvasPaneView: View {
                 focusPane()
                 highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
+                if hasLassoSelection { clearLassoSelection() }
                 selectedShapeID = nil
                 liveArrowTransform = nil
                 liveOrthogonalRoute = nil
                 hasPushedUndoInEraseGesture = false
                 didEraseMutateDocument = false
                 activePartialEraseMaskIndexByShape.removeAll()
-                eraseGestureCutPath.removeAll()
                 eraseGesturePartialShapeIDs.removeAll()
                 eraseGestureInitialMaskCountByShape.removeAll()
             },
@@ -2812,6 +2813,37 @@ struct VeritasCanvasPaneView: View {
             .scaledBy(x: CGFloat(target.width / base.width), y: CGFloat(target.height / base.height))
             .translatedBy(x: -pivot.x, y: -pivot.y)
         return ((shape.id, base, 0), local, size, matrix)
+    }
+
+    // Metal renders the perimeter. Keep closed ink fills in the same pane
+    // and translation as the stroke without adding a selectable shape.
+    @ViewBuilder
+    private var closedInkFills: some View {
+        let doc = displayDocument
+        let visible = visibleElementCanvasRect
+        let strokes = doc.strokes.filter { $0.fillColor != nil && ($0.bounds.intersects(visible) || lassoSelectedStrokeIDs.contains($0.id)) }
+        if !strokes.isEmpty {
+            let attached = directDraggedStickerID.map { attachedStrokeIDs(for: [$0]) } ?? []
+            Canvas { context, _ in
+                for ink in strokes {
+                    guard let fill = ink.fillColor else { continue }
+                    let pdf = doc.pages.indices.contains(ink.pageIndex) && doc.pages[ink.pageIndex].pdfAssetFilename != nil
+                    let color = fill.resolvedForPaper(isDarkPaper: doc.paperColor.isDarkPaper,
+                        contentMatchesTheme: settings.contentMatchesTheme && !pdf && ink.tool != .highlighter,
+                        authoredPaperDark: ink.authoredPaperDark)
+                    let shift: Vec2
+                    if insertSpaceShiftedStrokeIDs?.contains(ink.id) == true { shift = insertSpaceLiveStrokeDelta ?? .zero }
+                    else if attached.contains(ink.id) { shift = directStickerDragDelta }
+                    else { shift = lassoSelectedStrokeIDs.contains(ink.id) ? lassoDragTranslationCanvas : .zero }
+                    let origin = viewport.canvasToView(shift)
+                    let path = Path(CanvasInkGeometry.inkPath(ink)).applying(
+                        CGAffineTransform(a: viewport.zoom, b: 0, c: 0, d: viewport.zoom, tx: origin.x, ty: origin.y))
+                    context.fill(path, with: .color(Color(rgba: color)), style: FillStyle(eoFill: true))
+                }
+            }
+            .allowsHitTesting(false)
+            .transaction { $0.animation = nil }
+        }
     }
 
     var belowInkElementsLayer: some View {
@@ -4753,12 +4785,13 @@ struct VeritasCanvasPaneView: View {
            !lassoSelectionIsSingleSticker,
            !lassoSelectionIsSingleMediaEmbed,
            !lassoSelectionIsSingleConnector {
+            let excerptOnly = lassoPDFRegion != nil && currentLassoSelectionSets.isEmpty
             let directShape = reselectedTransformShape
             let boxRect = displayBox.rect
             let boxAngle = displayBox.angle
             let tl = viewport.canvasToView(Vec2(boxRect.x, boxRect.y))
             // Keep the pivot on the actual shape even when zoomed far out.
-            let minimumExtent: CGFloat = directShape == nil ? 14 : 0
+            let minimumExtent: CGFloat = directShape == nil && !excerptOnly ? 14 : 0
             let w = max(minimumExtent, CGFloat(boxRect.width) * viewport.zoom)
             let h = max(minimumExtent, CGFloat(boxRect.height) * viewport.zoom)
             let liveCenterScreen = CGPoint(x: tl.x + w * 0.5, y: tl.y + h * 0.5)
@@ -4780,7 +4813,17 @@ struct VeritasCanvasPaneView: View {
                         if abs(boxAngle) > 1e-4 {
                             ctx.rotate(by: .radians(boxAngle))
                         }
-                        ctx.fill(boxPath, with: .color(palette.accentBlue.opacity(0.06)))
+                        if excerptOnly, lassoSelectionPolygon.count >= 3 {
+                            let contour = Path(CanvasInkGeometry.line(lassoSelectionPolygon, closed: true).normalized(using: .evenOdd))
+                                .applying(CGAffineTransform(a: viewport.zoom, b: 0, c: 0, d: viewport.zoom,
+                                    tx: viewport.offset.x - liveCenterScreen.x,
+                                    ty: viewport.offset.y - liveCenterScreen.y))
+                            ctx.clip(to: Path(localRect))
+                            ctx.fill(contour, with: .color(palette.accentBlue.opacity(0.12)), style: FillStyle(eoFill: true))
+                            ctx.stroke(contour, with: .color(palette.accentBlue), lineWidth: 2)
+                        } else {
+                            ctx.fill(boxPath, with: .color(palette.accentBlue.opacity(0.06)))
+                        }
                         ctx.stroke(
                             boxPath,
                             with: .color(palette.accentBlue),
@@ -4795,7 +4838,7 @@ struct VeritasCanvasPaneView: View {
                 // Direct finger/Pencil drag anywhere inside the selection moves the whole selection, so the
                 // user no longer has to grab the tiny [Move] handle. A plain tap is forwarded to the normal
                 // tap-to-select path (Key Object locking, re-selection, …). Corner handles sit above this.
-                if allowsDirectLassoSelectionDrag && activeTool == .lasso {
+                if !excerptOnly && allowsDirectLassoSelectionDrag && activeTool == .lasso {
                     Color.clear
                         .contentShape(Rectangle())
                         .frame(width: w, height: h)
@@ -4850,7 +4893,7 @@ struct VeritasCanvasPaneView: View {
                     shapeResizeHandles(shape: shape, width: w, height: h, reselected: true)
                     shapeRotateKnob(shape: shape, width: w, height: h,
                                     centerScreen: liveCenterScreen, reselected: true)
-                } else {
+                } else if !excerptOnly {
                     ForEach(0..<4, id: \.self) { cornerIdx in
                         lassoResizeCornerHandle(cornerIndex: cornerIdx, w: w, h: h, boxAngle: boxAngle)
                     }

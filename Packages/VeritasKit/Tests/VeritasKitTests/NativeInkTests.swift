@@ -5,6 +5,30 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testFilledInkTrackingAcrossEraseAndUndo() {
+        let index = SpatialStrokeIndex()
+        let a = Vec2(0, 0), b = Vec2(100, 40)
+        let segment = CubicInkSegment(p0: a, cp1: a, cp2: b, p1: b, width0: 2, width1: 2)
+        var stroke = InkStroke(fillColor: .black, segments: [segment])
+        index.insert(stroke)
+        XCTAssertTrue(index.hasFilledInk)
+        index.remove(id: stroke.id)
+        XCTAssertFalse(index.hasFilledInk)
+        index.rebuild(from: [stroke])
+        XCTAssertTrue(index.hasFilledInk)
+        stroke.fillColor = nil
+        index.updatePreservingOrder(stroke)
+        XCTAssertFalse(index.hasFilledInk)
+        stroke.fillColor = .black
+        index.updatePreservingOrder(stroke)
+        XCTAssertTrue(index.hasFilledInk)
+        index.remove(id: stroke.id, bounds: stroke.bounds)
+        XCTAssertFalse(index.hasFilledInk)
+        index.insert(stroke)
+        index.rebuild(from: [])
+        XCTAssertFalse(index.hasFilledInk)
+    }
+
     func testRetracedArrowHeadDoesNotBendShaft() throws {
         let template = InkStroke(tool: .applePen, baseWidth: 6.7, segments: [])
         let shaft = (0...10).map { Vec2(Double($0) * 10, 40) }

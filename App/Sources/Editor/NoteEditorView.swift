@@ -132,6 +132,7 @@ public struct NoteEditorView: View {
         let selectedBoxes: Set<UUID>
         let explicitText: String?
         let explicitImageFilename: String?
+        let clipPolygon: [Vec2]
     }
 
     public init(
@@ -653,7 +654,7 @@ public struct NoteEditorView: View {
             onSendExcerptToOtherPane: !isSplit ? nil : { payload, dropCanvasPt in
                 sendLinkedExcerptPayload(payload, from: role, dropCanvasPoint: dropCanvasPt)
             },
-            onOpenSendExcerptToPageSheet: { kind, pageIdx, canvasRect, selectedBoxes, explicitText, explicitImageFilename in
+            onOpenSendExcerptToPageSheet: { kind, pageIdx, canvasRect, selectedBoxes, explicitText, explicitImageFilename, clipPolygon in
                 openSendExcerptToPageSheet(
                     sourceRole: role,
                     kind: kind,
@@ -661,7 +662,8 @@ public struct NoteEditorView: View {
                     canvasRect: canvasRect,
                     selectedBoxes: selectedBoxes,
                     explicitText: explicitText,
-                    explicitImageFilename: explicitImageFilename
+                    explicitImageFilename: explicitImageFilename,
+                    clipPolygon: clipPolygon
                 )
             },
             onRequestPagesViewMode: { mode in
@@ -2322,7 +2324,8 @@ public struct NoteEditorView: View {
         canvasRect: RectD,
         selectedBoxes: Set<UUID>,
         explicitText: String?,
-        explicitImageFilename: String?
+        explicitImageFilename: String?,
+        clipPolygon: [Vec2] = []
     ) {
         let srcDoc = (sourceRole == .secondary ? secondaryDocument : nil) ?? document
         pendingExcerptSourceForPageSheet = PendingExcerptPageTransfer(
@@ -2334,7 +2337,8 @@ public struct NoteEditorView: View {
             canvasRect: canvasRect,
             selectedBoxes: selectedBoxes,
             explicitText: explicitText,
-            explicitImageFilename: explicitImageFilename
+            explicitImageFilename: explicitImageFilename,
+            clipPolygon: clipPolygon
         )
         showSendExcerptToPageSheet = true
     }
@@ -2399,6 +2403,7 @@ public struct NoteEditorView: View {
                 selectedTextBoxIDs: pending.selectedBoxes,
                 explicitText: pending.explicitText,
                 explicitImageFilename: pending.explicitImageFilename,
+                clipPolygon: pending.clipPolygon,
                 into: &sec,
                 targetStore: store,
                 targetAssetDir: store.assetDirectory(for: sec.id),
@@ -2421,6 +2426,7 @@ public struct NoteEditorView: View {
                 selectedTextBoxIDs: pending.selectedBoxes,
                 explicitText: pending.explicitText,
                 explicitImageFilename: pending.explicitImageFilename,
+                clipPolygon: pending.clipPolygon,
                 into: &updated,
                 targetStore: store,
                 targetAssetDir: store.assetDirectory(for: updated.id),

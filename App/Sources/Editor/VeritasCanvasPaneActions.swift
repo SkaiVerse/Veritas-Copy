@@ -408,6 +408,7 @@ extension VeritasCanvasPaneView {
             selectedTextBoxIDs: Set(lassoSelectedTextBoxIDs),
             explicitText: explicitText,
             explicitImageFilename: explicitImageFilename,
+            clipPolygon: explicitRect == nil && lassoPDFRegion != nil ? lassoSelectionPolygon : [],
             store: store
         ) else {
             onShowToast("Could not extract text or image from selection")
@@ -448,7 +449,8 @@ extension VeritasCanvasPaneView {
             srcRect,
             Set(lassoSelectedTextBoxIDs),
             explicitText,
-            explicitImageFilename
+            explicitImageFilename,
+            explicitRect == nil && lassoPDFRegion != nil ? lassoSelectionPolygon : []
         )
     }
 
@@ -3667,7 +3669,6 @@ extension VeritasCanvasPaneView {
     /// dot erased under the finger before the gesture recognized is undone.
     func revertInFlightEraseGesture() {
         activePartialEraseMaskIndexByShape.removeAll()
-        eraseGestureCutPath.removeAll()
         eraseGesturePartialShapeIDs.removeAll()
         guard hasPushedUndoInEraseGesture, didEraseMutateDocument, let previous = undoStack.last else {
             hasPushedUndoInEraseGesture = false
@@ -4274,9 +4275,6 @@ extension VeritasCanvasPaneView {
     func eraseShapesAndTapes(from a: Vec2, to b: Vec2, radius: Double, mode: EraserMode) {
         var didTouch = false
         if mode == .partial {
-            eraseGestureRadius = radius
-            if eraseGestureCutPath.isEmpty { eraseGestureCutPath.append(a) }
-            eraseGestureCutPath.append(b)
             for sh in document.shapes where eraseGestureInitialMaskCountByShape[sh.id] == nil {
                 eraseGestureInitialMaskCountByShape[sh.id] = sh.erasedPaths.count
             }
@@ -4320,74 +4318,28 @@ extension VeritasCanvasPaneView {
     /// pieces (or removes it completely when 100% erased so no ghost shape remains).
     /// Called once, when the eraser gesture ends.
     func finalizeEraseGestureShapeSplit() {
-        let path = eraseGestureCutPath
         let shapeIDs = eraseGesturePartialShapeIDs
         let initialMasks = eraseGestureInitialMaskCountByShape
-        let radius = eraseGestureRadius
-        eraseGestureCutPath.removeAll(keepingCapacity: true)
         eraseGesturePartialShapeIDs.removeAll(keepingCapacity: true)
         eraseGestureInitialMaskCountByShape.removeAll(keepingCapacity: true)
-        guard !path.isEmpty, !shapeIDs.isEmpty else { return }
+        guard !shapeIDs.isEmpty else { return }
 
         var didSplit = false
         var unresolvedMaskFallbacks = 0
         for id in shapeIDs {
             guard let idx = document.shapes.firstIndex(where: { $0.id == id }) else { continue }
             let shape = document.shapes[idx]
-            // A sampled nib or a native texture is parameterized over the
-            // original outline. Splitting it would stretch that whole profile
-            // over every surviving fragment. Keep its exact cutouts instead.
-            let nativeOutline = shape.fillColor == nil &&
-                (shape.snappedInk?.profile != nil || shape.snappedInk?.pencilTemplates != nil)
-            let result: ShapeEraseSplitter.SplitOutcome
-            if nativeOutline {
-                result = ShapeEraseSplitter.splitMeasuredArrow(shape)
-            } else {
-                result = ShapeEraseSplitter.splitOutcome(shape: shape, eraserPath: path, radius: radius)
-            }
-            switch result {
-            case .unchanged:
-                if CanvasShapeEraserHelper.isShapeFullyMasked(shape) {
-                    document.shapes.remove(at: idx)
-                    didSplit = true
-                } else {
-                    if nativeOutline {
-                        document.shapes[idx].isPartiallyErased = true
-                    } else {
-                        unresolvedMaskFallbacks += 1
-                    }
-                }
-            case .replaced(var pieces):
-                if pieces.isEmpty {
-                    document.shapes.remove(at: idx)
-                    didSplit = true
-                    continue
-                }
-                // Drop every live preview mask appended during this gesture; carry over only
-                // masks from earlier non-splitting gestures (if any).
-                let priorCount = min(shape.erasedPaths.count, initialMasks[id] ?? max(0, shape.erasedPaths.count - 1))
-                let carryOverMasks = Array(shape.erasedPaths.prefix(priorCount))
-                // Measured shafts keep the exact masks around the new end caps.
-                if !nativeOutline {
-                    for i in pieces.indices { pieces[i].erasedPaths = carryOverMasks }
-                }
-                if pieces.count == 1 {
-                    var updated = pieces[0]
-                    updated.id = shape.id
-                    updated.groupID = shape.groupID
-                    if let pid = shape.parentStickerID,
-                       let st = document.stickers.first(where: { $0.id == pid }),
-                       StickerMiniCanvasAttachmentHelper.stickerOverlapsBounds(updated.rect, rotation: updated.rotation, sticker: st) {
-                        updated.parentStickerID = pid
-                    } else {
-                        updated.parentStickerID = nil
-                    }
-                    document.shapes[idx] = updated
-                } else {
-                    document.shapes.remove(at: idx)
-                    document.shapes.append(contentsOf: pieces)
-                }
+            // Commit inside the existing undo step and invalidate the old shape.
+            if let fragments = CanvasInkGeometry.fragments(shape) {
+                document.shapes.remove(at: idx)
+                document.strokes.append(contentsOf: fragments)
+                for stroke in fragments { spatialIndex.insert(stroke) }
                 didSplit = true
+            } else if let count = initialMasks[id] {
+                // The broad eraser test includes a hit tolerance. A miss must
+                // not change the original shape or leave a phantom mask.
+                document.shapes[idx].erasedPaths = Array(shape.erasedPaths.prefix(count))
+                unresolvedMaskFallbacks += 1
             }
         }
         if didSplit {
@@ -4402,7 +4354,7 @@ extension VeritasCanvasPaneView {
         AppLogManager.shared.logSync(
             .info,
             category: "ERASE",
-            "Shape erase finalized: cut=\(shapeIDs.count) split=\(didSplit) unresolved(mask kept)=\(unresolvedMaskFallbacks) shapes=\(document.shapes.count) masks=\(document.shapes.reduce(0) { $0 + $1.erasedPaths.count })"
+            "Shape erase finalized: cut=\(shapeIDs.count) split=\(didSplit) unconverted=\(unresolvedMaskFallbacks) shapes=\(document.shapes.count) masks=\(document.shapes.reduce(0) { $0 + $1.erasedPaths.count })"
         )
     }
 
@@ -5366,31 +5318,58 @@ extension VeritasCanvasPaneView {
     }
 
     func handleLassoCompleted(polygon: [Vec2], strokeIDs: [UUID]) {
+        guard polygon.count >= 3 else { return }
+        committedLassoBoundsOverride = nil
+        let region = CanvasInkGeometry.line(polygon, closed: true).normalized(using: .evenOdd)
+        let polyBounds = RectD.bounding(points: polygon)
+        let previousContour = lassoSelectionPolygon
+        let candidates = Set(strokeIDs)
+        let visibleIDs = document.strokes.filter {
+            candidates.contains($0.id) && CanvasInkGeometry.hits($0, region: region)
+        }.map(\.id)
+        func overlaps(_ rect: RectD, _ rotation: Double) -> Bool {
+            rect.rotatedBounds(by: rotation).intersects(polyBounds) &&
+                !CanvasInkGeometry.rotated(rect, angle: rotation).intersection(region, using: .winding).isEmpty
+        }
         selectedShapeID = nil
         selectedTextBoxID = nil
         editingTextBoxID = nil
         let newShapeIDs = document.shapes.filter {
             !$0.isLocked
-            && !CanvasShapeEraserHelper.isShapeFullyMasked($0)
-            && spatialIndex.rectIntersectsPolygon(CanvasSelectionTransforms.tightBoundingRect(for: $0), polygon: polygon)
+            && CanvasSelectionTransforms.tightBoundingRect(for: $0)
+                .insetBy(dx: -$0.strokeWidth*2, dy: -$0.strokeWidth*2).intersects(polyBounds)
+            && CanvasInkGeometry.hits($0, region: region)
         }.map(\.id)
-        let newBoxIDs = document.textBoxes.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon(effectiveTextHitRect(for: $0), polygon: polygon) }.map(\.id)
-        let newImageIDs = document.images.filter { spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
-        let newStickerIDs = document.stickers.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
+        let newBoxIDs = document.textBoxes.filter { box in
+            guard !box.isLocked, !box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            var flat = box
+            flat.rotation = 0
+            let tight = effectiveTextHitRect(for: flat)
+            let dx = tight.midX - box.rect.midX
+            let dy = tight.midY - box.rect.midY
+            let cx = box.rect.midX + dx*cos(box.rotation) - dy*sin(box.rotation)
+            let cy = box.rect.midY + dx*sin(box.rotation) + dy*cos(box.rotation)
+            return overlaps(RectD(x: cx-tight.width/2, y: cy-tight.height/2,
+                                  width: tight.width, height: tight.height), box.rotation)
+        }.map(\.id)
+        let newImageIDs = document.images.filter { overlaps($0.rect, $0.rotation) }.map(\.id)
+        let newStickerIDs = document.stickers.filter { !$0.isLocked && overlaps($0.rect, $0.rotation) }.map(\.id)
         let paperStickerIDs = Set(newStickerIDs.filter { sid in
             document.stickers.first(where: { $0.id == sid }).map { isPaperCanvasSticker($0) } ?? false
         })
         let mergedStrokeIDs: [UUID] = paperStickerIDs.isEmpty
-            ? strokeIDs
-            : Array(Set(strokeIDs).union(attachedStrokeIDs(for: paperStickerIDs)))
+            ? visibleIDs
+            : Array(Set(visibleIDs).union(attachedStrokeIDs(for: paperStickerIDs)))
         let mergedShapeIDs: [UUID] = paperStickerIDs.isEmpty
             ? newShapeIDs
             : Array(Set(newShapeIDs).union(attachedShapeIDs(for: paperStickerIDs)))
         let mergedBoxIDs: [UUID] = paperStickerIDs.isEmpty
             ? newBoxIDs
             : Array(Set(newBoxIDs).union(attachedTextBoxIDs(for: paperStickerIDs)))
-        let newMediaIDs = document.mediaEmbeds.filter { !$0.isLocked && spatialIndex.rectIntersectsPolygon($0.rect, polygon: polygon) }.map(\.id)
-        let newTapeIDs = document.tapes.filter { tapeIntersectsPolygon($0, polygon: polygon) }.map(\.id)
+        let newMediaIDs = document.mediaEmbeds.filter { !$0.isLocked && overlaps($0.rect, $0.rotation) }.map(\.id)
+        let newTapeIDs = document.tapes.filter {
+            !CanvasInkGeometry.band($0.pathPoints, radius: $0.thickness / 2).intersection(region, using: .winding).isEmpty
+        }.map(\.id)
         let newMindMapIDs = document.mindMaps.filter { map in
             guard !map.isLocked else { return false }
             return map.nodes.contains { node in
@@ -5404,21 +5383,13 @@ extension VeritasCanvasPaneView {
         let newTableIDs = document.tables.filter { table in
             !table.isLocked && spatialIndex.rectIntersectsPolygon(table.rect, polygon: polygon)
         }.map(\.id)
-        let polyBounds = RectD.bounding(points: polygon)
         let newPDFIDs: [UUID] = document.layoutMode == .whiteboard
             ? document.pages.filter { page in
                 guard page.pdfAssetFilename != nil else { return false }
                 let r = whiteboardPDFRect(for: page)
-                let band = 28.0
-                let edges = [
-                    RectD(x: r.minX - band * 0.5, y: r.minY - band * 0.5, width: r.width + band, height: band),
-                    RectD(x: r.minX - band * 0.5, y: r.maxY - band * 0.5, width: r.width + band, height: band),
-                    RectD(x: r.minX - band * 0.5, y: r.minY, width: band, height: r.height),
-                    RectD(x: r.maxX - band * 0.5, y: r.minY, width: band, height: r.height)
-                ]
-                let crossesBorder = edges.contains { spatialIndex.rectIntersectsPolygon($0, polygon: polygon) }
-                let coversMajor = polyBounds.intersects(r) && (polyBounds.width >= r.width * 0.55 || polyBounds.height >= r.height * 0.55)
-                return crossesBorder || coversMajor
+                // Only crossing or enclosing a real page edge selects the sheet.
+                let border = CanvasInkGeometry.rotated(r, angle: 0)
+                return !border.lineIntersection(region, using: .winding).isEmpty
             }.map(\.id)
             : []
 
@@ -5535,97 +5506,54 @@ extension VeritasCanvasPaneView {
 
         func detectPDFRegion(in bounds: RectD) -> (pageIndex: Int, canvasRect: RectD)? {
             guard bounds.width >= minPDFW, bounds.height >= minPDFH else { return nil }
-            if document.layoutMode == .whiteboard {
-                for idx in document.pages.indices where document.pages[idx].pdfAssetFilename != nil {
-                    let pRect = canvasRect(forPageAt: idx)
-                    if bounds.intersects(pRect) {
-                        let minX = max(bounds.x, pRect.x)
-                        let minY = max(bounds.y, pRect.y)
-                        let maxX = min(bounds.maxX, pRect.maxX)
-                        let maxY = min(bounds.maxY, pRect.maxY)
-                        if maxX - minX >= minPDFW, maxY - minY >= minPDFH {
-                            return (pageIndex: idx, canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
-                        }
-                    }
-                }
-                return (pageIndex: 0, canvasRect: bounds)
-            } else {
-                for idx in document.pages.indices {
-                    let pRect = canvasRect(forPageAt: idx)
-                    if bounds.intersects(pRect) {
-                        let minX = max(bounds.x, pRect.x)
-                        let minY = max(bounds.y, pRect.y)
-                        let maxX = min(bounds.maxX, pRect.maxX)
-                        let maxY = min(bounds.maxY, pRect.maxY)
-                        if maxX - minX >= minPDFW, maxY - minY >= minPDFH {
-                            return (pageIndex: idx, canvasRect: RectD(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
-                        }
-                    }
+            for idx in document.pages.indices where document.pages[idx].pdfAssetFilename != nil {
+                let page = PDFAndExportManager.pageCanvasRect(in: document, pageIndex: idx)
+                guard bounds.intersects(page) else { continue }
+                let clip = region.intersection(CanvasInkGeometry.rotated(page, angle: 0), using: .winding)
+                guard !clip.isEmpty else { continue }
+                let box = CanvasInkGeometry.rect(clip.boundingBoxOfPath)
+                guard box.width >= minPDFW, box.height >= minPDFH else { continue }
+                if PDFAndExportManager.hasPDFContent(document: document, pageIndex: idx,
+                        assetDirectory: assetDirectory, clip: clip) {
+                    return (idx, box)
                 }
             }
             return nil
         }
 
-        func subtractPDFRegion(_ base: RectD, removing cut: RectD) -> RectD? {
-            guard base.intersects(cut) else { return base }
-            let interX = max(base.x, cut.x)
-            let interY = max(base.y, cut.y)
-            let interMaxX = min(base.maxX, cut.maxX)
-            let interMaxY = min(base.maxY, cut.maxY)
-            let interArea = max(0, interMaxX - interX) * max(0, interMaxY - interY)
-            let baseArea = max(1, base.width * base.height)
-            if interArea >= baseArea * 0.78 {
-                return nil
+        if !rects.isEmpty {
+            lassoPDFRegion = nil
+        } else if let previous = previousPDFRegion, lassoCombineMode != .replace {
+            let page = PDFAndExportManager.pageCanvasRect(in: document, pageIndex: previous.pageIndex)
+            let sheet = CanvasInkGeometry.rotated(page, angle: 0)
+            let prior = previousContour.count >= 3
+                ? CanvasInkGeometry.line(previousContour, closed: true).normalized(using: .evenOdd)
+                : CanvasInkGeometry.rotated(previous.canvasRect, angle: 0)
+            let current = region.intersection(sheet, using: .winding)
+            let combined: CGPath
+            if lassoCombineMode == .subtract {
+                combined = prior.subtracting(current, using: .winding)
+            } else if !current.isEmpty, PDFAndExportManager.hasPDFContent(document: document,
+                        pageIndex: previous.pageIndex, assetDirectory: assetDirectory, clip: current) {
+                combined = prior.union(current, using: .winding)
+            } else {
+                combined = prior
             }
-            var candidates: [RectD] = []
-            if interY - base.y >= 10.0 {
-                candidates.append(RectD(x: base.x, y: base.y, width: base.width, height: interY - base.y))
-            }
-            if base.maxY - interMaxY >= 10.0 {
-                candidates.append(RectD(x: base.x, y: interMaxY, width: base.width, height: base.maxY - interMaxY))
-            }
-            if interX - base.x >= 14.0 {
-                candidates.append(RectD(x: base.x, y: base.y, width: interX - base.x, height: base.height))
-            }
-            if base.maxX - interMaxX >= 14.0 {
-                candidates.append(RectD(x: interMaxX, y: base.y, width: base.maxX - interMaxX, height: base.height))
-            }
-            return candidates
-                .filter { $0.width >= 14.0 && $0.height >= 10.0 }
-                .max(by: { ($0.width * $0.height) < ($1.width * $1.height) })
-        }
-
-        switch lassoCombineMode {
-        case .replace:
-            lassoPDFRegion = rects.isEmpty ? detectPDFRegion(in: polyBounds) : nil
-        case .add:
-            if let prev = previousPDFRegion {
-                if let matched = detectPDFRegion(in: polyBounds) {
-                    lassoPDFRegion = (pageIndex: prev.pageIndex, canvasRect: prev.canvasRect.union(matched.canvasRect))
-                } else {
-                    lassoPDFRegion = prev
-                }
-            } else if rects.isEmpty {
-                lassoPDFRegion = detectPDFRegion(in: polyBounds)
+            if !combined.isEmpty, PDFAndExportManager.hasPDFContent(document: document,
+                    pageIndex: previous.pageIndex, assetDirectory: assetDirectory, clip: combined) {
+                lassoPDFRegion = (previous.pageIndex, CanvasInkGeometry.rect(combined.boundingBoxOfPath))
+                lassoSelectionPolygon = CanvasInkGeometry.polygon(combined)
             } else {
                 lassoPDFRegion = nil
             }
-        case .subtract:
-            if let prev = previousPDFRegion, rects.isEmpty {
-                if let trimmed = subtractPDFRegion(prev.canvasRect, removing: polyBounds) {
-                    lassoPDFRegion = (pageIndex: prev.pageIndex, canvasRect: trimmed)
-                } else {
-                    lassoPDFRegion = nil
-                }
-            } else if let prev = previousPDFRegion, !rects.isEmpty {
-                if let trimmed = subtractPDFRegion(prev.canvasRect, removing: polyBounds) {
-                    lassoPDFRegion = (pageIndex: prev.pageIndex, canvasRect: trimmed)
-                } else {
-                    lassoPDFRegion = nil
-                }
-            } else {
-                lassoPDFRegion = nil
+        } else if lassoCombineMode != .subtract {
+            lassoPDFRegion = detectPDFRegion(in: polyBounds)
+            if let selected = lassoPDFRegion, !styleState.lassoBoxMode {
+                let crop = CanvasInkGeometry.rotated(selected.canvasRect, angle: 0)
+                lassoSelectionPolygon = CanvasInkGeometry.polygon(region.intersection(crop, using: .winding))
             }
+        } else {
+            lassoPDFRegion = nil
         }
 
         var combinedRects = rects
@@ -5636,7 +5564,7 @@ extension VeritasCanvasPaneView {
             var union = first
             for r in combinedRects.dropFirst() { union = union.union(r) }
             lassoSelectionRect = union
-            lassoSelectionPolygon.removeAll()
+            if lassoPDFRegion == nil || !rects.isEmpty { lassoSelectionPolygon.removeAll() }
         } else {
             lassoCombineMode = .replace
             lassoSelectionRect = .zero
@@ -6099,6 +6027,10 @@ extension VeritasCanvasPaneView {
     }
 
     func copyLassoSelection() {
+        if lassoPDFRegion != nil, currentLassoSelectionSets.isEmpty {
+            copyExcerptToClipboard(kind: .visualSnapshot)
+            return
+        }
         let sSet = Set(lassoSelectedStrokeIDs)
         let shSet = Set(lassoSelectedShapeIDs)
         let tbSet = Set(lassoSelectedTextBoxIDs)
@@ -9634,13 +9566,16 @@ extension VeritasCanvasPaneView {
             selectedTextBoxIDs: Set(lassoSelectedTextBoxIDs),
             explicitText: explicitText,
             explicitImageFilename: explicitImageFilename,
+            clipPolygon: explicitRect == nil && lassoPDFRegion != nil ? lassoSelectionPolygon : [],
             store: store
         ) else {
             onShowToast("Could not capture excerpt")
             return
         }
         VeritasEditorClipboard.shared.linkedExcerptPayload = payload
-        if let txt = payload.text, !txt.isEmpty {
+        if case .visualSnapshot = kind, let data = payload.imageData, let image = UIImage(data: data) {
+            UIPasteboard.general.image = image
+        } else if let txt = payload.text, !txt.isEmpty {
             UIPasteboard.general.string = txt
         }
         onShowToast("Copied linked excerpt")
