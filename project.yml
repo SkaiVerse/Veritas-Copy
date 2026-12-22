@@ -74,4 +74,19 @@ targets:
       - sdk: AVKit.framework
       - sdk: WebKit.framework
     scheme:
-      testTargets: []
+      testTargets:
+        - VeritasRegressionTests
+
+  VeritasRegressionTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Regression/iOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.veritas.notes.regression
+    dependencies:
+      - target: Veritas
+      - package: VeritasKit
+        product: DocumentModel

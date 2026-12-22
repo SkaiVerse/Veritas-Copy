@@ -33,6 +33,10 @@ jobs:
             } 2>&1 | tee "$LOG_FILE"
 
       - run:
+          name: Check regression catalogue and portable tests
+          command: python3 Regression/check.py --ci
+
+      - run:
           name: Run VeritasKit Unit Tests (Ink Physics, Document Model, FTS5 Search)
           command: |
             set -o pipefail
@@ -55,6 +59,10 @@ jobs:
               xcodegen --version
               xcodegen generate
             } 2>&1 | tee -a "$LOG_FILE"
+
+      - run:
+          name: Run iPad simulator regression tests
+          command: python3 Regression/simulator.py
 
       - run:
           name: Build Unsigned iPadOS .app

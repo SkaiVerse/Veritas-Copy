@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · permanent regression suite · local after e9e16da
+
+Read [permanent cases](regression-tests.md) and [execution guide](../Regression/README.md) before editing. AGENTS.md now mandates impact review, checks and evidence. All 179 cases are acceptance requirements. Inventory checks alone do not pass them. Previous selection and Arch work remains device-unverified.
+
+- Scope covers policy, test-only fixtures, package and hosted simulator checks, frame comparison, XcodeGen and both CI pipelines. GitHub also triggers on Pencil-Kit-switch. No production source, data format or runtime behaviour changes intended.
+- Cases include FL-10, FL-11, FL-16, IN-11, ER-01, ER-08, ER-11, LS-05, LS-10, CH-05, BK-08 and UN-10. Full inventory spans FL through PF. AR-04 and real display flicker still need physical testing.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, local after e9e16da | Inventory and harness | D:/Softwares/Python/python.exe Regression/check.py and --ci | Passed | 179 IDs and four portable tests covering comparator, simulator choice and handover. CI mode read the existing HEAD vs its parent. No remote runs. |
+| Same | CI wiring | PyYAML 6.0.3 safe_load | Passed | project.yml, .circleci/config.yml and .github/workflows/build-ipa.yml parsed. Syntax only, no provider validation. |
+| Same | Swift test sources | ast-grep Swift syntax, git diff --check | Passed | Two files parsed, no syntax errors. No Swift type checking here. |
+| macOS required | New model, app and preview tests above | python3 Regression/check.py --full | Unverified | Full run stopped at missing Swift on Windows. Check package tests, hosted Debug XCTest, attachment generation and unsigned Release on macOS. |
+| iPad | All applicable rows including FL-09 and AR-04 | Execution guide | Unverified | No device attached. Calibrate physical inputs and compare against known-good builds. |
+- Next run the macOS suite, inspect XCTest attachments and compare real iPad recordings per the guide. Check both panes, portrait and landscape spreads, and real Pencil input. Rollback by reversing only this regression integration diff against e9e16da, preserving the selection and Arch changes.
+
 ### Pencil-Kit-switch · selection motion and Arch placement · local after c96b33a
 
 - Build 181 report contained single-stroke lasso selections, zero shapes and primary pane updates up to 102/s. No squeeze location data or frame trace. User says intact shapes are steady and fragments and other elements flicker.

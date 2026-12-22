@@ -2,9 +2,9 @@ name: Build Unsigned IPA (Veritas)
 
 on:
   push:
-    branches: [ main, master, BugFixes, Split-Screen-Fixes ]
+    branches: [ main, master, BugFixes, Split-Screen-Fixes, Pencil-Kit-switch ]
   pull_request:
-    branches: [ main, master, BugFixes, Split-Screen-Fixes ]
+    branches: [ main, master, BugFixes, Split-Screen-Fixes, Pencil-Kit-switch ]
   workflow_dispatch:
 
 jobs:
@@ -82,6 +82,11 @@ jobs:
             ls -la
           } 2>&1 | tee "$LOG_FILE"
 
+      - name: Check regression catalogue and portable tests
+        env:
+          REGRESSION_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 Regression/check.py --ci
+
       - name: Run VeritasKit Unit Tests (Ink Physics, Document Model, FTS5 Search)
         run: |
           set -o pipefail
@@ -103,6 +108,17 @@ jobs:
             xcodegen --version
             xcodegen generate
           } 2>&1 | tee -a "build/Veritas-build-log-${DISPLAY_VERSION}.log"
+
+      - name: Run iPad simulator regression tests
+        run: python3 Regression/simulator.py
+
+      - name: Upload simulator results and reference documents
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Veritas-regression-results
+          path: build/artifacts/*.xcresult
+          if-no-files-found: warn
 
       - name: Build Unsigned iPadOS .app
         run: |

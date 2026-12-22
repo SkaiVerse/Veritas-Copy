@@ -1,0 +1,158 @@
+import XCTest
+import UIKit
+import PencilKit
+import DocumentModel
+@testable import Veritas
+
+// No library writes. XCTest attachments are disposable test documents.
+final class CanvasRenderingTests: XCTestCase {
+    @MainActor
+    private func mark(_ kind: InkToolKind, x: CGFloat, y: CGFloat,
+                      width: CGFloat = 6, force: CGFloat = 0.6) -> PKStroke {
+        let points = (0...12).map { i in
+            PKStrokePoint(location: CGPoint(x: x + CGFloat(i) * 4, y: y),
+                          timeOffset: Double(i) / 120, size: CGSize(width: width, height: width),
+                          opacity: kind == .highlighter ? 0.4 : 1, force: force,
+                          azimuth: 0.5, altitude: 1)
+        }
+        let path = PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSince1970: 1))
+        return PKStroke(ink: PKInk(PencilKitStrokeBridge.inkType(kind), color: .black), path: path)
+    }
+
+    private func keep(_ data: Data, name: String, type: String) {
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: type)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    // IN-01, IN-02, IN-08, IN-11, BK-08. Generate real PencilKit archives.
+    @MainActor
+    func testBrushReferenceDocuments() throws {
+        var fixture = VeritasDocument(title: "Veritas brush reference")
+        let rows: [(InkToolKind, PKInkingTool.InkType)] = [
+            (.applePen, .pen), (.pen, .monoline), (.fountain, .fountainPen),
+            (.pencil, .pencil), (.highlighter, .marker)
+        ]
+        var marks: [PKStroke] = []
+        for (row, pair) in rows.enumerated() {
+            let (kind, type) = pair
+            XCTAssertEqual(PencilKitStrokeBridge.inkType(kind), type)
+            let limits = type.validWidthRange
+            let widths = [limits.lowerBound, (limits.lowerBound + limits.upperBound) / 2, limits.upperBound]
+            for (column, width) in widths.enumerated() {
+                for force: CGFloat in [0.2, 0.9] {
+                    let y = CGFloat(row * 110 + (force < 0.5 ? 40 : 76))
+                    let stroke = mark(kind, x: CGFloat(column * 160 + 60), y: y, width: width, force: force)
+                    let template = InkStroke(tool: kind, baseWidth: Double(width), segments: [])
+                    let ink = try XCTUnwrap(PencilKitStrokeBridge.convert(stroke, viewport: .init(), template: template))
+                    let data = try XCTUnwrap(ink.nativeInk?.data)
+                    let drawing = try PKDrawing(data: data)
+                    let saved = try XCTUnwrap(drawing.strokes.first)
+                    XCTAssertEqual(saved.ink.inkType, type)
+                    XCTAssertEqual(saved.path[5].size.width, width, accuracy: 0.01)
+                    XCTAssertEqual(saved.path[5].opacity, stroke.path[5].opacity, accuracy: 0.01)
+                    fixture.strokes.append(ink)
+                    marks.append(stroke)
+                }
+            }
+        }
+        fixture.shapes = [ShapeObject(kind: .rectangle, rect: RectD(x: 50, y: 570, width: 150, height: 90),
+                                      strokeColor: .black)]
+        for paper in [PaperThemeColor.white, .dark] {
+            fixture.paperColor = paper
+            let bytes = try JSONEncoder().encode(fixture)
+            let restored = try JSONDecoder().decode(VeritasDocument.self, from: bytes)
+            XCTAssertEqual(restored.strokes.map(\.nativeInk), fixture.strokes.map(\.nativeInk))
+            keep(bytes, name: "\(paper.rawValue).veritas.json", type: "public.json")
+        }
+        let page = CGRect(x: 0, y: 0, width: 540, height: 720)
+        let image = PKDrawing(strokes: marks).image(from: page, scale: 2)
+        let pdf = UIGraphicsPDFRenderer(bounds: page).pdfData { context in
+            context.beginPage()
+            image.draw(in: page)
+            ("Lasso text control" as NSString).draw(at: CGPoint(x: 40, y: 580), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 16), .foregroundColor: UIColor.black
+            ])
+        }
+        keep(pdf, name: "Text-picture-blank.pdf", type: "com.adobe.pdf")
+    }
+
+    // LS-06 through LS-11, CH-04. Check the actual grip table and commit functions.
+    @MainActor
+    func testAllGripsKeepTheOppositePointFixed() throws {
+        let grips = VeritasCanvasPaneView.resizeSpecs
+        let indices = Set(grips.map { Int($0.0 * 2) + 3 * Int($0.1 * 2) })
+        XCTAssertEqual(grips.count, 8)
+        XCTAssertEqual(indices, Set([0, 1, 2, 3, 5, 6, 7, 8]))
+        let original = try XCTUnwrap(PencilKitStrokeBridge.convert(mark(.pen, x: 40, y: 60),
+            viewport: .init(), template: InkStroke(tool: .pen, segments: [])))
+        var doc = VeritasDocument(title: "Selection fixture")
+        doc.strokes = [original, InkStroke(tool: .pen, segments: original.segments)]
+        let untouched = doc.strokes[1]
+        let snapshot = CanvasSelectionTransforms.captureScaleSnapshot(of: doc,
+            selection: CanvasSelectionSets(strokes: [original.id]))
+        let point = try XCTUnwrap(original.segments.first?.p0)
+        for grip in grips {
+            let sx = grip.0 == 0.5 ? 1.0 : 1.5
+            let sy = grip.1 == 0.5 ? 1.0 : 0.75
+            let anchor = Vec2(100 * (1 - Double(grip.0)), 100 * (1 - Double(grip.1)))
+            CanvasSelectionTransforms.applyScale(snapshot, scaleX: sx, scaleY: sy, anchor: anchor, into: &doc)
+            let moved = try XCTUnwrap(doc.strokes[0].segments.first?.p0)
+            XCTAssertEqual(moved.x - anchor.x, (point.x - anchor.x) * sx, accuracy: 1e-6)
+            XCTAssertEqual(moved.y - anchor.y, (point.y - anchor.y) * sy, accuracy: 1e-6)
+            XCTAssertEqual(doc.strokes[1], untouched)
+            XCTAssertEqual(doc.strokes[0].nativeInk, original.nativeInk)
+        }
+        CanvasSelectionTransforms.applyRotation(snapshot, radians: .pi / 2, pivot: .zero, into: &doc)
+        XCTAssertEqual(doc.strokes[0].segments[0].p0.x, -point.y, accuracy: 1e-6)
+        XCTAssertEqual(doc.strokes[1], untouched)
+    }
+
+    // FL-05/10/11/16, ER-08. Sample the actual preview's model layer.
+    // This does not observe the display server or live PencilKit tiles.
+    @MainActor
+    func testFrameSequenceAndDeletedGap() throws {
+        let preview = PencilKitMotionPreview(frame: CGRect(x: 0, y: 0, width: 256, height: 256))
+        let viewport = CanvasViewportTransform(offset: CGPoint(x: 8, y: 8), zoom: 1.25)
+        let base = PKDrawing(strokes: [mark(.pen, x: 12, y: 16)])
+        let pieces = PKDrawing(strokes: [mark(.pen, x: 24, y: 96), mark(.pen, x: 120, y: 96)])
+        preview.install(base: base, selection: PKDrawing(strokes: [mark(.pen, x: 72, y: 96)]))
+        preview.update(viewport: viewport, translation: .zero, navigating: false)
+        preview.install(base: nil, selection: pieces)
+        var reference: [UInt8]?
+        for frame in 0...24 {
+            let theta = CGFloat(frame) * .pi / 12
+            let scale = 1 + sin(theta) * 0.15
+            let edit = CGAffineTransform(translationX: 96, y: 96).rotated(by: theta)
+                .scaledBy(x: scale, y: scale).translatedBy(x: -96, y: -96)
+            preview.update(viewport: viewport, translation: .zero, navigating: false, affine: edit)
+            let context = try XCTUnwrap(CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8,
+                bytesPerRow: 1024, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.clear(preview.bounds)
+            context.translateBy(x: 0, y: 256)
+            context.scaleBy(x: 1, y: -1)
+            preview.layer.render(in: context)
+            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            func alpha(_ x: Int, _ y: Int) -> UInt8 { pixels[4 * (256*y + x) + 3] }
+            let stationary = (0..<(12*40)).map { alpha(30 + $0 % 40, 22 + $0 / 40) }
+            XCTAssertTrue(stationary.contains { $0 > 0 })
+            if let previous = reference { XCTAssertEqual(stationary, previous, "Frame \(frame)") }
+            else { reference = stationary }
+            for x: CGFloat in [48, 96, 144] {
+                let p = CGPoint(x: x, y: 96).applying(edit)
+                let center = viewport.canvasToView(Vec2(Double(p.x), Double(p.y)))
+                var filled = false
+                for dy in -3...3 {
+                    for dx in -3...3 where alpha(Int(center.x)+dx, Int(center.y)+dy) > 0 { filled = true }
+                }
+                XCTAssertEqual(filled, x != 96, "Frame \(frame), source x \(x)")
+            }
+            if frame % 6 == 0 || (testRun?.failureCount ?? 0) > 0 {
+                let image = UIImage(cgImage: try XCTUnwrap(context.makeImage()))
+                keep(try XCTUnwrap(image.pngData()), name: "frame-\(frame).png", type: "public.png")
+            }
+        }
+    }
+}

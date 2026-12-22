@@ -1,0 +1,270 @@
+# Veritas permanent regression catalogue
+
+Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md) and [handover](handover.md). Each row is an acceptance test, never evidence of a pass. All cases start **Unverified** for each new candidate. Use a disposable library. For each case record build, environment, steps, expected vs observed and evidence. Keep IDs stable. FL, IN, ER, SH, LS, AR, UN and BK are critical. Treat any data loss, crash or gesture lock as critical.
+
+## Required coverage
+
+- Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.
+- Brush edits include IN ER SH GU UN BK. Eraser edits include FL ER IN CH LS UN BK. Shape or guide edits include SH GU CH LS FL IN. Selection edits include LS CH FL EL ER UN. Renderer edits include every canvas row. Navigation edits include NV FL AR LS GU. Arch edits include AR ER IN NV. Editor shell and toolbar edits include AR NV PF FL and all routed commands. Undo edits cover every document mutation. Storage/model edits include BK UN EL and legacy round-trips. New features and changes spanning modules inherit the union of all affected rows.
+- Cover new, pre-update and dense notes, annotated PDF, Pages, Single Page and Infinite Canvas. Include text documents for applicable cases. Repeat relevant checks in a single pane and both split panes, in portrait and landscape including Reading Mode spreads. Use light and dark paper, imported PDFs, 12%, 50%, 100%, 217%, 299% and maximum supported zoom. Cover Debug and optimized Release. Exercise finger, Pencil, pressure, tilt, hover, squeeze and barrel double-tap where supported.
+- Run brush cases with Pen, Monoline, Fountain, Pencil and Highlighter, at minimum, mid and maximum sizes. Include native, configured response and guided input. Repeat selections on creation, Tap reselection and Lasso reselection. Compare before save, after reopen and after relaunch.
+- Never overwrite the only old-format fixture. Keep user content and recordings out of CI. Use known-good references on matching hardware, OS, appearance and zoom.
+
+## FL Flicker and rendering
+
+| ID | Action | Required result |
+|---|---|---|
+| FL-01 | Write continuously and lift repeatedly | no flash, missing stroke or replacement. |
+| FL-02 | Switch each brush to eraser | existing ink stays sharp and stationary. |
+| FL-03 | Switch back to writing | no flash or restored deletions. |
+| FL-04 | Repeat transitions by toolbar, Arch and barrel | same stable output. |
+| FL-05 | Pinch rapidly through overview and detail | ink follows paper continuously. |
+| FL-06 | Pan diagonally and reverse | no lag, gaps or floating ink. |
+| FL-07 | Rotate a new shape continuously | no blinking outline or fill. |
+| FL-08 | Resize a new shape from every grip | smooth continuous preview. |
+| FL-09 | Deselect then use Tap and Lasso to repeat both edits | same stability. |
+| FL-10 | Rotate and resize handwriting | no frame drops of ink. |
+| FL-11 | Repeat on partially erased shapes | no blinking fragments or restored outline. |
+| FL-12 | Transform a group | members move together without flashing. |
+| FL-13 | Transform images, stickers, text and mixed selections | stable content throughout. |
+| FL-14 | Undo and redo writing, erasing and transforms | no stale intermediate frame or duplicate. |
+| FL-15 | Hold to Snap | smooth visible transition. |
+| FL-16 | Lift eraser | no flash of deleted ink. |
+| FL-17 | Repeat on a pre-update note | same stability as fresh notes. |
+| FL-18 | Transform through viewport edges | only intentional clipping. |
+
+## IN PencilKit ink
+
+| ID | Action | Required result |
+|---|---|---|
+| IN-01 | Write at minimum width | visible after lift. |
+| IN-02 | Write at maximum width | no thickness jump. |
+| IN-03 | Write slowly and fast with speed response on and off | configured response only. |
+| IN-04 | Ramp force | width and opacity follow selected response. |
+| IN-05 | Set pressure to 0% | no force variation or inflation. |
+| IN-06 | Set pressure to 100% | original full response without amplification. |
+| IN-07 | Vary stabilization while testing the live mode | smoother path during writing, same nib, opacity and width after lift. |
+| IN-08 | Tilt Pencil | graphite grain and shading remain. |
+| IN-09 | Switch tools immediately after writing | unchanged appearance. |
+| IN-10 | Erase a small section | surviving marks retain original style. |
+| IN-11 | Save and reopen | same appearance and placement. |
+| IN-12 | Resize eraser | brush sizes unchanged. |
+| IN-13 | Adjust one pen and switch away and back | independent settings persist, Pen, Monoline and Fountain stay distinct. |
+| IN-14 | Generate thumbnail | proportional ink without thickening. |
+| IN-15 | Export image and PDF | correct texture, opacity, width and colour. |
+| IN-16 | Change paper and theme | adaptive display, original data preserved, imported PDFs unchanged. |
+
+## ER Eraser
+
+| ID | Action | Required result |
+|---|---|---|
+| ER-01 | Partially erase each brush | only intersected ink removed. |
+| ER-02 | Cut across Monoline | both untouched ends survive. |
+| ER-03 | Sweep whole eraser across one of two nearby strokes | only crossed stroke removed. |
+| ER-04 | Pause mid-erase in both modes | deletion visible before lift. |
+| ER-05 | Tilt while hovering | one appropriately sized preview. |
+| ER-06 | Tilt while erasing | preview matches actual footprint. |
+| ER-07 | Change size repeatedly | preview and deletion stay synchronized. |
+| ER-08 | Erase then immediately pinch and pan | deletion survives. |
+| ER-09 | Erase then write | deletion survives. |
+| ER-10 | Erase then barrel double-tap | deletion survives. |
+| ER-11 | Erase then reopen | deletion survives. |
+| ER-12 | Erase through overlapping strokes and marker | untouched neighbours preserved. |
+| ER-13 | Sweep quickly between samples | no skipped targets. |
+| ER-14 | Switch during rapid input | eraser never writes. |
+| ER-15 | Graze a stroke edge | no excessive removal. |
+| ER-16 | Undo and redo multiple cuts | exact per-action history. |
+| ER-17 | Cut a previously cut stroke again | old gaps stay clear. |
+| ER-18 | Transform surviving fragments and reopen | gaps stay aligned. |
+
+## SH Shapes and Hold to Snap
+
+| ID | Action | Required result |
+|---|---|---|
+| SH-01 | Hold a line before lifting | visible snapped preview. |
+| SH-02 | Hold rectangles, circles, ellipses, triangles and supported polygons | correct recognition. |
+| SH-03 | Draw arrows in multiple directions including retraced heads | correct shaft and head. |
+| SH-04 | Draw tilted shapes | retain intended axes and nib angle. |
+| SH-05 | Snap Pencil with different forces including 16 pt | retain graphite, visible pressure-dependent thickness and opacity. |
+| SH-06 | Snap Fountain | retain nib and visible width. |
+| SH-07 | Snap Monoline | retain literal visible width. |
+| SH-08 | Snap Highlighter | retain marker transparency. |
+| SH-09 | Snap at both width extremes | no conversion inflation or vanishing. |
+| SH-10 | Compare freehand and snapped ink | straightened geometry with same style. |
+| SH-11 | Release before hold threshold | original writing remains. |
+| SH-12 | Cancel mid-snap | no duplicate or missing stroke. |
+| SH-13 | Transform snapped shape | stable appearance. |
+| SH-14 | Reopen snapped shape | geometry and ink preserved. |
+| SH-15 | Repeat at different zooms | consistent recognition and document dimensions. |
+
+## GU Ruler and Compass
+
+| ID | Action | Required result |
+|---|---|---|
+| GU-01 | Draw with every brush along ruler | PencilKit appearance preserved. |
+| GU-02 | Trace compass with every brush | PencilKit appearance preserved. |
+| GU-03 | Sweep orange handle | correct guided ink, consistent intended width and texture. |
+| GU-04 | Lift after arc | arc stays visible. |
+| GU-05 | Use graphite along both guides | grain remains visible. |
+| GU-06 | Pan and pinch with ruler | ruler remains usable. |
+| GU-07 | Rotate and reposition ruler | accurate angle and uninterrupted control. |
+| GU-08 | Switch cm, mm, inch and pt | correct scale, labels and unit popup. |
+| GU-09 | Draw away from active guide | freehand unchanged. |
+| GU-10 | Remove guide and write | no lingering constraint or style change. |
+
+## LS Lasso and Tap to Select
+
+| ID | Action | Required result |
+|---|---|---|
+| LS-01 | Enclose blank canvas | no selection or box. |
+| LS-02 | Select erased space | no deleted elements. |
+| LS-03 | Pass near visible content without overlap or enclosure | no hit. |
+| LS-04 | Intersect or enclose one visible fragment | only that content selected. |
+| LS-05 | Select a highlighter gap | parent and other fragments stay unselected. |
+| LS-06 | Create a closed shape | eight working resize grips. |
+| LS-07 | Reselect by Tap | same eight grips. |
+| LS-08 | Reselect by Lasso | same eight grips. |
+| LS-09 | Select strokes, fragments, images and mixed groups | consistent applicable handles. |
+| LS-10 | Drag every grip separately | opposite anchor fixed, preview matches release. |
+| LS-11 | Rotate with knob | bounds track element. |
+| LS-12 | Drag inside selected bounds with Pencil | move without drawing. |
+| LS-13 | Drag inside selected bounds with finger | move without panning. |
+| LS-14 | Tap outside | deselect. |
+| LS-15 | Tap inside editable shape | text editing available. |
+| LS-16 | Move ink rapidly | tracks gesture without floating. |
+| LS-17 | Cancel transform | valid geometry and unlocked gestures. |
+| LS-18 | Lasso PDF text and images with curved or triangular path | contour preserved for copy/export inside rectangular controls. |
+| LS-19 | Enclose blank PDF area | no empty export box. |
+| LS-20 | Select imported picture | selectable and exportable. |
+
+## CH Broken shapes and chains
+
+| ID | Action | Required result |
+|---|---|---|
+| CH-01 | Cut outline completely across | independent stroke per disconnected run. |
+| CH-02 | Compare surviving outlines with original | matching ink outside cut. |
+| CH-03 | Select one fragment | siblings unselected. |
+| CH-04 | Move, resize and rotate fragment | independent and stable. |
+| CH-05 | Select broken shape | no chain or inappropriate shape controls. |
+| CH-06 | Use + to extend chain | inherit PencilKit appearance on shape and connector. |
+| CH-07 | Create elbow arrow | matching PencilKit style. |
+| CH-08 | Slide endpoint along edge | arbitrary supported point between anchors. |
+| CH-09 | Move connected shape | endpoint follows. |
+| CH-10 | Rotate and resize | attachment preserved. |
+| CH-11 | Erase connected shape | no invalid references. |
+| CH-12 | Undo and redo chain edits | exact relationships restored. |
+
+## AR Pencil hover and Arch
+
+| ID | Action | Required result |
+|---|---|---|
+| AR-01 | Switch to eraser and hover | exactly one preview. |
+| AR-02 | Leave hover range | cursor clears. |
+| AR-03 | Open note without hovering | no ghost cursor. |
+| AR-04 | Squeeze at nine positions | follows Pencil with edge clamping. |
+| AR-05 | Pause motionless before squeeze | valid location retained. |
+| AR-06 | Squeeze immediately after writing | latest valid local Pencil position. |
+| AR-07 | Switch from eraser and squeeze elsewhere | no stale eraser point. |
+| AR-08 | Squeeze near edges | controls accessible. |
+| AR-09 | Squeeze twice | dismiss without jumping to centre. |
+| AR-10 | Drag size along Arch | curved control, no popup. |
+| AR-11 | Change width | actual and displayed values step by 0.1. |
+| AR-12 | Squeeze in each pane | correct local coordinates and focus. |
+| AR-13 | Use normal Pencil tools | no unwanted Select All or Insert Space menu. |
+
+## NV Navigation
+
+| ID | Action | Required result |
+|---|---|---|
+| NV-01 | Activate Pan Canvas | supported input pans. |
+| NV-02 | Lock zoom then pan and pinch | pan allowed, zoom fixed. |
+| NV-03 | Unlock | zoom resumes. |
+| NV-04 | Alternate writing, panning and zooming rapidly | no freeze. |
+| NV-05 | Zoom to 12% | ink aligned and clipped to finite pages. |
+| NV-06 | Zoom to 217%, 299% and maximum | no drift. |
+| NV-07 | Pan and zoom pins | screen size fixed, document position retained. |
+| NV-08 | Double-tap placed pin | settings open. |
+| NV-09 | Interrupt gesture by switching tool | locks released. |
+| NV-10 | Hold two-finger Shift | correct constrained transforms. |
+| NV-11 | Close during resize and reopen | gestures responsive. |
+| NV-12 | Rotate device | ink and controls aligned. |
+| NV-13 | Navigate across pages | no bleed across gaps. |
+
+## UN Undo and redo
+
+| ID | Action | Required result |
+|---|---|---|
+| UN-01 | Undo writing | immediate removal. |
+| UN-02 | Redo | exactly one restored stroke. |
+| UN-03 | Undo sequential cuts | chronological restoration. |
+| UN-04 | Interleave ink, erase and transforms | correct action order. |
+| UN-05 | Resize continuously | one undo entry. |
+| UN-06 | Navigate then undo | history unaffected by viewport. |
+| UN-07 | Edit after undo | obsolete redo cleared. |
+| UN-08 | Exercise 250 steps and memory trimming | no crash or unrelated resurrection. |
+| UN-09 | Reopen after undo | matches saved visible state. |
+| UN-10 | Undo and redo broken shapes | exact fragments and original geometry. |
+| UN-11 | Trigger undo and redo | toast disappears automatically. |
+| UN-12 | Alternate panes | history isolated per document. |
+
+## EL Elements
+
+| ID | Action | Required result |
+|---|---|---|
+| EL-01 | Deselect empty text box | automatically removed. |
+| EL-02 | Deselect populated box | text preserved. |
+| EL-03 | Edit shape label after transform | accessible and intact. |
+| EL-04 | Resize image | intended proportions. |
+| EL-05 | Move paper sticker | attached overlapping content follows. |
+| EL-06 | Insert Space | correct axis, only intended elements move. |
+| EL-07 | Select overlapping elements | correct stacking. |
+| EL-08 | Transform tables, media and mind maps | relationships and controls intact. |
+| EL-09 | Select near toolbar and edges | handles and controls accessible. |
+| EL-10 | Copy, paste and duplicate | independent copies retain appearance and settings. |
+
+## BK Backup and persistence
+
+| ID | Action | Required result |
+|---|---|---|
+| BK-01 | Change backup folder in Files and tap Open | picker dismisses and connects. |
+| BK-02 | Restore from cloud folder | selection initiates restore. |
+| BK-03 | Connect local Veritas folder | visible confirmation and usable connection. |
+| BK-04 | Restore missing or newer | only eligible items restored. |
+| BK-05 | Round-trip portable backup | notes and assets intact. |
+| BK-06 | Export folder | valid links and structure. |
+| BK-07 | Restore into fresh test installation | original content opens. |
+| BK-08 | Open older notes and archives | compatible decode without loss. |
+| BK-09 | Export annotated rotated PDF | text, ink, images and links aligned. |
+| BK-10 | Generate thumbnails | correct width, colour and placement. |
+| BK-11 | Interrupt test backup or save | previous valid data recoverable. |
+| BK-12 | Update LiveContainer test installation | documents and assets accessible. |
+
+## PF Performance and reliability
+
+| ID | Action | Required result |
+|---|---|---|
+| PF-01 | Switch tools 100 times | no freeze or accumulating gesture failure. |
+| PF-02 | Erase 100 times | no stale ink or progressive slowdown. |
+| PF-03 | Transform continuously for 30 seconds | no repeated full-document rebuild. |
+| PF-04 | Navigate dense note | responsive and aligned. |
+| PF-05 | Reopen repeatedly | no sustained uncontrolled memory growth. |
+| PF-06 | Use both panes | no cross-talk or runaway updates. |
+| PF-07 | Background and resume during edit | valid state and responsive gestures. |
+| PF-08 | Read large PDF | lazy rendering without full-document memory spike. |
+| PF-09 | Launch optimized Release | no stack overflow or crash. |
+| PF-10 | Cancel each gesture | pan, zoom and writing remain enabled. |
+
+## Incident history
+
+Keep evidence distinct from hypotheses. Detailed earlier investigations remain in the [handover](handover.md). Earlier fixes are historical, not proof on this build.
+
+| Cases | Historical evidence and approaches to avoid repeating | Next verification |
+|---|---|---|
+| FL-02 to FL-06, ER-08 to ER-11 | 9d21b03 improved fresh notes only. The later reverted attempt did not resolve older notes. Delayed drawing adoption, stale eraser callbacks and alignment changes require separate checks. | Compare fresh and pre-update notes frame by frame and after relaunch. |
+| FL-07 to FL-13, LS-06 to LS-11 | Matching grip appearance alone did not cure per-frame stroke mutation. e9e16da uses a selection transform with a final commit. | Verify live and reselected paths, groups and erased fragments on hardware. |
+| AR-01 to AR-09 | Short cursor expiry could also discard Arch position. e9e16da separates sample lifetime. | Record ARCH source and positions after a pause in each pane. |
+| SH-01 to SH-10, GU-01 to GU-05 | Earlier recognition replacement lost snapping. Rebuilding generated outlines altered graphite and width. | Check real recognition, grain and nib continuity separately. |
+| CH-01 to CH-05, LS-01 to LS-05 | Rebuilding fragments changed appearance and old hit regions could select erased content. | Compare untouched pixels and select the new gap. |
+| BK-01 to BK-05 | Files sometimes stayed open after Open. Portable restore was separately reported working. Cause unconfirmed. | Test real providers independently on a fresh installation. |
+
+For every recurrence append build, case ID, reproduction, evidence, established cause or unknown, previous unsuccessful fixes, change, test added, remaining risk and rollback reference. Preserve prior failures.

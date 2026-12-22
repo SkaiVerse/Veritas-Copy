@@ -1,0 +1,62 @@
+# Regression execution guide
+
+Begin with [AGENTS.md](../AGENTS.md), the [179 permanent cases](../progress/regression-tests.md) and [handover](../progress/handover.md). Record the base SHA, changed modules and affected case IDs before coding. Use a temporary library with synthetic content. Keep the device offline from production backups. Never restore into or export real user notes for testing.
+
+## Level 1 — every code change
+
+Include progress/handover.md in each code commit. Under the newest `###` heading include full IDs (for example LS-10) and evidence. The CI gate checks for the changed handover and a registered ID whenever App, Packages, Regression code or project.yml changes. GitHub compares the push or PR base and CircleCI uses a previous build SHA when available, otherwise the parent commit. This detects omissions, not the accuracy of the report. Use a full checkout. For unrelated new features add appropriate cases before editing.
+
+From the repo root run `python3 Regression/check.py`. On this Windows workstation use `& D:/Softwares/Python/python.exe Regression/check.py`. Python 3.9+ needs no dependencies. The command checks case IDs, test inventory, CI ordering, runner failure cases, diff whitespace and local handover presence. Inspect untracked files and the final diff. It cannot establish app correctness.
+
+On macOS with Xcode 16+ selected, XcodeGen, and an installed iPad simulator for iOS 17+, run `python3 Regression/check.py --full`. This also runs VeritasKit, regenerates the project, runs the hosted Debug tests in an iPad simulator and builds unsigned Release. Use a dedicated test simulator on a development machine. CI jobs run these steps separately before packaging. Keep the app target free of regression sources. Never add test code under App without first excluding it from the recursive application source list.
+
+In CI inspect Swift package counts and the simulator result bundle under build/artifacts. Open the .xcresult in Xcode. Save the attachments from CanvasRenderingTests. GitHub and CircleCI publish results from their build jobs. On failure inspect logs even if a bundle was never created. Record exact job and revision. A missing simulator or skipped suite is a blocker, never a successful verification.
+
+### What is actually exercised
+
+| Suite | Coverage and boundaries |
+|---|---|
+| Existing NativeInkTests and InkPhysicsTests | Ink controls, eraser matching, tilts, graph geometry, profiles, placement, masks, selection, viewport crops, legacy data and physics. |
+| CanvasRegressionTests | Real spatial index, geometry erase and hit tests, native exclusion, independent fragments, stored chain eligibility and history snapshots. Does not drive the editor undo stack. |
+| CanvasRenderingTests | Actual app brush bridge, eight grip constants, scale and rotation commits, per-frame preview pixel checks on 25 transformed frames with a deleted gap and stationary control. Model-layer renders do not sample live hardware compositing. |
+| test_portable.py | Comparator catches one bad frame among moving controls, missing or corrupt inputs and unsuitable simulator selection. These are harness tests only. |
+
+## Level 2 — targeted checks and reference documents
+
+Follow the dependency table in the catalogue. Run each relevant row and the following sequences on a physical iPad. Use the same OS, device, appearance, camera position and zoom on a known-good build and candidate. Keep pre-update documents as immutable copies with their build IDs. A candidate must never generate its own accepted historical baseline.
+
+1. Export white.veritas.json, dark.veritas.json and Text-picture-blank.pdf from test attachments. The JSON fixtures contain five brushes, three sizes, two synthetic forces and a rectangle. They are model fixtures, not portable backup archives. Use them for model tests or a disposable test library. The PDF imports directly and has distinct picture, text and blank areas. Synthetic point sizes and force values exercise serialization, not physical Pencil response.
+2. Create a matching device note on light and dark paper. Draw three columns of minimum, medium and maximum widths, with light and firm strokes in each row. Include a 16 pt graphite comparison, overlapping markers, a vertical cut, an intact and a snapped shape, a chain and elbow, an arc with the orange handle, a ruler line, a pin, a picture, a text box and a paper sticker. Save a disposable portable backup before editing. Keep a pre-update copy and a dense copy with repeated groups.
+3. Record continuously through lift, switch, idle, next action, undo, redo, reopen. Erase across two marks, rapidly switch through all entry points, pan, zoom, write through the old gap and repeat. Check the hole before writing through it. Include old and new notes. Confirm no wrong history or stale layers.
+4. Rotate and resize every grip on creation and after Tap and Lasso reselection. Repeat on fragments and mixed groups. Cancel midway, immediately pinch, then undo. Compare moving content to its controls and stationary content to its baseline. Check opposite pivot, bounds and attachment points at lift.
+5. Hover, pause, squeeze and dismiss in a 3 by 3 grid at 15%, 50%, 85% of each pane's width and height. Repeat after erasing elsewhere and switching panes. Check ARCH source when available, cursor count, menu clamping and absence of false centre jumps. Compare tilted preview with actual deletion throughout the gesture.
+6. Use the PDF to copy/export triangular and curved selections, then test blank areas. Test Files providers and restores only in disposable folders and installations. Record original and recovered asset counts, hashes, page counts and filenames. Verify unrelated files survive.
+7. Profile with Instruments using the same device and dense document. Compare frame times, hitches, peak memory, retained canvases and index rebuilds per gesture. Include 100 switches, 100 cuts, 30 seconds of transforms, cancellations, multi-pane focus changes, reading spreads and app suspension. Investigate deterioration against the measured baseline. Record exact hardware, build mode and traces.
+
+### Comparing screen recordings
+
+For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.
+
+Example for matching grayscale crops with ffmpeg installed, in a disposable evidence directory with empty subdirectories before and after. Adjust crop and frame range for the recordings. Repeat with the candidate into after.
+
+~~~sh
+ffmpeg -i baseline.mp4 -vf "trim=start_frame=30:end_frame=90,crop=320:160:80:200,format=gray" -fps_mode passthrough before/%06d.pgm
+ffmpeg -i candidate.mp4 -vf "trim=start_frame=30:end_frame=90,crop=320:160:80:200,format=gray" -fps_mode passthrough after/%06d.pgm
+python3 Regression/frames.py before after --background 255
+~~~
+
+Use background 0 for black. The tool fails on missing frames, size mismatch or any changed pixel by default. Grayscale differences flag review, not necessarily defects. For compressed recordings calibrate any tolerance against repeated known-good captures, document it and keep originals. Examine changed frames for disappearing ink, restored gaps, duplicates, drift, contrast, edge texture and integrated width. Use a tight horizontal crop for width. Check colours, pressure and texture in full colour at original resolution. Inspect timestamps and Instruments for dropped frames. A matching recording cannot exclude flicker between captured frames.
+
+## Level 3 — replacements and release candidates
+
+Run every catalogue row, including older notes and all applicable environments. Record capability, pre-change evidence, replacement evidence and result side by side. Resolve failures before release. Do not treat unsigned test packages as device acceptance. Never remove a failing test to unblock a build.
+
+## Completion record for the handover
+
+Copy the following table for each candidate. Expand grouped rows when outcomes differ. Link logs, screenshots, trace names or test results where available. Keep private data out of Git.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Branch, SHA, touched features and dependencies | Relevant IDs | OS, hardware, fixture, exact command | Unverified | Expected vs actual, owner and next action |
+
+Use Passed only for observed successful tests, Failed for observed failures, Unverified for checks not run, Pending only for a scheduled or running job and Not applicable with a specific reason. Include unrelated changes, outstanding issues and rollback. Reopen the same case on recurrence, document why prior checks missed it and add coverage. Register new cases with the next stable ID and extend COUNTS in check.py.
