@@ -168,6 +168,66 @@ final class CanvasRenderingTests: XCTestCase {
         XCTAssertGreaterThan(zoomed.height, full.height)
     }
 
+    // CH-01, CH-02, CH-03, ER-18, LS-04, LS-05.
+    // A closed rectangle cut at bottom then top must split into two independent
+    // InkStrokes with distinct bounds/UUIDs and identical original PencilKit data.
+    @MainActor
+    func testMaskedStrokeSplitProducesIndependentFragments() throws {
+        let shape = ShapeObject(
+            kind: .rectangle,
+            rect: RectD(x: 40, y: 40, width: 120, height: 80),
+            strokeColor: .black,
+            strokeWidth: 4,
+            toolKind: .pen
+        )
+        var firstCut = shape
+        firstCut.erasedPaths = [ErasedMaskPath(points: [Vec2(100, 108), Vec2(100, 132)], radius: 8)]
+        let afterFirst = try XCTUnwrap(CanvasInkGeometry.fragments(firstCut))
+        XCTAssertEqual(afterFirst.count, 1)
+        let onceCut = afterFirst[0]
+        let payload = try XCTUnwrap(onceCut.nativeInk)
+        let firstDrawing = try PKDrawing(data: payload.data)
+        let firstStroke = try XCTUnwrap(firstDrawing.strokes.first)
+        let priorMask = try XCTUnwrap(firstStroke.mask?.cgPath)
+
+        // Second cut across the top edge (mirrors RPReplay_Final1797953812.mp4).
+        let topCutDoc = CanvasInkGeometry.band([Vec2(100, 28), Vec2(100, 52)], radius: 8)
+        var inverse = firstStroke.transform.inverted()
+        let topCutLocal = try XCTUnwrap(topCutDoc.copy(using: &inverse))
+        let splitMask = priorMask.subtracting(topCutLocal)
+        let pieces = CanvasInkGeometry.splitMaskedStroke(
+            onceCut,
+            stroke: firstStroke,
+            transform: firstStroke.transform,
+            mask: splitMask
+        )
+        XCTAssertEqual(pieces.count, 2)
+        XCTAssertNotEqual(pieces[0].id, pieces[1].id)
+        let ordered = pieces.sorted { $0.bounds.midX < $1.bounds.midX }
+        XCTAssertLessThan(ordered[0].bounds.maxX, 100)
+        XCTAssertGreaterThan(ordered[1].bounds.minX, 100)
+
+        for piece in ordered {
+            let pPayload = try XCTUnwrap(piece.nativeInk)
+            let pStroke = try XCTUnwrap(try PKDrawing(data: pPayload.data).strokes.first)
+            XCTAssertEqual(pStroke.randomSeed, firstStroke.randomSeed)
+            XCTAssertEqual(pStroke.path.count, firstStroke.path.count)
+            XCTAssertEqual(pStroke.ink.inkType, firstStroke.ink.inkType)
+            XCTAssertEqual(piece.tool, onceCut.tool)
+            XCTAssertEqual(piece.baseWidth, onceCut.baseWidth, accuracy: 1e-6)
+        }
+
+        let leftProbe = CGPath(ellipseIn: CGRect(x: 34, y: 74, width: 12, height: 12), transform: nil)
+        let rightProbe = CGPath(ellipseIn: CGRect(x: 154, y: 74, width: 12, height: 12), transform: nil)
+        let topGapProbe = CGPath(ellipseIn: CGRect(x: 98, y: 38, width: 4, height: 4), transform: nil)
+        XCTAssertTrue(CanvasInkGeometry.hits(ordered[0], region: leftProbe))
+        XCTAssertFalse(CanvasInkGeometry.hits(ordered[1], region: leftProbe))
+        XCTAssertTrue(CanvasInkGeometry.hits(ordered[1], region: rightProbe))
+        XCTAssertFalse(CanvasInkGeometry.hits(ordered[0], region: rightProbe))
+        XCTAssertFalse(CanvasInkGeometry.hits(ordered[0], region: topGapProbe))
+        XCTAssertFalse(CanvasInkGeometry.hits(ordered[1], region: topGapProbe))
+    }
+
     // FL-05/10/11/16, ER-08. Sample the actual preview's model layer.
     // This does not observe the display server or live PencilKit tiles.
     @MainActor

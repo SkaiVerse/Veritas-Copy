@@ -172,6 +172,121 @@ enum CanvasInkGeometry {
         RectD(x: r.minX, y: r.minY, width: r.width, height: r.height)
     }
 
+    static func hasVisibleCoverage(_ stroke: PKStroke, in bounds: CGRect) -> Bool {
+        guard !bounds.isEmpty, !bounds.isInfinite, bounds.width > 0.05, bounds.height > 0.05 else { return false }
+        let scale = min(2.0, 256.0 / max(bounds.width, bounds.height))
+        guard scale.isFinite, scale > 0 else { return false }
+        let image = PKDrawing(strokes: [stroke]).image(from: bounds, scale: scale)
+        return image.cgImage.map(SnappedInkRenderer.hasCoverage) ?? false
+    }
+
+    static func clippedSegments(of original: InkStroke, centerline: CGPath, to docIsland: CGPath, width: Double) -> [CubicInkSegment] {
+        let clipped = centerline.lineIntersection(docIsland, using: .winding)
+        guard !clipped.isEmpty else { return [] }
+        var runs: [[CGPoint]] = []
+        var run: [CGPoint] = []
+        func flush() {
+            if run.count > 1 { runs.append(run) }
+            run = []
+        }
+        clipped.flattened(threshold: 0.25).applyWithBlock { element in
+            let e = element.pointee
+            switch e.type {
+            case .moveToPoint:
+                flush()
+                run.append(e.points[0])
+            case .addLineToPoint:
+                if run.last != e.points[0] { run.append(e.points[0]) }
+            case .closeSubpath:
+                if let start = run.first, run.last != start { run.append(start) }
+                flush()
+            default: break
+            }
+        }
+        flush()
+        if runs.count > 1, let start = runs.first?.first, let end = runs.last?.last,
+           hypot(start.x - end.x, start.y - end.y) < 0.01 {
+            let tail = runs.removeLast()
+            runs[0] = tail + Array(runs[0].dropFirst())
+        }
+        var segments: [CubicInkSegment] = []
+        for pts in runs {
+            for (a, b) in zip(pts, pts.dropFirst()) {
+                let va = Vec2(Double(a.x), Double(a.y))
+                let vb = Vec2(Double(b.x), Double(b.y))
+                guard va != vb else { continue }
+                segments.append(CubicInkSegment(p0: va, cp1: va, cp2: vb, p1: vb, width0: width, width1: width))
+            }
+        }
+        return segments
+    }
+
+    /// Splits a native masked `PKStroke` into one independent `InkStroke` per
+    /// disconnected region of `mask`. Each piece keeps the exact original
+    /// `PKStroke` (`ink`, `path`, `transform`, `randomSeed`), preserving
+    /// texture, graphite grain, pressure, taper, and opacity while restricting
+    /// its editable `segments`, `bounds`, and `nativeInk` landmarks to that piece.
+    static func splitMaskedStroke(
+        _ original: InkStroke,
+        stroke: PKStroke,
+        transform: CGAffineTransform,
+        mask: CGPath
+    ) -> [InkStroke] {
+        let islands = mask.componentsSeparated(using: .winding)
+        guard !islands.isEmpty else { return [] }
+        let centerline = inkPath(original)
+        let width = max(0.05, original.baseWidth)
+        let hasMultiple = islands.count > 1
+        var results: [InkStroke] = []
+        for island in islands {
+            guard !island.isEmpty else { continue }
+            let pieceStroke = PKStroke(
+                ink: stroke.ink,
+                path: stroke.path,
+                transform: transform,
+                mask: UIBezierPath(cgPath: island),
+                randomSeed: stroke.randomSeed
+            )
+            let rBounds = pieceStroke.renderBounds
+            guard !rBounds.isEmpty, !rBounds.isInfinite, rBounds.width > 0.05, rBounds.height > 0.05 else {
+                continue
+            }
+            var docTransform = transform
+            let docIsland = island.copy(using: &docTransform)
+            let pieceSegments: [CubicInkSegment]
+            if hasMultiple, let docIsland {
+                let clipped = clippedSegments(of: original, centerline: centerline, to: docIsland, width: width)
+                if clipped.isEmpty {
+                    guard hasVisibleCoverage(pieceStroke, in: rBounds) else { continue }
+                    let a = Vec2(Double(rBounds.minX), Double(rBounds.midY))
+                    let b = Vec2(Double(rBounds.maxX), Double(rBounds.midY))
+                    let end = a == b ? Vec2(a.x + 0.1, a.y) : b
+                    pieceSegments = [CubicInkSegment(p0: a, cp1: a, cp2: end, p1: end, width0: width, width1: width)]
+                } else {
+                    pieceSegments = clipped
+                }
+            } else {
+                // Single island: preserve exact cubic segments so gentle nibbles
+                // never flatten curves or alter non-split stroke geometry.
+                pieceSegments = original.segments
+            }
+            let data = PKDrawing(strokes: [pieceStroke]).dataRepresentation()
+            guard let payload = NativeInkPayload(
+                data: data,
+                width: original.nativeInk?.width ?? original.baseWidth,
+                segments: pieceSegments
+            ) else { continue }
+            var piece = original
+            piece.id = UUID()
+            piece.segments = pieceSegments
+            piece.recomputeBounds()
+            piece.nativeInk = payload
+            piece.nativeInk?.guidedPencil = original.nativeInk?.guidedPencil
+            results.append(piece)
+        }
+        return results
+    }
+
     // Keep each connected filled island in one ordinary InkStroke. A break
     // between its subpaths denotes a hole, never a diagonal across the fill.
     static func filledFragments(_ shape: ShapeObject, fill: ColorRGBA) -> [InkStroke]? {
@@ -264,7 +379,8 @@ enum CanvasInkGeometry {
         guard abs(transform.a * transform.d - transform.b * transform.c) > 0 else { return nil }
         var inverse = transform.inverted()
         let nib = source.path.reduce(CGFloat.zero) { max($0, $1.size.width, $1.size.height) }
-        let reach = max(CGFloat(shape.strokeWidth), nib * hypot(transform.a, transform.b))
+        let reachPad: CGFloat = shape.toolKind == .pencil ? 3.5 : 1.5
+        let reach = max(CGFloat(shape.strokeWidth), nib * max(hypot(transform.a, transform.b), hypot(transform.c, transform.d))) * 0.55 + reachPad
         guard reach.isFinite, reach > 0 else { return nil }
         var coverage = local.applying(toCanvas).cgPath
             .copy(strokingWithWidth: 2 * reach, lineCap: .round, lineJoin: .round, miterLimit: 1)

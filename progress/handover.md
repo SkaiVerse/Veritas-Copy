@@ -2,6 +2,31 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · multi-cut separation, unified creation anchor and rotated selection pose · local after 83b0c20
+
+CH-01, CH-02, CH-03, CH-04, CH-05, CH-13, ER-01, ER-02, ER-11, ER-17, ER-18, FL-07, FL-08, FL-09, FL-10, FL-11, FL-14, LS-04, LS-05, LS-06, LS-07, LS-08, LS-10, LS-11, LS-12, LS-13, LS-16, LS-17, SH-13, UN-04, UN-05, UN-10. Also check IN-10, IN-11, IN-15, NV-06, NV-10, PF-03, PF-06, PF-09 and PF-10.
+
+Build 186 diagnostics (`Veritas-Diagnostics-Report.txt`, iPad17,1, OS 27.0.1) and `RPReplay_Final1797953812.mp4` established three root causes:
+1. Cut 1 converted the rectangle `ShapeObject` into one masked `InkStroke` (`Shape erase finalized: cut=1 split=true shapes=0 masks=0`). Cut 2 on the top edge routed through `PencilKitWritingSurface.maskedSurvivor`, which returned a single `InkStroke` containing both disconnected mask islands and kept the parent's full `segments` (`PencilKit transaction=6 removed=1 fragments=1`). `collectErase` also kept multi-island masks combined. In `CanvasInkGeometry.nativeIslands`, `reach` used full width stroked by `2 * reach` (double width), risking bridging narrow cuts.
+2. Reselected unlocked non-connector shapes rendered a duplicate anchor inside `lassoSelectionOverlay` plus a separate `loneShapeChainHandlesOverlay` at `zIndex(22)` instead of reusing the creation anchor inside `shapeOverlaysLayer`. Drag updates lacked disabled-animation transactions in several handlers and ran `shiftedLassoRect` unnecessarily outside key-object mode.
+3. After rotating an `InkStroke` (or multi-item selection), `finishLassoRotate` cleared `lassoRotateBaseBoxRect`/`lassoRotateBaseBoxAngle`/`lassoRotateLiveDelta` and called `recomputeLassoSelectionBounds`, snapping the box and rotation knob back to `0°` axis-aligned bounds.
+
+Changes (no `DocumentModel` schema changes, no PencilKit brush tuning, no storage changes):
+- `CanvasInkGeometry.swift`: added `splitMaskedStroke`, `clippedSegments` and `hasVisibleCoverage`; tightened `nativeIslands` coverage `reach` to `max(strokeWidth, nib * maxScale) * 0.55 + pad` (`3.5` for Pencil, `1.5` otherwise). Each disconnected mask island becomes an independent `InkStroke` with a new `UUID`, exact original `PKStroke` (`ink`, `path`, `transform`, `randomSeed`), single-island `mask` and clipped document-space `segments`/`bounds`/`NativeInkPayload`. Single-island cuts retain exact cubic `segments`.
+- `PencilKitWritingSurface.swift`: `maskedSurvivors` replaces `maskedSurvivor` to split disconnected islands (initializing unmasked strokes from a tight centerline ribbon so short cuts through loops separate), and `collectErase` also splits multi-island masks via `splitMaskedStroke`.
+- `VeritasCanvasPaneView.swift`: `shapeOverlaysLayer` now renders the exact creation anchor (outline, 8 grips, chain buttons, rotate knob, direct body drag) for both `selectedShapeID` and `reselectedTransformShape`, suppressing the duplicate `lassoSelectionOverlay` and `loneShapeChainHandlesOverlay` for unlocked non-connector shapes (while preserving `lassoSelectedShapeIDs` and `lassoActionPill`). Consistent `.frame -> .rotationEffect -> .offset -> .transaction { disablesAnimations = true; animation = nil }`. Added `lassoSelectionPose` so rotated strokes/groups retain their box and knob where left after rotate, resize and move. Extended `liveInkAffine`, `finishLassoGeometry` and `startOrContinueLassoResize` for oriented resize of a single rotated stroke (resetting `lassoResizeBaseAngle = 0` for multi-item axis-aligned resizes). Wrapped lasso move/resize/rotate updates and commits in disabled-animation transactions, and evaluated `shiftedLassoRect` only in key-object alignment mode.
+- `VeritasCanvasPaneActions.swift`: kept `lassoSelectionPose` synchronized on `commitLassoTranslation`, `rotateLassoSelection`, `mirrorLassoSelection`, and cleared it on `clearLassoSelection`, `applyUndoSnapshot` and selection changes in `recomputeLassoSelectionBounds`.
+- `Regression/iOS/CanvasRenderingTests.swift`: added `testMaskedStrokeSplitProducesIndependentFragments` covering bottom-then-top rectangle cuts, independent UUIDs/bounds, preserved `PKStroke` seed/path/inkType/tool/width and `CanvasInkGeometry.hits` isolation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows local after 83b0c20 | CH-01..CH-05, LS-06..LS-11, FL-07..FL-11 | `D:/Softwares/Python/python.exe Regression/check.py` | Passed | 181 catalogue entries, 5 portable tests (`0.038s`), handover verification and `git diff --check HEAD` passed. |
+| Windows local after 83b0c20 | LS-10, LS-11 | Python oriented-resize fixed-point check (960 cases) & delimiter balance on 5 Swift files | Passed | `max_err=5.859e-14`; balanced delimiters on all 5 edited Swift files. |
+| Local candidate | CH-01..CH-03, ER-18, LS-04, LS-05, IN-11 | `Regression/check.py --full` (`swift test`, hosted XCTest, Release build) | Unverified | Windows host lacks Swift/Xcode/XcodeGen/iPad simulator. Run in macOS CI and inspect `testMaskedStrokeSplitProducesIndependentFragments`. |
+| Physical iPad | All listed FL, CH, ER, LS, SH, UN, NV, PF IDs | Repeat build 186 rectangle cut-bottom/cut-top, resize, recolor, move, rotate, undo/redo, reopen in single & both split panes and portrait/landscape | Unverified | Confirm `fragments=2` in log, independent selection/bounds, unchanged texture/opacity, creation-identical reselection anchor, zero flicker and retained knob angle after rotation. |
+
+Rollback by reversing the five-file diff in `CanvasInkGeometry.swift`, `PencilKitWritingSurface.swift`, `VeritasCanvasPaneView.swift`, `VeritasCanvasPaneActions.swift` and `CanvasRenderingTests.swift` against `83b0c20`.
+
 ### Pencil-Kit-switch · hosted Monoline regression · local after cc0c05f
 
 IN-11, IN-13, BK-08 and PF-11. The supplied Xcode simulator console showed six failures in one test, all raw pen vs monoline at line 52. Grip, deleted-gap sequence and CH-13 masked selection passed on that run. Two DocumentModel classes also loaded twice. The prior log capture fix alone could not fix the assertion.

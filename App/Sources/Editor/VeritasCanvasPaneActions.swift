@@ -3557,6 +3557,7 @@ extension VeritasCanvasPaneView {
         lassoPDFRegion = snap.lassoPDFRegion
         lassoSelectionPolygon = snap.lassoPolygon
         lassoSelectionRect = snap.lassoRect
+        lassoSelectionPose = nil
         lassoDragTranslationCanvas = .zero
         arrowPendingAttachments = nil
         arrowSnapIndicator = nil
@@ -5753,6 +5754,11 @@ extension VeritasCanvasPaneView {
             document = updatedDoc
             lassoSelectionRect.x += d.x
             lassoSelectionRect.y += d.y
+            if var pose = lassoSelectionPose, pose.selection == currentLassoSelectionSets {
+                pose.rect.x += d.x
+                pose.rect.y += d.y
+                lassoSelectionPose = pose
+            }
             if !lassoSelectionPolygon.isEmpty {
                 lassoSelectionPolygon = lassoSelectionPolygon.map { $0 + d }
             }
@@ -5862,6 +5868,9 @@ extension VeritasCanvasPaneView {
         } else {
             lassoSelectionRect = .zero
         }
+        if lassoSelectionPose?.selection != currentLassoSelectionSets {
+            lassoSelectionPose = nil
+        }
         lassoSelectionPolygon.removeAll()
     }
 
@@ -5920,6 +5929,16 @@ extension VeritasCanvasPaneView {
         }
         if !lassoSelectionPolygon.isEmpty {
             lassoSelectionPolygon = lassoSelectionPolygon.map { reflect($0) }
+        }
+        if var pose = lassoSelectionPose, pose.selection == currentLassoSelectionSets {
+            let old = pose.rect
+            if horizontal {
+                pose.rect.x = 2 * cx - old.maxX
+            } else {
+                pose.rect.y = 2 * cy - old.maxY
+            }
+            pose.angle = horizontal ? -pose.angle : (.pi - pose.angle)
+            lassoSelectionPose = pose
         }
         UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
         recomputeLassoSelectionBounds()
@@ -6018,6 +6037,14 @@ extension VeritasCanvasPaneView {
         }
         if !lassoSelectionPolygon.isEmpty {
             lassoSelectionPolygon = lassoSelectionPolygon.map { rotPt($0) }
+        }
+        if var pose = lassoSelectionPose, pose.selection == currentLassoSelectionSets {
+            let center = Vec2(pose.rect.midX, pose.rect.midY)
+            let moved = rotPt(center)
+            pose.rect.x = moved.x - pose.rect.width * 0.5
+            pose.rect.y = moved.y - pose.rect.height * 0.5
+            pose.angle += radians
+            lassoSelectionPose = pose
         }
         UniversalConnectorHelper.syncAttachedArrows(in: &document, pageIndexForPoint: { pageIndex(at: $0) })
         recomputeLassoSelectionBounds()
@@ -6853,6 +6880,7 @@ extension VeritasCanvasPaneView {
         lassoSelectedTableIDs.removeAll()
         lassoSelectionPolygon.removeAll()
         lassoSelectionRect = .zero
+        lassoSelectionPose = nil
         lassoDragTranslationCanvas = .zero
         committedLassoBoundsOverride = nil
         alignmentKeyObjectID = nil

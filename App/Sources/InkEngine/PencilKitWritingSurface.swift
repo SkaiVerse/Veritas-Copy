@@ -1795,9 +1795,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     guard let original = originals[key], index.stroke(for: original.id) == original,
                           let path = erasePaths[key],
                           liveMask.intersectsInk(path.renderBounds) else { continue }
-                    if let survivor = maskedSurvivor(original, footprint: footprint) {
-                        guard survivor.id != original.id else { continue }
-                        added.append(survivor)
+                    if let survivors = maskedSurvivors(original, footprint: footprint) {
+                        if survivors.count == 1, survivors[0].id == original.id { continue }
+                        added.append(contentsOf: survivors)
                     }
                     removed.append(original.id)
                 }
@@ -1833,34 +1833,46 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         if needsConfiguration { configure() }
     }
 
-    // Restrict the visible region in the original PKStroke coordinate space.
-    // Keep the complete spline and seed, including prior cuts, for later edits.
-    private func maskedSurvivor(_ original: InkStroke, footprint: CGPath) -> InkStroke? {
+    // Restrict the visible region in the original PKStroke coordinate space and
+    // split disconnected mask islands into independent InkStrokes. Each piece
+    // keeps the complete spline, ink, transform and seed for exact texture and opacity.
+    private func maskedSurvivors(_ original: InkStroke, footprint: CGPath) -> [InkStroke]? {
         guard let payload = original.nativeInk,
               let edit = NativeInkPlacement(payload, segments: original.segments),
-              var path = (try? PKDrawing(data: payload.data))?.strokes.first else { return original }
+              var path = (try? PKDrawing(data: payload.data))?.strokes.first else { return [original] }
         let placement = CGAffineTransform(a: edit.a, b: edit.b, c: edit.c, d: edit.d, tx: edit.tx, ty: edit.ty)
         let transform = path.transform.concatenating(placement)
         let screen = transform.concatenating(eraseViewport.inkTransform)
-        guard abs(screen.a * screen.d - screen.b * screen.c) > 0 else { return original }
+        guard abs(screen.a * screen.d - screen.b * screen.c) > 0 else { return [original] }
         var inverse = screen.inverted()
-        guard let sweep = footprint.copy(using: &inverse) else { return original }
+        guard let sweep = footprint.copy(using: &inverse) else { return [original] }
         let local = path.renderBounds.applying(path.transform.inverted()).insetBy(dx: -1, dy: -1)
-        let previous = path.mask?.cgPath ?? CGPath(rect: local, transform: nil)
-        guard !previous.intersection(sweep).isEmpty else { return original }
+        let previous: CGPath
+        if let existing = path.mask?.cgPath {
+            previous = existing
+        } else {
+            // Initialize from a tight ribbon around the centerline so a short cut
+            // through a loop or fallback shape separates into distinct pieces.
+            let centerline = CanvasInkGeometry.inkPath(original)
+            var toLocal = transform.inverted()
+            let nib = path.path.reduce(CGFloat.zero) { max($0, $1.size.width, $1.size.height) }
+            let scaleFactor = max(hypot(toLocal.a, toLocal.b), hypot(toLocal.c, toLocal.d))
+            let pad: CGFloat = original.tool == .pencil ? 3.5 : 2.0
+            let factor: CGFloat = original.tool == .pencil ? 0.65 : 0.55
+            let docReach = max(CGFloat(original.baseWidth), nib * max(hypot(transform.a, transform.b), hypot(transform.c, transform.d))) * factor + pad
+            let localWidth = max(1.0, 2.0 * docReach * scaleFactor)
+            if scaleFactor.isFinite, localWidth.isFinite,
+               let strokeLocal = centerline.copy(using: &toLocal), !strokeLocal.isEmpty {
+                previous = strokeLocal.copy(strokingWithWidth: localWidth, lineCap: .round, lineJoin: .round, miterLimit: 1)
+            } else {
+                previous = CGPath(rect: local, transform: nil)
+            }
+        }
+        guard !previous.intersection(sweep).isEmpty else { return [original] }
         let mask = previous.subtracting(sweep)
         guard !mask.isEmpty else { return nil }
-        // The replacement payload's landmarks describe today's geometry.
-        // Bake in the previous lasso placement exactly once.
-        path = PKStroke(ink: path.ink, path: path.path, transform: transform,
-                        mask: UIBezierPath(cgPath: mask), randomSeed: path.randomSeed)
-        guard !path.renderBounds.isEmpty else { return nil }
-        var result = original
-        result.id = UUID()
-        result.nativeInk = NativeInkPayload(data: PKDrawing(strokes: [path]).dataRepresentation(),
-                                            width: payload.width, segments: original.segments)
-        result.nativeInk?.guidedPencil = payload.guidedPencil
-        return result
+        let pieces = CanvasInkGeometry.splitMaskedStroke(original, stroke: path, transform: transform, mask: mask)
+        return pieces.isEmpty ? nil : pieces
     }
 
     private func collectErase(removed: inout [UUID], added: inout [InkStroke]) {
@@ -1925,9 +1937,16 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                    before.path.last?.location == pieces[0].path.last?.location { continue }
                 var replacements: [InkStroke] = []
                 for piece in pieces {
-                    // Preserve all islands as one native masked stroke. Splitting
-                    // and rebuilding the spline loses its nib, taper and seed.
                     if let fragment = PencilKitStrokeBridge.convert(piece, viewport: eraseViewport, template: original) {
+                        if let payload = fragment.nativeInk,
+                           let saved = (try? PKDrawing(data: payload.data))?.strokes.first,
+                           let mask = saved.mask?.cgPath {
+                            let split = CanvasInkGeometry.splitMaskedStroke(fragment, stroke: saved, transform: saved.transform, mask: mask)
+                            if !split.isEmpty {
+                                replacements.append(contentsOf: split)
+                                continue
+                            }
+                        }
                         replacements.append(fragment)
                     }
                 }
