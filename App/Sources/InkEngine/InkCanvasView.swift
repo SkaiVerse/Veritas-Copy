@@ -2019,7 +2019,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
         }
         if hasErasableShapesOrTapes {
-            if lastShapeErasePoint == nil || lastShapeErasePoint!.distance(to: b) >= 2.0 {
+            // Native input has already sampled distance and altitude.
+            if capturedRadius != nil || (lastShapeErasePoint.map { $0.distance(to: b) >= 2 } ?? true) {
                 lastShapeErasePoint = b
                 interactionDelegate?.canvasDidEraseShapesAndTapes(from: a, to: b, radius: effectiveRadius, mode: eraserMode)
             }

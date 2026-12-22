@@ -5,6 +5,19 @@ import DocumentModel
 /// nested folders (`LibrarySubject.parentSubjectId`), anchored-vs-floating rich-text objects, and
 /// global tag rename/merge/delete.
 final class LibraryOrganizationTests: XCTestCase {
+    func testDuplicateManifestIDsUseNewestChangeIncludingDeletion() {
+        var original = NoteCardSummary(from: VeritasDocument(title: "First"))
+        original.modifiedAt = Date(timeIntervalSince1970: 100)
+        var deleted = original
+        deleted.deletedAt = Date(timeIntervalSince1970: 200)
+        var restored = original
+        restored.title = "Restored"
+        restored.modifiedAt = Date(timeIntervalSince1970: 300)
+        XCTAssertEqual(NoteCardSummary.latestByID([deleted, original])[original.id], deleted)
+        XCTAssertEqual(NoteCardSummary.latestByID([deleted, restored, original])[original.id], restored)
+        XCTAssertEqual(NoteCardSummary.latestByID([restored, original, deleted]).count, 1)
+    }
+
 
     // MARK: - Nested folders (backwards compatible)
 

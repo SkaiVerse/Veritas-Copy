@@ -3830,7 +3830,7 @@ private struct TextDocSlashMenuCard: View {
                         } else {
                             let basic = filtered.filter { $0.section == "Basic blocks" }
                             let tools = filtered.filter { $0.section == "Insert & Tools" }
-                            let indexByID = Dictionary(uniqueKeysWithValues: filtered.enumerated().map { ($0.element.id, $0.offset) })
+                            let indexByID = Dictionary(filtered.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
                             if !basic.isEmpty {
                                 Text("Basic blocks")
                                     .font(.caption2.weight(.semibold))

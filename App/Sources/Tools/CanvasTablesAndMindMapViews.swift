@@ -1573,7 +1573,7 @@ public struct VeritasMindMapOverlayLayer: View {
         let visRect = viewport.visibleCanvasRect(viewSize: containerSize).insetBy(dx: -240, dy: -240)
         let preparedMaps: [(map: VeritasMindMapObject, visible: [VeritasMindMapNode], nodeByID: [UUID: VeritasMindMapNode], childCounts: [UUID: Int])] = document.mindMaps.map { map in
             let visible = visibleNodes(in: map)
-            let nodeByID = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
+            let nodeByID = Dictionary(visible.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             var counts: [UUID: Int] = [:]
             for n in map.nodes {
                 if let pid = n.parentId { counts[pid, default: 0] += 1 }
@@ -1665,7 +1665,7 @@ public struct VeritasMindMapOverlayLayer: View {
     }
 
     private func visibleNodes(in map: VeritasMindMapObject) -> [VeritasMindMapNode] {
-        let byID = Dictionary(uniqueKeysWithValues: map.nodes.map { ($0.id, $0) })
+        let byID = Dictionary(map.nodes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func isHidden(_ node: VeritasMindMapNode) -> Bool {
             var cur = node.parentId
             var depth = 0

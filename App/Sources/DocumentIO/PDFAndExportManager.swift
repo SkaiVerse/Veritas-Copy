@@ -2131,7 +2131,7 @@ public enum PDFAndExportManager {
 
     private static func drawMindMaps(_ maps: [VeritasMindMapObject], yShift: Double, invertColor: Bool, in cg: CGContext) {
         for map in maps {
-            let byID = Dictionary(uniqueKeysWithValues: map.nodes.map { ($0.id, $0) })
+            let byID = Dictionary(map.nodes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
             // Hide every descendant of a collapsed node (matches the interactive canvas).
             func isHidden(_ node: VeritasMindMapNode) -> Bool {
@@ -2868,7 +2868,7 @@ public enum PDFAndExportManager {
                     let tanLen = hypot(dx, dy)
                     if tanLen > 2.0 && chordLen > 4.0 {
                         let ang = atan2(dy, dx)
-                        let headLen = min(max(12.0, CGFloat(shape.strokeWidth) * 3.8), chordLen * 0.45)
+                        let headLen = min(max(12.0, CGFloat(shape.arrowOutlineWidth) * 3.8), chordLen * 0.45)
                         path.move(to: CGPoint(x: p2.x - headLen * cos(ang - 0.52), y: p2.y - headLen * sin(ang - 0.52)))
                         path.addLine(to: p2)
                         path.addLine(to: CGPoint(x: p2.x - headLen * cos(ang + 0.52), y: p2.y - headLen * sin(ang + 0.52)))
@@ -2967,7 +2967,7 @@ public enum PDFAndExportManager {
             } else {
                 cg.setStrokeColor(UIColor(rgba: drawCol).cgColor)
             }
-            let sw = CGFloat(shape.strokeWidth)
+            let sw = CGFloat(shape.arrowOutlineWidth)
             cg.setLineWidth(sw)
             cg.setLineCap(.round)
             cg.setLineJoin(.round)
@@ -3013,14 +3013,17 @@ public enum PDFAndExportManager {
             cg.setLineCap(.round)
             cg.setLineJoin(.round)
             for ep in shape.erasedPaths where !ep.points.isEmpty {
+                if ep.points.count == 1 || (ep.points.count == 2 && ep.points[0] == ep.points[1]) {
+                    let p = ep.points[0]
+                    cg.fillEllipse(in: CGRect(x: p.x - ep.radius, y: p.y + yShift - ep.radius,
+                                              width: 2 * ep.radius, height: 2 * ep.radius))
+                    continue
+                }
                 cg.setLineWidth(CGFloat(ep.radius * 2.0))
                 cg.beginPath()
                 cg.move(to: CGPoint(x: ep.points[0].x, y: ep.points[0].y + yShift))
                 for pt in ep.points.dropFirst() {
                     cg.addLine(to: CGPoint(x: pt.x, y: pt.y + yShift))
-                }
-                if ep.points.count == 1 {
-                    cg.addLine(to: CGPoint(x: ep.points[0].x + 0.5, y: ep.points[0].y + yShift + 0.5))
                 }
                 cg.strokePath()
             }

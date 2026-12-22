@@ -15,7 +15,7 @@ enum SnappedInkRenderer {
 
     // Check once on cache miss. A transparent image needs the editor's
     // fallback outline, never a second pass beneath a valid texture.
-    private static func hasCoverage(_ image: CGImage) -> Bool {
+    static func hasCoverage(_ image: CGImage) -> Bool {
         let width = min(image.width, 256), height = min(image.height, 256)
         guard let context = CGContext(data: nil, width: width, height: height,
             bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),

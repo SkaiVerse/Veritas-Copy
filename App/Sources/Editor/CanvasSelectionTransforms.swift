@@ -974,7 +974,7 @@ public enum CanvasSelectionTransforms {
         }
 
         if !snapshot.strokes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.strokes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.strokes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.strokes.indices {
                 guard let base = byID[doc.strokes[i].id] else { continue }
                 var stroke = base
@@ -990,7 +990,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.shapes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.shapes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.shapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.shapes.indices {
                 guard let base = byID[doc.shapes[i].id] else { continue }
                 var shape = base
@@ -1012,7 +1012,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.textBoxes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.textBoxes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.textBoxes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.textBoxes.indices {
                 guard let base = byID[doc.textBoxes[i].id] else { continue }
                 doc.textBoxes[i].rect = map(base.rect)
@@ -1020,7 +1020,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.images.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.images.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.images.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.images.indices {
                 guard let base = byID[doc.images[i].id] else { continue }
                 doc.images[i].rect = map(base.rect)
@@ -1028,7 +1028,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.stickers.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.stickers.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.stickers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.stickers.indices {
                 guard let base = byID[doc.stickers[i].id] else { continue }
                 doc.stickers[i].rect = map(base.rect)
@@ -1036,7 +1036,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.mediaEmbeds.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.mediaEmbeds.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.mediaEmbeds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.mediaEmbeds.indices {
                 guard let base = byID[doc.mediaEmbeds[i].id] else { continue }
                 doc.mediaEmbeds[i].rect = map(base.rect)
@@ -1044,7 +1044,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.tapes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.tapes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.tapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.tapes.indices {
                 guard let base = byID[doc.tapes[i].id] else { continue }
                 var tape = base
@@ -1056,7 +1056,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.mindMaps.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.mindMaps.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.mindMaps.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.mindMaps.indices {
                 guard let base = byID[doc.mindMaps[i].id] else { continue }
                 var mapObject = base
@@ -1068,7 +1068,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.pins.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.pins.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.pins.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.pins.indices {
                 guard let base = byID[doc.pins[i].id] else { continue }
                 var pin = base
@@ -1078,7 +1078,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.tables.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.tables.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.tables.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.tables.indices {
                 guard let base = byID[doc.tables[i].id] else { continue }
                 doc.tables[i].rect = map(base.rect)
@@ -1086,7 +1086,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.pages.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.pages.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.pages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.pages.indices {
                 guard let base = byID[doc.pages[i].id] else { continue }
                 let baseRect = RectD(
@@ -1129,7 +1129,7 @@ public enum CanvasSelectionTransforms {
         }
 
         if !snapshot.strokes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.strokes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.strokes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.strokes.indices {
                 guard let base = byID[doc.strokes[i].id] else { continue }
                 var stroke = base
@@ -1145,7 +1145,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.shapes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.shapes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.shapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.shapes.indices {
                 guard let base = byID[doc.shapes[i].id], !base.isLocked else { continue }
                 var sh = base
@@ -1168,7 +1168,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.textBoxes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.textBoxes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.textBoxes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.textBoxes.indices {
                 guard let base = byID[doc.textBoxes[i].id], !base.isLocked else { continue }
                 var box = base
@@ -1181,7 +1181,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.images.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.images.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.images.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.images.indices {
                 guard let base = byID[doc.images[i].id] else { continue }
                 var img = base
@@ -1194,7 +1194,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.stickers.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.stickers.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.stickers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.stickers.indices {
                 guard let base = byID[doc.stickers[i].id], !base.isLocked else { continue }
                 var st = base
@@ -1207,7 +1207,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.mediaEmbeds.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.mediaEmbeds.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.mediaEmbeds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.mediaEmbeds.indices {
                 guard let base = byID[doc.mediaEmbeds[i].id], !base.isLocked else { continue }
                 var em = base
@@ -1220,7 +1220,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.tapes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.tapes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.tapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.tapes.indices {
                 guard let base = byID[doc.tapes[i].id] else { continue }
                 var t = base
@@ -1232,7 +1232,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.mindMaps.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.mindMaps.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.mindMaps.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.mindMaps.indices {
                 guard let base = byID[doc.mindMaps[i].id] else { continue }
                 var mm = base
@@ -1244,7 +1244,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.pins.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.pins.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.pins.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.pins.indices {
                 guard let base = byID[doc.pins[i].id] else { continue }
                 var pin = base
@@ -1254,7 +1254,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.tables.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.tables.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.tables.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.tables.indices {
                 guard let base = byID[doc.tables[i].id], !base.isLocked else { continue }
                 var tb = base
@@ -1267,7 +1267,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.pages.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.pages.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.pages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.pages.indices {
                 guard let base = byID[doc.pages[i].id] else { continue }
                 var pg = base
@@ -1333,7 +1333,7 @@ public enum CanvasSelectionTransforms {
         }
 
         if !snapshot.strokes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.strokes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.strokes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.strokes.indices {
                 guard let base = byID[doc.strokes[i].id] else { continue }
                 var st = base
@@ -1349,7 +1349,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.shapes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.shapes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.shapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let radScale = (abs(sx) + abs(sy)) * 0.5
             for i in doc.shapes.indices {
                 guard let base = byID[doc.shapes[i].id], !base.isLocked else { continue }
@@ -1368,7 +1368,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !snapshot.textBoxes.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.textBoxes.map { ($0.id, $0) })
+            let byID = Dictionary(snapshot.textBoxes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.textBoxes.indices {
                 guard let base = byID[doc.textBoxes[i].id], !base.isLocked else { continue }
                 var tb = base

@@ -974,7 +974,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
             }
         }
 
-        let lw = CGFloat(shape.strokeWidth) * viewport.zoom
+        let lw = CGFloat(shape.arrowOutlineWidth) * viewport.zoom
         let dashArr: [CGFloat] = {
             switch shape.dashPattern {
             case .solid: return []
@@ -1053,14 +1053,18 @@ public struct PaperCanvasUnderlayView: View, Equatable {
             guard !shape.erasedPaths.isEmpty else { return }
             layer.blendMode = .destinationOut
             for ep in shape.erasedPaths where !ep.points.isEmpty {
+                let first = viewport.canvasToView(ep.points[0])
+                if ep.points.count == 1 || (ep.points.count == 2 && ep.points[0] == ep.points[1]) {
+                    let radius = CGFloat(ep.radius) * viewport.zoom
+                    let disk = CGRect(x: first.x - radius, y: first.y - radius,
+                                      width: 2 * radius, height: 2 * radius)
+                    layer.fill(Path(ellipseIn: disk), with: .color(.black))
+                    continue
+                }
                 var ePath = Path()
-                ePath.move(to: viewport.canvasToView(ep.points[0]))
+                ePath.move(to: first)
                 for pt in ep.points.dropFirst() {
                     ePath.addLine(to: viewport.canvasToView(pt))
-                }
-                if ep.points.count == 1 {
-                    let p = viewport.canvasToView(ep.points[0])
-                    ePath.addLine(to: CGPoint(x: p.x + 0.5, y: p.y + 0.5))
                 }
                 layer.stroke(ePath, with: .color(.black), style: StrokeStyle(lineWidth: CGFloat(ep.radius * 2.0) * viewport.zoom, lineCap: .round, lineJoin: .round))
             }

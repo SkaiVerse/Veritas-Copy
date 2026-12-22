@@ -1246,19 +1246,16 @@ enum CanvasShapeEraserHelper {
                 if isEraseProtected(shape) { continue }
                 if shapeIntersectsEraseSegment(shape, a: a, b: b, radius: radius) {
                     beforeFirstMutation()
+                    // An ErasedMaskPath has a single radius. Start a new
+                    // capsule when tilt changes instead of extending the
+                    // first radius across the entire gesture.
                     if let activeMaskIdx = activeMasks[shape.id],
-                       doc.shapes[i].erasedPaths.indices.contains(activeMaskIdx) {
-                        if let lastPt = doc.shapes[i].erasedPaths[activeMaskIdx].points.last {
-                            let minStep = max(2.5, radius * 0.25)
-                            if b.distance(to: lastPt) >= minStep {
-                                if lastPt.distance(to: a) > 1.0 {
-                                    doc.shapes[i].erasedPaths[activeMaskIdx].points.append(a)
-                                }
-                                doc.shapes[i].erasedPaths[activeMaskIdx].points.append(b)
-                            }
-                        }
+                       shape.erasedPaths.indices.contains(activeMaskIdx),
+                       shape.erasedPaths[activeMaskIdx].radius == radius,
+                       shape.erasedPaths[activeMaskIdx].points.last == a {
+                        if a != b { doc.shapes[i].erasedPaths[activeMaskIdx].points.append(b) }
                     } else {
-                        let newMask = ErasedMaskPath(points: [a, b], radius: radius)
+                        let newMask = ErasedMaskPath(points: a == b ? [a] : [a, b], radius: radius)
                         doc.shapes[i].erasedPaths.append(newMask)
                         activeMasks[shape.id] = doc.shapes[i].erasedPaths.count - 1
                     }
@@ -1414,7 +1411,7 @@ enum CanvasShapeEraserHelper {
     static func isPointMaskedOut(_ pt: Vec2, in erasedPaths: [ErasedMaskPath]) -> Bool {
         guard !erasedPaths.isEmpty else { return false }
         for ep in erasedPaths where !ep.points.isEmpty {
-            let r = max(0.5, ep.radius)
+            let r = ep.radius
             if ep.points.count == 1 {
                 if pt.distance(to: ep.points[0]) <= r { return true }
                 continue

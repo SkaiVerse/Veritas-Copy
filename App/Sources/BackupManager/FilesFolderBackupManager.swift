@@ -412,7 +412,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             var currentManifest = store.loadManifestOrBootstrap()
             mergeCatalogMetadata(from: backup.manifest, into: &currentManifest)
 
-            var existingSummariesByID = Dictionary(uniqueKeysWithValues: currentManifest.summaries.map { ($0.id, $0) })
+            var existingSummariesByID = NoteCardSummary.latestByID(currentManifest.summaries)
             var restoredCount = 0
             var unreadableSkippedCount = 0
 
@@ -1324,7 +1324,7 @@ public final class FilesFolderBackupManager: ObservableObject {
 
         let subjectsBackup = backupDir.appendingPathComponent("Subjects", isDirectory: true)
         try fm.createDirectory(at: subjectsBackup, withIntermediateDirectories: true)
-        let subjectNames = Dictionary(uniqueKeysWithValues: libraryManifest.subjects.map { ($0.id, $0.name) })
+        let subjectNames = Dictionary(libraryManifest.subjects.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         for summary in libraryManifest.summaries where summary.deletedAt == nil {
             guard let doc = try? store.loadDocument(id: summary.id) else { continue }
             let rawSubject = summary.subjectId.flatMap { subjectNames[$0] } ?? "Unfiled"
@@ -1661,7 +1661,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         }
         let validSubjectIDs = Set(currentManifest.subjects.map(\.id))
         let fallbackSubjectID = currentManifest.subjects.first(where: { $0.name == "Welcome" })?.id ?? currentManifest.subjects.first?.id
-        var existingSummariesByID = Dictionary(uniqueKeysWithValues: currentManifest.summaries.map { ($0.id, $0) })
+        var existingSummariesByID = NoteCardSummary.latestByID(currentManifest.summaries)
 
         // 1. Copy missing assets FIRST and deduplicate any non-content-addressed files by SHA-256 against local Assets/
         var copiedAssets = 0

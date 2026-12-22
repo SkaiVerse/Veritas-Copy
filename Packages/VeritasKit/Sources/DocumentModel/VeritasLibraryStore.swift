@@ -1384,13 +1384,15 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     }
 
     private func syncLinksAndTagsDeletionFlags(from summaries: [NoteCardSummary]) {
-        let deletedByID = Dictionary(uniqueKeysWithValues: summaries.map { ($0.id.uuidString, $0.deletedAt != nil) })
+        let latest = NoteCardSummary.latestByID(summaries)
 
         linksTagsLock.lock()
         if var index = cachedLinksAndTagsIndex {
             var didMutate = false
             var affectedNoteIDs = Set<UUID>()
-            for (key, isDeleted) in deletedByID {
+            for (id, summary) in latest {
+                let key = id.uuidString
+                let isDeleted = summary.deletedAt != nil
                 if var entry = index.entries[key], entry.isDeleted != isDeleted {
                     entry.isDeleted = isDeleted
                     index.entries[key] = entry
@@ -1423,7 +1425,9 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             var index = self.cachedLinksAndTagsIndex ?? loaded
             var didMutate = false
             var affectedNoteIDs = Set<UUID>()
-            for (key, isDeleted) in deletedByID {
+            for (id, summary) in latest {
+                let key = id.uuidString
+                let isDeleted = summary.deletedAt != nil
                 if var entry = index.entries[key], entry.isDeleted != isDeleted {
                     entry.isDeleted = isDeleted
                     index.entries[key] = entry

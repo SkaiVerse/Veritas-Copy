@@ -1618,6 +1618,22 @@ public enum StrokeTessellator {
     }
 }
 
+/// Limits the visible quadratic, including its interior extrema. A control
+/// can lie beyond the page while the entire curve stays inside it.
+public enum ConnectorBend {
+    public static func constrained(_ control: Vec2, start: Vec2, end: Vec2, bounds: RectD) -> Vec2 {
+        func limit(_ c: Double, _ s: Double, _ e: Double, _ low: Double, _ high: Double) -> Double {
+            // At tangency with the lower edge, the quadratic's distance
+            // from the edge is a perfect square. Mirror for the upper edge.
+            let lower = low - sqrt(max(0, s - low) * max(0, e - low))
+            let upper = high + sqrt(max(0, high - s) * max(0, high - e))
+            return min(upper, max(lower, c))
+        }
+        return Vec2(limit(control.x, start.x, end.x, bounds.x, bounds.maxX),
+                    limit(control.y, start.y, end.y, bounds.y, bounds.maxY))
+    }
+}
+
 // MARK: - Hold-to-Snap Geometric Shape Recognizer
 
 public enum HoldToSnapRecognizer {

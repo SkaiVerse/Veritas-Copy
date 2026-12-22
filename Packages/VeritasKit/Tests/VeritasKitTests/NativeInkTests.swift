@@ -5,6 +5,43 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testBendHandleCanReachPageEdgeWithoutClippingCurve() {
+        let page = RectD(x: 0, y: 116, width: 100, height: 100)
+        let start = Vec2(10, 166), end = Vec2(90, 166)
+        let control = ConnectorBend.constrained(Vec2(50, 300), start: start, end: end, bounds: page)
+        XCTAssertEqual(control, Vec2(50, 266))
+        XCTAssertEqual(((start + end + control * 2) * 0.25).y, page.maxY, accuracy: 1e-8)
+        let other = Vec2(85, 205)
+        let limited = ConnectorBend.constrained(Vec2(-125, 342), start: start, end: other, bounds: page)
+        for index in 0...100 {
+            let t = Double(index) / 100
+            let p = start * ((1-t)*(1-t)) + limited * (2*t*(1-t)) + other * (t*t)
+            XCTAssertTrue(page.insetBy(dx: -1e-8, dy: -1e-8).contains(p))
+        }
+    }
+
+    func testArrowUsesMeasuredNibWithoutReplayingTurnPressure() {
+        var style = ShapeObject.SnappedInk()
+        style.referenceZoom = 2.62
+        style.seed = 41
+        style.profile = [0.0, 0.4, 0.5, 0.45, 2.0, 0.45].map { width in
+            ShapeObject.SnappedInk.Nib(width: width, height: width / 2, opacity: 0.8,
+                                        force: 0.4, altitude: 1.3, azimuth: 0.2)
+        }
+        let result = style.uniformArrowProfile()
+        XCTAssertEqual(result.profile?.map { $0.width }, [0.45, 0.45])
+        XCTAssertEqual(result.profile?.first?.opacity, 0.8)
+        XCTAssertEqual(result.seed, style.seed)
+        XCTAssertEqual(result.referenceZoom, style.referenceZoom)
+        var arrow = ShapeObject(kind: .arrow, rect: RectD(x: 0, y: 0, width: 200, height: 30),
+                                strokeColor: .black, strokeWidth: 6.7, toolKind: .applePen)
+        arrow.snappedInk = result
+        XCTAssertEqual(arrow.arrowOutlineWidth, 6.7 * 0.45, accuracy: 1e-8)
+        XCTAssertEqual(arrow.strokeWidth, 6.7)
+        style.pencilTemplates = Data([1])
+        XCTAssertEqual(style.uniformArrowProfile(), style)
+    }
+
     func testHeldShallowEllipseKeepsItsTilt() {
         let angle = Double.pi / 36
         var points: [Vec2] = []

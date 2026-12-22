@@ -698,6 +698,22 @@ public struct ShapeObject: Identifiable, Codable, Hashable, Sendable {
         public var pencilTemplates: Data?
         public var templateWidth: Double?
         public var profile: [Nib]?
+
+        /// A single scribble contains the shaft, turns and both wings.
+        /// Replaying it on each component repeats the turns on the shaft.
+        /// Use one real, median-area nib for the complete pen arrow.
+        public func uniformArrowProfile() -> Self {
+            guard pencilTemplates == nil, let profile else { return self }
+            let visible = profile.filter {
+                $0.width > 0 && $0.height > 0 && $0.opacity > 0 &&
+                    ($0.width * $0.height).isFinite
+            }.sorted { $0.width * $0.height < $1.width * $1.height }
+            guard !visible.isEmpty else { return self }
+            let nib = visible[visible.count / 2]
+            var copy = self
+            copy.profile = [nib, nib]
+            return copy
+        }
         public var seed: UInt32?
         public var force: Double
         public var altitude: Double
@@ -900,6 +916,17 @@ public extension ShapeObject {
     var hasShapeLabelText: Bool {
         guard let text = labelText else { return false }
         return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Match the vector fallback and arrow wings to the same measured
+    /// nib used for a snapped shaft. The stored toolbar width stays editable.
+    var arrowOutlineWidth: Double {
+        guard kind == .arrow, toolKind == .applePen || toolKind == .pen || toolKind == .fountain,
+              let profile = snappedInk?.profile, profile.count == 2, profile[0] == profile[1] else {
+            return strokeWidth
+        }
+        let width = strokeWidth * profile[0].width
+        return width.isFinite && width > 0 ? width : strokeWidth
     }
 
     /// The split geometry and the live eraser mask both break a chain target.
@@ -2717,6 +2744,16 @@ public struct LibrarySubject: Identifiable, Codable, Hashable, Sendable {
 }
 
 public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {
+    /// A merged Files manifest may contain multiple revisions of one ID.
+    /// Use the latest edit or deletion for both restore and index lookups.
+    public static func latestByID(_ summaries: [Self]) -> [UUID: Self] {
+        Dictionary(summaries.map { ($0.id, $0) }, uniquingKeysWith: { first, second in
+            let a = max(first.modifiedAt, first.deletedAt ?? first.modifiedAt)
+            let b = max(second.modifiedAt, second.deletedAt ?? second.modifiedAt)
+            return b > a ? second : first
+        })
+    }
+
     public var id: UUID
     public var title: String
     public var subjectId: UUID?

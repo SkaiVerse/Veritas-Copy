@@ -95,7 +95,7 @@ enum PencilKitStrokeBridge {
                                 detected: PKDrawing? = nil) -> ShapeObject.SnappedInk? {
         let path = stroke.path
         let type = stroke.ink.inkType
-        guard type == .pencil || type == .monoline || type == .fountainPen,
+        guard type == .pencil || type == .monoline || type == .fountainPen || type == .pen,
               path.count > 1, width.isFinite, width > 0,
               zoom.isFinite, zoom > 0 else { return nil }
         let scale = Double(hypot(stroke.transform.a, stroke.transform.b) / zoom) / width

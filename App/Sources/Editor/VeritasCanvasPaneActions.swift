@@ -4329,13 +4329,28 @@ extension VeritasCanvasPaneView {
         for id in shapeIDs {
             guard let idx = document.shapes.firstIndex(where: { $0.id == id }) else { continue }
             let shape = document.shapes[idx]
-            switch ShapeEraseSplitter.splitOutcome(shape: shape, eraserPath: path, radius: radius) {
+            // A sampled nib or a native texture is parameterized over the
+            // original outline. Splitting it would stretch that whole profile
+            // over every surviving fragment. Keep its exact cutouts instead.
+            let nativeOutline = shape.fillColor == nil &&
+                (shape.snappedInk?.profile != nil || shape.snappedInk?.pencilTemplates != nil)
+            let result: ShapeEraseSplitter.SplitOutcome
+            if nativeOutline {
+                result = .unchanged
+            } else {
+                result = ShapeEraseSplitter.splitOutcome(shape: shape, eraserPath: path, radius: radius)
+            }
+            switch result {
             case .unchanged:
                 if CanvasShapeEraserHelper.isShapeFullyMasked(shape) {
                     document.shapes.remove(at: idx)
                     didSplit = true
                 } else {
-                    unresolvedMaskFallbacks += 1
+                    if nativeOutline {
+                        document.shapes[idx].isPartiallyErased = true
+                    } else {
+                        unresolvedMaskFallbacks += 1
+                    }
                 }
             case .replaced(var pieces):
                 if pieces.isEmpty {
@@ -5232,7 +5247,9 @@ extension VeritasCanvasPaneView {
                     let bounds = pageColumnBounds(forPageIndex: document.shapes[idx].pageIndex)
                     newStart = clampedShapePoint(fin.start, within: bounds)
                     newEnd = clampedShapePoint(fin.end, within: bounds)
-                    newControl = fin.control.map { clampedShapePoint($0, within: bounds) }
+                    newControl = fin.control.map {
+                        ConnectorBend.constrained($0, start: newStart, end: newEnd, bounds: bounds)
+                    }
                 }
                 let oldOrthoRoute = document.shapes[idx].kind == .orthogonalArrow
                     ? UniversalConnectorHelper.orthogonalRoute(for: document.shapes[idx])
@@ -5267,6 +5284,12 @@ extension VeritasCanvasPaneView {
                     document.shapes[idx].rect = arrowBoundingRect(start: finalStart, end: finalEnd, control: document.shapes[idx].controlPoint)
                 }
                 document.shapes[idx].pageIndex = pageIndex(at: (finalStart + finalEnd) * 0.5)
+                // A previous lasso/chain override must never win over a
+                // newer bend. Publish the model and retire the preview in
+                // the same transaction as the selection handles.
+                lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+                if liveArrowTransform?.id == shapeID { liveArrowTransform = nil }
+                if liveOrthogonalRoute?.id == shapeID { liveOrthogonalRoute = nil }
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
                     &document.shapes[idx],
                     in: document.stickers,
@@ -5283,14 +5306,9 @@ extension VeritasCanvasPaneView {
         if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.3) {
             VeritasFingerModifierTracker.shared.noteConstrainedInteraction()
         }
-        DispatchQueue.main.async {
-            if arrowDragStart == nil && liveArrowTransform?.id == shapeID {
-                liveArrowTransform = nil
-            }
-            if orthogonalSegmentDragStart == nil && liveOrthogonalRoute?.id == shapeID {
-                liveOrthogonalRoute = nil
-            }
-        }
+        // Also discard a preview whose target was removed mid-gesture.
+        if liveArrowTransform?.id == shapeID { liveArrowTransform = nil }
+        if liveOrthogonalRoute?.id == shapeID { liveOrthogonalRoute = nil }
     }
 
     /// Commits a live orthogonal segment slide (orange midpoint handle) as one undo step.
@@ -5823,7 +5841,7 @@ extension VeritasCanvasPaneView {
         spatialIndex.rebuild(from: document.strokes)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             if !committedImageOverrides.isEmpty {
-                let byID = Dictionary(uniqueKeysWithValues: document.images.map { ($0.id, $0) })
+                let byID = Dictionary(document.images.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 for (id, ov) in committedImageOverrides {
                     if let cur = byID[id], abs(cur.rect.x - ov.x) < 1e-4 && abs(cur.rect.y - ov.y) < 1e-4 {
                         committedImageOverrides.removeValue(forKey: id)
@@ -5831,7 +5849,7 @@ extension VeritasCanvasPaneView {
                 }
             }
             if !committedTableOverrides.isEmpty {
-                let byID = Dictionary(uniqueKeysWithValues: document.tables.map { ($0.id, $0) })
+                let byID = Dictionary(document.tables.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 for (id, ov) in committedTableOverrides {
                     if let cur = byID[id], abs(cur.rect.x - ov.x) < 1e-4 && abs(cur.rect.y - ov.y) < 1e-4 {
                         committedTableOverrides.removeValue(forKey: id)
@@ -5842,7 +5860,7 @@ extension VeritasCanvasPaneView {
                 committedLassoBoundsOverride = nil
             }
             if !lassoCommittedShapeOverrides.isEmpty {
-                let shapeByID = Dictionary(uniqueKeysWithValues: document.shapes.map { ($0.id, $0) })
+                let shapeByID = Dictionary(document.shapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 for (id, ov) in lassoCommittedShapeOverrides {
                     if let cur = shapeByID[id], abs(cur.rect.x - ov.rect.x) < 1e-4 && abs(cur.rect.y - ov.rect.y) < 1e-4 {
                         lassoCommittedShapeOverrides.removeValue(forKey: id)
@@ -5850,7 +5868,7 @@ extension VeritasCanvasPaneView {
                 }
             }
             if !committedStickerOverrides.isEmpty {
-                let byID = Dictionary(uniqueKeysWithValues: document.stickers.map { ($0.id, $0) })
+                let byID = Dictionary(document.stickers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 for (id, ov) in committedStickerOverrides {
                     if let cur = byID[id], abs(cur.rect.x - ov.x) < 1e-4 && abs(cur.rect.y - ov.y) < 1e-4 {
                         committedStickerOverrides.removeValue(forKey: id)
@@ -5858,7 +5876,7 @@ extension VeritasCanvasPaneView {
                 }
             }
             if !committedTextBoxOverrides.isEmpty {
-                let byID = Dictionary(uniqueKeysWithValues: document.textBoxes.map { ($0.id, $0) })
+                let byID = Dictionary(document.textBoxes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 for (id, ov) in committedTextBoxOverrides {
                     if let cur = byID[id], abs(cur.rect.x - ov.x) < 1e-4 && abs(cur.rect.y - ov.y) < 1e-4 {
                         committedTextBoxOverrides.removeValue(forKey: id)
@@ -5866,7 +5884,7 @@ extension VeritasCanvasPaneView {
                 }
             }
             if !committedWhiteboardPDFOverrides.isEmpty {
-                let byID = Dictionary(uniqueKeysWithValues: document.pages.map { ($0.id, $0) })
+                let byID = Dictionary(document.pages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 for (id, ov) in committedWhiteboardPDFOverrides {
                     if let cur = byID[id], abs((cur.originX ?? 0.0) - ov.x) < 1e-4 && abs((cur.originY ?? 0.0) - ov.y) < 1e-4 {
                         committedWhiteboardPDFOverrides.removeValue(forKey: id)
@@ -7309,7 +7327,7 @@ extension VeritasCanvasPaneView {
         guard !chosenShapes.isEmpty else { return }
 
         // Choose root shape
-        let chosenByID = Dictionary(uniqueKeysWithValues: chosenShapes.map { ($0.id, $0) })
+        let chosenByID = Dictionary(chosenShapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let incomingCounts: [UUID: Int] = directedEdges.reduce(into: [:]) { counts, edge in
             if targetShapeIDs.contains(edge.from) && targetShapeIDs.contains(edge.to) {
                 counts[edge.to, default: 0] += 1
