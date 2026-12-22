@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · build 182 fragment sampling · local after 7d5ee66
+
+FL-10, FL-11 and CH-04 reopened. New CH-13. Also check LS-10, ER-18, UN-10, NV-06 and PF-03. Build 182 log 14:58:19 UTC confirms split=true, two strokes, no shapes. Lasso selects one. Video RPReplay_Final1797951552 at 34–46 s shows severe anisotropic reduction and pixelated sides during zoom. e9e16da kept a fixed bitmap in motion regardless of scale. The recording does not prove every flicker has this cause.
+
+PencilKitMotionPreview now filters selected bitmaps by axis from original pixels, keeps small selection crops stable, samples masked ink more densely within the raster cap and refines masked zoom caches at resolution doublings. No new ink, mask edits, document fields or gesture changes. Revert this preview diff against 7d5ee66 to roll back. Keep case history. Watch memory and frame time in dense masked notes, grip release, cuts and undo in both panes and orientations. Actual subpixel ink can still be faint.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows after 7d5ee66 | CH-13 inventory and harness | D:/Softwares/Python/python.exe Regression/check.py | Passed | 180 catalogue rows, four portable tests and git diff --check. Both changed Swift files parsed with ast-grep. |
+| Same | CH-13, FL-11 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Stopped at missing Swift. New simulator test checks masked bitmap identity through rotation, per-axis filtering and pinch refinement. CI now expects four hosted tests. |
+| Physical iPad | FL-10, FL-11, CH-04, CH-13, ER-18, LS-10, UN-10, NV-06, PF-03 | Repeat build 182 ellipse gesture with new and existing fragments | Unverified | Compare actual display frames, release and reopen against recording. Verify both split panes, single pane and portrait/landscape reader transitions. |
+
 ### Pencil-Kit-switch · permanent regression suite · local after e9e16da
 
 Read [permanent cases](regression-tests.md) and [execution guide](../Regression/README.md) before editing. AGENTS.md now mandates impact review, checks and evidence. All 179 cases are acceptance requirements. Inventory checks alone do not pass them. Previous selection and Arch work remains device-unverified.

@@ -10,8 +10,12 @@ final class PencilKitMotionPreview: UIView {
     @MainActor private final class Patch: NSObject, PKCanvasViewDelegate {
         let view = UIView()
         private let bitmap = UIImageView()
+        private let isSelection: Bool
+        private var containsCuts = false
+        private var reducedSize = CGSize.zero
 
-        override init() {
+        init(selection: Bool) {
+            isSelection = selection
             super.init()
             view.isUserInteractionEnabled = false
             view.addSubview(bitmap)
@@ -39,6 +43,9 @@ final class PencilKitMotionPreview: UIView {
             discardTiles()
             cachedImage = nil
             drawing = next
+            containsCuts = next.strokes.contains { $0.mask != nil }
+            bitmap.layer.minificationFilter = (isSelection || containsCuts) ? .trilinear : .linear
+            reducedSize = .zero
             inkBounds = next.strokes.isEmpty ? .null : next.bounds.insetBy(dx: -2, dy: -2)
             region = .null
             // Keep the previous image until position installs the replacement
@@ -104,8 +111,39 @@ final class PencilKitMotionPreview: UIView {
             })
         }
 
+        // For a narrow horizontal or vertical resize, filter only the compressed
+        // direction. Always sample the original patch, never a previous reduction.
+        private func displayBitmap(edit: CGAffineTransform?) {
+            guard let original = cachedImage else { return }
+            let pixels = CGSize(width: original.size.width * original.scale,
+                                height: original.size.height * original.scale)
+            var target = pixels
+            if let edit, isSelection {
+                let sx = hypot(edit.a, edit.b), sy = hypot(edit.c, edit.d)
+                if sx > 0, sy > 0 {
+                    while target.width > 2 && target.width >= pixels.width * sx * 2 {
+                        target.width = ceil(target.width / 2)
+                    }
+                    while target.height > 2 && target.height >= pixels.height * sy * 2 {
+                        target.height = ceil(target.height / 2)
+                    }
+                }
+            }
+            guard reducedSize != target else { return }
+            reducedSize = target
+            guard target != pixels else { bitmap.image = original; return }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = false
+            bitmap.image = UIGraphicsImageRenderer(size: target, format: format).image { context in
+                context.cgContext.interpolationQuality = .high
+                original.draw(in: CGRect(origin: .zero, size: target))
+            }
+        }
+
         func position(_ layout: NativeInkPreviewLayout, displayScale: CGFloat, moving: Bool,
-                      sourceVisible: CGRect? = nil) {
+                      edit: CGAffineTransform? = nil) {
+            let sourceVisible = edit.map { layout.visible.applying($0.inverted()) }
             let visible = sourceVisible ?? layout.visible
             defer {
                 previousVisible = visible
@@ -136,10 +174,17 @@ final class PencilKitMotionPreview: UIView {
             let padded = visible.insetBy(dx: -visible.width * 0.25, dy: -visible.height * 0.25)
             // At rest reserve the pixel budget for visible ink. During
             // motion, overscan to avoid rerendering on every small pan.
-            let crop = moving ? inkBounds.intersection(padded)
-                : layout.eraseCrop(needed: needed, previous: eraseRegion, previousVisible: previousVisible)
-            let requested = layout.rasterScale(for: crop, displayScale: displayScale)
-            if region.isNull || !region.contains(needed) || (!moving && requested > resolution * 1.15) {
+            let detail = containsCuts ? displayScale * 2 : displayScale
+            let fits = isSelection && layout.rasterScale(for: inkBounds, displayScale: detail) >= layout.zoom * displayScale
+            let crop = fits ? inkBounds : (moving ? inkBounds.intersection(padded)
+                : layout.eraseCrop(needed: needed, previous: eraseRegion, previousVisible: previousVisible))
+            // Give thin masked contours extra samples within the same pixel cap.
+            // Zooming in can exhaust a cache even when its area still covers the
+            // viewport. Refresh by resolution levels, not on every pinch sample.
+            let requested = layout.rasterScale(for: crop, displayScale: detail)
+            let refine = moving ? (edit == nil && containsCuts && requested >= resolution * 2)
+                                : requested > resolution * 1.15
+            if region.isNull || !region.contains(needed) || refine {
                 let started = CACurrentMediaTime()
                 let image = drawing.image(from: crop, scale: requested)
                 let elapsed = CACurrentMediaTime() - started
@@ -149,18 +194,19 @@ final class PencilKitMotionPreview: UIView {
                 }
                 view.layer.removeAllAnimations()
                 cachedImage = image
+                reducedSize = .zero
                 region = crop
                 resolution = requested
             }
-            if bitmap.image !== cachedImage { bitmap.image = cachedImage }
+            displayBitmap(edit: edit)
             bitmap.frame = layout.frame(for: region)
             bitmap.isHidden = false
             if wantsTiles { showTiles(layout, needed: needed) }
         }
     }
 
-    private let stationary = Patch()
-    private let selected = Patch()
+    private let stationary = Patch(selection: false)
+    private let selected = Patch(selection: true)
     // Zero-origin wrapper so the patch can keep laying out its untransformed
     // bitmap and tiles. Only the wrapper moves during a lasso transform.
     private let selectionContainer = UIView(frame: .zero)
@@ -212,9 +258,8 @@ final class PencilKitMotionPreview: UIView {
                 selectionContainer.transform = affine.map {
                     screen.inverted().concatenating($0).concatenating(screen)
                 } ?? .identity
-                let source = affine.map { selection.visible.applying($0.inverted()) }
                 selected.position(selection, displayScale: scale, moving: navigating || translation != .zero || affine != nil,
-                                  sourceVisible: source)
+                                  edit: affine)
             }
         }
     }

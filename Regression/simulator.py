@@ -41,7 +41,7 @@ def main():
         summary = json.loads(subprocess.check_output([
             "xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(result)
         ]))
-        if (summary.get("passedTests", 0) < 3 or summary.get("failedTests") or
+        if (summary.get("passedTests", 0) < 4 or summary.get("failedTests") or
                 summary.get("skippedTests") or summary.get("result") != "Passed"):
             raise SystemExit("Missing, skipped or failing simulator checks: " + str(summary))
 

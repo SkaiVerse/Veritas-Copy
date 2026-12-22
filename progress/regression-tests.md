@@ -153,6 +153,7 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | CH-10 | Rotate and resize | attachment preserved. |
 | CH-11 | Erase connected shape | no invalid references. |
 | CH-12 | Undo and redo chain edits | exact relationships restored. |
+| CH-13 | Split a thin tilted ellipse, shrink one fragment to 1/16 width, release, deselect and zoom from 100% to 1000%. Repeat vertically and reopen | Continuous antialiased contour at resolvable sizes, no intermittent missing bands, stale magnified pixels, cut restoration or change to its sibling. |
 
 ## AR Pencil hover and Arch
 
@@ -255,6 +256,8 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | PF-10 | Cancel each gesture | pan, zoom and writing remain enabled. |
 
 ## Incident history
+
+Build 182 reopens FL-10, FL-11 and CH-04 alongside CH-13. One cut ellipse became two strokes. Selecting one and compressing it revealed a faint arc and broken-looking edges at high zoom. The affine wrapper in e9e16da alone did not prevent undersampling. Test the axis-filtered selection and masked zoom refresh against the same recording, including the 34–46 s sequence. Physical confirmation outstanding.
 
 Keep evidence distinct from hypotheses. Detailed earlier investigations remain in the [handover](handover.md). Earlier fixes are historical, not proof on this build.
 

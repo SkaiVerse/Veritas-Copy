@@ -1,6 +1,6 @@
 # Regression execution guide
 
-Begin with [AGENTS.md](../AGENTS.md), the [179 permanent cases](../progress/regression-tests.md) and [handover](../progress/handover.md). Record the base SHA, changed modules and affected case IDs before coding. Use a temporary library with synthetic content. Keep the device offline from production backups. Never restore into or export real user notes for testing.
+Begin with [AGENTS.md](../AGENTS.md), the [permanent cases](../progress/regression-tests.md) and [handover](../progress/handover.md). Record the base SHA, changed modules and affected case IDs before coding. Use a temporary library with synthetic content. Keep the device offline from production backups. Never restore into or export real user notes for testing.
 
 ## Level 1 — every code change
 

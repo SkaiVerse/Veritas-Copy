@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-COUNTS = dict(FL=18, IN=16, ER=18, SH=15, GU=10, LS=20, CH=12, AR=13, NV=13,
+COUNTS = dict(FL=18, IN=16, ER=18, SH=15, GU=10, LS=20, CH=13, AR=13, NV=13,
               UN=12, EL=10, BK=12, PF=10)
 
 
@@ -44,7 +44,7 @@ def catalogue():
         positions = [workflow.index(task) for task in tasks]
         require(positions == sorted(positions), "Check CI ordering in " + path)
     require("VeritasRegressionTests" in read("project.yml"), "Missing XCTest target")
-    for path, minimum in [("Regression/iOS/CanvasRenderingTests.swift", 3),
+    for path, minimum in [("Regression/iOS/CanvasRenderingTests.swift", 4),
                           ("Packages/VeritasKit/Tests/VeritasKitTests/CanvasRegressionTests.swift", 4)]:
         source = read(path)
         require(len(re.findall(r"func test\w+\(", source)) >= minimum and "XCTSkip" not in source,

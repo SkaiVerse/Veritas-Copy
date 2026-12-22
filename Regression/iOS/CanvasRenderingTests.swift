@@ -109,6 +109,51 @@ final class CanvasRenderingTests: XCTestCase {
         XCTAssertEqual(doc.strokes[1], untouched)
     }
 
+    // CH-13, FL-11. Inspect the image actually displayed by the selected patch.
+    @MainActor
+    func testMaskedSelectionFiltersOneAxisAndRefreshesDuringZoom() throws {
+        let preview = PencilKitMotionPreview(frame: CGRect(x: 0, y: 0, width: 512, height: 512))
+        let stroke = mark(.pen, x: 8, y: 24)
+        let cut = PKStroke(ink: stroke.ink, path: stroke.path, transform: .identity,
+                           mask: UIBezierPath(rect: CGRect(x: 4, y: 8, width: 32, height: 32)),
+                           randomSeed: stroke.randomSeed)
+        preview.install(base: PKDrawing(), selection: PKDrawing(strokes: [cut]))
+        @MainActor func visibleImage(_ view: UIView) -> UIImage? {
+            if view.isHidden { return nil }
+            if let image = (view as? UIImageView)?.image { return image }
+            for child in view.subviews {
+                if let result = visibleImage(child) { return result }
+            }
+            return nil
+        }
+        preview.update(viewport: .init(), translation: .zero, navigating: false)
+        let original = try XCTUnwrap(visibleImage(preview))
+        let full = try XCTUnwrap(original.cgImage)
+        for degree in stride(from: 0, through: 360, by: 5) {
+            let edit = CGAffineTransform(translationX: 32, y: 24)
+                .rotated(by: CGFloat(degree) * .pi / 180).translatedBy(x: -32, y: -24)
+            preview.update(viewport: .init(), translation: .zero, navigating: false, affine: edit)
+            XCTAssertTrue(visibleImage(preview) === original, "Replaced bitmap at \(degree) degrees")
+        }
+        for horizontal in [true, false] {
+            let edit = CGAffineTransform(scaleX: horizontal ? 0.0625 : 1, y: horizontal ? 1 : 0.0625)
+            preview.update(viewport: .init(), translation: .zero, navigating: false, affine: edit)
+            let filtered = try XCTUnwrap(visibleImage(preview)?.cgImage)
+            if horizontal {
+                XCTAssertLessThan(filtered.width, full.width)
+                XCTAssertEqual(filtered.height, full.height)
+            } else {
+                XCTAssertLessThan(filtered.height, full.height)
+                XCTAssertEqual(filtered.width, full.width)
+            }
+            preview.update(viewport: .init(), translation: .zero, navigating: false)
+            XCTAssertTrue(visibleImage(preview) === original)
+        }
+        preview.update(viewport: CanvasViewportTransform(zoom: 10), translation: .zero, navigating: true)
+        let zoomed = try XCTUnwrap(visibleImage(preview)?.cgImage)
+        XCTAssertGreaterThan(zoomed.height, full.height)
+    }
+
     // FL-05/10/11/16, ER-08. Sample the actual preview's model layer.
     // This does not observe the display server or live PencilKit tiles.
     @MainActor
