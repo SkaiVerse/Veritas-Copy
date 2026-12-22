@@ -2809,6 +2809,17 @@ struct VeritasCanvasPaneView: View {
         return (live, .identity, nil)
     }
 
+    // Both z-order passes must agree. A single shape rotation changes the
+    // staged document every frame. Only attached connectors and shapes
+    // without a complete local rotation source need to render that copy.
+    private func usesOriginalShapeCanvas(_ shape: ShapeObject, hasSource: Bool) -> Bool {
+        guard let snapshot = lassoRotateSnapshot, snapshot.shapes.count == 1,
+              let rotating = snapshot.shapes.first, !shape.isConnectorLike else { return false }
+        if rotating.id != shape.id { return true }
+        return hasSource && shape.snappedInk != nil && liveShapeTransform == nil &&
+            currentLassoSelectionSets.count == 1
+    }
+
     var belowInkElementsLayer: some View {
         let renderDoc = displayDocument
         let inkZ = renderDoc.inkZOrder
@@ -2850,11 +2861,12 @@ struct VeritasCanvasPaneView: View {
             ForEach(visibleShapes, id: \.id) { sh in
                 let committedSh = lassoCommittedShapeOverrides[sh.id] ?? sh
                 let presentation = shapePresentation(committedSh)
+                let fixedSource = usesOriginalShapeCanvas(sh, hasSource: presentation.source != nil)
                 let isPureLassoMove = !sh.isConnectorLike && liveShapeTransform?.id != sh.id
                     && lassoCommittedShapeOverrides[sh.id] == nil && lassoShiftedShapes.contains(sh.id) && !sh.isLocked
                 let gpuDelta = presentation.translation ?? (isPureLassoMove ? activeElementDelta : Vec2.zero)
                 PaperCanvasUnderlayView(
-                    document: renderDoc,
+                    document: fixedSource ? document : renderDoc,
                     palette: palette,
                     viewport: viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
@@ -3038,11 +3050,12 @@ struct VeritasCanvasPaneView: View {
             ForEach(visibleShapes, id: \.id) { sh in
                 let committedSh = lassoCommittedShapeOverrides[sh.id] ?? sh
                 let presentation = shapePresentation(committedSh)
+                let fixedSource = usesOriginalShapeCanvas(sh, hasSource: presentation.source != nil)
                 let isPureLassoMove = !sh.isConnectorLike && liveShapeTransform?.id != sh.id
                     && lassoCommittedShapeOverrides[sh.id] == nil && lassoShiftedShapes.contains(sh.id) && !sh.isLocked
                 let gpuDelta = presentation.translation ?? (isPureLassoMove ? activeElementDelta : Vec2.zero)
                 PaperCanvasUnderlayView(
-                    document: renderDoc,
+                    document: fixedSource ? document : renderDoc,
                     palette: palette,
                     viewport: viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
@@ -4665,7 +4678,10 @@ struct VeritasCanvasPaneView: View {
             )
             return (shifted, lassoRotateBaseBoxAngle + lassoRotateLiveDelta)
         }
-        if lassoResizeSnapshot == nil, let single = singleSelectedElement {
+        // Keep the oriented coordinate system throughout a corner drag. Falling
+        // back to an axis-aligned box mid-gesture changes the resize algorithm.
+        if let single = singleSelectedElement,
+           lassoResizeSnapshot == nil || lassoResizeSnapshot?.shapes.first?.id == single.id {
             let renderDoc = displayDocument
             let dx = lassoDragTranslationCanvas.x
             let dy = lassoDragTranslationCanvas.y
@@ -4954,7 +4970,6 @@ struct VeritasCanvasPaneView: View {
             )
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .position(x: spec.0 * w, y: spec.1 * h)
             .highPriorityGesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                     .updating($isElementResizeDragActive) { _, state, _ in
@@ -4967,6 +4982,7 @@ struct VeritasCanvasPaneView: View {
                         finishLassoResize()
                     }
             )
+            .position(x: spec.0 * w, y: spec.1 * h)
     }
 
     func startOrContinueLassoResize(
@@ -4986,7 +5002,8 @@ struct VeritasCanvasPaneView: View {
             guard !snapshot.isEmpty else { return }
             pushUndoSnapshot()
             let orientedBase = lassoOrientedDisplayBox
-            lassoResizeStartRect = (orientedBase != nil && abs(boxAngle) > 1e-4) ? orientedBase!.rect : lassoSelectionRect
+            lassoResizeStartRect = (abs(boxAngle) > 1e-4 || snapshot.shapes.count == 1)
+                ? (orientedBase?.rect ?? lassoSelectionRect) : lassoSelectionRect
             lassoResizeBasePolygon = lassoSelectionPolygon
             lassoResizeSnapshot = snapshot
             lassoResizeCorner = spec
@@ -5151,11 +5168,12 @@ struct VeritasCanvasPaneView: View {
             document = staged
             stagedLiveDocument = nil
         }
+        let resizedInk = lassoResizeSnapshot?.strokes.isEmpty == false
         lassoResizeStartRect = nil
         lassoResizeSnapshot = nil
         lassoResizeCorner = nil
         lassoResizeBasePolygon = []
-        spatialIndex.rebuild(from: document.strokes)
+        if resizedInk { spatialIndex.rebuild(from: document.strokes) }
         recomputeLassoSelectionBounds()
         document.modifiedAt = Date()
         onSaveDocument(document)
@@ -5164,11 +5182,15 @@ struct VeritasCanvasPaneView: View {
     /// Free-rotation stem + knob displayed below group / lasso selections.
     @ViewBuilder
     func lassoGroupRotateHandle(w: CGFloat, h: CGFloat, centerScreen: CGPoint) -> some View {
+        // Leave a full touch target below the chain button at +24.
+        let hasChain = currentLassoSelectionSets.count == 1 && lassoSelectedShapeIDs.count == 1 &&
+            document.shapes.contains { lassoSelectedShapeIDs.contains($0.id) && $0.canStartChain }
+        let offset: CGFloat = hasChain ? 74 : 38
         ZStack {
             Rectangle()
                 .fill(palette.accentBlue.opacity(0.65))
-                .frame(width: 1.5, height: 14)
-                .position(x: w * 0.5, y: h + 21)
+                .frame(width: 1.5, height: offset - 24)
+                .position(x: w * 0.5, y: h + offset / 2 + 2)
                 .allowsHitTesting(false)
 
             Image(systemName: "arrow.triangle.2.circlepath")
@@ -5178,8 +5200,8 @@ struct VeritasCanvasPaneView: View {
                 .background(Color.white, in: Circle())
                 .overlay(Circle().stroke(palette.accentBlue, lineWidth: 1.8))
                 .shadow(radius: 3)
-                .contentShape(Circle().inset(by: -10))
-                .position(x: w * 0.5, y: h + 38)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(paneRole.coordinateSpaceName))
                         .updating($isElementResizeDragActive) { _, state, _ in
@@ -5192,6 +5214,7 @@ struct VeritasCanvasPaneView: View {
                             finishLassoRotate()
                         }
                 )
+                .position(x: w * 0.5, y: h + offset)
         }
     }
 
@@ -5275,8 +5298,9 @@ struct VeritasCanvasPaneView: View {
         lassoRotateBaseBoxAngle = 0.0
         lassoRotateLiveDelta = 0.0
         lassoRotateBasePolygon = []
+        let rotatedInk = lassoRotateSnapshot?.strokes.isEmpty == false
         lassoRotateSnapshot = nil
-        spatialIndex.rebuild(from: document.strokes)
+        if rotatedInk { spatialIndex.rebuild(from: document.strokes) }
         recomputeLassoSelectionBounds()
         document.modifiedAt = Date()
         onSaveDocument(document)
@@ -5931,7 +5955,7 @@ struct VeritasCanvasPaneView: View {
            editingShapeLabelID == nil,
            let single = singleSelectedElement,
            case .shape = single.kind,
-           let shape = document.shapes.first(where: { $0.id == single.id }) {
+           let shape = displayDocument.shapes.first(where: { $0.id == single.id }) {
             if shape.isConnectorLike {
                 arrowShapeOverlay(shape: shape, lassoShifted: true, forceHandles: true)
             } else if !shape.isLocked {
@@ -5947,7 +5971,7 @@ struct VeritasCanvasPaneView: View {
         let tl = viewport.canvasToView(Vec2(baseShape.rect.x, baseShape.rect.y))
         let w = CGFloat(baseShape.rect.width) * viewport.zoom
         let h = CGFloat(baseShape.rect.height) * viewport.zoom
-        if !VeritasFingerModifierTracker.shared.isActivelyResizingElement {
+        if lassoRotateSnapshot != nil || !VeritasFingerModifierTracker.shared.isActivelyResizingElement {
             ZStack(alignment: .topLeading) {
                 Color.clear.allowsHitTesting(false)
                 ZStack {
@@ -5960,6 +5984,7 @@ struct VeritasCanvasPaneView: View {
                 }
                 if abs(shift.x) < 1e-4 && abs(shift.y) < 1e-4 {
                     shapeChainDirectionalHandles(shape: baseShape, width: w, height: h)
+                        .allowsHitTesting(lassoRotateSnapshot == nil)
                 }
             }
             .rotationEffect(.radians(baseShape.rotation))
@@ -5976,8 +6001,8 @@ struct VeritasCanvasPaneView: View {
         ZStack {
             Rectangle()
                 .fill(palette.accentBlue.opacity(0.65))
-                .frame(width: 1.5, height: 14)
-                .position(x: width * 0.5, y: height + 36)
+                .frame(width: 1.5, height: shape.canStartChain ? 36 : 14)
+                .position(x: width * 0.5, y: height + (shape.canStartChain ? 46 : 36))
                 .allowsHitTesting(false)
 
             Image(systemName: "arrow.triangle.2.circlepath")
@@ -5987,7 +6012,8 @@ struct VeritasCanvasPaneView: View {
                 .background(Color.white, in: Circle())
                 .overlay(Circle().stroke(palette.accentBlue, lineWidth: 1.8))
                 .shadow(radius: 3)
-                .contentShape(Circle().inset(by: -10))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
                 .gesture(
                     DragGesture(minimumDistance: 2, coordinateSpace: .named(paneRole.coordinateSpaceName))
                         .updating($isElementResizeDragActive) { _, state, _ in
@@ -6003,7 +6029,9 @@ struct VeritasCanvasPaneView: View {
                             }
                             let dx = Double(val.location.x - centerScreen.x)
                             let dy = Double(val.location.y - centerScreen.y)
-                            var rawAngle = atan2(dy, dx) - (.pi * 0.5)
+                            let initial = atan2(Double(val.startLocation.y - centerScreen.y),
+                                                Double(val.startLocation.x - centerScreen.x))
+                            var rawAngle = (shapeRotateStartAngle ?? currentShape.rotation) + atan2(dy, dx) - initial
                             // Snap strictly to 45 deg when Shift finger held, or lightly near 45 deg otherwise
                             let step = Double.pi / 4.0
                             let snapped = (rawAngle / step).rounded() * step
@@ -6017,7 +6045,7 @@ struct VeritasCanvasPaneView: View {
                             commitDirectShapeTransform(shapeID: shapeID)
                         }
                 )
-                .position(x: width * 0.5, y: height + 49)
+                .position(x: width * 0.5, y: height + (shape.canStartChain ? 74 : 49))
         }
     }
 
@@ -6483,6 +6511,9 @@ struct VeritasCanvasPaneView: View {
             guard let idx = document.shapes.firstIndex(where: { $0.id == shapeID }) else { return }
             pushUndoSnapshot()
             lassoCommittedShapeOverrides.removeValue(forKey: shapeID)
+            let previous = document.shapes[idx]
+            document.shapes[idx].erasedPaths = ConnectorBend.masks(
+                of: previous, start: previous.lineStart ?? curStart, end: previous.lineEnd ?? curEnd, control: nil)
             document.shapes[idx].controlPoint = nil
             let s = document.shapes[idx].lineStart ?? curStart
             let e = document.shapes[idx].lineEnd ?? curEnd

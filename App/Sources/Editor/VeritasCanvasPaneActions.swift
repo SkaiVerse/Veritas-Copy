@@ -4336,7 +4336,7 @@ extension VeritasCanvasPaneView {
                 (shape.snappedInk?.profile != nil || shape.snappedInk?.pencilTemplates != nil)
             let result: ShapeEraseSplitter.SplitOutcome
             if nativeOutline {
-                result = .unchanged
+                result = ShapeEraseSplitter.splitMeasuredArrow(shape)
             } else {
                 result = ShapeEraseSplitter.splitOutcome(shape: shape, eraserPath: path, radius: radius)
             }
@@ -4362,7 +4362,10 @@ extension VeritasCanvasPaneView {
                 // masks from earlier non-splitting gestures (if any).
                 let priorCount = min(shape.erasedPaths.count, initialMasks[id] ?? max(0, shape.erasedPaths.count - 1))
                 let carryOverMasks = Array(shape.erasedPaths.prefix(priorCount))
-                for i in pieces.indices { pieces[i].erasedPaths = carryOverMasks }
+                // Measured shafts keep the exact masks around the new end caps.
+                if !nativeOutline {
+                    for i in pieces.indices { pieces[i].erasedPaths = carryOverMasks }
+                }
                 if pieces.count == 1 {
                     var updated = pieces[0]
                     updated.id = shape.id
@@ -5227,14 +5230,7 @@ extension VeritasCanvasPaneView {
             var tx = Transaction()
             tx.disablesAnimations = true
             withTransaction(tx) {
-                let oldStart = document.shapes[idx].lineStart ?? Vec2(document.shapes[idx].rect.x, document.shapes[idx].rect.y)
-                let oldEnd = document.shapes[idx].lineEnd ?? Vec2(document.shapes[idx].rect.maxX, document.shapes[idx].rect.maxY)
-                let delta = fin.start - oldStart
-                if !document.shapes[idx].erasedPaths.isEmpty && (fin.end - oldEnd).distance(to: delta) < 1e-3 {
-                    for eIdx in document.shapes[idx].erasedPaths.indices {
-                        document.shapes[idx].erasedPaths[eIdx].points = document.shapes[idx].erasedPaths[eIdx].points.map { $0 + delta }
-                    }
-                }
+                let previous = document.shapes[idx]
                 if let pending = arrowPendingAttachments, pending.shapeID == shapeID {
                     document.shapes[idx].startAttachment = pending.start
                     document.shapes[idx].endAttachment = pending.end
@@ -5265,6 +5261,9 @@ extension VeritasCanvasPaneView {
                 }
                 let finalStart = document.shapes[idx].lineStart ?? newStart
                 let finalEnd = document.shapes[idx].lineEnd ?? newEnd
+                let finalControl = document.shapes[idx].controlPoint
+                document.shapes[idx].erasedPaths = ConnectorBend.masks(
+                    of: previous, start: finalStart, end: finalEnd, control: finalControl)
                 if document.shapes[idx].kind == .orthogonalArrow {
                     if let live = liveOrthogonalRoute, live.id == shapeID, live.points.count >= 2 {
                         document.shapes[idx].orthogonalWaypoints = OrthogonalConnectorRouter.interiorPoints(from: live.points)

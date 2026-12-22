@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · build 176 recording review · local changes from b8ac266
+
+Working tree was clean on entry. The following edits are local and have not been installed on the iPad. Reviewed the 22 Dec diagnostics and all four new recordings. Repeated pane, toolbar and editor render warnings are present. Frame drops and their exact cost need device profiling. No change to storage, freehand brush generation, eraser input, or the backup format.
+
+- 15-59-45 at 371% showed the bottom chain button overlapping the rotation knob and stray marks below it. VeritasCanvasPaneView separates their centers by 50 screen points when chaining is available. Both rotation knobs have 44-point targets. Drag gestures attach before positioning. Direct rotation uses the initial grab direction. The unified rotation overlay follows the staged shape. During rotation, both ink z-order passes reuse the original unrotated snapped canvas where fully visible and leave connectors live. Shape-only resize and rotation skip the full stroke index rebuild.
+- 16-00-55 showed unstable Pen arrows. InkPhysics evaluates the initial reversal and penalizes excess shaft length on retraced wings. The bend comes from the halfway point along the shaft. PencilKitWritingSurface allows nib-sized contact drift once recognized and retains the candidate on tool-up unless cancelled or intentionally resumed.
+- 16-01-34 showed deleted shaft ink returning during bends. ShapeEraseSplitter trims or separates fully cut straight uniform-nib arrows using recorded radii where the original arrowhead fits. Only the tip piece is an arrow. Existing masks remain on the caps. Curves, nonuniform profiles, graphite templates and cuts near the head retain masks. ConnectorBend.masks maps cuts along the old and new quadratic tangent frames in PaperTemplateRenderer, direct commit, straightening, and attachment updates. The curved mapping uses sampled nearest positions and is approximate. Orthogonal routes retain midpoint translation.
+- 16-02-47 showed a partly erased red oval separating from the selection. During corner resize the oriented selection previously reverted to an axis-aligned box after the first tick. Single shapes now retain their local coordinate system. Verify extreme nonuniform resizing because the stored mask radius remains scalar.
+- Verification on Windows covered ast-grep Swift parsing of eight changed files and git diff --check. An independent numerical scoring check covered 72 rotated/retraced heads, a curved fixture and a straight line. Added NativeInkTests for retracing, bending, straightening and translation. No Swift compiler, XCTest run, iPad build or hardware performance measurement here.
+- Next run swift test --package-path Packages/VeritasKit and the iOS build in macOS CI. Recheck both panes and single pane at 262% and 371%, rotating repeatedly through the angle boundary, corner-resizing a tilted erased oval, bending a severed arrow, undo/redo, reopening, pan/zoom, chain creation and continued writing. Check light/dark paper, clipped shapes, both z-orders and portrait/landscape Reading Mode. Compare frame timing in Instruments. Do not mark visual issues resolved until verified.
+- Rollback by reverting only this patch against b8ac266. Keep InkPhysics and the app mask callers together. Preserve later work and notes. Previously saved splits remain editable pieces.
+
+
 ### Pencil-Kit-switch · build 175 recording review · local changes from b6b03f5
 
 Started on a clean branch. Changes remain local. Reviewed all three 22 Dec recordings and diagnostics (version 1.0.0 build 175, iPad17,1, OS 27.0.1). This is a release candidate for testing. No iPad, Xcode, or Swift compiler on this host. The GitHub build-ipa workflow lists other push branches and allows manual dispatch. Do not assume a local change is running on a device.

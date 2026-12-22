@@ -966,7 +966,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             return
         }
         if input.heldCandidate != nil {
-            guard let anchor = lastLocation, hypot(point.x - anchor.x, point.y - anchor.y) > 4.5 else { return }
+            // Allow contact drift within the visible nib after recognition.
+            let tolerance = max(4.5, CGFloat(input.template.baseWidth) * input.viewport.zoom * 0.5)
+            guard let anchor = lastLocation, hypot(point.x - anchor.x, point.y - anchor.y) > tolerance else { return }
             removeHoldPatch()
             pending[pending.count - 1].heldCandidate = nil
             pending[pending.count - 1].held = false
@@ -1464,7 +1466,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                 clearGuide()
                 _ = pending.popLast()
             } else if !pending.isEmpty {
-                let shouldSnap = !cancelled && pending.last?.guide == nil && CACurrentMediaTime() - lastMotion >= holdDelay
+                let shouldSnap = !cancelled && pending.last?.guide == nil &&
+                    (pending.last?.heldCandidate != nil || CACurrentMediaTime() - lastMotion >= holdDelay)
                 pending[pending.count - 1].held = shouldSnap
             }
             // PencilKit can deliver the last pressure update after tool-up.

@@ -251,6 +251,44 @@ public enum ShapeEraseSplitter {
 
     // MARK: - Lines & Arrows
 
+    /// A straight shaft with a uniform nib can be shortened without
+    /// stretching its texture. Use the recorded tilt radii, and only cut
+    /// where the eraser covers the entire cross-section of the shaft.
+    static func splitMeasuredArrow(_ shape: ShapeObject) -> SplitOutcome {
+        guard shape.kind == .arrow, shape.controlPoint == nil,
+              !shape.isLocked, !shape.isEraseProtected,
+              shape.snappedInk?.pencilTemplates == nil,
+              let profile = shape.snappedInk?.profile, profile.count == 2, profile[0] == profile[1],
+              let a = shape.lineStart, let b = shape.lineEnd else { return .unchanged }
+        let length = a.distance(to: b)
+        guard length > 0 else { return .unchanged }
+        let nib = profile[0]
+        let half = shape.strokeWidth * max(nib.width, nib.height) * 0.5
+        var runs = [(0.0, 1.0)]
+        for mask in shape.erasedPaths where mask.radius > half {
+            for j in mask.points.indices {
+                let p = mask.points[j]
+                let q = mask.points[max(0, j - 1)]
+                if let cut = segmentCapsuleIntersectionRange(a: a, b: b, q0: q, q1: p, radius: mask.radius - half) {
+                    runs = subtractInterval(cut, from: runs, minLength: 0)
+                }
+            }
+        }
+        // Keep the masked original if a cut would move or shrink the head.
+        guard let tail = runs.last, tail.1 == 1, tail.0 > 0,
+              (1 - tail.0) * length * 0.45 >= max(12, shape.arrowOutlineWidth * 3.8)
+        else { return .unchanged }
+        var pieces: [ShapeObject] = []
+        for (lo, hi) in runs where hi > lo {
+            var piece = makeStraightPiece(from: shape, start: a + (b - a) * lo, end: a + (b - a) * hi)
+            if hi < 1 { piece.kind = .connector } else { piece.endAttachment = shape.endAttachment }
+            if lo == 0 { piece.startAttachment = shape.startAttachment }
+            piece.erasedPaths = shape.erasedPaths
+            if !CanvasShapeEraserHelper.isShapeFullyMasked(piece) { pieces.append(piece) }
+        }
+        return .replaced(pieces)
+    }
+
     private static func splitConnector(shape: ShapeObject, eraserPath: [Vec2], radius: Double) -> SplitOutcome {
         // Curved arrows (with quadratic controlPoint) retain mask-based erasing, unless 100% masked
         // (handled by CanvasShapeEraserHelper.isShapeFullyMasked on gesture end).

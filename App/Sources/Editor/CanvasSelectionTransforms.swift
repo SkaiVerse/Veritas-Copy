@@ -2233,11 +2233,10 @@ public enum UniversalConnectorHelper {
             }
             guard shape.startAttachment != nil || shape.endAttachment != nil || didChangeAttachment else { continue }
 
-            let oldStart = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
-            let oldEnd = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
             let oldRoute = shape.kind == .orthogonalArrow ? orthogonalRoute(for: shape) : []
             let resolved = resolvedEndpoints(for: shape, in: doc, overrides: nil)
-            let d = ((resolved.start - oldStart) + (resolved.end - oldEnd)) * 0.5
+            shape.erasedPaths = ConnectorBend.masks(
+                of: shape, start: resolved.start, end: resolved.end, control: resolved.control)
 
             shape.lineStart = resolved.start
             shape.lineEnd = resolved.end
@@ -2263,13 +2262,6 @@ public enum UniversalConnectorHelper {
             if let pIdxFn = pageIndexForPoint {
                 let mid = (resolved.start + resolved.end) * 0.5
                 shape.pageIndex = pIdxFn(mid)
-            }
-            if !shape.erasedPaths.isEmpty {
-                if abs(d.x) > 1e-4 || abs(d.y) > 1e-4 {
-                    for eIdx in shape.erasedPaths.indices {
-                        shape.erasedPaths[eIdx].points = shape.erasedPaths[eIdx].points.map { $0 + d }
-                    }
-                }
             }
             doc.shapes[i] = shape
         }

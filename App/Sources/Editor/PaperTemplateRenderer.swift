@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import ImageIO
 import DocumentModel
+import InkEngineMath
 
 /// Procedural paper background renderer (Dot, College/Narrow/Wide Rule, Grid, Cornell, Isometric),
 /// template preview thumbnails, geometric shapes (with centered wrapped text labels), tileable patterned tape strips,
@@ -904,11 +905,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
         } else if let aov = liveArrowOverride, aov.id == shape.id {
             let oldStart = rawShape.lineStart ?? Vec2(rawShape.rect.x, rawShape.rect.y)
             let delta = aov.start - oldStart
-            if !shape.erasedPaths.isEmpty && (aov.end - (rawShape.lineEnd ?? oldStart)).distance(to: delta) < 1e-3 {
-                for idx in shape.erasedPaths.indices {
-                    shape.erasedPaths[idx].points = shape.erasedPaths[idx].points.map { $0 + delta }
-                }
-            }
+            shape.erasedPaths = ConnectorBend.masks(of: rawShape, start: aov.start, end: aov.end, control: aov.control)
             if shape.kind == .orthogonalArrow, let way = shape.orthogonalWaypoints {
                 shape.orthogonalWaypoints = way.map { $0 + delta }
             }
@@ -931,14 +928,7 @@ public struct PaperCanvasUnderlayView: View, Equatable {
                 lassoTranslation: lassoDragTranslation
             )
             let resolved = UniversalConnectorHelper.resolvedEndpoints(for: rawShape, in: document, overrides: effOverrides)
-            let oldStart = rawShape.lineStart ?? Vec2(rawShape.rect.x, rawShape.rect.y)
-            let oldEnd = rawShape.lineEnd ?? Vec2(rawShape.rect.maxX, rawShape.rect.maxY)
-            let delta = resolved.start - oldStart
-            if !shape.erasedPaths.isEmpty && (resolved.end - oldEnd).distance(to: delta) < 1e-3 {
-                for idx in shape.erasedPaths.indices {
-                    shape.erasedPaths[idx].points = shape.erasedPaths[idx].points.map { $0 + delta }
-                }
-            }
+            shape.erasedPaths = ConnectorBend.masks(of: rawShape, start: resolved.start, end: resolved.end, control: resolved.control)
             if shape.kind == .orthogonalArrow, shape.orthogonalWaypoints?.isEmpty == false {
                 // Preserve the drawn bends: re-orthogonalize the existing route to the
                 // resolved endpoints instead of collapsing to the default Z mid-drag.

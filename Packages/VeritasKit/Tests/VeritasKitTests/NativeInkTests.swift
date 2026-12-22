@@ -5,6 +5,38 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testRetracedArrowHeadDoesNotBendShaft() throws {
+        let template = InkStroke(tool: .applePen, baseWidth: 6.7, segments: [])
+        let shaft = (0...10).map { Vec2(Double($0) * 10, 40) }
+        let head = [Vec2(87, 29), Vec2(75, 19), Vec2(88, 30), Vec2(102, 40), Vec2(78, 61)]
+        for n in [2, 4, 5] {
+            let points = shaft + Array(head.prefix(n))
+            let input = try XCTUnwrap(HoldToSnapRecognizer.liveCandidate(points: points, template: template, clip: nil))
+            guard case .arrow(let start, let tip, let bend)? = HoldToSnapRecognizer.recognize(stroke: input) else {
+                return XCTFail("Expected arrow after wing sample \(n)")
+            }
+            XCTAssertEqual(start, Vec2(0, 40))
+            XCTAssertEqual(tip, Vec2(100, 40))
+            XCTAssertNil(bend)
+        }
+    }
+
+    func testCutMovesWithBendAndStraightening() {
+        let a = Vec2(0, 0), b = Vec2(100, 0), c = Vec2(50, 80)
+        var arrow = ShapeObject(kind: .arrow, rect: RectD(x: 0, y: 0, width: 100, height: 1),
+                                strokeColor: .black, strokeWidth: 2, lineStart: a, lineEnd: b)
+        let original = ErasedMaskPath(points: [Vec2(50, 0)], radius: 9)
+        arrow.erasedPaths = [original]
+        let bent = ConnectorBend.masks(of: arrow, start: a, end: b, control: c)
+        XCTAssertEqual(bent, [ErasedMaskPath(points: [Vec2(50, 40)], radius: 9)])
+        arrow.controlPoint = c
+        arrow.erasedPaths = bent
+        XCTAssertEqual(ConnectorBend.masks(of: arrow, start: a, end: b, control: nil), [original])
+        let shift = Vec2(13, 27)
+        XCTAssertEqual(ConnectorBend.masks(of: arrow, start: a + shift, end: b + shift, control: c + shift),
+                       [ErasedMaskPath(points: [Vec2(63, 67)], radius: 9)])
+    }
+
     func testBendHandleCanReachPageEdgeWithoutClippingCurve() {
         let page = RectD(x: 0, y: 116, width: 100, height: 100)
         let start = Vec2(10, 166), end = Vec2(90, 166)

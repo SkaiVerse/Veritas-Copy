@@ -1621,6 +1621,53 @@ public enum StrokeTessellator {
 /// Limits the visible quadratic, including its interior extrema. A control
 /// can lie beyond the page while the entire curve stays inside it.
 public enum ConnectorBend {
+    /// Keep each cut at its position along the shaft. A bend can move the
+    /// middle even when both endpoints stay fixed. Preserve the eraser radius.
+    public static func masks(of shape: ShapeObject, start: Vec2, end: Vec2,
+                             control: Vec2?) -> [ErasedMaskPath] {
+        guard !shape.erasedPaths.isEmpty else { return [] }
+        let a = shape.lineStart ?? Vec2(shape.rect.x, shape.rect.y)
+        let b = shape.lineEnd ?? Vec2(shape.rect.maxX, shape.rect.maxY)
+        let c = shape.controlPoint ?? (a + b) * 0.5
+        let next = control ?? (start + end) * 0.5
+        let delta = start - a
+        let rigid = (end - b).distance(to: delta) < 1e-6 && (next - c).distance(to: delta) < 1e-6
+        if rigid && delta == .zero { return shape.erasedPaths }
+        func curve(_ p: Vec2, _ q: Vec2, _ r: Vec2, _ t: Double) -> Vec2 {
+            let u = 1 - t
+            return p * (u * u) + q * (2 * u * t) + r * (t * t)
+        }
+        let count = shape.controlPoint == nil || rigid ? 1 : 32
+        let samples = (0...count).map { curve(a, c, b, Double($0) / Double(count)) }
+        func move(_ p: Vec2) -> Vec2 {
+            if rigid { return p + delta }
+            if shape.kind == .orthogonalArrow { return p + (delta + (end - b)) * 0.5 }
+            var best = Double.infinity
+            var t = 0.0
+            for j in 0..<count {
+                let v = samples[j + 1] - samples[j]
+                let w = p - samples[j]
+                let projection = (v.x * w.x + v.y * w.y) / max(1e-12, v.lengthSquared)
+                let fraction = min(1.0, max(0.0, projection))
+                let distance = (w - v * fraction).lengthSquared
+                if distance < best {
+                    best = distance
+                    t = (Double(j) + fraction) / Double(count)
+                }
+            }
+            let offset = p - curve(a, c, b, t)
+            let before = (c - a) * (1 - t) + (b - c) * t
+            let after = (next - start) * (1 - t) + (end - next) * t
+            let target = curve(start, next, end, t)
+            guard before.lengthSquared > 1e-12, after.lengthSquared > 1e-12 else { return target + offset }
+            let u = before.normalized(), v = after.normalized()
+            let cosine = u.x * v.x + u.y * v.y
+            let sine = u.x * v.y - u.y * v.x
+            return target + Vec2(offset.x * cosine - offset.y * sine, offset.x * sine + offset.y * cosine)
+        }
+        return shape.erasedPaths.map { ErasedMaskPath(points: $0.points.map(move), radius: $0.radius) }
+    }
+
     public static func constrained(_ control: Vec2, start: Vec2, end: Vec2, bounds: RectD) -> Vec2 {
         func limit(_ c: Double, _ s: Double, _ e: Double, _ low: Double, _ high: Double) -> Double {
             // At tangency with the lower edge, the quadratic's distance
@@ -1993,7 +2040,7 @@ public enum HoldToSnapRecognizer {
             cum[i] = cum[i - 1] + pts[i - 1].distance(to: pts[i])
         }
         var bestIdx: Int?
-        var bestScore = -1.0
+        var bestScore = -Double.infinity
         for i in 2..<(pts.count - 1) {
             let sFrac = cum[i] / max(totalLen, 1.0)
             guard sFrac >= 0.38 && sFrac <= 0.97 else { continue }
@@ -2003,7 +2050,7 @@ public enum HoldToSnapRecognizer {
             let headPathLen = totalLen - shaftPathLen
             guard shaftChord >= 20.0, shaftPathLen > 1.0 else { continue }
             guard (shaftChord / shaftPathLen) >= 0.58 else { continue }
-            guard headPathLen >= 5.0, headPathLen <= max(40.0, shaftChord * 0.95) else { continue }
+            guard headPathLen >= 5.0 else { continue }
             guard last.distance(to: tip) <= max(80.0, shaftChord * 0.65), last.distance(to: first) >= shaftChord * 0.28 else { continue }
 
             // Local tangent near tip (covers both straight shafts and curved arc shafts cleanly)
@@ -2012,49 +2059,43 @@ public enum HoldToSnapRecognizer {
                 ? (tip - pts[prevRefIdx]).normalized()
                 : (tip - first).normalized()
 
-            let wingVec = last - tip
-            if wingVec.length >= 5.0 {
-                let wingDir = wingVec.normalized()
-                let dotBack = -(tipTan.x * wingDir.x + tipTan.y * wingDir.y)
-                if dotBack > 0.12 && dotBack < 0.99 {
-                    let score = shaftChord - abs(dotBack - 0.72) * 10.0
-                    if score > bestScore {
-                        bestScore = score
-                        bestIdx = i
-                    }
-                }
-            }
-            var maxHeadDist = 0.0
-            var reverseOk = false
+            // A head starts with a reversal. Looking only at the final point
+            // mistakes a retraced wing for a bend in the shaft.
+            let reach = max(28.0, shaftChord * 0.65)
+            var reversed = false
+            var hasWing = false
+            var valid = true
             for j in (i + 1)..<pts.count {
-                let dv = pts[j] - tip
-                let proj = dv.x * tipTan.x + dv.y * tipTan.y
-                if proj < -2.5 { reverseOk = true }
-                maxHeadDist = max(maxHeadDist, dv.length)
-            }
-            if reverseOk && maxHeadDist >= 6.0 && maxHeadDist <= min(88.0, max(28.0, shaftChord * 0.65)) {
-                let farCheck = pts.filter { $0.distance(to: first) < shaftChord * 0.25 }
-                if farCheck.count < max(2, pts.count / 5) && bestIdx == nil {
-                    bestIdx = i
+                let v = pts[j] - tip
+                let length = v.length
+                let back = -(v.x * tipTan.x + v.y * tipTan.y)
+                if length > reach || (!reversed && back < -2.5) {
+                    valid = false
+                    break
                 }
+                if back > 2.5 { reversed = true }
+                if length >= 5 && back > 0.12 * length &&
+                    (back < 0.99 * length || shaftPathLen - shaftChord > 2.5) {
+                    hasWing = true
+                }
+            }
+            guard valid, reversed, hasWing else { continue }
+            // Prefer the first clean tip over a second pass slightly beyond it.
+            let score = shaftChord - (shaftPathLen - shaftChord)
+            if score > bestScore {
+                bestIdx = i
+                bestScore = score
             }
         }
         guard let idx = bestIdx else { return nil }
         let tip = pts[idx]
         let chord = first.distance(to: tip)
-        // Extract quadratic curve control point if shaft bends significantly away from straight chord
-        var maxDev = 0.0
-        var apex = (first + tip) * 0.5
-        for j in 1..<idx {
-            let d = pointToSegmentDistance(pts[j], first, tip)
-            if d > maxDev {
-                maxDev = d
-                apex = pts[j]
-            }
-        }
-        let controlPt: Vec2? = (maxDev >= max(9.0, chord * 0.06))
-            ? Vec2(apex.x * 2.0 - (first.x + tip.x) * 0.5, apex.y * 2.0 - (first.y + tip.y) * 0.5)
-            : nil
+        // Fit the bend at half arc length. A local wobble near the tip
+        // must not pull the control beyond the endpoint and turn it into a hook.
+        let middle = resampleByArcLength(Array(pts[...idx]), count: 5)[2]
+        let deviation = pointToSegmentDistance(middle, first, tip)
+        let controlPt: Vec2? = deviation >= max(9.0, chord * 0.06)
+            ? middle * 2 - (first + tip) * 0.5 : nil
         return .arrow(start: first, end: tip, controlPoint: controlPt)
     }
 
