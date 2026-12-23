@@ -33,10 +33,8 @@ extension PencilKitWritingSurface: PaneWritingSurface {}
 @MainActor
 final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate {
     static func supports(_ host: InkCanvasView) -> Bool {
-        guard UserDefaults.standard.object(forKey: "nativeNoteCanvas") as? Bool != false,
-              host.practiceCommit == nil, host.activeRulerGeometry == nil,
-              host.activeCompassGeometry == nil else { return false }
-        return true
+        host.practiceCommit == nil &&
+            (UserDefaults.standard.object(forKey: "nativeNoteCanvas") as? Bool) != false
     }
 
     private weak var host: InkCanvasView?
@@ -80,7 +78,9 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     private var revision: Revision?
     private var erasedOrder: [UUID]?
     private var tool: Configuration?
-    private(set) var active = false
+    private var nativeContact = false
+    private var guide: PencilKitWritingSurface?
+    var active: Bool { nativeContact || guide?.active == true }
     private(set) var inputEnabled = false
 
     private struct Configuration: Equatable {
@@ -129,6 +129,12 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         if active && !enabled { flush() }
         inputEnabled = enabled
         canvas.isUserInteractionEnabled = enabled
+        let useGuide = enabled && host.activeTool != .eraser &&
+            (host.activeRulerGeometry != nil || host.activeCompassGeometry != nil)
+        if useGuide && guide == nil {
+            guide = PencilKitWritingSurface(host: host, guideFor: self)
+        }
+        if useGuide || guide?.inputEnabled == true { guide?.setInputEnabled(useGuide) }
         viewportDidChange()
         guard enabled, !active else { return }
         canvas.drawingPolicy = host.settings.fingerPansOnly ? .pencilOnly : .anyInput
@@ -187,6 +193,11 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     }
 
     func viewportDidChange() {
+        if guide?.inputEnabled == true { guide?.viewportDidChange() }
+        updateDocumentViewport()
+    }
+
+    func updateDocumentViewport() {
         guard let host, let renderer = host.renderer, !active, !applying,
               !host.bounds.isEmpty else { return }
         let v = renderer.viewport
@@ -300,7 +311,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         snappedContact = false
         settlePublishedErase()
         awaitingErasePublication = nil
-        active = true
+        nativeContact = true
         host.beginNativeInteraction()
         erasing = tool.kind == .eraser
         if erasing {
@@ -354,7 +365,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
             zip(installed.strokes, current).allSatisfy({ Self.samePath($0.0, $0.1) }) { return false }
         awaitingErasePublication = nil
         eraseMode = receipt.mode
-        active = true
+        nativeContact = true
         erasing = true
         host.interactionDelegate?.canvasDidBeginEraseGesture()
         finishErase(force: true)
@@ -379,7 +390,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     }
 
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
-        guard active, !applying, let host else { return }
+        guard nativeContact, !applying, let host else { return }
         let state = canvas.drawingGestureRecognizer.state
         if erasing && drawingChanged {
             finishErase(force: true)
@@ -392,7 +403,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
                 host.interactionDelegate?.canvasDidEndEraseGesture()
             }
             erasing = false
-            active = false
+            nativeContact = false
             dirty = true
             applying = false
         } else if erasing {
@@ -400,7 +411,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         } else {
             snappedContact = VeritasConsumeSnap(canvas)
             publishWriting()
-            active = false
+            nativeContact = false
         }
         host.finishNativeContact(on: self)
         setInputEnabled(inputEnabled)
@@ -503,7 +514,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         host.flushPendingEraseBatch()
         if !commitErase(on: host) { dirty = true }
         host.interactionDelegate?.canvasDidEndEraseGesture()
-        active = false
+        nativeContact = false
         applying = false
         // The native view owns its tiles. Metal may have no visible geometry
         // and therefore never ask us for another set of committed strokes.
@@ -580,6 +591,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     }
 
     func flush() {
+        guide?.flush()
         settlePublishedErase()
         if active && erasing && drawingChanged { canvasViewDidEndUsingTool(canvas) }
         if active {
@@ -592,6 +604,8 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
 
     func detach(finishing: Bool) {
         if finishing { flush() }
+        guide?.detach(finishing: false)
+        guide = nil
         canvas.delegate = nil
         VeritasConfigureSnap(canvas, false)
         canvas.removeFromSuperview()
@@ -600,6 +614,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     }
 
     func recoverEndedGesture() {
+        if guide?.active == true { guide?.recoverEndedGesture(); return }
         let g = canvas.drawingGestureRecognizer
         if active && PencilKitWritingSurface.contactFinished(phase: observer.pencil?.phase,
             attached: observer.pencil?.window != nil, state: g.state, touches: g.numberOfTouches) {
@@ -608,14 +623,19 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     }
 
     func allowsSimultaneousNavigation(with gesture: UIGestureRecognizer) -> Bool {
-        gesture !== canvas.drawingGestureRecognizer && gesture.view?.isDescendant(of: canvas) == true
+        guide?.allowsSimultaneousNavigation(with: gesture) == true ||
+            (gesture !== canvas.drawingGestureRecognizer && gesture.view?.isDescendant(of: canvas) == true)
     }
 
     // The system draws its own cursor.
     func acceptEraserHover() -> Bool { false }
     func clearIdleCursor() {}
     func updateEraserHover(at point: CGPoint?, altitude: CGFloat) {}
-    func guideNib(for stroke: InkStroke) -> PencilKitStrokeBridge.GuideNib? { nil }
+    func guideNib(for stroke: InkStroke) -> PencilKitStrokeBridge.GuideNib? {
+        if let nib = guide?.guideNib(for: stroke) { return nib }
+        guard let zoom = host?.renderer?.viewport.zoom, zoom > 0 else { return nil }
+        return PencilKitStrokeBridge.GuideNib(template: stroke, zoom: zoom)
+    }
     func expectShapeInk(revision: UUID) {}
     func presentShapeInk(revision: UUID) {}
     func selectionDidMove() {

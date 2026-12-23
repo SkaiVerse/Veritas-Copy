@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas · Build 203 follow-up · 5 of 6, guide input · GU-01 GU-02 IN-01 NV-04 FL-02 PF-15
+
+Selecting a guide previously replaced the entire document view. Keep the permanent canvas for the pane lifetime. Route only contacts starting at a ruler edge or compass ring to constrained PencilKit capture. The guide view has no document drawing. Preserve ruler units and popup, nib calibration, pressure, guide profile, orange handle, and disable guide input during erasing and non-ink tools. Test mid-gesture cancellation, pinch while guides active, stroke publication, and each pane. Existing non-native mode and practice remain separate.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, local phase over 912927d | GU-01 GU-02 IN-01 NV-04 FL-02 PF-15 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD and ast-grep Swift parse | Passed | Portable checks and syntax only. Revert this commit in reverse phase order for rollback. |
+| Apple and iPad | GU-01 GU-02 IN-01 NV-04 FL-02 PF-15 | D:/Softwares/Python/python.exe Regression/check.py --full and PF-15 comparison in both panes | Unverified | Swift, Xcode, simulator and iPad unavailable. Run full catalogue on hardware including both orientations before release. |
+
 ### PencilKit-Native-Canvas · Build 203 follow-up · 4 of 6, fragment bounds and hover · LS-02 CH-01 CH-02 AR-01 ER-05 PF-15
 
 Build 203 retained the uncut centerline for a single mask and let PencilKit receive stale hover before the pane filter. Clip any centerline that exits a surviving island. Apply the transformed mask when measuring old selections. Gate repeated origin replays in the native hit path and lasso recognizer until a different location arrives. Validate a real return to the exact start, taps, closed loops, cancellation, tilt, Arch and lasso in both panes. Device delivery of hover hit tests is unverified.

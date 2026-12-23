@@ -154,12 +154,23 @@ private final class LiveEraseMask: UIView {
     }
 }
 
+private final class InkInputClip: UIView {
+    weak var guideHost: InkCanvasView?
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard super.point(inside: point, with: event) else { return false }
+        guard let guideHost else { return true }
+        guard let viewport = guideHost.renderer?.viewport, event?.type != .hover else { return false }
+        return guideHost.inkGuide(at: viewport.viewToCanvas(point)) != nil
+    }
+}
+
 /// The document layer owns saved ink. The input canvas owns new strokes
 /// at one viewport, or editable targets while the eraser is selected.
 @MainActor
 final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private weak var host: InkCanvasView?
-    private let clipView = UIView()
+    private let clipView = InkInputClip()
+    private weak var documentOwner: NativeNoteCanvas?
     private let preview = PencilKitMotionPreview(frame: .zero)
     private var canvas = PaneInkCanvas(frame: .zero)
     private let display = PencilKitDisplay()
@@ -276,8 +287,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
     private var appliedTool: ToolConfiguration?
 
-    init(host: InkCanvasView) {
+    init(host: InkCanvasView, guideFor owner: NativeNoteCanvas? = nil) {
         self.host = host
+        self.documentOwner = owner
         super.init()
         clipView.clipsToBounds = true
         clipView.frame = host.bounds
@@ -304,7 +316,12 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         ]
         eraserFootprint.zPosition = 2
         clipView.layer.addSublayer(eraserFootprint)
-        host.insertSubview(clipView, aboveSubview: host.mtkView)
+        if let owner {
+            clipView.guideHost = host
+            host.insertSubview(clipView, aboveSubview: owner.canvas)
+        } else {
+            host.insertSubview(clipView, aboveSubview: host.mtkView)
+        }
     }
 
     private func setupInput() {
@@ -556,7 +573,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             clipView.isUserInteractionEnabled = inputEnabled && next != .document
             if next == .erasing { host.resumeEraserHover() }
         }
-        if presentation.usesDocumentLayer {
+        if presentation.usesDocumentLayer && documentOwner == nil {
             let visible = clipView.bounds.applying(viewport.inkTransform.inverted())
             if !bufferedArea.contains(visible) { synchronizeDrawing() }
             selectionDidMove()
@@ -616,6 +633,17 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     }
 
     private func synchronizeDrawing() {
+        if let owner = documentOwner {
+            // Only transient constrained input belongs here. Never install
+            // the document a second time or retire the pane's visible tiles.
+            if !active, pending.isEmpty, consumed > 0 {
+                replaceDrawing(PKDrawing())
+            }
+            refreshDrawing = false
+            owner.updateDocumentViewport()
+            host?.mtkView.setNeedsDisplay()
+            return
+        }
         guard let host, let renderer = host.renderer, let index = host.spatialIndex else { return }
         let rect = renderer.viewport.visibleCanvasRect(viewSize: host.bounds.size)
         _ = metalStrokes(in: index.queryStrokes(in: rect))
@@ -732,7 +760,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             mode: host.eraserMode, radius: host.eraserRadius, tilt: host.eraserTiltToSize,
             response: presentation == .writing && host.activeTool != .eraser
                 ? host.brushResponse : nil)
-        VeritasConfigureSnap(canvas, presentation == .writing && host.activeTool == .pencil &&
+        VeritasConfigureSnap(canvas, documentOwner == nil && presentation == .writing && host.activeTool == .pencil &&
                              host.practiceCommit == nil)
         guard configuration != appliedTool else { return }
         let previousResponse = appliedTool?.response
@@ -1247,7 +1275,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             let contact = first.map { renderer.viewport.viewToCanvas($0) }
             let guide = contact.flatMap { host.inkGuide(at: $0) }
             if style == .pencil {
-                let eligible = guide == nil && host.practiceCommit == nil && pending.isEmpty
+                let eligible = documentOwner == nil && guide == nil && host.practiceCommit == nil && pending.isEmpty
                 VeritasConfigureSnap(canvas, eligible)
                 if eligible {
                     let id = gestureID
@@ -1518,7 +1546,10 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         }
         cancelHold()
         active = false
-        defer { host?.finishNativeContact(on: self) }
+        defer {
+            if let owner = documentOwner { host?.finishNativeContact(on: owner) }
+            else { host?.finishNativeContact(on: self) }
+        }
         if erasing {
             eraserFootprint.path = nil
             eraseEnded = true
