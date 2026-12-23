@@ -22,4 +22,6 @@ This is a consolidated account of the project conversation available at the hand
 
 13. **Native editor integration.** The user reported flawless scratchpad behavior including snap and eraser tilt. Integrate it in the editor while retaining existing features and infinite whiteboards. No legacy migration needed. Verify the integrated editor separately.
 
+14. **Build 203.** Seven failures in saved notes prompted six phases on PencilKit-Native-Canvas. The user authorized publishing each phase for this task and requested a complete iPad checklist. This is not ongoing permission for future pushes.
+
 Append only meaningful changes of direction, major incidents or new user preferences. Put implementation logs in the handover instead of duplicating them here.

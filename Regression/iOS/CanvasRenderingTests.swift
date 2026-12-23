@@ -2,10 +2,128 @@ import XCTest
 import UIKit
 import PencilKit
 import DocumentModel
+import InkEngineMath
 @testable import Veritas
 
 // No library writes. XCTest attachments are disposable test documents.
 final class CanvasRenderingTests: XCTestCase {
+    @MainActor
+    func testNativeEraseReceiptCannotOutliveItsDocumentOrUndo() {
+        let index = SpatialStrokeIndex()
+        let receipt = NativeNoteCanvas.EraseReceipt(revision: index.revision, mode: .partial,
+                                                    index: ObjectIdentifier(index))
+        XCTAssertTrue(receipt.accepts(index))
+        XCTAssertFalse(receipt.accepts(SpatialStrokeIndex()))
+        index.rebuild(from: [])
+        XCTAssertFalse(receipt.accepts(index))
+    }
+
+    @MainActor
+    func testLateEraseSurvivesPenSwitchAndStopsAtHistory() throws {
+        let host = InkCanvasView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        let index = SpatialStrokeIndex()
+        host.spatialIndex = index
+        host.layoutMode = .whiteboard
+        host.activeTool = .eraser
+        host.eraserMode = .whole
+        let path = mark(.pencil, x: 20, y: 40)
+        let original = try XCTUnwrap(PencilKitStrokeBridge.convert(path, viewport: CanvasViewportTransform(),
+            template: InkStroke(tool: .pencil, baseWidth: 6, segments: [])))
+        index.insert(original)
+        let pane = NativeNoteCanvas(host: host)
+        defer { pane.detach(finishing: false) }
+        pane.setInputEnabled(true)
+        let canvas = pane.canvas
+        XCTAssertEqual(canvas.drawing.strokes.count, 1)
+        pane.canvasViewDidBeginUsingTool(canvas)
+        pane.canvasViewDidEndUsingTool(canvas)
+        host.activeTool = .applePen
+        pane.setInputEnabled(true)
+        canvas.drawing = PKDrawing()
+        pane.canvasViewDrawingDidChange(canvas)
+        XCTAssertNil(index.stroke(for: original.id))
+        XCTAssertTrue(canvas.drawing.strokes.isEmpty)
+        index.insert(original)
+        pane.refreshHistory()
+        XCTAssertEqual(canvas.drawing.strokes.count, 1)
+        pane.canvasViewDrawingDidChange(canvas)
+        XCTAssertNotNil(index.stroke(for: original.id))
+    }
+
+    @MainActor
+    func testNativeSnapReloadAndSingleIslandCut() throws {
+        let corners = [CGPoint(x: 20, y: 20), CGPoint(x: 200, y: 20),
+                       CGPoint(x: 200, y: 120), CGPoint(x: 20, y: 120), CGPoint(x: 20, y: 20)]
+        let points = corners.enumerated().map { i, p in
+            PKStrokePoint(location: p, timeOffset: Double(i) / 60, size: CGSize(width: 5, height: 5),
+                          opacity: 1, force: 0.6, azimuth: 0.5, altitude: 1)
+        }
+        let path = PKStroke(ink: PKInk(.pencil, color: .black),
+                            path: PKStrokePath(controlPoints: points, creationDate: Date()))
+        let segments = zip(corners, corners.dropFirst()).map { a, b -> CubicInkSegment in
+            let p = Vec2(Double(a.x), Double(a.y)), q = Vec2(Double(b.x), Double(b.y))
+            return CubicInkSegment(p0: p, cp1: p, cp2: q, p1: q, width0: 5, width1: 5)
+        }
+        var ink = InkStroke(tool: .pencil, baseWidth: 5, segments: segments)
+        ink.nativeInk = NativeInkPayload(data: PKDrawing(strokes: [path]).dataRepresentation(),
+                                         width: 5, segments: segments)
+        XCTAssertNil(CanvasInkGeometry.snapNode(ink))
+        ink.nativeInk?.snapID = UUID()
+        ink.nativeInk?.snapCount = 1
+        let saved = try JSONDecoder().decode(InkStroke.self, from: JSONEncoder().encode(ink))
+        let node = try XCTUnwrap(CanvasInkGeometry.snapNode(saved, measured: true))
+        XCTAssertTrue(node.canStartChain)
+        XCTAssertEqual(node.id, ink.id)
+        XCTAssertNotNil(node.snappedInk?.pencilTemplates)
+        let mask = CGPath(rect: CGRect(x: 5, y: 5, width: 65, height: 140), transform: nil)
+        let pieces = CanvasInkGeometry.splitMaskedStroke(saved, stroke: path, transform: .identity, mask: mask)
+        XCTAssertEqual(pieces.count, 1)
+        let piece = try XCTUnwrap(pieces.first)
+        XCTAssertNil(piece.nativeInk?.snapID)
+        XCTAssertNil(CanvasInkGeometry.snapNode(piece))
+        XCTAssertLessThan(piece.bounds.maxX, 100)
+        XCTAssertLessThanOrEqual(CanvasInkGeometry.visibleBounds(piece).maxX, 70.001)
+    }
+
+    @MainActor
+    func testNativePaneRetainsCanvasForObjectsSelectionAndGuides() throws {
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: "nativeNoteCanvas")
+        defaults.set(true, forKey: "nativeNoteCanvas")
+        defer {
+            if let previous { defaults.set(previous, forKey: "nativeNoteCanvas") }
+            else { defaults.removeObject(forKey: "nativeNoteCanvas") }
+        }
+        let host = InkCanvasView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        host.spatialIndex = SpatialStrokeIndex()
+        let documentID = UUID()
+        host.updateWritingSurface(documentID: documentID)
+        let canvas = try XCTUnwrap(host.subviews.compactMap { $0 as? PKCanvasView }.first)
+        for tool in ActiveEditorTool.allCases {
+            host.activeTool = tool
+            let draws = tool == .eraser || InkToolKind(rawValue: tool.rawValue) != nil
+            host.updateWritingSurface(documentID: documentID)
+            XCTAssertTrue(canvas.superview === host)
+            XCTAssertEqual(canvas.isUserInteractionEnabled, draws)
+        }
+        host.activeTool = .pencil
+        host.activeCompassGeometry = ActiveCompassGeometry(center: Vec2(100, 100), radius: 60, snapThresholdCanvas: 5)
+        host.updateWritingSurface(documentID: documentID)
+        XCTAssertTrue(canvas.superview === host)
+        XCTAssertNotNil(host.inkGuide(at: Vec2(160, 100)))
+        XCTAssertNil(host.inkGuide(at: Vec2(100, 100)))
+        host.activeCompassGeometry = nil
+        host.activeRulerGeometry = ActiveRulerGeometry(edgeAStart: Vec2(0, 50), edgeAEnd: Vec2(200, 50),
+            edgeBStart: Vec2(0, 100), edgeBEnd: Vec2(200, 100), snapThresholdCanvas: 5)
+        host.updateWritingSurface(documentID: documentID)
+        XCTAssertTrue(canvas.superview === host)
+        XCTAssertNotNil(host.inkGuide(at: Vec2(80, 50)))
+        host.activeRulerGeometry = nil
+        host.updateWritingSurface(documentID: documentID)
+        XCTAssertTrue(canvas.superview === host)
+        XCTAssertNil(canvas.mask)
+    }
+
     @MainActor
     func testEditorKeepsVisibleCanvasAcrossEraserAndPan() {
         let host = InkCanvasView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))

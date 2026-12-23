@@ -843,7 +843,7 @@ public struct SettingsSheetView: View {
                 if nativeNoteCanvas {
                     Toggle("PencilKit Hold to Snap", isOn: $nativeNoteHold)
                 }
-                Text("Native snaps stay as ink. Use Shapes for editable shapes and chains, or turn off the native canvas to restore editable Hold to Snap. Reopen the note after changing these settings.")
+                Text("Native snaps stay as ink until you use Chain or add text to an intact, closed single-stroke shape. Turn off the native canvas for the previous editable Hold to Snap workflow. Reopen the note after changing these settings.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button {

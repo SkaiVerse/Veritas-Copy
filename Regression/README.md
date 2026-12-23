@@ -51,6 +51,8 @@ Use background 0 for black. The tool fails on missing frames, size mismatch or a
 
 ## Level 3 — replacements and release candidates
 
+For the native note integration start with the [iPad checklist](../progress/ipad-checklist.md). PF-16 covers the seven Build 203 failures. Hosted tests exercise a synthetic late erase callback, revision invalidation, snap identity round-trip, mask clipping, guide routing and repeated hover origins. These cannot prove private PencilKit callback timing or identify a one-frame tile flash on an iPad.
+
 Run every catalogue row, including older notes and all applicable environments. Record capability, pre-change evidence, replacement evidence and result side by side. Resolve failures before release. Do not treat unsigned test packages as device acceptance. Never remove a failing test to unblock a build.
 
 ## Completion record for the handover

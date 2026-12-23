@@ -4,6 +4,8 @@ This is a triage list. The [catalogue](regression-tests.md) defines acceptance a
 
 ## First priority — stationary ink
 
+**Build 203, PF-16.** All seven issues remain open for hardware acceptance. See the [iPad checklist](ipad-checklist.md) and [phase records](handover.md). Check native selection and Chain on newly held shapes, partial erase bounds, Lasso and eraser cursor replay, stale deletion display, rapid barrel switching and switching out of object tools. Do not infer the cause of a specific flash solely from SwiftUI update frequency.
+
 **Native baseline PF-14 and integration PF-15.** The user ran the scratchpad and reported successful snap and eraser tilt with no flicker. Mixed undo, marker order, page edges, delayed callbacks, guides, selection and distant whiteboard rebasing still need device testing. Native recognition uses the existing private bridge and may be unavailable on another OS. Keep editor issues open until compared in real notes.
 
 **Build 200.** First Pencil shape flashes on creation. Lasso and eraser cursors can flash at drag origin. Local work over 949fe6d covers initial canvas handoff and hover replay. Check the [build 200 procedure](regression-tests.md#incident-history). The report also shows erase refreshes up to at least 234 ms. Performance remains open.

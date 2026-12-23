@@ -4,6 +4,8 @@ Use this page for coordination across local and cloud sessions. Read the [agent 
 
 ## Current handoff
 
+- PF-16 replaces the earlier local-only status for this task. User requested six published phases on PencilKit-Native-Canvas over df13032. First five commits are 17cb482, 126a07f, 50d91d2, 912927d and 9088223. Phase 6 contains hosted tests and the [acceptance checklist](ipad-checklist.md). Check CI and do both-pane iPad runs on the final SHA. No other branch is part of this rollout.
+
 - PF-15 editor integration over e6dfbfa on `PencilKit-Native-Canvas`. PF-14 was tested successfully by the user. Coordinate NativeNoteCanvas, InkCanvasView, the pane gesture commit and spatial index revision. Apple build and integrated iPad checks remain open. Local commit only.
 
 - Local experiment `PencilKit-Native-Canvas` from 335846a. Build correction f3a840d is independent of the PF-14 scratchpad. No push or integration branch edit. Verify both in an Apple build before drawing conclusions about flicker.

@@ -4,6 +4,8 @@ Use these constraints to review proposed changes. See [chat history](chat-histor
 
 ## Writing and editing
 
+- **Build 203 follow-up.** Keep the document canvas attached through all tools. Tag confirmed native holds without changing their live animation. Promote an intact eligible closed stroke only when Chain or a text label requires a shape. Cut fragments stay strokes. Preserve the pending erase across tool changes until the index, contact or history supersedes it. Verify with [PF-16](ipad-checklist.md).
+
 - **Native editor trial on PencilKit-Native-Canvas.** Default to a visible native canvas for regular ink and erasing after the PF-14 iPad result. Native snaps stay strokes. Keep editable shapes and chains available through Shapes and retain the older editable hold route in Settings → About. Existing note migration is not requested. Keep using the shared document format.
 
 - **PencilKit appearance.** Preserve Apple ink while writing and after lift. Keep Pen, Monoline and Fountain separate, alongside Pencil and Highlighter. The later request removed duplicate Calligraphy. Keep native defaults and use PencilKit-rendered input for deliberate custom responses. No silent Classic fallback. See the [ProDrafts review](prodrafts-ink-review.md) for evidence limits. Do not claim private behavior or constants are verified without direct evidence.

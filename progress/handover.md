@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas · Build 203 follow-up · 6 of 6, regression and acceptance · PF-16 PF-15 FL-02 FL-16 ER-10 LS-02 AR-01 SH-01 CH-01 GU-02
+
+See [iPad acceptance checklist](ipad-checklist.md) and [complete catalogue](regression-tests.md). User authorized individual pushes on this branch. First five pushes 17cb482 → 126a07f → 50d91d2 → 912927d → 9088223. Added hosted tests for synthetic delayed erase, stale receipt, metadata reload, single-island clipping, all tool modes and guide transitions. Earlier scratchpad success did not cover note integration. GitHub CLI is unauthenticated. CI and real input, passive recognition callback timing, frame continuity and mixed history remain open. Seven portable tests and 188 catalogue entries. No device acceptance claimed.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, local phase over 9088223 | PF-16 PF-15 FL-02 FL-16 ER-10 LS-02 AR-01 SH-01 CH-01 GU-02 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD and ast-grep Swift parse | Passed | Portable checks and syntax only. Revert this commit in reverse phase order for rollback. |
+| Apple and iPad | PF-16 PF-15 FL-02 FL-16 ER-10 LS-02 AR-01 SH-01 CH-01 GU-02 | D:/Softwares/Python/python.exe Regression/check.py --full and PF-15 comparison in both panes | Unverified | Swift, Xcode, simulator and iPad unavailable. Run full catalogue on hardware including both orientations before release. |
+
 ### PencilKit-Native-Canvas · Build 203 follow-up · 5 of 6, guide input · GU-01 GU-02 IN-01 NV-04 FL-02 PF-15
 
 Selecting a guide previously replaced the entire document view. Keep the permanent canvas for the pane lifetime. Route only contacts starting at a ruler edge or compass ring to constrained PencilKit capture. The guide view has no document drawing. Preserve ruler units and popup, nib calibration, pressure, guide profile, orange handle, and disable guide input during erasing and non-ink tools. Test mid-gesture cancellation, pinch while guides active, stroke publication, and each pane. Existing non-native mode and practice remain separate.

@@ -6,7 +6,7 @@ Start with [agent instructions](../AGENTS.md). Check [team activity](team-activi
 
 ## Follow an edit through the app
 
-On PencilKit-Native-Canvas, start with [NativeNoteCanvas](../App/Sources/InkEngine/NativeNoteCanvas.swift) and InkCanvasView.updateWritingSurface. PF-15 connects the PF-14 scratchpad approach to the note model. The specialized surface below remains in use for guides, selections and editable holds.
+On PencilKit-Native-Canvas, start with [NativeNoteCanvas](../App/Sources/InkEngine/NativeNoteCanvas.swift) and InkCanvasView.updateWritingSurface. PF-16 keeps the pane canvas attached. PencilKitMotionPreview handles only selected strokes in native mode. PencilKitWritingSurface captures ruler and compass contacts separately. VeritasInkBridge records holds, NativeInkPayload stores optional identity, and CanvasInkGeometry maps an intact selection to an editable node for Chain or text.
 
 | Area | Start here | Check downstream |
 |---|---|---|
