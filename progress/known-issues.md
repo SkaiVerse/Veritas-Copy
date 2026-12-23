@@ -1,5 +1,7 @@
 # Veritas known issues
 
+PF-17 reopened on Build 213 after bf08b05. Drawer order updates while canvas ink stays at old coordinates or disappears. Verify immediate PencilKit placement, including repeated swaps with both pages visible. A conversion error was logged but its connection to rearranging is unknown.
+
 PF-17, PF-20, PF-23 and PF-24 remain open after 1d7dcfa. Check page movement without a zoom, Insert Space with dense mixed content and nested Pencil shapes in both reading modes. Changes pending Apple build and iPad recording.
 
 Build 211 recurrence. Lasso selection, held connectors and labels, page reorder, reader grain, marker flashes, Insert Space, transform bounds, images, media and mind maps require device verification. The isolated missing stroke has no confirmed cause. Inspect INK rejection events if it recurs. Pin clipping at the bottom of the pane is tracked by PF-29.

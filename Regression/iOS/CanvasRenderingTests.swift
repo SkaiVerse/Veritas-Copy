@@ -19,6 +19,79 @@ final class CanvasRenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testPageSwapPublishesInkWithoutZoomOrReopen() throws {
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: "nativeNoteCanvas")
+        defaults.set(true, forKey: "nativeNoteCanvas")
+        defer {
+            if let previous { defaults.set(previous, forKey: "nativeNoteCanvas") }
+            else { defaults.removeObject(forKey: "nativeNoteCanvas") }
+        }
+        let host = InkCanvasView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        let index = SpatialStrokeIndex()
+        host.spatialIndex = index
+        host.layoutMode = .seamless
+        let viewport = CanvasViewportTransform(offset: .zero, zoom: 1)
+        let renderer = try XCTUnwrap(host.renderer)
+        renderer.viewport = viewport
+        var pages = (0...1).map { VeritasPage(index: $0, width: 612, height: 792) }
+        let strideY = 792.0 + VeritasPageLayout.gap
+        let path = mark(.pencil, x: 20, y: 50)
+        let original = try XCTUnwrap(PencilKitStrokeBridge.convert(path, viewport: viewport,
+            template: InkStroke(tool: .pencil, baseWidth: 6, segments: [])))
+        var strokes = [original]
+        index.rebuild(from: strokes)
+        host.updateWritingSurface(documentID: UUID())
+        let canvas = try XCTUnwrap(host.subviews.compactMap { $0 as? PKCanvasView }.first)
+        let initial = try XCTUnwrap(canvas.drawing.strokes.first)
+        let point = try XCTUnwrap(initial.path.first).location
+        let startY = point.applying(initial.transform).y - canvas.contentOffset.y
+        for destination in [1, 0, 1, 0] {
+            pages.swapAt(0, 1)
+            for i in pages.indices { pages[i].index = i }
+            PageManagerDrawer.remapInk(&strokes) { old in
+                (index: destination, delta: Double(destination - old) * strideY)
+            }
+            index.rebuild(from: strokes)
+            host.applyPageReorder(pages: pages, index: index, viewport: viewport)
+            XCTAssertTrue(canvas.superview === host)
+            XCTAssertEqual(renderer.viewport.zoom, 1)
+            XCTAssertEqual(strokes[0].nativeInk?.data, original.nativeInk?.data)
+            if destination == 1 {
+                // The second page lies beyond this pane's prefetched window.
+                XCTAssertTrue(canvas.drawing.strokes.isEmpty)
+            } else {
+                XCTAssertEqual(canvas.drawing.strokes.count, 1)
+                let returned = try XCTUnwrap(canvas.drawing.strokes.first)
+                XCTAssertEqual(returned.randomSeed, initial.randomSeed)
+                let y = try XCTUnwrap(returned.path.first).location.applying(returned.transform).y
+                XCTAssertEqual(y - canvas.contentOffset.y, startY, accuracy: 0.01)
+            }
+        }
+
+        // Both pages now fit. The visible count, IDs and archive stay identical.
+        let overview = CanvasViewportTransform(offset: .zero, zoom: 0.15)
+        for destination in [0, 1, 0] {
+            if destination != strokes[0].pageIndex {
+                pages.swapAt(0, 1)
+                for i in pages.indices { pages[i].index = i }
+                PageManagerDrawer.remapInk(&strokes) { old in
+                    (index: destination, delta: Double(destination - old) * strideY)
+                }
+                index.rebuild(from: strokes)
+            }
+            host.applyPageReorder(pages: pages, index: index, viewport: overview)
+            XCTAssertEqual(canvas.drawing.strokes.count, 1)
+            let visible = try XCTUnwrap(canvas.drawing.strokes.first)
+            let y = try XCTUnwrap(visible.path.first).location.applying(visible.transform).y
+            let expected = startY + CGFloat(Double(destination) * strideY)
+            XCTAssertEqual(y * overview.zoom - canvas.contentOffset.y,
+                           expected * overview.zoom + renderer.viewport.offset.y, accuracy: 0.01)
+            XCTAssertEqual(visible.randomSeed, initial.randomSeed)
+        }
+    }
+
+    @MainActor
     func testReaderPencilShapeHasVisibleGraphite() throws {
         let frame = CGRect(x: 10, y: 10, width: 160, height: 110)
         var shape = ShapeObject(kind: .rectangle, rect: RectD(x: 10, y: 10, width: 160, height: 110),

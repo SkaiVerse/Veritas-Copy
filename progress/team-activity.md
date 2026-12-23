@@ -1,5 +1,7 @@
 # Veritas team activity
 
+PencilKit-Native-Canvas over bf08b05. PF-17 only. Local page reorder publication and simulator regression pending Apple tests and iPad verification. No push.
+
 Local follow-up on PencilKit-Native-Canvas over 1d7dcfa affects the drawer, shared pane, motion preview and reader. Verify PF-17, PF-20, PF-23 and PF-24 on iPad before closure.
 
 Build 211 follow-up on PencilKit-Native-Canvas over 873ccd5. Local changes only. Retest the shared pane, drawer and reader in both pane roles. PF-27 through PF-29 supplement the previous device checklist.

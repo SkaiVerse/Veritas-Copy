@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas over bf08b05 | PF-17 page rearrangement only
+
+Build 213 recurrence in a two-page seamless note. Drawer changed order while canvas ink stayed behind or vanished until navigation/reopen. The report includes one native append conversion rejection but does not prove it caused the stale view. Previous remapped save/index snapshot and destination offset were insufficient.
+
+The coordinator could observe a permutation before an observing pane rebuilt its index. Drawer moves with a destination also skipped direct history refresh. Now publish from the finished rebuild in the owning and observing panes using that pane's viewport and the new PDF slots. Invalidate the native query window and reinstall visible strokes on the same canvas with fresh display identities, preserving paths, transforms, masks, seeds and stored archives. No timer, canvas replacement or save format change. The exact on-device failure remains unconfirmed. Page move installed logs record counts and index revision only.
+
+Regression testPageSwapPublishesInkWithoutZoomOrReopen uses the drawer ink remap and existing native canvas with fixed-view swaps, blank destinations and both sheets visible. Run PF-17 from the catalogue before closing. Include single page and seamless, both split roles, PDF backgrounds and undo/redo. Check the moved page before any zoom and compare after reopen. Roll back by reverting only this commit.
+
+Windows checks using D:/Softwares/Python/python.exe Regression/check.py passed (7 portable tests, 201 cases inventoried). ast-grep Swift syntax scan of six changed Swift files and git diff --check HEAD passed. D:/Softwares/Python/python.exe Regression/check.py --full stopped at missing Swift. No Xcode, simulator or iPad here. Type checking, package tests, simulator and visual PF-17 results remain open. Local commit only.
+
 ### PencilKit-Native-Canvas follow-up over 1d7dcfa | PF-17 PF-20 PF-23 PF-24
 
 User reports remaining rail flicker, stale page moves until zoom/reopen and fragmented nested Pencil shapes in Reading and Presentation. No new trace establishes the precise timing of on-device flashes. No Lasso change or third-party code.

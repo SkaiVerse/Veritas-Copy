@@ -436,6 +436,23 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         nativeSurface?.flush()
     }
     func refreshNativeHistory() { nativeSurface?.refreshHistory() }
+
+    // Use the exact snapshot that finished indexing, even if SwiftUI already
+    // consumed the new page IDs or the destination needs no scrolling.
+    func applyPageReorder(pages: [VeritasPage], index: SpatialStrokeIndex,
+                          viewport: CanvasViewportTransform) {
+        guard layoutMode == .seamless || layoutMode == .singlePage else { return }
+        spatialIndex = index
+        canvasContentHeight = VeritasPageLayout.contentHeight(pages: pages)
+        renderer?.pdfPageIndices = Set(pages.indices.filter { pages[$0].pdfAssetFilename != nil })
+        renderer?.viewport = clampedViewport(viewport)
+        if let pane = nativeSurface as? NativeNoteCanvas {
+            pane.refreshPageOrder()
+        } else {
+            refreshNativeHistory()
+        }
+        mtkView.setNeedsDisplay()
+    }
     func expectShapeInk(revision: UUID) { nativeSurface?.expectShapeInk(revision: revision) }
     private var shapePreviewCommit: UUID?
 
