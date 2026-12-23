@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · FL-14 and FL-16 separate cache and display checks
+
+Clean start at 63616fe. Simulator tmpy5ix991v.xcresult ran nine tests. Six failures in testEraseAndHistoryKeepStationaryGrid at line 352 repeat the prior pattern exactly. Steps 1–4 changed 40 samples and steps 5–6 changed 80, first index 40. Whole-point alignment did not solve it. The damage and deletion probes passed. The log does not distinguish a change in stored pixels from filtering during layer presentation.
+
+Use linear sampling for the document bitmap within its normal oversampling range. Retain trilinear filtering for transformed selections and heavily reduced caches. Pan state alone does not change the filter. No changes to masks, model, undo, viewport geometry or native tile ownership. The hosted fixture now also reads the same control area from the backing CGImage at source resolution before layer rendering. Compare both stages exactly over seven frames. A backing failure directs investigation to compositing, a layer-only failure to display sampling. Revert this follow-up for rollback. No push.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows | FL-14, FL-16 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD, Node @ast-grep/lang-swift | Passed | Six portable tests and 184 catalogue entries, two Swift files syntax parsed. |
+| Apple suites and iPad | FL-14, FL-16, ER-08, UN-03, GU-01, GU-02 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Swift and Xcode unavailable. Run on macOS and compare both stages. On older and fresh notes check partial erase, history, pinch, pan, selection shrink, compass and ruler in single and split panes. |
+
 ### Pencil-Kit-switch · FL-14, FL-16 stationary alpha after crop growth
 
 Clean start e5d1ffc. CircleCI tmpibfxt3k0.xcresult ran nine tests. All six failures came from CanvasRenderingTests.swift line 352. Local damage checks and deletion probes passed. Of 480 control samples, 40 changed in steps 1–4 and 80 in steps 5–6, starting at index 40. PF-11 repeated the assertions at exit 65. Earlier identity and crop reuse work did not guarantee identical downsampling when the bitmap origin changed.

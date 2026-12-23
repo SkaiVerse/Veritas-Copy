@@ -326,6 +326,7 @@ final class CanvasRenderingTests: XCTestCase {
             ([control], [stationaryKey])
         ]
         var reference: [UInt8]?
+        var backingReference: [UInt8]?
         for (index, frame) in frames.enumerated() {
             preview.install(base: PKDrawing(strokes: frame.0), selection: nil,
                             preserveEraseGrid: true, entries: frame.1)
@@ -334,6 +335,29 @@ final class CanvasRenderingTests: XCTestCase {
                 let damage = try XCTUnwrap(preview.stationaryDamage,
                     "Full redraw at step \(index) - \(preview.stationaryRedrawReason)")
                 XCTAssertFalse(damage.intersects(control.renderBounds), "Control included in step \(index)")
+            }
+            // Probe the same document rectangle in the actual cache before
+            // UIImageView or CALayer samples it. Keep out-of-crop pixels clear.
+            let raster = try XCTUnwrap(preview.stationaryRaster)
+            let density = CGFloat(raster.image.width) / raster.region.width
+            let width = Int((40 * density).rounded())
+            let height = Int((12 * density).rounded())
+            let backing = try XCTUnwrap(CGContext(data: nil, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            backing.clear(CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
+            backing.interpolationQuality = .none
+            let offsetX = ((raster.region.minX - 124) * density).rounded()
+            let offsetY = ((99 - raster.region.maxY) * density).rounded()
+            backing.draw(raster.image, in: CGRect(x: offsetX, y: offsetY,
+                width: CGFloat(raster.image.width), height: CGFloat(raster.image.height)))
+            let raw = try XCTUnwrap(backing.data).assumingMemoryBound(to: UInt8.self)
+            let samples = (0..<(width * height)).map { raw[4 * $0 + 3] }
+            XCTAssertTrue(samples.contains { $0 > 0 }, "Empty backing probe at step \(index)")
+            if let backingReference {
+                XCTAssertTrue(samples == backingReference, "Backing pixels changed at step \(index), region \(raster.region), density \(density)")
+            } else {
+                backingReference = samples
             }
             let context = try XCTUnwrap(CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8,
                 bytesPerRow: 1024, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -349,7 +373,9 @@ final class CanvasRenderingTests: XCTestCase {
             XCTAssertTrue(stationary.contains { $0 > 0 })
             if let reference {
                 let changed = stationary.indices.filter { stationary[$0] != reference[$0] }
-                XCTAssertTrue(changed.isEmpty, "Step \(index): \(changed.count) stationary bytes changed, first index \(changed.first ?? -1)")
+                if let first = changed.first {
+                    XCTFail("Step \(index): \(changed.count) stationary bytes changed, first index \(first) alpha \(reference[first])->\(stationary[first]), region \(raster.region), density \(density)")
+                }
             }
             else { reference = stationary }
             XCTAssertEqual(pixels[4 * (256 * 42 + 24) + 3] > 0, index == 0 || index == 3,

@@ -261,6 +261,8 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 
 ## Incident history
 
+FL-14, FL-16, ER-08 and UN-03 reopened at 63616fe. Whole-point alignment produced the same 40/80 changed samples. Compare the untouched region twice, at backing resolution before display and at the original 480 layer samples. Both must match frame zero exactly. Check selection minification, pan start and release, zoom out and erase history on device for sampling changes. Do not infer the cause from layer samples alone.
+
 FL-14, FL-16, ER-08, UN-03 remain open after e5d1ffc. The seven-frame hosted test reached all localized updates but 40 stationary alpha samples changed after masking and 80 after the second expansion. Check complete view-point alignment and integral backing offsets with a fractional pan at both sample densities. Repeat exact hosted pixel comparisons, deletion probes and device checks. PF-11 confirmed the six assertion messages survived the build footer.
 
 FL-14, FL-16, ER-08, UN-03 and PF-11 after 8d8ed83. Dec 23 at 06:02 UTC, CanvasRenderingTests.swift:328 had no localized damage at step 1 (first masked edit). Stored identities alone were insufficient. Check same-grid crop growth with added top-left ink then removal, preserving all previous checks. Require exact stationary samples, localized damage excluding the control and correct visibility at all three probes. Inspect the reason in any new failure. Replay a long XCTest failure and verify that CI repeats the assertion after the footer and retains exit 65.

@@ -28,6 +28,10 @@ final class PencilKitMotionPreview: UIView {
         private var wantsTiles = false
         var drawing = PKDrawing()
         private var cachedImage: UIImage?
+        var raster: (image: CGImage, region: CGRect)? {
+            guard let image = cachedImage?.cgImage else { return nil }
+            return (image, region)
+        }
         var region = CGRect.null
         var inkBounds = CGRect.null
         var resolution: CGFloat = 0
@@ -86,7 +90,6 @@ final class PencilKitMotionPreview: UIView {
             cachedImage = nil
             drawing = next
             containsCuts = next.strokes.contains { $0.mask != nil }
-            bitmap.layer.minificationFilter = .trilinear
             reducedSize = .zero
             inkBounds = next.strokes.isEmpty ? .null : next.bounds.insetBy(dx: -2, dy: -2)
             region = .null
@@ -318,6 +321,13 @@ final class PencilKitMotionPreview: UIView {
                 region = aligned
                 resolution = requested
             }
+            // A trilinear mip chain depends on the dimensions of the entire
+            // texture. Growing an odd-sized crop can change the filtered
+            // edge of a distant stroke. Sample the base directly at normal
+            // density. Keep mip filtering for selections and zoomed-out caches.
+            // Starting a pan alone must never toggle the filter.
+            let needsMipmaps = isSelection || resolution > layout.zoom * max(1, detail)
+            bitmap.layer.minificationFilter = needsMipmaps ? .trilinear : .linear
             displayBitmap(edit: edit)
             bitmap.frame = layout.frame(for: region)
             bitmap.isHidden = false
@@ -327,6 +337,7 @@ final class PencilKitMotionPreview: UIView {
 
     private let stationary = Patch(selection: false)
     var stationaryDamage: CGRect? { stationary.lastDamage }
+    var stationaryRaster: (image: CGImage, region: CGRect)? { stationary.raster }
     var stationaryRedrawReason: String { stationary.redrawReason }
     private let selected = Patch(selection: true)
     // Zero-origin wrapper so the patch can keep laying out its untransformed
