@@ -2289,6 +2289,26 @@ public struct PageManagerDrawer: View {
         }
     }
 
+    static func remapInk(_ strokes: inout [InkStroke],
+                         using remap: (Int) -> (index: Int, delta: Double)?) {
+        for i in strokes.indices {
+            guard let m = remap(strokes[i].pageIndex) else { continue }
+            strokes[i].pageIndex = m.index
+            if m.delta != 0 {
+                for s in strokes[i].segments.indices {
+                    strokes[i].segments[s].p0.y += m.delta
+                    strokes[i].segments[s].cp1.y += m.delta
+                    strokes[i].segments[s].cp2.y += m.delta
+                    strokes[i].segments[s].p1.y += m.delta
+                }
+                // Pure vertical translation: shifting every segment by `delta`
+                // shifts the computed bounds by exactly `delta`, so updating
+                // bounds.y directly is exact and avoids re-walking every segment.
+                strokes[i].bounds.y += m.delta
+            }
+        }
+    }
+
     private func remapContent(oldToNewPageIndex: [Int: Int], oldYOffsets: [Int: Double], newYOffsets: [Int: Double], into doc: inout VeritasDocument) {
         func remap(_ pageIndex: Int) -> (index: Int, delta: Double)? {
             guard let newIdx = oldToNewPageIndex[pageIndex] else { return nil }
@@ -2296,22 +2316,7 @@ public struct PageManagerDrawer: View {
             if delta == 0, newIdx == pageIndex { return nil }
             return (newIdx, delta)
         }
-        for i in doc.strokes.indices {
-            guard let m = remap(doc.strokes[i].pageIndex) else { continue }
-            doc.strokes[i].pageIndex = m.index
-            if m.delta != 0 {
-                for s in doc.strokes[i].segments.indices {
-                    doc.strokes[i].segments[s].p0.y += m.delta
-                    doc.strokes[i].segments[s].cp1.y += m.delta
-                    doc.strokes[i].segments[s].cp2.y += m.delta
-                    doc.strokes[i].segments[s].p1.y += m.delta
-                }
-                // Pure vertical translation: shifting every segment by `delta`
-                // shifts the computed bounds by exactly `delta`, so updating
-                // bounds.y directly is exact and avoids re-walking every segment.
-                doc.strokes[i].bounds.y += m.delta
-            }
-        }
+        Self.remapInk(&doc.strokes, using: remap)
         for i in doc.shapes.indices {
             guard let m = remap(doc.shapes[i].pageIndex) else { continue }
             doc.shapes[i].pageIndex = m.index

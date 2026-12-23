@@ -1219,6 +1219,8 @@ struct VeritasCanvasPaneView: View {
                    drawerIndexedOrder != order {
                     // Sibling panes and history restores do not receive the drawer callback.
                     spatialIndex.rebuild(from: document.strokes)
+                    inkHistoryLink.canvas?.applyPageReorder(pages: latestPages, index: spatialIndex,
+                                                            viewport: viewport)
                     canvasStructureNonce += 1
                 }
                 if drawerIndexedOrder != nil { drawerIndexedOrder = nil }
@@ -1639,13 +1641,18 @@ struct VeritasCanvasPaneView: View {
                             committedLassoBoundsOverride = nil
                             recomputeLassoSelectionBounds(in: document)
                             canvasStructureNonce += 1
-                            if let index = movedIndex,
-                               let offset = PageManagerDrawer.destinationOffset(
-                                   pages: document.pages, index: index, zoom: Double(viewport.zoom),
-                                   height: Double(containerSize.height)) {
+                            if let index = movedIndex {
                                 drawerIndexedOrder = document.pages.map(\.id)
-                                viewport.offset.y = CGFloat(offset)
-                                viewportSyncTick &+= 1
+                                var destination = viewport
+                                if let offset = PageManagerDrawer.destinationOffset(
+                                    pages: document.pages, index: index, zoom: Double(viewport.zoom),
+                                    height: Double(containerSize.height)) {
+                                    destination.offset.y = CGFloat(offset)
+                                    viewport = destination
+                                    viewportSyncTick &+= 1
+                                }
+                                inkHistoryLink.canvas?.applyPageReorder(pages: document.pages,
+                                    index: spatialIndex, viewport: destination)
                             } else {
                                 inkHistoryLink.canvas?.refreshNativeHistory()
                             }

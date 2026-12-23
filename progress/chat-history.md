@@ -2,6 +2,8 @@
 
 After the [Craft review](craft-text-tables-review.md) the user authorized a separate branch from PencilKit-Native-Canvas for high-confidence features. Initial scope is quick table sizing, stable sorting, moves, formatting reset and copyable selection calculations. Full spreadsheet formulas and Collections remain future work.
 
+Build 213 follow-up limited to PF-17. Drawer order is correct. Canvas ink can stay put or disappear until navigation or reopen. Leave other tools alone.
+
 Follow-up after 1d7dcfa. User reported remaining Insert Space flicker, moves visible only after zoom or reopen and pixelated Pencil shapes in Reading and Presentation. No native Lasso replacement requested.
 
 Build 211. The user reported Lasso selecting nothing, missing bend grips and label prompts, stale pages, broken reader ink, flashes during editing, a missing stroke near 21:54 and a clipped pin menu. Keep selection arithmetic, native writing, Chain and text editing. No reference IPA needed for these code paths.

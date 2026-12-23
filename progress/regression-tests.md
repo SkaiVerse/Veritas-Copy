@@ -289,6 +289,10 @@ Run on Text Notes and canvas tables unless specified. Use the cell address or ra
 
 ## Incident history
 
+PF-17 simulator follow-up on 0234e43. At 15% zoom compare exact document displacement and screen placement separately using an independent UIKit scroll offset. The old expectation ignored display rounding. Keep the 0.01 pt checks and the physical drawer test.
+
+PF-17 reopened after bf08b05 on Build 213. Saving the remapped snapshot and following the destination did not guarantee live ink placement. Run testPageSwapPublishesInkWithoutZoomOrReopen. On iPad swap two equal pages with distinct writing four times at fixed zoom, once with both visible and once with just one visible. Include blank destinations, partial cuts, different page heights, PDF, both panes, undo and redo. Check actual ink before touching the viewport, then verify after reopen. Inspect Page move installed counts if stale.
+
 After 1d7dcfa reopen PF-17, PF-20, PF-23 and PF-24. Move a short page before a tall one without touching zoom, repeat with the same uncached PDF open in two panes. Verify both redraw and the drawer follows the moved page. Drag a rail across long selections and newly created page boundaries with a photo, grouped sticker, connector and handwriting. Reverse, release, undo, rotate and reopen. Record dropped or blank frames at normal speed and frame by frame. Compare thin nested held Pencil shapes before and after Chain or Add Text in portrait, spread and Presentation. Include a cut, a rotated label and a shape crossing the raster tile boundary. Verify PDF export separately.
 
 Build 211 on 873ccd5 reopens LS-04, LS-08, LS-09, PF-16, PF-17 and PF-20 through PF-25. Earlier changes missed the native PDF reader path and gesture completion during hover. Retest with PF-27 through PF-29. Also write rapid strokes between marker and eraser switches, then compare before and after reopen. One reported disappearance has no identifying event in the report.

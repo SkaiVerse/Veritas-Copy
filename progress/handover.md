@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### codex/craft-tables merge of e1c5b91 into 85c3814 | PF-17 TB-01 TB-02 TB-03 TB-04
+
+Only shared documentation conflicted. Retained both histories and the current page reorder description. No manual source edits. Rollback on Craft only with git revert -m 1 of this merge if needed.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows merge | PF-17 TB-01 TB-02 TB-03 TB-04 | D:/Softwares/Python/python.exe Regression/check.py and git diff --cached --check | Passed | Seven portable tests, 205 cases inventoried. Compared non-document files with both parents. |
+| Apple validation | PF-17 TB-01 TB-02 TB-03 TB-04 | python3 Regression/check.py --full and iPad catalogue | Unverified | Swift and iPad unavailable here. Repeat page swaps at fractional zoom and test table commands in both panes. |
+
 ### codex/craft-tables from PencilKit-Native-Canvas bf08b05 | TB-01 TB-02 TB-03 TB-04
 
 The existing /table action creates an anchored 3 by 3 table. Sized queries reuse that action and existing slash undo. In both editors tap the cell/range badge for copyable calculations, sorting by a single selected column, row or column moves and formatting reset. Sorting treats plain decimal values numerically, text alphabetically and blanks last. Retain the first row per sort if requested. A single-cell direction includes cells up to the edge, with no implicit header. Calculations are snapshots. Formula strings are ordinary text. No live formula storage, import changes or Collections. See [scope](craft-text-tables-review.md).
@@ -12,6 +21,28 @@ Existing editor mutations use their original undo and save callbacks. Coordinate
 |---|---|---|---|---|
 | Windows portable inventory | TB-01 TB-02 TB-03 TB-04 | D:/Softwares/Python/python.exe Regression/check.py and git diff --check HEAD | Passed | Seven portable tests and 205 catalogue IDs. All five changed Swift files parsed without ERROR nodes using Node and @ast-grep/lang-swift. Syntax only. The Windows command D:/Softwares/Python/python.exe Regression/check.py --full stopped at swift missing. |
 | Apple build and device | TB-01 TB-02 TB-03 TB-04 EL-08 UN-07 UN-09 UN-12 BK-05 | python3 Regression/check.py --full on Mac, then [catalogue](regression-tests.md) | Unverified | No Swift, XcodeGen, iPad SDK, simulator or iPad here. Run TableOperationsTests and the UI rows, including active edit then sort, selection copy, both split panes, portrait and landscape reading and reopen. |
+
+### PencilKit-Native-Canvas over 0234e43 | PF-17 fractional zoom assertion
+
+Xcode 26.6 simulator log showed 33 tests and three failures in testPageSwapPublishesInkWithoutZoomOrReopen at line 88. Actual 7.4, 126.2, 7.4 versus 7.5, 126.3, 7.5. Both moves were exactly 792 x 0.15 = 118.8 pt. The old assertion assumed a continuous scroll origin. A 4096 pt region inset scales to 614.4 pt and rounds to 614.5 at 2x. The test now measures UIKit alignment on an independent scroll view seeded from the unit zoom baseline. Verify unrounded document position, zoom, offset and projected screen position separately. Keep 0.01 pt accuracy. No production changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows local test correction | PF-17 | D:/Softwares/Python/python.exe Regression/check.py, ast-grep Swift parse, git diff --check HEAD | Passed | Seven portable tests, syntax and whitespace only |
+| Windows local | PF-17 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Swift missing. Rerun on macOS with Xcode and confirm the full simulator suite |
+| iPad | PF-17 | Repeat real drawer swaps before zoom/reopen in single and split panes | Unverified | No device here. Simulator fixture exercises publication, not drag routing |
+
+Rollback by reverting this test and documentation commit alone. No push.
+
+### PencilKit-Native-Canvas over bf08b05 | PF-17 page rearrangement only
+
+Build 213 recurrence in a two-page seamless note. Drawer changed order while canvas ink stayed behind or vanished until navigation/reopen. The report includes one native append conversion rejection but does not prove it caused the stale view. Previous remapped save/index snapshot and destination offset were insufficient.
+
+The coordinator could observe a permutation before an observing pane rebuilt its index. Drawer moves with a destination also skipped direct history refresh. Now publish from the finished rebuild in the owning and observing panes using that pane's viewport and the new PDF slots. Invalidate the native query window and reinstall visible strokes on the same canvas with fresh display identities, preserving paths, transforms, masks, seeds and stored archives. No timer, canvas replacement or save format change. The exact on-device failure remains unconfirmed. Page move installed logs record counts and index revision only.
+
+Regression testPageSwapPublishesInkWithoutZoomOrReopen uses the drawer ink remap and existing native canvas with fixed-view swaps, blank destinations and both sheets visible. Run PF-17 from the catalogue before closing. Include single page and seamless, both split roles, PDF backgrounds and undo/redo. Check the moved page before any zoom and compare after reopen. Roll back by reverting only this commit.
+
+Windows checks using D:/Softwares/Python/python.exe Regression/check.py passed (7 portable tests, 201 cases inventoried). ast-grep Swift syntax scan of six changed Swift files and git diff --check HEAD passed. D:/Softwares/Python/python.exe Regression/check.py --full stopped at missing Swift. No Xcode, simulator or iPad here. Type checking, package tests, simulator and visual PF-17 results remain open. Local commit only.
 
 ### PencilKit-Native-Canvas follow-up over 1d7dcfa | PF-17 PF-20 PF-23 PF-24
 

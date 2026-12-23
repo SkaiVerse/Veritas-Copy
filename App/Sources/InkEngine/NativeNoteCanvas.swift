@@ -67,6 +67,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     private var lastErase: Vec2?
     private var lastRadius: Double?
     private var dirty = true
+    private var pageOrderPending = false
     private struct Revision: Equatable {
         let index: ObjectIdentifier
         let revision: UInt64
@@ -232,6 +233,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     private func sync(_ visible: CGRect) {
         guard !active, !applying, !region.isNull, let host,
               let renderer = host.renderer, let index = host.spatialIndex else { return }
+        if pageOrderPending && visible.isEmpty { return }
         if !window.contains(visible) {
             window = visible.insetBy(dx: -visible.width, dy: -visible.height).intersection(region)
             revision = nil
@@ -319,6 +321,13 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         entries = next.filter { entry in
             guard var path = display.render(entry) else { return false }
             path.transform = path.transform.concatenating(local.inkTransform)
+            // A page permutation can preserve every archive, seed and slot.
+            // Give PencilKit fresh display strokes for this installation only,
+            // retaining the original path, masks and texture in document space.
+            if pageOrderPending {
+                path = PKStroke(ink: path.ink, path: path.path, transform: path.transform,
+                                mask: path.mask, randomSeed: path.randomSeed)
+            }
             paths.append(path)
             return true
         }
@@ -328,6 +337,12 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         applying = true
         installed = PKDrawing(strokes: paths)
         canvas.drawing = installed
+        if pageOrderPending {
+            pageOrderPending = false
+            canvas.layoutIfNeeded()
+            AppLogManager.shared.log(.info, category: "INK",
+                "Page move installed revision=\(index.revision) queried=\(source.count) native=\(canvas.drawing.strokes.count) selected=\(movingEntries.count)")
+        }
         applying = false
     }
 
@@ -646,6 +661,15 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         for piece in added { index.insert(piece) }
         host.interactionDelegate?.canvasDidFlushStrokeEraseBatch(removedIDs: ordered, addedStrokes: added)
         return true
+    }
+
+    func refreshPageOrder() {
+        // A move changes the meaning of the visible window even at fixed zoom.
+        // Keep the invalidation until sync can install it, including during layout.
+        pageOrderPending = true
+        window = .null
+        dirty = true
+        refreshHistory()
     }
 
     func refreshHistory() {

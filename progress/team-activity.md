@@ -1,6 +1,10 @@
 # Veritas team activity
 
+Local codex/craft-tables integration of native canvas through e1c5b91 with Craft 85c3814. Verify PF-17 and TB-01 through TB-04 together.
+
 Local codex/craft-tables from PencilKit-Native-Canvas bf08b05 touches text and canvas table controls, DocumentModel and catalogue counts. Coordinate changes to shared editors before merging. No native ink or page move work included.
+
+PencilKit-Native-Canvas over 0234e43. PF-17 only. Simulator assertion corrected locally after three fractional zoom mismatches. Rerun Apple tests and verify the real drawer on iPad.
 
 Local follow-up on PencilKit-Native-Canvas over 1d7dcfa affects the drawer, shared pane, motion preview and reader. Verify PF-17, PF-20, PF-23 and PF-24 on iPad before closure.
 

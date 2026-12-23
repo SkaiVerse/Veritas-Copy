@@ -598,11 +598,8 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             } else if needsRedraw && (strokeCountChanged || structureChanged) {
                 canvas.mtkView.setNeedsDisplay()
             }
-            // Apply the new index, page appearance, selection and viewport
-            // together before asking PencilKit to reconcile the document.
-            if reordered {
-                canvas.refreshNativeHistory()
-            }
+            // Page order can arrive before the pane rebuilds its spatial index.
+            // The pane publishes the completed move directly after that rebuild.
         }
         canvas.updateWritingSurface(documentID: document.id)
     }
