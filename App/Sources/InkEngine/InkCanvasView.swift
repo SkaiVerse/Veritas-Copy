@@ -359,8 +359,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         let nativeDestination = tool == .eraser ||
             (dash == .solid && InkToolKind(rawValue: tool.rawValue) != nil)
         let crossesEraser = (activeTool == .eraser) != (tool == .eraser)
-        if nativeDestination, nativeDocumentID == documentID,
+        if nativeDocumentID == documentID,
            let surface = nativeSurface, surface.inputEnabled, surface.active,
+           nativeDestination || surface is NativeNoteCanvas,
            crossesEraser || (tool == .eraser && eraserChanged) {
             deferredTool = apply
             return
@@ -435,6 +436,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     func presentShapeInk(revision: UUID) { nativeSurface?.presentShapeInk(revision: revision) }
     func finishPendingErase() {
         nativeSurface?.recoverEndedGesture()
+        if let pane = nativeSurface as? NativeNoteCanvas {
+            pane.settlePublishedErase()
+            return
+        }
         guard activeTool == .eraser else { return }
         nativeSurface?.finishErase(force: true)
     }

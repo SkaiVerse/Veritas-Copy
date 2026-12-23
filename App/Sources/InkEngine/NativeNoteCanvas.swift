@@ -53,7 +53,17 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     private var applying = false
     private var writing: InkStroke?
     private var erasing = false
-    private var awaitingErasePublication: UInt64?
+    struct EraseReceipt {
+        let revision: UInt64
+        let mode: EraserMode
+        let index: ObjectIdentifier
+
+        func accepts(_ current: SpatialStrokeIndex) -> Bool {
+            index == ObjectIdentifier(current) && revision == current.revision
+        }
+    }
+    private var awaitingErasePublication: EraseReceipt?
+    private var eraseMode: EraserMode = .partial
     private var hasOtherInk = false
     private var lastErase: Vec2?
     private var lastRadius: Double?
@@ -126,7 +136,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
             tilt: host.eraserTiltToSize, response: host.brushResponse,
             snap: UserDefaults.standard.object(forKey: "nativeNoteHold") as? Bool != false)
         guard next != tool else { return }
-        awaitingErasePublication = nil
+        settlePublishedErase()
         let reset = tool?.response.hasNativeAdjustment == true
         tool = next
         VeritasConfigureSnap(canvas, next.snap && next.kind != .eraser)
@@ -285,11 +295,13 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
         guard !applying, !active, inputEnabled, let host, let tool else { return }
         if writing != nil { publishWriting() }
+        settlePublishedErase()
         awaitingErasePublication = nil
         active = true
         host.beginNativeInteraction()
         erasing = tool.kind == .eraser
         if erasing {
+            eraseMode = tool.mode
             writing = nil
             lastErase = nil
             lastRadius = nil
@@ -317,34 +329,58 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         lastRadius = radius
     }
 
+    private var drawingChanged: Bool {
+        let paths = canvas.drawing.strokes
+        let before = installed.strokes
+        return paths.count != before.count ||
+            !zip(before, paths).allSatisfy { Self.samePath($0.0, $0.1) }
+    }
+
+    // A tool selection alone does not supersede the last physical contact.
+    // Read the live drawing before changing tools, leaving the receipt valid
+    // for a late publication until the next contact or document mutation.
+    @discardableResult
+    func settlePublishedErase() -> Bool {
+        guard !active, !applying, let receipt = awaitingErasePublication,
+              let host, let index = host.spatialIndex, receipt.accepts(index),
+              drawingChanged else { return false }
+        // An append is never an eraser result, even if the first pen tap
+        // was published before its tool-begin callback.
+        let current = canvas.drawing.strokes
+        if current.count > installed.strokes.count &&
+            zip(installed.strokes, current).allSatisfy({ Self.samePath($0.0, $0.1) }) { return false }
+        awaitingErasePublication = nil
+        eraseMode = receipt.mode
+        active = true
+        erasing = true
+        host.interactionDelegate?.canvasDidBeginEraseGesture()
+        finishErase(force: true)
+        return true
+    }
+
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-        guard !applying, !active, let host else { return }
+        guard canvasView === canvas, !applying, !active, host != nil else { return }
         if writing != nil {
             publishWriting()
             return
         }
-        let paths = canvas.drawing.strokes
-        guard paths.count != installed.strokes.count ||
-                !zip(installed.strokes, paths).allSatisfy({ Self.samePath($0.0, $0.1) }) else { return }
-        // Only an unchanged erase at lift may still publish. Never accept a
-        // late replacement after history, a document edit or another tool.
-        if let expected = awaitingErasePublication, expected == host.spatialIndex?.revision,
-           tool?.kind == .eraser {
-            awaitingErasePublication = nil
-            active = true
-            erasing = true
-            host.interactionDelegate?.canvasDidBeginEraseGesture()
-            finishErase(force: true)
-        } else {
-            dirty = true
-            host.mtkView.setNeedsDisplay()
+        guard !settlePublishedErase(), drawingChanged else { return }
+        // Leave PencilKit's callback stack before reconciling a stale drawing.
+        // Recheck ownership in case this was a tool-begin callback arriving early.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.active, !self.applying, self.writing == nil,
+                  !self.settlePublishedErase(), self.drawingChanged else { return }
+            self.dirty = true
+            self.viewportDidChange()
         }
     }
 
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
         guard active, !applying, let host else { return }
         let state = canvas.drawingGestureRecognizer.state
-        if state == .cancelled || state == .failed {
+        if erasing && drawingChanged {
+            finishErase(force: true)
+        } else if state == .cancelled || state == .failed {
             applying = true
             writing = nil
             if erasing {
@@ -418,7 +454,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         a.transform == b.transform && a.path.count == b.path.count &&
         a.ink.inkType == b.ink.inkType && a.renderBounds == b.renderBounds &&
         a.path.first?.location == b.path.first?.location && a.path.last?.location == b.path.last?.location &&
-        a.mask?.cgPath == b.mask?.cgPath
+        a.mask?.cgPath == b.mask?.cgPath && a.maskedPathRanges == b.maskedPathRanges
     }
 
     // Match unchanged paths first. A duplicate or pasted stroke can have
@@ -457,6 +493,9 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         host.interactionDelegate?.canvasDidEndEraseGesture()
         active = false
         applying = false
+        // The native view owns its tiles. Metal may have no visible geometry
+        // and therefore never ask us for another set of committed strokes.
+        viewportDidChange()
         host.mtkView.setNeedsDisplay()
     }
 
@@ -477,7 +516,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
                 survivors.append(old)
                 continue
             }
-            guard tool?.mode == .partial, let original = index.stroke(for: old.id),
+            guard eraseMode == .partial, let original = index.stroke(for: old.id),
                   let fragment = PencilKitStrokeBridge.convert(path, viewport: local, template: original)
                   else { return false }
             var fragments = [fragment]
@@ -498,7 +537,8 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
             guard let current = index.stroke(for: old.id) else { return false }
             return display.entry(current, renderer: renderer) == old
         }) else { return false }
-        awaitingErasePublication = removed.isEmpty && added.isEmpty && !entries.isEmpty ? index.revision : nil
+        awaitingErasePublication = removed.isEmpty && added.isEmpty && !entries.isEmpty
+            ? EraseReceipt(revision: index.revision, mode: eraseMode, index: ObjectIdentifier(index)) : nil
         let priorOrder = erasedOrder ?? entries.map(\.id)
         erasedOrder = priorOrder.filter { !removed.contains($0) } + added.map(\.id)
         installed = drawing
@@ -528,6 +568,8 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     }
 
     func flush() {
+        settlePublishedErase()
+        if active && erasing && drawingChanged { canvasViewDidEndUsingTool(canvas) }
         if active {
             canvas.drawingGestureRecognizer.isEnabled = false
             canvas.drawingGestureRecognizer.isEnabled = true

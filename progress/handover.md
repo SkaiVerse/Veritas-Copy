@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas · Build 203 follow-up · 2 of 6, erase publication · ER-01 ER-08 FL-16 UN-03 PF-15
+
+Previously switching tools cleared the only receipt for a delayed cut and barrel taps could finalize a live contact. Defer cross-eraser switches during contact. Validate pending publication by index identity and revision, retain original eraser mode, reject appends, invalidate on history/new gesture and reconcile the visible canvas directly. Check rapid barrel, toolbar and Arch switches, mixed shapes, misses and immediate undo/redo. Verify actual event order and one history step on hardware.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, local phase over 17cb482 | ER-01 ER-08 FL-16 UN-03 PF-15 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD and ast-grep Swift parse | Passed | Portable checks and syntax only. Revert this commit in reverse phase order for rollback. |
+| Apple and iPad | ER-01 ER-08 FL-16 UN-03 PF-15 | D:/Softwares/Python/python.exe Regression/check.py --full and PF-15 comparison in both panes | Unverified | Swift, Xcode, simulator and iPad unavailable. Run full catalogue on hardware including both orientations before release. |
+
 ### PencilKit-Native-Canvas · Build 203 follow-up · 1 of 6, persistent pane · PF-15 FL-01 FL-02 LS-01 NV-04
 
 Base df13032. Reopen Build 203. Plan: 1 keep stationary PKCanvasView for tools and isolate moving selected ink, 2 protect erase settlement and mixed history (ER-01 FL-16 UN-03), 3 restore native snap identity and Chain (SH-01 CH-01), 4 visible bounds and cursor ownership (LS-02 AR-01 ER-05), 5 guide routing (GU-01 GU-02), 6 regression coverage. Previous surface teardown lost tiles. Preserve brush controls, document deltas, lasso, text, shapes, pan, media and guides. Existing editor switch remains available. No storage migration. Verify toolbar and barrel switches on iPad.
