@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 3 stores optional [TableNumberFormat](../Packages/VeritasKit/Sources/DocumentModel/TableNumberFormat.swift) on each cell and independent header flags on the table. TableCalculation.value(at:) is raw. Use display(at:) for user-visible output. [TableNumberFormatSheet](../App/Sources/Tools/TableNumberFormatSheet.swift) and TableSelectionMenu are shared by both editors. Grid commits preserve the live rect and placement.
+
 Phase 2C puts reference updates and local relative copies in [TableReferences](../Packages/VeritasKit/Sources/DocumentModel/TableReferences.swift). TableCalculation supplies display values to the editors, selection commands, PDF, Markdown, RTF, excerpts and search. The editable document and archive keep source and optional isFormula. User-facing workflows and limits are in the [table review](craft-text-tables-review.md).
 
 [TableFormulaEditor](../App/Sources/Tools/TableFormulaEditor.swift) hosts one sheet per presenting pane. Type = in an empty cell or use the badge. Tap addresses or enable Select Range and drag. The grid reads immutable background results. TableFormulaDraft checks the document, table contents, dimensions and lock before committing.

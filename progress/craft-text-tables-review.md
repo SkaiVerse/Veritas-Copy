@@ -2,13 +2,21 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Veritas Phase 3 on codex/craft-tables
+
+Select a cell or range and open its badge. Choose **Number Format** to preview Number, Currency or Percentage, select a currency by name or code, toggle grouping and choose 0–12 decimal places. Apply commits the selection once. Automatic removes the numeric style. Clear Formatting also resets other cell styles. Clear Contents keeps formatting. The editor shows raw input. In an en_US display, 1250 with INR and two places appears as ₹1,250.00, and 0.875 appears as 87.50%. Currency selection does not perform conversion. Sorting and formulas use unrounded source values.
+
+Choose **Headers** to toggle Header Row and Header Column independently. The leading positions receive emphasis without replacing stored fills or font settings. Row sorting keeps an enabled header row in place. Above skips the header row, Left skips the header column, and neither includes its own cell. Ordinary ranges can still include headers. Manually inserting or moving data changes the leading cells. These switches do not freeze scrolling.
+
+See [TB-10 through TB-13](regression-tests.md) for cross-layout acceptance. Copy Values, search, exports and excerpts use displayed strings. Copy Formula and editable archives keep source and formats. Standard Markdown already treats the first row as a heading. Veritas emphasizes first-column labels in the remaining rows when enabled.
+
 ## Veritas Phase 2 on codex/craft-tables
 
 Enter `=` in an empty cell or open the badge and choose Insert Formula. Existing literal text is preserved until explicitly converted. The shared sheet shows the source, function hints, a result preview and reference highlights. Tap an address in the sheet or choose Select Range and drag across its grid. Return or Done commits. Escape or Cancel discards the draft. Remove the leading equals sign to store plain text. An invalid formula remains editable.
 
 Copy Values produces plain TSV. Copy Formula or Copy Formulas retains the original source and styling within this session. Select the destination and choose Paste Cells for relative references. An external paste is literal. Use Find to locate a source or result. Replace skips formula cells. Exports show values, while editable archives preserve the expression. XLSX formula recovery remains out of scope.
 
-This implementation uses the 13 numeric functions, directional ranges, constants and operators listed below. Numbers use Double arithmetic with 15 significant display digits. ROUND uses nearest with ties away from zero and accepts up to 15 places either side of zero. INT floors, MODE requires repeats, and directional variables exclude the current cell. The top row is only protected when selected during sorting. No persistent headers yet. These are Veritas decisions. The Craft evidence below remains historical.
+This implementation uses the 13 numeric functions, directional ranges, constants and operators listed below. Numbers use Double arithmetic with 15 significant display digits. ROUND uses nearest with ties away from zero and accepts up to 15 places either side of zero. INT floors, MODE requires repeats, and directional variables exclude the current cell. Phase 2 originally offered a per-sort fixed top row. Phase 3 adds persistent headers. These are Veritas decisions. The Craft evidence below remains historical.
 
 Formula limits include 4096 UTF-8 bytes, 512 tokens, 32 expression levels, 20,000 addresses per range and a 250,000 step and address budget per table. Very fragmented sorted ranges can become long expressions. Review #LIMIT! before continuing. See [TB-05 through TB-09](regression-tests.md) and the [handover](handover.md) for evidence and open Apple checks.
 

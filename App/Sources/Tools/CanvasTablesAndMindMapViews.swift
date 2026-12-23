@@ -175,7 +175,7 @@ public enum VeritasTableRangeHelper {
         for r in range.rowRange {
             let rowVals = range.colRange.map { c -> String in
                 guard range.contains(row: r, col: c) else { return "" }
-                let text = formulas ? table.cell(row: r, col: c).text : calculation.value(at: TableAddress(r,c)).display
+                let text = formulas ? table.cell(row: r, col: c).text : calculation.display(at: TableAddress(r, c))
                 return text
                     .replacingOccurrences(of: "\t", with: " ")
                     .replacingOccurrences(of: "\n", with: " ")
@@ -910,7 +910,9 @@ public struct VeritasTableOverlayLayer: View {
     @ViewBuilder
     private func tableCellView(table: VeritasTableObject, row: Int, col: Int, isSel: Bool) -> some View {
         let cell = table.cell(row: row, col: col)
-        let displayed = cell.isFormula == true ? (formulaResults[table.id]?.display(cell) ?? "…") : cell.text
+        let isHeader = table.isHeader(row: row, col: col)
+        let displayed = cell.isFormula == true || cell.numberFormat != nil
+            ? (formulaResults[table.id]?.display(cell) ?? (cell.isFormula == true ? "…" : cell.text)) : cell.text
         let isEditingThisCell = (editingCell?.tableID == table.id && editingCell?.row == row && editingCell?.col == col)
         let borderColor = isSel ? palette.accentBlue.opacity(0.6) : Color(rgba: isDarkPaper && contentMatchesTheme ? table.borderColor.invertedForDarkPaper() : table.borderColor)
         let defaultTextColor: Color = isDarkPaper ? .white : .black
@@ -922,6 +924,8 @@ public struct VeritasTableOverlayLayer: View {
         ZStack(alignment: align) {
             if let fill = cell.fillColor {
                 Color(rgba: fill)
+            } else if isHeader {
+                palette.accentBlue.opacity(0.14)
             } else {
                 Color.clear
             }
@@ -951,7 +955,7 @@ public struct VeritasTableOverlayLayer: View {
                         }
                     ),
                     fontSize: max(0.5, CGFloat(cell.fontSize) * viewport.zoom),
-                    isBold: cell.isBold,
+                    isBold: cell.isBold || isHeader,
                     isItalic: cell.isItalic,
                     isUnderline: cell.isUnderline,
                     isStrikethrough: cell.isStrikethrough,
@@ -994,7 +998,7 @@ public struct VeritasTableOverlayLayer: View {
                 Text(displayed)
                     .font(.system(
                         size: max(0.5, CGFloat(cell.fontSize) * viewport.zoom),
-                        weight: cell.isBold ? .bold : .regular
+                        weight: cell.isBold || isHeader ? .bold : .regular
                     ))
                     .italic(cell.isItalic)
                     .underline(cell.isUnderline)
@@ -1360,12 +1364,11 @@ public struct VeritasTableOverlayLayer: View {
             formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
         }) { updated in
             guard let current = document.tables.first(where: { $0.id == table.id }),
-                  !current.isLocked, current.cells == table.cells,
-                  current.rows == table.rows, current.columns == table.columns else { return }
+                  !current.isLocked, current.hasSameGrid(as: table) else { return }
             editingCell = nil
             selectedCellRange = nil
             isMultiSelectCellMode = false
-            mutateTable(tableID: table.id, clampGeometry: false) { $0.cells = updated.cells }
+            mutateTable(tableID: table.id, clampGeometry: false) { $0.applyGrid(from: updated) }
         }
     }
 

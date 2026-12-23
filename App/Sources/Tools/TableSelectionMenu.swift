@@ -8,6 +8,7 @@ struct TableSelectionMenu: View {
     let range: VeritasTableCellRange
     let startFormula: (VeritasTableCell) -> Void
     let commit: (VeritasTableObject) -> Void
+    @State private var formattingGrid: VeritasTableObject?
     @State private var summary: TableSelectionSummary?
     @State private var summaryTitle = "Selection"
 
@@ -53,9 +54,28 @@ struct TableSelectionMenu: View {
                 }
             }
             if !table.isLocked && range.cellCount > 0 {
-                if range.colRange.count == 1 && table.rows > 1 {
+                Button {
+                    formattingGrid = table
+                } label: {
+                    Label("Number Format", systemImage: "number")
+                }
+                Menu("Headers") {
+                    Button {
+                        change { $0.setHeaders(row: !table.hasHeaderRow, column: table.hasHeaderColumn) }
+                    } label: {
+                        Label("Header Row", systemImage: table.hasHeaderRow ? "checkmark" : "rectangle.topthird.inset.filled")
+                    }
+                    Button {
+                        change { $0.setHeaders(row: table.hasHeaderRow, column: !table.hasHeaderColumn) }
+                    } label: {
+                        Label("Header Column", systemImage: table.hasHeaderColumn ? "checkmark" : "rectangle.leftthird.inset.filled")
+                    }
+                }
+                if range.colRange.count == 1 && table.rows > (table.hasHeaderRow ? 2 : 1) {
                     Menu("Sort Rows by Column \(range.colRange.lowerBound + 1)") {
-                        Section("All Rows") { sortActions(keepingFirstRow: false) }
+                        if !table.hasHeaderRow {
+                            Section("All Rows") { sortActions(keepingFirstRow: false) }
+                        }
                         if table.rows > 2 {
                             Section("Keep First Row Fixed") { sortActions(keepingFirstRow: true) }
                         }
@@ -91,7 +111,15 @@ struct TableSelectionMenu: View {
             .padding(.vertical, 4)
             .background(Color.primary.opacity(0.07), in: Capsule())
         }
-        .accessibilityHint("Calculate, sort, move or clear formatting")
+        .accessibilityHint("Calculate, format numbers, set headers, sort or move cells")
+        .sheet(item: $formattingGrid) { original in
+            TableNumberFormatSheet(table: original, range: range) { format in
+                guard original.hasSameGrid(as: table), !table.isLocked else { return }
+                change { grid in
+                    grid.setNumberFormat(format) { range.contains(row: $0, col: $1) }
+                }
+            }
+        }
         .popover(isPresented: Binding(get: { summary != nil }, set: { if !$0 { summary = nil } })) {
             if let summary {
                 ScrollView {

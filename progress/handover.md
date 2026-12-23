@@ -2,6 +2,21 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 3 over bf1fd21 | TB-10 TB-11 TB-12 TB-13
+
+Extend the Phase 2 cell model, calculation snapshots, selection menu, text and canvas views, search and output. Preserve TB-01 through TB-09, EL-08, UN-07/08/09/12, BK-05, PF-17 and PF-23. Check stale editor callbacks, formatted search offsets, split focus and formula cache reuse after header changes. The previous sort test assumed a fixed total incorrectly. Only an enabled header row or the existing first-row sort option protects the top row. No changes to ink, XLSX, geometry, wrapping or archive structure. Revert the Phase 3 commit after backing up to keep a copy of new display metadata.
+
+Implemented the [number and header controls](craft-text-tables-review.md) in the shared range badge. The display snapshot uses the locale and preserves raw values. Header flags invalidate directional dependencies and stale drafts. Sort protects a header row, and explicit fills take precedence over header shading. Added seven model tests and two hosted tests. No prior Phase 3 fix superseded.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Linux Swift 6.1.2 | TB-01 through TB-13 | python3 Regression/check.py, swiftc -frontend -parse on changed Swift, git diff --check 1a010c3 | Passed | 7 portable tests, 214 cases inventoried, Swift syntax and local documentation links checked. |
+| Isolated Foundation Debug and Release | TB-10 TB-11 TB-12 TB-13 | python3 Regression/table_tests.py and swift test --package-path ../model -c release -j 2 | Passed | 23 XTests in each configuration. Release used the same source set linked into the workspace scratch package. Verified locale and precision, raw sorting, header recalculation and four layout JSON round trips. |
+| Full package on Linux | TB-10 TB-11 | swift test --scratch-path /workspace/package-build --package-path Packages/VeritasKit -j 2 | Failed | CryptoKit and CoreGraphics unavailable. |
+| Apple | TB-01 through TB-13 EL-08 UN-07 UN-08 UN-09 UN-12 BK-05 PF-17 PF-23 | python3 Regression/check.py --full, then iPad procedures | Unverified | XcodeGen missing on Linux. Rerun with Xcode, simulator and iPad. Check live preview and cancel, menu focus, formatted paste, both panes, dark headers, backup restore, PDF and RTF, undo and PencilKit in both orientations. |
+
+The requested branch push includes Phase 2 over 1a010c3. The GitHub Actions IPA workflow does not list this branch in its push filter. Check Apple results against the exact revision before release.
+
 ### codex/craft-tables 2C over cbe8f0d | TB-08 TB-09 TB-02 TB-03 TB-04
 
 Preserve record identity on move and sort, references on structural edits, external literal paste, search and export. Coordinate with BK-05 UN-07 UN-08 UN-09 UN-12 EL-08 PF-17 PF-23. Watch for stale cell writes, selection snapshots, locks and display/source confusion. Leave XLSX import and PencilKit unchanged. Roll back 2C, 2B and 2A in reverse order for a pre-formula writer, after backing up.

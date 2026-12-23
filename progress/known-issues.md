@@ -1,5 +1,7 @@
 # Veritas known issues
 
+TB-10 through TB-13 need Apple UI, PDF, clipboard, search, undo and iPad coverage. Check narrow sheets, currency names, dark-paper headers, trimming, wrapped text and both panes. Numeric source input retains the existing decimal-point syntax. Formatting localizes the display. Earlier versions can drop formatting and header metadata when resaving.
+
 TB-08 and TB-09 require real clipboard, search, PDF, portable restore and both-pane verification. A very fragmented sort may expand an expression beyond the parser limit. Check #LIMIT! and undo before saving if needed. Local formula copy retains metadata within the running app only. Number display formats and persistent headers remain separate work.
 
 TB-07 still needs the hosted TableEditorTests and keyboard, rotation and narrow Split View checks on Apple hardware. Confirm Enter, Escape, caret insertion, focus after dismissal and undo chronology. The sheet uses a separate reference grid to preserve canvas gestures.

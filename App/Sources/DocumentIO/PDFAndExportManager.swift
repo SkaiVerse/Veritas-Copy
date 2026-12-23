@@ -2125,16 +2125,20 @@ public enum PDFAndExportManager {
                         height: cellH
                     )
                     let cell = table.cell(row: r, col: c)
+                    let header = table.isHeader(row: r, col: c)
                     if let fill = cell.fillColor {
                         cg.setFillColor(UIColor(rgba: invertColor ? fill.adaptedForDarkPaper(preserveLightColors: true) : fill).cgColor)
+                        cg.fill(cellRect)
+                    } else if header {
+                        cg.setFillColor(UIColor(rgba: border).withAlphaComponent(0.14).cgColor)
                         cg.fill(cellRect)
                     }
                     cg.stroke(cellRect)
                     let displayed = calculation.display(cell)
                     if !displayed.isEmpty {
-                        let baseFont = UIFont.systemFont(ofSize: CGFloat(cell.fontSize), weight: cell.isBold ? .bold : .regular)
+                        let baseFont = UIFont.systemFont(ofSize: CGFloat(cell.fontSize), weight: cell.isBold || header ? .bold : .regular)
                         var traits: UIFontDescriptor.SymbolicTraits = []
-                        if cell.isBold { traits.insert(.traitBold) }
+                        if cell.isBold || header { traits.insert(.traitBold) }
                         if cell.isItalic { traits.insert(.traitItalic) }
                         let font = baseFont.fontDescriptor.withSymbolicTraits(traits)
                             .map { UIFont(descriptor: $0, size: CGFloat(cell.fontSize)) } ?? baseFont
@@ -2458,11 +2462,14 @@ public enum PDFAndExportManager {
             let calculation = TableCalculation(tbl)
             out.append(NSAttributedString(string: "\n\n"))
             for r in 0..<tbl.rows {
-                let rowStr = (0..<tbl.columns).map { calculation.value(at: TableAddress(r,$0)).display }.joined(separator: "\t|\t")
-                out.append(NSAttributedString(
-                    string: rowStr + "\n",
-                    attributes: [.font: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)]
-                ))
+                for c in 0..<tbl.columns {
+                    let weight: UIFont.Weight = tbl.isHeader(row: r, col: c) ? .bold : .regular
+                    let value = calculation.display(at: TableAddress(r, c))
+                    out.append(NSAttributedString(
+                        string: value + (c + 1 == tbl.columns ? "\n" : "\t|\t"),
+                        attributes: [.font: UIFont.monospacedSystemFont(ofSize: 12, weight: weight)]
+                    ))
+                }
             }
         }
 
@@ -2481,7 +2488,11 @@ public enum PDFAndExportManager {
             for tbl in document.tables {
                 let calculation = TableCalculation(tbl)
                 for r in 0..<tbl.rows {
-                    let rowCells = (0..<tbl.columns).map { calculation.value(at: TableAddress(r,$0)).display.replacingOccurrences(of: "\n", with: " ") }
+                    let rowCells = (0..<tbl.columns).map { c -> String in
+                        let value = calculation.display(at: TableAddress(r, c)).replacingOccurrences(of: "\n", with: " ")
+                        // Markdown's first row is already a header.
+                        return r > 0 && tbl.hasHeaderColumn && c == 0 && !value.isEmpty ? "**" + value + "**" : value
+                    }
                     md += "| " + rowCells.joined(separator: " | ") + " |\n"
                     if r == 0 {
                         md += "| " + Array(repeating: "---", count: tbl.columns).joined(separator: " | ") + " |\n"
@@ -3497,7 +3508,7 @@ public enum PDFAndExportManager {
             var rowsText: [String] = []
             for r in 0..<max(1, table.rows) {
                 let rowCells = (0..<max(1, table.columns))
-                    .map { calculation.value(at: TableAddress(r,$0)).display.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .map { calculation.display(at: TableAddress(r, $0)).trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }
                 if !rowCells.isEmpty { rowsText.append(rowCells.joined(separator: " | ")) }
             }

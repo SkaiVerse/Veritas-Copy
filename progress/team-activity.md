@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 3 on codex/craft-tables over bf1fd21 changes the shared model, editors, search, exports and tests. This task authorizes pushing this branch including the three preceding Phase 2 commits. No integration branch changes. Verify the resulting SHA on Apple platforms.
+
 codex/craft-tables over 1a010c3 includes 2A b5eea51 and 2B cbe8f0d. 2C integrates structural operations, selection, paste, export, find and indexing. Run the complete Apple suite and iPad checks at the final commit before merging. No push authorized.
 
 codex/craft-tables over 1a010c3. Phase 2A covers DocumentModel, table tests and the regression harness. Coordinate updates to the two table editors and export paths in 2B–2C.

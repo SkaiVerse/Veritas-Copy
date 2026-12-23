@@ -1473,7 +1473,7 @@ public struct TextDocumentEditorView: View {
                 let sourceHits = searchRanges(in: cell.text, query: q)
                 var hits: [NSRange?] = sourceHits.map { $0 }
                 // A derived match is a navigation target, never a source offset.
-                if cell.isFormula == true, sourceHits.isEmpty,
+                if cell.isFormula == true || cell.numberFormat != nil, sourceHits.isEmpty,
                    let result = formulaResults[table.id]?.display(cell),
                    !searchRanges(in: result, query: q).isEmpty { hits.append(nil) }
                 for range in hits {
@@ -1580,7 +1580,7 @@ public struct TextDocumentEditorView: View {
         } else if let tableID = match.tableID, let cellRange = match.cellRange {
             replaceTableOccurrence(tableID: tableID, row: match.row, col: match.col, range: cellRange, replacement: replaceQuery)
         } else {
-            showToast("Edit the formula to change this result")
+            showToast("Edit the cell source to change this result")
         }
     }
 
@@ -2490,12 +2490,11 @@ public struct TextDocumentEditorView: View {
             formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
         }) { updated in
             guard let current = document.tables.first(where: { $0.id == table.id }),
-                  !current.isLocked, current.cells == table.cells,
-                  current.rows == table.rows, current.columns == table.columns else { return }
+                  !current.isLocked, current.hasSameGrid(as: table) else { return }
             editingTableCell = nil
             selectedTableRange = nil
             isMultiSelectCellMode = false
-            modifyTable(id: table.id) { $0.cells = updated.cells }
+            modifyTable(id: table.id) { $0.applyGrid(from: updated) }
         }
     }
 
@@ -2852,9 +2851,11 @@ public struct TextDocumentEditorView: View {
         borderColor: Color
     ) -> some View {
         let cell = table.cell(row: row, col: col)
-        let displayed = cell.isFormula == true ? (formulaResults[table.id]?.display(cell) ?? "…") : cell.text
+        let isHeader = table.isHeader(row: row, col: col)
+        let displayed = cell.isFormula == true || cell.numberFormat != nil
+            ? (formulaResults[table.id]?.display(cell) ?? (cell.isFormula == true ? "…" : cell.text)) : cell.text
         let isEditing = (editingTableCell?.tableID == table.id && editingTableCell?.row == row && editingTableCell?.col == col)
-        let cellFill: Color = cell.fillColor.map { Color(rgba: $0) } ?? Color.clear
+        let cellFill: Color = cell.fillColor.map { Color(rgba: $0) } ?? (isHeader ? palette.accentBlue.opacity(0.14) : Color.clear)
         let nsAlign: NSTextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .right : .left)
         let cellAlignment: Alignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
         let cellTextAlignment: TextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
@@ -2884,7 +2885,7 @@ public struct TextDocumentEditorView: View {
                         }
                     ),
                     fontSize: CGFloat(cell.fontSize),
-                    isBold: cell.isBold,
+                    isBold: cell.isBold || isHeader,
                     isItalic: cell.isItalic,
                     isUnderline: cell.isUnderline,
                     isStrikethrough: cell.isStrikethrough,
@@ -2934,7 +2935,7 @@ public struct TextDocumentEditorView: View {
                 .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.5))
             } else {
                 Text(displayed.isEmpty ? " " : displayed)
-                    .font(.system(size: CGFloat(cell.fontSize), weight: cell.isBold ? .bold : .regular))
+                    .font(.system(size: CGFloat(cell.fontSize), weight: cell.isBold || isHeader ? .bold : .regular))
                     .italic(cell.isItalic)
                     .underline(cell.isUnderline)
                     .strikethrough(cell.isStrikethrough)

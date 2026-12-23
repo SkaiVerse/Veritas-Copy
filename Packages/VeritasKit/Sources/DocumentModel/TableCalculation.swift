@@ -9,6 +9,9 @@ public struct TableCalculation: Sendable {
   private let id: UUID
   private let rows: Int
   private let columns: Int
+  private let headerRow: Bool
+  private let headerColumn: Bool
+  private var formatted = [TableAddress: String]()
   private var inputs = [TableAddress: Input]()
   private var results = [TableAddress: TableValue]()
   private var costs = [TableAddress: Int]()
@@ -24,21 +27,33 @@ public struct TableCalculation: Sendable {
   }
 
   public func display(_ cell: VeritasTableCell) -> String {
-    cell.isFormula == true ? value(at: TableAddress(cell.row, cell.col)).display : cell.text
+    display(at: TableAddress(cell.row, cell.col))
   }
 
-  public init(_ table: VeritasTableObject, previous: TableCalculation? = nil) {
+  public func display(at address: TableAddress) -> String {
+    formatted[address] ?? value(at: address).display
+  }
+
+  public init(_ table: VeritasTableObject, previous: TableCalculation? = nil, locale: Locale = .current) {
     id = table.id
     rows = table.rows
     columns = table.columns
+    headerRow = table.hasHeaderRow
+    headerColumn = table.hasHeaderColumn
     for cell in table.cells {
       let address = TableAddress(cell.row, cell.col)
       inputs[address] = Input(text: cell.text, formula: cell.isFormula == true)
     }
-    if let old = previous, !old.exhausted, old.id == id, old.rows == rows, old.columns == columns {
+    if let old = previous, !old.exhausted, old.id == id, old.rows == rows, old.columns == columns,
+       old.headerRow == headerRow, old.headerColumn == headerColumn {
       reuseUnaffected(old)
     }
     evaluate(table)
+    for cell in table.cells {
+      guard let format = cell.numberFormat else { continue }
+      let a = TableAddress(cell.row, cell.col)
+      formatted[a] = format.display(value(at: a), locale: locale)
+    }
   }
 
   private mutating func evaluate(_ table: VeritasTableObject) {
@@ -134,14 +149,14 @@ public struct TableCalculation: Sendable {
       }
       switch name {
       case "ABOVE":
-        r = 0..<origin.row
+        r = min(headerRow ? 1 : 0, origin.row)..<origin.row
         c = origin.col..<(origin.col + 1)
       case "BELOW":
         r = (origin.row + 1)..<rows
         c = origin.col..<(origin.col + 1)
       case "LEFT":
         r = origin.row..<(origin.row + 1)
-        c = 0..<origin.col
+        c = min(headerColumn ? 1 : 0, origin.col)..<origin.col
       default:
         r = origin.row..<(origin.row + 1)
         c = (origin.col + 1)..<columns

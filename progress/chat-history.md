@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The user approved Phase 3 number formatting, currency, percentages and persistent headers across applicable note types. They requested a local commit and push to codex/craft-tables for this task, superseding the previous local-only direction.
+
 The user approved Phase 2A–2C on codex/craft-tables. Commit each milestone locally. No push. Keep all supported note types, Veritas styling, legacy literals, PencilKit and existing history, backup and output behavior.
 
 After the [Craft review](craft-text-tables-review.md) the user authorized a separate branch from PencilKit-Native-Canvas for high-confidence features. Initial scope is quick table sizing, stable sorting, moves, formatting reset and copyable selection calculations. Full spreadsheet formulas and Collections remain future work.

@@ -1844,6 +1844,7 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     public var text: String
     /// Only explicit formula edits enable evaluation. Old and pasted text stays inert.
     public var isFormula: Bool?
+    public var numberFormat: TableNumberFormat?
     public var fillColor: ColorRGBA?
     public var textColor: ColorRGBA?
     public var fontSize: Double
@@ -1882,7 +1883,7 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, row, col, text, isFormula, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
+        case id, row, col, text, isFormula, numberFormat, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
     }
 
     public init(from decoder: Decoder) throws {
@@ -1892,6 +1893,8 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
         col = try c.decodeIfPresent(Int.self, forKey: .col) ?? 0
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         isFormula = try c.decodeIfPresent(Bool.self, forKey: .isFormula)
+        // A future display style must not prevent loading the underlying cell.
+        numberFormat = try? c.decode(TableNumberFormat.self, forKey: .numberFormat)
         fillColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .fillColor)
         textColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .textColor)
         fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 15.0
@@ -1908,6 +1911,8 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     public var rect: RectD
     public var rows: Int
     public var columns: Int
+    public internal(set) var hasHeaderRow = false
+    public internal(set) var hasHeaderColumn = false
     public var cells: [VeritasTableCell]
     public var borderColor: ColorRGBA
     public var borderWidth: Double
@@ -1973,7 +1978,7 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, rect, rows, columns, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, placement, anchorCharIndex, groupID, rotation
+        case id, rect, rows, columns, hasHeaderRow, hasHeaderColumn, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, placement, anchorCharIndex, groupID, rotation
     }
 
     public init(from decoder: Decoder) throws {
@@ -1986,6 +1991,8 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         let decodedColumns = try c.decode(Int.self, forKey: .columns)
         rows = max(1, decodedRows)
         columns = max(1, decodedColumns)
+        hasHeaderRow = try c.decodeIfPresent(Bool.self, forKey: .hasHeaderRow) ?? false
+        hasHeaderColumn = try c.decodeIfPresent(Bool.self, forKey: .hasHeaderColumn) ?? false
         cells = try c.decode([VeritasTableCell].self, forKey: .cells)
         borderColor = try c.decode(ColorRGBA.self, forKey: .borderColor)
         borderWidth = try c.decode(Double.self, forKey: .borderWidth)

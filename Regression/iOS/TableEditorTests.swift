@@ -65,3 +65,44 @@ extension TableEditorTests {
         XCTAssertEqual(restored.document.tables, [table])
     }
 }
+
+extension TableEditorTests {
+    @MainActor
+    func testFormattedTableExportsAndRestoresEditableMetadata() throws {
+        var table = fixture()
+        table.cells[0].text = "0.25"
+        table.setHeaders(row: true, column: true)
+        table.setNumberFormat(TableNumberFormat(.percent)) { _, col in col == 1 }
+        let rendered = TableNumberFormat(.percent).display(.number(0.75))
+        let doc = VeritasDocument(layoutMode: .textDocument, tables: [table])
+        let markdown = try XCTUnwrap(PDFAndExportManager.exportTextDocumentMarkdown(document: doc))
+        XCTAssertTrue(String(decoding: markdown, as: UTF8.self).contains(rendered))
+        let rtf = try XCTUnwrap(PDFAndExportManager.exportTextDocumentRTF(document: doc))
+        let rich = try NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                          documentAttributes: nil)
+        XCTAssertTrue(rich.string.contains(rendered))
+        let assets = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let pdf = PDFAndExportManager.exportVectorPDF(document: doc, assetDirectory: assets)
+        let text = try XCTUnwrap(PDFDocument(data: pdf)?.string)
+        XCTAssertTrue(text.contains(rendered))
+        let data = try PDFAndExportManager.exportVeritasArchive(document: doc, assetDirectory: assets)
+        let restored = try PDFAndExportManager.importVeritasArchive(from: data)
+        XCTAssertEqual(restored.document.tables, [table])
+        XCTAssertEqual(restored.document.tables.first?.cells.last?.text, "=A1*3")
+    }
+
+    @MainActor
+    func testClearingAndPastingPreserveFormatUntilExplicitReset() {
+        var table = fixture()
+        let range = VeritasTableCellRange(tableID: table.id, anchorRow: 0, anchorCol: 1)
+        let format = TableNumberFormat(.currency, currencyCode: "INR")
+        table.setNumberFormat(format) { range.contains(row: $0, col: $1) }
+        VeritasTableRangeHelper.clearCells(in: &table, range: range)
+        XCTAssertEqual(table.cells[1].numberFormat, format)
+        XCTAssertEqual(TableCalculation(table).display(table.cells[1]), "")
+        XCTAssertTrue(VeritasTableRangeHelper.pasteTSV("1250", into: &table, startingAt: range))
+        XCTAssertEqual(TableCalculation(table).display(table.cells[1]), format.display(.number(1250)))
+        table.clearFormatting { range.contains(row: $0, col: $1) }
+        XCTAssertEqual(TableCalculation(table).display(table.cells[1]), "1250")
+    }
+}

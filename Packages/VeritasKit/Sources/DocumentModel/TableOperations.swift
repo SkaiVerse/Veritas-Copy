@@ -91,9 +91,9 @@ public extension VeritasTableObject {
     func summary(fromRow row: Int, column: Int, toward direction: Direction) -> TableSelectionSummary {
         let values = cells.filter { cell in
             switch direction {
-            case .above: return cell.col == column && cell.row < row
+            case .above: return cell.col == column && cell.row < row && (!hasHeaderRow || cell.row > 0)
             case .below: return cell.col == column && cell.row > row
-            case .left: return cell.row == row && cell.col < column
+            case .left: return cell.row == row && cell.col < column && (!hasHeaderColumn || cell.col > 0)
             case .right: return cell.row == row && cell.col > column
             }
         }
@@ -127,12 +127,12 @@ public extension VeritasTableObject {
     }
 
     mutating func sortRows(byColumn column: Int, ascending: Bool, keepingFirstRow: Bool) {
-        let first = keepingFirstRow ? 1 : 0
+        let first = hasHeaderRow || keepingFirstRow ? 1 : 0
         guard !isLocked, rows > first + 1, (0..<columns).contains(column) else { return }
         let calculation = TableCalculation(self)
         var keys = Array(repeating: "", count: rows)
         for cell in cells where cell.col == column && keys.indices.contains(cell.row) {
-            keys[cell.row] = calculation.display(cell).trimmingCharacters(in: .whitespacesAndNewlines)
+            keys[cell.row] = calculation.value(at: TableAddress(cell.row, column)).display.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let numbers = keys.indices.map { summaryNumber(calculation.value(at: TableAddress($0, column))) }
         let order = (first..<rows).sorted { a, b in

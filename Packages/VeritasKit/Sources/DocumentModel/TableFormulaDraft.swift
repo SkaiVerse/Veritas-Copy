@@ -24,7 +24,6 @@ public struct TableFormulaDraft: Identifiable, Sendable {
     public func matches(_ document: VeritasDocument) -> Bool {
         guard document.id == documentID,
               let live = document.tables.first(where: { $0.id == table.id }) else { return false }
-        return !live.isLocked && live.rows == table.rows && live.columns == table.columns
-            && live.cells == table.cells
+        return !live.isLocked && live.hasSameGrid(as: table)
     }
 }

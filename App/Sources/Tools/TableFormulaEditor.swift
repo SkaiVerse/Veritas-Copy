@@ -7,9 +7,15 @@ private struct CalculationKey: Equatable {
     let tableID: UUID
     let rows: Int
     let columns: Int
+    let headerRow: Bool
+    let headerColumn: Bool
+    let locale: Locale
     let cells: [VeritasTableCell]
 
-    init(_ documentID: UUID, _ table: VeritasTableObject) {
+    init(_ documentID: UUID, _ table: VeritasTableObject, _ locale: Locale) {
+        self.locale = locale
+        headerRow = table.hasHeaderRow
+        headerColumn = table.hasHeaderColumn
         self.documentID = documentID
         tableID = table.id
         rows = table.rows
@@ -20,6 +26,7 @@ private struct CalculationKey: Equatable {
 
 /// Owned by one pane. The task key deliberately excludes viewport and table geometry.
 struct TableFormulaHost: ViewModifier {
+    @Environment(\.locale) private var locale
     @Binding var document: VeritasDocument
     @Binding var editing: VeritasTableCellSelection?
     @Binding var draft: TableFormulaDraft?
@@ -30,18 +37,18 @@ struct TableFormulaHost: ViewModifier {
 
     func body(content: Content) -> some View {
         let tables = document.tables
-        let keys = tables.map { CalculationKey(document.id, $0) }
+        let keys = tables.map { CalculationKey(document.id, $0, locale) }
         content
             .task(id: keys) {
-                let previous = calculations
+                let previous = calculations, displayLocale = locale
                 let next = await Task.detached(priority: .userInitiated) {
                     var output = [UUID: TableCalculation]()
-                    for table in tables where table.cells.contains(where: { $0.isFormula == true }) {
-                        output[table.id] = TableCalculation(table, previous: previous[table.id])
+                    for table in tables where table.cells.contains(where: { $0.isFormula == true || $0.numberFormat != nil }) {
+                        output[table.id] = TableCalculation(table, previous: previous[table.id], locale: displayLocale)
                     }
                     return output
                 }.value
-                guard !Task.isCancelled, keys == document.tables.map({ CalculationKey(document.id, $0) }) else { return }
+                guard !Task.isCancelled, keys == document.tables.map({ CalculationKey(document.id, $0, locale) }) else { return }
                 if !next.isEmpty || !calculations.isEmpty {
                     calculations = next
                     onCalculated?()
@@ -74,6 +81,7 @@ private struct TableFormulaEditor: View {
     let draft: TableFormulaDraft
     let commit: (VeritasTableCell) -> Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var source: String
     @State private var preview: TableCalculation?
     @State private var previewSource: String?
@@ -135,7 +143,7 @@ private struct TableFormulaEditor: View {
                         Text("\(draft.address.name)  \(error.rawValue)  \(error.explanation)")
                             .foregroundStyle(.red)
                     } else {
-                        Text("Result  \(result.display)").monospacedDigit().lineLimit(2)
+                        Text("Result  \(preview.display(at: draft.address))").monospacedDigit().lineLimit(2)
                     }
                 } else {
                     ProgressView()
@@ -164,9 +172,9 @@ private struct TableFormulaEditor: View {
             var table = draft.table
             let requested = source
             table.updateCell(draft.editedCell(requested))
-            let snapshot = table, old = preview
+            let snapshot = table, old = preview, displayLocale = locale
             let next = await Task.detached(priority: .userInitiated) {
-                TableCalculation(snapshot, previous: old)
+                TableCalculation(snapshot, previous: old, locale: displayLocale)
             }.value
             guard !Task.isCancelled, source == requested else { return }
             preview = next
@@ -199,11 +207,11 @@ private struct TableFormulaEditor: View {
                             Button { input.insert(a.name) } label: {
                                 VStack {
                                     Text(a.name).font(.caption2.bold())
-                                    Text(preview?.value(at: a).display ?? "…")
+                                    Text(preview?.display(at: a) ?? "…")
                                         .lineLimit(1).font(.caption)
                                 }
                                 .frame(width: width, height: height)
-                                .background(Color.accentColor.opacity(highlighted(a) ? 0.18 : 0))
+                                .background(Color.accentColor.opacity(highlighted(a) ? 0.22 : (draft.table.isHeader(row: r, col: c) ? 0.10 : 0)))
                                 .overlay(Rectangle().stroke(a == draft.address ? Color.accentColor : Color.secondary.opacity(0.3)))
                             }
                             .buttonStyle(.plain)

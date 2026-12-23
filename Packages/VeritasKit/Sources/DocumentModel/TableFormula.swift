@@ -71,7 +71,7 @@ public enum TableValue: Equatable, Sendable {
     }
   }
 
-  var numeric: Double? {
+  public var numeric: Double? {
     switch self {
     case .number(let n): return n
     case .text(let s):

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 3 supersedes the first-row-per-sort rule when Header Row is on. Header flags apply to leading positions and survive manual moves. Sort fixes the first row. Above and Left exclude the respective header and the origin, including in the selection menu. Explicit addresses and selections still count headers. No frozen scrolling. Number styles are display-only, with local separators, 0–12 decimal places and ties rounded away from zero. Currency selection changes the label and uses no exchange rates. Automatic removes only the number format.
+
 For TB-08, references follow the same permutation as existing cell IDs. An insertion inside a range expands it. Removal shrinks a range or emits #REF! for a lost target. A sort can split an aggregate into comma-separated rectangles. Directions follow the new position. Explicit Copy Formula keeps relative offsets and styles in this app session until the pasteboard changes. Generic copy produces values. External TSV cannot turn on formula intent. Replace skips formulas and locked cells.
 
 Phase 2 supersedes the snapshot-only scope. Keep the selection summary. Evaluate explicit formulas only, using bounded local expressions, Double arithmetic and 15 significant digits for display. Directions exclude the origin. Veritas uses floor for INT and returns a value error for MODE without repeats. These are product choices, not verified device parity.

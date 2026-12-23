@@ -725,7 +725,8 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         for table in document.tables where effectivePageIdx(table.pageIndex) {
             let calculation = TableCalculation(table)
             let joined = table.cells.map { cell in
-                cell.isFormula == true ? cell.text + " " + calculation.display(cell) : cell.text
+                let rendered = calculation.display(cell)
+                return rendered == cell.text ? cell.text : cell.text + " " + rendered
             }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
             if !joined.isEmpty {
                 let nx = max(0.0, min(0.98, table.rect.x / pageW))
