@@ -1,0 +1,136 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+
+/// The existing selection badge is the entry point in both editors.
+struct TableSelectionMenu: View {
+    let table: VeritasTableObject
+    let range: VeritasTableCellRange
+    let commit: (VeritasTableObject) -> Void
+    @State private var summary: TableSelectionSummary?
+    @State private var summaryTitle = "Selection"
+
+    var body: some View {
+        Menu {
+            Button {
+                summaryTitle = range.displayBadge
+                let values = table.cells.filter { range.contains(row: $0.row, col: $0.col) }
+                summary = TableSelectionSummary(values.map(\.text))
+            } label: {
+                Label("Calculate Selection", systemImage: "sum")
+            }
+            if range.cellCount == 1 {
+                let row = range.rowRange.lowerBound
+                let col = range.colRange.lowerBound
+                Menu("Calculate From Here") {
+                    if row > 0 { directionButton("Above", .above) }
+                    if row + 1 < table.rows { directionButton("Below", .below) }
+                    if col > 0 { directionButton("Left", .left) }
+                    if col + 1 < table.columns { directionButton("Right", .right) }
+                }
+                .disabled(table.rows == 1 && table.columns == 1)
+            }
+            if !table.isLocked && range.cellCount > 0 {
+                if range.colRange.count == 1 && table.rows > 1 {
+                    Menu("Sort Rows by Column \(range.colRange.lowerBound + 1)") {
+                        Section("All Rows") { sortActions(keepingFirstRow: false) }
+                        if table.rows > 2 {
+                            Section("Keep First Row Fixed") { sortActions(keepingFirstRow: true) }
+                        }
+                    }
+                }
+                if range.rowRange.count == 1 && table.rows > 1 {
+                    let row = range.rowRange.lowerBound
+                    Button("Move Row Up") { change { $0.moveRow(from: row, to: row - 1) } }
+                        .disabled(row == 0)
+                    Button("Move Row Down") { change { $0.moveRow(from: row, to: row + 1) } }
+                        .disabled(row == table.rows - 1)
+                }
+                if range.colRange.count == 1 && table.columns > 1 {
+                    let col = range.colRange.lowerBound
+                    Button("Move Column Left") { change { $0.moveColumn(from: col, to: col - 1) } }
+                        .disabled(col == 0)
+                    Button("Move Column Right") { change { $0.moveColumn(from: col, to: col + 1) } }
+                        .disabled(col == table.columns - 1)
+                }
+                Button("Clear Formatting") {
+                    change { grid in
+                        grid.clearFormatting { range.contains(row: $0, col: $1) }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(range.displayBadge)
+                Image(systemName: "chevron.down").imageScale(.small)
+            }
+            .font(.caption.weight(.bold).monospacedDigit())
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(Color.primary.opacity(0.07), in: Capsule())
+        }
+        .accessibilityHint("Calculate, sort, move or clear formatting")
+        .popover(isPresented: Binding(get: { summary != nil }, set: { if !$0 { summary = nil } })) {
+            if let summary {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(summaryTitle).font(.headline)
+                        Text("Tap a result to copy it.").font(.caption).foregroundStyle(.secondary)
+                        result("Count", Decimal(summary.count))
+                        result("Nonempty", Decimal(summary.populated))
+                        result("Sum", summary.sum)
+                        result("Product", summary.product)
+                        result("Average", summary.average)
+                        result("Minimum", summary.minimum)
+                        result("Maximum", summary.maximum)
+                        result("Median", summary.median)
+                        result("Mode", summary.mode)
+                    }
+                    .padding()
+                }
+                .frame(width: 280, height: 440)
+                .presentationCompactAdaptation(.popover)
+            }
+        }
+    }
+
+    private func directionButton(_ title: String, _ direction: VeritasTableObject.Direction) -> some View {
+        Button(title) {
+            summaryTitle = "\(title) · \(range.displayBadge)"
+            summary = table.summary(fromRow: range.rowRange.lowerBound,
+                                    column: range.colRange.lowerBound, toward: direction)
+        }
+    }
+
+    @ViewBuilder private func sortActions(keepingFirstRow: Bool) -> some View {
+        Button("Ascending") {
+            change { $0.sortRows(byColumn: range.colRange.lowerBound, ascending: true, keepingFirstRow: keepingFirstRow) }
+        }
+        Button("Descending") {
+            change { $0.sortRows(byColumn: range.colRange.lowerBound, ascending: false, keepingFirstRow: keepingFirstRow) }
+        }
+    }
+
+    private func change(_ edit: (inout VeritasTableObject) -> Void) {
+        var updated = table
+        edit(&updated)
+        if updated != table { commit(updated) }
+    }
+
+    private func result(_ title: String, _ value: Decimal?) -> some View {
+        let text: String? = value.flatMap { $0.isNaN ? nil : NSDecimalNumber(decimal: $0).stringValue }
+        return Button {
+            guard let text else { return }
+            UIPasteboard.general.string = text
+            summary = nil
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(text ?? "—").monospacedDigit()
+            }
+            .frame(minHeight: 30)
+        }
+        .disabled(text == nil)
+    }
+}

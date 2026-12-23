@@ -2,6 +2,10 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Implementation follow-up
+
+The research below is the original baseline. The subsequent codex/craft-tables branch from bf08b05 adds [TB-01 through TB-04](regression-tests.md). Tap the selected cell or range badge to calculate, sort, move or reset formatting. Results are copied as values. Live formulas, persistent headers, number formats, column sizing, XLSX changes, Collections and block editing remain proposals. See [handover](handover.md) for verification.
+
 ## Scope and decisions
 
 The user wanted feature ideas for Text Notes and a deeper assessment of how Craft's tables, including formulas and functions, could work across Veritas. Keep Veritas's visual design. The subsequent knowledge sync was limited to this study. No implementation, design replacement, dependency, task assignment or delivery schedule was approved. The earlier review SHA describes when the analysis happened. Use the current branch when continuing.

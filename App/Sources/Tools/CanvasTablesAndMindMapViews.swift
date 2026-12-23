@@ -880,11 +880,18 @@ public struct VeritasTableOverlayLayer: View {
                 TableCellTextEditorView(
                     text: Binding(
                         get: {
-                            document.tables.first(where: { $0.id == table.id })?.cell(row: row, col: col).text ?? ""
+                            // A departing editor must not overwrite the new occupant after a row move.
+                            guard let live = document.tables.first(where: { $0.id == table.id })?.cells.first(where: {
+                                $0.row == row && $0.col == col
+                            }), live.id == cell.id else { return cell.text }
+                            return live.text
                         },
                         set: { newVal in
                             if let idx = document.tables.firstIndex(where: { $0.id == table.id }) {
-                                var updated = document.tables[idx].cell(row: row, col: col)
+                                var updated = document.tables[idx].cells.first {
+                                    $0.row == row && $0.col == col
+                                } ?? cell
+                                guard updated.id == cell.id else { return }
                                 updated.text = newVal
                                 document.tables[idx].updateCell(updated)
                                 document.modifiedAt = Date()
@@ -1138,12 +1145,7 @@ public struct VeritasTableOverlayLayer: View {
         let selectedRowCount = range.selectedRows.count
         let selectedColCount = range.selectedColumns.count
         return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
-            Text(range.displayBadge)
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(palette.accentBlue)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(palette.accentBlue.opacity(0.12), in: Capsule())
+            selectionCommands(table, range: range)
 
             Button {
                 isMultiSelectCellMode.toggle()
@@ -1285,16 +1287,26 @@ public struct VeritasTableOverlayLayer: View {
         .fixedSize()
     }
 
+    private func selectionCommands(_ table: VeritasTableObject, range: VeritasTableCellRange) -> some View {
+        TableSelectionMenu(table: table, range: range) { updated in
+            guard let current = document.tables.first(where: { $0.id == table.id }),
+                  !current.isLocked, current.cells == table.cells,
+                  current.rows == table.rows, current.columns == table.columns else { return }
+            editingCell = nil
+            selectedCellRange = nil
+            isMultiSelectCellMode = false
+            mutateTable(tableID: table.id, clampGeometry: false) { $0.cells = updated.cells }
+        }
+    }
+
     private func cellFormattingPill(tableID: UUID, row: Int, col: Int) -> some View {
         let table = document.tables.first(where: { $0.id == tableID })
         let cell = table?.cell(row: row, col: col) ?? VeritasTableCell(row: row, col: col)
         return HStack(spacing: VeritasFloatingPillMetrics.spacing) {
-            Text("R\(row + 1)C\(col + 1)")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.07), in: Capsule())
+            if let table {
+                selectionCommands(table, range: VeritasTableCellRange(
+                    tableID: tableID, anchorRow: row, anchorCol: col))
+            }
 
             Button {
                 showCellFillPopover.toggle()
@@ -1479,11 +1491,11 @@ public struct VeritasTableOverlayLayer: View {
         .fixedSize()
     }
 
-    private func mutateTable(tableID: UUID, transform: (inout VeritasTableObject) -> Void) {
+    private func mutateTable(tableID: UUID, clampGeometry: Bool = true, transform: (inout VeritasTableObject) -> Void) {
         guard let idx = document.tables.firstIndex(where: { $0.id == tableID }) else { return }
         onPushUndo()
         transform(&document.tables[idx])
-        document.tables[idx].rect = clampTableRect(document.tables[idx].rect)
+        if clampGeometry { document.tables[idx].rect = clampTableRect(document.tables[idx].rect) }
         document.modifiedAt = Date()
         onSave()
     }

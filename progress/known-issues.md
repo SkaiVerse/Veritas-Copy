@@ -1,5 +1,7 @@
 # Veritas known issues
 
+TB-01 through TB-04 await Apple build and device evidence. Check late editor writes after sorting and narrow-pane menus. The existing [XLSX formula fidelity risk](craft-text-tables-review.md) remains open. No workbook parser change in this pass.
+
 PF-17, PF-20, PF-23 and PF-24 remain open after 1d7dcfa. Check page movement without a zoom, Insert Space with dense mixed content and nested Pencil shapes in both reading modes. Changes pending Apple build and iPad recording.
 
 Build 211 recurrence. Lasso selection, held connectors and labels, page reorder, reader grain, marker flashes, Insert Space, transform bounds, images, media and mind maps require device verification. The isolated missing stroke has no confirmed cause. Inspect INK rejection events if it recurs. Pin clipping at the bottom of the pane is tracked by PF-29.

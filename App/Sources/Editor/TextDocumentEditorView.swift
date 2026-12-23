@@ -2451,6 +2451,18 @@ public struct TextDocumentEditorView: View {
         .zIndex(isSel ? 31 : 14)
     }
 
+    private func selectionCommands(_ table: VeritasTableObject, range: VeritasTableCellRange) -> some View {
+        TableSelectionMenu(table: table, range: range) { updated in
+            guard let current = document.tables.first(where: { $0.id == table.id }),
+                  !current.isLocked, current.cells == table.cells,
+                  current.rows == table.rows, current.columns == table.columns else { return }
+            editingTableCell = nil
+            selectedTableRange = nil
+            isMultiSelectCellMode = false
+            modifyTable(id: table.id) { $0.cells = updated.cells }
+        }
+    }
+
     private func tableActionPillBar(_ table: VeritasTableObject) -> some View {
         let edCell = (editingTableCell?.tableID == table.id) ? editingTableCell : nil
         let targetRow = max(0, min(table.rows - 1, edCell?.row ?? 0))
@@ -2458,12 +2470,8 @@ public struct TextDocumentEditorView: View {
 
         return HStack(spacing: 10) {
             if let edCell {
-                Text("R\(edCell.row + 1)C\(edCell.col + 1)")
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(palette.secondaryText)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .background(Color.primary.opacity(0.07), in: Capsule())
+                selectionCommands(table, range: VeritasTableCellRange(
+                    tableID: table.id, anchorRow: edCell.row, anchorCol: edCell.col))
             }
 
             Menu {
@@ -2665,12 +2673,7 @@ public struct TextDocumentEditorView: View {
         let selectedRowCount = range.selectedRows.count
         let selectedColCount = range.selectedColumns.count
         return HStack(spacing: 9) {
-            Text(range.displayBadge)
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(palette.accentBlue)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(palette.accentBlue.opacity(0.12), in: Capsule())
+            selectionCommands(table, range: range)
 
             Button {
                 isMultiSelectCellMode.toggle()
@@ -2826,11 +2829,18 @@ public struct TextDocumentEditorView: View {
                 TableCellTextEditorView(
                     text: Binding(
                         get: {
-                            document.tables.first(where: { $0.id == table.id })?.cell(row: row, col: col).text ?? ""
+                            // A departing editor must not overwrite the new occupant after a row move.
+                            guard let live = document.tables.first(where: { $0.id == table.id })?.cells.first(where: {
+                                $0.row == row && $0.col == col
+                            }), live.id == cell.id else { return cell.text }
+                            return live.text
                         },
                         set: { newVal in
                             guard let idx = document.tables.firstIndex(where: { $0.id == table.id }) else { return }
-                            var updated = document.tables[idx].cell(row: row, col: col)
+                            var updated = document.tables[idx].cells.first {
+                                $0.row == row && $0.col == col
+                            } ?? cell
+                            guard updated.id == cell.id else { return }
                             updated.text = newVal
                             document.tables[idx].updateCell(updated)
                             document.modifiedAt = Date()
@@ -3273,7 +3283,8 @@ public struct TextDocumentEditorView: View {
         switch option.kind {
         case .table:
             dispatchCommand(.removeSlashPrefix(location: state.slashLocation, length: state.matchLength))
-            insertTable(atY: activeCursorY + 24)
+            let size = TableDimensions(query: state.query)
+            insertTable(atY: activeCursorY + 24, rows: size?.rows ?? 3, columns: size?.columns ?? 3)
         case .image:
             dispatchCommand(.removeSlashPrefix(location: state.slashLocation, length: state.matchLength))
             onInsertPhotoLibrary()
@@ -3423,13 +3434,13 @@ public struct TextDocumentEditorView: View {
         linkClearSelectionForSlash = false
     }
 
-    private func insertTable(atY targetY: Double) {
+    private func insertTable(atY targetY: Double, rows: Int = 3, columns: Int = 3) {
         pushDocUndo()
         let w = min(440.0, Double(effectiveColumnWidth))
         let tbl = VeritasTableObject(
-            rect: RectD(x: 0, y: max(20, targetY), width: w, height: 132),
-            rows: 3,
-            columns: 3,
+            rect: RectD(x: 0, y: max(20, targetY), width: w, height: max(72, Double(rows) * 44)),
+            rows: rows,
+            columns: columns,
             pageIndex: 0,
             textWrapMode: .breakText,
             placement: .anchored,
@@ -3441,7 +3452,7 @@ public struct TextDocumentEditorView: View {
         editingTableCell = VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
         document.modifiedAt = Date()
         onSaveDocument(document)
-        showToast("Inserted 3×3 table (follows text)")
+        showToast("Inserted \(rows)×\(columns) table (follows text)")
     }
 
     private func modifyTable(id: UUID, _ mutate: (inout VeritasTableObject) -> Void) {
@@ -3721,6 +3732,12 @@ public struct TextDocSlashOption: Identifiable {
     static func filtered(query: String) -> [TextDocSlashOption] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return allOptions }
+        if let size = TableDimensions(query: q) {
+            return [TextDocSlashOption(id: "table-\(q)", kind: .table,
+                title: "Insert \(size.rows)×\(size.columns) table",
+                subtitle: "Rows × columns", badge: "tablecells",
+                section: "Insert & Tools", keywords: q)]
+        }
         return allOptions.filter {
             $0.title.localizedCaseInsensitiveContains(q) || $0.keywords.localizedCaseInsensitiveContains(q)
         }

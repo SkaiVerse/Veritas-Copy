@@ -276,6 +276,17 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | PF-28 | Tap and lasso native held short lines and arrows, drag the middle and ends, undo, then add text on a held closed shape. | On-stroke handles before editing. First edit is undoable. Closed shapes show Add text and support Chain. |
 | PF-29 | Double tap pins near four edges, expand zoom lock, scroll to Remove in portrait, landscape and narrow panes. | Entire menu is reachable within the active pane without moving the pin. |
 
+## Shared table commands
+
+Run on Text Notes and canvas tables unless specified. Use the cell address or range badge. Retest EL-08, UN-07, UN-09, UN-12 and BK-05 including sparse selections, dark paper and each split pane.
+
+| ID | Action | Expected |
+|---|---|---|
+| TB-01 | In Text Notes select /3x4, /1×1 and /9X9 on fresh lines by tap and keyboard. Try /0x4, /10x2 and /table. | Valid sizes insert anchored rows by columns, remove the command and focus the first cell. Invalid sizes offer no sized table. Plain /table still creates 3 by 3. |
+| TB-02 | Enter Pages, 10, 2, 2, blank, book and -1.5 with unique styled adjacent labels. Sort ascending then descending keeping the first row fixed and repeat without that option. | Numeric order, stable ties, blanks last, optional fixed top row. Each complete record keeps its styling and identity. Undo, redo, save and reopen preserve the order. |
+| TB-03 | Edit a value then move its row up and column right. Clear formatting on disjoint cells, undo once, paste TSV, resize, export and reopen. Repeat at edges and with a locked table. | No late editor overwrites, duplicates, or geometry changes from commands. Reset affects only selected styling. Invalid moves and locked mutations are unavailable. Undo stays pane-local. |
+| TB-04 | Calculate a sparse selection of 12, 18, 30, a blank and text, copy the mean and try all four directions from an interior cell. Include literal =A1 and 2kg. | Three numbers, four populated cells in the initial selection, total 60, mean 20, median 18. Direction excludes origin. Text is never executed. Copy changes the clipboard only, with no document edit or history entry. |
+
 ## Incident history
 
 After 1d7dcfa reopen PF-17, PF-20, PF-23 and PF-24. Move a short page before a tall one without touching zoom, repeat with the same uncached PDF open in two panes. Verify both redraw and the drawer follows the moved page. Drag a rail across long selections and newly created page boundaries with a photo, grouped sticker, connector and handwriting. Reverse, release, undo, rotate and reopen. Record dropped or blank frames at normal speed and frame by frame. Compare thin nested held Pencil shapes before and after Chain or Add Text in portrait, spread and Presentation. Include a cut, a rotated label and a shape crossing the raster tile boundary. Verify PDF export separately.

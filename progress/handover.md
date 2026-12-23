@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables from PencilKit-Native-Canvas bf08b05 | TB-01 TB-02 TB-03 TB-04
+
+The existing /table action creates an anchored 3 by 3 table. Sized queries reuse that action and existing slash undo. In both editors tap the cell/range badge for copyable calculations, sorting by a single selected column, row or column moves and formatting reset. Sorting treats plain decimal values numerically, text alphabetically and blanks last. Retain the first row per sort if requested. A single-cell direction includes cells up to the edge, with no implicit header. Calculations are snapshots. Formula strings are ordinary text. No live formula storage, import changes or Collections. See [scope](craft-text-tables-review.md).
+
+Existing editor mutations use their original undo and save callbacks. Coordinate changes keep cell IDs and formatting. A departing editor checks identity before writing. Preserve wrapping, paste, locks and transforms. No document schema, PencilKit or reader changes. Earlier native canvas verification remains open. No prior table fix is superseded. Rollback by reverting the scoped table commit on this branch. Saved cells remain compatible.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows portable inventory | TB-01 TB-02 TB-03 TB-04 | D:/Softwares/Python/python.exe Regression/check.py and git diff --check HEAD | Passed | Seven portable tests and 205 catalogue IDs. All five changed Swift files parsed without ERROR nodes using Node and @ast-grep/lang-swift. Syntax only. The Windows command D:/Softwares/Python/python.exe Regression/check.py --full stopped at swift missing. |
+| Apple build and device | TB-01 TB-02 TB-03 TB-04 EL-08 UN-07 UN-09 UN-12 BK-05 | python3 Regression/check.py --full on Mac, then [catalogue](regression-tests.md) | Unverified | No Swift, XcodeGen, iPad SDK, simulator or iPad here. Run TableOperationsTests and the UI rows, including active edit then sort, selection copy, both split panes, portrait and landscape reading and reopen. |
+
 ### PencilKit-Native-Canvas follow-up over 1d7dcfa | PF-17 PF-20 PF-23 PF-24
 
 User reports remaining rail flicker, stale page moves until zoom/reopen and fragmented nested Pencil shapes in Reading and Presentation. No new trace establishes the precise timing of on-device flashes. No Lasso change or third-party code.

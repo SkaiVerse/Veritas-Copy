@@ -1,5 +1,7 @@
 # Veritas decisions
 
+The Craft branch starts with bounded size shortcuts and shared table actions. Calculations are read-only snapshots. Preserve literal cell text including leading equals signs. Keeping the first row fixed is a per-sort choice. Directional calculations include every cell to that edge except the origin.
+
 On drawer moves follow the first moved page at the current zoom. Keep the original PDF export rendering separate from the native reader. Preserve stroke identity, masks, object ownership and the fixed page gap.
 
 Build 211. An intact held line or arrow stays ink on selection. Dragging a connector grip or body promotes it to an editable connector in the same undo step. Mixed selections keep group bounds. Keep the normal PDF export path separate from reader rendering.

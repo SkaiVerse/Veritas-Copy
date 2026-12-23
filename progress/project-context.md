@@ -1,5 +1,7 @@
 # Veritas project context
 
+Table selection commands live in [TableSelectionMenu](../App/Sources/Tools/TableSelectionMenu.swift) for both TextDocumentEditorView and VeritasTableOverlayLayer. [TableOperations](../Packages/VeritasKit/Sources/DocumentModel/TableOperations.swift) holds transient calculations and coordinate edits. There is no new stored format.
+
 For page moves the drawer supplies the destination with the reordered snapshot. The canvas coordinator reconciles native ink after applying the viewport. PDF background jobs notify all requesting panes. Insert Space captures source rectangles. The reader uses SnappedInkRenderer for solid editable graphite outlines.
 
 Build 211. PagesReaderPDFCache paints native ink for on-demand native sheet PDFs as well as imported PDF overlays. PageManagerDrawer sends the reordered document directly to its save handler. CanvasInkGeometry classifies intact held connectors for the shared arrow editor.
