@@ -114,6 +114,7 @@ struct VeritasCanvasPaneView: View {
     @State var currentPageIndex: Int = 0
     @State var spatialIndex = SpatialStrokeIndex()
     @State var inkHistoryLink = PaneInkHistoryLink()
+    @State var shapeInkRevision = UUID()
     @State var canvasStructureNonce = 0
     @State var commandBusRegistrationID = UUID()
     @State var containerSize: CGSize = CGSize(width: 768, height: 768)
@@ -2084,6 +2085,7 @@ struct VeritasCanvasPaneView: View {
             document: displayDocumentBinding,
             spatialIndex: spatialIndex,
             historyLink: inkHistoryLink,
+            shapeInkRevision: shapeInkRevision,
             activeTool: activeTool,
             eraserMode: eraserMode,
             eraserRadius: eraserRadius,

@@ -3539,7 +3539,17 @@ extension VeritasCanvasPaneView {
         )
     }
 
+    private func coordinateShapeInkChange() {
+        let revision = UUID()
+        inkHistoryLink.canvas?.expectShapeInk(revision: revision)
+        shapeInkRevision = revision
+    }
+
     func applyUndoSnapshot(_ snap: EditorUndoSnapshot) {
+        if document.shapes.count != snap.document.shapes.count &&
+            document.strokes != snap.document.strokes {
+            coordinateShapeInkChange()
+        }
         document = snap.document
         lassoSelectedStrokeIDs = snap.lassoStrokeIDs
         lassoSelectedShapeIDs = snap.lassoShapeIDs
@@ -4333,31 +4343,34 @@ extension VeritasCanvasPaneView {
 
         var didSplit = false
         var unresolvedMaskFallbacks = 0
+        var result = document
         for id in shapeIDs {
-            guard let idx = document.shapes.firstIndex(where: { $0.id == id }) else { continue }
-            let shape = document.shapes[idx]
+            guard let idx = result.shapes.firstIndex(where: { $0.id == id }) else { continue }
+            let shape = result.shapes[idx]
             // Commit inside the existing undo step and invalidate the old shape.
             if let fragments = CanvasInkGeometry.fragments(shape) {
-                document.shapes.remove(at: idx)
-                document.strokes.append(contentsOf: fragments)
+                result.shapes.remove(at: idx)
+                result.strokes.append(contentsOf: fragments)
                 for stroke in fragments { spatialIndex.insert(stroke) }
                 didSplit = true
             } else if let count = initialMasks[id] {
                 // The broad eraser test includes a hit tolerance. A miss must
                 // not change the original shape or leave a phantom mask.
-                document.shapes[idx].erasedPaths = Array(shape.erasedPaths.prefix(count))
+                result.shapes[idx].erasedPaths = Array(shape.erasedPaths.prefix(count))
                 unresolvedMaskFallbacks += 1
             }
         }
         if didSplit {
-            UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
-            if let selID = selectedShapeID, !document.shapes.contains(where: { $0.id == selID }) {
+            UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &result)
+            if let selID = selectedShapeID, !result.shapes.contains(where: { $0.id == selID }) {
                 selectedShapeID = nil
                 editingShapeLabelID = nil
             }
-            document.modifiedAt = Date()
+            result.modifiedAt = Date()
             didEraseMutateDocument = true
+            if result.strokes.count != document.strokes.count { coordinateShapeInkChange() }
         }
+        if didSplit || unresolvedMaskFallbacks > 0 { document = result }
         AppLogManager.shared.log(
             .info,
             category: "ERASE",

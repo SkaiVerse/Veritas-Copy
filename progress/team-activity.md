@@ -5,7 +5,7 @@ Use this page for coordination across local and cloud sessions. Read the [agent 
 ## Current handoff
 
 - Repository [SkaiVerse/Veritas-Copy](https://github.com/SkaiVerse/Veritas-Copy), integration branch `Pencil-Kit-switch`.
-- Test candidate over `294d124` follows the fixed cells introduced at `be3474e`. Coordinate edits to PencilKitDisplay, PencilKitMotionPreview, PencilKitWritingSurface, InkCanvasView, VeritasCanvasPaneActions and the hosted tests. Build 196 predates this patch.
+- Local candidate over `3d9a690` addresses the build 199 first-cut flash and cursor. Coordinate edits to CanvasEditorSharedHelpers, VeritasCanvasPaneView, VeritasCanvasPaneActions, PencilKitMotionPreview, PencilKitWritingSurface, InkCanvasView and hosted tests. Device verification is open.
 - First action for the next developer is to verify a build containing the candidate and inspect both cache and display assertions. Follow [known issues](known-issues.md) before editing the renderer.
 
 | Work | Owner | Scope and coordination | Next evidence |
@@ -19,7 +19,7 @@ Use this page for coordination across local and cloud sessions. Read the [agent 
 1. Before starting, check the current branch, recent commits, relevant open reviews and this table. Identify the feature, dependencies, tests and files that may overlap another task.
 2. For shared work, record the agreed owner or session, branch, base SHA, case IDs and next action. Use separate task branches for concurrent changes when authorized. Do not assume a table entry reserves a file or that an unpushed update is visible to others.
 3. At handoff, replace the active row with its current state and record build evidence, risks and rollback in [handover](handover.md). Keep unrelated rows. When merging concurrent documentation changes, preserve both reports.
-4. Confirm what was committed, what was pushed and which checks are still outstanding. Authorization to push one task does not carry over to future tasks.
+4. Always commit completed changes locally and report the SHA and outstanding checks. Do not push unless explicitly requested for the current task. Authorization to push one task does not carry over to future tasks.
 
 Suggested entry format
 

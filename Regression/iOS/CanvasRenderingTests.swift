@@ -6,6 +6,70 @@ import DocumentModel
 
 // No library writes. XCTest attachments are disposable test documents.
 final class CanvasRenderingTests: XCTestCase {
+    // AR-01, ER-04, ER-05. A motionless Pencil is still in contact even if
+    // the gesture has no samples. After lift, the recognizer can lag behind.
+    @MainActor
+    func testHoverRequiresContactRelease() {
+        for phase in [UITouch.Phase.began, .moved, .stationary] {
+            XCTAssertFalse(PencilKitWritingSurface.contactFinished(
+                phase: phase, attached: true, state: .possible, touches: 0))
+        }
+        for phase in [UITouch.Phase.ended, .cancelled] {
+            XCTAssertTrue(PencilKitWritingSurface.contactFinished(
+                phase: phase, attached: true, state: .changed, touches: 1))
+        }
+        XCTAssertTrue(PencilKitWritingSurface.contactFinished(
+            phase: .stationary, attached: false, state: .changed, touches: 1))
+        XCTAssertFalse(PencilKitWritingSurface.contactFinished(
+            phase: nil, attached: false, state: .changed, touches: 1))
+        XCTAssertTrue(PencilKitWritingSurface.contactFinished(
+            phase: nil, attached: false, state: .changed, touches: 0))
+    }
+
+    // FL-11, FL-14, FL-16, ER-16. While SwiftUI still owns the original
+    // outline the native layer must not paint another copy of its edges.
+    @MainActor
+    func testShapeInkWaitsForMatchingPaneUpdate() throws {
+        let preview = PencilKitMotionPreview(frame: CGRect(x: 0, y: 0, width: 256, height: 256))
+        let fragment = mark(.pencil, x: 40, y: 90)
+        let drawing = PKDrawing(strokes: [fragment])
+        @MainActor func update() {
+            preview.update(viewport: .init(), translation: .zero, navigating: false)
+        }
+        let cut = UUID(), undo = UUID(), redo = UUID()
+        preview.expectShapeInk(revision: cut)
+        preview.install(base: drawing, selection: nil)
+        update()
+        XCTAssertNil(preview.stationaryRaster)
+        XCTAssertFalse(preview.presentShapeInk(revision: UUID()))
+        XCTAssertTrue(preview.presentShapeInk(revision: cut))
+        update()
+        let visible = try XCTUnwrap(preview.stationaryRaster)
+        XCTAssertTrue(visible.region.intersects(fragment.renderBounds))
+
+        preview.expectShapeInk(revision: undo)
+        preview.install(base: PKDrawing(), selection: nil)
+        update()
+        XCTAssertTrue(try XCTUnwrap(preview.stationaryRaster).image === visible.image)
+        XCTAssertTrue(preview.presentShapeInk(revision: undo))
+        update()
+        XCTAssertNil(preview.stationaryRaster)
+
+        // A superseded redo must never flash the fragment over the shape,
+        // even if the replacement arrives after the old view update.
+        preview.expectShapeInk(revision: redo)
+        preview.install(base: drawing, selection: nil)
+        let latest = UUID()
+        preview.expectShapeInk(revision: latest)
+        XCTAssertFalse(preview.presentShapeInk(revision: redo))
+        preview.install(base: PKDrawing(), selection: nil)
+        XCTAssertTrue(preview.presentShapeInk(revision: latest))
+        XCTAssertFalse(preview.presentShapeInk(revision: redo))
+        update()
+        XCTAssertNil(preview.stationaryRaster)
+        XCTAssertFalse(preview.awaitingShapes)
+    }
+
     // AR-04 through AR-08. A squeeze may end after hover moved or stopped.
     @MainActor
     func testArchUsesLatestLocalEvidence() {

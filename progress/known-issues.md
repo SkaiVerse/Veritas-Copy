@@ -4,6 +4,8 @@ This is a triage list. The [catalogue](regression-tests.md) defines acceptance a
 
 ## First priority — stationary ink
 
+**Build 199.** First-cut brightening on snapped Pencil geometry and a stuck hover ring after snapping remain open. The local candidate over 3d9a690 coordinates native ink with the shape update and separates contact from hover. Verify the [first-cut sequence](regression-tests.md#incident-history) on hardware before closing. Include presentationMs in performance comparisons.
+
 **Build 196 device recurrence.** Lag and flicker after shape cuts, delayed or lost hover and misplaced Arch remain open. Local changes over 294d124 address page ownership, damage tracking, mask work and hover state. Check the combined sequence in [incident history](regression-tests.md#incident-history). The report does not establish the build SHA, simulator result or exact frame cost.
 
 **FL-14, FL-16, ER-08, UN-03. Historical simulator failure at 79f254d. Candidate be3474e needs verification.**

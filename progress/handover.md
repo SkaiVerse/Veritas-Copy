@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · FL-11 FL-14 FL-16 ER-05 AR-01 PF-02 · First cut and hover after snap
+
+Local candidate over 3d9a690. Started clean. Build 199, iPad17,1, iPadOS 27.0.1. Reviewed four private recordings and diagnostics. Frame comparison using local FFmpeg, grayscale crop 440×48 at 960,568 downsampled to 180×28 on the untouched top edge showed one bright frame at approximately 3.17 s during first cut. The blue rectangle provides a stable comparison. The Pencil ring also stayed near the last snap while hover moved. The log contains 19 erase transactions, six splits and 14 stale-gesture warnings. A 281 ms transaction included 232 ms refresh. No direct log of coordinates or compositor ownership. A luminance spike is consistent with overlapping owners but cannot establish the exact UIKit event order.
+
+- Existing fixed cells alone could not coordinate the SwiftUI outline with UIKit fragments. Publish a single split document, keep immediate index, editable input and history updates, and release the latest preview in the matching pane revision. Discard pending artwork on superseding history. Retain the mixed cut mask only until handoff. Check the separate presentationMs log alongside refreshMs. No timer or opacity workaround.
+- Local grid-compatible patches copy only affected backing cells. Reconstruct unscaled cache pixels on demand for tests. Keep both cache and layer comparisons, fallback on uncertain order, full replacements and zoom grid changes. Watch dense memory, transparent pixels and seams across cells.
+- Each replacement canvas has a fresh contact observer. Hover requires an observed sample since contact. Ended touches use guarded completion outside the hover callback. Keep contact tilt, eraser modes, recognition, chain, undo and document formats. The supplied Notes bundle identifies as 2.7 with no embedded framework. No compatible drop-in module verified, no private code imported. The earlier recognition-only rollback remains relevant.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| 199 baseline | FL-16 AR-01 ER-05 PF-02 | Snap Pencil rectangle, switch eraser, cut, hover and compare toolbar shape | Failed | First-cut brightness spike, parked ring and long refresh. |
+| Windows local | FL-14 FL-16 AR-01 | `D:/Softwares/Python/python.exe Regression/check.py`, `git diff --check HEAD`, ast-grep Swift parse | Passed | Seven portable tests passed, 185 cases inventoried, seven Swift files parsed. No Apple SDK type check. |
+| Apple suite | FL-11 FL-14 FL-16 ER-04 ER-05 ER-16 | `D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified | Windows lacks Swift, XcodeGen, Xcode and simulator. Run on Mac including testShapeInkWaitsForMatchingPaneUpdate, testHoverRequiresContactRelease and existing pixel checks. |
+| Device candidate | CH-02 SH-05 AR-01 AR-02 AR-04 ER-06 ER-08 UN-03 PF-02 | [First-cut sequence](regression-tests.md#incident-history) | Unverified | Need actual Pencil and frame capture on old and new notes, each pane and both orientations including Reading Mode transitions. Check mixed cuts, fast consecutive input, Arch, guides, lasso, grain, redo and reopen. |
+
+Rollback this scoped change against 3d9a690, keeping preceding deletion checks and recording the incident. The user set the project default to always commit locally and never push unless explicitly requested for the current task. See AGENTS.md.
+
 ### Pencil-Kit-switch · FL-14 FL-16 ER-08 AR-04 PF-02 · Shape cuts, navigation and hover
 
 Local changes over 294d124. Build 196 on iPad17,1, OS 27.0.1, December 23 report. In the 07 UTC sample 36 eraser transactions averaged about 11 ms with a 58 ms maximum before shape finalization or refresh. Six shape splits and 17 of 22 squeezes using begin were recorded. These observations identify work and location choices, not visible frame counts. No new crash diagnosis or third-party IPA analysis.

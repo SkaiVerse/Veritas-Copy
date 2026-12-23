@@ -360,6 +360,9 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     @Binding var document: VeritasDocument
     let spatialIndex: SpatialStrokeIndex
     let historyLink: PaneInkHistoryLink
+    // Value snapshot from the same body evaluation as PaperCanvasUnderlayView.
+    // A Binding would expose the next document before its shape layer updates.
+    let shapeInkRevision: UUID
     let activeTool: ActiveEditorTool
     let eraserMode: EraserMode
     let eraserRadius: Double
@@ -462,6 +465,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     func updateUIView(_ uiView: InkCanvasView, context: Context) {
         context.coordinator.parent = self
         applyConfig(to: uiView, coordinator: context.coordinator)
+        uiView.presentShapeInk(revision: shapeInkRevision)
     }
 
     static func dismantleUIView(_ uiView: InkCanvasView, coordinator: Coordinator) {

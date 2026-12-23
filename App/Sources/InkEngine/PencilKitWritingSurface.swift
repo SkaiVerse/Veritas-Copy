@@ -177,8 +177,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     private var queuedWholePreview: Int?
     private let eraserFootprint = CAShapeLayer()
     private var liveMask: LiveEraseMask?
+    private weak var finishingShapeMask: LiveEraseMask?
     private var eraseDeadline: DispatchWorkItem?
-    private let objectObserver = ObjectEraseObserver(target: nil, action: nil)
+    private var objectObserver = ObjectEraseObserver(target: nil, action: nil)
     private(set) var inputEnabled = false
     private var applying = false
     private(set) var active = false
@@ -352,6 +353,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             }
         }
         objectObserver.finished = { [weak self] cancelled in
+            if let self, self.erasing && self.active { self.hideEraserFootprint() }
             self?.finishIfUnreported(cancelled: cancelled, pencilEnded: true)
         }
         canvas.addGestureRecognizer(objectObserver)
@@ -462,7 +464,13 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         if preservingUnpublished || presentation == .erasing || consumed > 0 || !canvas.drawing.strokes.isEmpty {
             canvas.delegate = nil
             canvas.drawingGestureRecognizer.removeTarget(self, action: #selector(trackMotion(_:)))
+            // A successful snap can retire the canvas inside its own end
+            // callback. Never transfer that recognizer's touch or start point
+            // into the next canvas, even if UIKit has not called reset yet.
+            objectObserver.moved = nil
+            objectObserver.finished = nil
             canvas.removeGestureRecognizer(objectObserver)
+            objectObserver = ObjectEraseObserver(target: nil, action: nil)
             if holdWriting {
                 canvas.parentHandlesHover = true
                 preview.addSubview(canvas)
@@ -560,6 +568,37 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                        affine: display.separateLasso ? renderer.selectedStrokeAffine : nil)
     }
 
+    func expectShapeInk(revision: UUID) {
+        if preview.awaitingShapes {
+            // A rapid undo can supersede a split before SwiftUI presents it.
+            // Force the next install to come from the current index.
+            display.invalidatePreview()
+            refreshDrawing = true
+        }
+        preview.expectShapeInk(revision: revision)
+    }
+
+    func presentShapeInk(revision: UUID) {
+        guard preview.awaitingShapes, let host, let renderer = host.renderer else { return }
+        let started = CACurrentMediaTime()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if preview.presentShapeInk(revision: revision) {
+            releaseWritingCanvas()
+            if presentation.usesDocumentLayer { selectionDidMove() }
+            else { preview.update(viewport: renderer.viewport, translation: .zero, navigating: false) }
+            let elapsed = Int((CACurrentMediaTime() - started) * 1000)
+            AppLogManager.shared.log(.info, category: "ERASE", "Shape ink presentationMs=\(elapsed) localPatch=\(preview.stationaryDamage != nil)")
+        }
+        // A newer gesture may already own the cursor and its own cutout.
+        if !preview.awaitingShapes, let mask = finishingShapeMask {
+            if preview.mask === mask { preview.mask = nil }
+            if liveMask === mask { liveMask = nil }
+            finishingShapeMask = nil
+        }
+    }
+
     func refreshHistory() {
         refreshDrawing = true
         bufferedArea = .null
@@ -615,7 +654,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                                                       visible: viewport.visibleCanvasRect(viewSize: host.bounds.size)) {
                 originals.removeAll()
                 if drawing.installPreview {
-                    releaseWritingCanvas()
+                    if !preview.awaitingShapes { releaseWritingCanvas() }
                     // Keep the original stacking order, including markers. Never
                     // paint a second pencil pass above the same rasterized ink.
                     let selected = display.separateLasso ? renderer.selectedStrokeIDs : Set<UUID>()
@@ -1110,15 +1149,38 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         return gesture === objectObserver || gesture.view?.isDescendant(of: canvas) == true
     }
 
-    func recoverEndedGesture() {
-        guard inputEnabled, active, !retiredCanvas else { return }
+    static func contactFinished(phase: UITouch.Phase?, attached: Bool,
+                                state: UIGestureRecognizer.State, touches: Int) -> Bool {
+        if let phase { return !attached || phase == .ended || phase == .cancelled }
+        return touches == 0 || (state != .began && state != .changed)
+    }
+
+    private var hasReleasedContact: Bool {
+        let touch = objectObserver.pencil
         let gesture = canvas.drawingGestureRecognizer
+        return Self.contactFinished(phase: touch?.phase, attached: touch?.window != nil,
+                                    state: gesture.state, touches: gesture.numberOfTouches)
+    }
+
+    // Never finalize a full erase inside the hover recognizer. UIKit can
+    // deliver hover-began before the native end callback. Preserve the new
+    // position and let the current gesture's guarded completion consume it.
+    func acceptEraserHover() -> Bool {
+        guard active else { return true }
+        guard erasing, !retiredCanvas, hasReleasedContact else { return false }
         if let touch = objectObserver.pencil {
-            guard touch.window == nil || touch.phase == .ended || touch.phase == .cancelled else { return }
-            cancelled = cancelled || touch.phase == .cancelled
-        } else if gesture.numberOfTouches > 0 && (gesture.state == .began || gesture.state == .changed) {
-            return
+            finishIfUnreported(cancelled: touch.phase == .cancelled, pencilEnded: true)
+        } else {
+            let gesture = canvas.drawingGestureRecognizer
+            finishIfUnreported(cancelled: gesture.state == .cancelled || gesture.state == .failed)
         }
+        return true
+    }
+
+    func recoverEndedGesture() {
+        guard inputEnabled, active, !retiredCanvas, hasReleasedContact else { return }
+        let gesture = canvas.drawingGestureRecognizer
+        cancelled = cancelled || objectObserver.pencil?.phase == .cancelled
         cancelled = cancelled || gesture.state == .failed || gesture.state == .cancelled
         AppLogManager.shared.log(.warning, category: "CANVAS", "Released stale PencilKit gesture before navigation")
         canvasViewDidEndUsingTool(canvas)
@@ -1847,7 +1909,13 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             refreshDrawing = true
             synchronizeDrawing()
         }
-        clearErasePreview()
+        // A mixed cut still needs its live gap until the matching shape
+        // revision takes over. Input and the spatial index are already current.
+        if preview.awaitingShapes, let liveMask {
+            finishingShapeMask = liveMask
+        } else {
+            clearErasePreview()
+        }
         if needsConfiguration { configure() }
         host.resumeEraserHover()
         let finished = CACurrentMediaTime()

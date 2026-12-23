@@ -16,4 +16,6 @@ This is a consolidated account of the project conversation available at the hand
 
 10. **Build 196 recurrence.** The user identified shape erasure as a trigger for later navigation and history flicker, alongside lag, lost or stalled hover and misplaced squeeze menus. Test these in sequence and preserve the existing exact pixel checks. Device verification remains open.
 
+11. **First cut after snap.** Build 199 recordings distinguished Pencil shape conversion from subsequent stroke cuts. The user allowed a compatible Apple Notes replacement. Keep working recognition, chain and eraser capabilities until equivalent behavior is demonstrated.
+
 Append only meaningful changes of direction, major incidents or new user preferences. Put implementation logs in the handover instead of duplicating them here.

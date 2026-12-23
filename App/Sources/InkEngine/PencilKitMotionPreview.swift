@@ -15,6 +15,7 @@ final class PencilKitMotionPreview: UIView {
             let y: Int
         }
         private var cells: [Cell: CALayer] = [:]
+        private var cellImages: [Cell: CGImage] = [:]
         private var cellOrigin = CGPoint.zero
         private var cellScale: CGFloat = 0
         private let cellPixels: CGFloat = 256
@@ -38,8 +39,26 @@ final class PencilKitMotionPreview: UIView {
         private var wantsTiles = false
         var drawing = PKDrawing()
         private var cachedImage: UIImage?
+        private var patchPixels: CGRect?
+        private var sampledRaster: CGImage?
         var raster: (image: CGImage, region: CGRect)? {
-            guard let image = cachedImage?.cgImage else { return nil }
+            // Diagnostic readback only. Normal editing never assembles a
+            // page-sized copy of the cell pixels for a local cut.
+            guard !region.isNull, !cellImages.isEmpty else { return nil }
+            if sampledRaster == nil {
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                let size = CGSize(width: (region.width * resolution).rounded(),
+                                  height: (region.height * resolution).rounded())
+                sampledRaster = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                    context.cgContext.interpolationQuality = .none
+                    for (key, pixels) in cellImages {
+                        guard let cell = cells[key] else { continue }
+                        UIImage(cgImage: pixels).draw(in: cell.frame, blendMode: .copy, alpha: 1)
+                    }
+                }.cgImage
+            }
+            guard let image = sampledRaster else { return nil }
             return (image, region)
         }
         var region = CGRect.null
@@ -52,7 +71,7 @@ final class PencilKitMotionPreview: UIView {
         private(set) var lastDamage: CGRect?
         private(set) var redrawReason = ""
         private var identities: [PencilKitDisplay.Entry]?
-        private var patchSource: (image: UIImage, damage: CGRect)?
+        private var patchSource: CGRect?
 
         // Compare ordered strokes, including masks, style and placement. An
         // insertion or deletion can shift every subsequent array index.
@@ -96,9 +115,9 @@ final class PencilKitMotionPreview: UIView {
             lastDamage = nil
             patchSource = nil
             redrawReason = "no previous raster"
-            if preserveGrid, !isSelection, let cachedImage, !region.isNull {
+            if preserveGrid, !isSelection, !cellImages.isEmpty, !region.isNull {
                 if let damage = changedBounds(next, keys: keys) {
-                    patchSource = (cachedImage, damage)
+                    patchSource = damage
                     redrawReason = "no visible damage"
                 } else {
                     redrawReason = "no isolated edit or mismatched stroke entries"
@@ -128,6 +147,8 @@ final class PencilKitMotionPreview: UIView {
         private func clearCells() {
             for layer in cells.values { layer.removeFromSuperlayer() }
             cells.removeAll()
+            cellImages.removeAll()
+            sampledRaster = nil
             cellScale = 0
             cellFilter = nil
         }
@@ -137,7 +158,6 @@ final class PencilKitMotionPreview: UIView {
         // non-overlapping, fixed-size pieces. Edge cells have transparent
         // padding so a change to the crop cannot change their sampling.
         private func displayCells(_ layout: NativeInkPreviewLayout, filter: CALayerContentsFilter) {
-            guard let image = cachedImage else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             defer { CATransaction.commit() }
@@ -154,9 +174,10 @@ final class PencilKitMotionPreview: UIView {
                 cellFilter = filter
             }
             let side = cellPixels / resolution
-            if needsCellUpdate {
+            if needsCellUpdate, let image = cachedImage {
                 needsCellUpdate = false
-                let reuse = lastDamage != nil && cellScale == resolution && !cells.isEmpty
+                sampledRaster = nil
+                let reuse = patchPixels != nil && cellScale == resolution && !cells.isEmpty
                 if !reuse {
                     // Anchor to this raster's actual pixel grid, including
                     // budget-limited scales and fractional viewport offsets.
@@ -188,7 +209,22 @@ final class PencilKitMotionPreview: UIView {
                                              y: top - CGFloat(y) * cellPixels)
                         layer.frame = CGRect(x: -offset.x, y: -offset.y, width: cellPixels, height: cellPixels)
                         layer.minificationFilter = filter
-                        if reuse, existing != nil, let lastDamage, !lastDamage.intersects(rect) { continue }
+                        if reuse, let pixels = patchPixels {
+                            if existing != nil, let lastDamage, !lastDamage.intersects(rect) { continue }
+                            let local = pixels.offsetBy(dx: offset.x, dy: offset.y)
+                            let previous = cellImages[key]
+                            let updated = renderer.image { context in
+                                context.cgContext.interpolationQuality = .none
+                                if let previous {
+                                    UIImage(cgImage: previous).draw(at: .zero, blendMode: .copy, alpha: 1)
+                                }
+                                context.cgContext.clear(local)
+                                image.draw(in: local, blendMode: .copy, alpha: 1)
+                            }.cgImage
+                            layer.contents = updated
+                            cellImages[key] = updated
+                            continue
+                        }
                         // A full refresh can share one backing image across
                         // all complete cells. Copy edits independently so
                         // successive cuts never retain a history of rasters.
@@ -197,18 +233,24 @@ final class PencilKitMotionPreview: UIView {
                            CGRect(origin: .zero, size: size).contains(layer.frame),
                            let crop = source.cropping(to: layer.frame) {
                             layer.contents = crop
+                            cellImages[key] = crop
                             continue
                         }
-                        layer.contents = renderer.image { context in
+                        let rendered = renderer.image { context in
                             context.cgContext.interpolationQuality = .none
                             image.draw(in: CGRect(origin: offset, size: size), blendMode: .copy, alpha: 1)
                         }.cgImage
+                        cellImages[key] = rendered
+                        layer.contents = rendered
                     }
                 }
                 for (key, layer) in remaining {
                     layer.removeFromSuperlayer()
                     cells.removeValue(forKey: key)
+                    cellImages.removeValue(forKey: key)
                 }
+                cachedImage = nil
+                patchPixels = nil
             }
         }
 
@@ -380,50 +422,22 @@ final class PencilKitMotionPreview: UIView {
                     ? crop.applying(grid).integral.applying(grid.inverted())
                     : layout.stationaryCrop(crop, resolution: requested, previous: previous)
                 let image: UIImage
-                if let patchSource, !moving, previousVisible == visible, resolution == requested,
+                patchPixels = nil
+                if let damage = patchSource, !moving, previousVisible == visible,
+                   resolution == requested, cellScale == requested, !cells.isEmpty,
                    !eraseRegion.isNull, crop.contains(eraseRegion),
-                   !patchSource.damage.contains(aligned) {
+                   damage.intersects(aligned), !damage.contains(aligned) {
                     if crop == eraseRegion { aligned = eraseRegion }
-                    // Use the previous pixels only outside the union of the old
-                    // and new stroke extents. Copy fully transparent pixels too.
-                    let area = patchSource.damage.intersection(aligned)
-                    let old = patchSource.image
-                    if area.isEmpty || area.isNull {
-                        if aligned == eraseRegion {
-                            image = old
-                        } else {
-                            image = drawing.image(from: aligned, scale: requested)
-                        }
-                    } else {
-                        let origin = aligned.origin
-                        let pixels = area.offsetBy(dx: -origin.x, dy: -origin.y).applying(grid).integral
-                        let local = pixels.applying(grid.inverted())
-                        let rect = local.offsetBy(dx: origin.x, dy: origin.y)
-                        lastDamage = rect
-                        let replacement = drawing.image(from: rect, scale: requested)
-                        // Work in integer backing pixels. Deriving a new scale
-                        // from UIImage.size can stretch the cached image when
-                        // its point dimensions were rounded by PencilKit.
-                        let oldOrigin = CGPoint(x: ((eraseRegion.minX - origin.x) * requested).rounded(),
-                                                y: ((eraseRegion.minY - origin.y) * requested).rounded())
-                        let size = CGSize(width: (aligned.width * requested).rounded(),
-                                          height: (aligned.height * requested).rounded())
-                        let oldSize = CGSize(width: (eraseRegion.width * requested).rounded(),
-                                             height: (eraseRegion.height * requested).rounded())
-                        let format = UIGraphicsImageRendererFormat()
-                        format.scale = 1
-                        format.opaque = false
-                        let composed = UIGraphicsImageRenderer(size: size, format: format).image { context in
-                            context.cgContext.interpolationQuality = .none
-                            old.draw(in: CGRect(origin: oldOrigin, size: oldSize), blendMode: .copy, alpha: 1)
-                            context.cgContext.clear(pixels)
-                            replacement.draw(in: pixels, blendMode: .copy, alpha: 1)
-                        }
-                        image = composed.cgImage.map { UIImage(cgImage: $0, scale: old.scale, orientation: .up) } ?? composed
-                    }
+                    let origin = aligned.origin
+                    let area = damage.intersection(aligned)
+                    let pixels = area.offsetBy(dx: -origin.x, dy: -origin.y).applying(grid).integral
+                    let rect = pixels.applying(grid.inverted()).offsetBy(dx: origin.x, dy: origin.y)
+                    lastDamage = rect
+                    patchPixels = pixels
+                    image = drawing.image(from: rect, scale: requested)
                 } else {
                     if patchSource != nil {
-                        redrawReason = "moving=\(moving) sameView=\(previousVisible == visible) scale=\(resolution)->\(requested) old=\(eraseRegion) crop=\(crop) damage=\(String(describing: patchSource?.damage))"
+                        redrawReason = "moving=\(moving) sameView=\(previousVisible == visible) scale=\(resolution)->\(requested) old=\(eraseRegion) crop=\(crop) damage=\(String(describing: patchSource))"
                     }
                     image = drawing.image(from: aligned, scale: requested)
                 }
@@ -474,6 +488,33 @@ final class PencilKitMotionPreview: UIView {
         let navigating: Bool
     }
     private var lastProjection: Projection?
+    // The editor's shape layer and the document ink are separate views.
+    // Publish only the latest replacement in the matching SwiftUI update.
+    private struct PendingInk {
+        let base: PKDrawing?
+        let selection: PKDrawing?
+        let nativeSelection: Bool
+        let preserveGrid: Bool
+        let entries: [PencilKitDisplay.Entry]?
+    }
+    private var shapeRevision: UUID?
+    private var pendingInk: PendingInk?
+    var awaitingShapes: Bool { shapeRevision != nil }
+
+    func expectShapeInk(revision: UUID) {
+        if shapeRevision != revision { pendingInk = nil }
+        shapeRevision = revision
+    }
+
+    func presentShapeInk(revision: UUID) -> Bool {
+        guard revision == shapeRevision else { return false }
+        shapeRevision = nil
+        guard let ink = pendingInk else { return false }
+        pendingInk = nil
+        install(base: ink.base, selection: ink.selection, nativeSelection: ink.nativeSelection,
+                preserveEraseGrid: ink.preserveGrid, entries: ink.entries)
+        return true
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -490,6 +531,12 @@ final class PencilKitMotionPreview: UIView {
     func install(base: PKDrawing?, selection: PKDrawing?,
                  nativeSelection: Bool = false,
                  preserveEraseGrid: Bool = false, entries: [PencilKitDisplay.Entry]? = nil) {
+        if awaitingShapes {
+            pendingInk = PendingInk(base: base ?? pendingInk?.base, selection: selection,
+                                    nativeSelection: nativeSelection, preserveGrid: preserveEraseGrid,
+                                    entries: base == nil ? pendingInk?.entries : entries)
+            return
+        }
         lastProjection = nil
         // A single guided Pencil fragment must never turn the entire page
         // into a new PKCanvasView after every cut. Keep one owner for the

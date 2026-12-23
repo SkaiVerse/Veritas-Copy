@@ -422,6 +422,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         nativeSurface?.flush()
     }
     func refreshNativeHistory() { nativeSurface?.refreshHistory() }
+    func expectShapeInk(revision: UUID) { nativeSurface?.expectShapeInk(revision: revision) }
+    func presentShapeInk(revision: UUID) { nativeSurface?.presentShapeInk(revision: revision) }
     func finishPendingErase() {
         nativeSurface?.recoverEndedGesture()
         guard activeTool == .eraser else { return }
@@ -459,13 +461,13 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         return hoverRecognizer.state == .began || hoverRecognizer.state == .changed
     }
 
-    // Contact can finish after UIKit has already delivered hover-began.
-    // Re-read the recognizer, never replay a cached contact as a cursor.
+    // A recognizer can still report .changed for the pre-contact location.
+    // Require an actual hover event since the last contact or interruption.
     func resumeEraserHover() {
         guard isActiveSplitPane, activeTool == .eraser, hasLivePencilHover,
-              activePencilTouch == nil, nativeSurface?.active == false else { return }
-        let point = hoverRecognizer.location(in: self)
-        nativeSurface?.updateEraserHover(at: point == .zero ? nil : point, altitude: hoverRecognizer.altitudeAngle)
+              let point = lastHoverLocation, activePencilTouch == nil,
+              nativeSurface?.active == false else { return }
+        nativeSurface?.updateEraserHover(at: point, altitude: lastHoverAltitude)
     }
 
     @objc private func pencilWillResignActive(_ notification: Notification) {
@@ -525,7 +527,9 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 lastShapeErasePoint = nil
             }
             if oldValue != activeTool {
-                if oldValue == .eraser || activeTool == .eraser { resetPencilHover() }
+                if oldValue == .eraser || (activeTool == .eraser && !hasLivePencilHover) {
+                    resetPencilHover()
+                }
                 cancelDelayedHoverPreviewReveal()
                 Self.withoutImplicitActions {
                     if nativeSurface?.inputEnabled != true, isPencilHovering, activePencilTouch == nil,
@@ -2526,13 +2530,11 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         switch gesture.state {
         case .began, .changed:
             let point = gesture.location(in: self)
-            if activeTool == .eraser {
-                pruneEndedPencil()
-                nativeSurface?.recoverEndedGesture()
-            }
+            if activeTool == .eraser { pruneEndedPencil() }
             rememberArchPoint(point)
             guard point != .zero, bounds.contains(point), window != nil,
-                  nativeSurface?.active != true, activePencilTouch == nil else {
+                  nativeSurface?.active != true || (activeTool == .eraser && nativeSurface?.acceptEraserHover() == true),
+                  activePencilTouch == nil else {
                 resetPencilHover()
                 return
             }
@@ -2548,6 +2550,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
         default:
             lastHoverLocation = nil
+            recentPencilHover = nil
         }
         nativeSurface?.updateEraserHover(at: lastHoverLocation, altitude: lastHoverAltitude)
 

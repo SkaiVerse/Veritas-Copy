@@ -262,6 +262,12 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 
 ## Incident history
 
+Build 199 first-cut recurrence. Reopen FL-11, FL-14, FL-16, ER-04, ER-05, ER-06, ER-08, ER-16, CH-02, AR-01, AR-02, AR-04, UN-03 and PF-02. Earlier pixel checks only saw native ink after conversion. They could miss simultaneous SwiftUI shape and UIKit stroke frames. Run testShapeInkWaitsForMatchingPaneUpdate and testHoverRequiresContactRelease along with the existing exact pixel suite.
+
+1. On dark paper near 201% zoom, snap a 5 pt white Pencil rectangle, lift and switch to tilted partial erase. Move away from the closing corner, hold still and change altitude. Touch empty space, squeeze, dismiss and repeat without reopening. One ring follows current hover and clears on exit. No stuck ring at the closing corner or synthetic cut.
+2. Sweep across both vertical sides without touching the top. Record at 60 fps and compare the same untouched edge frame by frame through lift, undo and redo. No one-frame brightening, disappearance or double outline. Repeat with blue Pen, a toolbar shape, a second cut through a surviving piece and mixed handwriting plus shape. Test rapid undo before view update and immediate second erase. Only intentional undo restores deleted pixels. Verify two independent fragments, lasso, connectors, save and reopen.
+3. Repeat the combined navigation sequence below. Compare total gesture time and the separate shape presentation cost. A shorter refreshMs alone cannot demonstrate improved latency.
+
 Build 196 recurrence. Reopen FL-05, FL-06, FL-14, FL-16, ER-05, ER-08, ER-16, UN-03, CH-02, AR-01, AR-04, AR-05 and PF-02 together. Earlier isolated ink tests missed the transition from a shape to appended guided Pencil fragments. Run testAppendedPencilFragmentPreservesStationaryInk and testArchUsesLatestLocalEvidence alongside the exact stationary-grid and masked-selection tests.
 
 - In a fresh and a dense existing note draw a Pencil rectangle before adding distant fine ink and highlighter. Capture the same gestures before and after cutting two sides with partial erase. Repeat with whole erase and misses. Lift into stationary tilted hover for over 0.35 seconds, move, undo/redo twice, pinch past 2× then reverse pan across cell boundaries. No stale ring, gaps, flashes, grain change outside the cut, selection of deleted ink or extra undo step. Repeat 100 sweeps and compare cutMs, shapeMs, refreshMs and frame recordings across runs. Verify connectors, lasso and both guides.
