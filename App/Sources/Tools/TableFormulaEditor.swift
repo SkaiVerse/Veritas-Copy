@@ -25,6 +25,7 @@ struct TableFormulaHost: ViewModifier {
     @Binding var draft: TableFormulaDraft?
     @Binding var calculations: [UUID: TableCalculation]
     let accent: Color
+    var onCalculated: (() -> Void)? = nil
     let commit: (UUID, VeritasTableCell) -> Void
 
     func body(content: Content) -> some View {
@@ -41,7 +42,10 @@ struct TableFormulaHost: ViewModifier {
                     return output
                 }.value
                 guard !Task.isCancelled, keys == document.tables.map({ CalculationKey(document.id, $0) }) else { return }
-                if !next.isEmpty || !calculations.isEmpty { calculations = next }
+                if !next.isEmpty || !calculations.isEmpty {
+                    calculations = next
+                    onCalculated?()
+                }
             }
             .onChange(of: document.id) { _, _ in
                 draft = nil
@@ -74,6 +78,7 @@ private struct TableFormulaEditor: View {
     @State private var preview: TableCalculation?
     @State private var previewSource: String?
     @State private var conflict = false
+    @State private var submitted = false
     @State private var dragging = false
     @State private var anchor: TableAddress?
     @State private var extent: TableAddress?
@@ -101,7 +106,8 @@ private struct TableFormulaEditor: View {
     }
 
     private func save() {
-        guard !conflict else { return }
+        guard !conflict, !submitted else { return }
+        submitted = true
         if commit(draft.editedCell(source)) { dismiss() } else { conflict = true }
     }
 

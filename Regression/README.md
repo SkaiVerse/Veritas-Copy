@@ -23,6 +23,8 @@ With Swift 5.9+ on Linux or macOS run `python3 Regression/table_tests.py` for a 
 | Existing NativeInkTests and InkPhysicsTests | Ink controls, eraser matching, tilts, graph geometry, profiles, placement, masks, selection, viewport crops, legacy data and physics. |
 | CanvasRegressionTests | Real spatial index, geometry erase and hit tests, native exclusion, independent fragments, stored chain eligibility and history snapshots. Does not drive the editor undo stack. |
 | CanvasRenderingTests | Actual app brush bridge, eight grip constants, scale and rotation commits, per-frame preview pixel checks on 25 transformed frames with a deleted gap and stationary control. Model-layer renders do not sample live hardware compositing. |
+| TableOperationsTests and TableFormulaTests | TB-01 through TB-08 model coverage including graph invalidation, copying, document coding and structural edits. |
+| TableEditorTests | Hosted checks for formula entry, inert external TSV, Markdown, PDF and editable archive. Run the device rows separately for gestures, both pane roles, real clipboard and backups. |
 | test_portable.py | Comparator catches one bad frame among moving controls, missing or corrupt inputs and unsuitable simulator selection. These are harness tests only. |
 
 ## Level 2 — targeted checks and reference documents

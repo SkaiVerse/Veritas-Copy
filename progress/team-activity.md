@@ -1,5 +1,7 @@
 # Veritas team activity
 
+codex/craft-tables over 1a010c3 includes 2A b5eea51 and 2B cbe8f0d. 2C integrates structural operations, selection, paste, export, find and indexing. Run the complete Apple suite and iPad checks at the final commit before merging. No push authorized.
+
 codex/craft-tables over 1a010c3. Phase 2A covers DocumentModel, table tests and the regression harness. Coordinate updates to the two table editors and export paths in 2B–2C.
 
 Local codex/craft-tables integration of native canvas through e1c5b91 with Craft 85c3814. Verify PF-17 and TB-01 through TB-04 together.

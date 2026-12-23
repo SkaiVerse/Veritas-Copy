@@ -75,6 +75,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     public var textAlignment: NSTextAlignment
     public var horizontalInset: CGFloat = 6
     public var verticalInset: CGFloat = 4
+    public var onPasteFormula: (() -> Void)?
     public var onStartFormula: (() -> Void)?
     public var onBeginFirstEdit: (() -> Void)? = nil
     public var onCommit: (() -> Void)? = nil
@@ -91,6 +92,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         textAlignment: NSTextAlignment,
         horizontalInset: CGFloat = 6,
         verticalInset: CGFloat = 4,
+        onPasteFormula: (() -> Void)? = nil,
         onStartFormula: (() -> Void)? = nil,
         onBeginFirstEdit: (() -> Void)? = nil,
         onCommit: (() -> Void)? = nil,
@@ -106,6 +108,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         self.textAlignment = textAlignment
         self.horizontalInset = horizontalInset
         self.verticalInset = verticalInset
+        self.onPasteFormula = onPasteFormula
         self.onStartFormula = onStartFormula
         self.onBeginFirstEdit = onBeginFirstEdit
         self.onCommit = onCommit
@@ -119,6 +122,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     public func makeUIView(context: Context) -> TableCellUITextView {
         let tv = TableCellUITextView()
         tv.delegate = context.coordinator
+        tv.onPasteFormula = onPasteFormula
         tv.backgroundColor = .clear
         tv.textContainer.lineFragmentPadding = 0
         tv.showsVerticalScrollIndicator = false
@@ -146,6 +150,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 
     public func updateUIView(_ uiView: TableCellUITextView, context: Context) {
         context.coordinator.parent = self
+        uiView.onPasteFormula = onPasteFormula
         uiView.onNavCommand = { [weak coordinator = context.coordinator, weak uiView] action in
             guard let uiView else { return }
             coordinator?.handleNavigation(action, from: uiView)
@@ -422,8 +427,13 @@ public final class TableCellUITextView: UITextView {
     var activeKeyModifiers: UIKeyModifierFlags = []
     var isInsertingLiteralNewline = false
     fileprivate var isPastingText = false
+    fileprivate var onPasteFormula: (() -> Void)?
 
     public override func paste(_ sender: Any?) {
+        if VeritasTableRangeHelper.hasFormulaCopy, let onPasteFormula {
+            onPasteFormula()
+            return
+        }
         isPastingText = true
         defer { isPastingText = false }
         super.paste(sender)

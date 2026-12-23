@@ -25,6 +25,17 @@ private func tableNumber(_ text: String) -> Decimal? {
     return value
 }
 
+private func summaryNumber(_ value: TableValue) -> Decimal? {
+    switch value {
+    case .number(let n):
+        return Decimal(string: String(n), locale: Locale(identifier: "en_US_POSIX"))
+    case .text(let s):
+        return tableNumber(s.trimmingCharacters(in: .whitespacesAndNewlines))
+    default:
+        return nil
+    }
+}
+
 public struct TableSelectionSummary: Sendable {
     public let count: Int
     public let populated: Int
@@ -37,10 +48,13 @@ public struct TableSelectionSummary: Sendable {
     public var average: Decimal? { count == 0 ? nil : sum / Decimal(count) }
 
     public init(_ values: [String]) {
-        let trimmed = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        let numbers = trimmed.compactMap(tableNumber).sorted()
+        self.init(evaluated: values.map(TableValue.text))
+    }
+
+    public init(evaluated values: [TableValue]) {
+        let numbers = values.compactMap(summaryNumber).sorted()
         count = numbers.count
-        populated = values.filter { !$0.isEmpty }.count
+        populated = values.filter { $0 != .text("") }.count
         sum = numbers.reduce(Decimal.zero, +)
         product = numbers.isEmpty ? nil : numbers.reduce(Decimal(1), *)
         minimum = numbers.first
@@ -83,20 +97,25 @@ public extension VeritasTableObject {
             case .right: return cell.row == row && cell.col > column
             }
         }
-        return TableSelectionSummary(values.map(\.text))
+        let calculation = TableCalculation(self)
+        return TableSelectionSummary(evaluated: values.map { calculation.value(at: TableAddress($0.row, $0.col)) })
     }
 
     mutating func moveRow(from source: Int, to destination: Int) {
         guard !isLocked, (0..<rows).contains(source), (0..<rows).contains(destination) else { return }
-        for i in cells.indices {
-            cells[i].row = Self.movedIndex(cells[i].row, from: source, to: destination)
+        let positions = (0..<rows).map { Self.movedIndex($0, from: source, to: destination) }
+        remapFormulas(rows: true, edit: .reorder(positions))
+        for i in cells.indices where positions.indices.contains(cells[i].row) {
+            cells[i].row = positions[cells[i].row]
         }
     }
 
     mutating func moveColumn(from source: Int, to destination: Int) {
         guard !isLocked, (0..<columns).contains(source), (0..<columns).contains(destination) else { return }
-        for i in cells.indices {
-            cells[i].col = Self.movedIndex(cells[i].col, from: source, to: destination)
+        let positions = (0..<columns).map { Self.movedIndex($0, from: source, to: destination) }
+        remapFormulas(rows: false, edit: .reorder(positions))
+        for i in cells.indices where positions.indices.contains(cells[i].col) {
+            cells[i].col = positions[cells[i].col]
         }
     }
 
@@ -110,11 +129,12 @@ public extension VeritasTableObject {
     mutating func sortRows(byColumn column: Int, ascending: Bool, keepingFirstRow: Bool) {
         let first = keepingFirstRow ? 1 : 0
         guard !isLocked, rows > first + 1, (0..<columns).contains(column) else { return }
+        let calculation = TableCalculation(self)
         var keys = Array(repeating: "", count: rows)
         for cell in cells where cell.col == column && keys.indices.contains(cell.row) {
-            keys[cell.row] = cell.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            keys[cell.row] = calculation.display(cell).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let numbers = keys.map(tableNumber)
+        let numbers = keys.indices.map { summaryNumber(calculation.value(at: TableAddress($0, column))) }
         let order = (first..<rows).sorted { a, b in
             if keys[a].isEmpty != keys[b].isEmpty { return keys[b].isEmpty }
             switch (numbers[a], numbers[b]) {
@@ -132,6 +152,7 @@ public extension VeritasTableObject {
         }
         var positions = Array(0..<rows)
         for (offset, oldRow) in order.enumerated() { positions[oldRow] = first + offset }
+        remapFormulas(rows: true, edit: .reorder(positions))
         for i in cells.indices where positions.indices.contains(cells[i].row) {
             cells[i].row = positions[cells[i].row]
         }

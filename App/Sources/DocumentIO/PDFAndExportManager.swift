@@ -2099,6 +2099,7 @@ public enum PDFAndExportManager {
 
     private static func drawTables(_ tables: [VeritasTableObject], yShift: Double, invertColor: Bool, in cg: CGContext) {
         for table in tables {
+            let calculation = TableCalculation(table)
             let rows = max(1, table.rows)
             let cols = max(1, table.columns)
             let cellW = table.rect.width / Double(cols)
@@ -2129,7 +2130,8 @@ public enum PDFAndExportManager {
                         cg.fill(cellRect)
                     }
                     cg.stroke(cellRect)
-                    if !cell.text.isEmpty {
+                    let displayed = calculation.display(cell)
+                    if !displayed.isEmpty {
                         let baseFont = UIFont.systemFont(ofSize: CGFloat(cell.fontSize), weight: cell.isBold ? .bold : .regular)
                         var traits: UIFontDescriptor.SymbolicTraits = []
                         if cell.isBold { traits.insert(.traitBold) }
@@ -2152,7 +2154,7 @@ public enum PDFAndExportManager {
                         ]
                         if cell.isUnderline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
                         if cell.isStrikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-                        (cell.text as NSString).draw(in: cellRect.insetBy(dx: 5, dy: 4), withAttributes: attrs)
+                        (displayed as NSString).draw(in: cellRect.insetBy(dx: 5, dy: 4), withAttributes: attrs)
                     }
                 }
             }
@@ -2453,9 +2455,10 @@ public enum PDFAndExportManager {
         }
 
         for tbl in document.tables {
+            let calculation = TableCalculation(tbl)
             out.append(NSAttributedString(string: "\n\n"))
             for r in 0..<tbl.rows {
-                let rowStr = (0..<tbl.columns).map { tbl.cell(row: r, col: $0).text }.joined(separator: "\t|\t")
+                let rowStr = (0..<tbl.columns).map { calculation.value(at: TableAddress(r,$0)).display }.joined(separator: "\t|\t")
                 out.append(NSAttributedString(
                     string: rowStr + "\n",
                     attributes: [.font: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)]
@@ -2476,8 +2479,9 @@ public enum PDFAndExportManager {
         if !document.tables.isEmpty {
             md += "\n\n"
             for tbl in document.tables {
+                let calculation = TableCalculation(tbl)
                 for r in 0..<tbl.rows {
-                    let rowCells = (0..<tbl.columns).map { tbl.cell(row: r, col: $0).text.replacingOccurrences(of: "\n", with: " ") }
+                    let rowCells = (0..<tbl.columns).map { calculation.value(at: TableAddress(r,$0)).display.replacingOccurrences(of: "\n", with: " ") }
                     md += "| " + rowCells.joined(separator: " | ") + " |\n"
                     if r == 0 {
                         md += "| " + Array(repeating: "---", count: tbl.columns).joined(separator: " | ") + " |\n"
@@ -3489,10 +3493,11 @@ public enum PDFAndExportManager {
             .filter { contour == nil && $0.rect.intersects(regionRect) }
             .sorted { $0.rect.y < $1.rect.y }
         for table in intersectingTables {
+            let calculation = TableCalculation(table)
             var rowsText: [String] = []
             for r in 0..<max(1, table.rows) {
                 let rowCells = (0..<max(1, table.columns))
-                    .map { table.cell(row: r, col: $0).text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .map { calculation.value(at: TableAddress(r,$0)).display.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }
                 if !rowCells.isEmpty { rowsText.append(rowCells.joined(separator: " | ")) }
             }

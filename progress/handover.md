@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables 2C over cbe8f0d | TB-08 TB-09 TB-02 TB-03 TB-04
+
+Preserve record identity on move and sort, references on structural edits, external literal paste, search and export. Coordinate with BK-05 UN-07 UN-08 UN-09 UN-12 EL-08 PF-17 PF-23. Watch for stale cell writes, selection snapshots, locks and display/source confusion. Leave XLSX import and PencilKit unchanged. Roll back 2C, 2B and 2A in reverse order for a pre-formula writer, after backing up.
+Implemented reference edits, calculated sort and summary keys, relative Copy Formula, plain Copy Values, guarded paste, Find and protected Replace. PDF, RTF, Markdown and excerpt output use results. Typed indexing includes source and result. Editable archives continue through the document encoder. See [workflow and limits](craft-text-tables-review.md). No new dependencies in the app.
+
+An early test placed a total of 10 after 16 during an all-row ascending sort. Corrected the expected order to 4, 6, 10, 16 and verified the surviving reference set A1 and A4. A Swift initializer error while adding calculation budget accounting was corrected by moving evaluation into an instance method.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Linux Swift 6.1.2 Debug | TB-01 through TB-09 | python3 Regression/check.py, python3 Regression/table_tests.py, git diff --check 1a010c3, swiftc -frontend -parse on all changed Swift files | Passed | 7 harness tests, 210 registered cases, 16 isolated model XTests including four layout JSON round trips, changed dependencies, moves and relative copying. Application syntax only. |
+| Linux optimized | TB-05 TB-06 TB-07 TB-08 | swift test --package-path ../model -c release -j 4 | Passed | 16 isolated XTests. Same linked sources as Regression/table_tests.py with a persistent scratch build. |
+| Linux full package | TB-08 TB-09 | swift test --scratch-path /workspace/package-build --package-path Packages/VeritasKit -j 4 | Failed | CryptoKit and CoreGraphics unavailable. |
+| Apple | TB-01 through TB-09 PF-17 PF-23 EL-08 UN-07 UN-08 UN-09 UN-12 BK-05 | python3 Regression/check.py --full and iPad catalogue | Unverified | XcodeGen missing on Linux. Rerun on Mac, including TableEditorTests, hosted PencilKit suite and Release build. On device verify narrow panes, undo and redo, anchors, wrapping, actual clipboard, rotation, gestures, reader, backup and output in both orientations. |
+
 ### codex/craft-tables 2B over b5eea51 | TB-07 TB-05 TB-03
 
 Share pane-local formula editing across Text Notes, Pages, Single Page and Infinite. Keep ordinary cell input, keyboard navigation, undo, anchors and transforms. Check late writes after navigation and narrow pane focus. Undo via the existing table mutation callbacks. Revert this milestone after any dependents to remove the sheet.

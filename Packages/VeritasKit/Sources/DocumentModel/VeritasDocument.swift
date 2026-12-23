@@ -2016,8 +2016,10 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     }
 
     public mutating func insertRow(at index: Int, preserveHeightPerRow: Bool = true) {
+        guard !isLocked else { return }
         let oldRows = max(1, rows)
         let clamped = max(0, min(oldRows, index))
+        remapFormulas(rows: true, edit: .insert(clamped))
         let rowH = rect.height / Double(oldRows)
         for i in cells.indices where cells[i].row >= clamped {
             cells[i].row += 1
@@ -2036,8 +2038,10 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     }
 
     public mutating func insertColumn(at index: Int, preserveWidthPerCol: Bool = true) {
+        guard !isLocked else { return }
         let oldCols = max(1, columns)
         let clamped = max(0, min(oldCols, index))
+        remapFormulas(rows: false, edit: .insert(clamped))
         let colW = rect.width / Double(oldCols)
         for i in cells.indices where cells[i].col >= clamped {
             cells[i].col += 1
@@ -2052,7 +2056,9 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     }
 
     public mutating func removeRow(at index: Int) {
+        guard !isLocked else { return }
         guard rows > 1, index >= 0, index < rows else { return }
+        remapFormulas(rows: true, edit: .remove(index))
         let rowH = rect.height / Double(rows)
         cells.removeAll { $0.row == index }
         for i in cells.indices where cells[i].row > index {
@@ -2063,7 +2069,9 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     }
 
     public mutating func removeColumn(at index: Int) {
+        guard !isLocked else { return }
         guard columns > 1, index >= 0, index < columns else { return }
+        remapFormulas(rows: false, edit: .remove(index))
         let colW = rect.width / Double(columns)
         cells.removeAll { $0.col == index }
         for i in cells.indices where cells[i].col > index {

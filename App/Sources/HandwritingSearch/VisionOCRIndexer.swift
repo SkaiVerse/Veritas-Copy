@@ -723,7 +723,10 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
 
         for table in document.tables where effectivePageIdx(table.pageIndex) {
-            let joined = table.cells.map { $0.text }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
+            let calculation = TableCalculation(table)
+            let joined = table.cells.map { cell in
+                cell.isFormula == true ? cell.text + " " + calculation.display(cell) : cell.text
+            }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
             if !joined.isEmpty {
                 let nx = max(0.0, min(0.98, table.rect.x / pageW))
                 let ny = max(0.0, min(0.98, (table.rect.y - pageOriginY) / pageH))

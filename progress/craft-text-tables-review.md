@@ -2,7 +2,17 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
-## Implementation follow-up
+## Veritas Phase 2 on codex/craft-tables
+
+Enter `=` in an empty cell or open the badge and choose Insert Formula. Existing literal text is preserved until explicitly converted. The shared sheet shows the source, function hints, a result preview and reference highlights. Tap an address in the sheet or choose Select Range and drag across its grid. Return or Done commits. Escape or Cancel discards the draft. Remove the leading equals sign to store plain text. An invalid formula remains editable.
+
+Copy Values produces plain TSV. Copy Formula or Copy Formulas retains the original source and styling within this session. Select the destination and choose Paste Cells for relative references. An external paste is literal. Use Find to locate a source or result. Replace skips formula cells. Exports show values, while editable archives preserve the expression. XLSX formula recovery remains out of scope.
+
+This implementation uses the 13 numeric functions, directional ranges, constants and operators listed below. Numbers use Double arithmetic with 15 significant display digits. ROUND uses nearest with ties away from zero and accepts up to 15 places either side of zero. INT floors, MODE requires repeats, and directional variables exclude the current cell. The top row is only protected when selected during sorting. No persistent headers yet. These are Veritas decisions. The Craft evidence below remains historical.
+
+Formula limits include 4096 UTF-8 bytes, 512 tokens, 32 expression levels, 20,000 addresses per range and a 250,000 step and address budget per table. Very fragmented sorted ranges can become long expressions. Review #LIMIT! before continuing. See [TB-05 through TB-09](regression-tests.md) and the [handover](handover.md) for evidence and open Apple checks.
+
+## Phase 1 implementation follow-up
 
 The research below is the original baseline. The subsequent codex/craft-tables branch from bf08b05 adds [TB-01 through TB-04](regression-tests.md). Tap the selected cell or range badge to calculate, sort, move or reset formatting. Results are copied as values. Live formulas, persistent headers, number formats, column sizing, XLSX changes, Collections and block editing remain proposals. See [handover](handover.md) for verification.
 

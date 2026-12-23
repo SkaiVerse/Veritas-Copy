@@ -11,6 +11,8 @@ public struct TableCalculation: Sendable {
   private let columns: Int
   private var inputs = [TableAddress: Input]()
   private var results = [TableAddress: TableValue]()
+  private var costs = [TableAddress: Int]()
+  private var exhausted = false
   private var dependencies = [TableAddress: Set<TableAddress>]()
 
   public func value(at address: TableAddress) -> TableValue {
@@ -33,14 +35,27 @@ public struct TableCalculation: Sendable {
       let address = TableAddress(cell.row, cell.col)
       inputs[address] = Input(text: cell.text, formula: cell.isFormula == true)
     }
-    if let old = previous, old.id == id, old.rows == rows, old.columns == columns {
+    if let old = previous, !old.exhausted, old.id == id, old.rows == rows, old.columns == columns {
       reuseUnaffected(old)
     }
+    evaluate(table)
+  }
+
+  private mutating func evaluate(_ table: VeritasTableObject) {
     var programs = [TableAddress: [FormulaStep]]()
     var budget = 250_000
     for cell in table.cells where cell.isFormula == true {
       let origin = TableAddress(cell.row, cell.col)
-      guard results[origin] == nil else { continue }
+      // Charge cached programs too so a warm grid cannot exceed the cold export budget.
+      if results[origin] != nil {
+        budget -= costs[origin] ?? 0
+        if budget < 0 {
+          self = TableCalculation(table)
+          return
+        }
+        continue
+      }
+      let before = budget
       do {
         guard budget > 0 else { throw TableFormulaError.limit }
         var parser = try FormulaParser(cell.text)
@@ -56,6 +71,8 @@ public struct TableCalculation: Sendable {
         dependencies[origin] = refs
         programs[origin] = steps
       } catch { results[origin] = .error(error as? TableFormulaError ?? .syntax) }
+      costs[origin] = before - budget
+      if budget <= 0 { exhausted = true }
     }
     // Iterative postorder traversal. Deep chains never recurse on the UI or worker stack.
     for root in programs.keys where results[root] == nil {
@@ -96,6 +113,7 @@ public struct TableCalculation: Sendable {
     }
     for (address, result) in old.results where !dirty.contains(address) {
       results[address] = result
+      costs[address] = old.costs[address]
       dependencies[address] = old.dependencies[address]
     }
   }

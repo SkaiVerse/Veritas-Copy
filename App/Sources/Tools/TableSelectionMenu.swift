@@ -16,7 +16,8 @@ struct TableSelectionMenu: View {
             Button {
                 summaryTitle = range.displayBadge
                 let values = table.cells.filter { range.contains(row: $0.row, col: $0.col) }
-                summary = TableSelectionSummary(values.map(\.text))
+                let calculation = TableCalculation(table)
+                summary = TableSelectionSummary(evaluated: values.map { calculation.value(at: TableAddress($0.row, $0.col)) })
             } label: {
                 Label("Calculate Selection", systemImage: "sum")
             }
@@ -36,6 +37,20 @@ struct TableSelectionMenu: View {
                     if col + 1 < table.columns { directionButton("Right", .right) }
                 }
                 .disabled(table.rows == 1 && table.columns == 1)
+            }
+            Section {
+                Button("Copy Values") {
+                    _ = VeritasTableRangeHelper.copyTSV(from: table, range: range)
+                }
+                Button(range.cellCount == 1 ? "Copy Formula" : "Copy Formulas") {
+                    _ = VeritasTableRangeHelper.copyTSV(from: table, range: range, formulas: true)
+                }
+                .disabled(!table.cells.contains { $0.isFormula == true && range.contains(row: $0.row, col: $0.col) })
+                if !table.isLocked {
+                    Button("Paste Cells") {
+                        change { VeritasTableRangeHelper.pasteClipboard(into: &$0, startingAt: range) }
+                    }
+                }
             }
             if !table.isLocked && range.cellCount > 0 {
                 if range.colRange.count == 1 && table.rows > 1 {

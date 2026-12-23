@@ -612,7 +612,9 @@ public struct TextDocumentEditorView: View {
         }
         .modifier(TableFormulaHost(document: $document, editing: $editingTableCell,
                                    draft: $formulaDraft, calculations: $formulaResults,
-                                   accent: palette.accentBlue) { id, updated in
+                                   accent: palette.accentBlue, onCalculated: {
+            if !searchQuery.isEmpty { refreshSearchMatches() }
+        }) { id, updated in
             editingTableCell = nil
             modifyTable(id: id) { $0.updateCell(updated) }
         })
@@ -1468,7 +1470,13 @@ public struct TextDocumentEditorView: View {
             let cellHeight = gridHeight / CGFloat(max(1, table.rows))
             let topY = displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored)
             for cell in table.cells {
-                for range in searchRanges(in: cell.text, query: q) {
+                let sourceHits = searchRanges(in: cell.text, query: q)
+                var hits: [NSRange?] = sourceHits.map { $0 }
+                // A derived match is a navigation target, never a source offset.
+                if cell.isFormula == true, sourceHits.isEmpty,
+                   let result = formulaResults[table.id]?.display(cell),
+                   !searchRanges(in: result, query: q).isEmpty { hits.append(nil) }
+                for range in hits {
                     let y = topY + headerHeight + (CGFloat(cell.row) + 0.5) * cellHeight
                     matches.append(TextDocSearchMatch(
                         kind: .tableCell,
@@ -1571,6 +1579,8 @@ public struct TextDocumentEditorView: View {
             dispatchSearch(.replaceBody(match.bodyIndex, replaceQuery))
         } else if let tableID = match.tableID, let cellRange = match.cellRange {
             replaceTableOccurrence(tableID: tableID, row: match.row, col: match.col, range: cellRange, replacement: replaceQuery)
+        } else {
+            showToast("Edit the formula to change this result")
         }
     }
 
@@ -1587,6 +1597,11 @@ public struct TextDocumentEditorView: View {
     private func replaceTableOccurrence(tableID: UUID, row: Int, col: Int, range: NSRange, replacement: String) {
         guard let tableIndex = document.tables.firstIndex(where: { $0.id == tableID }),
               let cellIndex = document.tables[tableIndex].cells.firstIndex(where: { $0.row == row && $0.col == col }) else { return }
+        guard !document.tables[tableIndex].isLocked,
+              document.tables[tableIndex].cells[cellIndex].isFormula != true else {
+            showToast("Locked cells and formulas are protected from Replace")
+            return
+        }
         let ns = document.tables[tableIndex].cells[cellIndex].text as NSString
         let location = max(0, min(range.location, ns.length))
         let length = max(0, min(range.length, ns.length - location))
@@ -1603,8 +1618,9 @@ public struct TextDocumentEditorView: View {
         guard !q.isEmpty,
               let regex = try? NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for: q), options: .caseInsensitive) else { return }
         var updates: [(table: Int, cell: Int, text: String)] = []
-        for tableIndex in document.tables.indices {
+        for tableIndex in document.tables.indices where !document.tables[tableIndex].isLocked {
             for cellIndex in document.tables[tableIndex].cells.indices {
+                guard document.tables[tableIndex].cells[cellIndex].isFormula != true else { continue }
                 let text = document.tables[tableIndex].cells[cellIndex].text
                 guard !text.isEmpty else { continue }
                 let ns = text as NSString
@@ -2459,6 +2475,16 @@ public struct TextDocumentEditorView: View {
         .zIndex(isSel ? 31 : 14)
     }
 
+    private func pasteCells(_ table: VeritasTableObject, range: VeritasTableCellRange) {
+        guard let current = document.tables.first(where: { $0.id == table.id }),
+              current == table, !current.isLocked else { return }
+        var updated = current
+        VeritasTableRangeHelper.pasteClipboard(into: &updated, startingAt: range)
+        guard updated != current else { return }
+        editingTableCell = nil
+        modifyTable(id: table.id) { $0.cells = updated.cells }
+    }
+
     private func selectionCommands(_ table: VeritasTableObject, range: VeritasTableCellRange) -> some View {
         TableSelectionMenu(table: table, range: range, startFormula: { cell in
             formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
@@ -2754,9 +2780,7 @@ public struct TextDocumentEditorView: View {
             }
 
             Button {
-                if let str = UIPasteboard.general.string, !str.isEmpty {
-                    modifyTable(id: tableID) { _ = VeritasTableRangeHelper.pasteTSV(str, into: &$0, startingAt: range) }
-                }
+                pasteCells(table, range: range)
             } label: {
                 Image(systemName: "doc.on.clipboard")
                     .font(.system(size: 14, weight: .semibold))
@@ -2843,7 +2867,7 @@ public struct TextDocumentEditorView: View {
                             // A departing editor must not overwrite the new occupant after a row move.
                             guard let live = document.tables.first(where: { $0.id == table.id })?.cells.first(where: {
                                 $0.row == row && $0.col == col
-                            }), live.id == cell.id else { return cell.text }
+                            }), live.id == cell.id, live.isFormula != true else { return cell.text }
                             return live.text
                         },
                         set: { newVal in
@@ -2851,7 +2875,8 @@ public struct TextDocumentEditorView: View {
                             var updated = document.tables[idx].cells.first {
                                 $0.row == row && $0.col == col
                             } ?? cell
-                            guard updated.id == cell.id, updated.isFormula != true, !document.tables[idx].isLocked else { return }
+                            guard editingTableCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
+                                  updated.id == cell.id, updated.isFormula != true, !document.tables[idx].isLocked else { return }
                             updated.text = newVal
                             document.tables[idx].updateCell(updated)
                             document.modifiedAt = Date()
@@ -2867,6 +2892,9 @@ public struct TextDocumentEditorView: View {
                     textAlignment: nsAlign,
                     horizontalInset: 6,
                     verticalInset: 5,
+                    onPasteFormula: {
+                        pasteCells(table, range: VeritasTableCellRange(tableID: table.id, anchorRow: row, anchorCol: col))
+                    },
                     onStartFormula: {
                         formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
                     },

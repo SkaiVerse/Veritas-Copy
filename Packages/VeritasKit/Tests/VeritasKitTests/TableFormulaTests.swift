@@ -85,7 +85,7 @@ final class TableFormulaTests: XCTestCase {
   }
 
   func testDraftIsolationAndStaleEdits() {
-    let table = grid([["12",""],["18",""]])
+    let table = grid([["12", ""], ["18", ""]])
     var doc = VeritasDocument(tables: [table])
     let draft = TableFormulaDraft(documentID: doc.id, table: table, cell: table.cells[1])
     let edited = draft.editedCell("=A1")
@@ -100,5 +100,102 @@ final class TableFormulaTests: XCTestCase {
     doc.tables[0].isLocked = false
     doc.tables[0].moveRow(from: 0, to: 1)
     XCTAssertFalse(draft.matches(doc))
+  }
+}
+
+extension TableFormulaTests {
+  func testStructuralReferencesAndDeletion() {
+    var t = grid([["2", "=A1*2"], ["8", "=A2*2"], ["3", "=A3*2"], ["", "=SUM(A1:A2)"]])
+    let originalID = t.cells[1].id
+    t.sortRows(byColumn: 1, ascending: true, keepingFirstRow: false)
+    XCTAssertEqual(t.cell(row: 0, col: 1).id, originalID)
+    XCTAssertEqual(t.cell(row: 1, col: 1).text, "=A2*2")
+    // All rows participate, including the total. The two original operands now occupy rows 1 and 4.
+    XCTAssertEqual(t.cell(row: 2, col: 1).text, "=SUM(A1:A1,A4:A4)")
+    let sorted = TableCalculation(t)
+    XCTAssertEqual(
+      (0..<4).map { sorted.value(at: TableAddress($0, 1)) },
+      [.number(4), .number(6), .number(10), .number(16)])
+    XCTAssertEqual(t.summary(fromRow: 3, column: 1, toward: .above).sum, 20)
+    t.moveColumn(from: 0, to: 1)
+    XCTAssertEqual(t.cell(row: 1, col: 0).text, "=B2*2")
+    t.moveRow(from: 0, to: 2)
+    XCTAssertEqual(t.cell(row: 2, col: 0).id, originalID)
+    XCTAssertEqual(t.cell(row: 2, col: 0).text, "=B3*2")
+    t.removeColumn(at: 1)
+    XCTAssertEqual(TableCalculation(t).value(at: TableAddress(2, 0)), .error(.reference))
+  }
+
+  func testRangeGrowthShrinkAndDirectionalRecalculation() {
+    var t = grid([["2", "=SUM(A1:A2)"], ["8", "=SUM(LEFT)"], ["=SUM(ABOVE)", "=A2"]])
+    t.insertRow(at: 1)
+    XCTAssertEqual(t.cell(row: 0, col: 1).text, "=SUM(A1:A3)")
+    var cell = t.cell(row: 1, col: 0)
+    cell.text = "5"
+    t.updateCell(cell)
+    XCTAssertEqual(TableCalculation(t).value(at: TableAddress(0, 1)), .number(15))
+    t.removeRow(at: 0)
+    XCTAssertEqual(TableCalculation(t).value(at: TableAddress(2, 0)), .number(13))
+    t.insertColumn(at: 0)
+    XCTAssertEqual(t.cell(row: 2, col: 2).text, "=B2")
+    t.removeRow(at: 1)
+    XCTAssertEqual(t.cell(row: 1, col: 2).text, "=#REF!")
+    XCTAssertEqual(t.cell(row: 1, col: 1).text, "=SUM(ABOVE)")
+    var shrink = grid([["1", "=SUM(A1:A3)"], ["2", ""], ["3", ""]])
+    shrink.removeRow(at: 2)
+    XCTAssertEqual(shrink.cells[1].text, "=SUM(A1:A2)")
+  }
+
+  func testCopyOffsetsAndPreservesDestinationIdentity() {
+    var t = grid([["2", "=SUM(A1:A1)+LN2()&\"A1\""], ["8", ""], ["3", ""]])
+    let copied = TableCellCopy([t.cells[1]], origin: TableAddress(0, 1))
+    let target = t.cells[3].id
+    XCTAssertTrue(copied.paste(into: &t, at: TableAddress(1, 1)))
+    XCTAssertEqual(t.cells[3].text, "=SUM(A2:A2)+LN2()&\"A1\"")
+    XCTAssertEqual(t.cells[3].id, target)
+    XCTAssertTrue(copied.paste(into: &t, at: TableAddress(2, 0)))
+    XCTAssertEqual(TableCalculation(t).value(at: TableAddress(2, 0)), .error(.reference))
+    t.isLocked = true
+    let locked = t
+    XCTAssertFalse(copied.paste(into: &t, at: TableAddress(2, 1)))
+    t.removeRow(at: 1)
+    t.insertColumn(at: 0)
+    XCTAssertEqual(t, locked)
+  }
+}
+
+extension TableFormulaTests {
+  func testDocumentRoundTripAllLayouts() throws {
+    var t = grid([["12", "=A1/3"], ["", "=B1*3"]])
+    t.textWrapMode = .wrapSquare
+    t.rotation = 0.25
+    t.anchorCharIndex = 3
+    t.placement = .anchored
+    for mode in CanvasLayoutMode.allCases {
+      let doc = VeritasDocument(layoutMode: mode, tables: [t])
+      let restored = try JSONDecoder().decode(VeritasDocument.self, from: JSONEncoder().encode(doc))
+      XCTAssertEqual(restored.tables, [t])
+      XCTAssertEqual(
+        TableCalculation(restored.tables[0]).value(at: TableAddress(1, 1)), .number(12))
+    }
+  }
+
+  func testChangedDependenciesAndQuotedSource() {
+    var t = grid([["1", "2", "=A1", "=C1+1"], ["", "", "=1/3", "=C2*3"]])
+    var old = TableCalculation(t)
+    XCTAssertEqual(old.value(at: TableAddress(1, 3)).display, "1")
+    for (index, text) in [(2, "=B1"), (0, "4"), (1, "9"), (2, "=A1"), (0, "8")] {
+      t.cells[index].text = text
+      let warm = TableCalculation(t, previous: old)
+      let cold = TableCalculation(t)
+      for cell in t.cells { XCTAssertEqual(warm.display(cell), cold.display(cell)) }
+      old = warm
+    }
+    t.cells[2].text = "=\"A1\"&A1&\"B1\""
+    t.cells[4].text = "=C1"
+    t.moveColumn(from: 0, to: 3)
+    XCTAssertEqual(t.cells[2].text, "=\"A1\"&D1&\"B1\"")
+    XCTAssertEqual(t.cells[4].text, "=C1")
+    XCTAssertNil(t.cells[4].isFormula)
   }
 }

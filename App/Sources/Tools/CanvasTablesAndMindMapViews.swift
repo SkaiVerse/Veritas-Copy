@@ -162,25 +162,58 @@ public struct VeritasTableCellRange: Equatable, Hashable, Sendable {
 }
 
 public enum VeritasTableRangeHelper {
-    public static func copyTSV(from table: VeritasTableObject, range rawRange: VeritasTableCellRange) -> String {
+    // Only an explicit in-app formula copy carries intent. Never trust a prefix or
+    // an external pasteboard type to enable evaluation.
+    @MainActor private static var localCopy: (change: Int, payload: TableCellCopy)?
+
+    @MainActor
+    public static func copyTSV(from table: VeritasTableObject, range rawRange: VeritasTableCellRange,
+                               formulas: Bool = false) -> String {
+        let calculation = TableCalculation(table)
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         var lines: [String] = []
         for r in range.rowRange {
             let rowVals = range.colRange.map { c -> String in
                 guard range.contains(row: r, col: c) else { return "" }
-                return table.cell(row: r, col: c).text
+                let text = formulas ? table.cell(row: r, col: c).text : calculation.value(at: TableAddress(r,c)).display
+                return text
                     .replacingOccurrences(of: "\t", with: " ")
                     .replacingOccurrences(of: "\n", with: " ")
             }
             lines.append(rowVals.joined(separator: "\t"))
         }
         let tsv = lines.joined(separator: "\n")
-        UIPasteboard.general.string = tsv
+        let board = UIPasteboard.general
+        board.string = tsv
+        localCopy = nil
+        if formulas {
+            let selected = table.cells.filter { range.contains(row: $0.row, col: $0.col) }
+            let origin = TableAddress(range.rowRange.lowerBound,range.colRange.lowerBound)
+            localCopy = (board.changeCount, TableCellCopy(selected, origin: origin))
+        }
         return tsv
+    }
+
+    @MainActor static var hasFormulaCopy: Bool {
+        localCopy?.change == UIPasteboard.general.changeCount
+    }
+
+    @MainActor
+    public static func pasteClipboard(into table: inout VeritasTableObject, startingAt range: VeritasTableCellRange) {
+        guard !table.isLocked else { return }
+        let board = UIPasteboard.general
+        if let copy = localCopy, board.changeCount == copy.change {
+            let destination = TableAddress(range.rowRange.lowerBound,range.colRange.lowerBound)
+            copy.payload.paste(into: &table, at: destination)
+        } else if let text = board.string {
+            localCopy = nil
+            pasteTSV(text, into: &table, startingAt: range)
+        }
     }
 
     @discardableResult
     public static func pasteTSV(_ rawTSV: String, into table: inout VeritasTableObject, startingAt rawRange: VeritasTableCellRange) -> Bool {
+        guard !table.isLocked else { return false }
         let normalized = rawTSV
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -201,6 +234,7 @@ public enum VeritasTableRangeHelper {
                 let c = startC + dc
                 guard c < table.columns else { break }
                 var cell = table.cell(row: r, col: c)
+                cell.isFormula = nil
                 cell.text = val
                 table.updateCell(cell)
                 didModify = true
@@ -210,6 +244,7 @@ public enum VeritasTableRangeHelper {
     }
 
     public static func applyFill(_ color: ColorRGBA?, to table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
+        guard !table.isLocked else { return }
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         for coord in range.resolvedCells {
             var cell = table.cell(row: coord.row, col: coord.col)
@@ -219,6 +254,7 @@ public enum VeritasTableRangeHelper {
     }
 
     public static func toggleBold(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
+        guard !table.isLocked else { return }
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         let coords = range.resolvedCells
         let allBold = !coords.isEmpty && coords.allSatisfy { table.cell(row: $0.row, col: $0.col).isBold }
@@ -231,6 +267,7 @@ public enum VeritasTableRangeHelper {
     }
 
     public static func cycleAlignment(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
+        guard !table.isLocked else { return }
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         let coords = range.resolvedCells.sorted()
         guard let first = coords.first else { return }
@@ -244,9 +281,11 @@ public enum VeritasTableRangeHelper {
     }
 
     public static func clearCells(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
+        guard !table.isLocked else { return }
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         for coord in range.resolvedCells {
             var cell = table.cell(row: coord.row, col: coord.col)
+            cell.isFormula = nil
             cell.text = ""
             table.updateCell(cell)
         }
@@ -254,6 +293,7 @@ public enum VeritasTableRangeHelper {
 
     @discardableResult
     public static func deleteSelectedRows(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) -> Bool {
+        guard !table.isLocked else { return false }
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         let rowsToDelete = range.selectedRows
         guard table.rows > 1, !rowsToDelete.isEmpty, rowsToDelete.count < table.rows else { return false }
@@ -265,6 +305,7 @@ public enum VeritasTableRangeHelper {
 
     @discardableResult
     public static func deleteSelectedColumns(in table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) -> Bool {
+        guard !table.isLocked else { return false }
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
         let colsToDelete = range.selectedColumns
         guard table.columns > 1, !colsToDelete.isEmpty, colsToDelete.count < table.columns else { return false }
@@ -892,7 +933,7 @@ public struct VeritasTableOverlayLayer: View {
                             // A departing editor must not overwrite the new occupant after a row move.
                             guard let live = document.tables.first(where: { $0.id == table.id })?.cells.first(where: {
                                 $0.row == row && $0.col == col
-                            }), live.id == cell.id else { return cell.text }
+                            }), live.id == cell.id, live.isFormula != true else { return cell.text }
                             return live.text
                         },
                         set: { newVal in
@@ -900,7 +941,8 @@ public struct VeritasTableOverlayLayer: View {
                                 var updated = document.tables[idx].cells.first {
                                     $0.row == row && $0.col == col
                                 } ?? cell
-                                guard updated.id == cell.id, updated.isFormula != true, !document.tables[idx].isLocked else { return }
+                                guard editingCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
+                                      updated.id == cell.id, updated.isFormula != true, !document.tables[idx].isLocked else { return }
                                 updated.text = newVal
                                 document.tables[idx].updateCell(updated)
                                 document.modifiedAt = Date()
@@ -917,6 +959,9 @@ public struct VeritasTableOverlayLayer: View {
                     textAlignment: nsAlign,
                     horizontalInset: 6 * viewport.zoom,
                     verticalInset: 4 * viewport.zoom,
+                    onPasteFormula: {
+                        pasteCells(table, range: VeritasTableCellRange(tableID: table.id, anchorRow: row, anchorCol: col))
+                    },
                     onStartFormula: {
                         formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
                     },
@@ -1236,9 +1281,7 @@ public struct VeritasTableOverlayLayer: View {
             }
 
             Button {
-                if let str = UIPasteboard.general.string, !str.isEmpty {
-                    mutateTable(tableID: tableID) { _ = VeritasTableRangeHelper.pasteTSV(str, into: &$0, startingAt: range) }
-                }
+                pasteCells(table, range: range)
             } label: {
                 Image(systemName: "doc.on.clipboard")
                     .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
@@ -1300,6 +1343,16 @@ public struct VeritasTableOverlayLayer: View {
         .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
         .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
         .fixedSize()
+    }
+
+    private func pasteCells(_ table: VeritasTableObject, range: VeritasTableCellRange) {
+        guard let current = document.tables.first(where: { $0.id == table.id }),
+              current == table, !current.isLocked else { return }
+        var updated = current
+        VeritasTableRangeHelper.pasteClipboard(into: &updated, startingAt: range)
+        guard updated != current else { return }
+        editingCell = nil
+        mutateTable(tableID: table.id, clampGeometry: false) { $0.cells = updated.cells }
     }
 
     private func selectionCommands(_ table: VeritasTableObject, range: VeritasTableCellRange) -> some View {
@@ -1462,7 +1515,10 @@ public struct VeritasTableOverlayLayer: View {
             }
 
             Button {
-                mutateCell(tableID: tableID, row: row, col: col) { $0.text = "" }
+                mutateCell(tableID: tableID, row: row, col: col) {
+                    $0.text = ""
+                    $0.isFormula = nil
+                }
             } label: {
                 Image(systemName: "eraser")
                     .font(VeritasFloatingPillMetrics.iconFont)

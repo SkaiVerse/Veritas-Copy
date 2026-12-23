@@ -1,5 +1,7 @@
 # Veritas decisions
 
+For TB-08, references follow the same permutation as existing cell IDs. An insertion inside a range expands it. Removal shrinks a range or emits #REF! for a lost target. A sort can split an aggregate into comma-separated rectangles. Directions follow the new position. Explicit Copy Formula keeps relative offsets and styles in this app session until the pasteboard changes. Generic copy produces values. External TSV cannot turn on formula intent. Replace skips formulas and locked cells.
+
 Phase 2 supersedes the snapshot-only scope. Keep the selection summary. Evaluate explicit formulas only, using bounded local expressions, Double arithmetic and 15 significant digits for display. Directions exclude the origin. Veritas uses floor for INT and returns a value error for MODE without repeats. These are product choices, not verified device parity.
 
 The Craft branch starts with bounded size shortcuts and shared table actions. Calculations are read-only snapshots. Preserve literal cell text including leading equals signs. Keeping the first row fixed is a per-sort choice. Directional calculations include every cell to that edge except the origin.
