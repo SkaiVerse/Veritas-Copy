@@ -5556,7 +5556,7 @@ extension VeritasCanvasPaneView {
         let activePinSet = Set(lassoSelectedPinIDs)
         let activeTableSet = Set(lassoSelectedTableIDs)
         var rects: [RectD] = []
-        rects.append(contentsOf: document.strokes.filter { activeStrokeSet.contains($0.id) }.map(\.bounds))
+        rects.append(contentsOf: document.strokes.filter { activeStrokeSet.contains($0.id) }.map(CanvasInkGeometry.visibleBounds))
         rects.append(contentsOf: document.shapes.filter { activeShapeSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
         rects.append(contentsOf: document.textBoxes.filter { activeBoxSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
         rects.append(contentsOf: document.images.filter { activeImgSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })
@@ -5907,7 +5907,7 @@ extension VeritasCanvasPaneView {
         let tbSet = Set(lassoSelectedTextBoxIDs)
         let imSet = Set(lassoSelectedImageIDs)
         let tpSet = Set(lassoSelectedTapeIDs)
-        rects.append(contentsOf: doc.strokes.filter { sSet.contains($0.id) }.map(\.bounds))
+        rects.append(contentsOf: doc.strokes.filter { sSet.contains($0.id) }.map(CanvasInkGeometry.visibleBounds))
         rects.append(contentsOf: doc.shapes.filter { shSet.contains($0.id) }.map { CanvasSelectionTransforms.tightBoundingRect(for: $0) })
         rects.append(contentsOf: doc.textBoxes.filter { tbSet.contains($0.id) }.map { effectiveTextHitRect(for: $0) })
         rects.append(contentsOf: doc.images.filter { imSet.contains($0.id) }.map { $0.rect.rotatedBounds(by: $0.rotation) })

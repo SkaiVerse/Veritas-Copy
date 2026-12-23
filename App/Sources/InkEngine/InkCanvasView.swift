@@ -677,7 +677,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         archSample = (point, CACurrentMediaTime(), bounds.size)
     }
 
-    // Keep contact coordinates separate from hover. Reject a first sample
+    // Keep contact coordinates separate from hover. Reject repeated samples
     // that replays the origin of a completed drag. A tap, closed
     // lasso or genuine return to the origin must still be able to hover.
     struct PencilCursorContact {
@@ -689,13 +689,18 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             last = point
         }
 
-        mutating func accepts(_ point: CGPoint, scale: CGFloat) -> Bool {
+        func replaysOrigin(_ point: CGPoint, scale: CGFloat) -> Bool {
             func pixel(_ value: CGPoint) -> CGPoint {
                 CGPoint(x: (value.x * scale).rounded(), y: (value.y * scale).rounded())
             }
-            defer { self = PencilCursorContact() }
-            guard let start, let last else { return true }
-            return pixel(last) == pixel(start) || pixel(point) != pixel(start)
+            guard let start, let last else { return false }
+            return pixel(last) != pixel(start) && pixel(point) == pixel(start)
+        }
+
+        mutating func accepts(_ point: CGPoint, scale: CGFloat) -> Bool {
+            if replaysOrigin(point, scale: scale) { return false }
+            self = PencilCursorContact()
+            return true
         }
     }
     private var cursorContact = PencilCursorContact()
@@ -741,6 +746,13 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     // Let the pane own a selection contact before PKCanvasView starts ink.
     // Its existing pinch, pan and history recognizers stay on the touch path.
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // Gate stale hover before it reaches PencilKit's own cursor. The
+        // pane recognizer alone only controls the lasso and Arch position.
+        if event?.type == .hover, activeTool == .eraser, nativeSurface is NativeNoteCanvas,
+           bounds.contains(point), !isHidden, isUserInteractionEnabled,
+           (!settings.applePencilHoverEnabled || cursorContact.replaysOrigin(point, scale: max(1, traitCollection.displayScale))) {
+            return self
+        }
         let target = super.hitTest(point, with: event)
         if target != nil && event?.type == .touches && selectionContains(point) { return self }
         return target
@@ -2591,7 +2603,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
             if tracksContact {
                 guard cursorContact.accepts(point, scale: max(1, traitCollection.displayScale)) else {
-                    AppLogManager.shared.log(.info, category: "CANVAS", "Ignored drag-origin hover tool=\(activeTool.rawValue)")
+                    resetPencilHover()
                     return
                 }
                 rememberArchPoint(point)
@@ -2628,7 +2640,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     hoverPreviewLayer.isHidden = true
                     return
                 }
-                let pt = gesture.location(in: self)
+                guard let pt = lastHoverLocation else { return }
                 if activePencilTouch != nil {
                     cancelDelayedHoverPreviewReveal()
                     hoverPreviewLayer.isHidden = true

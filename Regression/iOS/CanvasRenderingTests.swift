@@ -91,6 +91,8 @@ final class CanvasRenderingTests: XCTestCase {
         contact.record(start, began: true)
         contact.record(finish, began: false)
         XCTAssertFalse(contact.accepts(CGPoint(x: 64.1, y: 128.1), scale: 2))
+        XCTAssertTrue(contact.replaysOrigin(start, scale: 2))
+        XCTAssertFalse(contact.accepts(start, scale: 2))
         XCTAssertTrue(contact.accepts(finish, scale: 2))
         XCTAssertTrue(contact.accepts(start, scale: 2))
         contact.record(start, began: true)

@@ -223,6 +223,21 @@ enum CanvasInkGeometry {
         RectD(x: r.minX, y: r.minY, width: r.width, height: r.height)
     }
 
+    // Also handle documents saved before single-island cuts clipped their
+    // selection geometry. Map the mask through all subsequent lasso edits.
+    static func visibleBounds(_ ink: InkStroke) -> RectD {
+        guard let payload = ink.nativeInk, payload.snapID == nil,
+              let placement = NativeInkPlacement(payload, segments: ink.segments),
+              let path = (try? PKDrawing(data: payload.data))?.strokes.first,
+              let mask = path.mask else { return ink.bounds }
+        var transform = path.transform.concatenating(CGAffineTransform(a: placement.a,
+            b: placement.b, c: placement.c, d: placement.d, tx: placement.tx, ty: placement.ty))
+        guard let visible = mask.cgPath.copy(using: &transform) else { return ink.bounds }
+        let b = ink.bounds
+        let box = visible.boundingBoxOfPath.intersection(CGRect(x: b.x, y: b.y, width: b.width, height: b.height))
+        return box.isEmpty || box.isInfinite ? b : rect(box)
+    }
+
     static func hasVisibleCoverage(_ stroke: PKStroke, in bounds: CGRect) -> Bool {
         guard !bounds.isEmpty, !bounds.isInfinite, bounds.width > 0.05, bounds.height > 0.05 else { return false }
         let scale = min(2.0, 256.0 / max(bounds.width, bounds.height))
@@ -305,20 +320,22 @@ enum CanvasInkGeometry {
             var docTransform = transform
             let docIsland = island.copy(using: &docTransform)
             let pieceSegments: [CubicInkSegment]
-            if hasMultiple || original.segments.isEmpty, let docIsland {
+            if let docIsland, hasMultiple || original.segments.isEmpty ||
+                !centerline.lineSubtracting(docIsland, using: .winding).isEmpty {
                 let clipped = clippedSegments(of: original, centerline: centerline, to: docIsland, width: width)
                 if clipped.isEmpty {
                     guard hasVisibleCoverage(pieceStroke, in: rBounds) else { continue }
-                    let a = Vec2(Double(rBounds.minX), Double(rBounds.midY))
-                    let b = Vec2(Double(rBounds.maxX), Double(rBounds.midY))
+                    let edge = rBounds.intersection(docIsland.boundingBoxOfPath)
+                    guard !edge.isEmpty else { continue }
+                    let a = Vec2(Double(edge.minX), Double(edge.midY))
+                    let b = Vec2(Double(edge.maxX), Double(edge.midY))
                     let end = a == b ? Vec2(a.x + 0.1, a.y) : b
                     pieceSegments = [CubicInkSegment(p0: a, cp1: a, cp2: end, p1: end, width0: width, width1: width)]
                 } else {
                     pieceSegments = clipped
                 }
             } else {
-                // Single island: preserve exact cubic segments so gentle nibbles
-                // never flatten curves or alter non-split stroke geometry.
+                // A shallow edge nibble left the entire centerline intact.
                 pieceSegments = original.segments
             }
             let data = PKDrawing(strokes: [pieceStroke]).dataRepresentation()

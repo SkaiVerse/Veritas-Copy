@@ -364,7 +364,7 @@ public enum CanvasSelectionTransforms {
         refs.reserveCapacity(selection.count)
         if !selection.strokes.isEmpty {
             for s in doc.strokes where selection.strokes.contains(s.id) {
-                refs.append(SelectionElementRef(kind: .stroke, id: s.id, rect: s.bounds, groupID: s.groupID))
+                refs.append(SelectionElementRef(kind: .stroke, id: s.id, rect: CanvasInkGeometry.visibleBounds(s), groupID: s.groupID))
             }
         }
         if !selection.shapes.isEmpty {

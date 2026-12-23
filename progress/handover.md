@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas · Build 203 follow-up · 4 of 6, fragment bounds and hover · LS-02 CH-01 CH-02 AR-01 ER-05 PF-15
+
+Build 203 retained the uncut centerline for a single mask and let PencilKit receive stale hover before the pane filter. Clip any centerline that exits a surviving island. Apply the transformed mask when measuring old selections. Gate repeated origin replays in the native hit path and lasso recognizer until a different location arrives. Validate a real return to the exact start, taps, closed loops, cancellation, tilt, Arch and lasso in both panes. Device delivery of hover hit tests is unverified.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, local phase over 50d91d2 | LS-02 CH-01 CH-02 AR-01 ER-05 PF-15 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD and ast-grep Swift parse | Passed | Portable checks and syntax only. Revert this commit in reverse phase order for rollback. |
+| Apple and iPad | LS-02 CH-01 CH-02 AR-01 ER-05 PF-15 | D:/Softwares/Python/python.exe Regression/check.py --full and PF-15 comparison in both panes | Unverified | Swift, Xcode, simulator and iPad unavailable. Run full catalogue on hardware including both orientations before release. |
+
 ### PencilKit-Native-Canvas · Build 203 follow-up · 3 of 6, native holds and Chain · SH-01 SH-05 CH-01 CH-08 LS-01 PF-15
 
 Build 203 saved holds as plain strokes. Observe the existing PencilKit detection callback without changing its animation. Optional snapID and component count survive save/reopen on new ink. Tap selects ink, multi-path holds select together, an intact closed selection exposes Chain. Chain or second tap for text materializes an editable shape with its ID, brush style and undo snapshot. Cut payloads lack snap identity. Earlier notes without metadata are not inferred. Verify on-device callback timing, grain upon conversion, rotated grips, duplicate paths and attachment behavior. User authorized per-phase pushes to this branch only.
