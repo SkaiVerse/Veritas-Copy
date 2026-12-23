@@ -1114,6 +1114,7 @@ public enum PDFAndExportManager {
         stickersDirectory: URL? = nil,
         contentMatchesTheme: Bool = true,
         includeAllPages: Bool = false,
+        readerInk: (([InkStroke], Double, Bool) -> Bool)? = nil,
         cg: CGContext,
         pdfContext ctx: UIGraphicsPDFRendererContext? = nil
     ) {
@@ -1149,6 +1150,7 @@ public enum PDFAndExportManager {
             assetDirectory: assetDirectory,
             stickersDirectory: stickersDirectory,
             contentMatchesTheme: contentMatchesTheme,
+            readerInk: readerInk,
             pageStrokes: pageStrokes,
             pageShapes: pageShapes,
             pageBoxes: pageBoxes,
@@ -1171,6 +1173,7 @@ public enum PDFAndExportManager {
         assetDirectory: URL,
         stickersDirectory: URL? = nil,
         contentMatchesTheme: Bool = true,
+        readerInk: (([InkStroke], Double, Bool) -> Bool)? = nil,
         pageStrokes: [InkStroke],
         pageShapes: [ShapeObject],
         pageBoxes: [NoteTextBox],
@@ -1327,8 +1330,9 @@ public enum PDFAndExportManager {
                         in: cg
                     )
                 }
-                // Foreground vector ink
-                for stroke in foregroundInk {
+                // The reader owns a visible-page PencilKit renderer. Exports keep vector ink.
+                var pending: [InkStroke] = []
+                func drawVector(_ stroke: InkStroke) {
                     drawStroke(
                         stroke,
                         yShift: yShift,
@@ -1337,6 +1341,22 @@ public enum PDFAndExportManager {
                         in: cg
                     )
                 }
+                func flushReaderInk() {
+                    guard !pending.isEmpty else { return }
+                    if readerInk?(pending, yShift, pageResolvesTheme) != true {
+                        pending.forEach(drawVector)
+                    }
+                    pending.removeAll(keepingCapacity: true)
+                }
+                for stroke in foregroundInk {
+                    if readerInk != nil, stroke.nativeInk != nil, stroke.dashPattern == .solid {
+                        pending.append(stroke)
+                    } else {
+                        flushReaderInk()
+                        drawVector(stroke)
+                    }
+                }
+                flushReaderInk()
                 if !document.isHighlighterBehindText {
                     renderHighlightersGroupedByOpacity(
                         highlighters,
@@ -2885,6 +2905,8 @@ public enum PDFAndExportManager {
                 path.addLine(to: CGPoint(x: r.midX, y: r.maxY))
                 path.addLine(to: CGPoint(x: r.minX, y: r.midY))
                 path.closeSubpath()
+            case .cloud, .speechBubble:
+                path.addPath(CanvasInkGeometry.symbolPath(shape.kind, in: r))
             case .hexagon:
                 if let sides = shape.polygonSides, (5...8).contains(sides) {
                     // Regular N-gon inscribed in the shape box (matches the canvas renderer).

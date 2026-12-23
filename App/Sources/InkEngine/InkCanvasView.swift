@@ -396,6 +396,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
         let useNative = eligible
         if nativeDocumentID != documentID || !requested {
+            if shapePreviewCommit != nil {
+                shapePreviewCommit = nil
+                shapePreviewLayer.path = nil
+            }
             archSample = nil
             squeezeStartPoint = nil
             resetPencilHover()
@@ -433,7 +437,19 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
     func refreshNativeHistory() { nativeSurface?.refreshHistory() }
     func expectShapeInk(revision: UUID) { nativeSurface?.expectShapeInk(revision: revision) }
-    func presentShapeInk(revision: UUID) { nativeSurface?.presentShapeInk(revision: revision) }
+    private var shapePreviewCommit: UUID?
+
+    func handOffShapePreview(revision: UUID) {
+        guard shapeStartPoint != nil, shapePreviewLayer.path != nil else { return }
+        shapePreviewCommit = revision
+    }
+
+    func presentShapeInk(revision: UUID) {
+        nativeSurface?.presentShapeInk(revision: revision)
+        guard shapePreviewCommit == revision else { return }
+        shapePreviewCommit = nil
+        if shapeStartPoint == nil { shapePreviewLayer.path = nil }
+    }
     func finishPendingErase() {
         nativeSurface?.recoverEndedGesture()
         if let pane = nativeSurface as? NativeNoteCanvas {
@@ -828,6 +844,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         shapePreviewLayer.lineWidth = 2.0
         shapePreviewLayer.lineCap = .round
         shapePreviewLayer.lineJoin = .round
+        shapePreviewLayer.actions = ["path": NSNull(), "strokeColor": NSNull(), "fillColor": NSNull(),
+                                     "lineWidth": NSNull(), "lineDashPattern": NSNull()]
         layer.addSublayer(shapePreviewLayer)
 
         tapePreviewLayer.fillColor = UIColor.clear.cgColor
@@ -1335,6 +1353,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 activeDrawingPageBounds = nil
             }
             let clamped = activeDrawingPageBounds.map { clampPoint(first.position, to: $0) } ?? first.position
+            shapePreviewCommit = nil
             shapeStartPoint = clamped
             shapeCurrentPoint = clamped
             updateShapePreviewOverlay()
@@ -1645,7 +1664,6 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             commitGuidedStroke(finished)
 
         case .shapes:
-            shapePreviewLayer.path = nil
             if let start = shapeStartPoint, let rawEnd = samples.last?.position ?? shapeCurrentPoint {
                 let clampedEnd = sheetBounds.map { clampPoint(rawEnd, to: $0) } ?? rawEnd
                 let shiftForCommit = VeritasFingerModifierTracker.shared.isShiftHeldForCommit(endingTouch: touch)
@@ -1688,6 +1706,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             }
             shapeStartPoint = nil
             shapeCurrentPoint = nil
+            if shapePreviewCommit == nil { shapePreviewLayer.path = nil }
 
         case .eraser:
             for (idx, s) in samples.enumerated() {
@@ -2321,7 +2340,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             let len = hypot(dx, dy)
             if len > 4.0 {
                 let ang = atan2(dy, dx)
-                let headLen = min(max(12.0, CGFloat(activeBaseWidth) * renderer.viewport.zoom * 3.8), len * 0.45)
+                let headLen = min(max(12.0 * renderer.viewport.zoom, CGFloat(activeBaseWidth) * renderer.viewport.zoom * 3.8), len * 0.45)
                 let wing1 = CGPoint(x: pEnd.x - headLen * cos(ang - 0.52), y: pEnd.y - headLen * sin(ang - 0.52))
                 let wing2 = CGPoint(x: pEnd.x - headLen * cos(ang + 0.52), y: pEnd.y - headLen * sin(ang + 0.52))
                 path.move(to: wing1)
@@ -2363,6 +2382,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
             path.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
             path.close()
+        case .cloud, .speechBubble:
+            path.append(UIBezierPath(cgPath: CanvasInkGeometry.symbolPath(activeShapeKind, in: rect)))
         case .hexagon:
             let dx = rect.width * 0.25
             path.move(to: CGPoint(x: rect.minX + dx, y: rect.minY))
@@ -2387,12 +2408,21 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
         // Live preview: the shape is being drawn on the current paper, so its colours render
         // literally (authored == current polarity) — no theme mirror while previewing.
-        shapePreviewLayer.strokeColor = activeShapeHasStroke ? UIColor(rgba: activeColor).cgColor : UIColor.systemBlue.withAlphaComponent(0.75).cgColor
+        shapePreviewLayer.strokeColor = activeShapeHasStroke ? UIColor(rgba: activeColor).cgColor : UIColor.clear.cgColor
         shapePreviewLayer.fillColor = activeShapeFillColor.map {
             UIColor(rgba: $0).cgColor
         } ?? UIColor.clear.cgColor
-        shapePreviewLayer.lineWidth = CGFloat(activeBaseWidth) * renderer.viewport.zoom
-        shapePreviewLayer.lineDashPattern = activeDashPattern == .dashed ? [8, 6] : (activeDashPattern == .dotted ? [2, 5] : nil)
+        let zoom = Double(renderer.viewport.zoom)
+        let width = activeBaseWidth * zoom
+        shapePreviewLayer.lineWidth = CGFloat(width)
+        switch activeDashPattern {
+        case .solid: shapePreviewLayer.lineDashPattern = nil
+        case .dashed:
+            shapePreviewLayer.lineDashPattern = [NSNumber(value: max(width * 2.6, 5.2 * zoom)),
+                                                 NSNumber(value: max(width * 2.2, 5 * zoom))]
+        case .dotted:
+            shapePreviewLayer.lineDashPattern = [0.001, NSNumber(value: max(width * 2.6, 5.5 * zoom))]
+        }
         shapePreviewLayer.path = path.cgPath
         }
     }
@@ -2592,7 +2622,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         switch gesture.state {
         case .began, .changed:
             let point = gesture.location(in: self)
-            if activeTool == .eraser { pruneEndedPencil() }
+            if activeTool == .eraser || activeTool == .lasso {
+                pruneEndedPencil()
+                if nativeSurface?.active == true { nativeSurface?.recoverEndedGesture() }
+            }
             let tracksContact = activeTool == .eraser || activeTool == .lasso
             if !tracksContact { rememberArchPoint(point) }
             guard point != .zero, bounds.contains(point), window != nil,
@@ -2819,7 +2852,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard gesture.state == .began,
               let renderer,
               activePencilTouch == nil,
-              !isPencilHovering else { return }
+              !(isPencilHovering && hasLivePencilHover) else { return }
         // A held two-finger pair is the Shift modifier (perfect shapes /
         // aspect-locked resize) — never summon the press-and-hold menu over it.
         guard !VeritasFingerModifierTracker.shared.isShiftHeld else { return }
@@ -2883,7 +2916,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             // Long-press summons the press-and-hold menu for EVERY tool, including
             // Lasso / Eraser / Laser Pointer. In-flight finger tool actions are
             // cancelled in handleLongPress once the gesture recognizes.
-            if activePencilTouch != nil || isPencilHovering {
+            if activePencilTouch != nil || (isPencilHovering && hasLivePencilHover) {
                 return false
             }
             // A held two-finger pair is the Shift modifier, not a menu request.
@@ -2995,7 +3028,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         defer { squeezeStartPoint = nil }
         let start = squeezeStartPoint?.size == bounds.size ? squeezeStartPoint : nil
         let updated = (archSample?.time ?? 0) > (start?.time ?? now) ? recent : nil
-        let hoverPoint = Self.squeezePoint(pose: pose, live: live, updated: updated,
+        let freshHover = recentPencilHover.flatMap { now - $0.time <= Self.hoverLifetime ? $0.point : nil }
+        let hoverPoint = Self.squeezePoint(pose: pose, live: freshHover ?? (pose == nil ? live : nil), updated: updated,
                                            start: start?.point, recent: recent, bounds: bounds)
         let source: String
         if hoverPoint == nil { source = "fallback" }

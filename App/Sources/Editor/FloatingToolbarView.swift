@@ -1488,6 +1488,8 @@ public struct FloatingToolbarView: View {
                     case .triangle: return "triangle"
                     case .star: return "star"
                     case .diamond: return "diamond"
+                    case .cloud: return "cloud"
+                    case .speechBubble: return "bubble.left"
                     case .hexagon: return "hexagon"
                     }
                 }()

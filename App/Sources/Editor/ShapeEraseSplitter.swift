@@ -410,6 +410,8 @@ public enum ShapeEraseSplitter {
                 local = [Vec2(0.5, 0), Vec2(1, 1), Vec2(0, 1)]
             case .diamond:
                 local = [Vec2(0.5, 0), Vec2(1, 0.5), Vec2(0.5, 1), Vec2(0, 0.5)]
+            case .cloud, .speechBubble:
+                local = CanvasInkGeometry.polygon(CanvasInkGeometry.symbolPath(shape.kind, in: CGRect(x: 0, y: 0, width: r.width, height: r.height))).map { Vec2($0.x / r.width, $0.y / r.height) }
             case .hexagon:
                 if let sides = shape.polygonSides, (5...8).contains(sides) {
                     local = regularPolygon(sides: sides)

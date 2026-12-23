@@ -1,5 +1,8 @@
 # Veritas decisions
 
+Build 210 correction. Pins are fixed page landmarks. Double-tap opens settings. Preserve the confirmed outline during Chain and text promotion. Keep native Hold to Snap and editable Veritas shapes side by side. Standalone Cloud and Speech Bubble are Veritas presets.
+
+
 Use these constraints to review proposed changes. See [chat history](chat-history.md) for how requests evolved and [handover](handover.md) for implementation evidence. Preserve the old entry and record the reason when a newer user decision supersedes it.
 
 ## Writing and editing

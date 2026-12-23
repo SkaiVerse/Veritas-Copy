@@ -8,6 +8,79 @@ import InkEngineMath
 // No library writes. XCTest attachments are disposable test documents.
 final class CanvasRenderingTests: XCTestCase {
     @MainActor
+    func testBuild210TextScaleAndFixedPin() throws {
+        let base = RectD(x: 10, y: 20, width: 100, height: 50)
+        let box = NoteTextBox(rect: base, text: "Veritas", fontSize: 14)
+        var doc = VeritasDocument(title: "Transform")
+        doc.textBoxes = [box]
+        let pin = VeritasPinObject(title: "Pin", showTitle: false, iconName: "pin.fill",
+            color: .black, position: Vec2(120, 150), zoomLock: false, savedZoom: 1, pageIndex: 0)
+        doc.pins = [pin]
+        var snapshot = CanvasSelectionTransforms.ScaleSnapshot()
+        snapshot.textBoxes = [box]
+        snapshot.pins = [pin]
+        CanvasSelectionTransforms.applyScale(snapshot, scaleX: 2, scaleY: 2, anchor: .zero, into: &doc)
+        XCTAssertEqual(doc.textBoxes.first?.fontSize, 28)
+        CanvasSelectionTransforms.applyScale(snapshot, scaleX: 0.5, scaleY: 0.5, anchor: .zero, into: &doc)
+        XCTAssertEqual(doc.textBoxes.first?.fontSize, 7)
+        XCTAssertTrue(CanvasSelectionTransforms.insertVerticalSpace(in: &doc, lineY: 0, deltaY: 80))
+        XCTAssertEqual(doc.pins.first?.position, pin.position)
+    }
+
+    @MainActor
+    func testBuild210OnlySkipDisjointMarkerReordering() throws {
+        @MainActor func entry(_ path: PKStroke, _ tool: InkToolKind) throws -> PencilKitDisplay.Entry {
+            let ink = try XCTUnwrap(PencilKitStrokeBridge.convert(path, viewport: CanvasViewportTransform(),
+                template: InkStroke(tool: tool, baseWidth: 6, segments: [])))
+            return .init(id: ink.id, payload: try XCTUnwrap(ink.nativeInk), transform: .identity,
+                         color: .black, width: 6, tool: tool, movesWithLasso: false)
+        }
+        let pen = mark(.applePen, x: 20, y: 50)
+        let ink = try entry(pen, .applePen)
+        for y: CGFloat in [50, 250] {
+            let marker = mark(.highlighter, x: 20, y: y)
+            let stripe = try entry(marker, .highlighter)
+            XCTAssertEqual(NativeNoteCanvas.equivalentOrder([ink, stripe], [stripe, ink], paths: [pen, marker]),
+                           y == 250)
+        }
+    }
+
+    @MainActor
+    func testBuild210LineNormalScalePersists() throws {
+        let original = mark(.applePen, x: 10, y: 50)
+        var ink = try XCTUnwrap(PencilKitStrokeBridge.convert(original, viewport: CanvasViewportTransform(),
+            template: InkStroke(tool: .applePen, baseWidth: 5, segments: [])))
+        ink.nativeInk?.snapID = UUID()
+        ink.nativeInk?.snapCount = 1
+        let matrix = CGAffineTransform(a: 1, b: 0, c: 0, d: 3, tx: 0, ty: -100)
+        let payload = try XCTUnwrap(CanvasInkGeometry.resizedSnap(ink, segments: ink.segments, by: matrix))
+        let saved = try JSONDecoder().decode(NativeInkPayload.self, from: JSONEncoder().encode(payload))
+        XCTAssertEqual(saved.snapID, ink.nativeInk?.snapID)
+        let drawing = try PKDrawing(data: saved.data)
+        let line = try XCTUnwrap(drawing.strokes.first)
+        XCTAssertEqual(line.transform.d, 3, accuracy: 0.001)
+        XCTAssertEqual(line.transform.ty, -100, accuracy: 0.001)
+        let placement = try XCTUnwrap(NativeInkPlacement(saved, segments: ink.segments))
+        XCTAssertEqual(placement.d, 1, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testBuild210ClosedSymbolsKeepContourAndText() throws {
+        let rect = CGRect(x: 10, y: 20, width: 180, height: 110)
+        for kind in [GeometricShapeKind.cloud, .speechBubble] {
+            let outline = CanvasInkGeometry.symbolPath(kind, in: rect)
+            XCTAssertEqual(outline.boundingBoxOfPath.width, rect.width, accuracy: 0.01)
+            XCTAssertEqual(outline.boundingBoxOfPath.height, rect.height, accuracy: 0.01)
+            XCTAssertTrue(outline.contains(CGPoint(x: rect.midX, y: rect.midY)))
+            let shape = ShapeObject(kind: kind, rect: CanvasInkGeometry.rect(rect),
+                                    strokeColor: .black, strokeWidth: 2)
+            XCTAssertTrue(shape.canStartChain)
+            XCTAssertTrue(shape.canHoldShapeLabelText)
+            XCTAssertEqual(try JSONDecoder().decode(ShapeObject.self, from: JSONEncoder().encode(shape)).kind, kind)
+        }
+    }
+
+    @MainActor
     func testNativeEraseReceiptCannotOutliveItsDocumentOrUndo() {
         let index = SpatialStrokeIndex()
         let receipt = NativeNoteCanvas.EraseReceipt(revision: index.revision, mode: .partial,
@@ -75,6 +148,7 @@ final class CanvasRenderingTests: XCTestCase {
         XCTAssertTrue(node.canStartChain)
         XCTAssertEqual(node.id, ink.id)
         XCTAssertNotNil(node.snappedInk?.pencilTemplates)
+        XCTAssertGreaterThanOrEqual(node.customVertices?.count ?? 0, 3)
         let mask = CGPath(rect: CGRect(x: 5, y: 5, width: 65, height: 140), transform: nil)
         let pieces = CanvasInkGeometry.splitMaskedStroke(saved, stroke: path, transform: .identity, mask: mask)
         XCTAssertEqual(pieces.count, 1)

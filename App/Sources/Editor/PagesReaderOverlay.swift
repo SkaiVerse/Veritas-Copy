@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 import PDFKit
+import PencilKit
+import InkEngineMath
 import AVFoundation
 import DocumentModel
 
@@ -2425,6 +2427,7 @@ private struct ReaderOverviewThumbnailCell: View {
 private final class ReaderAnnotationOverlayView: UIView {
     private var document: VeritasDocument?
     private var pageIndex: Int = -1
+    private let readerDisplay = PencilKitDisplay()
     private var assetDirectory: URL?
     private var contentMatchesTheme: Bool = true
 
@@ -2495,6 +2498,31 @@ private final class ReaderAnnotationOverlayView: UIView {
             document: document,
             assetDirectory: assetDirectory,
             contentMatchesTheme: contentMatchesTheme,
+            readerInk: { [self] strokes, dy, adaptive in
+                let clip = cg.boundingBoxOfClipPath.intersection(CGRect(x: 0, y: 0, width: pageW, height: pageH))
+                guard !clip.isEmpty else { return true }
+                let visible = strokes.filter { $0.bounds.maxY + dy >= clip.minY && $0.bounds.minY + dy <= clip.maxY
+                    && $0.bounds.maxX >= clip.minX && $0.bounds.minX <= clip.maxX }
+                readerDisplay.retainDecoded(Set(visible.map(\.id)))
+                var paths = [PKStroke]()
+                for ink in visible {
+                    guard ink.dashPattern == .solid, let payload = ink.nativeInk,
+                          let edit = NativeInkPlacement(payload, segments: ink.segments) else { return false }
+                    let color = adaptive && ink.colorMode != .literal
+                        ? ink.displayColor(isDarkPaper: document.paperColor.isDarkPaper, contentMatchesTheme: true) : ink.color
+                    let transform = CGAffineTransform(a: edit.a, b: edit.b, c: edit.c, d: edit.d,
+                                                      tx: edit.tx, ty: edit.ty + dy)
+                    guard let path = readerDisplay.render(.init(id: ink.id, payload: payload,
+                        transform: transform, color: color, width: ink.baseWidth,
+                        tool: ink.tool, movesWithLasso: false)) else { return false }
+                    paths.append(path)
+                }
+                if !paths.isEmpty {
+                    let scale = hypot(cg.ctm.a, cg.ctm.b)
+                    PKDrawing(strokes: paths).image(from: clip, scale: scale).draw(in: clip)
+                }
+                return true
+            },
             cg: cg,
             pdfContext: nil
         )

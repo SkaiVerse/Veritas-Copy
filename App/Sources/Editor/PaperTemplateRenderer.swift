@@ -1354,6 +1354,8 @@ public struct PaperCanvasUnderlayView: View, Equatable {
             path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
             path.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
             path.closeSubpath()
+        case .cloud, .speechBubble:
+            return Path(CanvasInkGeometry.symbolPath(kind, in: rect))
         case .hexagon:
             let dx = rect.width * 0.25
             path.move(to: CGPoint(x: rect.minX + dx, y: rect.minY))

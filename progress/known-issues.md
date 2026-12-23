@@ -1,5 +1,8 @@
 # Veritas known issues
 
+Build 210 on c61cc3e reopened PF-16. PF-17 through PF-26 require iPad evidence for history, page reorder, fixed pins, previews, shape contours, reader grain, hover and transform stability. No hardware closure from portable checks.
+
+
 This is a triage list. The [catalogue](regression-tests.md) defines acceptance and the [handover](handover.md) holds detailed attempts. A historical report is not proof that the current branch still fails. Record the exact tested SHA, environment, evidence and remaining risk when changing a status.
 
 ## First priority — stationary ink

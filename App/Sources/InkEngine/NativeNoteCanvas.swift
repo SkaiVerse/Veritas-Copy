@@ -128,7 +128,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         guard let host else { return }
         if active && !enabled { flush() }
         inputEnabled = enabled
-        canvas.isUserInteractionEnabled = enabled
+        if canvas.isUserInteractionEnabled != enabled { canvas.isUserInteractionEnabled = enabled }
         let useGuide = enabled && host.activeTool != .eraser &&
             (host.activeRulerGeometry != nil || host.activeCompassGeometry != nil)
         if useGuide && guide == nil {
@@ -137,7 +137,11 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         if useGuide || guide?.inputEnabled == true { guide?.setInputEnabled(useGuide) }
         viewportDidChange()
         guard enabled, !active else { return }
-        canvas.drawingPolicy = host.settings.fingerPansOnly ? .pencilOnly : .anyInput
+        if host.settings.fingerPansOnly {
+            if canvas.drawingPolicy != .pencilOnly { canvas.drawingPolicy = .pencilOnly }
+        } else if canvas.drawingPolicy != .anyInput {
+            canvas.drawingPolicy = .anyInput
+        }
         let next = Configuration(kind: host.activeTool, width: host.activeBaseWidth,
             color: host.activeColor, mode: host.eraserMode, radius: host.eraserRadius,
             tilt: host.eraserTiltToSize, response: host.brushResponse,
@@ -251,6 +255,11 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
             let pens = next.filter { $0.tool != .highlighter }
             next = renderer.isHighlighterBehindText ? markers + pens : pens + markers
         }
+        // PencilKit appends a new marker above pens. Only reorder native tiles
+        // when the requested layering actually changes overlapping ink.
+        if !dirty, selection.isEmpty, movingEntries.isEmpty, next != entries,
+           next.count == entries.count, next.contains(where: { $0.tool == .highlighter }),
+           Self.equivalentOrder(entries, next, paths: installed.strokes) { return }
         let selected = next.filter { $0.movesWithLasso }
         if selected != movingEntries {
             var paths = [PKStroke]()
@@ -472,6 +481,27 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         host.mtkView.setNeedsDisplay()
     }
 
+    static func equivalentOrder(_ old: [PencilKitDisplay.Entry], _ next: [PencilKitDisplay.Entry],
+                                paths: [PKStroke]) -> Bool {
+        guard !old.isEmpty, paths.count == old.count, next.count == old.count,
+              old.filter({ $0.tool == .highlighter }) == next.filter({ $0.tool == .highlighter }),
+              old.filter({ $0.tool != .highlighter }) == next.filter({ $0.tool != .highlighter }) else { return false }
+        // Both sequences preserve order within each class. The target is
+        // partitioned. Test each crossing against a conservative bounds union.
+        let behind = next.first?.tool == .highlighter
+        let firstGroup = next.prefix { ($0.tool == .highlighter) == behind }
+        guard next.dropFirst(firstGroup.count).allSatisfy({ ($0.tool == .highlighter) != behind }) else { return false }
+        var prior = CGRect.null
+        for (entry, path) in zip(old, paths) {
+            if (entry.tool == .highlighter) == behind {
+                if prior.intersects(path.renderBounds) { return false }
+            } else {
+                prior = prior.union(path.renderBounds)
+            }
+        }
+        return true
+    }
+
     static func samePath(_ a: PKStroke, _ b: PKStroke) -> Bool {
         a.randomSeed == b.randomSeed && a.path.creationDate == b.path.creationDate &&
         a.transform == b.transform && a.path.count == b.path.count &&
@@ -584,6 +614,8 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         writing = nil
         revision = nil
         erasedOrder = nil
+        // A model match alone cannot validate a delayed UIKit publication.
+        if !active && !applying && drawingChanged { dirty = true }
         viewportDidChange()
         if let host, let renderer = host.renderer {
             sync(CGRect(origin: .zero, size: host.bounds.size).applying(renderer.viewport.inkTransform.inverted()))
@@ -640,8 +672,11 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     func presentShapeInk(revision: UUID) {}
     func selectionDidMove() {
         guard !movingEntries.isEmpty, let host, let renderer = host.renderer else { return }
-        moving.frame = host.bounds
-        moving.update(viewport: renderer.viewport, translation: renderer.selectedStrokeTranslation,
-                      navigating: host.isActivelyNavigating, affine: renderer.selectedStrokeAffine)
+        if moving.frame != host.bounds { moving.frame = host.bounds }
+        let delta = renderer.selectedStrokeTranslation
+        let rail = host.activeTool == .insertSpace
+        let edit = rail ? CGAffineTransform(translationX: delta.x, y: delta.y) : renderer.selectedStrokeAffine
+        moving.update(viewport: renderer.viewport, translation: rail ? .zero : delta,
+                      navigating: host.isActivelyNavigating, affine: edit)
     }
 }

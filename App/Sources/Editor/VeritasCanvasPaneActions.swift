@@ -273,6 +273,7 @@ extension VeritasCanvasPaneView {
         stickerRotateBaseTextBoxes = []
         let ownerDocID = paneDocID ?? document.id
         commandBus.saveCanvasUndo(for: ownerDocID, undoStack: undoStack, redoStack: redoStack)
+        scheduleToolbarPublish()
         // Only persist when this pane still owns the document it appeared with: during a
         // split-side swap (or a note replacement) the binding already points at the
         // incoming note, and writing this pane's stale viewport would reset that note's
@@ -615,6 +616,13 @@ extension VeritasCanvasPaneView {
         let pageIndexForPoint: ((Vec2) -> Int)? = doc.layoutMode == .whiteboard
             ? nil
             : { VeritasPageLayout.pageIndex(pages: pageLayout, atY: $0.y) }
+        if !includeStrokes, let ids = insertSpaceObjectIDs {
+            guard !ids.isEmpty else { return doc }
+            let shift = axis == .row ? Vec2(0, delta) : Vec2(delta, 0)
+            CanvasSelectionTransforms.applyDeltas(Dictionary(uniqueKeysWithValues: ids.map { ($0, shift) }),
+                                                  to: &doc, pageIndexForPoint: pageIndexForPoint)
+            return doc
+        }
         switch axis {
         case .row:
             CanvasSelectionTransforms.insertVerticalSpace(
@@ -655,7 +663,7 @@ extension VeritasCanvasPaneView {
     /// rebuilding the spatial index on every frame. The final stroke translation is baked
     /// into the document once, on release.
     func handleInsertSpaceDragChanged(_ value: DragGesture.Value) {
-        focusPane()
+        if !insertSpaceIsDragging { focusPane() }
         let panePoint = viewport.viewToCanvas(CGPoint(x: value.location.x, y: value.location.y))
         // Position of the finger along the push axis: canvas Y for rows, canvas X for columns.
         func axisPos(_ axis: InsertSpaceAxis) -> Double {
@@ -677,11 +685,11 @@ extension VeritasCanvasPaneView {
             insertSpaceDragStartLinePos = grabsLine ? existingLine : placedPos
             insertSpaceLinePos = insertSpaceDragStartLinePos
             insertSpaceDragBaseDocument = document
-            insertSpaceShiftedStrokeIDs = CanvasSelectionTransforms.strokeIDs(
-                atOrBeyond: insertSpaceDragStartLinePos ?? fingerPos,
-                axis: axis,
-                in: document
-            )
+            let moved = CanvasSelectionTransforms.atomicInsertSpaceMovedIDs(
+                in: document, axis: axis, line: insertSpaceDragStartLinePos ?? fingerPos)
+            let strokes = Set(document.strokes.map(\.id))
+            insertSpaceShiftedStrokeIDs = moved.intersection(strokes)
+            insertSpaceObjectIDs = moved.subtracting(strokes)
             insertSpaceLiveStrokeDelta = .zero
             insertSpaceDidPushUndo = false
             insertSpaceDidMutate = false
@@ -701,6 +709,7 @@ extension VeritasCanvasPaneView {
             delta = max(delta, limit - startLinePos)
         }
         // The rail follows the finger; it marks the near edge of the content it pushes.
+        guard insertSpaceLinePos != (startLinePos + delta) else { return }
         insertSpaceLinePos = startLinePos + delta
 
         if abs(delta) >= 0.5 {
@@ -795,6 +804,7 @@ extension VeritasCanvasPaneView {
         insertSpaceDragBaseDocument = nil
         stagedLiveDocument = nil
         insertSpaceShiftedStrokeIDs = nil
+        insertSpaceObjectIDs = nil
         insertSpaceLiveStrokeDelta = nil
         insertSpaceDidPushUndo = false
         insertSpaceDidMutate = false
@@ -1040,6 +1050,8 @@ extension VeritasCanvasPaneView {
             case .triangle: return "triangle"
             case .star: return "star"
             case .diamond: return "diamond"
+            case .cloud: return "cloud"
+            case .speechBubble: return "bubble.left"
             case .hexagon: return "hexagon"
             case .connector: return "line.diagonal"
             case .arrow: return "arrow.up.right"
@@ -1053,6 +1065,8 @@ extension VeritasCanvasPaneView {
                 Button("Circle") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .circle, sides: nil, cornerRadius: 0) } }
                 Button("Rectangle") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .rectangle, sides: nil, cornerRadius: 0) } }
                 Button("Rounded Rectangle") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .rectangle, sides: nil, cornerRadius: 16) } }
+                Button("Cloud") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .cloud, sides: nil, cornerRadius: 0) } }
+                Button("Speech Bubble") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .speechBubble, sides: nil, cornerRadius: 0) } }
                 Button("Triangle") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .triangle, sides: nil, cornerRadius: 0) } }
                 Button("Diamond") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .diamond, sides: nil, cornerRadius: 0) } }
                 Button("Star") { if let i = document.shapes.firstIndex(where: { $0.id == shapeID }) { updateShapeKind(at: i, kind: .star, sides: nil, cornerRadius: 0) } }
@@ -3550,7 +3564,9 @@ extension VeritasCanvasPaneView {
             document.strokes != snap.document.strokes {
             coordinateShapeInkChange()
         }
+        spatialIndex.rebuild(from: snap.document.strokes)
         document = snap.document
+        canvasStructureNonce += 1
         lassoSelectedStrokeIDs = snap.lassoStrokeIDs
         lassoSelectedShapeIDs = snap.lassoShapeIDs
         lassoSelectedTextBoxIDs = snap.lassoTextBoxIDs
@@ -3560,7 +3576,7 @@ extension VeritasCanvasPaneView {
         lassoSelectedTapeIDs = snap.lassoTapeIDs
         lassoSelectedPDFPageIDs = snap.lassoPDFPageIDs
         lassoSelectedMindMapIDs = snap.lassoMindMapIDs
-        lassoSelectedPinIDs = snap.lassoPinIDs
+        lassoSelectedPinIDs = []
         lassoSelectedTableIDs = snap.lassoTableIDs
         lassoPDFRegion = snap.lassoPDFRegion
         lassoSelectionPolygon = snap.lassoPolygon
@@ -3569,10 +3585,9 @@ extension VeritasCanvasPaneView {
         lassoDragTranslationCanvas = .zero
         arrowPendingAttachments = nil
         arrowSnapIndicator = nil
-        recomputeLassoSelectionBounds()
-        spatialIndex.rebuild(from: document.strokes)
-        onSaveDocument(document)
-        ocrIndexer.syncImagesImmediately(document: document)
+        recomputeLassoSelectionBounds(in: snap.document)
+        onSaveDocument(snap.document)
+        ocrIndexer.syncImagesImmediately(document: snap.document)
     }
 
     private func syncSessionUndoToCommandBus() {
@@ -3609,7 +3624,12 @@ extension VeritasCanvasPaneView {
             // undone/redone writing look like "random words".
             let index = min(max(0, delta.insertionIndex ?? document.strokes.count), document.strokes.count)
             document.strokes.insert(contentsOf: delta.addedStrokes, at: index)
-            for stroke in delta.addedStrokes { spatialIndex.insert(stroke) }
+            if index + delta.addedStrokes.count == document.strokes.count {
+                for stroke in delta.addedStrokes { spatialIndex.insert(stroke) }
+            } else {
+                // A restored stroke can belong under an existing marker.
+                spatialIndex.rebuild(from: document.strokes)
+            }
         }
         if let targetPageCount = delta.pagesAfter, targetPageCount != document.pages.count {
             reconcileAutoPageCount(to: targetPageCount)
@@ -5445,9 +5465,7 @@ extension VeritasCanvasPaneView {
                 return spatialIndex.rectIntersectsPolygon(nodeRect, polygon: polygon)
             }
         }.map(\.id)
-        let newPinIDs = document.pins.filter { pin in
-            spatialIndex.rectIntersectsPolygon(pinBoundingRect(pin), polygon: polygon)
-        }.map(\.id)
+        let newPinIDs: [UUID] = [] // Pins are page landmarks, edited by double-tap.
         let newTableIDs = document.tables.filter { table in
             !table.isLocked && spatialIndex.rectIntersectsPolygon(table.rect, polygon: polygon)
         }.map(\.id)
@@ -6433,14 +6451,12 @@ extension VeritasCanvasPaneView {
             document.mindMaps.append(mm)
             newMindMapIDs.append(mm.id)
         }
-        var newPinIDs: [UUID] = []
         for var pin in payload.pins {
             pin.id = UUID()
             pin.groupID = remappedGroup(pin.groupID)
             pin.position = pin.position + off
             pin.pageIndex = pageIndex(at: pin.position)
             document.pins.append(pin)
-            newPinIDs.append(pin.id)
         }
         lassoSelectedStrokeIDs = newStrokeIDs
         lassoSelectedShapeIDs = newShapeIDs
@@ -6450,7 +6466,7 @@ extension VeritasCanvasPaneView {
         lassoSelectedMediaIDs = newMediaIDs
         lassoSelectedTapeIDs = newTapeIDs
         lassoSelectedMindMapIDs = newMindMapIDs
-        lassoSelectedPinIDs = newPinIDs
+        lassoSelectedPinIDs = []
         lassoSelectionPolygon = []
         recomputeLassoSelectionBounds()
         spatialIndex.rebuild(from: document.strokes)
@@ -6610,7 +6626,6 @@ extension VeritasCanvasPaneView {
         var newMedia: [UUID] = []
         var newTapes: [UUID] = []
         var newMindMaps: [UUID] = []
-        var newPins: [UUID] = []
 
         var stickerIDMap: [UUID: UUID] = [:]
         var groupIDMap: [UUID: UUID] = [:]
@@ -6739,7 +6754,6 @@ extension VeritasCanvasPaneView {
             copy.position = copy.position + offset
             copy.pageIndex = pageIndex(at: copy.position)
             document.pins.append(copy)
-            newPins.append(copy.id)
         }
 
         lassoSelectedStrokeIDs = newStrokes
@@ -6750,7 +6764,7 @@ extension VeritasCanvasPaneView {
         lassoSelectedMediaIDs = newMedia
         lassoSelectedTapeIDs = newTapes
         lassoSelectedMindMapIDs = newMindMaps
-        lassoSelectedPinIDs = newPins
+        lassoSelectedPinIDs = []
         if !lassoSelectionPolygon.isEmpty {
             lassoSelectionPolygon = lassoSelectionPolygon.map { $0 + offset }
         }
@@ -6781,7 +6795,7 @@ extension VeritasCanvasPaneView {
         lassoSelectedMediaIDs = Array(sel.mediaEmbeds)
         lassoSelectedTapeIDs = Array(sel.tapes)
         lassoSelectedMindMapIDs = Array(sel.mindMaps)
-        lassoSelectedPinIDs = Array(sel.pins)
+        lassoSelectedPinIDs = []
         lassoSelectedTableIDs = Array(sel.tables)
         lassoSelectedPDFPageIDs = Array(sel.whiteboardPDFPages)
         lassoSelectionPolygon = []
@@ -6830,7 +6844,7 @@ extension VeritasCanvasPaneView {
         lassoSelectedTapeIDs = tapeID.map { [$0] } ?? []
         lassoSelectedTableIDs = tableID.map { [$0] } ?? []
         lassoSelectedMindMapIDs = mindMapID.map { [$0] } ?? []
-        lassoSelectedPinIDs = pinID.map { [$0] } ?? []
+        lassoSelectedPinIDs = []
         lassoSelectionPolygon = []
         recomputeLassoSelectionBounds()
     }

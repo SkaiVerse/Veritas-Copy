@@ -16,8 +16,6 @@ public struct CanvasPinsOverlayLayer: View {
     public let onPushUndo: () -> Void
     public let onSave: () -> Void
 
-    @State private var dragStartPos: [UUID: Vec2] = [:]
-    @State private var livePinPositions: [UUID: Vec2] = [:]
 
     public init(
         document: Binding<VeritasDocument>,
@@ -52,7 +50,7 @@ public struct CanvasPinsOverlayLayer: View {
         // the visibility margin. Only the anchor moves with the document.
         let visible = CGRect(origin: .zero, size: containerSize).insetBy(dx: -240, dy: -240)
         let visiblePins = document.pins.filter { pin in
-            if editingPinID == pin.id || livePinPositions[pin.id] != nil || lassoShiftedPinIDs.contains(pin.id) {
+            if editingPinID == pin.id || lassoShiftedPinIDs.contains(pin.id) {
                 return true
             }
             return visible.contains(viewport.canvasToView(pin.position))
@@ -60,21 +58,7 @@ public struct CanvasPinsOverlayLayer: View {
         ZStack(alignment: .topLeading) {
             ForEach(visiblePins, id: \.id) { pin in
                 let isLassoSelected = lassoShiftedPinIDs.contains(pin.id)
-                let livePos = livePinPositions[pin.id]
-                let gpuDelta: Vec2 = {
-                    if let lp = livePos {
-                        return Vec2(lp.x - pin.position.x, lp.y - pin.position.y)
-                    }
-                    if isLassoSelected {
-                        return lassoDragTranslation
-                    }
-                    return .zero
-                }()
                 let screenPos = viewport.canvasToView(pin.position)
-                let offsetPt = CGSize(
-                    width: CGFloat(gpuDelta.x) * viewport.zoom,
-                    height: CGFloat(gpuDelta.y) * viewport.zoom
-                )
                 let col = Color(rgba: pin.color)
                 let isEditing = (editingPinID == pin.id)
 
@@ -109,33 +93,7 @@ public struct CanvasPinsOverlayLayer: View {
                     onInteraction?()
                     editingPinID = pin.id
                 }
-                .gesture(
-                    DragGesture(minimumDistance: 4, coordinateSpace: .named(coordinateSpaceName))
-                        .onChanged { val in
-                            onInteraction?()
-                            if dragStartPos[pin.id] == nil {
-                                onPushUndo()
-                                dragStartPos[pin.id] = pin.position
-                            }
-                            if let base = dragStartPos[pin.id] {
-                                livePinPositions[pin.id] = Vec2(
-                                    base.x + Double(val.translation.width / viewport.zoom),
-                                    base.y + Double(val.translation.height / viewport.zoom)
-                                )
-                            }
-                        }
-                        .onEnded { _ in
-                            if let finalPos = livePinPositions[pin.id],
-                               let idx = document.pins.firstIndex(where: { $0.id == pin.id }) {
-                                document.pins[idx].position = finalPos
-                            }
-                            livePinPositions.removeValue(forKey: pin.id)
-                            dragStartPos.removeValue(forKey: pin.id)
-                            document.modifiedAt = Date()
-                            onSave()
-                        }
-                )
-                .position(x: screenPos.x + offsetPt.width, y: screenPos.y + offsetPt.height)
+                .position(screenPos)
                 .transaction { $0.animation = nil }
             }
 

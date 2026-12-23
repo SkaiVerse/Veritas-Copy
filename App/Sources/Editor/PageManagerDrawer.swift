@@ -32,7 +32,7 @@ public struct PageManagerDrawer: View {
     /// Called after any structural edit (reorder/delete/clear/paste) so the host
     /// can rebuild its stroke spatial index. Without this the canvas keeps
     /// rendering ink from stale index copies at pre-edit positions.
-    public let onStructureChanged: (() -> Void)?
+    public let onStructureChanged: ((VeritasDocument) -> Void)?
     public let backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]]
     public let onJumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)?
     public let onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)?
@@ -128,7 +128,7 @@ public struct PageManagerDrawer: View {
         onSaveDocument: (() -> Void)? = nil,
         onPushUndo: (() -> Void)? = nil,
         onPagesRemovedFrom: ((Int) -> Void)? = nil,
-        onStructureChanged: (() -> Void)? = nil,
+        onStructureChanged: ((VeritasDocument) -> Void)? = nil,
         backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:],
         onJumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)? = nil,
         onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil,
@@ -1081,7 +1081,7 @@ public struct PageManagerDrawer: View {
         onSaveDocument?()
         // Structural edits invalidate the host's stroke spatial index; let it
         // rebuild so the canvas never paints ink at pre-edit positions.
-        onStructureChanged?()
+        onStructureChanged?(document)
     }
 
     private func sharedPDFPageCount(_ page: VeritasPage) -> Int {

@@ -419,6 +419,7 @@ struct VeritasCanvasPaneView: View {
     /// Ink strokes on the far side of the insertion rail (below it for `.row`, to its
     /// right for `.column`), offset live through the Metal renderer (instead of
     /// per-frame document/spatial-index churn) while the rail is dragged.
+    @State var insertSpaceObjectIDs: Set<UUID>?
     @State var insertSpaceShiftedStrokeIDs: Set<UUID>?
     @State var insertSpaceLiveStrokeDelta: Vec2?
     @GestureState var insertSpaceGestureActive = false
@@ -1591,7 +1592,7 @@ struct VeritasCanvasPaneView: View {
                         onPagesRemovedFrom: { fromIdx in
                             ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
                         },
-                        onStructureChanged: {
+                        onStructureChanged: { document in
                             highlightedHitRect = nil
                             if let id = selectedImageID, !document.images.contains(where: { $0.id == id }) {
                                 selectedImageID = nil
@@ -1619,9 +1620,12 @@ struct VeritasCanvasPaneView: View {
                             lassoSelectedMediaIDs.removeAll { !validMediaIDs.contains($0) }
                             let validPageIDs = Set(document.pages.map(\.id))
                             lassoSelectedPDFPageIDs.removeAll { !validPageIDs.contains($0) }
-                            recomputeLassoSelectionBounds()
                             spatialIndex.rebuild(from: document.strokes)
+                            lassoSelectionPose = nil
+                            committedLassoBoundsOverride = nil
+                            recomputeLassoSelectionBounds(in: document)
                             canvasStructureNonce += 1
+                            inkHistoryLink.canvas?.refreshNativeHistory()
                             refreshBacklinks()
                             ocrIndexer.syncImagesImmediately(document: document)
                         },
@@ -2090,9 +2094,9 @@ struct VeritasCanvasPaneView: View {
             eraserMode: eraserMode,
             eraserRadius: eraserRadius,
             eraserTiltToSize: eraserTiltToSize,
-            activeColor: activeInkColor,
+            activeColor: activeTool == .shapes ? styleState.shapeStrokeColor : activeInkColor,
             activeColorMode: activeInkColorMode,
-            activeBaseWidth: activeInkWidth,
+            activeBaseWidth: activeTool == .shapes ? styleState.shapeStrokeWidth : activeInkWidth,
             zoomLocked: zoomLocked,
             brushResponse: styleState.brushResponses[activeTool.rawValue] ?? BrushResponse(),
             activeDashPattern: styleState.dashPattern,
@@ -2288,6 +2292,8 @@ struct VeritasCanvasPaneView: View {
                 )
                 guard shape.isRenderableShape else { return }
                 pushUndoSnapshot()
+                inkHistoryLink.canvas?.handOffShapePreview(revision: shape.id)
+                shapeInkRevision = shape.id
                 document.shapes.append(shape)
                 appendPageIfTouchedLastPage(pageIndex: pIdx)
                 document.modifiedAt = Date()
@@ -4331,7 +4337,7 @@ struct VeritasCanvasPaneView: View {
         attachedDragBoxes: Set<UUID>,
         lassoShiftedBoxes: Set<UUID>
     ) -> some View {
-        let committedBoxRect = committedTextBoxOverrides[box.id]
+        let committedBoxRect = stagedLiveDocument == nil ? committedTextBoxOverrides[box.id] : nil
         let liveBoxOv = (liveTextBoxTransform?.id == box.id) ? liveTextBoxTransform : nil
         let childBoxOv = liveChildTextBoxTransforms[box.id]
         let baseBoxRect = liveBoxOv?.rect ?? childBoxOv?.rect ?? (committedBoxRect ?? box.rect)
@@ -4950,8 +4956,9 @@ struct VeritasCanvasPaneView: View {
                 }
             }
             .frame(width: w, height: h)
-            .rotationEffect(.radians(boxAngle))
-            .offset(x: tl.x, y: tl.y)
+            .transformEffect(CGAffineTransform(translationX: liveCenterScreen.x, y: liveCenterScreen.y)
+                .rotated(by: CGFloat(boxAngle))
+                .translatedBy(x: -w / 2, y: -h / 2))
             .transaction { $0.disablesAnimations = true; $0.animation = nil }
 
             if isKeyObjectAlignmentMode, let sRect = shiftedLassoRect {
@@ -4968,6 +4975,7 @@ struct VeritasCanvasPaneView: View {
                 }
             }
             }
+            .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
             .transaction { $0.disablesAnimations = true; $0.animation = nil }
         }
     }
@@ -5143,6 +5151,16 @@ struct VeritasCanvasPaneView: View {
                     CanvasSelectionTransforms.applyScale(ink, scaleX: rect.width / base.width, scaleY: rect.height / base.height,
                         anchor: anchor, into: &updated, pageIndexForPoint: { pageIndex(at: $0) })
                 } else { return nil }
+                let snaps = Dictionary(ink.strokes.filter { $0.nativeInk?.snapID != nil }
+                    .map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                if !snaps.isEmpty {
+                    for i in updated.strokes.indices {
+                        guard let original = snaps[updated.strokes[i].id],
+                              let payload = CanvasInkGeometry.resizedSnap(original, segments: updated.strokes[i].segments,
+                                                                          by: matrix) else { continue }
+                        updated.strokes[i].nativeInk = payload
+                    }
+                }
             } else { return nil }
             UniversalConnectorHelper.syncAttachedArrows(in: &updated, pageIndexForPoint: { pageIndex(at: $0) })
             updated.modifiedAt = Date()
@@ -5223,9 +5241,9 @@ struct VeritasCanvasPaneView: View {
         translation: CGSize,
         boxAngle: Double = 0.0
     ) {
-        focusPane()
         VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
         if lassoResizeStartRect == nil {
+            focusPane()
             // Ignore the zero-translation first tick so a bare tap on a handle
             // never pushes an undo entry.
             guard translation.width != 0 || translation.height != 0 else { return }
@@ -5300,6 +5318,7 @@ struct VeritasCanvasPaneView: View {
                 doc.shapes[idx] = updated
             } else if let bx = snapshot.textBoxes.first, let idx = doc.textBoxes.firstIndex(where: { $0.id == bx.id }) {
                 doc.textBoxes[idx].rect = nextRect
+                doc.textBoxes[idx].fontSize = CanvasSelectionTransforms.scaledFontSize(bx, to: nextRect)
             } else if let im = snapshot.images.first, let idx = doc.images.firstIndex(where: { $0.id == im.id }) {
                 doc.images[idx].rect = nextRect
             } else if let tb = snapshot.tables.first, let idx = doc.tables.firstIndex(where: { $0.id == tb.id }) {
@@ -5442,8 +5461,8 @@ struct VeritasCanvasPaneView: View {
     }
 
     func startOrContinueLassoRotate(location: CGPoint, centerScreen: CGPoint) {
-        focusPane()
         if lassoRotateSnapshot == nil {
+            focusPane()
             var selection = currentLassoSelectionSets
             guard !selection.isEmpty else { return }
             // Pull in any attached children of selected paper stickers so they rotate in lockstep.

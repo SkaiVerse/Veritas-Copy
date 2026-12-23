@@ -527,6 +527,7 @@ public struct VeritasTableOverlayLayer: View {
                 tableCard(for: table)
             }
         }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedCellRange?.tableID != newID {
                 selectedCellRange = nil
@@ -611,9 +612,9 @@ public struct VeritasTableOverlayLayer: View {
             .gesture(
                 DragGesture(minimumDistance: 5, coordinateSpace: .named(coordinateSpaceName))
                     .onChanged { val in
-                        onInteraction?()
                         guard isSel, !table.isLocked, editingCell == nil else { return }
                         if dragStartRect == nil {
+                            onInteraction?()
                             onPushUndo()
                             dragStartRect = document.tables.first(where: { $0.id == table.id })?.rect ?? table.rect
                         }
@@ -852,8 +853,8 @@ public struct VeritasTableOverlayLayer: View {
         }
         .frame(width: w, height: h, alignment: .topLeading)
         .rotationEffect(.radians(activeRot))
-        .offset(x: tl.x + offsetPt.width, y: tl.y + offsetPt.height)
-        .transaction { $0.animation = nil }
+        .transformEffect(CGAffineTransform(translationX: tl.x + offsetPt.width, y: tl.y + offsetPt.height))
+        .transaction { $0.disablesAnimations = true; $0.animation = nil }
         .zIndex(isSel ? 100_005 : table.zOrder)
     }
 
@@ -1639,6 +1640,10 @@ public struct VeritasMindMapOverlayLayer: View {
                 }
             }
         }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+        .transaction { tx in
+            if activeNodeDrag != nil { tx.animation = nil; tx.disablesAnimations = true }
+        }
         .onDisappear {
             activeNodeDrag = nil
             dragStartPositions.removeAll()
@@ -1738,10 +1743,10 @@ public struct VeritasMindMapOverlayLayer: View {
             .gesture(
                 DragGesture(minimumDistance: 3, coordinateSpace: .named(coordinateSpaceName))
                     .onChanged { val in
-                        onInteraction?()
-                        selectedNodeRef = VeritasMindMapNodeSelection(mapID: map.id, nodeID: node.id)
                         guard !map.isLocked else { return }
                         if dragStartPositions[node.id] == nil {
+                            onInteraction?()
+                            selectedNodeRef = VeritasMindMapNodeSelection(mapID: map.id, nodeID: node.id)
                             onPushUndo()
                             dragStartPositions[node.id] = node.position
                             if node.isCollapsed,
@@ -1796,7 +1801,8 @@ public struct VeritasMindMapOverlayLayer: View {
                     .offset(x: clampedX - pos.x, y: -(24 * viewport.zoom + 30))
             }
         }
-        .position(pos)
+        .offset(x: pos.x - viewport.canvasToView(node.position).x, y: pos.y - viewport.canvasToView(node.position).y)
+        .position(viewport.canvasToView(node.position))
         .zIndex(isSel ? 100_006 : map.zOrder)
     }
 

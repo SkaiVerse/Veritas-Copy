@@ -40,8 +40,30 @@ enum CanvasInkGeometry {
             vertices = points
         }
         guard box.width > 0, box.height > 0 else { return nil }
-        let normalized = vertices?.map { Vec2(($0.x - box.x) / box.width, ($0.y - box.y) / box.height) }
-        var shape = ShapeObject(id: ink.id, kind: kind, rect: box, rotation: angle,
+        // Keep the actual confirmed contour, even if the coarse classifier
+        // calls a bubble a rectangle or a cloud an ellipse.
+        var frame = box
+        if measured {
+            let contour = polygon(inkPath(ink))
+            if contour.count >= 3 {
+                // Normalize in the recognized local axes so rotated boxes
+                // keep their original controls as well as their outline.
+                let c = cos(angle), s = sin(angle)
+                let local = contour.map { p -> Vec2 in
+                    let dx = p.x - box.midX, dy = p.y - box.midY
+                    return Vec2(dx * c + dy * s, dy * c - dx * s)
+                }
+                let extent = RectD.bounding(points: local)
+                let cx = box.midX + extent.midX * c - extent.midY * s
+                let cy = box.midY + extent.midX * s + extent.midY * c
+                frame = RectD(x: cx - extent.width / 2, y: cy - extent.height / 2,
+                              width: extent.width, height: extent.height)
+                vertices = local.map { Vec2($0.x + cx, $0.y + cy) }
+            }
+        }
+        guard frame.width > 0, frame.height > 0 else { return nil }
+        let normalized = vertices?.map { Vec2(($0.x - frame.x) / frame.width, ($0.y - frame.y) / frame.height) }
+        var shape = ShapeObject(id: ink.id, kind: kind, rect: frame, rotation: angle,
             strokeColor: ink.color, strokeWidth: ink.baseWidth, dashPattern: ink.dashPattern,
             pageIndex: ink.pageIndex, customVertices: normalized, toolKind: ink.tool,
             parentStickerID: ink.parentStickerID, authoredPaperDark: ink.authoredPaperDark)
@@ -54,6 +76,54 @@ enum CanvasInkGeometry {
             shape.snappedInk = nib
         }
         return shape
+    }
+
+    // One normalized outline for the tray, preview, editor, cutter and PDF.
+    static func symbolPath(_ kind: GeometricShapeKind, in rect: CGRect) -> CGPath {
+        let path = CGMutablePath()
+        if kind == .cloud {
+            path.move(to: CGPoint(x: 0.22, y: 0.98))
+            path.addCurve(to: CGPoint(x: 0.16, y: 0.43), control1: CGPoint(x: -0.06, y: 0.98), control2: CGPoint(x: -0.07, y: 0.51))
+            path.addCurve(to: CGPoint(x: 0.72, y: 0.23), control1: CGPoint(x: 0.16, y: 0), control2: CGPoint(x: 0.57, y: -0.15))
+            path.addCurve(to: CGPoint(x: 0.89, y: 0.49), control1: CGPoint(x: 0.84, y: 0.19), control2: CGPoint(x: 0.9, y: 0.32))
+            path.addCurve(to: CGPoint(x: 0.81, y: 0.98), control1: CGPoint(x: 1.08, y: 0.55), control2: CGPoint(x: 1.04, y: 0.98))
+        } else {
+            path.move(to: CGPoint(x: 0.2, y: 0.8))
+            path.addQuadCurve(to: CGPoint(x: 0, y: 0.6), control: CGPoint(x: 0, y: 0.8))
+            path.addLine(to: CGPoint(x: 0, y: 0.2))
+            path.addQuadCurve(to: CGPoint(x: 0.2, y: 0), control: .zero)
+            path.addLine(to: CGPoint(x: 0.8, y: 0))
+            path.addQuadCurve(to: CGPoint(x: 1, y: 0.2), control: CGPoint(x: 1, y: 0))
+            path.addLine(to: CGPoint(x: 1, y: 0.6))
+            path.addQuadCurve(to: CGPoint(x: 0.8, y: 0.8), control: CGPoint(x: 1, y: 0.8))
+            path.addLine(to: CGPoint(x: 0.46, y: 0.8))
+            path.addLine(to: CGPoint(x: 0.18, y: 1))
+            path.addLine(to: CGPoint(x: 0.24, y: 0.8))
+        }
+        path.closeSubpath()
+        let b = path.boundingBoxOfPath
+        var map = CGAffineTransform(translationX: rect.minX, y: rect.minY)
+            .scaledBy(x: rect.width / b.width, y: rect.height / b.height)
+            .translatedBy(x: -b.minX, y: -b.minY)
+        return path.copy(using: &map) ?? path
+    }
+
+    /// A straight stroke has no off-axis landmark. Capture the full grip
+    /// transform once on release, including changes normal to a line.
+    static func resizedSnap(_ original: InkStroke, segments: [CubicInkSegment],
+                            by matrix: CGAffineTransform) -> NativeInkPayload? {
+        guard let payload = original.nativeInk, payload.snapID != nil,
+              let prior = NativeInkPlacement(payload, segments: original.segments),
+              var path = (try? PKDrawing(data: payload.data))?.strokes.first else { return nil }
+        let placement = CGAffineTransform(a: prior.a, b: prior.b, c: prior.c, d: prior.d,
+                                          tx: prior.tx, ty: prior.ty)
+        path.transform = path.transform.concatenating(placement).concatenating(matrix)
+        var next = NativeInkPayload(data: PKDrawing(strokes: [path]).dataRepresentation(),
+                                    width: payload.width, segments: segments)
+        next?.snapID = payload.snapID
+        next?.snapCount = payload.snapCount
+        next?.guidedPencil = payload.guidedPencil
+        return next
     }
 
     static func point(_ p: Vec2) -> CGPoint { CGPoint(x: p.x, y: p.y) }

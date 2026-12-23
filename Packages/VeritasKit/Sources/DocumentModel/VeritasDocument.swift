@@ -614,6 +614,8 @@ public enum GeometricShapeKind: String, Codable, CaseIterable, Sendable {
     case star
     case diamond
     case hexagon
+    case cloud
+    case speechBubble
 
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)

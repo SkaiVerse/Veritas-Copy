@@ -1,5 +1,8 @@
 # Veritas project context
 
+Build 210 follow-up. PagesReaderOverlay supplies a visible PencilKit renderer to PDFAndExportManager. CanvasInkGeometry owns the shared cloud and speech bubble paths, snap contour promotion and persisted transverse scaling. CanvasSelectionTransforms resolves Insert Space membership.
+
+
 Veritas is an offline-first iPadOS 17+ notebook and document reader. A user should be able to annotate a PDF, write on a page or infinite board, organize material in a library, and restore it on another installation. Handwriting should keep its appearance through lift, edits, navigation, export and reload.
 
 Start with [agent instructions](../AGENTS.md). Check [team activity](team-activity.md) for the integration point, [known issues](known-issues.md) for open verification, [decisions](decisions.md) for constraints and [chat history](chat-history.md) for intent. The [handover](handover.md) is the detailed engineering record.

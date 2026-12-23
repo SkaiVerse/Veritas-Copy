@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas · Build 210 follow-up over c61cc3e · PF-16 PF-17 PF-18 PF-19 PF-20 PF-21 PF-22 PF-23 PF-24 PF-25 PF-26 UN-03 UN-04 EL-04 EL-06 EL-08 AR-01 LS-02 SH-01 CH-01
+
+The user tested all six phases together. The report recorded 688 pane update warnings with a peak of 232/s. These count updates, not dropped frames or proven causes. The screenshot shows broken fine strokes in a dark spread. No private files in Git.
+
+* History publishes toolbar availability at mutation, restores index order on non-tail inserts, checks UIKit against the installed drawing and rebuilds the spatial index before selection bounds. Page changes pass the mutated document and request a viewport refresh. Marker order skips a new drawing only for provably disjoint reordering.
+* Transform grips use one matrix in pane coordinates. Tables and maps keep fixed overlay bounds and avoid repeated selection writes. Text scales from its captured font. Pins ignore dragging, lasso transforms and Insert Space. Reorder still carries them with their page. Rail preview caches membership once and translates selected ink with its container. Verify distant/offscreen rail content.
+* Shapes preview receives the shape width, color and dash scale. The successful shape ID hands the preview to the next pane update. Cloud and speech bubble are editable Veritas paths shared with the cutter and PDF. Confirmed native snaps preserve sampled contours on Chain and Add Text. Lines retain the full resize matrix in the archived stroke. Verify repeated resizes, clipping, erasing, rotation and texture after reopen. Freehand acquisition and Lasso add/subtract remain in place.
+* PagesReaderOverlay draws visible contiguous runs of native ink from the saved PencilKit archive at the display scale. Legacy marks, failed decodes and exports use the existing vector route. Hover checks actual recognizer activity for long press, recovers completed contact and distinguishes current squeeze evidence from stale samples.
+* Reference scope. REA inspect-native-load-image identified the supplied Apple Notes arm64 Mach-O but the Windows provider rejected the format. Ghidra 12.2 directly analyzed the 88464-byte executable. Missing system frameworks prevent establishing its editor implementation. Prior ProDrafts static observations remain in the handover. The original IPA was unavailable at the supplied location. No claim of identical behavior, private code reuse or cross-app source compatibility.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, local | PF-17 through PF-26 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD, ast-grep Swift parser | Passed | Seven portable tests passed, 198 cases inventoried, 16 changed Swift files parsed and whitespace clean. Added hosted tests for fixed pins, text scaling, marker ordering, line transforms and symbol paths. Hosted tests have not run. |
+| Apple | PF-16 through PF-26 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Windows lacks Swift and Xcode. Run VeritasKit, hosted XCTest and unsigned Release on Mac. |
+| Device | PF-16 through PF-26 | [Catalogue](regression-tests.md) and [iPad checks](ipad-checklist.md) | Unverified | Run on single and both split panes, portrait and spread, fresh and existing notes, dark pages and PDF. Compare recordings with c61cc3e and check old erase gaps. Revert this follow-up commit for rollback. Keep copies of notes using the new tray kinds. |
+
+
 ### PencilKit-Native-Canvas · Build 203 follow-up · 6 of 6, regression and acceptance · PF-16 PF-15 FL-02 FL-16 ER-10 LS-02 AR-01 SH-01 CH-01 GU-02
 
 See [iPad acceptance checklist](ipad-checklist.md) and [complete catalogue](regression-tests.md). User authorized individual pushes on this branch. First five pushes 17cb482 → 126a07f → 50d91d2 → 912927d → 9088223. Added hosted tests for synthetic delayed erase, stale receipt, metadata reload, single-island clipping, all tool modes and guide transitions. Earlier scratchpad success did not cover note integration. GitHub CLI is unauthenticated. CI and real input, passive recognition callback timing, frame continuity and mixed history remain open. Seven portable tests and 188 catalogue entries. No device acceptance claimed.

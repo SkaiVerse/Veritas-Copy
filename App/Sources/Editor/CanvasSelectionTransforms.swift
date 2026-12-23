@@ -593,7 +593,7 @@ public enum CanvasSelectionTransforms {
     /// - any `groupID` moves as one unit
     /// Any atomic unit moves iff its leading edge (`minY` for `.row`, `minX` for `.column`) sits
     /// at or past `line - epsilon`, preventing Insert Space from tearing sticker notes or groups apart.
-    private static func atomicInsertSpaceMovedIDs(
+    static func atomicInsertSpaceMovedIDs(
         in doc: VeritasDocument,
         axis: InsertSpaceAxis,
         line: Double,
@@ -625,7 +625,7 @@ public enum CanvasSelectionTransforms {
         for em in doc.mediaEmbeds where !em.isLocked { register(em.id, em.rect, groupID: em.groupID) }
         for t in doc.tapes { register(t.id, tapeBoundingRect(t), groupID: t.groupID) }
         for m in doc.mindMaps { register(m.id, mindMapBoundingRect(m), groupID: m.groupID) }
-        for p in doc.pins { register(p.id, pinBoundingRect(p), groupID: p.groupID) }
+        // Pins stay anchored to the page during Insert Space.
         for tb in doc.tables { register(tb.id, tb.rect, groupID: tb.groupID) }
         if doc.layoutMode == .whiteboard {
             for pg in doc.pages {
@@ -697,12 +697,8 @@ public enum CanvasSelectionTransforms {
         guard !movedIDs.isEmpty else { return false }
         var deltas: [UUID: Vec2] = [:]
         let shift = Vec2(0, deltaY)
-        for id in movedIDs {
-            if !includeStrokes && doc.strokes.contains(where: { $0.id == id }) {
-                continue
-            }
-            deltas[id] = shift
-        }
+        let excluded = includeStrokes ? Set<UUID>() : Set(doc.strokes.map(\.id))
+        for id in movedIDs where !excluded.contains(id) { deltas[id] = shift }
         guard !deltas.isEmpty else { return false }
         applyDeltas(deltas, to: &doc, pageIndexForPoint: pageIndexForPoint)
         return true
@@ -721,12 +717,8 @@ public enum CanvasSelectionTransforms {
         guard !movedIDs.isEmpty else { return false }
         var deltas: [UUID: Vec2] = [:]
         let shift = Vec2(deltaX, 0)
-        for id in movedIDs {
-            if !includeStrokes && doc.strokes.contains(where: { $0.id == id }) {
-                continue
-            }
-            deltas[id] = shift
-        }
+        let excluded = includeStrokes ? Set<UUID>() : Set(doc.strokes.map(\.id))
+        for id in movedIDs where !excluded.contains(id) { deltas[id] = shift }
         guard !deltas.isEmpty else { return false }
         applyDeltas(deltas, to: &doc, pageIndexForPoint: pageIndexForPoint)
         return true
@@ -772,14 +764,14 @@ public enum CanvasSelectionTransforms {
         for em in doc.mediaEmbeds { consider(em.rect) }
         for t in doc.tapes { consider(tapeBoundingRect(t)) }
         for m in doc.mindMaps { consider(mindMapBoundingRect(m)) }
-        for p in doc.pins { consider(pinBoundingRect(p)) }
+
         for tb in doc.tables { consider(tb.rect) }
         guard minY.isFinite else { return nil }
         return (minY, maxY)
     }
 
     /// Translates every selected element by its own delta.
-    private static func applyDeltas(
+    static func applyDeltas(
         _ deltas: [UUID: Vec2],
         to doc: inout VeritasDocument,
         pageIndexForPoint: ((Vec2) -> Int)?
@@ -845,11 +837,6 @@ public enum CanvasSelectionTransforms {
                     doc.mindMaps[i].nodes[n].position = doc.mindMaps[i].nodes[n].position + d
                 }
                 if let pg = reassignPage(mindMapBoundingRect(doc.mindMaps[i])) { doc.mindMaps[i].pageIndex = pg }
-            }
-            for i in doc.pins.indices {
-                guard let d = deltas[doc.pins[i].id] else { continue }
-                doc.pins[i].position = doc.pins[i].position + d
-                if let pg = reassignPage(pinBoundingRect(doc.pins[i])) { doc.pins[i].pageIndex = pg }
             }
             for i in doc.tables.indices {
                 guard let d = deltas[doc.tables[i].id] else { continue }
@@ -933,9 +920,6 @@ public enum CanvasSelectionTransforms {
         if !selection.mindMaps.isEmpty {
             snap.mindMaps = doc.mindMaps.filter { selection.mindMaps.contains($0.id) }
         }
-        if !selection.pins.isEmpty {
-            snap.pins = doc.pins.filter { selection.pins.contains($0.id) }
-        }
         if !selection.tables.isEmpty {
             snap.tables = doc.tables.filter { selection.tables.contains($0.id) }
         }
@@ -943,6 +927,14 @@ public enum CanvasSelectionTransforms {
             snap.pages = doc.pages.filter { selection.whiteboardPDFPages.contains($0.id) }
         }
         return snap
+    }
+
+    static func scaledFontSize(_ box: NoteTextBox, to rect: RectD) -> Double {
+        guard box.rect.width > 0, box.rect.height > 0 else { return box.fontSize }
+        let x = rect.width / box.rect.width
+        let y = rect.height / box.rect.height
+        let scale = abs(x - 1) > abs(y - 1) ? x : y
+        return max(1, box.fontSize * scale)
     }
 
     /// Scales every captured element about `anchor` by (`scaleX`, `scaleY`) and
@@ -1015,7 +1007,10 @@ public enum CanvasSelectionTransforms {
             let byID = Dictionary(snapshot.textBoxes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in doc.textBoxes.indices {
                 guard let base = byID[doc.textBoxes[i].id] else { continue }
-                doc.textBoxes[i].rect = map(base.rect)
+                guard !base.isLocked else { continue }
+                let target = map(base.rect)
+                doc.textBoxes[i].rect = target
+                doc.textBoxes[i].fontSize = scaledFontSize(base, to: target)
                 if let pg = reassignPage(doc.textBoxes[i].rect) { doc.textBoxes[i].pageIndex = pg }
             }
         }
@@ -1065,16 +1060,6 @@ public enum CanvasSelectionTransforms {
                 }
                 doc.mindMaps[i] = mapObject
                 if let pg = reassignPage(mindMapBoundingRect(mapObject)) { doc.mindMaps[i].pageIndex = pg }
-            }
-        }
-        if !snapshot.pins.isEmpty {
-            let byID = Dictionary(snapshot.pins.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for i in doc.pins.indices {
-                guard let base = byID[doc.pins[i].id] else { continue }
-                var pin = base
-                pin.position = map(base.position)
-                doc.pins[i] = pin
-                if let pg = reassignPage(pinBoundingRect(pin)) { doc.pins[i].pageIndex = pg }
             }
         }
         if !snapshot.tables.isEmpty {
@@ -1241,16 +1226,6 @@ public enum CanvasSelectionTransforms {
                 }
                 if let pg = reassignPage(mindMapBoundingRect(mm)) { mm.pageIndex = pg }
                 doc.mindMaps[i] = mm
-            }
-        }
-        if !snapshot.pins.isEmpty {
-            let byID = Dictionary(snapshot.pins.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for i in doc.pins.indices {
-                guard let base = byID[doc.pins[i].id] else { continue }
-                var pin = base
-                pin.position = rotPt(base.position)
-                if let pg = reassignPage(pinBoundingRect(pin)) { pin.pageIndex = pg }
-                doc.pins[i] = pin
             }
         }
         if !snapshot.tables.isEmpty {
@@ -1461,7 +1436,7 @@ public enum CanvasSelectionTransforms {
             mediaEmbeds: Set(doc.mediaEmbeds.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
             tapes: Set(doc.tapes.filter { $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
             mindMaps: Set(doc.mindMaps.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
-            pins: Set(doc.pins.filter { $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            pins: [],
             tables: Set(doc.tables.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
             whiteboardPDFPages: doc.layoutMode == .whiteboard
                 ? Set(doc.pages.filter { $0.pdfAssetFilename != nil && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id))

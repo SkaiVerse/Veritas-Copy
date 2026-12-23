@@ -1,5 +1,8 @@
 # Veritas team activity
 
+PencilKit-Native-Canvas local follow-up to c61cc3e touches the shared editor, shape model, reader, page drawer, history and renderers. Check the latest handover before merging. PF-17 through PF-26 need device verification.
+
+
 Use this page for coordination across local and cloud sessions. Read the [agent instructions](../AGENTS.md) and [latest handover](handover.md) before taking a task. Git and the current CI run establish the actual branch state. This page records the last reported work.
 
 ## Current handoff

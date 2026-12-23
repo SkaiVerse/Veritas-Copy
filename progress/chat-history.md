@@ -1,5 +1,8 @@
 # Veritas conversation history
 
+After testing all six phases together, the user reported intermittent updates, interaction flicker and broken reading-mode Pencil texture. Preserve Lasso addition and subtraction, excerpts, Chain and text. Pins must stay fixed and open settings on double-tap.
+
+
 This is a consolidated account of the project conversation available at the handoff. It preserves decisions, corrections and reported symptoms. It excludes the raw transcript, private attachments and machine-specific logs. Follow [decisions](decisions.md) for current constraints, [team activity](team-activity.md) for coordination and [handover](handover.md) for patch details.
 
 ## How the work evolved
