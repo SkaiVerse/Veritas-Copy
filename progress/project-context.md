@@ -1,5 +1,7 @@
 # Veritas project context
 
+[TableFormulaEditor](../App/Sources/Tools/TableFormulaEditor.swift) hosts one sheet per presenting pane. Type = in an empty cell or use the badge. Tap addresses or enable Select Range and drag. The grid reads immutable background results. TableFormulaDraft checks the document, table contents, dimensions and lock before committing.
+
 Phase 2A adds [TableFormula](../Packages/VeritasKit/Sources/DocumentModel/TableFormula.swift) and [TableCalculation](../Packages/VeritasKit/Sources/DocumentModel/TableCalculation.swift). Cell text remains source. Optional isFormula enables evaluation. Derived snapshots stay outside document history.
 
 Table selection commands live in [TableSelectionMenu](../App/Sources/Tools/TableSelectionMenu.swift) for both TextDocumentEditorView and VeritasTableOverlayLayer. [TableOperations](../Packages/VeritasKit/Sources/DocumentModel/TableOperations.swift) holds transient calculations and coordinate edits. There is no new stored format.

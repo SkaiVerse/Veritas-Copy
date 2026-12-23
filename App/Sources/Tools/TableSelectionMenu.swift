@@ -6,6 +6,7 @@ import DocumentModel
 struct TableSelectionMenu: View {
     let table: VeritasTableObject
     let range: VeritasTableCellRange
+    let startFormula: (VeritasTableCell) -> Void
     let commit: (VeritasTableObject) -> Void
     @State private var summary: TableSelectionSummary?
     @State private var summaryTitle = "Selection"
@@ -22,6 +23,12 @@ struct TableSelectionMenu: View {
             if range.cellCount == 1 {
                 let row = range.rowRange.lowerBound
                 let col = range.colRange.lowerBound
+                if !table.isLocked {
+                    let cell = table.cell(row: row, col: col)
+                    Button { startFormula(cell) } label: {
+                        Label(cell.isFormula == true ? "Edit Formula" : "Insert Formula", systemImage: "function")
+                    }
+                }
                 Menu("Calculate From Here") {
                     if row > 0 { directionButton("Above", .above) }
                     if row + 1 < table.rows { directionButton("Below", .below) }

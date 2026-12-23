@@ -83,4 +83,22 @@ final class TableFormulaTests: XCTestCase {
     XCTAssertEqual(TableCalculation(table).value(at: TableAddress(1, 0)), .error(.limit))
     XCTAssertEqual(TableAddress(9, 26).name, "AA10")
   }
+
+  func testDraftIsolationAndStaleEdits() {
+    let table = grid([["12",""],["18",""]])
+    var doc = VeritasDocument(tables: [table])
+    let draft = TableFormulaDraft(documentID: doc.id, table: table, cell: table.cells[1])
+    let edited = draft.editedCell("=A1")
+    XCTAssertEqual(edited.id, table.cells[1].id)
+    XCTAssertEqual(edited.isFormula, true)
+    XCTAssertNil(draft.editedCell("ordinary").isFormula)
+    XCTAssertTrue(draft.matches(doc))
+    XCTAssertEqual(doc.tables[0], table)
+    XCTAssertFalse(draft.matches(VeritasDocument(tables: [table])))
+    doc.tables[0].isLocked = true
+    XCTAssertFalse(draft.matches(doc))
+    doc.tables[0].isLocked = false
+    doc.tables[0].moveRow(from: 0, to: 1)
+    XCTAssertFalse(draft.matches(doc))
+  }
 }

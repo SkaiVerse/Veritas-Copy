@@ -75,6 +75,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     public var textAlignment: NSTextAlignment
     public var horizontalInset: CGFloat = 6
     public var verticalInset: CGFloat = 4
+    public var onStartFormula: (() -> Void)?
     public var onBeginFirstEdit: (() -> Void)? = nil
     public var onCommit: (() -> Void)? = nil
     public var onNavigate: (VeritasTableNavAction) -> Void
@@ -90,6 +91,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         textAlignment: NSTextAlignment,
         horizontalInset: CGFloat = 6,
         verticalInset: CGFloat = 4,
+        onStartFormula: (() -> Void)? = nil,
         onBeginFirstEdit: (() -> Void)? = nil,
         onCommit: (() -> Void)? = nil,
         onNavigate: @escaping (VeritasTableNavAction) -> Void
@@ -104,6 +106,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         self.textAlignment = textAlignment
         self.horizontalInset = horizontalInset
         self.verticalInset = verticalInset
+        self.onStartFormula = onStartFormula
         self.onBeginFirstEdit = onBeginFirstEdit
         self.onCommit = onCommit
         self.onNavigate = onNavigate
@@ -356,6 +359,11 @@ public struct TableCellTextEditorView: UIViewRepresentable {
             replacementText replacement: String
         ) -> Bool {
             guard let tv = textView as? TableCellUITextView else { return true }
+            if replacement == "=", !tv.isPastingText, tv.text.isEmpty,
+               range.location == 0, range.length == 0, let start = parent.onStartFormula {
+                start()
+                return false
+            }
             if tv.isInsertingLiteralNewline { return true }
             if replacement == "\t" {
                 let action: VeritasTableNavAction = tv.activeKeyModifiers.contains(.shift) ? .backtab : .tab
@@ -413,6 +421,13 @@ public final class TableCellUITextView: UITextView {
     var onNavCommand: ((VeritasTableNavAction) -> Void)?
     var activeKeyModifiers: UIKeyModifierFlags = []
     var isInsertingLiteralNewline = false
+    fileprivate var isPastingText = false
+
+    public override func paste(_ sender: Any?) {
+        isPastingText = true
+        defer { isPastingText = false }
+        super.paste(sender)
+    }
     var lastAppliedStyleKey: String = ""
 
     private lazy var navKeyCommands: [UIKeyCommand] = {

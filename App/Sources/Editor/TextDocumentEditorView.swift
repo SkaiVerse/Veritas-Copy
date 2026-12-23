@@ -197,6 +197,8 @@ public struct TextDocumentEditorView: View {
     @State private var editingQuickSwatchIndex: Int?
     @State private var swatchDraftColor: Color = .blue
     @State private var selectedTableID: UUID?
+    @State private var formulaDraft: TableFormulaDraft?
+    @State private var formulaResults: [UUID: TableCalculation] = [:]
     @State private var editingTableCell: VeritasTableCellSelection?
     @State private var selectedTableRange: VeritasTableCellRange?
     @State private var isMultiSelectCellMode = false
@@ -608,6 +610,12 @@ public struct TextDocumentEditorView: View {
                 .zIndex(70)
             }
         }
+        .modifier(TableFormulaHost(document: $document, editing: $editingTableCell,
+                                   draft: $formulaDraft, calculations: $formulaResults,
+                                   accent: palette.accentBlue) { id, updated in
+            editingTableCell = nil
+            modifyTable(id: id) { $0.updateCell(updated) }
+        })
         .sheet(isPresented: $showAddLinkSheet) {
             addLinkSheetView
         }
@@ -2452,7 +2460,9 @@ public struct TextDocumentEditorView: View {
     }
 
     private func selectionCommands(_ table: VeritasTableObject, range: VeritasTableCellRange) -> some View {
-        TableSelectionMenu(table: table, range: range) { updated in
+        TableSelectionMenu(table: table, range: range, startFormula: { cell in
+            formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
+        }) { updated in
             guard let current = document.tables.first(where: { $0.id == table.id }),
                   !current.isLocked, current.cells == table.cells,
                   current.rows == table.rows, current.columns == table.columns else { return }
@@ -2818,6 +2828,7 @@ public struct TextDocumentEditorView: View {
         borderColor: Color
     ) -> some View {
         let cell = table.cell(row: row, col: col)
+        let displayed = cell.isFormula == true ? (formulaResults[table.id]?.display(cell) ?? "…") : cell.text
         let isEditing = (editingTableCell?.tableID == table.id && editingTableCell?.row == row && editingTableCell?.col == col)
         let cellFill: Color = cell.fillColor.map { Color(rgba: $0) } ?? Color.clear
         let nsAlign: NSTextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .right : .left)
@@ -2825,7 +2836,7 @@ public struct TextDocumentEditorView: View {
         let cellTextAlignment: TextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
 
         return Group {
-            if isEditing {
+            if isEditing && cell.isFormula != true && !table.isLocked {
                 TableCellTextEditorView(
                     text: Binding(
                         get: {
@@ -2840,7 +2851,7 @@ public struct TextDocumentEditorView: View {
                             var updated = document.tables[idx].cells.first {
                                 $0.row == row && $0.col == col
                             } ?? cell
-                            guard updated.id == cell.id else { return }
+                            guard updated.id == cell.id, updated.isFormula != true, !document.tables[idx].isLocked else { return }
                             updated.text = newVal
                             document.tables[idx].updateCell(updated)
                             document.modifiedAt = Date()
@@ -2856,6 +2867,9 @@ public struct TextDocumentEditorView: View {
                     textAlignment: nsAlign,
                     horizontalInset: 6,
                     verticalInset: 5,
+                    onStartFormula: {
+                        formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
+                    },
                     onBeginFirstEdit: {
                         pushDocUndoDeferringRender()
                     },
@@ -2891,7 +2905,7 @@ public struct TextDocumentEditorView: View {
                 .background(cellFill)
                 .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.5))
             } else {
-                Text(cell.text.isEmpty ? " " : cell.text)
+                Text(displayed.isEmpty ? " " : displayed)
                     .font(.system(size: CGFloat(cell.fontSize), weight: cell.isBold ? .bold : .regular))
                     .italic(cell.isItalic)
                     .underline(cell.isUnderline)
@@ -2940,6 +2954,9 @@ public struct TextDocumentEditorView: View {
                                 ).clamped(rows: table.rows, columns: table.columns)
                             } else {
                                 isMultiSelectCellMode = false
+                                if isEditing, cell.isFormula == true, !table.isLocked {
+                                    formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
+                                }
                                 editingTableCell = VeritasTableCellSelection(tableID: table.id, row: row, col: col)
                                 selectedTableRange = VeritasTableCellRange(tableID: table.id, anchorRow: row, anchorCol: col)
                             }

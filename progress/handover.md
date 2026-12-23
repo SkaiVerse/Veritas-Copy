@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### codex/craft-tables 2B over b5eea51 | TB-07 TB-05 TB-03
+
+Share pane-local formula editing across Text Notes, Pages, Single Page and Infinite. Keep ordinary cell input, keyboard navigation, undo, anchors and transforms. Check late writes after navigation and narrow pane focus. Undo via the existing table mutation callbacks. Revert this milestone after any dependents to remove the sheet.
+The editor shows the source, argument hints, dependency highlights and a live result. Cancel drops the draft. Done or Return commits once. Older or externally pasted text remains ordinary. 2C must follow before using structural edits or output with formulas.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Linux Swift 6.1.2 | TB-05 TB-06 TB-07 | python3 Regression/check.py, swiftc -frontend -parse on changed Swift, swift test --package-path ../model -j 4 (same isolated file set as Regression/table_tests.py) | Passed | 7 portable, 11 model tests including stale edits. An initial invalid local declaration was corrected before rerun. SwiftUI syntax only. |
+| Apple | TB-07 TB-03 UN-12 EL-08 PF-23 | python3 Regression/check.py --full and iPad | Unverified | No XcodeGen, Apple SDK or device. Run TableEditorTests and both panes. |
+
 ### codex/craft-tables 2A over 1a010c3 | TB-05 TB-06
 
 Approved sequence 2A engine, 2B shared editor, 2C structural edits and output. Retain TB-01 through TB-04, EL-08, UN-07/08/09/12, BK-05, PF-17 and PF-23. Existing late writes, narrow menus, XLSX caching and fractional zoom remain verification risks. Keep cell IDs and literal input, existing undo, geometry, anchors, wrapping and native ink. No replacement of the writing surface. Roll back in reverse milestone order with git revert. Preserve a current backup first as older writers may drop formula intent.

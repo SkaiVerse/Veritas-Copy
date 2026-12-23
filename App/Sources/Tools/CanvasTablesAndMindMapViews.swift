@@ -466,6 +466,8 @@ public struct VeritasTableOverlayLayer: View {
     public let onSave: () -> Void
 
     @State private var dragStartRect: RectD?
+    @State private var formulaDraft: TableFormulaDraft?
+    @State private var formulaResults: [UUID: TableCalculation] = [:]
     @State private var liveTableTransform: (id: UUID, rect: RectD, rotation: Double)?
     @State private var showCellFillPopover = false
     @State private var showMultiCellFillPopover = false
@@ -528,6 +530,12 @@ public struct VeritasTableOverlayLayer: View {
             }
         }
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+        .modifier(TableFormulaHost(document: $document, editing: $editingCell,
+                                   draft: $formulaDraft, calculations: $formulaResults,
+                                   accent: palette.accentBlue) { id, updated in
+            editingCell = nil
+            mutateTable(tableID: id, clampGeometry: false) { $0.updateCell(updated) }
+        })
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedCellRange?.tableID != newID {
                 selectedCellRange = nil
@@ -861,6 +869,7 @@ public struct VeritasTableOverlayLayer: View {
     @ViewBuilder
     private func tableCellView(table: VeritasTableObject, row: Int, col: Int, isSel: Bool) -> some View {
         let cell = table.cell(row: row, col: col)
+        let displayed = cell.isFormula == true ? (formulaResults[table.id]?.display(cell) ?? "…") : cell.text
         let isEditingThisCell = (editingCell?.tableID == table.id && editingCell?.row == row && editingCell?.col == col)
         let borderColor = isSel ? palette.accentBlue.opacity(0.6) : Color(rgba: isDarkPaper && contentMatchesTheme ? table.borderColor.invertedForDarkPaper() : table.borderColor)
         let defaultTextColor: Color = isDarkPaper ? .white : .black
@@ -876,7 +885,7 @@ public struct VeritasTableOverlayLayer: View {
                 Color.clear
             }
 
-            if isEditingThisCell {
+            if isEditingThisCell && cell.isFormula != true && !table.isLocked {
                 TableCellTextEditorView(
                     text: Binding(
                         get: {
@@ -891,7 +900,7 @@ public struct VeritasTableOverlayLayer: View {
                                 var updated = document.tables[idx].cells.first {
                                     $0.row == row && $0.col == col
                                 } ?? cell
-                                guard updated.id == cell.id else { return }
+                                guard updated.id == cell.id, updated.isFormula != true, !document.tables[idx].isLocked else { return }
                                 updated.text = newVal
                                 document.tables[idx].updateCell(updated)
                                 document.modifiedAt = Date()
@@ -908,6 +917,9 @@ public struct VeritasTableOverlayLayer: View {
                     textAlignment: nsAlign,
                     horizontalInset: 6 * viewport.zoom,
                     verticalInset: 4 * viewport.zoom,
+                    onStartFormula: {
+                        formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
+                    },
                     onBeginFirstEdit: {
                         onPushUndo()
                     },
@@ -934,7 +946,7 @@ public struct VeritasTableOverlayLayer: View {
                 )
                 .id("\(table.id.uuidString)-\(row)-\(col)")
             } else {
-                Text(cell.text)
+                Text(displayed)
                     .font(.system(
                         size: max(0.5, CGFloat(cell.fontSize) * viewport.zoom),
                         weight: cell.isBold ? .bold : .regular
@@ -956,7 +968,7 @@ public struct VeritasTableOverlayLayer: View {
                 .allowsHitTesting(false)
         )
         .overlay {
-            if !isEditingThisCell {
+            if !isEditingThisCell || cell.isFormula == true {
                 VeritasTableShiftTapOverlay { isShiftClick, isToggleCellClick in
                     onInteraction?()
                     selectedTableID = table.id
@@ -994,6 +1006,9 @@ public struct VeritasTableOverlayLayer: View {
                         isMultiSelectCellMode = false
                         selectedCellRange = VeritasTableCellRange(tableID: table.id, anchorRow: row, anchorCol: col)
                         if isSel {
+                            if isEditingThisCell, cell.isFormula == true, !table.isLocked {
+                                formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
+                            }
                             editingCell = VeritasTableCellSelection(tableID: table.id, row: row, col: col)
                         }
                     }
@@ -1288,7 +1303,9 @@ public struct VeritasTableOverlayLayer: View {
     }
 
     private func selectionCommands(_ table: VeritasTableObject, range: VeritasTableCellRange) -> some View {
-        TableSelectionMenu(table: table, range: range) { updated in
+        TableSelectionMenu(table: table, range: range, startFormula: { cell in
+            formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
+        }) { updated in
             guard let current = document.tables.first(where: { $0.id == table.id }),
                   !current.isLocked, current.cells == table.cells,
                   current.rows == table.rows, current.columns == table.columns else { return }

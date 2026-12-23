@@ -131,6 +131,8 @@ public enum TableValue: Equatable, Sendable {
     }
   }
 
+  public static var formulaConstants: Set<String> { Set(constants.keys) }
+
   static let constants = [
     "PI": Double.pi, "E": exp(1.0), "LN2": log(2.0), "LN10": log(10.0),
     "LOG2E": 1 / log(2.0), "LOG10E": 1 / log(10.0),

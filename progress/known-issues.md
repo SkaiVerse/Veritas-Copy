@@ -1,5 +1,7 @@
 # Veritas known issues
 
+TB-07 still needs the hosted TableEditorTests and keyboard, rotation and narrow Split View checks on Apple hardware. Confirm Enter, Escape, caret insertion, focus after dismissal and undo chronology. The sheet uses a separate reference grid to preserve canvas gestures.
+
 TB-05 through TB-09 require Apple and device tests. Keep legacy and pasted expressions inert. Preserve source when displaying, searching and exporting results. Older app versions can discard optional formula intent on resave.
 
 TB-01 through TB-04 await Apple build and device evidence. Check late editor writes after sorting and narrow-pane menus. The existing [XLSX formula fidelity risk](craft-text-tables-review.md) remains open. No workbook parser change in this pass.
