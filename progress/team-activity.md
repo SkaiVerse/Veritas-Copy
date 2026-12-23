@@ -5,7 +5,7 @@ Use this page for coordination across local and cloud sessions. Read the [agent 
 ## Current handoff
 
 - Repository [SkaiVerse/Veritas-Copy](https://github.com/SkaiVerse/Veritas-Copy), integration branch `Pencil-Kit-switch`.
-- Last application change at this handoff is `be3474e`. It introduced fixed display cells after the failure at `79f254d`. This documentation change does not modify the app.
+- Test candidate over `294d124` follows the fixed cells introduced at `be3474e`. Coordinate edits to PencilKitDisplay, PencilKitMotionPreview, PencilKitWritingSurface, InkCanvasView, VeritasCanvasPaneActions and the hosted tests. Build 196 predates this patch.
 - First action for the next developer is to verify a build containing the candidate and inspect both cache and display assertions. Follow [known issues](known-issues.md) before editing the renderer.
 
 | Work | Owner | Scope and coordination | Next evidence |

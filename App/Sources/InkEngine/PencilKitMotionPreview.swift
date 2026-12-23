@@ -19,6 +19,7 @@ final class PencilKitMotionPreview: UIView {
         private var cellScale: CGFloat = 0
         private let cellPixels: CGFloat = 256
         private var needsCellUpdate = false
+        private var cellFilter: CALayerContentsFilter?
         private let isSelection: Bool
         private var containsCuts = false
         private var reducedSize = CGSize.zero
@@ -62,17 +63,30 @@ final class PencilKitMotionPreview: UIView {
             let old = drawing.strokes
             let new = next.strokes
             guard identities.count == old.count, keys.count == new.count else { return nil }
-            let limit = min(old.count, new.count)
-            var prefix = 0, suffix = 0
-            while prefix < limit && identities[prefix] == keys[prefix] { prefix += 1 }
-            while suffix < limit - prefix && identities[old.count - suffix - 1] == keys[new.count - suffix - 1] {
-                suffix += 1
+            // Cut fragments are appended, so a prefix/suffix diff treated every
+            // intervening stroke as edited. Match survivors by ID and verify
+            // their relative paint order before preserving any pixels.
+            var oldIndex: [UUID: Int] = [:]
+            for (index, entry) in identities.enumerated() {
+                guard oldIndex.updateValue(index, forKey: entry.id) == nil else { return nil }
             }
-            guard prefix + suffix > 0 else { return nil }
+            var seen = Set<UUID>()
+            var last = -1
             var dirty = CGRect.null
-            for stroke in old[prefix..<(old.count - suffix)] { dirty = dirty.union(stroke.renderBounds) }
-            for stroke in new[prefix..<(new.count - suffix)] { dirty = dirty.union(stroke.renderBounds) }
-            guard !dirty.isNull, !dirty.isInfinite else { return nil }
+            for (index, entry) in keys.enumerated() {
+                guard seen.insert(entry.id).inserted else { return nil }
+                if let prior = oldIndex.removeValue(forKey: entry.id) {
+                    if identities[prior] == entry {
+                        guard prior > last else { return nil }
+                        last = prior
+                        continue
+                    }
+                    dirty = dirty.union(old[prior].renderBounds)
+                }
+                dirty = dirty.union(new[index].renderBounds)
+            }
+            for index in oldIndex.values { dirty = dirty.union(old[index].renderBounds) }
+            guard last >= 0, !dirty.isNull, !dirty.isInfinite else { return nil }
             return dirty.insetBy(dx: -2, dy: -2)
         }
 
@@ -115,6 +129,7 @@ final class PencilKitMotionPreview: UIView {
             for layer in cells.values { layer.removeFromSuperlayer() }
             cells.removeAll()
             cellScale = 0
+            cellFilter = nil
         }
 
         // A variable-sized UIImageView resamples even identical source pixels
@@ -126,12 +141,23 @@ final class PencilKitMotionPreview: UIView {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             defer { CATransaction.commit() }
+            // The container carries pan and pinch. Cell coordinates stay in
+            // backing pixels, so a viewport tick never relays out each cell.
+            let frame = layout.frame(for: region)
+            let scale = layout.zoom / resolution
+            bitmap.bounds = CGRect(origin: .zero, size: CGSize(width: region.width * resolution,
+                                                               height: region.height * resolution))
+            bitmap.center = CGPoint(x: frame.midX, y: frame.midY)
+            bitmap.transform = CGAffineTransform(scaleX: scale, y: scale)
+            if cellFilter != filter {
+                for layer in cells.values { layer.minificationFilter = filter }
+                cellFilter = filter
+            }
             let side = cellPixels / resolution
             if needsCellUpdate {
                 needsCellUpdate = false
                 let reuse = lastDamage != nil && cellScale == resolution && !cells.isEmpty
                 if !reuse {
-                    clearCells()
                     // Anchor to this raster's actual pixel grid, including
                     // budget-limited scales and fractional viewport offsets.
                     cellOrigin = region.origin
@@ -153,7 +179,6 @@ final class PencilKitMotionPreview: UIView {
                         let existing = remaining.removeValue(forKey: key)
                         let rect = CGRect(x: cellOrigin.x + CGFloat(x) * side,
                                           y: cellOrigin.y + CGFloat(y) * side, width: side, height: side)
-                        if existing != nil, let lastDamage, !lastDamage.intersects(rect) { continue }
                         let layer = existing ?? CALayer()
                         if existing == nil {
                             bitmap.layer.addSublayer(layer)
@@ -161,6 +186,19 @@ final class PencilKitMotionPreview: UIView {
                         }
                         let offset = CGPoint(x: left - CGFloat(x) * cellPixels,
                                              y: top - CGFloat(y) * cellPixels)
+                        layer.frame = CGRect(x: -offset.x, y: -offset.y, width: cellPixels, height: cellPixels)
+                        layer.minificationFilter = filter
+                        if reuse, existing != nil, let lastDamage, !lastDamage.intersects(rect) { continue }
+                        // A full refresh can share one backing image across
+                        // all complete cells. Copy edits independently so
+                        // successive cuts never retain a history of rasters.
+                        if !reuse, image.imageOrientation == .up, let source = image.cgImage,
+                           CGFloat(source.width) == size.width, CGFloat(source.height) == size.height,
+                           CGRect(origin: .zero, size: size).contains(layer.frame),
+                           let crop = source.cropping(to: layer.frame) {
+                            layer.contents = crop
+                            continue
+                        }
                         layer.contents = renderer.image { context in
                             context.cgContext.interpolationQuality = .none
                             image.draw(in: CGRect(origin: offset, size: size), blendMode: .copy, alpha: 1)
@@ -171,12 +209,6 @@ final class PencilKitMotionPreview: UIView {
                     layer.removeFromSuperlayer()
                     cells.removeValue(forKey: key)
                 }
-            }
-            for (key, layer) in cells {
-                layer.minificationFilter = filter
-                layer.frame = CGRect(x: (cellOrigin.x - region.minX + CGFloat(key.x) * side) * layout.zoom,
-                                     y: (cellOrigin.y - region.minY + CGFloat(key.y) * side) * layout.zoom,
-                                     width: side * layout.zoom, height: side * layout.zoom)
             }
         }
 
@@ -203,7 +235,7 @@ final class PencilKitMotionPreview: UIView {
 
         // PKDrawing.image is a useful navigation cache, but a scaled bitmap
         // can smooth away the grain visible on the input canvas. Reproject
-        // the archived strokes on a non-interactive PencilKit canvas at rest.
+        // selected graphite on a non-interactive PencilKit canvas at rest.
         private func showTiles(_ layout: NativeInkPreviewLayout, needed: CGRect) {
             let scale = layout.zoom
             guard scale.isFinite, scale > 0 else { return }
@@ -328,11 +360,11 @@ final class PencilKitMotionPreview: UIView {
                     crop = expanded
                 }
             }
-            // Zooming in can exhaust a cache even when its area still covers the
-            // viewport. Refresh by resolution levels, not on every pinch sample.
+            // A cut in a single stroke must not trigger page-wide refinement
+            // mid-pinch. Only the isolated selection needs live mask detail.
             let requested = layout.rasterScale(for: crop, displayScale: detail)
             guard requested.isFinite, requested > 0 else { return }
-            let refine = moving ? (edit == nil && containsCuts && requested >= resolution * 2)
+            let refine = moving ? (isSelection && edit == nil && containsCuts && requested >= resolution * 2)
                                 : requested > resolution * 1.15
             if region.isNull || !region.contains(needed) || refine {
                 // A new raster after navigation must never inherit an older
@@ -414,8 +446,8 @@ final class PencilKitMotionPreview: UIView {
             // Starting a pan alone must never toggle the filter.
             let needsMipmaps = isSelection || resolution > layout.zoom * max(1, detail)
             bitmap.layer.minificationFilter = needsMipmaps ? .trilinear : .linear
-            bitmap.frame = layout.frame(for: region)
             if isSelection {
+                bitmap.frame = layout.frame(for: region)
                 displayBitmap(edit: edit)
             } else {
                 displayCells(layout, filter: bitmap.layer.minificationFilter)
@@ -456,10 +488,13 @@ final class PencilKitMotionPreview: UIView {
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
 
     func install(base: PKDrawing?, selection: PKDrawing?,
-                 nativeBase: Bool = false, nativeSelection: Bool = false,
+                 nativeSelection: Bool = false,
                  preserveEraseGrid: Bool = false, entries: [PencilKitDisplay.Entry]? = nil) {
         lastProjection = nil
-        if let base { stationary.replace(base, native: nativeBase, preserveGrid: preserveEraseGrid, entries: entries) }
+        // A single guided Pencil fragment must never turn the entire page
+        // into a new PKCanvasView after every cut. Keep one owner for the
+        // stationary PKDrawing, including its masks, texture and random seeds.
+        if let base { stationary.replace(base, native: false, preserveGrid: preserveEraseGrid, entries: entries) }
         selected.replace(selection ?? PKDrawing(), native: nativeSelection)
     }
 

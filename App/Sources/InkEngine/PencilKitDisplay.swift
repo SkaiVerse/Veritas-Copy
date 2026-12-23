@@ -50,6 +50,11 @@ final class PencilKitDisplay {
         return value >= 1 && value < end && value.rounded() == value
     }
     private var decoded: [UUID: (Data, PKStroke)] = [:]
+    func archivedStroke(for ink: InkStroke) -> PKStroke? {
+        guard let payload = ink.nativeInk else { return nil }
+        if let cached = decoded[ink.id], cached.0 == payload.data { return cached.1 }
+        return (try? PKDrawing(data: payload.data))?.strokes.first
+    }
     private(set) var ids = Set<UUID>()
     var orderedIDs: [UUID] { entries.map(\.id) }
 
@@ -108,11 +113,11 @@ final class PencilKitDisplay {
 
     // Move only published entries into the document projection when a
     // guide hides the input canvas. Never read the provisional freehand path.
-    func guideBackground() -> (drawing: PKDrawing, graphite: Bool)? {
+    func guideBackground() -> PKDrawing? {
         guard liveCount > 0, !separateLasso else { return nil }
         let paths = entries.compactMap { render($0) }
         guard paths.count == entries.count else { return nil }
-        return (PKDrawing(strokes: paths), entries.contains { $0.payload.guidedPencil == true })
+        return PKDrawing(strokes: paths)
     }
 
     /// Register a live stroke already on the PKCanvasView. No redraw on lift.

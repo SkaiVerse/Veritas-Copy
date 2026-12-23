@@ -4,7 +4,9 @@ This is a triage list. The [catalogue](regression-tests.md) defines acceptance a
 
 ## First priority — stationary ink
 
-**FL-14, FL-16, ER-08, UN-03. Last observed failure at 79f254d. Candidate be3474e needs verification.**
+**Build 196 device recurrence.** Lag and flicker after shape cuts, delayed or lost hover and misplaced Arch remain open. Local changes over 294d124 address page ownership, damage tracking, mask work and hover state. Check the combined sequence in [incident history](regression-tests.md#incident-history). The report does not establish the build SHA, simulator result or exact frame cost.
+
+**FL-14, FL-16, ER-08, UN-03. Historical simulator failure at 79f254d. Candidate be3474e needs verification.**
 
 [CircleCI job 195](https://app.circleci.com/pipelines/gh/SkaiVerse/Veritas-Copy/195/workflows/dda6edcb-3b02-4aab-bd0d-4eaf52d840c7/jobs/195/parallel-runs/0/steps/0-106) showed six differences in one test. The cached alpha, changed region and deletion probes passed. Display alpha changed from 130 to 132 at steps 1–4 and to 139 at steps 5–6. Stored identity, crop growth, point alignment and filtering alone did not resolve display instability.
 

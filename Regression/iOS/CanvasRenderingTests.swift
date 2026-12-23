@@ -6,6 +6,72 @@ import DocumentModel
 
 // No library writes. XCTest attachments are disposable test documents.
 final class CanvasRenderingTests: XCTestCase {
+    // AR-04 through AR-08. A squeeze may end after hover moved or stopped.
+    @MainActor
+    func testArchUsesLatestLocalEvidence() {
+        let pane = CGRect(x: 0, y: 0, width: 360, height: 600)
+        let start = CGPoint(x: 110, y: 150)
+        let end = CGPoint(x: 315, y: 525)
+        let outside = CGPoint(x: 370, y: 155)
+        let live = InkCanvasView.squeezePoint(pose: start, live: end, updated: nil,
+                                              start: start, recent: start, bounds: pane)
+        XCTAssertEqual(live, end)
+        let interrupted = InkCanvasView.squeezePoint(pose: nil, live: nil, updated: end,
+                                                     start: start, recent: start, bounds: pane)
+        XCTAssertEqual(interrupted, end)
+        let paused = InkCanvasView.squeezePoint(pose: outside, live: .zero, updated: nil,
+                                                start: start, recent: end, bounds: pane)
+        XCTAssertEqual(paused, start)
+        let invalid = InkCanvasView.squeezePoint(pose: nil, live: outside, updated: nil,
+                                                 start: nil, recent: .zero, bounds: pane)
+        XCTAssertNil(invalid)
+    }
+
+    // FL-05/06/14/16, CH-02. Removing an early stroke and appending its
+    // masked fragment must preserve intervening strokes and their display.
+    @MainActor
+    func testAppendedPencilFragmentPreservesStationaryInk() throws {
+        let preview = PencilKitMotionPreview(frame: CGRect(x: 0, y: 0, width: 256, height: 256))
+        let original = mark(.pencil, x: 12, y: 22)
+        let control = mark(.pen, x: 168, y: 135)
+        let cut = PKStroke(ink: original.ink, path: original.path, transform: .identity,
+            mask: UIBezierPath(rect: CGRect(x: 34, y: 10, width: 36, height: 24)), randomSeed: original.randomSeed)
+        @MainActor func key(_ stroke: PKStroke, tool: InkToolKind) throws -> PencilKitDisplay.Entry {
+            let template = InkStroke(tool: tool, baseWidth: 6, segments: [])
+            let ink = try XCTUnwrap(PencilKitStrokeBridge.convert(stroke, viewport: .init(), template: template))
+            var payload = try XCTUnwrap(ink.nativeInk)
+            if tool == .pencil { payload.guidedPencil = true }
+            return PencilKitDisplay.Entry(id: UUID(), payload: payload, transform: .identity,
+                color: .black, width: 6, tool: tool, movesWithLasso: false)
+        }
+        let a = try key(original, tool: .pencil)
+        let b = try key(control, tool: .pen)
+        let c = try key(cut, tool: .pencil)
+        for step in 0...3 {
+            let erased = step % 2 == 1
+            preview.install(base: PKDrawing(strokes: erased ? [control, cut] : [original, control]),
+                            selection: nil, preserveEraseGrid: true, entries: erased ? [b, c] : [a, b])
+            preview.update(viewport: .init(), translation: .zero, navigating: false)
+            if step > 0 {
+                let changed = try XCTUnwrap(preview.stationaryDamage)
+                XCTAssertFalse(changed.intersects(control.renderBounds))
+            }
+            let before = try XCTUnwrap(preview.stationaryRaster)
+            for i in 1...12 {
+                let offset = CGPoint(x: CGFloat(i) / 4, y: CGFloat(i) / 8)
+                preview.update(viewport: .init(offset: offset, zoom: i == 12 ? 2.2 : 1.05), translation: .zero, navigating: true)
+                let during = try XCTUnwrap(preview.stationaryRaster)
+                XCTAssertTrue(before.image === during.image, "Covered pan should carry the current raster")
+            }
+            preview.update(viewport: .init(), translation: .zero, navigating: false)
+        }
+        // Changing paint order cannot reuse an unchanged drawing by ID alone.
+        preview.install(base: PKDrawing(strokes: [cut, control]), selection: nil,
+                        preserveEraseGrid: true, entries: [c, b])
+        preview.update(viewport: .init(), translation: .zero, navigating: false)
+        XCTAssertNil(preview.stationaryDamage)
+    }
+
     // EL-11. Group expansion, stale handles and Insert Space must respect a lock.
     @MainActor
     func testMediaLockExcludesGroupTransforms() {

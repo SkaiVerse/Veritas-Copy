@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · FL-14 FL-16 ER-08 AR-04 PF-02 · Shape cuts, navigation and hover
+
+Local changes over 294d124. Build 196 on iPad17,1, OS 27.0.1, December 23 report. In the 07 UTC sample 36 eraser transactions averaged about 11 ms with a 58 ms maximum before shape finalization or refresh. Six shape splits and 17 of 22 squeezes using begin were recorded. These observations identify work and location choices, not visible frame counts. No new crash diagnosis or third-party IPA analysis.
+
+- A guided Pencil fragment could switch the entire stationary page to asynchronous PKCanvasView tiles. Keep one stationary PKDrawing image path through cuts and history. Preserve the native selected graphite path, input and masks. Fixed cells now share a parent transform. Refresh uncovered regions during motion, refine covered page detail at rest. Check high zoom grain, memory, filter transitions and fractional seams. Prior crop and filter fixes alone failed.
+- Compare unchanged ordered survivors by ID and full entry when fragments append. Dirty old and new extents, redraw conservatively on ambiguity. Retain fresh erase identities. Limit expensive hit work to the sweep, reuse matching archived data, publish only mutations and reconcile removed targets. Check tape hits, cuts, missed sweeps, connected shapes and chronological undo. New ERASE timing separates cutMs, shapeMs and refreshMs.
+- Recover tilt from current recognizer state independently of editable canvas retirement. Clear samples on interruption. Prefer current pane-local hover or end pose over begin for squeeze. Check genuine hover after contact and absent hover after leaving. No delay added.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| 196 user report | FL-05 FL-06 FL-14 FL-16 ER-05 AR-01 AR-04 PF-02 | Erase shapes then hover, replay history and navigate | Failed | Lag, flicker, stuck or missing cursor and misplaced Arch reported. |
+| Windows local | FL-14 AR-04 PF-02 | `D:/Softwares/Python/python.exe Regression/check.py`, `git diff --check HEAD`, ast-grep Swift parse | Passed | Seven portable tests, 185 cases inventoried, six Swift files parsed. No type check or device result implied. |
+| Apple automation | FL-14 FL-16 ER-16 UN-03 AR-04 CH-02 | `D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified | No Swift, XcodeGen or Xcode on this Windows host. Run on Mac including testArchUsesLatestLocalEvidence, testAppendedPencilFragmentPreservesStationaryInk and all existing exact pixel checks. |
+| iPad candidate | FL-05 FL-06 ER-05 ER-08 AR-01 AR-04 AR-05 PF-02 | [Combined incident sequence](regression-tests.md#incident-history) | Unverified | Test fresh and old notes, single and both split panes, portrait and landscape including Reading Mode transitions. Save recording and transaction timings for the exact revision. |
+
+Rollback only this patch against 294d124, retaining the earlier fixed cells, deletion safeguards and exact assertions. No document format changes. User authorized publishing this candidate on Pencil-Kit-switch for iPad testing. Verify CI against the pushed SHA before installing.
+
 ### Pencil-Kit-switch · PF-13 · Craft research continuity
 
 Documentation only, base 28e530e. The [existing Craft review](craft-text-tables-review.md) is the single detailed reference for this conversation. Its recommendations remain unapproved for implementation. No new reported regression, case change or application edit. Rollback removes this entry and this sync's review additions only.

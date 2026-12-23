@@ -443,7 +443,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             let remaining = Self.hoverLifetime - (CACurrentMediaTime() - sample.time)
             if remaining > 0 {
                 self.scheduleEraserHoverExpiry(after: remaining)
-            } else {
+            } else if !self.hasLivePencilHover {
                 self.lastHoverLocation = nil
                 self.isPencilHovering = false
                 self.nativeSurface?.updateEraserHover(at: nil, altitude: self.lastHoverAltitude)
@@ -451,6 +451,32 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
         eraserHoverExpiry = check
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: check)
+    }
+
+    private var hasLivePencilHover: Bool {
+        guard window != nil, let hoverRecognizer else { return false }
+        if let scene = window?.windowScene, scene.activationState != .foregroundActive { return false }
+        return hoverRecognizer.state == .began || hoverRecognizer.state == .changed
+    }
+
+    // Contact can finish after UIKit has already delivered hover-began.
+    // Re-read the recognizer, never replay a cached contact as a cursor.
+    func resumeEraserHover() {
+        guard isActiveSplitPane, activeTool == .eraser, hasLivePencilHover,
+              activePencilTouch == nil, nativeSurface?.active == false else { return }
+        let point = hoverRecognizer.location(in: self)
+        nativeSurface?.updateEraserHover(at: point == .zero ? nil : point, altitude: hoverRecognizer.altitudeAngle)
+    }
+
+    @objc private func pencilWillResignActive(_ notification: Notification) {
+        invalidatePencilPosition()
+    }
+
+    private func invalidatePencilPosition() {
+        archSample = nil
+        squeezeStartPoint = nil
+        resetPencilHover()
+        nativeSurface?.clearIdleCursor()
     }
 
     private func resetPencilHover() {
@@ -622,7 +648,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     private var activeHoldLine: ActiveHoldSnappedLine?
     private var lastHoverLocation: CGPoint?
     private var recentPencilHover: (point: CGPoint, time: CFTimeInterval)?
-    private var squeezeStartPoint: CGPoint?
+    private var squeezeStartPoint: (point: CGPoint, size: CGSize, time: CFTimeInterval)?
     // Cursor expiry must never discard the location for a squeeze. This
     // cache is pane-local, only used by the Arch, and never shows a cursor.
     private var archSample: (point: CGPoint, time: CFTimeInterval, size: CGSize)?
@@ -866,6 +892,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         hoverRecognizer.delegate = self
         hoverRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         addGestureRecognizer(hoverRecognizer)
+        NotificationCenter.default.addObserver(self, selector: #selector(pencilWillResignActive(_:)),
+                                               name: UIApplication.willResignActiveNotification, object: nil)
 
         // Apple Pencil barrel double-tap interaction
         let interaction = UIPencilInteraction()
@@ -882,6 +910,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil {
+            invalidatePencilPosition()
             flushNativeInk()
             VeritasFingerModifierTracker.shared.detach(listener: self)
         } else {
@@ -899,6 +928,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
     public override func layoutSubviews() {
         super.layoutSubviews()
+        if let sample = archSample, sample.size != bounds.size { invalidatePencilPosition() }
         if let renderer {
             let clamped = clampedViewport(renderer.viewport)
             if clamped != renderer.viewport {
@@ -2496,6 +2526,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         switch gesture.state {
         case .began, .changed:
             let point = gesture.location(in: self)
+            if activeTool == .eraser {
+                pruneEndedPencil()
+                nativeSurface?.recoverEndedGesture()
+            }
             rememberArchPoint(point)
             guard point != .zero, bounds.contains(point), window != nil,
                   nativeSurface?.active != true, activePencilTouch == nil else {
@@ -2864,17 +2898,11 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
         // UIKit may terminate hover before delivering the squeeze. Preserve
         // the pane-local point independently from the visible cursor.
-        if hoverRecognizer.state == .began || hoverRecognizer.state == .changed {
-            rememberArchPoint(hoverRecognizer.location(in: self))
-        }
+        let live = hasLivePencilHover ? hoverRecognizer.location(in: self) : nil
+        let now = CACurrentMediaTime()
         let recent = archSample.flatMap { sample -> CGPoint? in
             guard sample.size == bounds.size, bounds.contains(sample.point),
-                  CACurrentMediaTime() - sample.time < 8.0 else { return nil }
-            return sample.point
-        }
-        let recentHover = recentPencilHover.flatMap { sample -> CGPoint? in
-            guard bounds.contains(sample.point), sample.point != .zero,
-                  CACurrentMediaTime() - sample.time < 2.0 else { return nil }
+                  now - sample.time < 8.0 else { return nil }
             return sample.point
         }
         let pose = squeeze.hoverPose.map { $0.location }.flatMap { point -> CGPoint? in
@@ -2882,14 +2910,26 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             return point
         }
         if squeeze.phase == .began {
-            squeezeStartPoint = pose ?? recentHover ?? recent
+            // Only store live evidence here. A previous contact is a fallback,
+            // not a squeeze position that may outrank new hover events.
+            squeezeStartPoint = Self.squeezePoint(pose: pose, live: live, updated: nil,
+                start: nil, recent: nil, bounds: bounds).map { ($0, bounds.size, now) }
             return
         }
         if squeeze.phase == .cancelled { squeezeStartPoint = nil; return }
         guard squeeze.phase == .ended else { return }
         defer { squeezeStartPoint = nil }
-        let hoverPoint = pose ?? squeezeStartPoint ?? recentHover ?? recent
-        let source = pose != nil ? "pose" : (squeezeStartPoint != nil ? "begin" : (recentHover != nil ? "hover" : (recent != nil ? "recent" : "fallback")))
+        let start = squeezeStartPoint?.size == bounds.size ? squeezeStartPoint : nil
+        let updated = (archSample?.time ?? 0) > (start?.time ?? now) ? recent : nil
+        let hoverPoint = Self.squeezePoint(pose: pose, live: live, updated: updated,
+                                           start: start?.point, recent: recent, bounds: bounds)
+        let source: String
+        if hoverPoint == nil { source = "fallback" }
+        else if live == hoverPoint { source = "live" }
+        else if pose == hoverPoint { source = "pose" }
+        else if updated == hoverPoint { source = "updated" }
+        else if start?.point == hoverPoint { source = "begin" }
+        else { source = "recent" }
         AppLogManager.shared.log(.info, category: "ARCH", "Squeeze location source=\(source)")
         recentPencilHover = nil
         lastHoverLocation = nil
@@ -2898,6 +2938,14 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         Self.withoutImplicitActions { hoverPreviewLayer.isHidden = true }
         nativeSurface?.clearIdleCursor()
         interactionDelegate?.canvasDidRequestPencilSqueezePalette(at: hoverPoint)
+    }
+
+    static func squeezePoint(pose: CGPoint?, live: CGPoint?, updated: CGPoint?,
+                             start: CGPoint?, recent: CGPoint?, bounds: CGRect) -> CGPoint? {
+        for case let point? in [live, pose, updated, start, recent] {
+            if point != .zero, bounds.contains(point) { return point }
+        }
+        return nil
     }
 }
 

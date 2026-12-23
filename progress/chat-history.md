@@ -14,4 +14,6 @@ This is a consolidated account of the project conversation available at the hand
 8. **Stationary ink investigation.** A sequence of builds isolated visible alpha differences during erase and history updates. The cache remained stable in job 195. The next change used fixed display cells. Read [known issues](known-issues.md) before drawing conclusions about that candidate.
 9. **Team continuity.** The user requested repository-backed context usable from other machines and web sessions. Keep these briefs current and preserve detailed test evidence in the handover. A team member should be able to start without this chat or access to the original computer.
 
+10. **Build 196 recurrence.** The user identified shape erasure as a trigger for later navigation and history flicker, alongside lag, lost or stalled hover and misplaced squeeze menus. Test these in sequence and preserve the existing exact pixel checks. Device verification remains open.
+
 Append only meaningful changes of direction, major incidents or new user preferences. Put implementation logs in the handover instead of duplicating them here.

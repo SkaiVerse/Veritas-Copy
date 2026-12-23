@@ -4272,30 +4272,35 @@ extension VeritasCanvasPaneView {
     // MARK: - Erase Shapes/Tapes & Clear All Tapes
 
     func eraseShapesAndTapes(from a: Vec2, to b: Vec2, radius: Double, mode: EraserMode) {
-        var didTouch = false
-        if mode == .partial {
-            for sh in document.shapes where eraseGestureInitialMaskCountByShape[sh.id] == nil {
-                eraseGestureInitialMaskCountByShape[sh.id] = sh.erasedPaths.count
-            }
-        }
+        // Swift writes an inout Binding back even when a sweep misses.
+        // Keep probes local and publish only actual shape/tape changes.
+        var candidate = document
+        var masks = activePartialEraseMaskIndexByShape
         var touchedShapeIDs: Set<UUID> = []
         let mutated = CanvasShapeEraserHelper.eraseShapesAndTapes(
-            in: &document,
+            in: &candidate,
             from: a,
             to: b,
             radius: radius,
             mode: mode,
-            activeMasks: &activePartialEraseMaskIndexByShape,
+            activeMasks: &masks,
             modifiedShapeIDs: &touchedShapeIDs,
             beforeFirstMutation: {
                 if !hasPushedUndoInEraseGesture {
                     pushUndoSnapshot()
                     hasPushedUndoInEraseGesture = true
                 }
-                didTouch = true
             }
         )
-        if mode == .partial {
+        // A miss can end a contiguous mask. Preserve that transition even
+        // though the document itself did not change.
+        if masks != activePartialEraseMaskIndexByShape { activePartialEraseMaskIndexByShape = masks }
+        guard mutated else { return }
+        if mode == .partial, !touchedShapeIDs.isEmpty {
+            for shape in document.shapes where touchedShapeIDs.contains(shape.id) &&
+                eraseGestureInitialMaskCountByShape[shape.id] == nil {
+                eraseGestureInitialMaskCountByShape[shape.id] = shape.erasedPaths.count
+            }
             // A move/resize may still have a short-lived presentation copy.
             // Once a new cut exists, only the document owns this shape.
             for id in touchedShapeIDs where lassoCommittedShapeOverrides[id] != nil {
@@ -4303,14 +4308,17 @@ extension VeritasCanvasPaneView {
             }
             eraseGesturePartialShapeIDs.formUnion(touchedShapeIDs)
         }
-        if mutated || didTouch {
-            UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &document)
-            if let selID = selectedShapeID, !document.shapes.contains(where: { $0.id == selID }) {
+        // Partial sweeps only add masks. Their targets disappear at split
+        // time, where the finalizer already reconciles connectors.
+        if candidate.shapes.count != document.shapes.count {
+            UniversalConnectorHelper.removeConnectorsWithMissingTargets(in: &candidate)
+            if let selID = selectedShapeID, !candidate.shapes.contains(where: { $0.id == selID }) {
                 selectedShapeID = nil
                 editingShapeLabelID = nil
             }
-            didEraseMutateDocument = true
         }
+        document = candidate
+        didEraseMutateDocument = true
     }
 
     /// Turns every shape that a partial-erase gesture cut across into separate selectable
@@ -4350,7 +4358,7 @@ extension VeritasCanvasPaneView {
             document.modifiedAt = Date()
             didEraseMutateDocument = true
         }
-        AppLogManager.shared.logSync(
+        AppLogManager.shared.log(
             .info,
             category: "ERASE",
             "Shape erase finalized: cut=\(shapeIDs.count) split=\(didSplit) unconverted=\(unresolvedMaskFallbacks) shapes=\(document.shapes.count) masks=\(document.shapes.reduce(0) { $0 + $1.erasedPaths.count })"
