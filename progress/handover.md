@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · PF-13 · Craft research continuity
+
+Documentation only, base 28e530e. The [existing Craft review](craft-text-tables-review.md) is the single detailed reference for this conversation. Its recommendations remain unapproved for implementation. No new reported regression, case change or application edit. Rollback removes this entry and this sync's review additions only.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Craft research | PF-13 | `D:/Softwares/Python/python.exe Regression/check.py`, `git diff --check`, Python relative link scan and three Craft help pages | Passed | Seven portable tests, 185 catalogue entries present, links resolved. Inventory does not establish device behavior. |
+| Proposed table work | EL-08, UN-12, BK-05 | Future editor, split-pane and restore comparisons | Unverified | No implementation or device run. If authorized, start with the workbook and Reading Tracker examples in the review. |
+
 ### Pencil-Kit-switch · PF-13 shared project context
 
 Base be3474e matched GitHub before editing. Read [project context](project-context.md), [decisions](decisions.md), [known issues](known-issues.md), [team activity](team-activity.md) and [chat history](chat-history.md). The history is a curated summary of available conversation context. No private files or raw logs were copied. The root instructions now require all five and resolve the outdated branch reference. PF-13 checks availability and links in both local and CI runs. It cannot certify comprehension.

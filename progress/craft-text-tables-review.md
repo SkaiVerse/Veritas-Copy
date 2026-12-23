@@ -1,6 +1,34 @@
 # Craft 3.7.3 and Veritas text notes
 
-Feature research only · Pencil-Kit-switch · eb358b1 at review completion · No implementation or dependency changes
+Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
+
+## Scope and decisions
+
+The user wanted feature ideas for Text Notes and a deeper assessment of how Craft's tables, including formulas and functions, could work across Veritas. Keep Veritas's visual design. The subsequent knowledge sync was limited to this study. No implementation, design replacement, dependency, task assignment or delivery schedule was approved. The earlier review SHA describes when the analysis happened. Use the current branch when continuing.
+
+The review compared packaged commands and calculation logic with the existing Veritas editors. It separated ordinary calculations from record management because a budget should work in a single note without a library database. The sequence below is a recommendation, not a committed roadmap.
+
+| Suggested priority | Work |
+|---|---|
+| Highest | Shared ordinary tables and formulas first. For text navigation, prioritize paragraph links and nested pages. |
+| High | Collections after table behavior is stable. Add block movement and grouping, collapsible sections for revision, templates at the cursor, scheduled tasks, editable equations and embedded whiteboards. |
+| Medium | Language-aware snippets, explicit page breaks, focus mode and daily notes that gather dated entries and tasks. |
+
+Collapsible sections are a proposed text-note improvement. Moving content to a daily note has command-label evidence. Neither establishes the complete iPad interaction. Preserve the existing heading outline, reading and print modes, links, slash menu, calculator and audio recording.
+
+## Veritas baseline and open questions
+
+| Where to start | Current behavior to preserve | Missing capability or risk |
+|---|---|---|
+| [Document model](../Packages/VeritasKit/Sources/DocumentModel/VeritasDocument.swift) | VeritasTableObject and VeritasTableCell have identities, coordinates, editable text, styling, placement, row and column insertion and removal. | The inspected model has no calculation engine, header semantics, per-column widths or typed numeric display settings. |
+| [Text editor](../App/Sources/Editor/TextDocumentEditorView.swift) and [cell input](../App/Sources/Editor/TableCellTextEditorView.swift) | Floating or anchored tables, wrapping, text search and replacement, keyboard navigation and chronological text/object undo. | Keep formula drafts separate from visible results and preserve cancellation. Do not turn a derived result into editable source during replace. |
+| [Canvas tables](../App/Sources/Tools/CanvasTablesAndMindMapViews.swift) | VeritasTableOverlayLayer, VeritasTableCellRange, custom selections, copyTSV and pasteTSV. | Share addressing and formatting across editors. Keep transforms, clipboard semantics and pane-local selection intact. |
+| [Export](../App/Sources/DocumentIO/PDFAndExportManager.swift) | Existing drawing and text output paths consume cell.text. | If formulas become editable, render the calculated value in ordinary output and retain the expression in editable documents. |
+| [Excel reader](../Packages/VeritasKit/Sources/FileParsers/XLSXParser.swift) | Existing spreadsheet import produces a grid of strings. | Cached values can obscure formulas. The exact evidence and a proposed check follow. |
+
+**XLSX fidelity risk.** In the inspected parser, a numeric cell with formula B2*C2 and cached value 30 returns the text 30. With no cached value, the default numeric path can yield an empty string. Only the string-result and error branches explicitly recover the formula when the cached value is empty. A cached result cannot reconstruct the original expression. This is a source observation, with no reported data-loss incident or device reproduction in this study.
+
+Before changing import, use a disposable workbook with those two numeric cases, an uncached string formula, a literal beginning with = and an unsupported expression. Compare source and display after import, editing a dependency, saving, reopening and export. Keep external expressions inert until explicitly supported. No fix was attempted. Register feature-specific cases at implementation. Existing [catalogue](regression-tests.md) checks EL-08, UN-07, UN-08, UN-09, UN-12 and BK-05 cover related transforms, history and backup only.
 
 ## Recommendation
 
@@ -55,6 +83,12 @@ Important compatibility details from static inspection
 - Syntax analysis identifies functions and references, including unfinished ranges. The repair helper can close parentheses, add missing parentheses and simplify unfinished or redundant ranges. Show an explicit proposed correction before changing the user's expression. Preserve invalid input so it can be corrected.
 - Guard cycles, invalid addresses, divide by zero, unknown names, invalid operands and malformed syntax. Show a short explanation with the failing cell. Verify the exact mapping of error labels in a live comparison.
 
+### Proposed editing sequence
+
+Typing `=` or choosing Insert Formula starts a draft. Suggest functions with argument help, let a tap insert a cell address or a drag select a range, highlight referenced cells and preview the result. Enter or Done commits one edit. Escape restores the previous source. Selecting a result for editing reveals its expression again. Show a correctable error without erasing the draft.
+
+The reviewed set comprises 13 numeric functions, four directional variables and eight constant accessors. The parser also recognizes Boolean literals. COUNTIF was not established alongside the other unsupported examples above. A display check should show 1250 as 1,250.00 with two decimals or ₹1,250.00 with INR selected, and 0.875 as 87.50%. Reformatting must leave operands unchanged.
+
 ### First acceptance example
 
 Use the Reading Tracker pattern. Create columns Date, Book, Pages and Running total. In D2 enter =C2 and in D3 enter =C3+D2. Copy down. Put =SUM(ABOVE) below Pages, and place =AVERAGE(C2:C4) outside that column. With 12, 18 and 30 pages, expect running totals 12, 30 and 60, sum 60 and mean 20. Change 18 to 24. Expect 12, 36 and 66, sum 66 and mean 22. Undo once, reopen, and verify both the numbers and editable expressions. Repeat in a canvas table and both split panes.
@@ -76,6 +110,10 @@ For Veritas, start with a library-local record set and references from notes to 
 5. Code snippets and TeX equations. Preserve editable source, add language selection and copy for code, and render equations for reading and PDF export. Keep the existing calculator separate.
 6. Embedded whiteboards. Open a drawing from a paragraph using the existing Veritas canvas and return to the insertion point. Prefer a local reference and a preview over duplicating the drawing.
 7. Explicit page breaks and focus mode. Preserve print boundaries in PDF and allow a distraction-free editing session without changing the saved content.
+
+## Optional Veritas extensions
+
+The original review also suggested handwriting inside cells, explicit handwriting-to-number conversion, references across tables and notes, scientific functions such as trigonometry, logarithms and square roots, conditional formatting, charts, merged cells, frozen headers and formula locking. These are independent proposals. Do not count them as verified Craft parity or add them to the initial scope without approval. For handwriting, keep the original mark until the user accepts the recognized number.
 
 ## Implementation order and safeguards
 
