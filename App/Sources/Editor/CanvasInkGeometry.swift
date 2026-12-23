@@ -5,8 +5,69 @@ import InkEngineMath
 
 /// Paths here are in document coordinates. Bounding boxes only reject candidates.
 enum CanvasInkGeometry {
-    // Only a confirmed, uncut native hold can become an editable chain node.
-    // Geometry classification never runs on ordinary freehand writing.
+    // Only offer connector editing for an intact, confirmed PencilKit hold.
+    static func snapConnector(_ strokes: [InkStroke], measured: Bool = false) -> ShapeObject? {
+        guard let first = strokes.first, let snap = first.nativeInk?.snapID,
+              strokes.allSatisfy({ $0.nativeInk?.snapID == snap &&
+                  $0.nativeInk?.snapCount == strokes.count && $0.groupID == nil }),
+              let shaft = strokes.max(by: {
+                  hypot($0.bounds.width, $0.bounds.height) < hypot($1.bounds.width, $1.bounds.height)
+              }), let payload = shaft.nativeInk else { return nil }
+        let kind: GeometricShapeKind
+        var a: Vec2
+        var b: Vec2
+        var bend: Vec2?
+        // A native straight hold can be one cubic. The freehand recognizer
+        // needs at least four samples, so also accept a straight stored path.
+        var recognition = HoldToSnapRecognizer.recognize(stroke: shaft)
+        if recognition == nil, let start = shaft.segments.first?.p0, let end = shaft.segments.last?.p1 {
+            let length = start.distance(to: end)
+            let axis = end - start
+            guard length > shaft.baseWidth, shaft.segments.allSatisfy({ segment in
+                [segment.p0, segment.cp1, segment.cp2, segment.p1].allSatisfy { point in
+                    let delta = point - start
+                    let along = axis.x * delta.x + axis.y * delta.y
+                    return along >= 0 && along <= axis.x * axis.x + axis.y * axis.y &&
+                        abs(axis.x * delta.y - axis.y * delta.x) <= length * shaft.baseWidth / 2
+                }
+            }) else { return nil }
+            recognition = .line(start: start, end: end)
+        }
+        switch recognition {
+        case .line(let start, let end):
+            a = start
+            b = end
+            kind = strokes.count == 1 ? .connector : .arrow
+            if strokes.count > 1 {
+                let head = strokes.filter { $0.id != shaft.id }.flatMap { $0.segments.flatMap { [$0.p0, $0.p1] } }
+                guard !head.isEmpty else { return nil }
+                func distance(_ point: Vec2) -> Double {
+                    head.map { $0.distance(to: point) }.min() ?? .infinity
+                }
+                if distance(a) < distance(b) { swap(&a, &b) }
+                guard distance(b) < distance(a), distance(b) <= shaft.baseWidth else { return nil }
+            }
+        case .arrow(let start, let end, let control):
+            a = start
+            b = end
+            kind = .arrow
+            bend = control
+        default: return nil
+        }
+        let rect = UniversalConnectorHelper.arrowBoundingRect(start: a, end: b, control: bend)
+        var shape = ShapeObject(id: shaft.id, kind: kind, rect: rect, strokeColor: shaft.color,
+            strokeWidth: shaft.baseWidth, dashPattern: shaft.dashPattern, pageIndex: shaft.pageIndex,
+            lineStart: a, lineEnd: b, controlPoint: bend, toolKind: shaft.tool,
+            parentStickerID: shaft.parentStickerID, authoredPaperDark: shaft.authoredPaperDark)
+        if measured {
+            guard let path = (try? PKDrawing(data: payload.data))?.strokes.first,
+                  path.mask == nil else { return nil }
+            shape.snappedInk = PencilKitStrokeBridge.heldInkStyle(path, width: payload.width, zoom: 1)
+                ?? ShapeObject.SnappedInk()
+        }
+        return shape
+    }
+
     static func snapNode(_ ink: InkStroke, measured: Bool = false) -> ShapeObject? {
         guard let payload = ink.nativeInk, payload.snapID != nil, payload.snapCount == 1,
               ink.groupID == nil, let first = ink.segments.first?.p0,
@@ -127,6 +188,13 @@ enum CanvasInkGeometry {
     }
 
     static func point(_ p: Vec2) -> CGPoint { CGPoint(x: p.x, y: p.y) }
+
+    static func lassoRegion(_ points: [Vec2]) -> CGPath {
+        var contour = points
+        while contour.count > 1 && contour.last == contour.first { contour.removeLast() }
+        guard contour.count >= 3 else { return CGMutablePath() }
+        return line(contour, closed: true).normalized(using: .evenOdd)
+    }
 
     static func line(_ points: [Vec2], closed: Bool = false) -> CGPath {
         let path = CGMutablePath()

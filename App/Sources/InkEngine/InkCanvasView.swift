@@ -770,7 +770,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             return self
         }
         let target = super.hitTest(point, with: event)
-        if target != nil && event?.type == .touches && selectionContains(point) { return self }
+        if target != nil, event?.type == .touches,
+           activeTool == .lasso || selectionContains(point) { return self }
         return target
     }
 
@@ -1099,7 +1100,14 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard let touch = activePencilTouch,
               touch.phase == .ended || touch.phase == .cancelled || touch.window == nil else { return }
         activePencilTouch = nil
-        commitPartialOnCancelOrClear()
+        // UIKit can report lift to a recognizer before touchesEnded. A
+        // completed contour must still reach the selection delegate once.
+        if activeTool == .lasso, touch.phase == .ended,
+           isDraggingLassoSelection || !lassoPoints.isEmpty {
+            endDrawingTouch(touch, event: nil)
+        } else {
+            commitPartialOnCancelOrClear()
+        }
     }
 
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -1193,6 +1201,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
 
         if let pencil = activePencilTouch, touches.contains(pencil) {
             if activeTool == .lasso { rememberPencilContact(pencil) }
+            if activeTool == .lasso { activePencilTouch = nil }
             endDrawingTouch(pencil, event: event)
             activePencilTouch = nil
             cancelDelayedHoverPreviewReveal()
@@ -1757,8 +1766,16 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 return
             }
 
+            // A short fast drag may have its last useful sample only at lift.
+            if lassoBoxMode, let first = lassoPoints.first, let last = samples.last?.position {
+                lassoPoints = [first, Vec2(last.x, first.y), last, Vec2(first.x, last.y)]
+            } else if !lassoBoxMode {
+                for sample in samples where sample.position != lassoPoints.last {
+                    lassoPoints.append(sample.position)
+                }
+            }
             let bounds = RectD.bounding(points: lassoPoints)
-            let span = hypot(bounds.width, bounds.height)
+            let span = hypot(bounds.width, bounds.height) * Double(renderer.viewport.zoom)
             if span < 8.0 {
                 // Tap cleanly outside selection clears selection in replace mode; keep selection in +/− modes
                 if let pt = lassoPoints.first, let hitTape = hitTestTapeStrip(at: pt) {
@@ -1767,7 +1784,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                     interactionDelegate?.canvasDidClearLassoSelection()
                 }
             } else if lassoPoints.count >= 3 {
-                let closedPoly = lassoPoints + [lassoPoints[0]]
+                let closedPoly = lassoPoints.last == lassoPoints.first ? lassoPoints : lassoPoints + [lassoPoints[0]]
                 let selected = spatialIndex?.queryIDs(in: bounds) ?? []
                 interactionDelegate?.canvasDidCompleteLasso(polygon: closedPoly, selectedIDs: selected)
             }
@@ -2622,7 +2639,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         switch gesture.state {
         case .began, .changed:
             let point = gesture.location(in: self)
-            if activeTool == .eraser || activeTool == .lasso {
+            if activeTool == .eraser {
                 pruneEndedPencil()
                 if nativeSurface?.active == true { nativeSurface?.recoverEndedGesture() }
             }
@@ -2907,7 +2924,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        pruneEndedPencil()
+        if !(gestureRecognizer is UIHoverGestureRecognizer) { pruneEndedPencil() }
         if gestureRecognizer != hoverRecognizer, nativeSurface?.inputEnabled == true {
             nativeSurface?.recoverEndedGesture()
             if nativeSurface?.active == true { return false }

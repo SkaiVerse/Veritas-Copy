@@ -110,34 +110,38 @@ public struct CanvasPinsOverlayLayer: View {
                     .zIndex(100_018)
 
                 let pinScreen = viewport.canvasToView(activePin.position)
-                let cardPos = smartPopoverCenter(around: pinScreen, zoomLockExpanded: activePin.zoomLock)
-                EditPinPopoverCard(
-                    pin: Binding(
-                        get: { document.pins.first(where: { $0.id == editID }) ?? activePin },
-                        set: { updated in
-                            if let idx = document.pins.firstIndex(where: { $0.id == editID }) {
-                                document.pins[idx] = updated
+                let card = PinCardLayout.frame(in: containerSize, around: pinScreen, expanded: activePin.zoomLock)
+                ScrollView(.vertical) {
+                    EditPinPopoverCard(
+                        pin: Binding(
+                            get: { document.pins.first(where: { $0.id == editID }) ?? activePin },
+                            set: { updated in
+                                if let idx = document.pins.firstIndex(where: { $0.id == editID }) {
+                                    document.pins[idx] = updated
+                                }
                             }
-                        }
-                    ),
-                    palette: palette,
-                    currentCanvasZoom: Double(viewport.zoom),
-                    onDuplicate: onDuplicate.map { dup in { dup(editID) } },
-                    onRemove: {
-                        onPushUndo()
-                        editingPinID = nil
-                        DispatchQueue.main.async {
-                            document.pins.removeAll { $0.id == editID }
+                        ),
+                        palette: palette,
+                        currentCanvasZoom: Double(viewport.zoom),
+                        onDuplicate: onDuplicate.map { dup in { dup(editID) } },
+                        onRemove: {
+                            onPushUndo()
+                            editingPinID = nil
+                            DispatchQueue.main.async {
+                                document.pins.removeAll { $0.id == editID }
+                                document.modifiedAt = Date()
+                                onSave()
+                            }
+                        },
+                        onDone: {
+                            editingPinID = nil
                             document.modifiedAt = Date()
                             onSave()
                         }
-                    },
-                    onDone: {
-                        editingPinID = nil
-                        document.modifiedAt = Date()
-                        onSave()
-                    }
-                )
+                    )
+                }
+                .frame(width: card.width, height: card.height)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(palette.pillBackground)
@@ -148,50 +152,13 @@ public struct CanvasPinsOverlayLayer: View {
                 )
                 .shadow(color: .black.opacity(0.32), radius: 16, y: 6)
                 .id(editID)
-                .position(cardPos)
+                .position(x: card.midX, y: card.midY)
                 .zIndex(100_020)
             }
         }
     }
 
-    private func smartPopoverCenter(around pinScreen: CGPoint, zoomLockExpanded: Bool) -> CGPoint {
-        let cardW: CGFloat = 300
-        let cardH: CGFloat = zoomLockExpanded ? 470 : 420
-        let marginX: CGFloat = 14
-        let marginTop: CGFloat = 62
-        let marginBottom: CGFloat = 16
-        let clearance: CGFloat = 28
 
-        let viewW = max(containerSize.width, 360)
-        let viewH = max(containerSize.height, 560)
-        let minCenterX = marginX + cardW * 0.5
-        let maxCenterX = max(minCenterX, viewW - marginX - cardW * 0.5)
-        let minCenterY = marginTop + cardH * 0.5
-        let maxCenterY = max(minCenterY, viewH - marginBottom - cardH * 0.5)
-
-        let fitsRight = (pinScreen.x + clearance + cardW) <= (viewW - marginX)
-        let fitsLeft = (pinScreen.x - clearance - cardW) >= marginX
-
-        let chosenX: CGFloat
-        var chosenY: CGFloat = min(max(pinScreen.y, minCenterY), maxCenterY)
-        if fitsRight {
-            chosenX = pinScreen.x + clearance + cardW * 0.5
-        } else if fitsLeft {
-            chosenX = pinScreen.x - clearance - cardW * 0.5
-        } else {
-            chosenX = min(max(pinScreen.x, minCenterX), maxCenterX)
-            let fitsBelow = (pinScreen.y + clearance + cardH) <= (viewH - marginBottom)
-            if fitsBelow {
-                chosenY = pinScreen.y + clearance + cardH * 0.5
-            } else {
-                chosenY = max(minCenterY, pinScreen.y - clearance - cardH * 0.5)
-            }
-        }
-        return CGPoint(
-            x: min(max(chosenX, minCenterX), maxCenterX),
-            y: min(max(chosenY, minCenterY), maxCenterY)
-        )
-    }
 
     private func pinContrastForeground(for color: ColorRGBA) -> Color {
         let lum = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
@@ -592,9 +559,52 @@ public struct EditPinPopoverCard: View {
             .buttonStyle(.plain)
         }
         .padding(14)
-        .frame(width: 300)
+        .frame(maxWidth: .infinity)
         .onAppear {
             customColor = Color(rgba: pin.color)
         }
+    }
+}
+
+
+enum PinCardLayout {
+    static func frame(in containerSize: CGSize, around pinScreen: CGPoint, expanded: Bool) -> CGRect {
+        let cardW = max(1, min(300, containerSize.width - 28))
+        let cardH = max(1, min(expanded ? 600 : 540, containerSize.height - 78))
+        let marginX: CGFloat = 14
+        let marginTop: CGFloat = 62
+        let marginBottom: CGFloat = 16
+        let clearance: CGFloat = 28
+
+        let viewW = containerSize.width
+        let viewH = containerSize.height
+        let minCenterX = marginX + cardW * 0.5
+        let maxCenterX = max(minCenterX, viewW - marginX - cardW * 0.5)
+        let minCenterY = marginTop + cardH * 0.5
+        let maxCenterY = max(minCenterY, viewH - marginBottom - cardH * 0.5)
+
+        let fitsRight = (pinScreen.x + clearance + cardW) <= (viewW - marginX)
+        let fitsLeft = (pinScreen.x - clearance - cardW) >= marginX
+
+        let chosenX: CGFloat
+        var chosenY: CGFloat = min(max(pinScreen.y, minCenterY), maxCenterY)
+        if fitsRight {
+            chosenX = pinScreen.x + clearance + cardW * 0.5
+        } else if fitsLeft {
+            chosenX = pinScreen.x - clearance - cardW * 0.5
+        } else {
+            chosenX = min(max(pinScreen.x, minCenterX), maxCenterX)
+            let fitsBelow = (pinScreen.y + clearance + cardH) <= (viewH - marginBottom)
+            if fitsBelow {
+                chosenY = pinScreen.y + clearance + cardH * 0.5
+            } else {
+                chosenY = max(minCenterY, pinScreen.y - clearance - cardH * 0.5)
+            }
+        }
+        let center = CGPoint(
+            x: min(max(chosenX, minCenterX), maxCenterX),
+            y: min(max(chosenY, minCenterY), maxCenterY)
+        )
+        return CGRect(x: center.x - cardW / 2, y: center.y - cardH / 2, width: cardW, height: cardH)
     }
 }

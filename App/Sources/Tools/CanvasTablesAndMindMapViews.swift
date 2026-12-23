@@ -1770,18 +1770,20 @@ public struct VeritasMindMapOverlayLayer: View {
                         }
                         let descBases = descendantBasePositions.removeValue(forKey: node.id) ?? []
                         let finalDelta = activeNodeDrag?.delta ?? .zero
-                        activeNodeDrag = nil
-                        if let mIdx = document.mindMaps.firstIndex(where: { $0.id == map.id }) {
-                            if let nIdx = document.mindMaps[mIdx].nodes.firstIndex(where: { $0.id == node.id }) {
-                                document.mindMaps[mIdx].nodes[nIdx].position = Vec2(base.x + finalDelta.x, base.y + finalDelta.y)
+                        var updated = document
+                        if let mIdx = updated.mindMaps.firstIndex(where: { $0.id == map.id }) {
+                            if let nIdx = updated.mindMaps[mIdx].nodes.firstIndex(where: { $0.id == node.id }) {
+                                updated.mindMaps[mIdx].nodes[nIdx].position = Vec2(base.x + finalDelta.x, base.y + finalDelta.y)
                             }
                             for entry in descBases {
-                                if let dIdx = document.mindMaps[mIdx].nodes.firstIndex(where: { $0.id == entry.id }) {
-                                    document.mindMaps[mIdx].nodes[dIdx].position = Vec2(entry.pos.x + finalDelta.x, entry.pos.y + finalDelta.y)
+                                if let dIdx = updated.mindMaps[mIdx].nodes.firstIndex(where: { $0.id == entry.id }) {
+                                    updated.mindMaps[mIdx].nodes[dIdx].position = Vec2(entry.pos.x + finalDelta.x, entry.pos.y + finalDelta.y)
                                 }
                             }
                         }
-                        document.modifiedAt = Date()
+                        updated.modifiedAt = Date()
+                        document = updated
+                        activeNodeDrag = nil
                         onSave()
                     }
             )
@@ -1801,8 +1803,8 @@ public struct VeritasMindMapOverlayLayer: View {
                     .offset(x: clampedX - pos.x, y: -(24 * viewport.zoom + 30))
             }
         }
-        .offset(x: pos.x - viewport.canvasToView(node.position).x, y: pos.y - viewport.canvasToView(node.position).y)
-        .position(viewport.canvasToView(node.position))
+        .position(pos)
+        .transaction { $0.animation = nil; $0.disablesAnimations = true }
         .zIndex(isSel ? 100_006 : map.zOrder)
     }
 

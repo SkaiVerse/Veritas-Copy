@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas Build 211 follow-up over 873ccd5 | LS-01 LS-02 LS-03 LS-04 LS-08 LS-09 PF-16 PF-17 PF-20 PF-21 PF-22 PF-23 PF-24 PF-25 PF-27 PF-28 PF-29
+
+User report and screenshot reopened selection, held editing, ink rendering, page reorder and pin clipping. The report contains no per-stroke deletion record around 21:54 (16:24 UTC assuming UTC+05:30). No private files copied. The missing stroke remains unexplained.
+
+* Lasso touch routing now belongs to the pane. Ended contacts found before touchesEnded complete once, cancellation still clears the gesture. Include lift samples, measure tap distance on screen and close the region once. Test hover, finger drawing settings, strict visible overlap, add, subtract, mixed objects, PDFs and erased gaps.
+* Confirmed intact held connectors use the shared end and bend controls. The first edit captures undo before promotion. Check short lines, single and multi-path arrows, attachment, cuts, chain and label prompts. Unrecognized paths retain the general selection editor. Confirm nib appearance after promotion on iPad.
+* Reader overlays previously missed native pages served by the single-page PDF cache. Both now use bounded PencilKit image tiles. Verify fine grain and memory in dark spreads. Vector exports retain the default path.
+* Drawer reorder publishes one remapped document. Recheck equal-sized sheets, cross-pane history and immediate visual order. Insert Space reuses preview page identities and saves the committed snapshot before clearing drag state. Fixed-size selection and element containers, media pivot and mind-map positions need slow-motion comparison. Check motion, cancellation and reopen.
+* Marker stacking compares crossing bounds separately and reuses installed paths for required reorders. Real overlapping ink can still require a PencilKit drawing assignment. Pending completed writes are checked before viewport changes and on cancellation with prefix validation. New INK warnings identify conversion, prefix or validation rejection. Test rapid writes, tool changes and late erases. Preserve receipt and history protections.
+* Pin editor uses one scrollable frame within pane bounds. Verify portrait, landscape, keyboard, zoom lock and split panes. New hosted tests exercise pin bounds, selection geometry, native line editing, reader routing and disjoint markers.
+* Windows verification with D:/Softwares/Python/python.exe Regression/check.py passed all seven portable tests and indexed 201 rows. The first run caught the pending handover. git diff --check HEAD passed. The local ast-grep Swift grammar parsed 11 changed Swift files without ERROR nodes. D:/Softwares/Python/python.exe Regression/check.py --full stopped at missing swift. XcodeGen, Swift package tests, hosted simulator tests, Release build and iPad verification remain pending. Run the full command on macOS and check the cases above on a disposable note. Rollback by reverting this single local commit. No push authorized.
+
 ### PencilKit-Native-Canvas · Build 210 follow-up over c61cc3e · PF-16 PF-17 PF-18 PF-19 PF-20 PF-21 PF-22 PF-23 PF-24 PF-25 PF-26 UN-03 UN-04 EL-04 EL-06 EL-08 AR-01 LS-02 SH-01 CH-01
 
 The user tested all six phases together. The report recorded 688 pane update warnings with a peak of 232/s. These count updates, not dropped frames or proven causes. The screenshot shows broken fine strokes in a dark spread. No private files in Git.

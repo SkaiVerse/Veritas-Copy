@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Build 211 recurrence. Lasso selection, held connectors and labels, page reorder, reader grain, marker flashes, Insert Space, transform bounds, images, media and mind maps require device verification. The isolated missing stroke has no confirmed cause. Inspect INK rejection events if it recurs. Pin clipping at the bottom of the pane is tracked by PF-29.
+
 Build 210 on c61cc3e reopened PF-16. PF-17 through PF-26 require iPad evidence for history, page reorder, fixed pins, previews, shape contours, reader grain, hover and transform stability. No hardware closure from portable checks.
 
 

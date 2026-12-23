@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+Build 211. The user reported Lasso selecting nothing, missing bend grips and label prompts, stale pages, broken reader ink, flashes during editing, a missing stroke near 21:54 and a clipped pin menu. Keep selection arithmetic, native writing, Chain and text editing. No reference IPA needed for these code paths.
+
 After testing all six phases together, the user reported intermittent updates, interaction flicker and broken reading-mode Pencil texture. Preserve Lasso addition and subtraction, excerpts, Chain and text. Pins must stay fixed and open settings on double-tap.
 
 

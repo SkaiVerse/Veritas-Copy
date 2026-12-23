@@ -272,8 +272,13 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | PF-24 | Compare fine Pencil and Pen on dark paper with vector and native ink in portrait, spread and presentation | Native grain and continuous strokes survive clipping, zoom and page changes. Exports keep their original rendering. |
 | PF-25 | Chain and type in held cloud and speech bubble. Stretch a horizontal held line vertically and an arrow transversely, rotate and reopen | Preserve contours and nib transforms. Both new tray shapes support labels, chain, cut and export. |
 | PF-26 | Interrupt hover, erase and long press with a finger, then squeeze at a new location, repeat in each pane | No stuck menu, missing eraser ring or stale Arch anchor. |
+| PF-27 | Draw free and box lassos across visible strokes, photos, shapes and mixed items. Hover immediately after lift. Repeat add, subtract, cancel and blank areas. | Exactly one completed selection on lift, none on cancellation. Deleted ink stays excluded. |
+| PF-28 | Tap and lasso native held short lines and arrows, drag the middle and ends, undo, then add text on a held closed shape. | On-stroke handles before editing. First edit is undoable. Closed shapes show Add text and support Chain. |
+| PF-29 | Double tap pins near four edges, expand zoom lock, scroll to Remove in portrait, landscape and narrow panes. | Entire menu is reachable within the active pane without moving the pin. |
 
 ## Incident history
+
+Build 211 on 873ccd5 reopens LS-04, LS-08, LS-09, PF-16, PF-17 and PF-20 through PF-25. Earlier changes missed the native PDF reader path and gesture completion during hover. Retest with PF-27 through PF-29. Also write rapid strokes between marker and eraser switches, then compare before and after reopen. One reported disappearance has no identifying event in the report.
 
 Build 210 on c61cc3e reopened PF-16, UN-03, UN-04, EL-04, EL-06, EL-08, AR-01, LS-02, SH-01 and CH-01. The previous persistent surface alone did not stabilize object overlays or reader output. Run PF-17 through PF-26 with the original cases. All hardware results pending.
 

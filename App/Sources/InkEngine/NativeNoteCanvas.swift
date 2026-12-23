@@ -206,6 +206,11 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
               !host.bounds.isEmpty else { return }
         let v = renderer.viewport
         let visible = CGRect(origin: .zero, size: host.bounds.size).applying(v.inkTransform.inverted())
+        // A tool-end delegate can precede PencilKit's final publication.
+        // Consume a completed append before changing the visible window.
+        if writing != nil, canvas.drawing.strokes.count > entries.count {
+            publishWriting()
+        }
         let next = Self.scrollRegion(visible: visible, previous: region)
         if region != next {
             region = next
@@ -260,6 +265,27 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         if !dirty, selection.isEmpty, movingEntries.isEmpty, next != entries,
            next.count == entries.count, next.contains(where: { $0.tool == .highlighter }),
            Self.equivalentOrder(entries, next, paths: installed.strokes) { return }
+        // Overlapping markers do need a stacking change. Move the existing
+        // PencilKit paths without decoding or reconstructing untouched ink.
+        if !dirty, erasedOrder == nil, awaitingErasePublication == nil,
+           selection.isEmpty, movingEntries.isEmpty, next != entries,
+           next.count == entries.count, installed.strokes.count == entries.count,
+           next.contains(where: { $0.tool == .highlighter }) {
+            let slots = Dictionary(entries.indices.map { (entries[$0].id, $0) },
+                                   uniquingKeysWith: { a, _ in a })
+            let order = next.compactMap { slots[$0.id] }
+            if order.count == next.count, Set(order).count == next.count,
+               zip(order, next).allSatisfy({ entries[$0.0] == $0.1 }) {
+                let paths = installed.strokes
+                entries = next
+                erasedOrder = nil
+                applying = true
+                installed = PKDrawing(strokes: order.map { paths[$0] })
+                canvas.drawing = installed
+                applying = false
+                return
+            }
+        }
         let selected = next.filter { $0.movesWithLasso }
         if selected != movingEntries {
             var paths = [PKStroke]()
@@ -403,6 +429,12 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         let state = canvas.drawingGestureRecognizer.state
         if erasing && drawingChanged {
             finishErase(force: true)
+        } else if !erasing, writing != nil, canvas.drawing.strokes.count > entries.count {
+            // Even a cancellation can arrive after the final stroke was installed.
+            // publishWriting validates the whole prefix before accepting a suffix.
+            snappedContact = VeritasConsumeSnap(canvas)
+            publishWriting()
+            nativeContact = false
         } else if state == .cancelled || state == .failed {
             applying = true
             writing = nil
@@ -436,6 +468,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         writing = nil
         guard entries.count == installed.strokes.count,
               zip(installed.strokes, paths).allSatisfy({ Self.samePath($0.0, $0.1) }) else {
+            AppLogManager.shared.log(.error, category: "INK", "Rejected native append after prefix mismatch")
             dirty = true
             host.mtkView.setNeedsDisplay()
             return
@@ -458,6 +491,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
             batch.append(stroke)
         }
         guard batch.count == paths.count - entries.count else {
+            AppLogManager.shared.log(.error, category: "INK", "Native append failed page or path conversion")
             host.mtkView.setNeedsDisplay()
             return
         }
@@ -491,12 +525,17 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         let behind = next.first?.tool == .highlighter
         let firstGroup = next.prefix { ($0.tool == .highlighter) == behind }
         guard next.dropFirst(firstGroup.count).allSatisfy({ ($0.tool == .highlighter) != behind }) else { return false }
-        var prior = CGRect.null
+        // A single union of separate strokes covers the blank space
+        // between them. Only an actual order crossing needs new tiles.
+        var prior = [CGRect]()
+        var extent = CGRect.null
         for (entry, path) in zip(old, paths) {
+            let bounds = path.renderBounds
             if (entry.tool == .highlighter) == behind {
-                if prior.intersects(path.renderBounds) { return false }
+                if extent.intersects(bounds), prior.contains(where: { $0.intersects(bounds) }) { return false }
             } else {
-                prior = prior.union(path.renderBounds)
+                prior.append(bounds)
+                extent = extent.union(bounds)
             }
         }
         return true

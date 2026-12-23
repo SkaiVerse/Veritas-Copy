@@ -951,7 +951,8 @@ public enum PDFAndExportManager {
         in sourceDocument: VeritasDocument,
         assetDirectory: URL,
         stickersDirectory: URL? = nil,
-        contentMatchesTheme: Bool = true
+        contentMatchesTheme: Bool = true,
+        readerInk: ((CGContext, [InkStroke], Double, Bool) -> Bool)? = nil
     ) -> Data {
         guard idx >= 0, idx < sourceDocument.pages.count else { return Data() }
         var document = sourceDocument
@@ -984,6 +985,9 @@ public enum PDFAndExportManager {
                 assetDirectory: assetDirectory,
                 stickersDirectory: resolvedStickersDir,
                 contentMatchesTheme: contentMatchesTheme,
+                readerInk: readerInk.map { paint in
+                    { strokes, dy, adaptive in paint(cg, strokes, dy, adaptive) }
+                },
                 cg: cg,
                 pdfContext: ctx
             )

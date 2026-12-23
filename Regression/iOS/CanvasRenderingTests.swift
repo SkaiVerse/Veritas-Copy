@@ -8,6 +8,63 @@ import InkEngineMath
 // No library writes. XCTest attachments are disposable test documents.
 final class CanvasRenderingTests: XCTestCase {
     @MainActor
+    func testBuild211NativeReaderForwardsPencilInk() throws {
+        var doc = VeritasDocument(title: "Reader")
+        doc.pages = [VeritasPage(index: 0, width: 220, height: 200)]
+        let path = mark(.pencil, x: 20, y: 50)
+        let ink = try XCTUnwrap(PencilKitStrokeBridge.convert(path, viewport: CanvasViewportTransform(),
+            template: InkStroke(tool: .pencil, baseWidth: 6, segments: [])))
+        doc.strokes = [ink]
+        var seen = [UUID]()
+        let pdf = PDFAndExportManager.renderSingleNativePagePDFData(pageIndex: 0, in: doc,
+            assetDirectory: FileManager.default.temporaryDirectory, readerInk: { _, batch, _, _ in
+                seen.append(contentsOf: batch.map(\.id))
+                return true
+            })
+        XCTAssertFalse(pdf.isEmpty)
+        XCTAssertEqual(seen, [ink.id])
+    }
+
+    @MainActor
+    func testBuild211PinEditorFitsPane() {
+        for size in [CGSize(width: 1210, height: 834), CGSize(width: 280, height: 380)] {
+            for position in [CGPoint.zero, CGPoint(x: size.width, y: size.height), CGPoint(x: 624, y: 656)] {
+                for expanded in [false, true] {
+                    let card = PinCardLayout.frame(in: size, around: position, expanded: expanded)
+                    XCTAssertTrue(CGRect(origin: .zero, size: size).contains(card))
+                    XCTAssertLessThanOrEqual(card.maxY, size.height - 16)
+                    XCTAssertGreaterThanOrEqual(card.minY, 62)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testBuild211ClosedLassoSelectsPresentObjects() throws {
+        let start = Vec2(10, 10)
+        let region = CanvasInkGeometry.lassoRegion([start, Vec2(110, 10), Vec2(110, 110),
+            Vec2(10, 110), start, start])
+        let rect = RectD(x: 20, y: 20, width: 60, height: 60)
+        let shape = ShapeObject(kind: .rectangle, rect: rect, strokeColor: .black, strokeWidth: 4)
+        XCTAssertTrue(CanvasInkGeometry.hits(shape, region: region))
+        XCTAssertFalse(CanvasInkGeometry.rotated(rect, angle: 0).intersection(region, using: .winding).isEmpty)
+        let path = mark(.applePen, x: 20, y: 50)
+        var ink = try XCTUnwrap(PencilKitStrokeBridge.convert(path, viewport: CanvasViewportTransform(),
+            template: InkStroke(tool: .applePen, baseWidth: 6, segments: [])))
+        XCTAssertTrue(CanvasInkGeometry.hits(ink, region: region))
+        XCTAssertFalse(CanvasInkGeometry.hits(ink, region: CanvasInkGeometry.band([Vec2(20, 100)], radius: 2)))
+        XCTAssertNil(CanvasInkGeometry.snapConnector([ink]))
+        ink.nativeInk?.snapID = UUID()
+        ink.nativeInk?.snapCount = 1
+        let connector = try XCTUnwrap(CanvasInkGeometry.snapConnector([ink], measured: true))
+        XCTAssertEqual(connector.kind, .connector)
+        XCTAssertEqual(connector.id, ink.id)
+        XCTAssertNotNil(connector.snappedInk)
+        ink.nativeInk?.snapCount = 2
+        XCTAssertNil(CanvasInkGeometry.snapConnector([ink]))
+    }
+
+    @MainActor
     func testBuild210TextScaleAndFixedPin() throws {
         let base = RectD(x: 10, y: 20, width: 100, height: 50)
         let box = NoteTextBox(rect: base, text: "Veritas", fontSize: 14)
@@ -37,6 +94,12 @@ final class CanvasRenderingTests: XCTestCase {
         }
         let pen = mark(.applePen, x: 20, y: 50)
         let ink = try entry(pen, .applePen)
+        let lower = mark(.applePen, x: 20, y: 250)
+        let second = try entry(lower, .applePen)
+        let between = mark(.highlighter, x: 20, y: 150)
+        let middle = try entry(between, .highlighter)
+        XCTAssertTrue(NativeNoteCanvas.equivalentOrder([ink, second, middle], [middle, ink, second],
+                                                       paths: [pen, lower, between]))
         for y: CGFloat in [50, 250] {
             let marker = mark(.highlighter, x: 20, y: y)
             let stripe = try entry(marker, .highlighter)

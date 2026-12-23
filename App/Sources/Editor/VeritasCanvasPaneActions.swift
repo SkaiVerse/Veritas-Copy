@@ -609,7 +609,12 @@ extension VeritasCanvasPaneView {
             // content always lands on real paper.
             let neededBottom = extent.maxY + delta + 8.0
             while VeritasPageLayout.contentHeight(pages: doc.pages) < neededBottom {
-                appendInsertSpacePage(into: &doc)
+                if let preview = stagedLiveDocument, preview.id == base.id,
+                   preview.pages.indices.contains(doc.pages.count) {
+                    doc.pages.append(preview.pages[doc.pages.count])
+                } else {
+                    appendInsertSpacePage(into: &doc)
+                }
             }
         }
         let pageLayout = doc.pages
@@ -747,7 +752,7 @@ extension VeritasCanvasPaneView {
         let liveDelta = insertSpaceLiveStrokeDelta ?? .zero
         let delta = dragAxis == .row ? liveDelta.y : liveDelta.x
         let base = insertSpaceDragBaseDocument
-        resetInsertSpaceGestureState()
+        defer { resetInsertSpaceGestureState() }
         guard wasDragging else { return }
         guard didMutate else {
             // Nothing actually moved — discard exactly the entry this drag pushed, and never a
@@ -761,18 +766,19 @@ extension VeritasCanvasPaneView {
         // Re-apply from the pristine base with the ink included and any needed pages
         // grown, so the committed document matches exactly what the drag previewed.
         if let base {
-            document = insertSpaceAppliedDocument(
+            var updated = insertSpaceAppliedDocument(
                 base: base,
                 axis: dragAxis,
                 linePos: startLinePos ?? 0,
                 delta: delta,
                 includeStrokes: true
             )
+            updated.modifiedAt = Date()
+            spatialIndex.rebuild(from: updated.strokes)
+            document = updated
+            onSaveDocument(updated)
+            ocrIndexer.syncImagesImmediately(document: updated)
         }
-        document.modifiedAt = Date()
-        spatialIndex.rebuild(from: document.strokes)
-        onSaveDocument(document)
-        ocrIndexer.syncImagesImmediately(document: document)
     }
 
     /// Rolls back an in-flight Insert Space drag (tool switch, gesture cancellation,
@@ -5408,7 +5414,7 @@ extension VeritasCanvasPaneView {
     func handleLassoCompleted(polygon: [Vec2], strokeIDs: [UUID]) {
         guard polygon.count >= 3 else { return }
         committedLassoBoundsOverride = nil
-        let region = CanvasInkGeometry.line(polygon, closed: true).normalized(using: .evenOdd)
+        let region = CanvasInkGeometry.lassoRegion(polygon)
         let polyBounds = RectD.bounding(points: polygon)
         let previousContour = lassoSelectionPolygon
         let candidates = Set(strokeIDs)

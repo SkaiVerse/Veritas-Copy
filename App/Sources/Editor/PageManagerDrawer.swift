@@ -24,7 +24,7 @@ public struct PageManagerDrawer: View {
     public let onClearItemSelection: (() -> Void)?
     public let selectedCanvasItemKey: String?
     public let selectedCanvasMediaKeys: Set<String>
-    public let onSaveDocument: (() -> Void)?
+    public let onSaveDocument: ((VeritasDocument) -> Void)?
     /// Called with the first page index that fell away whenever pages were
     /// removed, so the host can purge stale OCR/search rows for those pages.
     public let onPagesRemovedFrom: ((Int) -> Void)?
@@ -125,7 +125,7 @@ public struct PageManagerDrawer: View {
         onClearItemSelection: (() -> Void)? = nil,
         selectedCanvasItemKey: String? = nil,
         selectedCanvasMediaKeys: Set<String> = [],
-        onSaveDocument: (() -> Void)? = nil,
+        onSaveDocument: ((VeritasDocument) -> Void)? = nil,
         onPushUndo: (() -> Void)? = nil,
         onPagesRemovedFrom: ((Int) -> Void)? = nil,
         onStructureChanged: ((VeritasDocument) -> Void)? = nil,
@@ -213,7 +213,7 @@ public struct PageManagerDrawer: View {
                         let sz = document.paperSize.pointSize
                         let newPage = VeritasPage(index: document.pages.count, width: sz.width, height: sz.height)
                         document.pages.append(newPage)
-                        onSaveDocument?()
+                        onSaveDocument?(document)
                     } label: {
                         Image(systemName: "plus.rectangle.on.rectangle")
                             .foregroundStyle(palette.accentBlue)
@@ -846,7 +846,7 @@ public struct PageManagerDrawer: View {
         }
         guard changed else { return }
         document.modifiedAt = Date()
-        onSaveDocument?()
+        onSaveDocument?(document)
         NotificationCenter.default.post(name: .veritasPageTagsDidChange, object: document.id)
     }
 
@@ -869,7 +869,7 @@ public struct PageManagerDrawer: View {
         }
         if changed {
             document.modifiedAt = Date()
-            onSaveDocument?()
+            onSaveDocument?(document)
             NotificationCenter.default.post(name: .veritasPageTagsDidChange, object: document.id)
         }
     }
@@ -1078,7 +1078,7 @@ public struct PageManagerDrawer: View {
             currentPageIndex = max(0, min(newCurrentPage, max(0, document.pages.count - 1)))
         }
         document.modifiedAt = Date()
-        onSaveDocument?()
+        onSaveDocument?(document)
         // Structural edits invalidate the host's stroke spatial index; let it
         // rebuild so the canvas never paints ink at pre-edit positions.
         onStructureChanged?(document)
@@ -1985,7 +1985,7 @@ public struct PageManagerDrawer: View {
                     if let idx = document.pages.firstIndex(where: { $0.id == page.id }) {
                         document.pages[idx].isBookmarked.toggle()
                     }
-                    onSaveDocument?()
+                    onSaveDocument?(document)
                 } label: {
                     Image(systemName: page.isBookmarked ? "bookmark.fill" : "bookmark")
                         .foregroundStyle(page.isBookmarked ? .orange : palette.secondaryText)
@@ -2266,9 +2266,18 @@ public struct PageManagerDrawer: View {
         let earliestAffectedIdx = min(movingIndices.min() ?? 0, insertion)
         for i in remaining.indices { remaining[i].index = i }
         doc.pages = remaining
-        document = doc
-        onPagesRemovedFrom?(earliestAffectedIdx)
-        finishMutation(newCurrentPage: doc.pages.firstIndex(where: { movingIDs.contains($0.id) }) ?? currentPageIndex)
+        doc.modifiedAt = Date()
+        // Binding reads inside a List move can still refer to the old order.
+        // Publish the same remapped snapshot to the editor, index and store.
+        var tx = Transaction(animation: nil)
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            document = doc
+            currentPageIndex = doc.pages.firstIndex(where: { movingIDs.contains($0.id) }) ?? currentPageIndex
+            onPagesRemovedFrom?(earliestAffectedIdx)
+            onStructureChanged?(doc)
+            onSaveDocument?(doc)
+        }
     }
 
     private func remapContent(oldToNewPageIndex: [Int: Int], oldYOffsets: [Int: Double], newYOffsets: [Int: Double], into doc: inout VeritasDocument) {

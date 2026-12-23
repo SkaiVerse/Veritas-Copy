@@ -94,6 +94,45 @@ private enum PagesReaderPDFCache {
         "\(docID.uuidString)|\(pageIndex)|rot\(rotationDegrees)|\(modifiedAt.timeIntervalSince1970)"
     }
 
+    @MainActor
+    static func paintInk(_ strokes: [InkStroke], dy: Double, adaptive: Bool,
+                         document: VeritasDocument, readerDisplay: PencilKitDisplay,
+                         cg: CGContext, clip: CGRect, scale: CGFloat) -> Bool {
+        guard !clip.isEmpty else { return true }
+        let visible = strokes.filter { $0.bounds.maxY + dy >= clip.minY && $0.bounds.minY + dy <= clip.maxY
+            && $0.bounds.maxX >= clip.minX && $0.bounds.minX <= clip.maxX }
+        readerDisplay.retainDecoded(Set(visible.map(\.id)))
+        var paths = [PKStroke]()
+        for ink in visible {
+            guard ink.dashPattern == .solid, let payload = ink.nativeInk,
+                  let edit = NativeInkPlacement(payload, segments: ink.segments) else { return false }
+            let color = adaptive && ink.colorMode != .literal
+                ? ink.displayColor(isDarkPaper: document.paperColor.isDarkPaper, contentMatchesTheme: true) : ink.color
+            let transform = CGAffineTransform(a: edit.a, b: edit.b, c: edit.c, d: edit.d,
+                                              tx: edit.tx, ty: edit.ty + dy)
+            guard let path = readerDisplay.render(.init(id: ink.id, payload: payload,
+                transform: transform, color: color, width: ink.baseWidth,
+                tool: ink.tool, movesWithLasso: false)) else { return false }
+            paths.append(path)
+        }
+        guard !paths.isEmpty else { return true }
+        let drawing = PKDrawing(strokes: paths)
+        let area = drawing.bounds.integral.intersection(clip)
+        guard !area.isEmpty, scale.isFinite, scale > 0 else { return true }
+        // Bound peak raster memory even for oversize native sheets.
+        let side = 2048 / scale
+        for y in stride(from: area.minY, to: area.maxY, by: side) {
+            for x in stride(from: area.minX, to: area.maxX, by: side) {
+                autoreleasepool {
+                    let tile = CGRect(x: x, y: y, width: side, height: side).intersection(area)
+                    drawing.image(from: tile, scale: scale).draw(in: tile)
+                }
+            }
+        }
+        return true
+    }
+
+    @MainActor
     static func nativeSinglePagePDF(
         docID: UUID,
         pageIndex: Int,
@@ -107,11 +146,19 @@ private enum PagesReaderPDFCache {
         if let cached = nativeSinglePages.object(forKey: key as NSString) {
             return cached
         }
+        let display = PencilKitDisplay()
         let data = PDFAndExportManager.renderSingleNativePagePDFData(
             pageIndex: pageIndex,
             in: document,
             assetDirectory: assetDirectory,
-            contentMatchesTheme: contentMatchesTheme
+            contentMatchesTheme: contentMatchesTheme,
+            readerInk: { cg, strokes, dy, adaptive in
+                UIGraphicsPushContext(cg)
+                defer { UIGraphicsPopContext() }
+                return paintInk(strokes, dy: dy, adaptive: adaptive, document: document,
+                    readerDisplay: display, cg: cg, clip: cg.boundingBoxOfClipPath,
+                    scale: UIScreen.main.scale)
+            }
         )
         guard !data.isEmpty, let pdf = PDFDocument(data: data) else { return nil }
         nativeSinglePages.setObject(pdf, forKey: key as NSString)
@@ -2499,29 +2546,9 @@ private final class ReaderAnnotationOverlayView: UIView {
             assetDirectory: assetDirectory,
             contentMatchesTheme: contentMatchesTheme,
             readerInk: { [self] strokes, dy, adaptive in
-                let clip = cg.boundingBoxOfClipPath.intersection(CGRect(x: 0, y: 0, width: pageW, height: pageH))
-                guard !clip.isEmpty else { return true }
-                let visible = strokes.filter { $0.bounds.maxY + dy >= clip.minY && $0.bounds.minY + dy <= clip.maxY
-                    && $0.bounds.maxX >= clip.minX && $0.bounds.minX <= clip.maxX }
-                readerDisplay.retainDecoded(Set(visible.map(\.id)))
-                var paths = [PKStroke]()
-                for ink in visible {
-                    guard ink.dashPattern == .solid, let payload = ink.nativeInk,
-                          let edit = NativeInkPlacement(payload, segments: ink.segments) else { return false }
-                    let color = adaptive && ink.colorMode != .literal
-                        ? ink.displayColor(isDarkPaper: document.paperColor.isDarkPaper, contentMatchesTheme: true) : ink.color
-                    let transform = CGAffineTransform(a: edit.a, b: edit.b, c: edit.c, d: edit.d,
-                                                      tx: edit.tx, ty: edit.ty + dy)
-                    guard let path = readerDisplay.render(.init(id: ink.id, payload: payload,
-                        transform: transform, color: color, width: ink.baseWidth,
-                        tool: ink.tool, movesWithLasso: false)) else { return false }
-                    paths.append(path)
-                }
-                if !paths.isEmpty {
-                    let scale = hypot(cg.ctm.a, cg.ctm.b)
-                    PKDrawing(strokes: paths).image(from: clip, scale: scale).draw(in: clip)
-                }
-                return true
+                PagesReaderPDFCache.paintInk(strokes, dy: dy, adaptive: adaptive, document: document,
+                    readerDisplay: readerDisplay, cg: cg, clip: cg.boundingBoxOfClipPath,
+                    scale: hypot(cg.ctm.a, cg.ctm.b))
             },
             cg: cg,
             pdfContext: nil
