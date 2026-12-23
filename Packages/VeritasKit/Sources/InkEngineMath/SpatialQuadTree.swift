@@ -32,10 +32,13 @@ public final class SpatialStrokeIndex {
     }
 
     public var count: Int { strokesById.count }
+    /// Pane caches must also notice same-count replacements and empty rebuilds.
+    public private(set) var revision: UInt64 = 0
     private var filledIDs = Set<UUID>()
     public var hasFilledInk: Bool { !filledIDs.isEmpty }
 
     public func rebuild(from strokes: [InkStroke]) {
+        revision &+= 1
         // Expand the root to enclose every stroke (with generous padding) before inserting so deep pages are never dropped.
         var bounds = worldBounds
         if !strokes.isEmpty {
@@ -74,6 +77,7 @@ public final class SpatialStrokeIndex {
     }
 
     public func insert(_ stroke: InkStroke) {
+        revision &+= 1
         strokesById[stroke.id] = stroke
         if stroke.fillColor != nil { filledIDs.insert(stroke.id) }
         else if !filledIDs.isEmpty { filledIDs.remove(stroke.id) }
@@ -89,6 +93,7 @@ public final class SpatialStrokeIndex {
     }
 
     public func remove(id: UUID) {
+        revision &+= 1
         let existing = strokesById.removeValue(forKey: id)
         filledIDs.remove(id)
         insertionOrder.removeValue(forKey: id)
@@ -101,6 +106,7 @@ public final class SpatialStrokeIndex {
     }
 
     public func remove(id: UUID, bounds: RectD) {
+        revision &+= 1
         strokesById.removeValue(forKey: id)
         filledIDs.remove(id)
         insertionOrder.removeValue(forKey: id)
@@ -113,6 +119,7 @@ public final class SpatialStrokeIndex {
     /// Metal renderer reflects the movement immediately instead of after the next
     /// commit/reload, while overlapping strokes keep their exact Z-order.
     public func updatePreservingOrder(_ stroke: InkStroke) {
+        revision &+= 1
         guard let existing = strokesById[stroke.id] else {
             insert(stroke)
             return

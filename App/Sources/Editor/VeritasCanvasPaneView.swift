@@ -2162,47 +2162,47 @@ struct VeritasCanvasPaneView: View {
                 }
                 viewportSyncTick &+= 1
             },
-            onCommitStroke: { stroke in
+            onCommitStroke: { strokes in
                 // Priority 1: stroke finished — let background OCR resume after the idle window.
                 ocrIndexer.endWritingActivity()
                 focusPane()
                 highlightedHitRect = nil
-                var committedStroke = stroke
-                StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
-                    &committedStroke,
-                    in: document.stickers,
-                    inkZOrder: document.inkZOrder,
-                    layoutMode: document.layoutMode
-                )
-                guard committedStroke.isRenderableInk else { return }
-                committedStroke.colorMode = nil
-                // Remember the paper polarity this stroke was drawn on: it renders literally now
-                // and only mirrors if the paper theme is switched later.
-                committedStroke.authoredPaperDark = document.paperColor.isDarkPaper
+                guard !strokes.isEmpty, strokes.allSatisfy({ $0.isRenderableInk }) else { return }
+                var committed = strokes
+                for i in committed.indices {
+                    StickerMiniCanvasAttachmentHelper.attachStrokeIfEligible(
+                        &committed[i], in: document.stickers, inkZOrder: document.inkZOrder,
+                        layoutMode: document.layoutMode)
+                    committed[i].colorMode = nil
+                    committed[i].authoredPaperDark = document.paperColor.isDarkPaper
+                }
                 pendingPasteCanvasPoint = nil
                 selectedShapeID = nil
                 liveArrowTransform = nil
                 liveOrthogonalRoute = nil
-                // One symmetric ink step per committed stroke. The auto-appended trailing page is
+                // One ink step per gesture, including multi-stroke arrows. The trailing page is
                 // carried inside the delta (`pagesBefore`/`pagesAfter`) rather than forcing a full
                 // document snapshot, so page structure and ink always unwind in the same order.
                 hideNewNoteQuickBar = true
                 let strokesBefore = document.strokes.count
                 let pagesBefore = document.pages.count
-                document.strokes.append(committedStroke)
-                appendPageIfTouchedLastPage(pageIndex: committedStroke.pageIndex)
+                document.strokes.append(contentsOf: committed)
+                for stroke in committed { appendPageIfTouchedLastPage(pageIndex: stroke.pageIndex) }
                 pushInkDelta(InkDelta(
-                    addedStrokes: [committedStroke],
+                    addedStrokes: committed,
                     insertionIndex: strokesBefore,
                     pagesBefore: pagesBefore,
                     pagesAfter: document.pages.count
                 ))
                 document.modifiedAt = Date()
-                spatialIndex.insert(committedStroke)
-                let touchedPages = pagesIntersecting(bounds: committedStroke.bounds)
-                scheduleOCRAndSave(
-                    pageIndices: touchedPages.isEmpty ? [committedStroke.pageIndex] : touchedPages
-                )
+                var touchedPages = Set<Int>()
+                for stroke in committed {
+                    spatialIndex.insert(stroke)
+                    let pages = pagesIntersecting(bounds: stroke.bounds)
+                    if pages.isEmpty { touchedPages.insert(stroke.pageIndex) }
+                    else { touchedPages.formUnion(pages) }
+                }
+                scheduleOCRAndSave(pageIndices: touchedPages.sorted())
             },
             onHoldShapeSnap: { rawStroke in
                 ocrIndexer.endWritingActivity()

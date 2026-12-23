@@ -299,6 +299,7 @@ public enum EraserMode: String, CaseIterable {
 @MainActor
 public protocol InkCanvasInteractionDelegate: AnyObject {
     func canvasDidCommitStroke(_ stroke: InkStroke)
+    func canvasDidCommitNativeGesture(_ strokes: [InkStroke])
     func canvasDidRequestHoldShapeSnap(for stroke: InkStroke)
     func canvasDidCommitHoldSnappedLine(start: Vec2, end: Vec2, color: ColorRGBA, width: Double, dashPattern: InkDashPattern, pageIndex: Int)
     func canvasDidStartDrawingInteraction()
@@ -340,7 +341,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     public let renderer: MetalInkRenderer?
     public weak var interactionDelegate: InkCanvasInteractionDelegate?
     private var guidedPreview: PKCanvasView?
-    private var nativeSurface: PencilKitWritingSurface?
+    private var nativeSurface: PaneWritingSurface?
     private var nativeDocumentID: UUID?
     // The Settings practice pad owns an in-memory index and no note.
     var practiceCommit: ((InkStroke) -> Void)?
@@ -368,7 +369,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         apply(self)
     }
 
-    func finishNativeContact(on surface: PencilKitWritingSurface) {
+    func finishNativeContact(on surface: PaneWritingSurface) {
         guard deferredTool != nil else { return }
         // Leave the delegate callback before retiring or reconfiguring input.
         DispatchQueue.main.async { [weak self, weak surface] in
@@ -403,7 +404,15 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
         nativeDocumentID = documentID
         guard requested else { return }
-        if nativeSurface == nil { nativeSurface = PencilKitWritingSurface(host: self) }
+        let continuous = NativeNoteCanvas.supports(self, eligible: eligible)
+        if let surface = nativeSurface, (surface is NativeNoteCanvas) != continuous {
+            surface.detach(finishing: true)
+            nativeSurface = nil
+        }
+        if nativeSurface == nil {
+            if continuous { nativeSurface = NativeNoteCanvas(host: self) }
+            else { nativeSurface = PencilKitWritingSurface(host: self) }
+        }
         if useNative && nativeSurface?.inputEnabled != true { pruneEndedPencil() }
         nativeSurface?.setInputEnabled(useNative)
         // Only incoming hover events may draw the idle eraser ring.
@@ -427,7 +436,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     func finishPendingErase() {
         nativeSurface?.recoverEndedGesture()
         guard activeTool == .eraser else { return }
-        nativeSurface?.finishErase()
+        nativeSurface?.finishErase(force: true)
     }
 
     private var eraserHoverExpiry: DispatchWorkItem?

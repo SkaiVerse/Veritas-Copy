@@ -58,7 +58,7 @@ final class PencilKitDisplay {
     private(set) var ids = Set<UUID>()
     var orderedIDs: [UUID] { entries.map(\.id) }
 
-    private func entry(_ s: InkStroke, renderer: MetalInkRenderer) -> Entry? {
+    func entry(_ s: InkStroke, renderer: MetalInkRenderer) -> Entry? {
         guard s.dashPattern == .solid, let payload = s.nativeInk,
               let edit = NativeInkPlacement(payload, segments: s.segments) else { return nil }
         let selected = renderer.selectedStrokeIDs.contains(s.id)
@@ -86,7 +86,11 @@ final class PencilKitDisplay {
         }
     }
 
-    private func render(_ item: Entry) -> PKStroke? {
+    func retainDecoded(_ ids: Set<UUID>) {
+        decoded = decoded.filter { ids.contains($0.key) }
+    }
+
+    func render(_ item: Entry) -> PKStroke? {
         var stroke: PKStroke
         if let cached = decoded[item.id], cached.0 == item.payload.data {
             stroke = cached.1

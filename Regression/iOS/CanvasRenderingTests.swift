@@ -6,6 +6,81 @@ import DocumentModel
 
 // No library writes. XCTest attachments are disposable test documents.
 final class CanvasRenderingTests: XCTestCase {
+    @MainActor
+    func testEditorKeepsVisibleCanvasAcrossEraserAndPan() {
+        let host = InkCanvasView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        let pane = NativeNoteCanvas(host: host)
+        defer { pane.detach(finishing: false) }
+        host.activeTool = .pencil
+        pane.setInputEnabled(true)
+        let canvas = pane.canvas
+        XCTAssertTrue(canvas.superview === host)
+        XCTAssertEqual((canvas.tool as? PKInkingTool)?.inkType, .pencil)
+        host.activeTool = .eraser
+        host.eraserTiltToSize = true
+        host.eraserMode = .partial
+        pane.setInputEnabled(true)
+        XCTAssertEqual((canvas.tool as? PKEraserTool)?.eraserType, .bitmap)
+        XCTAssertFalse(canvas.parentHandlesHover)
+        XCTAssertNil(canvas.mask)
+        host.eraserTiltToSize = false
+        pane.setInputEnabled(true)
+        XCTAssertEqual((canvas.tool as? PKEraserTool)?.eraserType, .fixedWidthBitmap)
+        host.eraserMode = .whole
+        pane.setInputEnabled(true)
+        XCTAssertEqual((canvas.tool as? PKEraserTool)?.eraserType, .vector)
+        host.activeTool = .pan
+        pane.setInputEnabled(false)
+        XCTAssertFalse(canvas.isUserInteractionEnabled)
+        host.activeTool = .fountain
+        pane.setInputEnabled(true)
+        XCTAssertTrue(canvas === pane.canvas)
+        XCTAssertFalse(canvas.isHidden)
+        XCTAssertNil(canvas.mask)
+        XCTAssertEqual((canvas.tool as? PKInkingTool)?.inkType, .fountainPen)
+    }
+
+    // PF-15, ER-01. Pasted paths share their time and texture seed.
+    @MainActor
+    func testNativeNoteEraseIdentifiesMovedCopyAndRejectsForeignInk() {
+        let a = mark(.pencil, x: 36, y: 80)
+        var copy = a
+        copy.transform = CGAffineTransform(translationX: 0, y: 100)
+        let before = [a, copy]
+        XCTAssertEqual(NativeNoteCanvas.eraseParents(before: before, after: [copy]), [1])
+        XCTAssertEqual(NativeNoteCanvas.eraseParents(before: before, after: [a]), [0])
+        XCTAssertEqual(NativeNoteCanvas.eraseParents(before: before, after: []), [])
+        let cut = PKStroke(ink: copy.ink, path: copy.path, transform: copy.transform,
+            mask: UIBezierPath(rect: CGRect(x: 40, y: 60, width: 20, height: 40)), randomSeed: copy.randomSeed)
+        XCTAssertFalse(NativeNoteCanvas.samePath(copy, cut))
+        XCTAssertEqual(NativeNoteCanvas.eraseParents(before: before, after: [a, cut]), [0, 1])
+        let foreign = mark(.pencil, x: 700, y: 420)
+        XCTAssertNil(NativeNoteCanvas.eraseParents(before: before, after: [foreign]))
+        XCTAssertNil(NativeNoteCanvas.eraseParents(before: [copy, copy], after: [cut]))
+    }
+
+    // PF-15, NV-04, NV-05. Do not rebase during ordinary motion.
+    @MainActor
+    func testNativeWhiteboardScrollRegionAndZoomRoundTrip() {
+        let visible = CGRect(x: -800, y: -200, width: 1280, height: 720)
+        let region = NativeNoteCanvas.scrollRegion(visible: visible, previous: .null)
+        XCTAssertEqual(NativeNoteCanvas.scrollRegion(visible: visible.offsetBy(dx: 80, dy: 20),
+                                                     previous: region), region)
+        let distant = visible.offsetBy(dx: -50000, dy: 90000)
+        let rebased = NativeNoteCanvas.scrollRegion(visible: distant, previous: region)
+        XCTAssertTrue(rebased.contains(distant))
+        XCTAssertNotEqual(region, rebased)
+        for zoom in [CGFloat(0.12), 1, 2.17, 10] {
+            let v = CanvasViewportTransform(offset: CGPoint(x: -distant.minX * zoom, y: -distant.minY * zoom),
+                                            zoom: zoom)
+            let offset = NativeNoteCanvas.scrollOffset(region: rebased, viewport: v)
+            let point = CGPoint(x: distant.midX, y: distant.midY)
+            let view = point.applying(v.inkTransform)
+            XCTAssertEqual((point.x - rebased.minX) * zoom - offset.x, view.x, accuracy: 0.000001)
+            XCTAssertEqual((point.y - rebased.minY) * zoom - offset.y, view.y, accuracy: 0.000001)
+        }
+    }
+
     // AR-01, ER-05, LS-01. Neither drag tool may replay the down point
     // after moving away. The next real sample must be accepted immediately.
     @MainActor

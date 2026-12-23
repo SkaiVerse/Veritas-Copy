@@ -412,7 +412,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
     var liveInkNonce: Int = 0
 
     let onViewportChange: (CanvasViewportTransform) -> Void
-    let onCommitStroke: (InkStroke) -> Void
+    let onCommitStroke: ([InkStroke]) -> Void
     let onHoldShapeSnap: (InkStroke) -> Void
     let onCommitHoldSnappedLine: (Vec2, Vec2, ColorRGBA, Double, InkDashPattern, Int) -> Void
     let onStartDrawingInteraction: () -> Void
@@ -658,7 +658,11 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         }
 
         func canvasDidCommitStroke(_ stroke: InkStroke) {
-            parent.onCommitStroke(stroke)
+            parent.onCommitStroke([stroke])
+        }
+
+        func canvasDidCommitNativeGesture(_ strokes: [InkStroke]) {
+            parent.onCommitStroke(strokes)
         }
 
         func canvasDidRequestHoldShapeSnap(for stroke: InkStroke) {

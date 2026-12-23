@@ -1,0 +1,542 @@
+import UIKit
+import MetalKit
+import PencilKit
+import DocumentModel
+import InkEngineMath
+
+@MainActor
+protocol PaneWritingSurface: AnyObject {
+    var inputEnabled: Bool { get }
+    var active: Bool { get }
+    func setInputEnabled(_ enabled: Bool)
+    func detach(finishing: Bool)
+    func flush()
+    func refreshHistory()
+    func finishErase(force: Bool)
+    func viewportDidChange()
+    func metalStrokes(in strokes: [InkStroke]) -> [InkStroke]
+    func recoverEndedGesture()
+    func allowsSimultaneousNavigation(with gesture: UIGestureRecognizer) -> Bool
+    func guideNib(for stroke: InkStroke) -> PencilKitStrokeBridge.GuideNib?
+    func expectShapeInk(revision: UUID)
+    func presentShapeInk(revision: UUID)
+    func selectionDidMove()
+    func acceptEraserHover() -> Bool
+    func clearIdleCursor()
+    func updateEraserHover(at point: CGPoint?, altitude: CGFloat)
+}
+
+extension PencilKitWritingSurface: PaneWritingSurface {}
+
+/// The pane owns navigation and mixed undo. One visible PKCanvasView owns
+/// both the live and finished ink, including native shape and eraser previews.
+@MainActor
+final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate {
+    static func supports(_ host: InkCanvasView, eligible: Bool) -> Bool {
+        guard UserDefaults.standard.object(forKey: "nativeNoteCanvas") as? Bool != false,
+              host.practiceCommit == nil, host.activeRulerGeometry == nil,
+              host.activeCompassGeometry == nil, host.movableSelection == nil,
+              host.renderer?.selectedStrokeAffine == nil,
+              host.renderer?.selectedStrokeTranslation == .zero else { return false }
+        return eligible || host.activeTool == .pan
+    }
+
+    private weak var host: InkCanvasView?
+    let canvas = PaneInkCanvas(frame: .zero)
+    private let observer = ObjectEraseObserver(target: nil, action: nil)
+    private let display = PencilKitDisplay()
+    private var entries: [PencilKitDisplay.Entry] = []
+    private var ids = Set<UUID>()
+    private var installed = PKDrawing()
+    private var window = CGRect.null
+    private var region = CGRect.null
+    private var applying = false
+    private var writing: InkStroke?
+    private var erasing = false
+    private var awaitingErasePublication: UInt64?
+    private var hasOtherInk = false
+    private var lastErase: Vec2?
+    private var lastRadius: Double?
+    private var dirty = true
+    private struct Revision: Equatable {
+        let index: ObjectIdentifier
+        let revision: UInt64
+        let dark, adaptive, markerBehind: Bool
+        let pdf: Set<Int>
+        let audio: Double?
+    }
+    private var revision: Revision?
+    private var erasedOrder: [UUID]?
+    private var tool: Configuration?
+    private(set) var active = false
+    private(set) var inputEnabled = false
+
+    private struct Configuration: Equatable {
+        let kind: ActiveEditorTool
+        let width: Double
+        let color: ColorRGBA
+        let mode: EraserMode
+        let radius: Double
+        let tilt: Bool
+        let response: BrushResponse
+        let snap: Bool
+    }
+
+    init(host: InkCanvasView) {
+        self.host = host
+        super.init()
+        canvas.backgroundColor = .clear
+        canvas.isOpaque = false
+        canvas.overrideUserInterfaceStyle = .light
+        canvas.contentInsetAdjustmentBehavior = .never
+        canvas.isScrollEnabled = false
+        canvas.panGestureRecognizer.isEnabled = false
+        canvas.pinchGestureRecognizer?.isEnabled = false
+        canvas.minimumZoomScale = 0.01
+        canvas.maximumZoomScale = 100
+        canvas.delegate = self
+        observer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        observer.cancelsTouchesInView = false
+        observer.delaysTouchesEnded = false
+        observer.moved = { [weak self] touch, event in
+            guard let self, let host = self.host else { return }
+            host.rememberPencilContact(touch)
+            guard self.active, self.erasing, touch.phase != .cancelled else { return }
+            for sample in event.coalescedTouches(for: touch) ?? [touch] {
+                self.eraseObjects(sample)
+            }
+        }
+        canvas.addGestureRecognizer(observer)
+        host.insertSubview(canvas, aboveSubview: host.mtkView)
+    }
+
+    func setInputEnabled(_ enabled: Bool) {
+        guard let host else { return }
+        if active && !enabled { flush() }
+        inputEnabled = enabled
+        canvas.isUserInteractionEnabled = enabled
+        viewportDidChange()
+        guard enabled, !active else { return }
+        canvas.drawingPolicy = host.settings.fingerPansOnly ? .pencilOnly : .anyInput
+        let next = Configuration(kind: host.activeTool, width: host.activeBaseWidth,
+            color: host.activeColor, mode: host.eraserMode, radius: host.eraserRadius,
+            tilt: host.eraserTiltToSize, response: host.brushResponse,
+            snap: UserDefaults.standard.object(forKey: "nativeNoteHold") as? Bool != false)
+        guard next != tool else { return }
+        awaitingErasePublication = nil
+        let reset = tool?.response.hasNativeAdjustment == true
+        tool = next
+        VeritasConfigureSnap(canvas, next.snap && next.kind != .eraser)
+        if next.kind == .eraser {
+            if next.mode == .whole {
+                canvas.tool = PKEraserTool(.vector)
+            } else if next.tilt {
+                // The scratchpad leaves the variable eraser's width to PencilKit.
+                canvas.tool = PKEraserTool(.bitmap)
+            } else {
+                let type: PKEraserTool.EraserType = .fixedWidthBitmap
+                let limits = type.validWidthRange
+                let diameter = CGFloat(host.tiltAdjustedEraserRadius(baseRadius: next.radius, altitude: .pi / 2) * 2)
+                canvas.tool = PKEraserTool(type, width: min(limits.upperBound, max(limits.lowerBound, diameter)))
+            }
+        } else if let kind = InkToolKind(rawValue: next.kind.rawValue) {
+            let type = PencilKitStrokeBridge.inkType(kind)
+            let limits = type.validWidthRange
+            canvas.tool = PKInkingTool(type, color: PencilKitStrokeBridge.color(next.color),
+                width: min(limits.upperBound, max(limits.lowerBound, CGFloat(next.width))))
+            let response = next.response
+            if type != .marker && (reset || response.hasNativeAdjustment) {
+                let pressure = type == .pen || type == .pencil ? response.nativePressureStep : 0
+                if !VeritasApplyNativeInk(canvas, response.nativeSmoothingStep, pressure,
+                                          type == .pen && !response.nativeSpeedWidth, type == .pencil) {
+                    AppLogManager.shared.log(.warning, category: "CANVAS", "Native brush adjustment unavailable or partial")
+                }
+            }
+        }
+    }
+
+    // Keep document points in a positive local scroll region even for negative
+    // whiteboard positions. Rebase only when the viewport leaves that region.
+    static func scrollRegion(visible: CGRect, previous: CGRect) -> CGRect {
+        if !previous.isNull && previous.contains(visible) { return previous }
+        let padding = max(4096, max(visible.width, visible.height))
+        return visible.insetBy(dx: -padding, dy: -padding).integral
+    }
+
+    private var local: CanvasViewportTransform {
+        CanvasViewportTransform(offset: CGPoint(x: -region.minX, y: -region.minY))
+    }
+
+    static func scrollOffset(region: CGRect, viewport: CanvasViewportTransform) -> CGPoint {
+        CGPoint(x: -region.minX * viewport.zoom - viewport.offset.x,
+                y: -region.minY * viewport.zoom - viewport.offset.y)
+    }
+
+    func viewportDidChange() {
+        guard let host, let renderer = host.renderer, !active, !applying,
+              !host.bounds.isEmpty else { return }
+        let v = renderer.viewport
+        let visible = CGRect(origin: .zero, size: host.bounds.size).applying(v.inkTransform.inverted())
+        let next = Self.scrollRegion(visible: visible, previous: region)
+        if region != next {
+            region = next
+            window = .null
+            dirty = true
+        }
+        UIView.performWithoutAnimation {
+            if canvas.frame != host.bounds { canvas.frame = host.bounds }
+            let size = CGSize(width: region.width * v.zoom, height: region.height * v.zoom)
+            if canvas.zoomScale != v.zoom { canvas.zoomScale = v.zoom }
+            if canvas.contentSize != size { canvas.contentSize = size }
+            let offset = Self.scrollOffset(region: region, viewport: v)
+            if canvas.contentOffset != offset { canvas.contentOffset = offset }
+            if dirty || !window.contains(visible) { sync(visible) }
+        }
+    }
+
+    private func sync(_ visible: CGRect) {
+        guard !active, !applying, !region.isNull, let host,
+              let renderer = host.renderer, let index = host.spatialIndex else { return }
+        if !window.contains(visible) {
+            window = visible.insetBy(dx: -visible.width, dy: -visible.height).intersection(region)
+            revision = nil
+        }
+        let current = Revision(index: ObjectIdentifier(index), revision: index.revision,
+            dark: renderer.isDarkPaper, adaptive: renderer.contentMatchesTheme,
+            markerBehind: renderer.isHighlighterBehindText, pdf: renderer.pdfPageIndices,
+            audio: renderer.audioPlaybackHighlightTime)
+        guard dirty || current != revision else { return }
+        revision = current
+        let rect = RectD(x: Double(window.minX), y: Double(window.minY),
+                         width: Double(window.width), height: Double(window.height))
+        let source = index.queryStrokes(in: rect)
+        var next = source.compactMap { display.entry($0, renderer: renderer) }
+        hasOtherInk = source.count != next.count
+        if next.contains(where: { $0.tool == .highlighter }) {
+            let markers = next.filter { $0.tool == .highlighter }
+            let pens = next.filter { $0.tool != .highlighter }
+            next = renderer.isHighlighterBehindText ? markers + pens : pens + markers
+        }
+        if !dirty {
+            if next == entries { return }
+            // The editor appends fragment IDs, while PencilKit retains each
+            // survivor's slot. Preserve the native drawing for that exact edit.
+            if let order = erasedOrder, next.map(\.id) == order, next.count == entries.count {
+                let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+                if next.allSatisfy({ byID[$0.id] == $0 }) { return }
+            }
+        }
+        // A tap without ink can end without a drawing callback. It must
+        // never reserve a slot in a newly installed document projection.
+        writing = nil
+        erasedOrder = nil
+        awaitingErasePublication = nil
+        dirty = false
+        var paths = [PKStroke]()
+        entries = next.filter { entry in
+            guard var path = display.render(entry) else { return false }
+            path.transform = path.transform.concatenating(local.inkTransform)
+            paths.append(path)
+            return true
+        }
+        ids = Set(entries.map(\.id))
+        hasOtherInk = ids.count != source.count
+        display.retainDecoded(ids)
+        applying = true
+        installed = PKDrawing(strokes: paths)
+        canvas.drawing = installed
+        applying = false
+    }
+
+    func metalStrokes(in strokes: [InkStroke]) -> [InkStroke] {
+        if let host, let renderer = host.renderer, !host.bounds.isEmpty {
+            let visible = CGRect(origin: .zero, size: host.bounds.size).applying(renderer.viewport.inkTransform.inverted())
+            if !host.isActivelyNavigating || !window.contains(visible) { sync(visible) }
+        }
+        return strokes.filter { !ids.contains($0.id) }
+    }
+
+    func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+        guard !applying, !active, inputEnabled, let host, let tool else { return }
+        if writing != nil { publishWriting() }
+        awaitingErasePublication = nil
+        active = true
+        host.beginNativeInteraction()
+        erasing = tool.kind == .eraser
+        if erasing {
+            writing = nil
+            lastErase = nil
+            lastRadius = nil
+            host.interactionDelegate?.canvasDidBeginEraseGesture()
+            if let touch = observer.pencil { eraseObjects(touch) }
+        } else if let kind = InkToolKind(rawValue: tool.kind.rawValue) {
+            writing = InkStroke(tool: kind, color: tool.color, baseWidth: tool.width,
+                nibAngle: host.activeNibAngle, audioOffsetSeconds: host.activeAudioOffsetProvider?(), segments: [])
+        }
+    }
+
+    private func eraseObjects(_ touch: UITouch) {
+        guard let host, hasOtherInk || host.hasErasableShapesOrTapes,
+              let viewport = host.renderer?.viewport else { return }
+        let point = viewport.viewToCanvas(touch.preciseLocation(in: host))
+        let altitude = Double(touch.altitudeAngle)
+        let radius = host.tiltAdjustedEraserRadius(baseRadius: host.eraserRadius, altitude: altitude)
+        let effective = radius / Double(viewport.zoom)
+        if let lastErase, let lastRadius, abs(lastRadius - radius) < 1,
+           lastErase.distance(to: point) < min(effective * 0.35, 2 / Double(viewport.zoom)),
+           touch.phase == .moved { return }
+        host.performErase(from: lastErase ?? point, to: point, altitude: altitude,
+                          excluding: ids, capturedRadius: effective)
+        lastErase = point
+        lastRadius = radius
+    }
+
+    func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+        guard !applying, !active, let host else { return }
+        if writing != nil {
+            publishWriting()
+            return
+        }
+        let paths = canvas.drawing.strokes
+        guard paths.count != installed.strokes.count ||
+                !zip(installed.strokes, paths).allSatisfy({ Self.samePath($0.0, $0.1) }) else { return }
+        // Only an unchanged erase at lift may still publish. Never accept a
+        // late replacement after history, a document edit or another tool.
+        if let expected = awaitingErasePublication, expected == host.spatialIndex?.revision,
+           tool?.kind == .eraser {
+            awaitingErasePublication = nil
+            active = true
+            erasing = true
+            host.interactionDelegate?.canvasDidBeginEraseGesture()
+            finishErase(force: true)
+        } else {
+            dirty = true
+            host.mtkView.setNeedsDisplay()
+        }
+    }
+
+    func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+        guard active, !applying, let host else { return }
+        let state = canvas.drawingGestureRecognizer.state
+        if state == .cancelled || state == .failed {
+            applying = true
+            writing = nil
+            if erasing {
+                host.flushPendingEraseBatch()
+                host.interactionDelegate?.canvasDidCancelEraseGesture()
+                host.interactionDelegate?.canvasDidEndEraseGesture()
+            }
+            erasing = false
+            active = false
+            dirty = true
+            applying = false
+        } else if erasing {
+            finishErase(force: true)
+        } else {
+            publishWriting()
+            active = false
+        }
+        host.finishNativeContact(on: self)
+        setInputEnabled(inputEnabled)
+    }
+
+    // A native arrow may append several strokes in one publication. Consume
+    // only the suffix of the drawing that was installed for this contact.
+    private func publishWriting() {
+        guard var template = writing, let host, let renderer = host.renderer else { return }
+        let drawing = canvas.drawing
+        let paths = drawing.strokes
+        guard paths.count > entries.count else { return }
+        writing = nil
+        guard entries.count == installed.strokes.count,
+              zip(installed.strokes, paths).allSatisfy({ Self.samePath($0.0, $0.1) }) else {
+            dirty = true
+            host.mtkView.setNeedsDisplay()
+            return
+        }
+        applying = true
+        defer { applying = false }
+        var batch = [InkStroke]()
+        for path in paths.dropFirst(entries.count) {
+            guard let first = path.path.first else { dirty = true; break }
+            let start = local.viewToCanvas(first.location.applying(path.transform))
+            let sheet = host.layoutMode == .whiteboard ? nil : host.pageBoundsForPoint?(start)
+            if host.layoutMode != .whiteboard && host.pageBoundsForPoint != nil && sheet == nil {
+                dirty = true
+                break
+            }
+            template.pageIndex = host.pageHeightProvider?(start) ?? 0
+            let clip = sheet.map { host.drawingClampBounds(forSheet: $0) }
+            guard let stroke = PencilKitStrokeBridge.convert(path, viewport: local,
+                template: template, clip: clip) else { dirty = true; break }
+            batch.append(stroke)
+        }
+        guard batch.count == paths.count - entries.count else {
+            host.mtkView.setNeedsDisplay()
+            return
+        }
+        host.interactionDelegate?.canvasDidCommitNativeGesture(batch)
+        for stroke in batch {
+            guard let saved = host.spatialIndex?.stroke(for: stroke.id),
+                  let entry = display.entry(saved, renderer: renderer) else { dirty = true; continue }
+            entries.append(entry)
+            ids.insert(entry.id)
+            erasedOrder?.append(entry.id)
+        }
+        installed = drawing
+        host.mtkView.setNeedsDisplay()
+    }
+
+    static func samePath(_ a: PKStroke, _ b: PKStroke) -> Bool {
+        a.randomSeed == b.randomSeed && a.path.creationDate == b.path.creationDate &&
+        a.transform == b.transform && a.path.count == b.path.count &&
+        a.ink.inkType == b.ink.inkType && a.renderBounds == b.renderBounds &&
+        a.path.first?.location == b.path.first?.location && a.path.last?.location == b.path.last?.location &&
+        a.mask?.cgPath == b.mask?.cgPath
+    }
+
+    // Match unchanged paths first. A duplicate or pasted stroke can have
+    // the same seed and creation date, so neither alone is a document ID.
+    static func eraseParents(before: [PKStroke], after: [PKStroke]) -> [Int]? {
+        let seeds = Dictionary(grouping: before.indices, by: { before[$0].randomSeed })
+        var available = Set(before.indices)
+        var parents = Array(repeating: -1, count: after.count)
+        for (i, path) in after.enumerated() {
+            if let j = seeds[path.randomSeed]?.first(where: { available.contains($0) && samePath(before[$0], path) }) {
+                parents[i] = j
+                available.remove(j)
+            }
+        }
+        for (i, path) in after.enumerated() where parents[i] < 0 {
+            let candidates = available.filter { j in
+                before[j].ink.inkType == path.ink.inkType &&
+                before[j].renderBounds.intersects(path.renderBounds)
+            }
+            let seeded = candidates.filter { before[$0].randomSeed == path.randomSeed }
+            let pool = seeded.isEmpty ? candidates : seeded
+            let dated = pool.filter { before[$0].path.creationDate == path.path.creationDate }
+            let matches = dated.isEmpty ? pool : dated
+            guard matches.count == 1, let parent = matches.first else { return nil }
+            parents[i] = parent
+        }
+        return parents
+    }
+
+    func finishErase(force: Bool) {
+        guard erasing, active, !applying, let host else { return }
+        applying = true
+        erasing = false
+        host.flushPendingEraseBatch()
+        if !commitErase(on: host) { dirty = true }
+        host.interactionDelegate?.canvasDidEndEraseGesture()
+        active = false
+        applying = false
+        host.mtkView.setNeedsDisplay()
+    }
+
+    private func commitErase(on host: InkCanvasView) -> Bool {
+        guard let index = host.spatialIndex, let renderer = host.renderer else { return false }
+        let drawing = canvas.drawing
+        let before = Array(installed.strokes)
+        let after = drawing.strokes.filter { !$0.renderBounds.isEmpty }
+        guard before.count == entries.count,
+              let parents = Self.eraseParents(before: before, after: after) else { return false }
+        var removed = Set(entries.map(\.id))
+        var added = [InkStroke]()
+        var survivors = [PencilKitDisplay.Entry]()
+        for (path, parent) in zip(after, parents) {
+            let old = entries[parent]
+            if Self.samePath(before[parent], path) {
+                removed.remove(old.id)
+                survivors.append(old)
+                continue
+            }
+            guard tool?.mode == .partial, let original = index.stroke(for: old.id),
+                  let fragment = PencilKitStrokeBridge.convert(path, viewport: local, template: original)
+                  else { return false }
+            var fragments = [fragment]
+            if let payload = fragment.nativeInk, let saved = (try? PKDrawing(data: payload.data))?.strokes.first,
+               let mask = saved.mask?.cgPath {
+                let split = CanvasInkGeometry.splitMaskedStroke(fragment, stroke: saved,
+                    transform: saved.transform, mask: mask)
+                if !split.isEmpty { fragments = split }
+            }
+            for piece in fragments {
+                guard let entry = display.entry(piece, renderer: renderer) else { return false }
+                survivors.append(entry)
+                added.append(piece)
+            }
+        }
+        let deleted = entries.filter { removed.contains($0.id) }
+        guard deleted.allSatisfy({ old in
+            guard let current = index.stroke(for: old.id) else { return false }
+            return display.entry(current, renderer: renderer) == old
+        }) else { return false }
+        awaitingErasePublication = removed.isEmpty && added.isEmpty && !entries.isEmpty ? index.revision : nil
+        let priorOrder = erasedOrder ?? entries.map(\.id)
+        erasedOrder = priorOrder.filter { !removed.contains($0) } + added.map(\.id)
+        installed = drawing
+        entries = survivors
+        ids = Set(entries.map(\.id))
+        dirty = drawing.strokes.count != entries.count
+        guard !removed.isEmpty else { return added.isEmpty }
+        let ordered = deleted.map(\.id)
+        for id in ordered {
+            index.remove(id: id)
+            renderer.invalidateCache(for: id)
+        }
+        for piece in added { index.insert(piece) }
+        host.interactionDelegate?.canvasDidFlushStrokeEraseBatch(removedIDs: ordered, addedStrokes: added)
+        return true
+    }
+
+    func refreshHistory() {
+        awaitingErasePublication = nil
+        writing = nil
+        revision = nil
+        erasedOrder = nil
+        viewportDidChange()
+        if let host, let renderer = host.renderer {
+            sync(CGRect(origin: .zero, size: host.bounds.size).applying(renderer.viewport.inkTransform.inverted()))
+        }
+    }
+
+    func flush() {
+        if active {
+            canvas.drawingGestureRecognizer.isEnabled = false
+            canvas.drawingGestureRecognizer.isEnabled = true
+            if active { canvasViewDidEndUsingTool(canvas) }
+        }
+        publishWriting()
+    }
+
+    func detach(finishing: Bool) {
+        if finishing { flush() }
+        canvas.delegate = nil
+        VeritasConfigureSnap(canvas, false)
+        canvas.removeFromSuperview()
+        host = nil
+    }
+
+    func recoverEndedGesture() {
+        let g = canvas.drawingGestureRecognizer
+        if active && PencilKitWritingSurface.contactFinished(phase: observer.pencil?.phase,
+            attached: observer.pencil?.window != nil, state: g.state, touches: g.numberOfTouches) {
+            canvasViewDidEndUsingTool(canvas)
+        }
+    }
+
+    func allowsSimultaneousNavigation(with gesture: UIGestureRecognizer) -> Bool {
+        gesture !== canvas.drawingGestureRecognizer && gesture.view?.isDescendant(of: canvas) == true
+    }
+
+    // The system draws its own cursor. Selections, editable shape handoffs
+    // and guides run on PencilKitWritingSurface, never on this canvas.
+    func acceptEraserHover() -> Bool { false }
+    func clearIdleCursor() {}
+    func updateEraserHover(at point: CGPoint?, altitude: CGFloat) {}
+    func guideNib(for stroke: InkStroke) -> PencilKitStrokeBridge.GuideNib? { nil }
+    func expectShapeInk(revision: UUID) {}
+    func presentShapeInk(revision: UUID) {}
+    func selectionDidMove() {}
+}

@@ -2,6 +2,21 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas · PF-15 PF-14 FL-15 FL-16 IN-01 ER-01 SH-01 GU-01 LS-01 CH-01 AR-01 NV-04 NV-05 UN-01 · Editor integration
+
+Base e6dfbfa. User verified the disposable canvas including native hold and eraser tilt with no flicker. Test the same visible canvas in notes, keeping the pane viewport, index, persistence and mixed history. Preserve specialized guide input, editable shapes, chains, selection, patterned ink and practice through the existing surface. Native holds stay ink. Preserve access to the editable hold workflow via settings. Avoid prior hidden eraser copy, cursor and raster handoffs for native strokes. Roll back via the surface setting or revert the integration commit. Existing notes need no migration.
+
+NativeNoteCanvas owns the displayed PKDrawing, native hold, system hover, bitmap tilt, fixed-width and vector erasure. The shared editor drives zoom/pan, Arch and mixed undo. Rebase a positive scroll region for distant coordinates. Cache a preloaded window by index revision and rendering state. Match copies by actual path, seed and location. Reject unresolved cuts instead of deleting an arbitrary parent. Split masked fragments for selection and commit a multi-stroke result in one ink delta. Settings → About → Experiments controls the trial and recognition.
+
+Check rapid tool switches, cancelled contacts, private selector availability and native tilt versus geometry hit testing. Splits into multiple strokes, marker reordering, window refills and history changes can still require drawing replacement. No claim of eliminating all flicker. Native held strokes have no shape handles. Use Shapes for editable objects or disable the native canvas for the previous hold workflow.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| e6dfbfa scratchpad | PF-14 SH-01 ER-01 | User iPad report | Passed for reported interactions | Tilt and hold worked with no visible flicker. Editor still unverified. |
+| Windows local integration | PF-15 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD and ast-grep Swift parse | Passed | Seven portable tests, 187 catalogue entries, syntax only. |
+| Apple suite | PF-15 NV-04 NV-05 ER-01 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Swift unavailable. Run full suite on macOS including revision, native tool ownership, duplicate erase and scroll region tests. |
+| iPad editor | PF-15 FL-15 FL-16 IN-01 ER-01 SH-01 GU-01 LS-01 CH-01 AR-01 NV-04 NV-05 UN-01 | Run full catalogue including both panes, both reader orientations, negative whiteboard motion, guides, history and save/reopen. Compare to PF-14. | Unverified | No iPad or Xcode here. Record the exact build, device and frames before clearing any visual regression. |
+
 ### PencilKit-Native-Canvas · PF-14 FL-01 FL-02 FL-05 FL-06 FL-14 FL-15 ER-01 ER-03 AR-01 UN-01 SH-01 · Native comparison
 
 Local branch from 335846a with isolated build correction f3a840d. Settings → About → Native Canvas Test opens one disposable PKCanvasView. No editor replacement. Five default brushes, partial and whole erase, native scrolling, zoom, undo/redo, paper appearance and system hover. No library writes, shape conversion, custom tilt or pressure controls, chain, lasso, split view or export integration. Close discards ink. Revert the scratchpad commit to retain the compiler fix alone.

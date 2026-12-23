@@ -40,6 +40,8 @@ public struct SettingsSheetView: View {
 
     @State private var selectedSection: SettingsSection = .appearance
     @State private var showNativeCanvasTest = false
+    @AppStorage("nativeNoteCanvas") private var nativeNoteCanvas = true
+    @AppStorage("nativeNoteHold") private var nativeNoteHold = true
     @State private var selectedTrashIDs: Set<UUID> = []
     @State private var logPreviewText: String = AppLogManager.shared.recentLogText()
     @State private var exportedLogURL: URL?
@@ -837,6 +839,13 @@ public struct SettingsSheetView: View {
     private var aboutPane: some View {
         Form {
             Section("Experiments") {
+                Toggle("Native PencilKit canvas in notes", isOn: $nativeNoteCanvas)
+                if nativeNoteCanvas {
+                    Toggle("PencilKit Hold to Snap", isOn: $nativeNoteHold)
+                }
+                Text("Native snaps stay as ink. Use Shapes for editable shapes and chains, or turn off the native canvas to restore editable Hold to Snap. Reopen the note after changing these settings.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Button {
                     showNativeCanvasTest = true
                 } label: {

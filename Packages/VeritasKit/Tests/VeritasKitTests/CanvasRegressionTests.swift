@@ -4,6 +4,23 @@ import DocumentModel
 import InkEngineMath
 
 final class CanvasRegressionTests: XCTestCase {
+    // PF-15. A viewport cache cannot rely on count or document identity.
+    func testPaneRevisionTracksSameCountEditsAndEmptyRebuild() {
+        let index = SpatialStrokeIndex()
+        var stroke = line(.pencil)
+        let initial = index.revision
+        index.insert(stroke)
+        let inserted = index.revision
+        XCTAssertNotEqual(initial, inserted)
+        stroke.baseWidth = 8
+        index.updatePreservingOrder(stroke)
+        XCTAssertNotEqual(index.revision, inserted)
+        let updated = index.revision
+        index.rebuild(from: [])
+        XCTAssertNotEqual(index.revision, updated)
+        XCTAssertNil(index.stroke(for: stroke.id))
+    }
+
     // EL-11. Pre-lock images have no isLocked key.
     func testImageLockSurvivesReloadAndLegacyDefaultsToUnlocked() throws {
         var image = VeritasImageObject(assetFilename: "fixture.png",

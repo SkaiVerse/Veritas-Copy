@@ -20,4 +20,6 @@ This is a consolidated account of the project conversation available at the hand
 
 12. **Native canvas comparison.** Try a separate branch with a native canvas and Apple Pencil Hold to Snap where available. Retain the existing editor pending device comparisons. Commit locally unless a push is explicitly requested.
 
+13. **Native editor integration.** The user reported flawless scratchpad behavior including snap and eraser tilt. Integrate it in the editor while retaining existing features and infinite whiteboards. No legacy migration needed. Verify the integrated editor separately.
+
 Append only meaningful changes of direction, major incidents or new user preferences. Put implementation logs in the handover instead of duplicating them here.

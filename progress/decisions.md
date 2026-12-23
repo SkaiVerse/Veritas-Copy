@@ -4,6 +4,8 @@ Use these constraints to review proposed changes. See [chat history](chat-histor
 
 ## Writing and editing
 
+- **Native editor trial on PencilKit-Native-Canvas.** Default to a visible native canvas for regular ink and erasing after the PF-14 iPad result. Native snaps stay strokes. Keep editable shapes and chains available through Shapes and retain the older editable hold route in Settings → About. Existing note migration is not requested. Keep using the shared document format.
+
 - **PencilKit appearance.** Preserve Apple ink while writing and after lift. Keep Pen, Monoline and Fountain separate, alongside Pencil and Highlighter. The later request removed duplicate Calligraphy. Keep native defaults and use PencilKit-rendered input for deliberate custom responses. No silent Classic fallback. See the [ProDrafts review](prodrafts-ink-review.md) for evidence limits. Do not claim private behavior or constants are verified without direct evidence.
 - **Controls.** Keep numeric values, tenths for width, full pressure at 100% and no extra pressure boost. Stabilization should affect the live path. Avoid rewriting finished strokes solely to simulate a setting.
 - **Guides and snapping.** Preserve the Veritas ruler controls and units. Show the snapped shape during hold. The later Pencil-specific request prioritizes visible pressure-dependent opacity, grain and thickness over a uniform preset. Preserve angles and nib properties. The unsuccessful recognition-only experiment was rolled back. Check the current implementation before planning a replacement.

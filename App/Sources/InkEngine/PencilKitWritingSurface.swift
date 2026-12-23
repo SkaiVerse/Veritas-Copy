@@ -5,7 +5,7 @@ import PencilKit
 import DocumentModel
 import InkEngineMath
 
-private final class PaneInkCanvas: PKCanvasView {
+final class PaneInkCanvas: PKCanvasView {
     // The parent draws the cursor above the eraser projection.
     // Contact still goes to this canvas and its PencilKit drawing gesture.
     private let pausedHover = NSHashTable<UIHoverGestureRecognizer>.weakObjects()
@@ -59,7 +59,7 @@ private final class PaneInkCanvas: PKCanvasView {
 
 /// Sample the live path for hold recognition and shape/tape erasing without
 /// competing with PencilKit for the Pencil gesture.
-private final class ObjectEraseObserver: UIGestureRecognizer {
+final class ObjectEraseObserver: UIGestureRecognizer {
     weak var pencil: UITouch?
     var start: CGPoint?
     var moved: ((UITouch, UIEvent) -> Void)?

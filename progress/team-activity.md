@@ -4,6 +4,8 @@ Use this page for coordination across local and cloud sessions. Read the [agent 
 
 ## Current handoff
 
+- PF-15 editor integration over e6dfbfa on `PencilKit-Native-Canvas`. PF-14 was tested successfully by the user. Coordinate NativeNoteCanvas, InkCanvasView, the pane gesture commit and spatial index revision. Apple build and integrated iPad checks remain open. Local commit only.
+
 - Local experiment `PencilKit-Native-Canvas` from 335846a. Build correction f3a840d is independent of the PF-14 scratchpad. No push or integration branch edit. Verify both in an Apple build before drawing conclusions about flicker.
 
 - Repository [SkaiVerse/Veritas-Copy](https://github.com/SkaiVerse/Veritas-Copy), integration branch `Pencil-Kit-switch`.
