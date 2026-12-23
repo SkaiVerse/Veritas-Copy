@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · stationary edge regression after 0f664d0
+
+FL-14, FL-16, ER-08, UN-03, GU-01, GU-02. Clean branch at start. Supplied simulator log page_4c9587a2f2348191822ae0b8eaa33338 shows nine tests executed and two assertions in testEraseAndHistoryKeepStationaryGrid at line 318. Each changed 40 alpha samples in a single row from 130 to 132. No step number in the original assertion. This measures a stationary edge, not the cause of every device flash. Pixel-aligned crops alone still rerendered unrelated content.
+
+PencilKitDisplay exposes ordered render entries including archived masks, transforms, brush and color. Whole-erase staging passes survivors. The stationary preview checks matching prefix/suffix and replaces the union of old and new changed bounds with current drawing pixels on the same grid. Clearing the patch before copying prevents deletion ghosts. Standalone previews compare native archives. Invalid grids, viewport changes, empty drawings and selection transforms keep full replacement behavior. Retain exact byte equality and add step labels and a probe for the second half of the erased stroke.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Hosted simulator, supplied log | FL-14, FL-16 | VeritasRegressionTests | Failed | Eight other tests passed. Re-run on macOS. |
+| Windows local | FL-14, FL-16, ER-08 | D:/Softwares/Python/python.exe Regression/check.py and git diff --check HEAD | Passed | Five portable harness tests. Swift syntax checked separately with Node @ast-grep/lang-swift. |
+| Apple build and hardware | FL-14, FL-16, ER-08, UN-03, GU-01, GU-02 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and iPad. Repeat on Mac, then check overlapping ink, partial/whole cuts, undo, ruler, compass, zoom and both panes on device. Watch for patch seams and memory. Rollback by reverting this follow-up only. No push. |
+
+
 ### Pencil-Kit-switch · build 189 investigation from bcd8f6f
 
 FL-02, FL-05, FL-11, FL-14, FL-16, ER-08, ER-17, CH-01, CH-02, CH-08, CH-09, GU-01, GU-02, LS-01, EL-11, PF-06, PF-12. Baseline clean. Preserve visible native masks, guide grain, host canvas identity, undo isolation, split coordinates, explicit chains and attached endpoints. Earlier anchor changes and cursor animation suppression did not resolve page flashes. Check tile turnover and fragment fallback separately. Existing embed locks miss taps and images have no lock. New lock must exclude both from selection, grouped transforms and Insert Space. Endpoint drags replace body proximity while explicit chain creation stays available. Roll back by reverting this scoped commit.

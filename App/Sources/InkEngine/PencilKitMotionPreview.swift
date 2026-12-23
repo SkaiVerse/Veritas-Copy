@@ -35,7 +35,47 @@ final class PencilKitMotionPreview: UIView {
         private var previousVisible = CGRect.null
         private var eraseRegion = CGRect.null
 
-        func replace(_ next: PKDrawing, native: Bool, preserveGrid: Bool = false) {
+        private var identities: [PencilKitDisplay.Entry]?
+        private var patchSource: (image: UIImage, damage: CGRect)?
+
+        // Compare ordered strokes, including masks, style and placement. An
+        // insertion or deletion can shift every subsequent array index.
+        private func changedBounds(_ next: PKDrawing, keys: [PencilKitDisplay.Entry]?) -> CGRect? {
+            let old = drawing.strokes
+            let new = next.strokes
+            func same(_ i: Int, _ j: Int) -> Bool {
+                if let identities, let keys {
+                    return identities[i] == keys[j]
+                }
+                // Standalone drawings have no document IDs. Compare full
+                // archives, never just bounds or a reused creation date.
+                if (old[i] as AnyObject) === (new[j] as AnyObject) { return true }
+                return PKDrawing(strokes: [old[i]]).dataRepresentation() ==
+                    PKDrawing(strokes: [new[j]]).dataRepresentation()
+            }
+            let limit = min(old.count, new.count)
+            var prefix = 0, suffix = 0
+            while prefix < limit && same(prefix, prefix) { prefix += 1 }
+            while suffix < limit - prefix && same(old.count - suffix - 1, new.count - suffix - 1) {
+                suffix += 1
+            }
+            guard prefix + suffix > 0 else { return nil }
+            var dirty = CGRect.null
+            for stroke in old[prefix..<(old.count - suffix)] { dirty = dirty.union(stroke.renderBounds) }
+            for stroke in new[prefix..<(new.count - suffix)] { dirty = dirty.union(stroke.renderBounds) }
+            guard !dirty.isNull, !dirty.isInfinite else { return nil }
+            return dirty.insetBy(dx: -2, dy: -2)
+        }
+
+        func replace(_ next: PKDrawing, native: Bool, preserveGrid: Bool = false,
+                     entries: [PencilKitDisplay.Entry]? = nil) {
+            let keys = entries?.count == next.strokes.count ? entries : nil
+            patchSource = nil
+            if preserveGrid, !isSelection, let cachedImage, !region.isNull,
+               let damage = changedBounds(next, keys: keys), !damage.contains(region) {
+                patchSource = (cachedImage, damage)
+            }
+            identities = keys
             eraseRegion = preserveGrid && !next.strokes.isEmpty ? region : .null
             useTiles = native && !next.strokes.isEmpty
             // A late render callback must never expose older ink after an
@@ -147,6 +187,7 @@ final class PencilKitMotionPreview: UIView {
             let sourceVisible = edit.map { layout.visible.applying($0.inverted()) }
             let visible = sourceVisible ?? layout.visible
             defer {
+                patchSource = nil
                 previousVisible = visible
                 eraseRegion = .null
             }
@@ -202,8 +243,38 @@ final class PencilKitMotionPreview: UIView {
                 // Quantize both edges to a document pixel grid. A different
                 // extremal stroke after undo must not shift every other sample.
                 let grid = CGAffineTransform(scaleX: requested, y: requested)
-                let aligned = crop.applying(grid).integral.applying(grid.inverted())
-                let image = drawing.image(from: aligned, scale: requested)
+                var aligned = crop.applying(grid).integral.applying(grid.inverted())
+                let image: UIImage
+                if let patchSource, previousVisible == visible, resolution == requested,
+                   crop == eraseRegion, !eraseRegion.isNull {
+                    aligned = eraseRegion
+                    // Use the previous pixels only outside the union of the old
+                    // and new stroke extents. Copy fully transparent pixels too.
+                    let area = patchSource.damage.intersection(eraseRegion)
+                    let old = patchSource.image
+                    if area.isEmpty || area.isNull {
+                        image = old
+                    } else {
+                        let origin = eraseRegion.origin
+                        let pixels = area.offsetBy(dx: -origin.x, dy: -origin.y).applying(grid).integral
+                        let local = pixels.applying(grid.inverted())
+                        let rect = local.offsetBy(dx: origin.x, dy: origin.y)
+                        let replacement = drawing.image(from: rect, scale: requested)
+                        let destination = local.applying(CGAffineTransform(
+                            scaleX: old.size.width / eraseRegion.width, y: old.size.height / eraseRegion.height))
+                        let format = UIGraphicsImageRendererFormat()
+                        format.scale = old.scale
+                        format.opaque = false
+                        image = UIGraphicsImageRenderer(size: old.size, format: format).image { context in
+                            context.cgContext.interpolationQuality = .none
+                            old.draw(at: .zero, blendMode: .copy, alpha: 1)
+                            context.cgContext.clear(destination)
+                            replacement.draw(in: destination, blendMode: .copy, alpha: 1)
+                        }
+                    }
+                } else {
+                    image = drawing.image(from: aligned, scale: requested)
+                }
                 let elapsed = CACurrentMediaTime() - started
                 if elapsed >= 0.1 {
                     AppLogManager.shared.log(.warning, category: "PERF",
@@ -251,9 +322,9 @@ final class PencilKitMotionPreview: UIView {
 
     func install(base: PKDrawing?, selection: PKDrawing?,
                  nativeBase: Bool = false, nativeSelection: Bool = false,
-                 preserveEraseGrid: Bool = false) {
+                 preserveEraseGrid: Bool = false, entries: [PencilKitDisplay.Entry]? = nil) {
         lastProjection = nil
-        if let base { stationary.replace(base, native: nativeBase, preserveGrid: preserveEraseGrid) }
+        if let base { stationary.replace(base, native: nativeBase, preserveGrid: preserveEraseGrid, entries: entries) }
         selected.replace(selection ?? PKDrawing(), native: nativeSelection)
     }
 

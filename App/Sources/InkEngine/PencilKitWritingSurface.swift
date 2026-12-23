@@ -439,7 +439,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             let graphite = originals.values.contains {
                 !wholeHits.contains($0.id) && $0.tool == .pencil && $0.nativeInk?.guidedPencil == true
             }
-            preview.install(base: drawing, selection: nil, nativeBase: graphite, preserveEraseGrid: true)
+            preview.install(base: drawing, selection: nil, nativeBase: graphite, preserveEraseGrid: true, entries: display.wholeEraseEntries)
             preview.update(viewport: viewport, translation: .zero, navigating: false)
             preview.isHidden = false
         }
@@ -622,7 +622,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     preview.install(base: drawing.base, selection: drawing.selection,
                                     nativeBase: graphite.contains { !selected.contains($0.id) },
                                     nativeSelection: graphite.contains { selected.contains($0.id) },
-                                    preserveEraseGrid: inputViewport == viewport)
+                                    preserveEraseGrid: inputViewport == viewport, entries: display.stationaryEntries)
                 }
                 if usesDocumentLayer {
                     // An undo, recolor, marker reorder or clipped stroke can
@@ -811,7 +811,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             view.isUserInteractionEnabled = false
             if consumed > 0 {
                 guard let background = display.guideBackground() else { return }
-                self.preview.install(base: background.drawing, selection: nil, nativeBase: background.graphite)
+                self.preview.install(base: background.drawing, selection: nil, nativeBase: background.graphite, entries: display.stationaryEntries)
                 self.preview.update(viewport: input.viewport, translation: .zero, navigating: false)
                 guideFoldedBatch = true
             }

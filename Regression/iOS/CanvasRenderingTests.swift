@@ -315,9 +315,13 @@ final class CanvasRenderingTests: XCTestCase {
                 return pixels[4 * offset + 3]
             }
             XCTAssertTrue(stationary.contains { $0 > 0 })
-            if let reference { XCTAssertEqual(stationary, reference) }
+            if let reference {
+                XCTAssertEqual(stationary, reference, "Stationary edge changed at erase/history step \(index)")
+            }
             else { reference = stationary }
             XCTAssertEqual(pixels[4 * (256 * 42 + 24) + 3] > 0, index == 0 || index == 3)
+            XCTAssertEqual(pixels[4 * (256 * 42 + 48) + 3] > 0, index != 2 && index != 4,
+                           "Unexpected retained or missing segment at step \(index)")
         }
     }
 

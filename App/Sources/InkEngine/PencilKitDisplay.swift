@@ -7,7 +7,7 @@ import InkEngineMath
 /// A failed decode always leaves the editable curve in the Metal pass.
 @MainActor
 final class PencilKitDisplay {
-    private struct Entry: Equatable {
+    struct Entry: Equatable {
         let id: UUID
         let payload: NativeInkPayload
         let transform: CGAffineTransform
@@ -19,6 +19,8 @@ final class PencilKitDisplay {
     var drawingViewport = CanvasViewportTransform()
     var separateLasso = false
     private var entries: [Entry] = []
+    var stationaryEntries: [Entry] { entries.filter { !$0.movesWithLasso } }
+    var wholeEraseEntries: [Entry]? { stagedSurvivors }
     // A live pen batch or in-progress whole erase can differ from the
     // installed document layer even when the stroke IDs are unchanged.
     private var previewMatchesEntries = false

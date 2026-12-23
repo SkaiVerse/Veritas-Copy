@@ -261,6 +261,8 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 
 ## Incident history
 
+FL-14, FL-16, ER-08, UN-03 reopened after 0f664d0. The hosted stationary grid test reported two exact-comparison failures, each on 40 of 480 samples (alpha 130 to 132). Aligning the crop and using a constant sampling density still rerasterized untouched strokes. Preserve verified unchanged pixels outside the old and new edit bounds only on identical grids. Compare all control bytes, check both halves of the erased mark at every step and test overlapping marks on device.
+
 Build 189 recurrence on iPad17,1, OS 27.0.1. FL-02, FL-05, FL-14, FL-16, GU-01, GU-02 and CH-02 remain open. Prior grip fixes and hover animation changes did not test complete-page transitions. Record a stationary fine line near each corner on a mixed Pencil, marker and pen page. Erase another mark, add a guided stroke, zoom both ways and cycle undo/redo. Check every frame for disappearing controls and restored marks. Compare a clipped ellipse and multi-path arrow before and after lift. Verify original brush, seed and mask outside the sweep. Check CH-08 on rotated photos and shapes with both endpoint types. EL-11 and EL-12 cover new locks and narrow pane labels. PF-12 came from a one-off subject color crash, currently unreproduced after restart.
 
 
