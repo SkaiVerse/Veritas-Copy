@@ -36,6 +36,7 @@ final class PencilKitMotionPreview: UIView {
         private var eraseRegion = CGRect.null
 
         private(set) var lastDamage: CGRect?
+        private(set) var redrawReason = ""
         private var identities: [PencilKitDisplay.Entry]?
         private var patchSource: (image: UIImage, damage: CGRect)?
 
@@ -67,9 +68,14 @@ final class PencilKitMotionPreview: UIView {
             let keys = entries?.count == next.strokes.count ? entries : nil
             lastDamage = nil
             patchSource = nil
-            if preserveGrid, !isSelection, let cachedImage, !region.isNull,
-               let damage = changedBounds(next, keys: keys), !damage.contains(region) {
-                patchSource = (cachedImage, damage)
+            redrawReason = "no previous raster"
+            if preserveGrid, !isSelection, let cachedImage, !region.isNull {
+                if let damage = changedBounds(next, keys: keys) {
+                    patchSource = (cachedImage, damage)
+                    redrawReason = "no visible damage"
+                } else {
+                    redrawReason = "no isolated edit or mismatched stroke entries"
+                }
             }
             identities = keys
             eraseRegion = preserveGrid && !next.strokes.isEmpty ? region : .null
@@ -226,8 +232,17 @@ final class PencilKitMotionPreview: UIView {
             // every other stroke on the page.
             let detail = displayScale * 2
             let fits = isSelection && layout.rasterScale(for: inkBounds, displayScale: detail) >= layout.zoom * displayScale
-            let crop = fits ? inkBounds : (moving ? inkBounds.intersection(padded)
+            var crop = fits ? inkBounds : (moving ? inkBounds.intersection(padded)
                 : layout.eraseCrop(needed: needed, previous: eraseRegion, previousVisible: previousVisible))
+            // A mask or restored stroke can extend the drawing's reported
+            // bounds. Grow the backing store on the existing pixel grid when
+            // the viewport and sampling budget still allow a 1:1 copy.
+            if !moving, patchSource != nil, previousVisible == visible, resolution > 0 {
+                let expanded = eraseRegion.union(needed)
+                if layout.rasterScale(for: expanded, displayScale: detail) == resolution {
+                    crop = expanded
+                }
+            }
             // Zooming in can exhaust a cache even when its area still covers the
             // viewport. Refresh by resolution levels, not on every pinch sample.
             let requested = layout.rasterScale(for: crop, displayScale: detail)
@@ -241,35 +256,47 @@ final class PencilKitMotionPreview: UIView {
                 let grid = CGAffineTransform(scaleX: requested, y: requested)
                 var aligned = crop.applying(grid).integral.applying(grid.inverted())
                 let image: UIImage
-                if let patchSource, previousVisible == visible, resolution == requested,
-                   crop == eraseRegion, !eraseRegion.isNull {
-                    aligned = eraseRegion
+                if let patchSource, !moving, previousVisible == visible, resolution == requested,
+                   !eraseRegion.isNull, crop.contains(eraseRegion),
+                   !patchSource.damage.contains(aligned) {
+                    if crop == eraseRegion { aligned = eraseRegion }
                     // Use the previous pixels only outside the union of the old
                     // and new stroke extents. Copy fully transparent pixels too.
-                    let area = patchSource.damage.intersection(eraseRegion)
+                    let area = patchSource.damage.intersection(aligned)
                     let old = patchSource.image
                     if area.isEmpty || area.isNull {
-                        image = old
+                        if aligned == eraseRegion {
+                            image = old
+                        } else {
+                            image = drawing.image(from: aligned, scale: requested)
+                        }
                     } else {
-                        let origin = eraseRegion.origin
+                        let origin = aligned.origin
                         let pixels = area.offsetBy(dx: -origin.x, dy: -origin.y).applying(grid).integral
                         let local = pixels.applying(grid.inverted())
                         let rect = local.offsetBy(dx: origin.x, dy: origin.y)
                         lastDamage = rect
                         let replacement = drawing.image(from: rect, scale: requested)
-                        let destination = local.applying(CGAffineTransform(
-                            scaleX: old.size.width / eraseRegion.width, y: old.size.height / eraseRegion.height))
+                        let imageUnits = CGAffineTransform(scaleX: old.size.width / eraseRegion.width,
+                                                           y: old.size.height / eraseRegion.height)
+                        let destination = local.applying(imageUnits)
+                        let oldOrigin = CGPoint(x: eraseRegion.minX - origin.x,
+                                                y: eraseRegion.minY - origin.y).applying(imageUnits)
+                        let size = aligned == eraseRegion ? old.size : aligned.size.applying(imageUnits)
                         let format = UIGraphicsImageRendererFormat()
                         format.scale = old.scale
                         format.opaque = false
-                        image = UIGraphicsImageRenderer(size: old.size, format: format).image { context in
+                        image = UIGraphicsImageRenderer(size: size, format: format).image { context in
                             context.cgContext.interpolationQuality = .none
-                            old.draw(at: .zero, blendMode: .copy, alpha: 1)
+                            old.draw(at: oldOrigin, blendMode: .copy, alpha: 1)
                             context.cgContext.clear(destination)
                             replacement.draw(in: destination, blendMode: .copy, alpha: 1)
                         }
                     }
                 } else {
+                    if patchSource != nil {
+                        redrawReason = "moving=\(moving) sameView=\(previousVisible == visible) scale=\(resolution)->\(requested) old=\(eraseRegion) crop=\(crop) damage=\(String(describing: patchSource?.damage))"
+                    }
                     image = drawing.image(from: aligned, scale: requested)
                 }
                 let elapsed = CACurrentMediaTime() - started
@@ -292,6 +319,7 @@ final class PencilKitMotionPreview: UIView {
 
     private let stationary = Patch(selection: false)
     var stationaryDamage: CGRect? { stationary.lastDamage }
+    var stationaryRedrawReason: String { stationary.redrawReason }
     private let selected = Patch(selection: true)
     // Zero-origin wrapper so the patch can keep laying out its untransformed
     // bitmap and tiles. Only the wrapper moves during a lasso transform.

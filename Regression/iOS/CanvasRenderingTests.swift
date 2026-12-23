@@ -311,12 +311,18 @@ final class CanvasRenderingTests: XCTestCase {
         let original = try entry(source, id: sourceID)
         let masked = try entry(cut, id: sourceID)
         let stationaryKey = try entry(control, id: UUID())
+        // Force a top-left expansion even on OS versions where a mask
+        // leaves the original drawing bounds unchanged.
+        let edge = mark(.pen, x: 6, y: 12)
+        let edgeKey = try entry(edge, id: UUID())
         XCTAssertNotEqual(original, masked)
         let frames: [([PKStroke], [PencilKitDisplay.Entry])] = [
             ([source, control], [original, stationaryKey]),
             ([cut, control], [masked, stationaryKey]),
             ([control], [stationaryKey]),
             ([source, control], [original, stationaryKey]),
+            ([control], [stationaryKey]),
+            ([edge, control], [edgeKey, stationaryKey]),
             ([control], [stationaryKey])
         ]
         var reference: [UInt8]?
@@ -325,7 +331,8 @@ final class CanvasRenderingTests: XCTestCase {
                             preserveEraseGrid: true, entries: frame.1)
             preview.update(viewport: .init(), translation: .zero, navigating: false)
             if index > 0 {
-                let damage = try XCTUnwrap(preview.stationaryDamage, "Full redraw at step \(index)")
+                let damage = try XCTUnwrap(preview.stationaryDamage,
+                    "Full redraw at step \(index) - \(preview.stationaryRedrawReason)")
                 XCTAssertFalse(damage.intersects(control.renderBounds), "Control included in step \(index)")
             }
             let context = try XCTUnwrap(CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8,
@@ -345,9 +352,12 @@ final class CanvasRenderingTests: XCTestCase {
                 XCTAssertTrue(changed.isEmpty, "Step \(index): \(changed.count) stationary bytes changed, first index \(changed.first ?? -1)")
             }
             else { reference = stationary }
-            XCTAssertEqual(pixels[4 * (256 * 42 + 24) + 3] > 0, index == 0 || index == 3)
-            XCTAssertEqual(pixels[4 * (256 * 42 + 48) + 3] > 0, index != 2 && index != 4,
+            XCTAssertEqual(pixels[4 * (256 * 42 + 24) + 3] > 0, index == 0 || index == 3,
+                           "Unexpected left segment at step \(index)")
+            XCTAssertEqual(pixels[4 * (256 * 42 + 48) + 3] > 0, [0, 1, 3].contains(index),
                            "Unexpected retained or missing segment at step \(index)")
+            XCTAssertEqual(pixels[4 * (256 * 12 + 24) + 3] > 0, index == 5,
+                           "Unexpected edge ink at step \(index)")
         }
     }
 

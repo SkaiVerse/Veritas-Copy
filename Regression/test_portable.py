@@ -1,12 +1,30 @@
+from contextlib import redirect_stdout, redirect_stderr
+import io
+import sys
 import tempfile
 from pathlib import Path
 import unittest
 from frames import compare
-from simulator import choose_ipad
+from simulator import choose_ipad, run_tests
 from check import verify_report
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_simulator_repeats_assertion_after_footer_and_preserves_failure(self):
+        failure = "CanvasRenderingTests.swift:329: error: " + "0," * 2000 + "Full redraw at step 2"
+        script = f"import sys; print({failure!r}, file=sys.stderr); print('footer'); sys.exit(65)"
+        log = io.StringIO()
+        with redirect_stdout(log), redirect_stderr(log), self.assertRaises(SystemExit) as raised:
+            run_tests([sys.executable, "-c", script])
+        self.assertEqual(raised.exception.code, 65)
+        self.assertIn(failure, log.getvalue())
+        tail = log.getvalue().split("footer")[-1]
+        self.assertIn("CanvasRenderingTests.swift:329: error:", tail)
+        self.assertIn("Full redraw at step 2", tail)
+        self.assertLess(len(tail), 1300)
+        with redirect_stdout(io.StringIO()):
+            run_tests([sys.executable, "-c", "print('passed')"])
+
     def test_ci_logs_regression_failures_and_preserves_exit_code(self):
         for path in (".circleci/config.yml", ".github/workflows/build-ipa.yml"):
             workflow = Path(path).read_text(encoding="utf-8")

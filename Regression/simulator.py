@@ -1,8 +1,10 @@
 """Run the hosted XCTest bundle on an installed iPad simulator after XcodeGen."""
+from collections import deque
 import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 
@@ -22,6 +24,22 @@ def choose_ipad(devices):
     return max(candidates)[2]
 
 
+def run_tests(command):
+    # Keep the full live log, but repeat diagnostics after xcodebuild's footer.
+    errors = deque(maxlen=10)
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, encoding="utf-8", errors="replace") as process:
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            if ": error:" in line or line.startswith("error:"):
+                message = line.strip()
+                errors.append(message if len(message) <= 1200 else message[:800] + " ... " + message[-380:])
+        status = process.wait()
+    if status:
+        print(f"xcodebuild failed (exit {status})", *errors, sep="\n", file=sys.stderr)
+        raise SystemExit(status)
+
+
 def main():
     listing = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
     udid = choose_ipad(json.loads(listing)["devices"])
@@ -31,13 +49,13 @@ def main():
         # Use a unique sibling so a rerun never overwrites earlier evidence.
         result = Path(directory).with_suffix(".xcresult")
         print("Simulator:", udid, "Results:", result, flush=True)
-        subprocess.run([
+        run_tests([
             "xcodebuild", "test", "-project", "Veritas.xcodeproj", "-scheme", "Veritas",
             "-configuration", "Debug", "-destination", "platform=iOS Simulator,id=" + udid,
             "-derivedDataPath", "build/RegressionDerivedData", "-resultBundlePath", str(result),
             "-parallel-testing-enabled", "NO", "-only-testing:VeritasRegressionTests",
             "ENABLE_TESTABILITY=YES", "CODE_SIGNING_ALLOWED=NO"
-        ], check=True)
+        ])
         summary = json.loads(subprocess.check_output([
             "xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(result)
         ]))

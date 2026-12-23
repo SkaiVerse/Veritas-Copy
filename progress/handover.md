@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · FL-14, FL-16 first masked edit and PF-11 log visibility
+
+Clean start at 8d8ed83. CircleCI Dec 23 06:02 UTC, tmpw49o0qw2.xcresult, nine tests and one failure. The separately supplied line 328 reports nil stationaryDamage on step 1, before undo. This alone does not identify which guard failed. Prior identity changes did not resolve it. The old crop containment requirement forces full redraw if the reported bounds grow. Now expand the stationary image on its previous grid when scale, viewport and budget permit, place prior pixels at the shifted origin and replace the changed area from the current drawing including transparent pixels. Retain fresh redraw for unsafe reuse. No changes to storage, live erasing, selection or gesture handling.
+
+Keep all five original test frames and exact comparison of 480 alpha samples. Add and delete a mark beyond the top-left edge, check its own probe and report fallback conditions. The simulator runner streams output and repeats bounded failure lines after the footer while preserving the failing exit. Revert this local follow-up to roll back. No push.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, preview and runner | PF-11, FL-14, FL-16 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD, Node @ast-grep/lang-swift | Passed | Six portable tests including synthetic exit 65, both Swift files parsed. |
+| macOS and iPad | FL-14, FL-16, ER-08, UN-03, GU-01, GU-02 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Windows lacks Swift and Xcode. Run full macOS suite and review seven frames. Check erase, undo, redo, pinch, ruler and compass in single and split panes on fresh and older notes for flashes and stale ink before acceptance. |
+
 ### Pencil-Kit-switch · FL-14 and FL-16 simulator follow-up to 778ba84
 
 Clean start. ER-08, UN-03, GU-01 and GU-02 also depend on the preview. The Dec 23 05:50 UTC simulator excerpt reports nine tests, two failures in testEraseAndHistoryKeepStationaryGrid. Only step 2 is visible in the truncated assertion log. This removes the remaining part of the source. The first partial patch fix did not pass this fixture. The editor supplied persistent entries but the fixture compared new archives or boxed value identity. This mismatch is confirmed. Its role in the alpha change remains unverified.
