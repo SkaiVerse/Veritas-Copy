@@ -261,6 +261,8 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 
 ## Incident history
 
+FL-14, FL-16, ER-08, UN-03 reopened on CircleCI 195 at 79f254d. All source raster checks passed. Only the displayed alpha changed at line 377. Changing the filter alone did not stabilize the variable-size image. Keep all seven frames and both exact comparison stages. After the last edit replace the entire drawing with an unrelated top-left mark at unchanged zoom, then remove everything. Verify the control disappears and the final screen has no ink. On device inspect strokes crossing display cell boundaries during fractional pan, zoom, erase and history replay, including both split panes.
+
 FL-14, FL-16, ER-08 and UN-03 reopened at 63616fe. Whole-point alignment produced the same 40/80 changed samples. Compare the untouched region twice, at backing resolution before display and at the original 480 layer samples. Both must match frame zero exactly. Check selection minification, pan start and release, zoom out and erase history on device for sampling changes. Do not infer the cause from layer samples alone.
 
 FL-14, FL-16, ER-08, UN-03 remain open after e5d1ffc. The seven-frame hosted test reached all localized updates but 40 stationary alpha samples changed after masking and 80 after the second expansion. Check complete view-point alignment and integral backing offsets with a fractional pan at both sample densities. Repeat exact hosted pixel comparisons, deletion probes and device checks. PF-11 confirmed the six assertion messages survived the build footer.

@@ -385,6 +385,27 @@ final class CanvasRenderingTests: XCTestCase {
             XCTAssertEqual(pixels[4 * (256 * 12 + 24) + 3] > 0, index == 5,
                            "Unexpected edge ink at step \(index)")
         }
+
+        // Force a fresh presentation at the same viewport, then empty it.
+        // Neither the previously untouched control nor an old edge cell
+        // may survive replacement when there is no matching stroke identity.
+        for strokes in [[edge], [PKStroke]()] {
+            preview.install(base: PKDrawing(strokes: strokes), selection: nil, preserveEraseGrid: true)
+            preview.update(viewport: .init(), translation: .zero, navigating: false)
+            XCTAssertNil(preview.stationaryDamage)
+            let context = try XCTUnwrap(CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8,
+                bytesPerRow: 1024, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.clear(preview.bounds)
+            context.translateBy(x: 0, y: 256)
+            context.scaleBy(x: 1, y: -1)
+            preview.layer.render(in: context)
+            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            XCTAssertEqual(pixels[4 * (256 * 12 + 24) + 3] > 0, !strokes.isEmpty)
+            XCTAssertFalse((0..<(256 * 256)).contains { index in
+                (strokes.isEmpty || index / 256 > 24) && pixels[4 * index + 3] != 0
+            }, "Stale display cells survived drawing replacement")
+        }
     }
 
     // FL-05/10/11/16, ER-08. Sample the actual preview's model layer.

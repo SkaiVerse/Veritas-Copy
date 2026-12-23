@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · FL-14 and FL-16 isolate presentation from raster growth
+
+Clean base 79f254de9d67b24d3a021c8d4649fa0d35850d3e. Verified the full SHA in CircleCI pipeline 195. [Simulator job](https://app.circleci.com/pipelines/gh/SkaiVerse/Veritas-Copy/195/workflows/dda6edcb-3b02-4aab-bd0d-4eaf52d840c7/jobs/195/parallel-runs/0/steps/0-106) failed at CanvasRenderingTests.swift line 377 only. The source alpha probe, localized damage and deletion probes passed. Layer output at index 40 changed from 130 to 132 in steps 1–4 (40 samples, region 10/30/165/69), then 139 in 5–6 (80 samples, region 0/5/175/94). Density stayed 4. Earlier alignment, integer copies and changing the minification filter did not prevent display resampling when the image frame changed.
+
+Preserve existing drawing, crop and patch composition. Replace only the stationary bitmap presentation with non-overlapping 256-pixel cells on its original grid. Keep untouched cells during verified localized updates. Refresh from current raster on full replacement and discard cells on empty. Reset damage before each rasterization, including viewport refreshes. Preserve native PencilKit handoff through the same container, pan/zoom projection and independent selection bitmap reduction. Extend the existing seven-frame check with unrelated replacement and empty drawing probes. No test removed or tolerance added.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| CircleCI 195, base | FL-14, FL-16 | iPad simulator regression step 106 | Failed | Six presentation assertions as above. |
+| Windows, local candidate | FL-14, FL-16, ER-08, UN-03 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD, Node @ast-grep/lang-swift | Passed | Six portable tests, 184 cases inventoried, two Swift sources parsed. |
+| macOS and device | FL-14, FL-16, ER-08, UN-03, GU-01, GU-02 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Windows lacks Swift and Xcode. Run package and simulator tests. Verify older and fresh notes in single and both split panes. Inspect fractional zoom and pan seams, native tile handoff, erase and undo, ruler, compass, selection shrink, memory and frame time on dense pages. |
+
+The extra display buffers cost memory and a full refresh copies the bounded raster into cells. Measure on iPad before release. Roll back with a revert of this follow-up only. Local commit, no push.
+
 ### Pencil-Kit-switch · FL-14 and FL-16 separate cache and display checks
 
 Clean start at 63616fe. Simulator tmpy5ix991v.xcresult ran nine tests. Six failures in testEraseAndHistoryKeepStationaryGrid at line 352 repeat the prior pattern exactly. Steps 1–4 changed 40 samples and steps 5–6 changed 80, first index 40. Whole-point alignment did not solve it. The damage and deletion probes passed. The log does not distinguish a change in stored pixels from filtering during layer presentation.

@@ -10,6 +10,15 @@ final class PencilKitMotionPreview: UIView {
     @MainActor private final class Patch: NSObject, PKCanvasViewDelegate {
         let view = UIView()
         private let bitmap = UIImageView()
+        private struct Cell: Hashable {
+            let x: Int
+            let y: Int
+        }
+        private var cells: [Cell: CALayer] = [:]
+        private var cellOrigin = CGPoint.zero
+        private var cellScale: CGFloat = 0
+        private let cellPixels: CGFloat = 256
+        private var needsCellUpdate = false
         private let isSelection: Bool
         private var containsCuts = false
         private var reducedSize = CGSize.zero
@@ -95,7 +104,80 @@ final class PencilKitMotionPreview: UIView {
             region = .null
             // Keep the previous image until position installs the replacement
             // in the same transaction. Empty drawings must clear immediately.
-            if next.strokes.isEmpty { bitmap.image = nil; view.isHidden = true }
+            if next.strokes.isEmpty {
+                bitmap.image = nil
+                clearCells()
+                view.isHidden = true
+            }
+        }
+
+        private func clearCells() {
+            for layer in cells.values { layer.removeFromSuperlayer() }
+            cells.removeAll()
+            cellScale = 0
+        }
+
+        // A variable-sized UIImageView resamples even identical source pixels
+        // differently as its bounds grow. Present the stationary raster in
+        // non-overlapping, fixed-size pieces. Edge cells have transparent
+        // padding so a change to the crop cannot change their sampling.
+        private func displayCells(_ layout: NativeInkPreviewLayout, filter: CALayerContentsFilter) {
+            guard let image = cachedImage else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
+            let side = cellPixels / resolution
+            if needsCellUpdate {
+                needsCellUpdate = false
+                let reuse = lastDamage != nil && cellScale == resolution && !cells.isEmpty
+                if !reuse {
+                    clearCells()
+                    // Anchor to this raster's actual pixel grid, including
+                    // budget-limited scales and fractional viewport offsets.
+                    cellOrigin = region.origin
+                    cellScale = resolution
+                }
+                let left = ((region.minX - cellOrigin.x) * resolution).rounded()
+                let top = ((region.minY - cellOrigin.y) * resolution).rounded()
+                let size = CGSize(width: (region.width * resolution).rounded(),
+                                  height: (region.height * resolution).rounded())
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = false
+                let renderer = UIGraphicsImageRenderer(size: CGSize(width: cellPixels, height: cellPixels),
+                                                       format: format)
+                var remaining = cells
+                for y in Int(floor(top / cellPixels))..<Int(ceil((top + size.height) / cellPixels)) {
+                    for x in Int(floor(left / cellPixels))..<Int(ceil((left + size.width) / cellPixels)) {
+                        let key = Cell(x: x, y: y)
+                        let existing = remaining.removeValue(forKey: key)
+                        let rect = CGRect(x: cellOrigin.x + CGFloat(x) * side,
+                                          y: cellOrigin.y + CGFloat(y) * side, width: side, height: side)
+                        if existing != nil, let lastDamage, !lastDamage.intersects(rect) { continue }
+                        let layer = existing ?? CALayer()
+                        if existing == nil {
+                            bitmap.layer.addSublayer(layer)
+                            cells[key] = layer
+                        }
+                        let offset = CGPoint(x: left - CGFloat(x) * cellPixels,
+                                             y: top - CGFloat(y) * cellPixels)
+                        layer.contents = renderer.image { context in
+                            context.cgContext.interpolationQuality = .none
+                            image.draw(in: CGRect(origin: offset, size: size), blendMode: .copy, alpha: 1)
+                        }.cgImage
+                    }
+                }
+                for (key, layer) in remaining {
+                    layer.removeFromSuperlayer()
+                    cells.removeValue(forKey: key)
+                }
+            }
+            for (key, layer) in cells {
+                layer.minificationFilter = filter
+                layer.frame = CGRect(x: (cellOrigin.x - region.minX + CGFloat(key.x) * side) * layout.zoom,
+                                     y: (cellOrigin.y - region.minY + CGFloat(key.y) * side) * layout.zoom,
+                                     width: side * layout.zoom, height: side * layout.zoom)
+            }
         }
 
         private func discardTiles() {
@@ -253,6 +335,9 @@ final class PencilKitMotionPreview: UIView {
             let refine = moving ? (edit == nil && containsCuts && requested >= resolution * 2)
                                 : requested > resolution * 1.15
             if region.isNull || !region.contains(needed) || refine {
+                // A new raster after navigation must never inherit an older
+                // edit's damage rectangle, even at the same resolution.
+                lastDamage = nil
                 let started = CACurrentMediaTime()
                 // Quantize both edges to a document pixel grid. A different
                 // extremal stroke after undo must not shift every other sample.
@@ -317,6 +402,7 @@ final class PencilKitMotionPreview: UIView {
                 }
                 view.layer.removeAllAnimations()
                 cachedImage = image
+                needsCellUpdate = !isSelection
                 reducedSize = .zero
                 region = aligned
                 resolution = requested
@@ -328,8 +414,12 @@ final class PencilKitMotionPreview: UIView {
             // Starting a pan alone must never toggle the filter.
             let needsMipmaps = isSelection || resolution > layout.zoom * max(1, detail)
             bitmap.layer.minificationFilter = needsMipmaps ? .trilinear : .linear
-            displayBitmap(edit: edit)
             bitmap.frame = layout.frame(for: region)
+            if isSelection {
+                displayBitmap(edit: edit)
+            } else {
+                displayCells(layout, filter: bitmap.layer.minificationFilter)
+            }
             bitmap.isHidden = false
             if wantsTiles { showTiles(layout, needed: needed) }
         }
