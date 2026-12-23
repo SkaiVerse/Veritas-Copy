@@ -400,7 +400,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let dragEnded = lastTranslation != .zero && host.renderer?.selectedStrokeTranslation == Vec2.zero
         display.separateLasso = !selection.isEmpty
         lastSelection = selection
-        if selectionChanged || dragEnded || changed || transformEnded { bufferedArea = .null }
+        if selectionChanged || dragEnded || transformEnded { bufferedArea = .null }
         viewportDidChange()
         configure()
         if selectionChanged || dragEnded || (switching && refreshDrawing && !active && !retiredCanvas) {
@@ -431,21 +431,15 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     // The editable PencilKit tiles supply input. Keep a single visible ink
     // layer across erase, navigation and history, independent of tile timing.
-    private func stageProjection(_ drawing: PKDrawing) {
+    private func stageProjection() {
+        guard let drawing = display.stageWholeErase(removing: wholeHits) else { return }
         releaseWritingCanvas()
-        display.stageWholeErase(removing: wholeHits, survivorCount: drawing.strokes.count)
         UIView.performWithoutAnimation {
             let viewport = display.drawingViewport
-            let inverse = viewport.inkTransform.inverted()
-            let documentPaths = drawing.strokes.map { projected -> PKStroke in
-                var stroke = projected
-                stroke.transform = projected.transform.concatenating(inverse)
-                return stroke
-            }
             let graphite = originals.values.contains {
                 !wholeHits.contains($0.id) && $0.tool == .pencil && $0.nativeInk?.guidedPencil == true
             }
-            preview.install(base: PKDrawing(strokes: documentPaths), selection: nil, nativeBase: graphite, preserveEraseGrid: true)
+            preview.install(base: drawing, selection: nil, nativeBase: graphite, preserveEraseGrid: true)
             preview.update(viewport: viewport, translation: .zero, navigating: false)
             preview.isHidden = false
         }
@@ -534,10 +528,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                                             adopted: display.liveCount)
                 retireInput(holdWriting: hold)
             }
-            if rebuild {
-                bufferedArea = .null
-                refreshDrawing = true
-            }
+            if rebuild { refreshDrawing = true }
             clipView.frame = host.bounds
             preview.frame = clipView.bounds
             inputViewport = viewport
@@ -597,9 +588,13 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         let reuse = (navigating || translating || transformingSelection) && bufferedArea.contains(visible)
         if !active && !eraseEnded && pending.isEmpty && (refreshDrawing || !reuse) {
             var source = strokes
-            if usesDocumentLayer, let index = host.spatialIndex {
-                if bufferedArea.isNull || !bufferedArea.contains(visible) || !navigating && !display.separateLasso {
-                    bufferedArea = visible.insetBy(dx: -visible.width / 4, dy: -visible.height / 4)
+            // Keep the same prefetched stroke set for writing and erasing.
+            // The eraser still receives its own screen-space projection.
+            if let index = host.spatialIndex {
+                let prefetch = visible.insetBy(dx: -visible.width / 4, dy: -visible.height / 4)
+                if bufferedArea.isNull || !bufferedArea.contains(visible) ||
+                    (!navigating && !display.separateLasso && bufferedArea.width > prefetch.width) {
+                    bufferedArea = prefetch
                 }
                 let area = RectD(x: Double(bufferedArea.minX), y: Double(bufferedArea.minY),
                                  width: Double(bufferedArea.width), height: Double(bufferedArea.height))
@@ -627,7 +622,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     preview.install(base: drawing.base, selection: drawing.selection,
                                     nativeBase: graphite.contains { !selected.contains($0.id) },
                                     nativeSelection: graphite.contains { selected.contains($0.id) },
-                                    preserveEraseGrid: presentation == .erasing && inputViewport == viewport)
+                                    preserveEraseGrid: inputViewport == viewport)
                 }
                 if usesDocumentLayer {
                     // An undo, recolor, marker reorder or clipped stroke can
@@ -784,7 +779,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
 
     private var guideView: PKCanvasView?
     private var guidePoints: [CGPoint] = []
-    private var guideBase: [PKStroke] = []
+    private var guideFoldedBatch = false
 
     private func previewGuide(_ input: Pending, at point: CGPoint) {
         if let last = guidePoints.last, hypot(last.x - point.x, last.y - point.y) < 1 { return }
@@ -814,13 +809,18 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             view.isOpaque = false
             view.backgroundColor = .clear
             view.isUserInteractionEnabled = false
-            guideBase = Array(canvas.drawing.strokes.prefix(consumed))
+            if consumed > 0 {
+                guard let background = display.guideBackground() else { return }
+                self.preview.install(base: background.drawing, selection: nil, nativeBase: background.graphite)
+                self.preview.update(viewport: input.viewport, translation: .zero, navigating: false)
+                guideFoldedBatch = true
+            }
             canvas.mask = UIView(frame: canvas.bounds)
             clipView.addSubview(view)
             guideView = view
         }
         pending[pending.count - 1].guidePreview = preview
-        guideView?.drawing = PKDrawing(strokes: guideBase + [preview])
+        guideView?.drawing = PKDrawing(strokes: [preview])
         if input.rulerUnit != nil { showLength(input, at: point) }
     }
 
@@ -830,7 +830,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guideView?.removeFromSuperview()
         self.guideView = nil
         guidePoints.removeAll(keepingCapacity: true)
-        guideBase.removeAll()
+        guideFoldedBatch = false
         canvas.mask = nil
     }
 
@@ -1330,11 +1330,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             guard let self, self.gestureID == id, self.queuedWholePreview == id,
                   self.active, self.erasing, !self.cancelled else { return }
             self.queuedWholePreview = nil
-            let visible = self.eraseKeys.compactMap { key -> PKStroke? in
-                if let stroke = self.originals[key], self.wholeHits.contains(stroke.id) { return nil }
-                return self.erasePaths[key]
-            }
-            self.stageProjection(PKDrawing(strokes: visible))
+            self.stageProjection()
         }
     }
 
@@ -1379,7 +1375,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
            canvasView.drawing.strokes.count == consumed + pending.count,
            let source = canvasView.drawing.strokes.last,
            let captured = input.constrained(source, clip: nil), !captured.renderBounds.isEmpty {
-            guideView?.drawing = PKDrawing(strokes: guideBase + [captured])
+            guideView?.drawing = PKDrawing(strokes: [captured])
         }
         if !active { commitAvailable() }
     }
@@ -1481,8 +1477,16 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         } else {
             if cancelled { removeHoldPatch() }
             if cancelled && canvas.drawing.strokes.count < consumed + pending.count {
-                clearGuide()
+                let folded = guideFoldedBatch
                 _ = pending.popLast()
+                if folded && pending.isEmpty {
+                    retireInput()
+                    prepareInput()
+                    refreshDrawing = true
+                    synchronizeDrawing()
+                } else {
+                    clearGuide()
+                }
             } else if !pending.isEmpty {
                 let shouldSnap = !cancelled && pending.last?.guide == nil &&
                     (pending.last?.heldCandidate != nil || CACurrentMediaTime() - lastMotion >= holdDelay)
@@ -1506,7 +1510,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     }
                     self.guideView = nil
                     self.guidePoints.removeAll(keepingCapacity: true)
-                    self.guideBase.removeAll()
+                    self.guideFoldedBatch = false
                     self.retainUnpublishedInk(cover: cover)
                     self.synchronizeDrawing()
                 }

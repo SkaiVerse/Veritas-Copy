@@ -24,10 +24,15 @@ final class PencilKitDisplay {
     private var previewMatchesEntries = false
     private(set) var liveCount = 0
     private var stagedSurvivors: [Entry]?
-    func stageWholeErase(removing hits: Set<UUID>, survivorCount: Int) {
-        invalidatePreview()
+    func stageWholeErase(removing hits: Set<UUID>) -> PKDrawing? {
+        // Project directly from the document, never the editable screen
+        // copy whose path and creation date were rewritten for hit tracking.
         let survivors = entries.filter { !hits.contains($0.id) }
-        if survivors.count == survivorCount { stagedSurvivors = survivors }
+        let paths = survivors.compactMap { render($0) }
+        guard paths.count == survivors.count else { return nil }
+        invalidatePreview()
+        stagedSurvivors = survivors
+        return PKDrawing(strokes: paths)
     }
 
     func invalidatePreview() {
@@ -97,6 +102,15 @@ final class PencilKitDisplay {
             stroke.path = PKStrokePath(controlPoints: points, creationDate: stroke.path.creationDate)
         }
         return stroke
+    }
+
+    // Move only published entries into the document projection when a
+    // guide hides the input canvas. Never read the provisional freehand path.
+    func guideBackground() -> (drawing: PKDrawing, graphite: Bool)? {
+        guard liveCount > 0, !separateLasso else { return nil }
+        let paths = entries.compactMap { render($0) }
+        guard paths.count == entries.count else { return nil }
+        return (PKDrawing(strokes: paths), entries.contains { $0.payload.guidedPencil == true })
     }
 
     /// Register a live stroke already on the PKCanvasView. No redraw on lift.

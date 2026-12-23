@@ -44,7 +44,7 @@ final class PencilKitMotionPreview: UIView {
             cachedImage = nil
             drawing = next
             containsCuts = next.strokes.contains { $0.mask != nil }
-            bitmap.layer.minificationFilter = (isSelection || containsCuts) ? .trilinear : .linear
+            bitmap.layer.minificationFilter = .trilinear
             reducedSize = .zero
             inkBounds = next.strokes.isEmpty ? .null : next.bounds.insetBy(dx: -2, dy: -2)
             region = .null
@@ -83,6 +83,7 @@ final class PencilKitMotionPreview: UIView {
             // The tile view belongs to a document rect, not the entire screen.
             // Moving the rect moves its ink even if PencilKit reuses cached tiles.
             if let canvas = tiles, tileRegion.contains(needed), tileScale == scale {
+                canvas.transform = .identity
                 canvas.frame = layout.frame(for: tileRegion)
                 if tilesReady { revealTiles(canvas) }
                 return
@@ -161,8 +162,18 @@ final class PencilKitMotionPreview: UIView {
             // If the selection is already showing finished PencilKit tiles,
             // carry those exact pixels with the wrapper. Never reveal a late
             // tile over a moving bitmap or request new tiles mid-gesture.
-            let carryingTiles = sourceVisible != nil && tiles?.alpha == 1 && bitmap.isHidden
-            if (wantsTiles || carryingTiles) && tilesReady && tileRegion.contains(needed) && tileScale == layout.zoom {
+            // During a pinch keep the already-rendered native pixels in
+            // document coordinates. A drawing replacement discards this
+            // canvas synchronously, so erased content cannot ride along.
+            if moving, tilesReady, let canvas = tiles, canvas.alpha == 1,
+               bitmap.isHidden, tileRegion.contains(needed), tileScale > 0 {
+                let destination = layout.frame(for: tileRegion)
+                let scale = layout.zoom / tileScale
+                canvas.transform = CGAffineTransform(scaleX: scale, y: scale)
+                canvas.center = CGPoint(x: destination.midX, y: destination.midY)
+                return
+            }
+            if wantsTiles && tilesReady && tileRegion.contains(needed) && tileScale == layout.zoom {
                 showTiles(layout, needed: needed)
                 return
             }
@@ -174,19 +185,25 @@ final class PencilKitMotionPreview: UIView {
             let padded = visible.insetBy(dx: -visible.width * 0.25, dy: -visible.height * 0.25)
             // At rest reserve the pixel budget for visible ink. During
             // motion, overscan to avoid rerendering on every small pan.
-            let detail = containsCuts ? displayScale * 2 : displayScale
+            // The first partial cut must not switch the sampling density of
+            // every other stroke on the page.
+            let detail = displayScale * 2
             let fits = isSelection && layout.rasterScale(for: inkBounds, displayScale: detail) >= layout.zoom * displayScale
             let crop = fits ? inkBounds : (moving ? inkBounds.intersection(padded)
                 : layout.eraseCrop(needed: needed, previous: eraseRegion, previousVisible: previousVisible))
-            // Give thin masked contours extra samples within the same pixel cap.
             // Zooming in can exhaust a cache even when its area still covers the
             // viewport. Refresh by resolution levels, not on every pinch sample.
             let requested = layout.rasterScale(for: crop, displayScale: detail)
+            guard requested.isFinite, requested > 0 else { return }
             let refine = moving ? (edit == nil && containsCuts && requested >= resolution * 2)
                                 : requested > resolution * 1.15
             if region.isNull || !region.contains(needed) || refine {
                 let started = CACurrentMediaTime()
-                let image = drawing.image(from: crop, scale: requested)
+                // Quantize both edges to a document pixel grid. A different
+                // extremal stroke after undo must not shift every other sample.
+                let grid = CGAffineTransform(scaleX: requested, y: requested)
+                let aligned = crop.applying(grid).integral.applying(grid.inverted())
+                let image = drawing.image(from: aligned, scale: requested)
                 let elapsed = CACurrentMediaTime() - started
                 if elapsed >= 0.1 {
                     AppLogManager.shared.log(.warning, category: "PERF",
@@ -195,7 +212,7 @@ final class PencilKitMotionPreview: UIView {
                 view.layer.removeAllAnimations()
                 cachedImage = image
                 reducedSize = .zero
-                region = crop
+                region = aligned
                 resolution = requested
             }
             displayBitmap(edit: edit)

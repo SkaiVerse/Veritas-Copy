@@ -1538,9 +1538,9 @@ struct VeritasCanvasPaneView: View {
                             selectedMindMapNodeRef = nil
                             editingPinID = nil
                             switch kind {
-                            case "image": selectedImageID = itemID
+                            case "image": selectedImageID = document.images.first { $0.id == itemID && !$0.isLocked }?.id
                             case "sticker": selectedStickerID = itemID
-                            case "media": selectedMediaEmbedID = itemID
+                            case "media": selectedMediaEmbedID = document.mediaEmbeds.first { $0.id == itemID && !$0.isLocked }?.id
                             case "pdf": selectedWhiteboardPDFPageID = itemID
                             case "textbox": selectedTextBoxID = itemID
                             default: break
@@ -1561,9 +1561,9 @@ struct VeritasCanvasPaneView: View {
                             editingTableCell = nil
                             selectedMindMapNodeRef = nil
                             editingPinID = nil
-                            lassoSelectedImageIDs = imageIDs
+                            lassoSelectedImageIDs = imageIDs.filter { id in document.images.contains { $0.id == id && !$0.isLocked } }
                             lassoSelectedStickerIDs = stickerIDs
-                            lassoSelectedMediaIDs = mediaEmbedIDs
+                            lassoSelectedMediaIDs = mediaEmbedIDs.filter { id in document.mediaEmbeds.contains { $0.id == id && !$0.isLocked } }
                             lassoSelectedPDFPageIDs = pdfPageIDs
                             recomputeLassoSelectionBounds()
                         },
@@ -2247,36 +2247,18 @@ struct VeritasCanvasPaneView: View {
                 highlightedHitRect = nil
                 pendingPasteCanvasPoint = nil
                 hideNewNoteQuickBar = true
-                var effStart = lineStart
-                var effEnd = lineEnd
+                let effStart = lineStart
+                let effEnd = lineEnd
                 var effRect = rect
-                var startAtt: ArrowEndpointAttachment? = nil
-                var endAtt: ArrowEndpointAttachment? = nil
                 var orthoWaypoints: [Vec2]? = nil
-                let isLineLikeKind = (kind == .connector || kind == .arrow || kind == .orthogonalArrow)
-                if isLineLikeKind, let s0 = lineStart, let e0 = lineEnd {
-                    let snapTol = 14.0 / Double(max(viewport.zoom, 0.25))
-                    let sCand = UniversalConnectorHelper.findSnapCandidate(at: s0, in: document, oppositeEndpoint: e0, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.85)
-                    let eCand = UniversalConnectorHelper.findSnapCandidate(at: e0, in: document, oppositeEndpoint: sCand?.snappedPoint ?? s0, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.85)
-                    if let sCand {
-                        effStart = sCand.snappedPoint
-                        startAtt = sCand.attachment
-                    }
-                    if let eCand {
-                        effEnd = eCand.snappedPoint
-                        endAtt = eCand.attachment
-                    }
-                    if let s = effStart, let e = effEnd {
-                        if kind == .orthogonalArrow {
-                            let horizontalFirst = startAtt.map { OrthogonalConnectorRouter.horizontalFirst(for: $0.anchor) } ?? true
-                            let route = (startAtt != nil || endAtt != nil)
-                                ? OrthogonalConnectorRouter.anchoredRoute(start: s, end: e, horizontalFirst: horizontalFirst)
-                                : OrthogonalConnectorRouter.freeRoute(start: s, end: e)
-                            orthoWaypoints = OrthogonalConnectorRouter.interiorPoints(from: route)
-                            effRect = UniversalConnectorHelper.arrowBoundingRect(points: route)
-                        } else {
-                            effRect = UniversalConnectorHelper.arrowBoundingRect(start: s, end: e, control: nil)
-                        }
+                if kind == .connector || kind == .arrow || kind == .orthogonalArrow,
+                   let s = lineStart, let e = lineEnd {
+                    if kind == .orthogonalArrow {
+                        let route = OrthogonalConnectorRouter.freeRoute(start: s, end: e)
+                        orthoWaypoints = OrthogonalConnectorRouter.interiorPoints(from: route)
+                        effRect = UniversalConnectorHelper.arrowBoundingRect(points: route)
+                    } else {
+                        effRect = UniversalConnectorHelper.arrowBoundingRect(start: s, end: e, control: nil)
                     }
                 }
                 let pIdx = pageIndex(at: Vec2(effRect.midX, effRect.midY))
@@ -2295,8 +2277,6 @@ struct VeritasCanvasPaneView: View {
                     orthogonalWaypoints: orthoWaypoints,
                     toolKind: .pen,
                     zOrder: -10.0,
-                    startAttachment: startAtt,
-                    endAttachment: endAtt,
                     authoredPaperDark: document.paperColor.isDarkPaper
                 )
                 StickerMiniCanvasAttachmentHelper.attachShapeIfEligible(
@@ -3294,6 +3274,7 @@ struct VeritasCanvasPaneView: View {
             stickerOverlaysLayer.zIndex(100_000)
             shapeOverlaysLayer(lassoShiftedShapes: lassoShiftedShapes).zIndex(100_001)
             embeddedImageOverlaysLayer.zIndex(100_003)
+            IsolatedEditorNode { mediaLockBadges }.zIndex(100_005)
             deepLinkJumpBadgesOverlay(
                 shiftedImages: shiftedImages,
                 shiftedBoxes: lassoShiftedBoxes,
@@ -3919,6 +3900,7 @@ struct VeritasCanvasPaneView: View {
                 y: tl.y - handlePad + CGFloat(dyCanvas) * viewport.zoom
             )
             .transaction { $0.animation = nil }
+            .allowsHitTesting(!embed.isLocked)
             .zIndex(embed.zOrder)
         }
         }
@@ -5575,7 +5557,7 @@ struct VeritasCanvasPaneView: View {
     var embeddedImageOverlaysLayer: some View {
         // D. Embedded Photos & Scanned Document Images (UUID-safe direct lookup: avoids ForEach($document.images) index bindings!)
         if let imgID = selectedImageID,
-           let imgObj = displayDocument.images.first(where: { $0.id == imgID }) {
+           let imgObj = displayDocument.images.first(where: { $0.id == imgID && !$0.isLocked }) {
             let committedImg = committedImageOverrides[imgObj.id] ?? imgObj.rect
             let liveOv = (liveImageTransform?.id == imgObj.id) ? liveImageTransform : nil
             let isPureLiveMove = liveOv != nil
@@ -6675,14 +6657,12 @@ struct VeritasCanvasPaneView: View {
                             if VeritasFingerModifierTracker.shared.isShiftHeldForCommit(graceSeconds: 0.14) {
                                 rawTarget = VeritasShapeConstraintHelper.snapEndpoint45(from: oppositePt, to: rawTarget)
                             }
-                            let snapTol = 14.0 / Double(max(viewport.zoom, 0.25))
+                            let snapTol = (existingShape?.arrowOutlineWidth ?? 0) / 2
                             let snapCand = UniversalConnectorHelper.findSnapCandidate(
                                 at: rawTarget,
                                 in: document,
                                 excludingShapeID: shapeID,
-                                oppositeEndpoint: oppositePt,
-                                edgeSnapRadius: snapTol,
-                                bodyMargin: snapTol * 0.85
+                                edgeSnapRadius: snapTol
                             )
                             arrowSnapIndicator = snapCand
                             let curPending = (arrowPendingAttachments?.shapeID == shapeID) ? arrowPendingAttachments : nil
@@ -6854,15 +6834,12 @@ struct VeritasCanvasPaneView: View {
                     guard let base = arrowDragStart else { return }
                     let delta = Vec2(Double(val.translation.width / viewport.zoom), Double(val.translation.height / viewport.zoom))
                     let rawTarget = isStart ? (base.start + delta) : (base.end + delta)
-                    let oppositePt = isStart ? base.end : base.start
-                    let snapTol = 14.0 / Double(max(viewport.zoom, 0.25))
+                    let snapTol = (existing?.arrowOutlineWidth ?? 0) / 2
                     let snapCand = UniversalConnectorHelper.findSnapCandidate(
                         at: rawTarget,
                         in: document,
                         excludingShapeID: shapeID,
-                        oppositeEndpoint: oppositePt,
-                        edgeSnapRadius: snapTol,
-                        bodyMargin: snapTol * 0.85
+                        edgeSnapRadius: snapTol
                     )
                     arrowSnapIndicator = snapCand
                     let curPending = (arrowPendingAttachments?.shapeID == shapeID) ? arrowPendingAttachments : nil
@@ -7261,7 +7238,7 @@ struct VeritasCanvasPaneView: View {
     ) -> some View {
         let renderDoc = displayDocument
         ZStack(alignment: .topLeading) {
-            ForEach(renderDoc.images.filter { $0.deepLinkSource != nil }, id: \.id) { img in
+            ForEach(renderDoc.images.filter { !$0.isLocked && $0.deepLinkSource != nil }, id: \.id) { img in
             if let link = img.deepLinkSource {
                 let moving = shiftedImages.contains(img.id)
                 let dx = moving ? dragDelta.x : 0

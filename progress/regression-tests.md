@@ -148,7 +148,7 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | CH-05 | Select broken shape | no chain or inappropriate shape controls. |
 | CH-06 | Use + to extend chain | inherit PencilKit appearance on shape and connector. |
 | CH-07 | Create elbow arrow | matching PencilKit style. |
-| CH-08 | Slide endpoint along edge | arbitrary supported point between anchors. |
+| CH-08 | Drag straight and elbow endpoints across a rotated edge and then off. Draw arrows through bodies | Arbitrary point along touching edge. No attachment from creation, body drag, inside or nearby empty space. |
 | CH-09 | Move connected shape | endpoint follows. |
 | CH-10 | Rotate and resize | attachment preserved. |
 | CH-11 | Erase connected shape | no invalid references. |
@@ -222,6 +222,8 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | EL-08 | Transform tables, media and mind maps | relationships and controls intact. |
 | EL-09 | Select near toolbar and edges | handles and controls accessible. |
 | EL-10 | Copy, paste and duplicate | independent copies retain appearance and settings. |
+| EL-11 | Lock a photo, video or article from More next to Arrange. Repeat after grouping, reopening, undo/redo, zoom and Insert Space in both panes | No selection, playback, resize or movement while locked. Single badge tap hints, double tap unlocks and removes badge. |
+| EL-12 | New note setup in narrow Split View, both orientations and sides | Single-line labels, all options reachable, close remains visible. |
 
 ## BK Backup and persistence
 
@@ -255,8 +257,12 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | PF-09 | Launch optimized Release | no stack overflow or crash. |
 | PF-10 | Cancel each gesture | pan, zoom and writing remain enabled. |
 | PF-11 | Fail the portable or simulator step on a disposable CI run | Downloaded log contains step name, output and error. Job fails before IPA packaging. |
+| PF-12 | Change a subject color after editing and returning to Library. Repeat on relaunch | No abort. If it recurs save the matching IPS and report before clearing logs. |
 
 ## Incident history
+
+Build 189 recurrence on iPad17,1, OS 27.0.1. FL-02, FL-05, FL-14, FL-16, GU-01, GU-02 and CH-02 remain open. Prior grip fixes and hover animation changes did not test complete-page transitions. Record a stationary fine line near each corner on a mixed Pencil, marker and pen page. Erase another mark, add a guided stroke, zoom both ways and cycle undo/redo. Check every frame for disappearing controls and restored marks. Compare a clipped ellipse and multi-path arrow before and after lift. Verify original brush, seed and mask outside the sweep. Check CH-08 on rotated photos and shapes with both endpoint types. EL-11 and EL-12 cover new locks and narrow pane labels. PF-12 came from a one-off subject color crash, currently unreproduced after restart.
+
 
 IN-11, IN-13, BK-08, PF-11 — Simulator output following 5323502 showed six Monoline failures at CanvasRenderingTests.swift line 52. A raw PKDrawing round trip returned pen while the original brush was monoline. Comparing a raw carrier to the displayed tool conflated two different checks. Compare the archive with an independent PencilKit round trip, require Veritas tool identity and native data after JSON reload, and verify the restored brush, width and opacity against the original on both papers. Check for duplicate DocumentModel classes in hosted tests. Confirm on CI and by reopening real Pen and Monoline marks.
 

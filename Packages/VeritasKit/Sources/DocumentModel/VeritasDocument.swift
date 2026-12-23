@@ -1356,6 +1356,7 @@ public enum TextObjectPlacement: String, Codable, CaseIterable, Sendable {
 /// An embedded raster photo, scanned page image, or PNG/JPEG asset placed on a note canvas.
 public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
+    public var isLocked = false
     public var assetFilename: String
     public var rect: RectD
     public var rotation: Double
@@ -1404,12 +1405,13 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode, placement, anchorCharIndex, deepLinkSource, tags, groupID
+        case id, isLocked, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode, placement, anchorCharIndex, deepLinkSource, tags, groupID
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
+        isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
         assetFilename = try c.decode(String.self, forKey: .assetFilename)
         rect = try c.decode(RectD.self, forKey: .rect)
         rotation = try c.decodeIfPresent(Double.self, forKey: .rotation) ?? 0

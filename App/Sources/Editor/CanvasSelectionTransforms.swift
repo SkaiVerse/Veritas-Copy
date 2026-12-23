@@ -380,7 +380,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !selection.images.isEmpty {
-            for im in doc.images where selection.images.contains(im.id) {
+            for im in doc.images where !im.isLocked && selection.images.contains(im.id) {
                 refs.append(SelectionElementRef(kind: .image, id: im.id, rect: im.rect.rotatedBounds(by: im.rotation), groupID: im.groupID))
             }
         }
@@ -390,7 +390,7 @@ public enum CanvasSelectionTransforms {
             }
         }
         if !selection.mediaEmbeds.isEmpty {
-            for m in doc.mediaEmbeds where selection.mediaEmbeds.contains(m.id) {
+            for m in doc.mediaEmbeds where !m.isLocked && selection.mediaEmbeds.contains(m.id) {
                 refs.append(SelectionElementRef(kind: .mediaEmbed, id: m.id, rect: m.rect.rotatedBounds(by: m.rotation), groupID: m.groupID))
             }
         }
@@ -620,9 +620,9 @@ public enum CanvasSelectionTransforms {
         for s in doc.strokes { register(s.id, s.bounds, groupID: s.groupID, parentStickerID: s.parentStickerID) }
         for sh in doc.shapes { register(sh.id, sh.rect, groupID: sh.groupID, parentStickerID: sh.parentStickerID) }
         for b in doc.textBoxes { register(b.id, b.rect, groupID: b.groupID, parentStickerID: b.parentStickerID) }
-        for img in doc.images { register(img.id, img.rect, groupID: img.groupID) }
+        for img in doc.images where !img.isLocked { register(img.id, img.rect, groupID: img.groupID) }
         for st in doc.stickers { register(st.id, st.rect, groupID: st.groupID) }
-        for em in doc.mediaEmbeds { register(em.id, em.rect, groupID: em.groupID) }
+        for em in doc.mediaEmbeds where !em.isLocked { register(em.id, em.rect, groupID: em.groupID) }
         for t in doc.tapes { register(t.id, tapeBoundingRect(t), groupID: t.groupID) }
         for m in doc.mindMaps { register(m.id, mindMapBoundingRect(m), groupID: m.groupID) }
         for p in doc.pins { register(p.id, pinBoundingRect(p), groupID: p.groupID) }
@@ -814,7 +814,7 @@ public enum CanvasSelectionTransforms {
                 doc.textBoxes[i].rect.y += d.y
                 if let pg = reassignPage(doc.textBoxes[i].rect) { doc.textBoxes[i].pageIndex = pg }
             }
-            for i in doc.images.indices {
+            for i in doc.images.indices where !doc.images[i].isLocked {
                 guard let d = deltas[doc.images[i].id] else { continue }
                 doc.images[i].rect.x += d.x
                 doc.images[i].rect.y += d.y
@@ -826,7 +826,7 @@ public enum CanvasSelectionTransforms {
                 doc.stickers[i].rect.y += d.y
                 if let pg = reassignPage(doc.stickers[i].rect) { doc.stickers[i].pageIndex = pg }
             }
-            for i in doc.mediaEmbeds.indices {
+            for i in doc.mediaEmbeds.indices where !doc.mediaEmbeds[i].isLocked {
                 guard let d = deltas[doc.mediaEmbeds[i].id] else { continue }
                 doc.mediaEmbeds[i].rect.x += d.x
                 doc.mediaEmbeds[i].rect.y += d.y
@@ -919,13 +919,13 @@ public enum CanvasSelectionTransforms {
             snap.textBoxes = doc.textBoxes.filter { selection.textBoxes.contains($0.id) }
         }
         if !selection.images.isEmpty {
-            snap.images = doc.images.filter { selection.images.contains($0.id) }
+            snap.images = doc.images.filter { !$0.isLocked && selection.images.contains($0.id) }
         }
         if !selection.stickers.isEmpty {
             snap.stickers = doc.stickers.filter { selection.stickers.contains($0.id) }
         }
         if !selection.mediaEmbeds.isEmpty {
-            snap.mediaEmbeds = doc.mediaEmbeds.filter { selection.mediaEmbeds.contains($0.id) }
+            snap.mediaEmbeds = doc.mediaEmbeds.filter { !$0.isLocked && selection.mediaEmbeds.contains($0.id) }
         }
         if !selection.tapes.isEmpty {
             snap.tapes = doc.tapes.filter { selection.tapes.contains($0.id) }
@@ -1021,7 +1021,7 @@ public enum CanvasSelectionTransforms {
         }
         if !snapshot.images.isEmpty {
             let byID = Dictionary(snapshot.images.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for i in doc.images.indices {
+            for i in doc.images.indices where !doc.images[i].isLocked {
                 guard let base = byID[doc.images[i].id] else { continue }
                 doc.images[i].rect = map(base.rect)
                 if let pg = reassignPage(doc.images[i].rect) { doc.images[i].pageIndex = pg }
@@ -1037,7 +1037,7 @@ public enum CanvasSelectionTransforms {
         }
         if !snapshot.mediaEmbeds.isEmpty {
             let byID = Dictionary(snapshot.mediaEmbeds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for i in doc.mediaEmbeds.indices {
+            for i in doc.mediaEmbeds.indices where !doc.mediaEmbeds[i].isLocked {
                 guard let base = byID[doc.mediaEmbeds[i].id] else { continue }
                 doc.mediaEmbeds[i].rect = map(base.rect)
                 if let pg = reassignPage(doc.mediaEmbeds[i].rect) { doc.mediaEmbeds[i].pageIndex = pg }
@@ -1182,7 +1182,7 @@ public enum CanvasSelectionTransforms {
         }
         if !snapshot.images.isEmpty {
             let byID = Dictionary(snapshot.images.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for i in doc.images.indices {
+            for i in doc.images.indices where !doc.images[i].isLocked {
                 guard let base = byID[doc.images[i].id] else { continue }
                 var img = base
                 let newCenter = rotPt(Vec2(base.rect.midX, base.rect.midY))
@@ -1208,7 +1208,7 @@ public enum CanvasSelectionTransforms {
         }
         if !snapshot.mediaEmbeds.isEmpty {
             let byID = Dictionary(snapshot.mediaEmbeds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for i in doc.mediaEmbeds.indices {
+            for i in doc.mediaEmbeds.indices where !doc.mediaEmbeds[i].isLocked {
                 guard let base = byID[doc.mediaEmbeds[i].id], !base.isLocked else { continue }
                 var em = base
                 let newCenter = rotPt(Vec2(base.rect.midX, base.rect.midY))
@@ -1456,7 +1456,7 @@ public enum CanvasSelectionTransforms {
             strokes: Set(doc.strokes.filter { $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
             shapes: Set(doc.shapes.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
             textBoxes: Set(doc.textBoxes.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
-            images: Set(doc.images.filter { $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
+            images: Set(doc.images.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
             stickers: Set(doc.stickers.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
             mediaEmbeds: Set(doc.mediaEmbeds.filter { !$0.isLocked && $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
             tapes: Set(doc.tapes.filter { $0.groupID.map { groupIDs.contains($0) } == true }.map(\.id)),
@@ -1740,7 +1740,7 @@ public enum UniversalConnectorHelper {
             }
             guard let img = doc.images.first(where: { $0.id == id }) else { return nil }
             var r = overrides?.committedImageOverrides[id] ?? img.rect
-            if let o = overrides, o.lassoSelection.images.contains(id) && o.committedImageOverrides[id] == nil {
+            if let o = overrides, !img.isLocked && o.lassoSelection.images.contains(id) && o.committedImageOverrides[id] == nil {
                 r.x += o.lassoTranslation.x
                 r.y += o.lassoTranslation.y
             }
@@ -2076,16 +2076,11 @@ public enum UniversalConnectorHelper {
     /// Finds the highest-priority canvas element under or near `point` to snap an arrow endpoint to.
     @MainActor
     public static func findSnapCandidate(
-        at point: Vec2,
-        in doc: VeritasDocument,
-        excludingShapeID: UUID? = nil,
-        oppositeEndpoint: Vec2? = nil,
-        edgeSnapRadius: Double = 14.0,
-        bodyMargin: Double = 12.0
+        at point: Vec2, in doc: VeritasDocument, excludingShapeID: UUID,
+        edgeSnapRadius: Double
     ) -> SnapCandidate? {
-        if let id = excludingShapeID,
-           let connector = doc.shapes.first(where: { $0.id == id }),
-           !connector.canParticipateInChain { return nil }
+        guard let connector = doc.shapes.first(where: { $0.id == excludingShapeID }),
+              connector.isConnectorLike, connector.canParticipateInChain else { return nil }
 
         func unrotate(_ p: Vec2, rect: RectD, rotation: Double) -> Vec2 {
             guard abs(rotation) > 1e-4 else { return p }
@@ -2131,70 +2126,31 @@ public enum UniversalConnectorHelper {
 
         for item in ordered {
             let localPt = unrotate(point, rect: item.rect, rotation: item.rotation)
-            let margin = item.kind == .shape ? max(bodyMargin, edgeSnapRadius) : bodyMargin
-            let hitRect = item.rect.insetBy(dx: -margin, dy: -margin)
-            guard hitRect.contains(localPt) else { continue }
-
             if item.kind == .shape {
-                guard let shape = doc.shapes.first(where: { $0.id == item.id }),
-                      let candidate = outlineCandidate(shape, at: localPt, tolerance: edgeSnapRadius / 64)
-                else { continue }
-                // Empty corners of a triangle or ellipse are not part of its edge.
-                if candidate.snappedPoint.distance(to: point) <= edgeSnapRadius { return candidate }
-                if excludingShapeID != nil { continue }
-                // Preserve body attachment when initially drawing into a shape.
-                if PaperCanvasUnderlayView.shapePath(for: shape, in: CGRect(x: item.rect.x, y: item.rect.y,
-                    width: item.rect.width, height: item.rect.height)).contains(CGPoint(x: localPt.x, y: localPt.y)) {
-                    return candidate
-                }
-                continue
+                guard let shape = doc.shapes.first(where: { $0.id == item.id }) else { continue }
+                let contact = edgeSnapRadius + shape.strokeWidth / 2
+                guard item.rect.insetBy(dx: -contact, dy: -contact).contains(localPt),
+                      let candidate = outlineCandidate(shape, at: localPt, tolerance: edgeSnapRadius / 64),
+                      candidate.snappedPoint.distance(to: point) <= contact else { continue }
+                return candidate
             }
-            let anchors = edgeAnchorPoints(for: item.rect, rotation: item.rotation)
-            let corners = cornerAnchorPoints(for: item.rect, rotation: item.rotation)
-            let nearestEdge = anchors.min(by: { $0.point.distance(to: point) < $1.point.distance(to: point) })
-            let nearestCorner = corners.min(by: { $0.point.distance(to: point) < $1.point.distance(to: point) })
-            let edgeDist = nearestEdge?.point.distance(to: point) ?? .greatestFiniteMagnitude
-            let cornerDist = nearestCorner?.point.distance(to: point) ?? .greatestFiniteMagnitude
-            if min(edgeDist, cornerDist) <= edgeSnapRadius {
-                if cornerDist < edgeDist, let corner = nearestCorner {
-                    let att = ArrowEndpointAttachment(
-                        targetID: item.id,
-                        targetKind: item.kind,
-                        anchor: .auto,
-                        normalizedAnchor: corner.normalized
-                    )
-                    return SnapCandidate(
-                        attachment: att,
-                        snappedPoint: corner.point,
-                        targetRect: item.rect,
-                        targetRotation: item.rotation,
-                        anchorEdgePoints: anchors,
-                        cornerPoints: corners
-                    )
-                }
-                if let edge = nearestEdge {
-                    let att = ArrowEndpointAttachment(targetID: item.id, targetKind: item.kind, anchor: edge.edge)
-                    return SnapCandidate(
-                        attachment: att,
-                        snappedPoint: edge.point,
-                        targetRect: item.rect,
-                        targetRotation: item.rotation,
-                        anchorEdgePoints: anchors,
-                        cornerPoints: corners
-                    )
-                }
-            }
-
-            let autoPt = anchorPoint(on: item.rect, rotation: item.rotation, anchor: .auto, towards: oppositeEndpoint ?? point)
-            let att = ArrowEndpointAttachment(targetID: item.id, targetKind: item.kind, anchor: .auto)
-            return SnapCandidate(
-                attachment: att,
-                snappedPoint: autoPt,
-                targetRect: item.rect,
-                targetRotation: item.rotation,
-                anchorEdgePoints: anchors,
-                cornerPoints: corners
-            )
+            // Project onto the closest actual side, including rotated rectangles.
+            let r = item.rect
+            guard r.width > 0, r.height > 0 else { continue }
+            let x = min(max(localPt.x, r.x), r.maxX)
+            let y = min(max(localPt.y, r.y), r.maxY)
+            let sides = [Vec2(x, r.y), Vec2(x, r.maxY), Vec2(r.x, y), Vec2(r.maxX, y)]
+            guard let p = sides.min(by: { $0.distance(to: localPt) < $1.distance(to: localPt) }),
+                  p.distance(to: localPt) <= edgeSnapRadius else { continue }
+            let normalized = Vec2((p.x-r.midX)/r.width, (p.y-r.midY)/r.height)
+            let side: ConnectorAnchorEdge = p.x == r.x ? .left : p.x == r.maxX ? .right :
+                (p.y == r.y ? .top : .bottom)
+            let att = ArrowEndpointAttachment(targetID: item.id, targetKind: item.kind,
+                                               anchor: side, normalizedAnchor: normalized)
+            return SnapCandidate(attachment: att, snappedPoint: unrotate(p, rect: r, rotation: -item.rotation),
+                targetRect: r, targetRotation: item.rotation,
+                anchorEdgePoints: edgeAnchorPoints(for: r, rotation: item.rotation),
+                cornerPoints: cornerAnchorPoints(for: r, rotation: item.rotation))
         }
         return nil
     }

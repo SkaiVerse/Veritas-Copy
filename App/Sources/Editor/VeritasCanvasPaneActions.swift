@@ -948,6 +948,30 @@ extension VeritasCanvasPaneView {
 
     /// Matching `New Note.mp4`: generously sized bottom quick setup bar inside freshly opened blank notes.
     var newNoteQuickBar: some View {
+        HStack(spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                quickSetupChoices.fixedSize()
+                ScrollView(.horizontal, showsIndicators: false) { quickSetupChoices.fixedSize() }
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button {
+                withAnimation { hideNewNoteQuickBar = true }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(palette.secondaryText)
+                    .frame(width: 28, height: 28)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(palette.pillBackground, in: Capsule())
+        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        .padding(.bottom, 8)
+    }
+
+    private var quickSetupChoices: some View {
         HStack(spacing: 16) {
             quickSetupChip("Text", icon: "doc.text") {
                 document.layoutMode = .textDocument
@@ -988,21 +1012,7 @@ extension VeritasCanvasPaneView {
             quickSetupChip("Templates", icon: "doc.richtext") {
                 onOpenTemplates()
             }
-            Button {
-                withAnimation { hideNewNoteQuickBar = true }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(palette.secondaryText)
-                    .frame(width: 28, height: 28)
-            }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(palette.pillBackground, in: Capsule())
-        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-        .padding(.bottom, 8)
     }
 
     func quickSetupChip(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -2626,22 +2636,6 @@ extension VeritasCanvasPaneView {
                         .fixedSize(horizontal: true, vertical: true)
                 }
                 .buttonStyle(.plain)
-
-                Button {
-                    focusPane()
-                    guard let i = document.mediaEmbeds.firstIndex(where: { $0.id == single.id }) else { return }
-                    pushUndoSnapshot()
-                    document.mediaEmbeds[i].isLocked.toggle()
-                    document.modifiedAt = Date()
-                    onSaveDocument(document)
-                } label: {
-                    Image(systemName: (document.mediaEmbeds.first(where: { $0.id == single.id })?.isLocked ?? false) ? "lock.open" : "lock")
-                        .font(.system(size: 15, weight: .medium))
-                        .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Lock / unlock media card")
             }
 
         case .pdfPage:
@@ -2970,6 +2964,10 @@ extension VeritasCanvasPaneView {
                 Button("Mirror Vertical") { mirrorLassoSelection(horizontal: false) }
                 Button("Rotate 45° Clockwise") { rotateLassoSelection(by: .pi * 0.25) }
                 Divider()
+                if currentLassoSelectionSets.count == 1,
+                   let id = lassoSelectedImageIDs.first ?? lassoSelectedMediaIDs.first {
+                    mediaLockAction(id)
+                }
                 Menu("Arrange Layer") {
                     layerOrderingMenuContent { action in
                         pushUndoSnapshot()
@@ -4526,7 +4524,7 @@ extension VeritasCanvasPaneView {
         // Priority: Images -> TextBoxes -> Shapes (outline/label/filled) -> Stickers -> Media Embeds -> Whiteboard PDFs.
         // Every hit routes through `selectElementAsLasso` so tap-to-select yields the exact same
         // selection state (and lasso action pill + direct-drag movement) as the Lasso tool.
-        if let hitImg = document.images.last(where: { rotatedHit($0.rect, rotation: $0.rotation, padding: 4) }) {
+        if let hitImg = document.images.last(where: { !$0.isLocked && rotatedHit($0.rect, rotation: $0.rotation, padding: 4) }) {
             pendingPasteCanvasPoint = nil
             if let gid = hitImg.groupID {
                 selectGroupAsLasso(gid)
@@ -4570,7 +4568,7 @@ extension VeritasCanvasPaneView {
             return
         }
 
-        if let hitMedia = document.mediaEmbeds.last(where: { rotatedHit($0.rect, rotation: $0.rotation, padding: 4) }) {
+        if let hitMedia = document.mediaEmbeds.last(where: { !$0.isLocked && rotatedHit($0.rect, rotation: $0.rotation, padding: 4) }) {
             pendingPasteCanvasPoint = nil
             if let gid = hitMedia.groupID {
                 selectGroupAsLasso(gid)
@@ -5380,7 +5378,7 @@ extension VeritasCanvasPaneView {
             return overlaps(RectD(x: cx-tight.width/2, y: cy-tight.height/2,
                                   width: tight.width, height: tight.height), box.rotation)
         }.map(\.id)
-        let newImageIDs = document.images.filter { overlaps($0.rect, $0.rotation) }.map(\.id)
+        let newImageIDs = document.images.filter { !$0.isLocked && overlaps($0.rect, $0.rotation) }.map(\.id)
         let newStickerIDs = document.stickers.filter { !$0.isLocked && overlaps($0.rect, $0.rotation) }.map(\.id)
         let paperStickerIDs = Set(newStickerIDs.filter { sid in
             document.stickers.first(where: { $0.id == sid }).map { isPaperCanvasSticker($0) } ?? false
@@ -5689,7 +5687,7 @@ extension VeritasCanvasPaneView {
 
             var committedImages: [UUID: RectD] = [:]
             let imSet = Set(lassoSelectedImageIDs)
-            for i in updatedDoc.images.indices where imSet.contains(updatedDoc.images[i].id) {
+            for i in updatedDoc.images.indices where !updatedDoc.images[i].isLocked && imSet.contains(updatedDoc.images[i].id) {
                 var moved = updatedDoc.images[i].rect
                 moved.x += d.x
                 moved.y += d.y
@@ -6033,7 +6031,7 @@ extension VeritasCanvasPaneView {
             document.textBoxes[i].rotation += radians
         }
         let imSet = Set(lassoSelectedImageIDs)
-        for i in document.images.indices where imSet.contains(document.images[i].id) {
+        for i in document.images.indices where !document.images[i].isLocked && imSet.contains(document.images[i].id) {
             let center = Vec2(document.images[i].rect.midX, document.images[i].rect.midY)
             let movedCenter = rotPt(center)
             document.images[i].rect.x = movedCenter.x - document.images[i].rect.width * 0.5
@@ -6765,6 +6763,8 @@ extension VeritasCanvasPaneView {
         mindMapID: UUID? = nil,
         pinID: UUID? = nil
     ) {
+        if let imageID, document.images.contains(where: { $0.id == imageID && $0.isLocked }) { return }
+        if let mediaID, document.mediaEmbeds.contains(where: { $0.id == mediaID && $0.isLocked }) { return }
         clearLassoSelection()
         selectedShapeID = nil
         editingShapeLabelID = nil
@@ -6920,12 +6920,7 @@ extension VeritasCanvasPaneView {
             hideNewNoteQuickBar = true
             let shape: ShapeObject?
             switch recognized {
-            case .line(let rawStart, let rawEnd):
-                let snapTol = 12.0 / Double(max(viewport.zoom, 0.25))
-                let sCand = UniversalConnectorHelper.findSnapCandidate(at: rawStart, in: document, oppositeEndpoint: rawEnd, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.8)
-                let eCand = UniversalConnectorHelper.findSnapCandidate(at: rawEnd, in: document, oppositeEndpoint: sCand?.snappedPoint ?? rawStart, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.8)
-                let start = sCand?.snappedPoint ?? rawStart
-                let end = eCand?.snappedPoint ?? rawEnd
+            case .line(let start, let end):
                 let rect = arrowBoundingRect(start: start, end: end, control: nil)
                 shape = ShapeObject(
                     kind: .connector,
@@ -6937,17 +6932,10 @@ extension VeritasCanvasPaneView {
                     pageIndex: rawStroke.pageIndex,
                     lineStart: start,
                     lineEnd: end,
-                    toolKind: rawStroke.tool,
-                    startAttachment: sCand?.attachment,
-                    endAttachment: eCand?.attachment
+                    toolKind: rawStroke.tool
                 )
 
-            case .arrow(let rawStart, let rawEnd, let controlPoint):
-                let snapTol = 12.0 / Double(max(viewport.zoom, 0.25))
-                let sCand = UniversalConnectorHelper.findSnapCandidate(at: rawStart, in: document, oppositeEndpoint: rawEnd, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.8)
-                let eCand = UniversalConnectorHelper.findSnapCandidate(at: rawEnd, in: document, oppositeEndpoint: sCand?.snappedPoint ?? rawStart, edgeSnapRadius: snapTol, bodyMargin: snapTol * 0.8)
-                let start = sCand?.snappedPoint ?? rawStart
-                let end = eCand?.snappedPoint ?? rawEnd
+            case .arrow(let start, let end, let controlPoint):
                 let rect = arrowBoundingRect(start: start, end: end, control: controlPoint)
                 shape = ShapeObject(
                     kind: .arrow,
@@ -6960,9 +6948,7 @@ extension VeritasCanvasPaneView {
                     lineStart: start,
                     lineEnd: end,
                     controlPoint: controlPoint,
-                    toolKind: rawStroke.tool,
-                    startAttachment: sCand?.attachment,
-                    endAttachment: eCand?.attachment
+                    toolKind: rawStroke.tool
                 )
 
             case .circle(let center, let radius):
@@ -7465,6 +7451,62 @@ extension VeritasCanvasPaneView {
         }
     }
 
+    private func setMediaLocked(_ id: UUID, _ locked: Bool) {
+        focusPane()
+        if let index = document.images.firstIndex(where: { $0.id == id && $0.isLocked != locked }) {
+            pushUndoSnapshot()
+            document.images[index].isLocked = locked
+        } else if let index = document.mediaEmbeds.firstIndex(where: { $0.id == id && $0.isLocked != locked }) {
+            pushUndoSnapshot()
+            if locked { NotificationCenter.default.post(name: .veritasStopMediaEmbed, object: Set([id])) }
+            document.mediaEmbeds[index].isLocked = locked
+        } else { return }
+        if locked {
+            selectedMediaEmbedID = nil
+            selectedImageID = nil
+            clearLassoSelection()
+        }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func mediaLockAction(_ id: UUID) -> some View {
+        Button { setMediaLocked(id, true) } label: {
+            Label("Lock Media", systemImage: "lock")
+        }
+    }
+
+    var mediaLockBadges: some View {
+        let visible = visibleElementCanvasRect
+        return ZStack(alignment: .topLeading) {
+            ForEach(document.images.filter { $0.isLocked && visible.intersects($0.rect.rotatedBounds(by: $0.rotation)) }) { image in
+                lockBadge(image.id, image.rect, image.rotation)
+            }
+            ForEach(document.mediaEmbeds.filter { $0.isLocked && visible.intersects($0.rect.rotatedBounds(by: $0.rotation)) }) { card in
+                lockBadge(card.id, card.rect, card.rotation)
+            }
+        }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+    }
+
+    private func lockBadge(_ id: UUID, _ rect: RectD, _ rotation: Double) -> some View {
+        let dx = max(0, rect.width / 2 - 20 / Double(viewport.zoom))
+        let dy = min(0, 20 / Double(viewport.zoom) - rect.height / 2)
+        let center = viewport.canvasToView(Vec2(rect.midX + dx*cos(rotation) - dy*sin(rotation),
+                                                rect.midY + dx*sin(rotation) + dy*cos(rotation)))
+        return Image(systemName: "lock.fill")
+            .foregroundStyle(palette.accentBadgeForeground)
+            .frame(width: 30, height: 30)
+            .background(palette.accentBadgeBackground, in: Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+            .accessibilityLabel("Locked media")
+            .accessibilityAction { setMediaLocked(id, false) }
+            .gesture(TapGesture(count: 2).onEnded { setMediaLocked(id, false) }
+                .exclusively(before: TapGesture().onEnded { onShowToast("Double tap to unlock") }))
+            .position(center)
+    }
+
     func imageSelectedActionPill(imageID: UUID) -> some View {
         HStack(spacing: VeritasFloatingPillMetrics.spacing) {
             Text("Image")
@@ -7525,6 +7567,8 @@ extension VeritasCanvasPaneView {
             }
 
             Menu {
+                mediaLockAction(imageID)
+                Divider()
                 layerOrderingMenuContent { action in
                     pushUndoSnapshot()
                     applyUnifiedLayerOrder(selectedImageIDs: [imageID], action: action)
@@ -7899,6 +7943,7 @@ extension VeritasCanvasPaneView {
     }
 
     func openMediaEmbed(_ embed: MediaEmbedObject) {
+        guard !embed.isLocked, !document.mediaEmbeds.contains(where: { $0.id == embed.id && $0.isLocked }) else { return }
         if embed.kind == .webArticle {
             onOpenWebArticle(embed)
         } else {
@@ -8840,13 +8885,7 @@ extension VeritasCanvasPaneView {
                 .font(.system(size: VeritasFloatingPillMetrics.labelSize, weight: .semibold))
             }
             Menu {
-                Button((current?.isLocked ?? false) ? "Unlock Card" : "Lock Card") {
-                    guard let i = document.mediaEmbeds.firstIndex(where: { $0.id == embedID }) else { return }
-                    pushUndoSnapshot()
-                    document.mediaEmbeds[i].isLocked.toggle()
-                    document.modifiedAt = Date()
-                    onSaveDocument(document)
-                }
+                mediaLockAction(embedID)
                 Divider()
                 layerOrderingMenuContent { action in
                     pushUndoSnapshot()

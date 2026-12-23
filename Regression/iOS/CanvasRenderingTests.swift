@@ -6,6 +6,68 @@ import DocumentModel
 
 // No library writes. XCTest attachments are disposable test documents.
 final class CanvasRenderingTests: XCTestCase {
+    // EL-11. Group expansion, stale handles and Insert Space must respect a lock.
+    @MainActor
+    func testMediaLockExcludesGroupTransforms() {
+        let group = UUID()
+        let box = RectD(x: 20, y: 40, width: 80, height: 60)
+        var doc = VeritasDocument()
+        var image = VeritasImageObject(assetFilename: "fixture.png", rect: box, groupID: group)
+        image.isLocked = true
+        let card = MediaEmbedObject(kind: .videoFile, title: "Fixture", rect: box, isLocked: true, groupID: group)
+        doc.images = [image]
+        doc.mediaEmbeds = [card]
+        let selection = CanvasSelectionSets(images: [image.id], mediaEmbeds: [card.id])
+        XCTAssertTrue(CanvasSelectionTransforms.selectionForGroupIDs([group], in: doc).isEmpty)
+        XCTAssertTrue(CanvasSelectionTransforms.captureScaleSnapshot(of: doc, selection: selection).isEmpty)
+        CanvasSelectionTransforms.insertVerticalSpace(in: &doc, lineY: 0, deltaY: 40)
+        XCTAssertEqual(doc.images.first, image)
+        XCTAssertEqual(doc.mediaEmbeds.first, card)
+        doc.images[0].isLocked = false
+        doc.mediaEmbeds[0].isLocked = false
+        XCTAssertEqual(CanvasSelectionTransforms.selectionForGroupIDs([group], in: doc), selection)
+    }
+
+    // CH-08. No attraction to a target body or the old 14-point halo.
+    @MainActor
+    func testArrowEndpointRequiresContact() throws {
+        let box = RectD(x: 40, y: 40, width: 120, height: 80)
+        let target = ShapeObject(kind: .rectangle, rect: box, strokeColor: .black, strokeWidth: 2)
+        let arrow = ShapeObject(kind: .arrow, rect: box, strokeColor: .black, strokeWidth: 2)
+        var doc = VeritasDocument()
+        doc.shapes = [target, arrow]
+        @MainActor func hit(_ x: Double) -> UniversalConnectorHelper.SnapCandidate? {
+            UniversalConnectorHelper.findSnapCandidate(at: Vec2(x, 61), in: doc,
+                excludingShapeID: arrow.id, edgeSnapRadius: 1)
+        }
+        XCTAssertNil(hit(90))
+        XCTAssertNil(hit(37))
+        XCTAssertEqual(try XCTUnwrap(hit(39)).snappedPoint, Vec2(40, 61))
+        doc.shapes.removeFirst()
+        doc.images = [VeritasImageObject(assetFilename: "fixture.png", rect: box)]
+        XCTAssertNil(hit(90))
+        let edge = try XCTUnwrap(hit(40))
+        XCTAssertEqual(UniversalConnectorHelper.resolveEndpoint(edge.attachment, towards: nil, in: doc), Vec2(40, 61))
+    }
+
+    // CH-01, CH-02. A separate head must not force the shaft through resampling.
+    @MainActor
+    func testCutArrowPreservesMaskedNativePaths() throws {
+        let arrow = ShapeObject(kind: .arrow, rect: RectD(x: 20, y: 35, width: 160, height: 30),
+            strokeColor: .black, strokeWidth: 4, lineStart: Vec2(20, 50), lineEnd: Vec2(180, 50),
+            erasedPaths: [ErasedMaskPath(points: [Vec2(90, 25), Vec2(90, 75)], radius: 8)])
+        let pieces = try XCTUnwrap(CanvasInkGeometry.fragments(arrow))
+        XCTAssertGreaterThanOrEqual(pieces.count, 3)
+        XCTAssertEqual(Set(pieces.map(\.id)).count, pieces.count)
+        let gap = CGPath(rect: CGRect(x: 88, y: 48, width: 4, height: 4), transform: nil)
+        for piece in pieces {
+            let payload = try XCTUnwrap(piece.nativeInk)
+            let archive = try PKDrawing(data: payload.data)
+            XCTAssertNotNil(archive.strokes.first?.mask)
+            XCTAssertFalse(CanvasInkGeometry.hits(piece, region: gap))
+        }
+    }
+
     @MainActor
     private func mark(_ kind: InkToolKind, x: CGFloat, y: CGFloat,
                       width: CGFloat = 6, force: CGFloat = 0.6) -> PKStroke {
@@ -226,6 +288,37 @@ final class CanvasRenderingTests: XCTestCase {
         XCTAssertFalse(CanvasInkGeometry.hits(ordered[0], region: rightProbe))
         XCTAssertFalse(CanvasInkGeometry.hits(ordered[0], region: topGapProbe))
         XCTAssertFalse(CanvasInkGeometry.hits(ordered[1], region: topGapProbe))
+    }
+
+    // FL-14/16. A first cut, undo and redo must leave the unrelated
+    // control on the same pixel grid, without retaining the deleted mark.
+    @MainActor
+    func testEraseAndHistoryKeepStationaryGrid() throws {
+        let preview = PencilKitMotionPreview(frame: CGRect(x: 0, y: 0, width: 256, height: 256))
+        let control = mark(.pen, x: 120.25, y: 92.75)
+        let source = mark(.pen, x: 16.5, y: 42)
+        let cut = PKStroke(ink: source.ink, path: source.path, transform: .identity,
+            mask: UIBezierPath(rect: CGRect(x: 32, y: 32, width: 48, height: 20)), randomSeed: source.randomSeed)
+        var reference: [UInt8]?
+        for (index, strokes) in [[source, control], [cut, control], [control], [source, control], [control]].enumerated() {
+            preview.install(base: PKDrawing(strokes: strokes), selection: nil, preserveEraseGrid: true)
+            preview.update(viewport: .init(), translation: .zero, navigating: false)
+            let context = try XCTUnwrap(CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8,
+                bytesPerRow: 1024, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.clear(preview.bounds)
+            context.translateBy(x: 0, y: 256)
+            context.scaleBy(x: 1, y: -1)
+            preview.layer.render(in: context)
+            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            let stationary: [UInt8] = (0..<480).map { n in
+                let offset = 256 * (87 + n / 40) + 124 + n % 40
+                return pixels[4 * offset + 3]
+            }
+            XCTAssertTrue(stationary.contains { $0 > 0 })
+            if let reference { XCTAssertEqual(stationary, reference) }
+            else { reference = stationary }
+            XCTAssertEqual(pixels[4 * (256 * 42 + 24) + 3] > 0, index == 0 || index == 3)
+        }
     }
 
     // FL-05/10/11/16, ER-08. Sample the actual preview's model layer.

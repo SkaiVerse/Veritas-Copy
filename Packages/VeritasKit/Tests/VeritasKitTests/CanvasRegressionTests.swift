@@ -4,6 +4,21 @@ import DocumentModel
 import InkEngineMath
 
 final class CanvasRegressionTests: XCTestCase {
+    // EL-11. Pre-lock images have no isLocked key.
+    func testImageLockSurvivesReloadAndLegacyDefaultsToUnlocked() throws {
+        var image = VeritasImageObject(assetFilename: "fixture.png",
+            rect: RectD(x: 10, y: 20, width: 120, height: 90))
+        image.isLocked = true
+        let data = try JSONEncoder().encode(image)
+        XCTAssertEqual(try JSONDecoder().decode(VeritasImageObject.self, from: data), image)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacy.removeValue(forKey: "isLocked")
+        let decoded = try JSONDecoder().decode(VeritasImageObject.self,
+            from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertFalse(decoded.isLocked)
+        XCTAssertEqual(decoded.rect, image.rect)
+    }
+
     private func line(_ tool: InkToolKind, y: Double = 50) -> InkStroke {
         let a = Vec2(0, y), b = Vec2(200, y)
         return InkStroke(tool: tool, baseWidth: 4, createdAtMs: 42, segments: [
