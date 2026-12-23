@@ -5,6 +5,18 @@ import DocumentModel
 import InkEngineMath
 
 final class NativeInkTests: XCTestCase {
+    func testSpaceRailKeepsSamplingStableAcrossCrops() {
+        let layout = NativeInkPreviewLayout(size: CGSize(width: 1200, height: 800), offset: .zero, zoom: 2)
+        let ink = CGRect(x: 0, y: 0, width: 500, height: 8000)
+        let padded = layout.visible.insetBy(dx: -150, dy: -100)
+        let full = layout.translationScale(ink: ink, paddedViewport: padded, displayScale: 4)
+        for dy: CGFloat in [-400, 0, 1200, 7800] {
+            let view = padded.offsetBy(dx: 0, dy: dy)
+            XCTAssertEqual(layout.translationScale(ink: ink, paddedViewport: view, displayScale: 4), full)
+            XCTAssertLessThanOrEqual(full, layout.rasterScale(for: ink.intersection(view), displayScale: 4))
+        }
+    }
+
     func testFilledInkTrackingAcrossEraseAndUndo() {
         let index = SpatialStrokeIndex()
         let a = Vec2(0, 0), b = Vec2(100, 40)

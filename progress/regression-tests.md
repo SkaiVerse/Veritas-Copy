@@ -278,6 +278,8 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 
 ## Incident history
 
+After 1d7dcfa reopen PF-17, PF-20, PF-23 and PF-24. Move a short page before a tall one without touching zoom, repeat with the same uncached PDF open in two panes. Verify both redraw and the drawer follows the moved page. Drag a rail across long selections and newly created page boundaries with a photo, grouped sticker, connector and handwriting. Reverse, release, undo, rotate and reopen. Record dropped or blank frames at normal speed and frame by frame. Compare thin nested held Pencil shapes before and after Chain or Add Text in portrait, spread and Presentation. Include a cut, a rotated label and a shape crossing the raster tile boundary. Verify PDF export separately.
+
 Build 211 on 873ccd5 reopens LS-04, LS-08, LS-09, PF-16, PF-17 and PF-20 through PF-25. Earlier changes missed the native PDF reader path and gesture completion during hover. Retest with PF-27 through PF-29. Also write rapid strokes between marker and eraser switches, then compare before and after reopen. One reported disappearance has no identifying event in the report.
 
 Build 210 on c61cc3e reopened PF-16, UN-03, UN-04, EL-04, EL-06, EL-08, AR-01, LS-02, SH-01 and CH-01. The previous persistent surface alone did not stabilize object overlays or reader output. Run PF-17 through PF-26 with the original cases. All hardware results pending.

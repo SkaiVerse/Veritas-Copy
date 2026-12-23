@@ -506,10 +506,14 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
         canvas.existingTapes = existingTapes
         canvas.layoutMode = layoutMode
         canvas.basePageWidth = basePageWidth
+        var reordered = false
         if coordinator.lastCachedPagesDocID != document.id ||
             coordinator.lastCachedPagesLayoutMode != document.layoutMode ||
             coordinator.lastCachedPagesStructureNonce != structureNonce ||
             coordinator.cachedPages != document.pages {
+            reordered = coordinator.lastCachedPagesDocID == document.id &&
+                coordinator.cachedPages.count == document.pages.count &&
+                coordinator.cachedPages.map(\.id) != document.pages.map(\.id)
             coordinator.lastCachedPagesDocID = document.id
             coordinator.lastCachedPagesLayoutMode = document.layoutMode
             coordinator.lastCachedPagesStructureNonce = structureNonce
@@ -542,7 +546,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             // Only paged layouts map a stroke's pageIndex to a real PDF-backed page; `.whiteboard` always
             // reports page 0, so feeding it here would stop adapting every stroke on a dark whiteboard.
             let pdfPageIndices = coordinator.cachedPDFPageIndices
-            let structureChanged = coordinator.lastStructureNonce != structureNonce
+            let structureChanged = reordered || coordinator.lastStructureNonce != structureNonce
             let liveInkChanged = coordinator.lastLiveInkNonce != liveInkNonce
             let needsRedraw = (
                 coordinator.lastDocID != document.id ||
@@ -591,8 +595,13 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
                 if needsRedraw {
                     canvas.mtkView.setNeedsDisplay()
                 }
-            } else if needsRedraw && strokeCountChanged {
+            } else if needsRedraw && (strokeCountChanged || structureChanged) {
                 canvas.mtkView.setNeedsDisplay()
+            }
+            // Apply the new index, page appearance, selection and viewport
+            // together before asking PencilKit to reconcile the document.
+            if reordered {
+                canvas.refreshNativeHistory()
             }
         }
         canvas.updateWritingSurface(documentID: document.id)
@@ -911,7 +920,9 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
 
         private static let pdfRenderQueue = DispatchQueue(label: "com.veritas.pdf.bgrender", qos: .userInitiated)
         private static let bgStateLock = NSLock()
-        private static var bgInFlightKeys: Set<String> = []
+        // Main-thread subscribers share the raster job. A pane can vanish
+        // or a second pane can request the same page before it completes.
+        private static var waitingPanes: [String: NSHashTable<PDFCanvasHostView>] = [:]
         private static var latestRenderedExactKeyByPage: [String: String] = [:]
         private static var bgPDFDocs: [String: PDFDocument] = [:]
         private static var bgPDFDocOrder: [String] = []
@@ -938,19 +949,22 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
             latestKey: String,
             bucketPx: Int
         ) {
-            Self.bgStateLock.lock()
-            let alreadyQueued = Self.bgInFlightKeys.contains(exactKey)
-            if !alreadyQueued {
-                Self.bgInFlightKeys.insert(exactKey)
+            if let waiting = Self.waitingPanes[exactKey] {
+                waiting.add(self)
+                return
             }
-            Self.bgStateLock.unlock()
-            guard !alreadyQueued else { return }
+            let waiting = NSHashTable<PDFCanvasHostView>.weakObjects()
+            waiting.add(self)
+            Self.waitingPanes[exactKey] = waiting
 
-            Self.pdfRenderQueue.async { [weak self] in
+            Self.pdfRenderQueue.async {
+                var renderedSuccessfully = false
                 defer {
-                    Self.bgStateLock.lock()
-                    Self.bgInFlightKeys.remove(exactKey)
-                    Self.bgStateLock.unlock()
+                    DispatchQueue.main.async { [renderedSuccessfully] in
+                        let panes = Self.waitingPanes.removeValue(forKey: exactKey)
+                        guard renderedSuccessfully, let panes else { return }
+                        for pane in panes.allObjects { pane.setNeedsDisplay() }
+                    }
                 }
                 guard let pdfDoc = Self.cachedBackgroundPDFDocument(url: pdfURL),
                       let pdfPage = pdfDoc.page(at: pdfIdx) else { return }
@@ -983,9 +997,7 @@ struct PDFBackgroundCanvasLayer: UIViewRepresentable {
                 }
                 Self.latestRenderedExactKeyByPage[latestKey] = exactKey
                 Self.bgStateLock.unlock()
-                DispatchQueue.main.async {
-                    self?.setNeedsDisplay()
-                }
+                renderedSuccessfully = true
             }
         }
 

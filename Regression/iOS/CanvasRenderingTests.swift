@@ -8,6 +8,30 @@ import InkEngineMath
 // No library writes. XCTest attachments are disposable test documents.
 final class CanvasRenderingTests: XCTestCase {
     @MainActor
+    func testReorderFollowsDestinationUsingNewPageHeights() throws {
+        let tall = VeritasPage(index: 0, width: 700, height: 1100)
+        let short = VeritasPage(index: 1, width: 700, height: 600)
+        let last = VeritasPage(index: 2, width: 700, height: 900)
+        let offset = try XCTUnwrap(PageManagerDrawer.destinationOffset(
+            pages: [short, tall, last], index: 1, zoom: 1.5, height: 800))
+        XCTAssertEqual(offset, 76 - (600 + VeritasPageLayout.gap) * 1.5, accuracy: 0.001)
+        XCTAssertNil(PageManagerDrawer.destinationOffset(pages: [], index: 0, zoom: 1, height: 800))
+    }
+
+    @MainActor
+    func testReaderPencilShapeHasVisibleGraphite() throws {
+        let frame = CGRect(x: 10, y: 10, width: 160, height: 110)
+        var shape = ShapeObject(kind: .rectangle, rect: RectD(x: 10, y: 10, width: 160, height: 110),
+                                strokeColor: .black, strokeWidth: 6, toolKind: .pencil)
+        shape.snappedInk = ShapeObject.SnappedInk()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 190, height: 140)).image { ctx in
+            XCTAssertTrue(SnappedInkRenderer.paintReaderPencil(CGPath(rect: frame, transform: nil),
+                          shape: shape, color: .black, in: ctx.cgContext))
+        }
+        XCTAssertTrue(SnappedInkRenderer.hasCoverage(try XCTUnwrap(image.cgImage)))
+    }
+
+    @MainActor
     func testBuild211NativeReaderForwardsPencilInk() throws {
         var doc = VeritasDocument(title: "Reader")
         doc.pages = [VeritasPage(index: 0, width: 220, height: 200)]

@@ -126,6 +126,14 @@ public struct NativeInkPreviewLayout {
             .offsetBy(dx: anchor.x, dy: anchor.y)
     }
 
+    // During pure translation a newly exposed strip changes the crop but
+    // must not change the sample spacing of all the ink already on screen.
+    public func translationScale(ink: CGRect, paddedViewport: CGRect, displayScale: CGFloat) -> CGFloat {
+        let largestCrop = CGRect(x: 0, y: 0, width: min(ink.width, paddedViewport.width),
+                                 height: min(ink.height, paddedViewport.height))
+        return rasterScale(for: largestCrop, displayScale: displayScale)
+    }
+
     public func rasterScale(for crop: CGRect, displayScale: CGFloat) -> CGFloat {
         let area: CGFloat = max(1, crop.width * crop.height)
         let longestEdge: CGFloat = max(1, max(crop.width, crop.height))

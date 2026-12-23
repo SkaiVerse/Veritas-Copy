@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Local follow-up on PencilKit-Native-Canvas over 1d7dcfa affects the drawer, shared pane, motion preview and reader. Verify PF-17, PF-20, PF-23 and PF-24 on iPad before closure.
+
 Build 211 follow-up on PencilKit-Native-Canvas over 873ccd5. Local changes only. Retest the shared pane, drawer and reader in both pane roles. PF-27 through PF-29 supplement the previous device checklist.
 
 PencilKit-Native-Canvas local follow-up to c61cc3e touches the shared editor, shape model, reader, page drawer, history and renderers. Check the latest handover before merging. PF-17 through PF-26 need device verification.

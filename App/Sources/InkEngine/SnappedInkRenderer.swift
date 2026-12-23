@@ -79,6 +79,48 @@ enum SnappedInkRenderer {
         return strokes
     }
 
+    // Page PDFs and annotation overlays use the editor's graphite profile.
+    // Crop in document coordinates, with one pixel of source beyond tile
+    // boundaries so filtering at a join can sample the neighboring pixels.
+    static func paintReaderDrawing(_ drawing: PKDrawing, in cg: CGContext,
+                                   clip: CGRect, scale: CGFloat) -> Bool {
+        guard scale.isFinite, scale > 0 else { return false }
+        let area = drawing.bounds.integral.intersection(clip)
+        guard !area.isEmpty, !area.isInfinite else { return true }
+        let side = 2048 / scale
+        cg.saveGState()
+        defer { cg.restoreGState() }
+        cg.interpolationQuality = .high
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            for y in stride(from: area.minY, to: area.maxY, by: side) {
+                for x in stride(from: area.minX, to: area.maxX, by: side) {
+                    autoreleasepool {
+                        let tile = CGRect(x: x, y: y, width: side, height: side).intersection(area)
+                        let crop = tile.insetBy(dx: -1 / scale, dy: -1 / scale)
+                        cg.saveGState()
+                        cg.clip(to: tile)
+                        drawing.image(from: crop, scale: scale).draw(in: crop)
+                        cg.restoreGState()
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    static func paintReaderPencil(_ path: CGPath, shape: ShapeObject, color: ColorRGBA,
+                                  in cg: CGContext) -> Bool {
+        guard shape.toolKind == .pencil, shape.dashPattern == .solid else { return false }
+        let sample = shape.snappedInk ?? ShapeObject.SnappedInk()
+        let template = InkStroke(tool: .pencil, color: color, baseWidth: shape.strokeWidth, segments: [])
+        let paths = outlineStrokes(Path(path), template: template, sample: sample)
+        guard !paths.isEmpty else { return false }
+        UIGraphicsPushContext(cg)
+        defer { UIGraphicsPopContext() }
+        return paintReaderDrawing(PKDrawing(strokes: paths), in: cg, clip: cg.boundingBoxOfClipPath,
+                                  scale: max(2, hypot(cg.ctm.a, cg.ctm.b)))
+    }
+
     static func draw(_ path: Path, shape: ShapeObject, color: ColorRGBA, zoom: CGFloat,
                      in layer: inout GraphicsContext) -> Bool {
         guard let sample = shape.snappedInk, shape.dashPattern == .solid, zoom > 0 else { return false }

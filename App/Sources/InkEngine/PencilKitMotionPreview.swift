@@ -404,7 +404,11 @@ final class PencilKitMotionPreview: UIView {
             }
             // A cut in a single stroke must not trigger page-wide refinement
             // mid-pinch. Only the isolated selection needs live mask detail.
-            let requested = layout.rasterScale(for: crop, displayScale: detail)
+            let translating = isSelection && !fits && moving && edit?.a == 1 && edit?.d == 1 &&
+                edit?.b == 0 && edit?.c == 0
+            let requested = translating
+                ? layout.translationScale(ink: inkBounds, paddedViewport: padded, displayScale: detail)
+                : layout.rasterScale(for: crop, displayScale: detail)
             guard requested.isFinite, requested > 0 else { return }
             let refine = moving ? (isSelection && edit == nil && containsCuts && requested >= resolution * 2)
                                 : requested > resolution * 1.15

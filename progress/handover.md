@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas follow-up over 1d7dcfa | PF-17 PF-20 PF-23 PF-24
+
+User reports remaining rail flicker, stale page moves until zoom/reopen and fragmented nested Pencil shapes in Reading and Presentation. No new trace establishes the precise timing of on-device flashes. No Lasso change or third-party code.
+
+* PageManagerDrawer now passes a move destination. The active pane follows that page using the reordered heights and the standard gap, keeping horizontal scroll and zoom. The earlier index-only change did not move the viewport. Skip no-op moves, avoid a redundant local index rebuild and reconcile PencilKit after configuring the page order and viewport. Shared PDF jobs previously refreshed only their initiating view. Now all waiting panes receive completion on the main queue.
+* Insert Space captures geometry and the bottom extent once, uses pane coordinates, avoids redundant ink-only preview documents and moves bounded shapes, stickers and photos using stable source geometry. Preserve live routing for attached connectors and oversize content. Pure translation of large native selections budgets sampling against the maximum crop so movement does not change resolution. Handoff between the moving selection and native tiles still requires device checks.
+* Previous reader changes handled native strokes but missed editable Pencil outlines. Reader-only solid outlines use the same profile generator as the editor and the native drawing renderer uses light traits with padded source tiles. Failed mixed batches isolate unsupported strokes. Check labels, masks, alpha, native pages and imported PDFs. Ordinary export and intentional dashes retain existing paths.
+* New Swift tests cover mixed-height destination positioning, visible native graphite and translation sampling. See incident history for both split roles and portrait, spread and Presentation retest. Roll back by reverting this local follow-up commit only.
+* Windows verification. D:/Softwares/Python/python.exe Regression/check.py passed 7 portable tests and counted 201 catalogue rows. git diff --check HEAD passed. The ast-grep Swift parser found no ERROR nodes across the 11 changed Swift files. D:/Softwares/Python/python.exe Regression/check.py --full stopped at missing swift. Rerun --full on macOS for Swift package, XcodeGen, simulator and Release checks. Device results remain open. Local commit only.
+
 ### PencilKit-Native-Canvas Build 211 follow-up over 873ccd5 | LS-01 LS-02 LS-03 LS-04 LS-08 LS-09 PF-16 PF-17 PF-20 PF-21 PF-22 PF-23 PF-24 PF-25 PF-27 PF-28 PF-29
 
 User report and screenshot reopened selection, held editing, ink rendering, page reorder and pin clipping. The report contains no per-stroke deletion record around 21:54 (16:24 UTC assuming UTC+05:30). No private files copied. The missing stroke remains unexplained.

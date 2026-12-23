@@ -604,10 +604,10 @@ extension VeritasCanvasPaneView {
     ) -> VeritasDocument {
         var doc = base
         if axis == .row, doc.layoutMode != .whiteboard, !doc.pages.isEmpty,
-           let extent = CanvasSelectionTransforms.verticalExtentBelow(lineY: linePos, in: doc) {
+           let bottom = railContentBottom {
             // Dragging past the bottom edge of the last page adds pages so the moved
             // content always lands on real paper.
-            let neededBottom = extent.maxY + delta + 8.0
+            let neededBottom = bottom + delta + 8.0
             while VeritasPageLayout.contentHeight(pages: doc.pages) < neededBottom {
                 if let preview = stagedLiveDocument, preview.id == base.id,
                    preview.pages.indices.contains(doc.pages.count) {
@@ -690,6 +690,15 @@ extension VeritasCanvasPaneView {
             insertSpaceDragStartLinePos = grabsLine ? existingLine : placedPos
             insertSpaceLinePos = insertSpaceDragStartLinePos
             insertSpaceDragBaseDocument = document
+            if axis == .row, document.layoutMode != .whiteboard {
+                railContentBottom = CanvasSelectionTransforms.verticalExtentBelow(
+                    lineY: insertSpaceDragStartLinePos ?? fingerPos, in: document)?.maxY
+            }
+            var rects = [UUID: RectD]()
+            for shape in document.shapes where !shape.isConnectorLike { rects[shape.id] = shape.rect }
+            for image in document.images { rects[image.id] = image.rect }
+            for sticker in document.stickers { rects[sticker.id] = sticker.rect }
+            railSourceRects = rects
             let moved = CanvasSelectionTransforms.atomicInsertSpaceMovedIDs(
                 in: document, axis: axis, line: insertSpaceDragStartLinePos ?? fingerPos)
             let strokes = Set(document.strokes.map(\.id))
@@ -726,13 +735,18 @@ extension VeritasCanvasPaneView {
             insertSpaceDidMutate = true
             // Non-ink elements preview into the pane-local staged document and ink offsets
             // via Metal; both commit cleanly to `document` once on release.
-            stagedLiveDocument = insertSpaceAppliedDocument(
+            let preview = insertSpaceAppliedDocument(
                 base: base,
                 axis: dragAxis,
                 linePos: startLinePos,
                 delta: delta,
                 includeStrokes: false
             )
+            if insertSpaceObjectIDs?.isEmpty != true || preview.pages.count != base.pages.count {
+                stagedLiveDocument = preview
+            } else if stagedLiveDocument != nil {
+                stagedLiveDocument = nil
+            }
             insertSpaceLiveStrokeDelta = dragAxis.translation(delta: delta)
         } else if insertSpaceDidPushUndo {
             // Dragged back to the exact origin: return to the clean pre-drag base.
@@ -808,6 +822,8 @@ extension VeritasCanvasPaneView {
         insertSpaceDragAnchorPos = nil
         insertSpaceDragStartLinePos = nil
         insertSpaceDragBaseDocument = nil
+        railContentBottom = nil
+        railSourceRects = [:]
         stagedLiveDocument = nil
         insertSpaceShiftedStrokeIDs = nil
         insertSpaceObjectIDs = nil

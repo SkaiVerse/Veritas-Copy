@@ -116,6 +116,7 @@ struct VeritasCanvasPaneView: View {
     @State var inkHistoryLink = PaneInkHistoryLink()
     @State var shapeInkRevision = UUID()
     @State var canvasStructureNonce = 0
+    @State private var drawerIndexedOrder: [UUID]?
     @State var commandBusRegistrationID = UUID()
     @State var containerSize: CGSize = CGSize(width: 768, height: 768)
 
@@ -408,6 +409,10 @@ struct VeritasCanvasPaneView: View {
     @State var insertSpaceDragAxis: InsertSpaceAxis?
     /// Document captured before the drag so each frame recomputes from a clean base
     /// (no accumulated translation drift) and cancellation can roll back exactly.
+    // Capture the source layout once. During rail motion only the destination
+    // changes, so the same local object render can follow the rail.
+    @State var railSourceRects: [UUID: RectD] = [:]
+    @State var railContentBottom: Double?
     @State var insertSpaceDragBaseDocument: VeritasDocument?
     @State var insertSpaceIsDragging = false
     @State var insertSpaceDidPushUndo = false
@@ -1209,12 +1214,14 @@ struct VeritasCanvasPaneView: View {
                 }
             }
             .onChange(of: document.pages) { previous, latestPages in
-                if previous.count == latestPages.count, previous.map(\.id) != latestPages.map(\.id) {
-                    // Reconcile sibling panes and history restores from the published order.
+                let order = latestPages.map(\.id)
+                if previous.count == latestPages.count, previous.map(\.id) != order,
+                   drawerIndexedOrder != order {
+                    // Sibling panes and history restores do not receive the drawer callback.
                     spatialIndex.rebuild(from: document.strokes)
                     canvasStructureNonce += 1
-                    inkHistoryLink.canvas?.refreshNativeHistory()
                 }
+                if drawerIndexedOrder != nil { drawerIndexedOrder = nil }
                 guard !committedWhiteboardPDFOverrides.isEmpty else { return }
                 let byID = Dictionary(latestPages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 for (id, ov) in committedWhiteboardPDFOverrides {
@@ -1598,7 +1605,7 @@ struct VeritasCanvasPaneView: View {
                         onPagesRemovedFrom: { fromIdx in
                             ocrIndexer.removeNotePagesFrom(noteID: document.id, startingAt: fromIdx)
                         },
-                        onStructureChanged: { document in
+                        onStructureChanged: { document, movedIndex in
                             stagedLiveDocument = nil
                             highlightedHitRect = nil
                             if let id = selectedImageID, !document.images.contains(where: { $0.id == id }) {
@@ -1632,7 +1639,16 @@ struct VeritasCanvasPaneView: View {
                             committedLassoBoundsOverride = nil
                             recomputeLassoSelectionBounds(in: document)
                             canvasStructureNonce += 1
-                            inkHistoryLink.canvas?.refreshNativeHistory()
+                            if let index = movedIndex,
+                               let offset = PageManagerDrawer.destinationOffset(
+                                   pages: document.pages, index: index, zoom: Double(viewport.zoom),
+                                   height: Double(containerSize.height)) {
+                                drawerIndexedOrder = document.pages.map(\.id)
+                                viewport.offset.y = CGFloat(offset)
+                                viewportSyncTick &+= 1
+                            } else {
+                                inkHistoryLink.canvas?.refreshNativeHistory()
+                            }
                             refreshBacklinks()
                             ocrIndexer.syncImagesImmediately(document: document)
                         },
@@ -2687,10 +2703,12 @@ struct VeritasCanvasPaneView: View {
             vertical: isColumn
         ))
         .gesture(
-            DragGesture(minimumDistance: 0)
+            DragGesture(minimumDistance: 0, coordinateSpace: .named(paneRole.coordinateSpaceName))
                 .updating($insertSpaceGestureActive) { _, state, _ in state = true }
                 .onChanged { value in
-                    handleInsertSpaceDragChanged(value)
+                    var tx = Transaction(animation: nil)
+                    tx.disablesAnimations = true
+                    withTransaction(tx) { handleInsertSpaceDragChanged(value) }
                 }
                 .onEnded { _ in
                     handleInsertSpaceDragEnded()
@@ -2842,11 +2860,11 @@ struct VeritasCanvasPaneView: View {
         viewport: CanvasViewportTransform, size: CGSize?, transform: CGAffineTransform
     ) {
         let live = liveShapeTransform.flatMap { $0.id == shape.id ? $0 : nil }
-        let base = shape.rect
+        let base = railSourceRects[shape.id] ?? shape.rect
         guard !shape.isConnectorLike, base.width > 0, base.height > 0 else {
             return (live, viewport, nil, .identity)
         }
-        let target = live?.rect ?? base
+        let target = live?.rect ?? shape.rect
         let angle = live?.rotation ?? shape.rotation
         return itemPresentation(id: shape.id, base: base, target: target, angle: angle,
                                 strokeWidth: shape.strokeWidth, fallback: live)
@@ -2964,7 +2982,7 @@ struct VeritasCanvasPaneView: View {
                     && lassoCommittedShapeOverrides[sh.id] == nil && lassoShiftedShapes.contains(sh.id) && !sh.isLocked
                 let gpuDelta = isPureLassoMove ? activeElementDelta : Vec2.zero
                 PaperCanvasUnderlayView(
-                    document: renderDoc,
+                    document: presentation.size == nil ? renderDoc : (insertSpaceDragBaseDocument ?? renderDoc),
                     palette: palette,
                     viewport: presentation.viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
@@ -3011,7 +3029,7 @@ struct VeritasCanvasPaneView: View {
                     return .zero
                 }()
                 let original = (lassoResizeSnapshot ?? lassoRotateSnapshot)?.images.first { $0.id == img.id }
-                let presentation = assetPresentation(id: img.id, original: original?.rect,
+                let presentation = assetPresentation(id: img.id, original: railSourceRects[img.id] ?? original?.rect,
                     target: img.rect, angle: img.rotation,
                     live: (!isPureLiveMove && liveImageTransform?.id == img.id) ? liveImageTransform : nil)
                 PaperCanvasUnderlayView(
@@ -3058,7 +3076,7 @@ struct VeritasCanvasPaneView: View {
                     return .zero
                 }()
                 let original = (lassoResizeSnapshot ?? lassoRotateSnapshot)?.stickers.first { $0.id == st.id }
-                let presentation = assetPresentation(id: st.id, original: original?.rect,
+                let presentation = assetPresentation(id: st.id, original: railSourceRects[st.id] ?? original?.rect,
                     target: st.rect, angle: st.rotation,
                     live: (!isPureLiveMove && liveStickerTransform?.id == st.id) ? liveStickerTransform : nil)
                 PaperCanvasUnderlayView(
@@ -3171,7 +3189,7 @@ struct VeritasCanvasPaneView: View {
                     && lassoCommittedShapeOverrides[sh.id] == nil && lassoShiftedShapes.contains(sh.id) && !sh.isLocked
                 let gpuDelta = isPureLassoMove ? activeElementDelta : Vec2.zero
                 PaperCanvasUnderlayView(
-                    document: renderDoc,
+                    document: presentation.size == nil ? renderDoc : (insertSpaceDragBaseDocument ?? renderDoc),
                     palette: palette,
                     viewport: presentation.viewport,
                     contentMatchesTheme: settings.contentMatchesTheme,
@@ -3218,7 +3236,7 @@ struct VeritasCanvasPaneView: View {
                     return .zero
                 }()
                 let original = (lassoResizeSnapshot ?? lassoRotateSnapshot)?.images.first { $0.id == img.id }
-                let presentation = assetPresentation(id: img.id, original: original?.rect,
+                let presentation = assetPresentation(id: img.id, original: railSourceRects[img.id] ?? original?.rect,
                     target: img.rect, angle: img.rotation,
                     live: (!isPureLiveMove && liveImageTransform?.id == img.id) ? liveImageTransform : nil)
                 PaperCanvasUnderlayView(
@@ -3265,7 +3283,7 @@ struct VeritasCanvasPaneView: View {
                     return .zero
                 }()
                 let original = (lassoResizeSnapshot ?? lassoRotateSnapshot)?.stickers.first { $0.id == st.id }
-                let presentation = assetPresentation(id: st.id, original: original?.rect,
+                let presentation = assetPresentation(id: st.id, original: railSourceRects[st.id] ?? original?.rect,
                     target: st.rect, angle: st.rotation,
                     live: (!isPureLiveMove && liveStickerTransform?.id == st.id) ? liveStickerTransform : nil)
                 PaperCanvasUnderlayView(

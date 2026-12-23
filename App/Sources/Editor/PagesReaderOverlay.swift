@@ -116,20 +116,8 @@ private enum PagesReaderPDFCache {
             paths.append(path)
         }
         guard !paths.isEmpty else { return true }
-        let drawing = PKDrawing(strokes: paths)
-        let area = drawing.bounds.integral.intersection(clip)
-        guard !area.isEmpty, scale.isFinite, scale > 0 else { return true }
-        // Bound peak raster memory even for oversize native sheets.
-        let side = 2048 / scale
-        for y in stride(from: area.minY, to: area.maxY, by: side) {
-            for x in stride(from: area.minX, to: area.maxX, by: side) {
-                autoreleasepool {
-                    let tile = CGRect(x: x, y: y, width: side, height: side).intersection(area)
-                    drawing.image(from: tile, scale: scale).draw(in: tile)
-                }
-            }
-        }
-        return true
+        return SnappedInkRenderer.paintReaderDrawing(PKDrawing(strokes: paths), in: cg,
+                                                        clip: clip, scale: scale)
     }
 
     @MainActor

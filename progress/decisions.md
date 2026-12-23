@@ -1,5 +1,7 @@
 # Veritas decisions
 
+On drawer moves follow the first moved page at the current zoom. Keep the original PDF export rendering separate from the native reader. Preserve stroke identity, masks, object ownership and the fixed page gap.
+
 Build 211. An intact held line or arrow stays ink on selection. Dragging a connector grip or body promotes it to an editable connector in the same undo step. Mixed selections keep group bounds. Keep the normal PDF export path separate from reader rendering.
 
 Build 210 correction. Pins are fixed page landmarks. Double-tap opens settings. Preserve the confirmed outline during Chain and text promotion. Keep native Hold to Snap and editable Veritas shapes side by side. Standalone Cloud and Speech Bubble are Veritas presets.

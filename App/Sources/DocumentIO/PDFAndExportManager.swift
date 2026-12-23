@@ -1318,6 +1318,7 @@ public enum PDFAndExportManager {
                 drawShape(
                     shape,
                     yShift: yShift,
+                    reading: readerInk != nil,
                     invertColor: pageResolvesTheme,
                     preserveLightOnNativeDark: document.paperColor.isDarkPaper,
                     in: cg
@@ -1347,7 +1348,13 @@ public enum PDFAndExportManager {
                 }
                 func flushReaderInk() {
                     guard !pending.isEmpty else { return }
-                    if readerInk?(pending, yShift, pageResolvesTheme) != true {
+                    if let readerInk, !readerInk(pending, yShift, pageResolvesTheme) {
+                        // A single unsupported payload must not downgrade every
+                        // other native Pencil stroke in the same z-order run.
+                        for stroke in pending {
+                            if !readerInk([stroke], yShift, pageResolvesTheme) { drawVector(stroke) }
+                        }
+                    } else if readerInk == nil {
                         pending.forEach(drawVector)
                     }
                     pending.removeAll(keepingCapacity: true)
@@ -2811,7 +2818,7 @@ public enum PDFAndExportManager {
         cg.restoreGState()
     }
 
-    private static func drawShape(_ shape: ShapeObject, yShift: Double, invertColor: Bool, preserveLightOnNativeDark: Bool = false, in cg: CGContext) {
+    private static func drawShape(_ shape: ShapeObject, yShift: Double, reading: Bool = false, invertColor: Bool, preserveLightOnNativeDark: Bool = false, in cg: CGContext) {
         let r = CGRect(x: shape.rect.x, y: shape.rect.y + yShift, width: shape.rect.width, height: shape.rect.height)
         cg.saveGState()
 
@@ -2976,7 +2983,6 @@ public enum PDFAndExportManager {
             cg.fillPath(using: .evenOdd)
         }
         if shape.strokeWidth > 0 {
-            cg.addPath(path)
             var drawCol = (shape.toolKind == .highlighter || shape.strokeColor.a < 0.99)
                 ? ColorRGBA(r: shape.strokeColor.r, g: shape.strokeColor.g, b: shape.strokeColor.b, a: 1.0)
                 : shape.strokeColor
@@ -2987,22 +2993,25 @@ public enum PDFAndExportManager {
                     authoredPaperDark: shape.authoredPaperDark
                 )
             }
-            if shape.toolKind == .pencil {
-                let tile = PaperCanvasUnderlayView.makePencilTileImage(baseColor: drawCol)
-                cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
-            } else {
-                cg.setStrokeColor(UIColor(rgba: drawCol).cgColor)
+            if !reading || !SnappedInkRenderer.paintReaderPencil(path, shape: shape, color: drawCol, in: cg) {
+                cg.addPath(path)
+                if shape.toolKind == .pencil {
+                    let tile = PaperCanvasUnderlayView.makePencilTileImage(baseColor: drawCol)
+                    cg.setStrokeColor(UIColor(patternImage: tile).cgColor)
+                } else {
+                    cg.setStrokeColor(UIColor(rgba: drawCol).cgColor)
+                }
+                let sw = CGFloat(shape.arrowOutlineWidth)
+                cg.setLineWidth(sw)
+                cg.setLineCap(.round)
+                cg.setLineJoin(.round)
+                if shape.dashPattern == .dashed {
+                    cg.setLineDash(phase: 0, lengths: [max(sw * 2.6, 5.2), max(sw * 2.2, 5.0)])
+                } else if shape.dashPattern == .dotted {
+                    cg.setLineDash(phase: 0, lengths: [0.001, max(sw * 2.6, 5.5)])
+                }
+                cg.strokePath()
             }
-            let sw = CGFloat(shape.arrowOutlineWidth)
-            cg.setLineWidth(sw)
-            cg.setLineCap(.round)
-            cg.setLineJoin(.round)
-            if shape.dashPattern == .dashed {
-                cg.setLineDash(phase: 0, lengths: [max(sw * 2.6, 5.2), max(sw * 2.2, 5.0)])
-            } else if shape.dashPattern == .dotted {
-                cg.setLineDash(phase: 0, lengths: [0.001, max(sw * 2.6, 5.5)])
-            }
-            cg.strokePath()
         }
 
         if let label = shape.labelText, !label.isEmpty {

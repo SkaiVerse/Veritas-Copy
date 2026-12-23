@@ -32,7 +32,7 @@ public struct PageManagerDrawer: View {
     /// Called after any structural edit (reorder/delete/clear/paste) so the host
     /// can rebuild its stroke spatial index. Without this the canvas keeps
     /// rendering ink from stale index copies at pre-edit positions.
-    public let onStructureChanged: ((VeritasDocument) -> Void)?
+    public let onStructureChanged: ((VeritasDocument, Int?) -> Void)?
     public let backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]]
     public let onJumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)?
     public let onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)?
@@ -128,7 +128,7 @@ public struct PageManagerDrawer: View {
         onSaveDocument: ((VeritasDocument) -> Void)? = nil,
         onPushUndo: (() -> Void)? = nil,
         onPagesRemovedFrom: ((Int) -> Void)? = nil,
-        onStructureChanged: ((VeritasDocument) -> Void)? = nil,
+        onStructureChanged: ((VeritasDocument, Int?) -> Void)? = nil,
         backlinksByPage: [Int: [VeritasLibraryStore.VeritasBacklinkReference]] = [:],
         onJumpToBacklink: ((VeritasLibraryStore.VeritasBacklinkReference) -> Void)? = nil,
         onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil,
@@ -1081,7 +1081,7 @@ public struct PageManagerDrawer: View {
         onSaveDocument?(document)
         // Structural edits invalidate the host's stroke spatial index; let it
         // rebuild so the canvas never paints ink at pre-edit positions.
-        onStructureChanged?(document)
+        onStructureChanged?(document, nil)
     }
 
     private func sharedPDFPageCount(_ page: VeritasPage) -> Int {
@@ -2228,6 +2228,13 @@ public struct PageManagerDrawer: View {
         }
     }
 
+    static func destinationOffset(pages: [VeritasPage], index: Int, zoom: Double, height: Double) -> Double? {
+        guard pages.indices.contains(index), zoom > 0, height > 0 else { return nil }
+        let top = pages.prefix(index).reduce(0.0) { $0 + $1.height + VeritasPageLayout.gap }
+        return VeritasPageLayout.clampedVerticalOffset(76 - top * zoom,
+            contentHeight: VeritasPageLayout.contentHeight(pages: pages), zoom: zoom, viewportHeight: height)
+    }
+
     private func performMovePages(from: IndexSet, to: Int, expandSharedPDF: Bool) {
         var doc = document
         let pages = doc.pages
@@ -2239,13 +2246,14 @@ public struct PageManagerDrawer: View {
                 return names.contains(name)
             }
         }
-        guard !movingIndices.isEmpty else { return }
+        guard !movingIndices.isEmpty, movingIndices.allSatisfy({ pages.indices.contains($0) }) else { return }
         let movingSet = Set(movingIndices)
         let moving = movingIndices.map { pages[$0] }
         var remaining = pages.enumerated().filter { !movingSet.contains($0.offset) }.map { $0.element }
         let removedBefore = movingIndices.filter { $0 < to }.count
         let insertion = max(0, min(remaining.count, to - removedBefore))
         remaining.insert(contentsOf: moving, at: insertion)
+        guard remaining.map(\.id) != pages.map(\.id) else { return }
 
         let oldOffsets = computePageYOffsets()
         var newOffsets: [Int: Double] = [:]
@@ -2273,9 +2281,10 @@ public struct PageManagerDrawer: View {
         tx.disablesAnimations = true
         withTransaction(tx) {
             document = doc
-            currentPageIndex = doc.pages.firstIndex(where: { movingIDs.contains($0.id) }) ?? currentPageIndex
+            let destination = doc.pages.firstIndex(where: { movingIDs.contains($0.id) }) ?? currentPageIndex
+            currentPageIndex = destination
             onPagesRemovedFrom?(earliestAffectedIdx)
-            onStructureChanged?(doc)
+            onStructureChanged?(doc, destination)
             onSaveDocument?(doc)
         }
     }
