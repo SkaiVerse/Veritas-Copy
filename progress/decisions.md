@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 2 supersedes the snapshot-only scope. Keep the selection summary. Evaluate explicit formulas only, using bounded local expressions, Double arithmetic and 15 significant digits for display. Directions exclude the origin. Veritas uses floor for INT and returns a value error for MODE without repeats. These are product choices, not verified device parity.
+
 The Craft branch starts with bounded size shortcuts and shared table actions. Calculations are read-only snapshots. Preserve literal cell text including leading equals signs. Keeping the first row fixed is a per-sort choice. Directional calculations include every cell to that edge except the origin.
 
 On drawer moves follow the first moved page at the current zoom. Keep the original PDF export rendering separate from the native reader. Preserve stroke identity, masks, object ownership and the fixed page gap.

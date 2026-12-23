@@ -1,5 +1,7 @@
 # Veritas team activity
 
+codex/craft-tables over 1a010c3. Phase 2A covers DocumentModel, table tests and the regression harness. Coordinate updates to the two table editors and export paths in 2B–2C.
+
 Local codex/craft-tables integration of native canvas through e1c5b91 with Craft 85c3814. Verify PF-17 and TB-01 through TB-04 together.
 
 Local codex/craft-tables from PencilKit-Native-Canvas bf08b05 touches text and canvas table controls, DocumentModel and catalogue counts. Coordinate changes to shared editors before merging. No native ink or page move work included.

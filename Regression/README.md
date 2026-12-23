@@ -14,6 +14,8 @@ On macOS with Xcode 16+ selected, XcodeGen, and an installed iPad simulator for 
 
 In CI inspect Swift package counts and the simulator result bundle under build/artifacts. Open the .xcresult in Xcode. Save the attachments from CanvasRenderingTests. GitHub and CircleCI publish results from their build jobs. On failure inspect logs even if a bundle was never created. Record exact job and revision. A missing simulator or skipped suite is a blocker, never a successful verification.
 
+With Swift 5.9+ on Linux or macOS run `python3 Regression/table_tests.py` for a temporary SwiftPM target using the original Foundation table sources and table XTests. This supplements the complete Apple suite.
+
 ### What is actually exercised
 
 | Suite | Coverage and boundaries |

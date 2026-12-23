@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 2A over 1a010c3 | TB-05 TB-06
+
+Approved sequence 2A engine, 2B shared editor, 2C structural edits and output. Retain TB-01 through TB-04, EL-08, UN-07/08/09/12, BK-05, PF-17 and PF-23. Existing late writes, narrow menus, XLSX caching and fractional zoom remain verification risks. Keep cell IDs and literal input, existing undo, geometry, anchors, wrapping and native ink. No replacement of the writing surface. Roll back in reverse milestone order with git revert. Preserve a current backup first as older writers may drop formula intent.
+Implemented explicit source intent, address indexing, bounded parser, dependency invalidation, iterative evaluation and error propagation. No editor activation in 2A.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Linux Swift 6.1.2 | TB-01 through TB-06 | python3 Regression/check.py and python3 Regression/table_tests.py | Passed | 7 portable and 10 model XTests including legacy JSON, tracker, cycle recovery and deep chain. 210 cases inventoried. |
+| Linux full package | TB-05 | swift test --scratch-path /workspace/package-build --package-path Packages/VeritasKit -j 4 | Failed | Missing CryptoKit on Linux |
+| Apple | TB-05 TB-06 PF-17 | python3 Regression/check.py --full and iPad | Unverified | XcodeGen missing. Rerun on Mac and iPad after integration. |
+
 ### codex/craft-tables merge of e1c5b91 into 85c3814 | PF-17 TB-01 TB-02 TB-03 TB-04
 
 Only shared documentation conflicted. Retained both histories and the current page reorder description. No manual source edits. Rollback on Craft only with git revert -m 1 of this merge if needed.

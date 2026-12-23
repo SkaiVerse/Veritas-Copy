@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 2A adds [TableFormula](../Packages/VeritasKit/Sources/DocumentModel/TableFormula.swift) and [TableCalculation](../Packages/VeritasKit/Sources/DocumentModel/TableCalculation.swift). Cell text remains source. Optional isFormula enables evaluation. Derived snapshots stay outside document history.
+
 Table selection commands live in [TableSelectionMenu](../App/Sources/Tools/TableSelectionMenu.swift) for both TextDocumentEditorView and VeritasTableOverlayLayer. [TableOperations](../Packages/VeritasKit/Sources/DocumentModel/TableOperations.swift) holds transient calculations and coordinate edits. There is no new stored format.
 
 For page moves the drawer supplies the destination with the reordered snapshot. After rebuilding the spatial index the drawer pane and observing panes call InkCanvasView.applyPageReorder with the new pages and their own viewport. NativeNoteCanvas refreshes its visible window on the existing surface. PDF background jobs notify all requesting panes. Insert Space captures source rectangles. The reader uses SnappedInkRenderer for solid editable graphite outlines.

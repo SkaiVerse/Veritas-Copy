@@ -1842,6 +1842,8 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     public var row: Int
     public var col: Int
     public var text: String
+    /// Only explicit formula edits enable evaluation. Old and pasted text stays inert.
+    public var isFormula: Bool?
     public var fillColor: ColorRGBA?
     public var textColor: ColorRGBA?
     public var fontSize: Double
@@ -1880,7 +1882,7 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, row, col, text, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
+        case id, row, col, text, isFormula, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
     }
 
     public init(from decoder: Decoder) throws {
@@ -1889,6 +1891,7 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
         row = try c.decodeIfPresent(Int.self, forKey: .row) ?? 0
         col = try c.decodeIfPresent(Int.self, forKey: .col) ?? 0
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        isFormula = try c.decodeIfPresent(Bool.self, forKey: .isFormula)
         fillColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .fillColor)
         textColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .textColor)
         fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 15.0

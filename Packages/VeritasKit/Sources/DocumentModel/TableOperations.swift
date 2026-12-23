@@ -143,6 +143,7 @@ public extension VeritasTableObject {
             let cell = cells[i]
             guard selected(cell.row, cell.col) else { continue }
             cells[i] = VeritasTableCell(id: cell.id, row: cell.row, col: cell.col, text: cell.text)
+            cells[i].isFormula = cell.isFormula
         }
     }
 }

@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The user approved Phase 2A–2C on codex/craft-tables. Commit each milestone locally. No push. Keep all supported note types, Veritas styling, legacy literals, PencilKit and existing history, backup and output behavior.
+
 After the [Craft review](craft-text-tables-review.md) the user authorized a separate branch from PencilKit-Native-Canvas for high-confidence features. Initial scope is quick table sizing, stable sorting, moves, formatting reset and copyable selection calculations. Full spreadsheet formulas and Collections remain future work.
 
 Build 213 follow-up limited to PF-17. Drawer order is correct. Canvas ink can stay put or disappear until navigation or reopen. Leave other tools alone.

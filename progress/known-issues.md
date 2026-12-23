@@ -1,5 +1,7 @@
 # Veritas known issues
 
+TB-05 through TB-09 require Apple and device tests. Keep legacy and pasted expressions inert. Preserve source when displaying, searching and exporting results. Older app versions can discard optional formula intent on resave.
+
 TB-01 through TB-04 await Apple build and device evidence. Check late editor writes after sorting and narrow-pane menus. The existing [XLSX formula fidelity risk](craft-text-tables-review.md) remains open. No workbook parser change in this pass.
 
 PF-17 simulator on 0234e43 moved ink by the correct page distance but failed the absolute position check by 0.1 pt at 15% zoom. Corrected test pending Apple rerun. Device issue remains open.
