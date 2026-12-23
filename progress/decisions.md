@@ -1,0 +1,18 @@
+# Veritas decisions
+
+Use these constraints to review proposed changes. See [chat history](chat-history.md) for how requests evolved and [handover](handover.md) for implementation evidence. Preserve the old entry and record the reason when a newer user decision supersedes it.
+
+## Writing and editing
+
+- **PencilKit appearance.** Preserve Apple ink while writing and after lift. Keep Pen, Monoline and Fountain separate, alongside Pencil and Highlighter. The later request removed duplicate Calligraphy. Keep native defaults and use PencilKit-rendered input for deliberate custom responses. No silent Classic fallback. See the [ProDrafts review](prodrafts-ink-review.md) for evidence limits. Do not claim private behavior or constants are verified without direct evidence.
+- **Controls.** Keep numeric values, tenths for width, full pressure at 100% and no extra pressure boost. Stabilization should affect the live path. Avoid rewriting finished strokes solely to simulate a setting.
+- **Guides and snapping.** Preserve the Veritas ruler controls and units. Show the snapped shape during hold. The later Pencil-specific request prioritizes visible pressure-dependent opacity, grain and thickness over a uniform preset. Preserve angles and nib properties. The unsuccessful recognition-only experiment was rolled back. Check the current implementation before planning a replacement.
+- **Erasing.** Preserve tilt, one accurate cursor and live deletion feedback. A partial erase leaves independently editable visible fragments, without chain behavior. Neither refresh nor delayed callbacks may resurrect erased ink. Explicit undo can restore it.
+- **Selection.** Apply the same grip behavior on creation and reselection where applicable. Empty note space and erased gaps do not select. A PDF content excerpt retains its traced crop and edit bounds. Preserve single-tap shape text entry and dragging from inside a selection.
+- **Connections and media.** Only an endpoint dragged onto an edge attaches. Preserve arbitrary edge position and chain ink appearance. Locked media stays outside selection and transforms. A single lock tap hints and a double tap unlocks.
+
+## Safety and verification
+
+Keep offline storage and old documents readable even though the original tester planned a fresh start. Never restore test backups into a production library. Respect split-pane coordinates, dark-paper handling and undo order. Keep native archives through save and export.
+
+Reject changes that hide flicker using delays, opacity, duplicate ink or relaxed assertions. Compare model, cached raster and displayed pixels separately. Record failed attempts in [known issues](known-issues.md) and use the [test catalogue](regression-tests.md) for exact acceptance criteria.

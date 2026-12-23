@@ -1,0 +1,24 @@
+# Veritas known issues
+
+This is a triage list. The [catalogue](regression-tests.md) defines acceptance and the [handover](handover.md) holds detailed attempts. A historical report is not proof that the current branch still fails. Record the exact tested SHA, environment, evidence and remaining risk when changing a status.
+
+## First priority — stationary ink
+
+**FL-14, FL-16, ER-08, UN-03. Last observed failure at 79f254d. Candidate be3474e needs verification.**
+
+[CircleCI job 195](https://app.circleci.com/pipelines/gh/SkaiVerse/Veritas-Copy/195/workflows/dda6edcb-3b02-4aab-bd0d-4eaf52d840c7/jobs/195/parallel-runs/0/steps/0-106) showed six differences in one test. The cached alpha, changed region and deletion probes passed. Display alpha changed from 130 to 132 at steps 1–4 and to 139 at steps 5–6. Stored identity, crop growth, point alignment and filtering alone did not resolve display instability.
+
+The candidate uses fixed 256-pixel display cells and clears stale damage on raster refresh. Check the newest build for its actual SHA before editing again. Inspect [CanvasRenderingTests](../Regression/iOS/CanvasRenderingTests.swift), especially `testEraseAndHistoryKeepStationaryGrid`. Preserve exact comparisons, replacement and empty-drawing checks. On iPad examine fractional zoom seams, dense-note memory, eraser switching, pan, undo, guides and selection resize in each pane. Distinguish older notes from new ones.
+
+## Reports to verify when touching these areas
+
+| Cases | Last concern | Evidence needed |
+|---|---|---|
+| CH-01–CH-05, CH-13, LS-02, LS-10 | Fragments changed style or blurred, gaps selected deleted ink, reselection flickered | Cut an outline twice, select each piece, shrink one axis, rotate, reopen and compare untouched ink and gaps |
+| SH-01, SH-13, SH-14, GU-01, GU-02 | Snap and guides lost Pencil grain or width | Compare held, lifted and reopened marks at matching width, pressure and angle |
+| AR-01–AR-09 | Ghost eraser or Arch at a stale position | Test hover, pause, squeeze, tool changes and pane switching with a supported Pencil |
+| CH-08, EL-11 | Distant endpoint attraction and locked-object interaction | Exercise rotated edges, groups, undo, reopen and both split panes |
+| BK-01–BK-07 | Files picker stayed open on folder selection despite successful portable restore | Repeat on a clean disposable installation with real local and cloud providers |
+| PF-12 | Subject color change crashed once and worked after restart | User asked to defer changes. If repeated, collect matching crash report and reproduction steps privately |
+
+Close issues only against the requested behavior. Preserve failed approaches and link the successful build or device report. Do not mark an unrun case passed.

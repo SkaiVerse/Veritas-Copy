@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · PF-13 shared project context
+
+Base be3474e matched GitHub before editing. Read [project context](project-context.md), [decisions](decisions.md), [known issues](known-issues.md), [team activity](team-activity.md) and [chat history](chat-history.md). The history is a curated summary of available conversation context. No private files or raw logs were copied. The root instructions now require all five and resolve the outdated branch reference. PF-13 checks availability and links in both local and CI runs. It cannot certify comprehension.
+
+No application change. The next technical task is still to verify be3474e or its descendant against FL-14 and FL-16. See the next entry for the display-cell change. No new device result is implied by this update.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, instructions and portable gate | PF-13 | D:/Softwares/Python/python.exe Regression/check.py, git diff --cached --check, local Markdown path validation | Passed | Seven portable tests and 185 registered cases. Temporary fixtures cover missing links, absent files and whitespace-only briefs. |
+| Apple suites | PF-13 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Swift and Xcode unavailable here. No iPad behavior changed by the documentation or Python check. |
+
+Rollback by reverting this documentation and check commit together. Keep the preceding rendering change independent. The user authorized pushing this task to Pencil-Kit-switch.
+
 ### Pencil-Kit-switch · FL-14 and FL-16 isolate presentation from raster growth
 
 Clean base 79f254de9d67b24d3a021c8d4649fa0d35850d3e. Verified the full SHA in CircleCI pipeline 195. [Simulator job](https://app.circleci.com/pipelines/gh/SkaiVerse/Veritas-Copy/195/workflows/dda6edcb-3b02-4aab-bd0d-4eaf52d840c7/jobs/195/parallel-runs/0/steps/0-106) failed at CanvasRenderingTests.swift line 377 only. The source alpha probe, localized damage and deletion probes passed. Layer output at index 40 changed from 130 to 132 in steps 1–4 (40 samples, region 10/30/165/69), then 139 in 5–6 (80 samples, region 0/5/175/94). Density stayed 4. Earlier alignment, integer copies and changing the minification filter did not prevent display resampling when the image frame changed.

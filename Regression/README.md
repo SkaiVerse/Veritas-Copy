@@ -4,6 +4,8 @@ Begin with [AGENTS.md](../AGENTS.md), the [permanent cases](../progress/regressi
 
 ## Level 1 — every code change
 
+Read all five briefs in the [required reading list](../AGENTS.md) before planning changes. PF-13 checks that every brief is present, nonempty and linked from the root instructions. A passing check does not establish that a contributor reviewed the briefs or that their contents are current.
+
 Include progress/handover.md in each code commit. Under the newest `###` heading include full IDs (for example LS-10) and evidence. The CI gate checks for the changed handover and a registered ID whenever App, Packages, Regression code or project.yml changes. GitHub compares the push or PR base and CircleCI uses a previous build SHA when available, otherwise the parent commit. This detects omissions, not the accuracy of the report. Use a full checkout. For unrelated new features add appropriate cases before editing.
 
 From the repo root run `python3 Regression/check.py`. On this Windows workstation use `& D:/Softwares/Python/python.exe Regression/check.py`. Python 3.9+ needs no dependencies. The command checks case IDs, test inventory, CI ordering, runner failure cases, diff whitespace and local handover presence. Inspect untracked files and the final diff. It cannot establish app correctness.

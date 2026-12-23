@@ -1,0 +1,26 @@
+# Veritas project context
+
+Veritas is an offline-first iPadOS 17+ notebook and document reader. A user should be able to annotate a PDF, write on a page or infinite board, organize material in a library, and restore it on another installation. Handwriting should keep its appearance through lift, edits, navigation, export and reload.
+
+Start with [agent instructions](../AGENTS.md). Check [team activity](team-activity.md) for the integration point, [known issues](known-issues.md) for open verification, [decisions](decisions.md) for constraints and [chat history](chat-history.md) for intent. The [handover](handover.md) is the detailed engineering record.
+
+## Follow an edit through the app
+
+| Area | Start here | Check downstream |
+|---|---|---|
+| Library and launch | VeritasApp, LibraryRootView, SettingsSheetView | Library index, thumbnails, tags, OCR, subjects and recovery on startup |
+| Editor | NoteEditorView, SplitPaneCommandBus, VeritasCanvasPaneView and VeritasCanvasPaneActions | Focused pane, toolbar, Arch, document coordinates and undo snapshots |
+| Ink | [Writing surface](../App/Sources/InkEngine/PencilKitWritingSurface.swift), [stroke bridge](../App/Sources/InkEngine/PencilKitStrokeBridge.swift) | Input tool, native archive, masks, transform, appearance and stroke ID |
+| Presentation | [Display entries](../App/Sources/InkEngine/PencilKitDisplay.swift), [motion preview](../App/Sources/InkEngine/PencilKitMotionPreview.swift), [layout](../Packages/VeritasKit/Sources/InkEngineMath/NativeInkPreviewLayout.swift) | Separate document pixels, selected ink, live input and native tile handoff. Never persist a preview as the document |
+| Objects and guides | CanvasSelectionTransforms, ShapeEraseSplitter, PaperCanvasUnderlayView | Hit testing, partial erase, connectors, text, locks, gesture cancellation and transforms |
+| Documents and assets | VeritasDocument, VeritasLibraryStore, FilesFolderBackupManager | Backward-compatible decoding, asset references, portable backup, folder restore and search |
+| Reading and export | PagesReaderOverlay, TextDocumentEditorView, PDFAndExportManager | Rotated PDF coordinates, both reading orientations, image memory and text history |
+
+The app lives in `App/`. Shared Swift modules and package tests live in `Packages/VeritasKit/`. Keep FileParsers independent of UIKit. XcodeGen uses [project.yml](../project.yml). Pages and Single Page use a 16-point gap. Whiteboard is unbounded. Text Document has its own editing and undo timeline.
+
+## Starting in a fresh checkout
+
+1. Confirm the task branch, base SHA, local changes and available tools. A cloud checkout cannot rely on another user's Downloads folder or unpushed commits.
+2. Trace the requested interaction from input to model, display, history and persistence. Identify applicable [regression cases](regression-tests.md) before editing.
+3. Follow the [execution guide](../Regression/README.md). Run `python3 Regression/check.py` at the repository root. Use `--full` on a Mac with Swift, XcodeGen, Xcode and an iPad simulator. Record any missing tools explicitly.
+4. Verify CI against the exact SHA. The [CircleCI workflow](../.circleci/config.yml) and [GitHub workflow](../.github/workflows/build-ipa.yml) gate packaging. A successful simulator run cannot establish on-device flicker, hover or Pencil feel.

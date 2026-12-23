@@ -1,0 +1,17 @@
+# Veritas conversation history
+
+This is a consolidated account of the project conversation available at the handoff. It preserves decisions, corrections and reported symptoms. It excludes the raw transcript, private attachments and machine-specific logs. Follow [decisions](decisions.md) for current constraints, [team activity](team-activity.md) for coordination and [handover](handover.md) for patch details.
+
+## How the work evolved
+
+1. **Files restore.** On a fresh install, tapping Open inside a selected folder could leave Files open for both changing folders and restoring from the cloud. Portable backup export and restore worked for the tester. A local folder connection appeared to work but restoration of missing or newer files was uncertain. Keep the two restore paths separate in testing.
+2. **PencilKit migration.** The original complaint concerned writing feel. The user approved implementation on `Pencil-Kit-switch` and asked to preserve lasso, text, shapes, ruler and other tools. Native-looking strokes changing after lift, floating ink, stale eraser callbacks and duplicate hover icons became the main regressions.
+3. **Brush controls.** The request evolved from pen-only work to all writing tools and eraser. Pen, Monoline and Fountain needed separate icons. An optional custom input route using PencilKit-rendered points was accepted for live adjustments. The tester preferred the later ProDrafts-style controls. See the [ink investigation](prodrafts-ink-review.md) for the limits of available evidence.
+4. **Geometry.** The user wanted natural Pencil texture on held shapes, compass arcs and ruler lines while retaining Veritas units and controls. Later feedback prioritized visible Pencil thickness and opacity including pressure. Keep chain creation and elbow arrows visually consistent. Erased shapes must lose chain eligibility.
+5. **Rollbacks.** The user reported that `9d21b03` improved flicker in new notes only. Later experiments were rolled back, including a strict PencilKit-only recognizer that stopped snapping. This is historical evidence, not an instruction to reset the current branch.
+6. **Selection and gestures.** Newly created shapes behaved better than reselected shapes. The user wanted the same eight grips and transform behavior, accurate lasso overlap, no selection of erased content, shaped PDF excerpts, reliable pan, zoom locking, empty text cleanup and stable pins. The Arch menu must follow current local Pencil evidence.
+7. **Regression discipline.** Repeated reports led to permanent cases, portable checks, Swift package tests, simulator checks and device procedures. Later requests included locked media, endpoint-only attachment and split-view overflow. A one-off library crash was deferred pending fresh evidence.
+8. **Stationary ink investigation.** A sequence of builds isolated visible alpha differences during erase and history updates. The cache remained stable in job 195. The next change used fixed display cells. Read [known issues](known-issues.md) before drawing conclusions about that candidate.
+9. **Team continuity.** The user requested repository-backed context usable from other machines and web sessions. Keep these briefs current and preserve detailed test evidence in the handover. A team member should be able to start without this chat or access to the original computer.
+
+Append only meaningful changes of direction, major incidents or new user preferences. Put implementation logs in the handover instead of duplicating them here.

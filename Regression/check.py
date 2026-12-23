@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 COUNTS = dict(FL=18, IN=16, ER=18, SH=15, GU=10, LS=20, CH=13, AR=13, NV=13,
-              UN=12, EL=12, BK=12, PF=12)
+              UN=12, EL=12, BK=12, PF=13)
 
 
 def run(*args):
@@ -26,7 +26,18 @@ def read(name):
     return Path(name).read_text(encoding="utf-8")
 
 
+def verify_context(root):
+    instructions = (root / "AGENTS.md").read_text(encoding="utf-8")
+    for name in ("project-context", "decisions", "known-issues", "team-activity", "chat-history"):
+        path = f"progress/{name}.md"
+        require(f"]({path})" in instructions, "Missing agent reading link: " + path)
+        brief = root / path
+        require(brief.is_file() and brief.read_text(encoding="utf-8").strip(),
+                "Missing or empty team brief: " + path)
+
+
 def catalogue():
+    verify_context(ROOT)
     cases = re.findall(r"^\| ([A-Z]{2}-\d{2,}) \| ([^|\n]+) \| ([^|\n]+) \|$",
                        read("progress/regression-tests.md"), re.MULTILINE)
     ids = set()

@@ -258,6 +258,7 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | PF-10 | Cancel each gesture | pan, zoom and writing remain enabled. |
 | PF-11 | Fail the portable or simulator step on a disposable CI run | Downloaded log contains step name, output and error. Job fails before IPA packaging. |
 | PF-12 | Change a subject color after editing and returning to Library. Repeat on relaunch | No abort. If it recurs save the matching IPS and report before clearing logs. |
+| PF-13 | In a disposable checkout remove a required team brief, blank it or remove its AGENTS.md link. Restore all five and run the portable checks again | Each omission blocks the check with the affected path. The intact reading list passes. Actual review of the content remains an agent responsibility. |
 
 ## Incident history
 

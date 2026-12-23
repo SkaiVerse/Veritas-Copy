@@ -1,0 +1,28 @@
+# Veritas team activity
+
+Use this page for coordination across local and cloud sessions. Read the [agent instructions](../AGENTS.md) and [latest handover](handover.md) before taking a task. Git and the current CI run establish the actual branch state. This page records the last reported work.
+
+## Current handoff
+
+- Repository [SkaiVerse/Veritas-Copy](https://github.com/SkaiVerse/Veritas-Copy), integration branch `Pencil-Kit-switch`.
+- Last application change at this handoff is `be3474e`. It introduced fixed display cells after the failure at `79f254d`. This documentation change does not modify the app.
+- First action for the next developer is to verify a build containing the candidate and inspect both cache and display assertions. Follow [known issues](known-issues.md) before editing the renderer.
+
+| Work | Owner | Scope and coordination | Next evidence |
+|---|---|---|---|
+| Stationary ink verification | Unassigned | FL-14, FL-16, ER-08, UN-03. Coordinate changes to PencilKitMotionPreview and CanvasRenderingTests | Exact build SHA, simulator result, iPad comparison |
+| Device checks | Unassigned | Older and new notes, both panes, partial cuts, Arch, ruler, compass and media locks | Device and OS, steps, results by case ID |
+| Subject color crash | Deferred by user | PF-12. No speculative fix | Reproduction and matching crash report if it recurs |
+
+## How to coordinate
+
+1. Before starting, check the current branch, recent commits, relevant open reviews and this table. Identify the feature, dependencies, tests and files that may overlap another task.
+2. For shared work, record the agreed owner or session, branch, base SHA, case IDs and next action. Use separate task branches for concurrent changes when authorized. Do not assume a table entry reserves a file or that an unpushed update is visible to others.
+3. At handoff, replace the active row with its current state and record build evidence, risks and rollback in [handover](handover.md). Keep unrelated rows. When merging concurrent documentation changes, preserve both reports.
+4. Confirm what was committed, what was pushed and which checks are still outstanding. Authorization to push one task does not carry over to future tasks.
+
+Suggested entry format
+
+~~~text
+Task and case IDs | Owner or session | Branch and base SHA | Files or feature | Status and next action | Evidence or review link
+~~~

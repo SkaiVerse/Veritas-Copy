@@ -6,10 +6,35 @@ from pathlib import Path
 import unittest
 from frames import compare
 from simulator import choose_ipad, run_tests
-from check import verify_report
+from check import verify_context, verify_report
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_team_context_requires_links_and_nonempty_briefs(self):
+        root = self.before
+        (root / "progress").mkdir()
+        paths = [f"progress/{name}.md" for name in
+                 ("project-context", "decisions", "known-issues", "team-activity", "chat-history")]
+        links = [f"[brief]({path})" for path in paths]
+        instructions = root / "AGENTS.md"
+        instructions.write_text("\n".join(links), encoding="utf-8")
+        for path in paths:
+            (root / path).write_text("Brief", encoding="utf-8")
+        verify_context(root)
+        for path, link in zip(paths, links):
+            with self.subTest(path=path):
+                instructions.write_text("\n".join(links).replace(link, ""), encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "Missing agent reading link"):
+                    verify_context(root)
+                instructions.write_text("\n".join(links), encoding="utf-8")
+                (root / path).write_text("  ", encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "Missing or empty team brief"):
+                    verify_context(root)
+                (root / path).unlink()
+                with self.assertRaisesRegex(SystemExit, "Missing or empty team brief"):
+                    verify_context(root)
+                (root / path).write_text("Brief", encoding="utf-8")
+
     def test_simulator_repeats_assertion_after_footer_and_preserves_failure(self):
         failure = "CanvasRenderingTests.swift:329: error: " + "0," * 2000 + "Full redraw at step 2"
         script = f"import sys; print({failure!r}, file=sys.stderr); print('footer'); sys.exit(65)"

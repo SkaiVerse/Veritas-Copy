@@ -1,5 +1,17 @@
 # AGENTS.md — Veritas Engineering Guide
 
+## Required reading for every agent
+
+At the start of each task, including a resumed or cloud session, check `git status -sb` and `git log -1 --oneline`. Read all five briefs before planning or editing, then the newest [handover](progress/handover.md) and relevant earlier entries. Use these files even when a chat transcript is available.
+
+1. [Project context](progress/project-context.md) maps the feature to its code and dependencies.
+2. [Decisions](progress/decisions.md) records constraints and superseded approaches.
+3. [Known issues](progress/known-issues.md) identifies unresolved failures and the evidence needed to close them.
+4. [Team activity](progress/team-activity.md) identifies overlapping work, branch ownership and verification needs.
+5. [Chat history](progress/chat-history.md) preserves the user's intent and corrections.
+
+Before editing, identify the applicable decisions, open issues and test IDs in the work plan. Check actual source and Git when the notes differ. Follow current user instructions. At handoff, update the affected briefs when facts change, record results in the handover and state what remains unverified. Keep unrelated entries and teammates' work intact. Do not publish private transcripts, credentials, device logs or personal attachments in Git.
+
 ## Mandatory regression policy for every change
 
 1. Before editing, check branch, HEAD and working tree. Read [handover](progress/handover.md), [permanent cases](progress/regression-tests.md) and [execution guide](Regression/README.md). List relevant IDs, indirect dependencies, known failed fixes and baseline behaviour. Before a replacement, record capability-by-capability parity and rollback. Preserve all working behaviour unless the user explicitly changes it.
@@ -13,7 +25,7 @@
 - **Stack:** iPadOS 17.0+ (`TARGETED_DEVICE_FAMILY: "2"`), Swift 5.0 (`project.yml`), SwiftUI + UIKit + Metal (`MetalInkRenderer`) + CoreGraphics + PDFKit + Vision + SQLite3 (`FTS5`). Local SPM package `Packages/VeritasKit` (`DocumentModel`, `InkEngineMath`, `SearchCore`) + app target `App/`.
 - **Deployment (LiveContainer + SideStore):** Sideloaded iPadOS app with **no iCloud / CloudKit entitlements**. All persistence, asset storage, and backups are offline-first (`Application Support/VeritasLibrary`) or Files-provider based using `NSFileCoordinator` and security-scoped bookmarks (`FilesFolderBackupManager`). App updates happen in-place inside LiveContainer; startup reconciliation must tolerate stale index/cache files from prior versions.
 - **Build & CI:** There is **no local `xcodebuild` / Swift toolchain on this Windows host**. Compilation, `swift test --package-path Packages/VeritasKit`, XcodeGen (`project.yml`), and unsigned `.ipa` packaging run via GitHub Actions (`.github/workflows/build-ipa.yml`) and CircleCI (`.circleci/config.yml`). Before finishing any edit, statically verify imports, `@MainActor`/`Sendable` boundaries, access modifiers, and Swift type consistency.
-- **Branching:** Stay on active feature branch **`Split-Screen-Fixes`** unless explicitly instructed otherwise. Keep commits small and scoped (ideally 1–2 files per task).
+- **Branching:** The active Veritas integration branch here is **`Pencil-Kit-switch`**. Respect an explicitly assigned task branch or worktree. Never switch or reset a teammate's checkout to match an older handover. Keep commits scoped and push only with authorization for the current task.
 
 ---
 
