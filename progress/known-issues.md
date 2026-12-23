@@ -1,5 +1,7 @@
 # Veritas known issues
 
+PF-17 simulator on 0234e43 moved ink by the correct page distance but failed the absolute position check by 0.1 pt at 15% zoom. Corrected test pending Apple rerun. Device issue remains open.
+
 PF-17 reopened on Build 213 after bf08b05. Drawer order updates while canvas ink stays at old coordinates or disappears. Verify immediate PencilKit placement, including repeated swaps with both pages visible. A conversion error was logged but its connection to rearranging is unknown.
 
 PF-17, PF-20, PF-23 and PF-24 remain open after 1d7dcfa. Check page movement without a zoom, Insert Space with dense mixed content and nested Pencil shapes in both reading modes. Changes pending Apple build and iPad recording.

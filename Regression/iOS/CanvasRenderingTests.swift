@@ -45,7 +45,8 @@ final class CanvasRenderingTests: XCTestCase {
         let canvas = try XCTUnwrap(host.subviews.compactMap { $0 as? PKCanvasView }.first)
         let initial = try XCTUnwrap(canvas.drawing.strokes.first)
         let point = try XCTUnwrap(initial.path.first).location
-        let startY = point.applying(initial.transform).y - canvas.contentOffset.y
+        let initialOffsetY = canvas.contentOffset.y
+        let startY = point.applying(initial.transform).y - initialOffsetY
         for destination in [1, 0, 1, 0] {
             pages.swapAt(0, 1)
             for i in pages.indices { pages[i].index = i }
@@ -71,6 +72,13 @@ final class CanvasRenderingTests: XCTestCase {
 
         // Both pages now fit. The visible count, IDs and archive stay identical.
         let overview = CanvasViewportTransform(offset: .zero, zoom: 0.15)
+        // At 15% the same native region still contains both pages. UIKit
+        // aligns fractional scroll offsets to the display grid. Measure that
+        // independently of the tested canvas, including on detached simulators.
+        let reference = UIScrollView(frame: host.bounds)
+        reference.contentInsetAdjustmentBehavior = .never
+        reference.contentSize = canvas.contentSize
+        reference.contentOffset = CGPoint(x: 0, y: initialOffsetY * overview.zoom)
         for destination in [0, 1, 0] {
             if destination != strokes[0].pageIndex {
                 pages.swapAt(0, 1)
@@ -85,8 +93,13 @@ final class CanvasRenderingTests: XCTestCase {
             let visible = try XCTUnwrap(canvas.drawing.strokes.first)
             let y = try XCTUnwrap(visible.path.first).location.applying(visible.transform).y
             let expected = startY + CGFloat(Double(destination) * strideY)
-            XCTAssertEqual(y * overview.zoom - canvas.contentOffset.y,
-                           expected * overview.zoom + renderer.viewport.offset.y, accuracy: 0.01)
+            XCTAssertEqual(renderer.viewport.offset.y, 0, accuracy: 0.01)
+            XCTAssertEqual(canvas.zoomScale, overview.zoom, accuracy: 0.0001)
+            XCTAssertEqual(y - initialOffsetY, expected, accuracy: 0.01)
+            XCTAssertEqual(canvas.contentOffset.y, reference.contentOffset.y, accuracy: 0.01)
+            XCTAssertEqual(y * canvas.zoomScale - canvas.contentOffset.y,
+                           (expected + initialOffsetY) * overview.zoom - reference.contentOffset.y,
+                           accuracy: 0.01)
             XCTAssertEqual(visible.randomSeed, initial.randomSeed)
         }
     }

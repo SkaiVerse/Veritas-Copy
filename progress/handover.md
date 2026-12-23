@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas over 0234e43 | PF-17 fractional zoom assertion
+
+Xcode 26.6 simulator log showed 33 tests and three failures in testPageSwapPublishesInkWithoutZoomOrReopen at line 88. Actual 7.4, 126.2, 7.4 versus 7.5, 126.3, 7.5. Both moves were exactly 792 x 0.15 = 118.8 pt. The old assertion assumed a continuous scroll origin. A 4096 pt region inset scales to 614.4 pt and rounds to 614.5 at 2x. The test now measures UIKit alignment on an independent scroll view seeded from the unit zoom baseline. Verify unrounded document position, zoom, offset and projected screen position separately. Keep 0.01 pt accuracy. No production changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows local test correction | PF-17 | D:/Softwares/Python/python.exe Regression/check.py, ast-grep Swift parse, git diff --check HEAD | Passed | Seven portable tests, syntax and whitespace only |
+| Windows local | PF-17 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Swift missing. Rerun on macOS with Xcode and confirm the full simulator suite |
+| iPad | PF-17 | Repeat real drawer swaps before zoom/reopen in single and split panes | Unverified | No device here. Simulator fixture exercises publication, not drag routing |
+
+Rollback by reverting this test and documentation commit alone. No push.
+
 ### PencilKit-Native-Canvas over bf08b05 | PF-17 page rearrangement only
 
 Build 213 recurrence in a two-page seamless note. Drawer changed order while canvas ink stayed behind or vanished until navigation/reopen. The report includes one native append conversion rejection but does not prove it caused the stale view. Previous remapped save/index snapshot and destination offset were insufficient.
