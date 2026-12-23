@@ -254,7 +254,11 @@ final class PencilKitMotionPreview: UIView {
                 // Quantize both edges to a document pixel grid. A different
                 // extremal stroke after undo must not shift every other sample.
                 let grid = CGAffineTransform(scaleX: requested, y: requested)
-                var aligned = crop.applying(grid).integral.applying(grid.inverted())
+                let previous = patchSource != nil && previousVisible == visible && resolution == requested
+                    ? eraseRegion : CGRect.null
+                var aligned = isSelection || moving
+                    ? crop.applying(grid).integral.applying(grid.inverted())
+                    : layout.stationaryCrop(crop, resolution: requested, previous: previous)
                 let image: UIImage
                 if let patchSource, !moving, previousVisible == visible, resolution == requested,
                    !eraseRegion.isNull, crop.contains(eraseRegion),
@@ -277,21 +281,25 @@ final class PencilKitMotionPreview: UIView {
                         let rect = local.offsetBy(dx: origin.x, dy: origin.y)
                         lastDamage = rect
                         let replacement = drawing.image(from: rect, scale: requested)
-                        let imageUnits = CGAffineTransform(scaleX: old.size.width / eraseRegion.width,
-                                                           y: old.size.height / eraseRegion.height)
-                        let destination = local.applying(imageUnits)
-                        let oldOrigin = CGPoint(x: eraseRegion.minX - origin.x,
-                                                y: eraseRegion.minY - origin.y).applying(imageUnits)
-                        let size = aligned == eraseRegion ? old.size : aligned.size.applying(imageUnits)
+                        // Work in integer backing pixels. Deriving a new scale
+                        // from UIImage.size can stretch the cached image when
+                        // its point dimensions were rounded by PencilKit.
+                        let oldOrigin = CGPoint(x: ((eraseRegion.minX - origin.x) * requested).rounded(),
+                                                y: ((eraseRegion.minY - origin.y) * requested).rounded())
+                        let size = CGSize(width: (aligned.width * requested).rounded(),
+                                          height: (aligned.height * requested).rounded())
+                        let oldSize = CGSize(width: (eraseRegion.width * requested).rounded(),
+                                             height: (eraseRegion.height * requested).rounded())
                         let format = UIGraphicsImageRendererFormat()
-                        format.scale = old.scale
+                        format.scale = 1
                         format.opaque = false
-                        image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                        let composed = UIGraphicsImageRenderer(size: size, format: format).image { context in
                             context.cgContext.interpolationQuality = .none
-                            old.draw(at: oldOrigin, blendMode: .copy, alpha: 1)
-                            context.cgContext.clear(destination)
-                            replacement.draw(in: destination, blendMode: .copy, alpha: 1)
+                            old.draw(in: CGRect(origin: oldOrigin, size: oldSize), blendMode: .copy, alpha: 1)
+                            context.cgContext.clear(pixels)
+                            replacement.draw(in: pixels, blendMode: .copy, alpha: 1)
                         }
+                        image = composed.cgImage.map { UIImage(cgImage: $0, scale: old.scale, orientation: .up) } ?? composed
                     }
                 } else {
                     if patchSource != nil {

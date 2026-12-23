@@ -601,6 +601,33 @@ final class NativeInkTests: XCTestCase {
                                          previousVisible: layout.visible), smaller)
     }
 
+    func testStationaryExpansionPreservesViewAndBackingGrids() {
+        let layout = NativeInkPreviewLayout(size: CGSize(width: 256, height: 256),
+                                            offset: CGPoint(x: 0.25, y: -0.5), zoom: 1.25)
+        let original = CGRect(x: 11.5, y: 37.25, width: 162, height: 60.5)
+        let edge = CGRect(x: 1.25, y: 7, width: 60, height: 12)
+        for samples in [CGFloat(2), CGFloat(4)] {
+            let resolution = samples * layout.zoom
+            let start = layout.stationaryCrop(original, resolution: resolution)
+            let expanded = layout.stationaryCrop(start.union(edge), resolution: resolution, previous: start)
+            XCTAssertTrue(start.contains(original))
+            XCTAssertTrue(expanded.contains(original.union(edge)))
+            let shifted = start.offsetBy(dx: 0.125, dy: -0.125)
+            let grown = layout.stationaryCrop(shifted.union(edge), resolution: resolution, previous: shifted)
+            for delta in [shifted.minX - grown.minX, shifted.minY - grown.minY] {
+                XCTAssertEqual(delta * layout.zoom, (delta * layout.zoom).rounded(), accuracy: 1e-9)
+            }
+            for region in [start, expanded] {
+                let frame = layout.frame(for: region)
+                for value in [frame.minX, frame.minY, frame.width, frame.height] {
+                    XCTAssertEqual(value, value.rounded(), accuracy: 1e-9)
+                }
+                XCTAssertEqual((region.minY - expanded.minY) * resolution,
+                               (frame.minY - layout.frame(for: expanded).minY) * samples, accuracy: 1e-9)
+            }
+        }
+    }
+
     func testOverviewUsesDocumentCropThroughPinchRelease() {
         let size = CGSize(width: 1210, height: 834)
         let offset = CGPoint(x: 567, y: 333)

@@ -103,6 +103,29 @@ public struct NativeInkPreviewLayout {
         return previous
     }
 
+    /// A stationary image is downsampled again when presented. Align its
+    /// edges to complete view points (whole groups of backing pixels) so
+    /// growing a crop cannot shift the sampling phase of untouched ink.
+    public func stationaryCrop(_ crop: CGRect, resolution: CGFloat, previous: CGRect = .null) -> CGRect {
+        // After a pan, the previous bitmap may sit at a fractional view
+        // position. Extend relative to that bitmap, preserving its phase.
+        let anchor = previous.isNull ? visible.origin : previous.origin
+        let relative = crop.offsetBy(dx: -anchor.x, dy: -anchor.y)
+        let samples = resolution / zoom
+        if samples >= 1, samples == samples.rounded() {
+            let points = CGAffineTransform(scaleX: zoom, y: zoom)
+            let aligned = relative.applying(points).integral.applying(points.inverted())
+                .offsetBy(dx: anchor.x, dy: anchor.y)
+            if rasterScale(for: aligned, displayScale: samples) >= resolution {
+                return aligned
+            }
+        }
+        let grid = CGAffineTransform(scaleX: resolution, y: resolution)
+        if previous.isNull { return crop.applying(grid).integral.applying(grid.inverted()) }
+        return relative.applying(grid).integral.applying(grid.inverted())
+            .offsetBy(dx: anchor.x, dy: anchor.y)
+    }
+
     public func rasterScale(for crop: CGRect, displayScale: CGFloat) -> CGFloat {
         let area: CGFloat = max(1, crop.width * crop.height)
         let longestEdge: CGFloat = max(1, max(crop.width, crop.height))

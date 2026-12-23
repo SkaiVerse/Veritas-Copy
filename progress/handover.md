@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · FL-14, FL-16 stationary alpha after crop growth
+
+Clean start e5d1ffc. CircleCI tmpibfxt3k0.xcresult ran nine tests. All six failures came from CanvasRenderingTests.swift line 352. Local damage checks and deletion probes passed. Of 480 control samples, 40 changed in steps 1–4 and 80 in steps 5–6, starting at index 40. PF-11 repeated the assertions at exit 65. Earlier identity and crop reuse work did not guarantee identical downsampling when the bitmap origin changed.
+
+Align stationary crops to complete view points where the raster budget supports integral samples per point. Preserve the previous origin as the reference after a fractional pan. Composite the old image and transparent replacement in integral backing pixels, restoring the UIImage scale. Do not alter moving or selection crop calculations, stroke data, history, tools or the seven-frame exact check. Added testStationaryExpansionPreservesViewAndBackingGrids for two sample densities, fractional viewport and shifted previous raster. Alignment is a candidate cause pending Apple tests. Roll back by reverting only this follow-up. No push.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows local | FL-14, FL-16, PF-11 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD, Node @ast-grep/lang-swift | Passed | Six portable tests, 184 cases inventoried and three Swift files parsed. |
+| macOS and iPad | FL-14, FL-16, ER-08, UN-03, GU-01, GU-02 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Windows lacks Swift and Xcode. Run package and simulator suites. If equality still fails compare the raw cache against the presented layer. Verify partial erase, undo/redo, pan, pinch, ruler and compass in single and split panes on fresh and old notes. |
+
 ### Pencil-Kit-switch · FL-14, FL-16 first masked edit and PF-11 log visibility
 
 Clean start at 8d8ed83. CircleCI Dec 23 06:02 UTC, tmpw49o0qw2.xcresult, nine tests and one failure. The separately supplied line 328 reports nil stationaryDamage on step 1, before undo. This alone does not identify which guard failed. Prior identity changes did not resolve it. The old crop containment requirement forces full redraw if the reported bounds grow. Now expand the stationary image on its previous grid when scale, viewport and budget permit, place prior pixels at the shifted origin and replace the changed area from the current drawing including transparent pixels. Retain fresh redraw for unsafe reuse. No changes to storage, live erasing, selection or gesture handling.
