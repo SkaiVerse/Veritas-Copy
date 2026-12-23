@@ -1451,6 +1451,10 @@ public struct NoteEditorView: View {
             }
             .onChange(of: document.paperColor) { oldVal, newVal in
                 if oldVal.isDarkPaper != newVal.isDarkPaper { flipSelectionColorsForPaperChange() }
+                if settings.rememberLastPaperForTheme { settings.lastUsedPaperColor = newVal }
+            }
+            .onChange(of: document.paperPattern) { _, newVal in
+                if settings.rememberLastPaperForTheme { settings.lastUsedPaperPattern = newVal }
             }
             .onChange(of: showRulerPersistent) { _, shown in
                 guard shown else { return }

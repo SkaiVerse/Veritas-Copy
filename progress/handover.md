@@ -2,6 +2,39 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · Study Feed highlighter isolation, Library polish, default paper settings, backup drop removal, cursor & Arch hover · local after c4a87f4
+
+AR-01, AR-02, AR-03, AR-04, BK-01, BK-06, ER-05, ER-06, FL-02, FL-03, FL-16, IN-11, IN-14, IN-16, PF-06, UN-05. Also note `Veritas-Diagnostics-Report.txt` (build 188, iPad17,1, OS 27.0.1) recorded repeated `[ARCH] Squeeze location source=fallback` events alongside `source=pose`/`source=begin`. Three separate elbow-arrow videos in `C:\Users\MSI\Downloads\To be changed` (`RPReplay_Final1797996375.mp4`, `RPReplay_Final1797996492.mp4`, `RPReplay_Final1797996534.mp4`) also show endpoint drag resetting multi-segment elbow routes, an orange ghost path left behind during body drag, and partial-erase corrupting an elbow arrow into a diagonal wedge — flagged for a focused follow-up task.
+
+Changes:
+- `App/Sources/Library/LibraryRootView.swift`:
+  - Study Feed (`VirtualFeedDrawTool`, `VirtualTagPageCardView`, `VirtualFeedSinglePageCanvas`): removed Pen tool (leaving Scroll / Highlight / Eraser). Eraser now deletes only highlighter strokes created in the current feed session (`stroke.tool == .highlighter && sessionHighlighterIDs.contains(stroke.id)`), never erasing underlying notebook ink or pre-existing highlights. Added toolbar Undo/Redo buttons (`VirtualFeedHighlighterAction`, `feedUndoStack`/`feedRedoStack`) for feed highlighter add/erase actions. Fixed bloated/thick handwriting rendering by stroking each non-highlighter segment at its recorded width `(seg.width0 + seg.width1) * 0.5` capped at `stroke.baseWidth` instead of uniform `baseWidth`.
+  - Subject Color: replaced the raw hex `#codes` context submenu with a themed visual 5-column swatch sheet (`colorPickerSubjectID`) using `VeritasThemePalette.subjectColorsHex` with checkmark selection ring.
+  - Subject drag & drop: subjects are now `.draggable("subject:<uuid>")` and can be dropped onto other subjects (cycle-safe `moveSubject(id:toParent:)`), onto dividers (`moveSubject(id:toDivider:)`), or onto the `Folders` header to promote to top level (`dividerId = nil`). Plain UUID drops still assign notes to subjects.
+  - `New Note` now resolves `defaultPaperPattern`/`defaultPaperColor` (or `lastUsedPaperPattern`/`lastUsedPaperColor` when `rememberLastPaperForTheme` is enabled).
+- `Packages/VeritasKit/Sources/DocumentModel/VeritasDocument.swift`:
+  - Added backwards-compatible `VeritasSettings` fields (`decodeIfPresent ?? default`): `defaultPaperPattern` (`.dotsMedium`), `defaultPaperColor` (`.white`), `rememberLastPaperForTheme` (`false`), `lastUsedPaperPattern` (`nil`), `lastUsedPaperColor` (`nil`).
+- `App/Sources/Library/SettingsSheetView.swift`:
+  - Removed the `"Drop VeritasBackup here to restore"` drag-and-drop zone from `folderRecoverySection` while keeping `"Restore from Veritas Documents…"` and all other backup/restore controls intact; updated section header/footer copy.
+  - Added `Default page template` picker, `Default page color` swatch grid, and `Remember last used template & color` toggle in `noteEditorPane`.
+- `App/Sources/Editor/NoteEditorView.swift`:
+  - Updates `settings.lastUsedPaperColor` / `settings.lastUsedPaperPattern` on change when `settings.rememberLastPaperForTheme` is enabled.
+- `App/Sources/InkEngine/InkCanvasView.swift`:
+  - Widened `archSample` freshness window from `2 s` to `8 s` and added `recentPencilHover` (`2 s`) fallback before center fallback on `didReceiveSqueeze` (logging `source=hover`).
+- `App/Sources/InkEngine/PencilKitWritingSurface.swift`:
+  - Disabled all implicit CoreAnimation actions (`path`, `position`, `bounds`, `frame`, `strokeColor`, `shadowColor`, `opacity`, `hidden`) on `eraserFootprint`.
+  - Added `hideEraserFootprint()` wrapped in a disabled-actions `CATransaction`.
+  - Stopped `clearIdleCursor()` from synchronously toggling `canvas.parentHandlesHover = true; canvas.parentHandlesHover = false` (which re-armed PencilKit's hover recognizers on stale pre-action coordinates and flashed the cursor back to the action start point).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Build 188 log & screenshots | AR-01..04, IN-14 | Inspected `Veritas-Diagnostics-Report.txt`, `9CB789C2...png`, `C921E1F1...png` | Confirmed | Confirmed raw hex color menu, bloated Study Feed strokes, and repeated `[ARCH] Squeeze location source=fallback`. |
+| Windows local after c4a87f4 | AR-01..04, BK-01, BK-06, ER-05..06, IN-11, IN-16 | `D:/Softwares/Python/python.exe Regression/check.py` + Swift delimiter check | Passed | 181 catalogue entries, 5 portable tests (`0.077s`), `git diff --check HEAD`, and balanced delimiters on all 6 edited Swift files. |
+| Local candidate | All package/hosted suites + Release | `Regression/check.py --full` | Unverified | Windows host lacks Swift/Xcode/XcodeGen/iPad simulator. Run in macOS CI. |
+| Physical iPad | AR-01..04, BK-01, BK-06, ER-05..06, FL-02..03, FL-16, IN-11, IN-14, IN-16 | Test Study Feed highlighter-only + undo/redo + stroke weight, Subject color sheet & drag/drop, Settings defaults & backup restore, hover/cursor lift & Arch squeeze | Unverified | Record results on next TestFlight/LiveContainer build. |
+
+Rollback by reversing the diff in `LibraryRootView.swift`, `SettingsSheetView.swift`, `VeritasDocument.swift`, `NoteEditorView.swift`, `InkCanvasView.swift` and `PencilKitWritingSurface.swift` against `c4a87f4`.
+
 ### Pencil-Kit-switch · build 187 1-frame snap on arrows and erased shapes · local after 5b5370f
 
 FL-07, FL-08, FL-09, FL-10, FL-11, FL-14, CH-04, LS-10, LS-11, LS-16, LS-17 and UN-05. Also check CH-01..CH-03, ER-18, PF-03, PF-06 and PF-09.

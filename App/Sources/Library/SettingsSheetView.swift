@@ -286,17 +286,6 @@ public struct SettingsSheetView: View {
 
     private var folderRecoverySection: some View {
         Section {
-            Label("Drop VeritasBackup here to restore", systemImage: "folder.badge.plus")
-                .frame(maxWidth: .infinity, minHeight: 64)
-                .background(palette.accentBlue.opacity(targetingBackupDrop ? 0.20 : 0.05))
-                .contentShape(Rectangle())
-                .onDrop(of: [UTType.folder], isTargeted: $targetingBackupDrop) { providers in
-                    guard providers.count == 1, let provider = providers.first else {
-                        showBackupToastMessage("Unable to restore multiple folders at once.")
-                        return false
-                    }
-                    return backupManager.restoreDroppedFolder(provider, into: store, completion: finishFolderRestore)
-                }
             Button("Restore from Veritas Documents…") { showLocalBackupChoices = true }
                 .confirmationDialog("Choose the backup in Veritas Documents", isPresented: $showLocalBackupChoices, titleVisibility: .visible) {
                     Button("VeritasBackup") { restoreLocalFolder("VeritasBackup") }
@@ -304,9 +293,9 @@ public struct SettingsSheetView: View {
                     Button("Cancel", role: .cancel) {}
                 }
         } header: {
-            Text("Restore without the folder picker")
+            Text("Restore a local backup")
         } footer: {
-            Text("Drag the folder containing Notes and Assets from Files, or restore a local copy. Both keep newer notes and leave your sync destination unchanged. You can also compress the folder in Files and restore the ZIP as a portable backup.")
+            Text("Restore a copy stored in Veritas Documents (keeps newer notes and leaves your sync destination unchanged). You can also compress the folder in Files and restore the ZIP as a portable backup.")
         }
         .disabled(backupManager.isBusy)
     }
@@ -780,6 +769,45 @@ public struct SettingsSheetView: View {
                     Text("Whiteboard").tag(CanvasLayoutMode.whiteboard)
                     Text("Text Document").tag(CanvasLayoutMode.textDocument)
                 }
+
+                Picker("Default page template", selection: $manifest.settings.defaultPaperPattern) {
+                    ForEach(PaperTemplatePattern.allCases, id: \.self) { pattern in
+                        Text(pattern.displayName).tag(pattern)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Default page color")
+                        .font(.subheadline)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 10) {
+                        ForEach(PaperThemeColor.allCases, id: \.self) { tone in
+                            let selected = manifest.settings.defaultPaperColor == tone
+                            Button {
+                                manifest.settings.defaultPaperColor = tone
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Circle()
+                                        .fill(Color(rgba: tone.lightColor))
+                                        .frame(width: 28, height: 28)
+                                        .overlay(
+                                            Circle().stroke(
+                                                selected ? palette.accentBlue : Color.gray.opacity(0.35),
+                                                lineWidth: selected ? 2.5 : 1
+                                            )
+                                        )
+                                    Text(tone.displayName)
+                                        .font(.caption2.weight(selected ? .semibold : .regular))
+                                        .foregroundStyle(palette.primaryText)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+
+                Toggle("Remember last used template & color", isOn: $manifest.settings.rememberLastPaperForTheme)
 
                 Picker("Toolbar dock position", selection: $manifest.settings.toolbarDock) {
                     Text("Top Center").tag(ToolbarDockEdge.top)

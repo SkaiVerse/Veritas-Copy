@@ -2854,6 +2854,11 @@ public struct VeritasSettings: Codable, Hashable, Sendable {
     public var keepScreenAwake: Bool = false
     public var toolbarDock: ToolbarDockEdge = .top
     public var defaultLayoutMode: CanvasLayoutMode = .seamless
+    public var defaultPaperPattern: PaperTemplatePattern = .dotsMedium
+    public var defaultPaperColor: PaperThemeColor = .white
+    public var rememberLastPaperForTheme: Bool = false
+    public var lastUsedPaperPattern: PaperTemplatePattern? = nil
+    public var lastUsedPaperColor: PaperThemeColor? = nil
     public var narrowMargins: Bool = false
     public var sharpMediaCorners: Bool = true
     public var showStatusBarInEditor: Bool = false
@@ -2869,7 +2874,9 @@ public struct VeritasSettings: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case theme, matchSystemAppearance, contentMatchesTheme, colorfulFolders, keepScreenAwake
-        case toolbarDock, defaultLayoutMode, narrowMargins, sharpMediaCorners, showStatusBarInEditor
+        case toolbarDock, defaultLayoutMode, defaultPaperPattern, defaultPaperColor
+        case rememberLastPaperForTheme, lastUsedPaperPattern, lastUsedPaperColor
+        case narrowMargins, sharpMediaCorners, showStatusBarInEditor
         case twoFingerTapUndoEnabled, threeFingerTapRedoEnabled, applePencilHoverEnabled
         case pencilDoubleTapTogglesEraser, fingerPansOnly
         case autoExportReadablePDFsOnBackup
@@ -2884,6 +2891,11 @@ public struct VeritasSettings: Codable, Hashable, Sendable {
         keepScreenAwake = try c.decodeIfPresent(Bool.self, forKey: .keepScreenAwake) ?? false
         toolbarDock = try c.decodeIfPresent(ToolbarDockEdge.self, forKey: .toolbarDock) ?? .top
         defaultLayoutMode = try c.decodeIfPresent(CanvasLayoutMode.self, forKey: .defaultLayoutMode) ?? .seamless
+        defaultPaperPattern = try c.decodeIfPresent(PaperTemplatePattern.self, forKey: .defaultPaperPattern) ?? .dotsMedium
+        defaultPaperColor = try c.decodeIfPresent(PaperThemeColor.self, forKey: .defaultPaperColor) ?? .white
+        rememberLastPaperForTheme = try c.decodeIfPresent(Bool.self, forKey: .rememberLastPaperForTheme) ?? false
+        lastUsedPaperPattern = try c.decodeIfPresent(PaperTemplatePattern.self, forKey: .lastUsedPaperPattern)
+        lastUsedPaperColor = try c.decodeIfPresent(PaperThemeColor.self, forKey: .lastUsedPaperColor)
         narrowMargins = try c.decodeIfPresent(Bool.self, forKey: .narrowMargins) ?? false
         sharpMediaCorners = try c.decodeIfPresent(Bool.self, forKey: .sharpMediaCorners) ?? true
         showStatusBarInEditor = try c.decodeIfPresent(Bool.self, forKey: .showStatusBarInEditor) ?? false

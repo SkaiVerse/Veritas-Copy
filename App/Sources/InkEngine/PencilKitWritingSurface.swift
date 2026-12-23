@@ -288,9 +288,17 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         eraserFootprint.shadowOffset = .zero
         eraserFootprint.shadowRadius = 1
         eraserFootprint.shadowOpacity = 1
-        // Hide immediately on lift or hover exit, including outside
-        // showFootprint's disabled-actions transaction.
-        eraserFootprint.actions = ["path": NSNull()]
+        // Hide immediately on lift or hover exit without any implicit CA animation/ghosting.
+        eraserFootprint.actions = [
+            "path": NSNull(),
+            "position": NSNull(),
+            "bounds": NSNull(),
+            "frame": NSNull(),
+            "strokeColor": NSNull(),
+            "shadowColor": NSNull(),
+            "opacity": NSNull(),
+            "hidden": NSNull()
+        ]
         eraserFootprint.zPosition = 2
         clipView.layer.addSublayer(eraserFootprint)
         host.insertSubview(clipView, aboveSubview: host.mtkView)
@@ -1218,14 +1226,16 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         CATransaction.commit()
     }
 
+    private func hideEraserFootprint() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        eraserFootprint.path = nil
+        CATransaction.commit()
+    }
+
     func clearIdleCursor() {
         guard !active else { return }
-        eraserFootprint.path = nil
-        if !canvas.parentHandlesHover {
-            // End active native hover recognizers before covering the canvas.
-            canvas.parentHandlesHover = true
-            canvas.parentHandlesHover = false
-        }
+        hideEraserFootprint()
     }
 
     func updateEraserHover(at point: CGPoint?, altitude: CGFloat) {
@@ -1233,12 +1243,12 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         guard let point, let host, host.bounds.contains(point), host.window != nil,
               host.activeTool == .eraser, inputEnabled, erasing, !eraseEnded,
               presentation == .erasing, !retiredCanvas, host.settings.applePencilHoverEnabled else {
-            eraserFootprint.path = nil
+            hideEraserFootprint()
             return
         }
         let radius = host.tiltAdjustedEraserRadius(baseRadius: host.eraserRadius, altitude: Double(altitude))
         guard canvas.parentHandlesHover else {
-            eraserFootprint.path = nil
+            hideEraserFootprint()
             return
         }
         showFootprint(at: clipView.convert(point, from: host), radius: CGFloat(radius))

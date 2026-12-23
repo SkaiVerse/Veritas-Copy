@@ -109,6 +109,7 @@ public struct LibraryRootView: View {
 
     @State private var renameSubjectID: UUID?
     @State private var renameSubjectDraft = ""
+    @State private var colorPickerSubjectID: UUID?
     @State private var collapsedSubjectIDs: Set<UUID> = []
     @State private var showTagManager = false
 
@@ -128,6 +129,9 @@ public struct LibraryRootView: View {
     @State private var batchExportProgress: BatchExportProgress?
     @State private var allTaggedPages: [VeritasLibraryStore.VeritasTaggedPageRef] = []
     @State private var feedDrawTool: VirtualFeedDrawTool = .browse
+    @State private var feedHighlighterStrokeIDs: Set<UUID> = []
+    @State private var feedUndoStack: [VirtualFeedHighlighterAction] = []
+    @State private var feedRedoStack: [VirtualFeedHighlighterAction] = []
     @State private var tagFeedRefreshNonce: Int = 0
     @State private var isGlobalOCRIndexing = false
     @State private var recoveryNoticeMessage: String? = nil
@@ -341,6 +345,66 @@ public struct LibraryRootView: View {
                 }
             )
             .frame(minWidth: 460, minHeight: 540)
+        }
+        .sheet(isPresented: Binding(
+            get: { colorPickerSubjectID != nil },
+            set: { if !$0 { colorPickerSubjectID = nil } }
+        )) {
+            if let sid = colorPickerSubjectID,
+               let sIdx = manifest.subjects.firstIndex(where: { $0.id == sid }) {
+                let currentHex = manifest.subjects[sIdx].colorHex
+                let subjectName = manifest.subjects[sIdx].name
+                NavigationStack {
+                    VStack(alignment: .leading, spacing: 20) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "folder.fill")
+                                .font(.title2)
+                                .foregroundStyle(Color(hex: currentHex))
+                            Text(subjectName)
+                                .font(.headline)
+                                .foregroundStyle(palette.primaryText)
+                        }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 5), spacing: 18) {
+                            ForEach(VeritasThemePalette.subjectColorsHex, id: \.self) { hex in
+                                let isSelected = currentHex.caseInsensitiveCompare(hex) == .orderedSame
+                                Button {
+                                    if let i = manifest.subjects.firstIndex(where: { $0.id == sid }) {
+                                        manifest.subjects[i].colorHex = hex
+                                        persistManifest()
+                                    }
+                                    colorPickerSubjectID = nil
+                                } label: {
+                                    Circle()
+                                        .fill(Color(hex: hex))
+                                        .frame(width: 44, height: 44)
+                                        .overlay(
+                                            Circle()
+                                                .stroke(isSelected ? palette.primaryText : Color.black.opacity(0.12), lineWidth: isSelected ? 3 : 1)
+                                        )
+                                        .overlay(
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 16, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .opacity(isSelected ? 1 : 0)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        Spacer()
+                    }
+                    .padding(24)
+                    .background(palette.cardBackground)
+                    .navigationTitle("Subject Color")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { colorPickerSubjectID = nil }
+                        }
+                    }
+                }
+                .presentationDetents([.height(280)])
+            }
         }
         .sheet(isPresented: $showUniversalImportPicker) {
             UniversalFileImportPicker { urls in
@@ -722,6 +786,13 @@ public struct LibraryRootView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 16)
                     .padding(.bottom, 4)
+                    .contentShape(Rectangle())
+                    .dropDestination(for: String.self) { droppedIDs, _ in
+                        guard let raw = droppedIDs.first, raw.hasPrefix("subject:"),
+                              let sid = UUID(uuidString: String(raw.dropFirst("subject:".count))) else { return false }
+                        moveSubject(id: sid, toDivider: nil)
+                        return true
+                    }
 
                     // Unassigned Top-level Subjects (recursive, collapsible nested folders)
                     subjectTreeRows(parentID: nil, dividerID: nil, depth: 0)
@@ -763,6 +834,13 @@ public struct LibraryRootView: View {
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                            .dropDestination(for: String.self) { droppedIDs, _ in
+                                guard let raw = droppedIDs.first, raw.hasPrefix("subject:"),
+                                      let sid = UUID(uuidString: String(raw.dropFirst("subject:".count))) else { return false }
+                                moveSubject(id: sid, toDivider: divider.id)
+                                return true
+                            }
                             .contextMenu {
                                 Button("Delete Divider", role: .destructive) {
                                     deleteDivider(id: divider.id)
@@ -921,8 +999,16 @@ public struct LibraryRootView: View {
         }
         .padding(.leading, CGFloat(depth) * 14)
         .padding(.horizontal, 10)
+        .draggable("subject:\(subject.id.uuidString)")
         .dropDestination(for: String.self) { droppedIDs, _ in
-            guard let idString = droppedIDs.first, let noteUUID = UUID(uuidString: idString) else { return false }
+            guard let idString = droppedIDs.first else { return false }
+            if idString.hasPrefix("subject:") {
+                let rawUUID = String(idString.dropFirst("subject:".count))
+                guard let droppedSubjectID = UUID(uuidString: rawUUID) else { return false }
+                moveSubject(id: droppedSubjectID, toParent: subject.id)
+                return true
+            }
+            guard let noteUUID = UUID(uuidString: idString) else { return false }
             assignNote(noteID: noteUUID, toSubject: subject.id)
             return true
         }
@@ -941,15 +1027,10 @@ public struct LibraryRootView: View {
             } label: {
                 Label("New Subfolder", systemImage: "folder.badge.plus")
             }
-            Menu("Subject Color") {
-                ForEach(VeritasThemePalette.subjectColorsHex, id: \.self) { hex in
-                    Button(hex) {
-                        if let i = manifest.subjects.firstIndex(where: { $0.id == subject.id }) {
-                            manifest.subjects[i].colorHex = hex
-                            persistManifest()
-                        }
-                    }
-                }
+            Button {
+                colorPickerSubjectID = subject.id
+            } label: {
+                Label("Subject Color", systemImage: "paintpalette")
             }
             Menu("Move Under") {
                 Button("Top Level") { moveSubject(id: subject.id, toParent: nil) }
@@ -1218,6 +1299,29 @@ public struct LibraryRootView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        Divider().frame(height: 18)
+                        Button {
+                            performFeedUndo()
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(feedUndoStack.isEmpty ? palette.secondaryText.opacity(0.45) : palette.primaryText)
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(feedUndoStack.isEmpty)
+                        .accessibilityLabel("Undo highlight")
+                        Button {
+                            performFeedRedo()
+                        } label: {
+                            Image(systemName: "arrow.uturn.forward")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(feedRedoStack.isEmpty ? palette.secondaryText.opacity(0.45) : palette.primaryText)
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(feedRedoStack.isEmpty)
+                        .accessibilityLabel("Redo highlight")
                     }
                     .padding(3)
                     .background(palette.sidebarBackground.opacity(0.75), in: Capsule())
@@ -1280,7 +1384,15 @@ public struct LibraryRootView: View {
                 // Blue "+ New" menu matching IMG_0239 / IMG_0242
                 Menu {
                     Button {
-                        createAndOpenNote(title: "Note", layout: manifest.settings.defaultLayoutMode, pattern: .dotsMedium)
+                        let s = manifest.settings
+                        let pattern = (s.rememberLastPaperForTheme ? s.lastUsedPaperPattern : nil) ?? s.defaultPaperPattern
+                        let color = (s.rememberLastPaperForTheme ? s.lastUsedPaperColor : nil) ?? s.defaultPaperColor
+                        createAndOpenNote(
+                            title: "Note",
+                            layout: s.defaultLayoutMode,
+                            pattern: pattern,
+                            paperColorOverride: color
+                        )
                     } label: {
                         Label("New Note", systemImage: "square.and.pencil")
                     }
@@ -2385,6 +2497,16 @@ public struct LibraryRootView: View {
         persistManifest()
     }
 
+    private func moveSubject(id: UUID, toDivider newDividerID: UUID?) {
+        guard let idx = manifest.subjects.firstIndex(where: { $0.id == id }) else { return }
+        manifest.subjects[idx].parentSubjectId = nil
+        manifest.subjects[idx].dividerId = newDividerID
+        if let newDividerID, let dIdx = manifest.dividers.firstIndex(where: { $0.id == newDividerID }) {
+            manifest.dividers[dIdx].isCollapsed = false
+        }
+        persistManifest()
+    }
+
     private func createDivider() {
         let clean = newDividerName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
@@ -2972,8 +3094,8 @@ public struct LibraryRootView: View {
                     .foregroundStyle(palette.secondaryText)
                 Spacer()
                 Text(feedDrawTool == .browse
-                     ? "Live synced · Switch toolbar above to Pen / Highlighter to annotate in-place"
-                     : "Annotating directly into source notebooks")
+                     ? "Switch toolbar above to Highlight to mark up pages in-place"
+                     : "Highlighter only · Eraser only removes highlights added in this view")
                     .font(.caption)
                     .foregroundStyle(feedDrawTool == .browse ? palette.secondaryText : palette.accentBlue)
             }
@@ -3007,6 +3129,11 @@ public struct LibraryRootView: View {
                             contentMatchesTheme: manifest.settings.contentMatchesTheme,
                             drawTool: feedDrawTool,
                             refreshNonce: tagFeedRefreshNonce,
+                            sessionHighlighterIDs: $feedHighlighterStrokeIDs,
+                            onHighlighterAction: { action in
+                                feedUndoStack.append(action)
+                                feedRedoStack.removeAll()
+                            },
                             onOpenNotebook: {
                                 openTaggedPage(ref)
                             },
@@ -3030,18 +3157,74 @@ public struct LibraryRootView: View {
             }
         }
     }
+    private func performFeedUndo() {
+        guard let action = feedUndoStack.popLast() else { return }
+        applyFeedHighlighterAction(action, isUndo: true)
+        feedRedoStack.append(action)
+    }
+
+    private func performFeedRedo() {
+        guard let action = feedRedoStack.popLast() else { return }
+        applyFeedHighlighterAction(action, isUndo: false)
+        feedUndoStack.append(action)
+    }
+
+    private func applyFeedHighlighterAction(_ action: VirtualFeedHighlighterAction, isUndo: Bool) {
+        switch action {
+        case .added(let noteID, let stroke):
+            guard var doc = try? store.loadDocument(id: noteID) else { return }
+            if isUndo {
+                doc.strokes.removeAll { $0.id == stroke.id }
+                feedHighlighterStrokeIDs.remove(stroke.id)
+            } else {
+                if !doc.strokes.contains(where: { $0.id == stroke.id }) {
+                    doc.strokes.append(stroke)
+                }
+                feedHighlighterStrokeIDs.insert(stroke.id)
+            }
+            doc.modifiedAt = Date()
+            try? store.saveDocument(doc)
+            if let idx = manifest.summaries.firstIndex(where: { $0.id == doc.id }) {
+                manifest.summaries[idx] = NoteCardSummary(from: doc)
+                persistManifest()
+            }
+            tagFeedRefreshNonce += 1
+        case .erased(let noteID, let strokes):
+            guard var doc = try? store.loadDocument(id: noteID) else { return }
+            if isUndo {
+                for stroke in strokes where !doc.strokes.contains(where: { $0.id == stroke.id }) {
+                    doc.strokes.append(stroke)
+                    feedHighlighterStrokeIDs.insert(stroke.id)
+                }
+            } else {
+                let ids = Set(strokes.map(\.id))
+                doc.strokes.removeAll { ids.contains($0.id) }
+                feedHighlighterStrokeIDs.subtract(ids)
+            }
+            doc.modifiedAt = Date()
+            try? store.saveDocument(doc)
+            if let idx = manifest.summaries.firstIndex(where: { $0.id == doc.id }) {
+                manifest.summaries[idx] = NoteCardSummary(from: doc)
+                persistManifest()
+            }
+            tagFeedRefreshNonce += 1
+        }
+    }
+}
+
+private enum VirtualFeedHighlighterAction {
+    case added(noteID: UUID, stroke: InkStroke)
+    case erased(noteID: UUID, strokes: [InkStroke])
 }
 
 private enum VirtualFeedDrawTool: String, CaseIterable {
     case browse
-    case pen
     case highlighter
     case eraser
 
     var label: String {
         switch self {
         case .browse: return "Scroll"
-        case .pen: return "Pen"
         case .highlighter: return "Highlight"
         case .eraser: return "Eraser"
         }
@@ -3050,7 +3233,6 @@ private enum VirtualFeedDrawTool: String, CaseIterable {
     var icon: String {
         switch self {
         case .browse: return "hand.draw"
-        case .pen: return "pencil.tip"
         case .highlighter: return "highlighter"
         case .eraser: return "eraser"
         }
@@ -3066,12 +3248,15 @@ private struct VirtualTagPageCardView: View {
     let contentMatchesTheme: Bool
     let drawTool: VirtualFeedDrawTool
     let refreshNonce: Int
+    @Binding var sessionHighlighterIDs: Set<UUID>
+    let onHighlighterAction: (VirtualFeedHighlighterAction) -> Void
     let onOpenNotebook: () -> Void
     let onRemoveTag: (String) -> Void
     let onDocumentSynced: (VeritasDocument) -> Void
 
     @State private var loadedDocument: VeritasDocument?
     @State private var activeDraftPoints: [Vec2] = []
+    @State private var pendingErasedStrokes: [InkStroke] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -3224,9 +3409,9 @@ private struct VirtualTagPageCardView: View {
     }
 
     private func commitDraftStroke(in pageRect: RectD) {
-        guard activeDraftPoints.count >= 2, var doc = loadedDocument else { return }
+        guard drawTool == .highlighter, activeDraftPoints.count >= 2, var doc = loadedDocument else { return }
         var segments: [CubicInkSegment] = []
-        let w = (drawTool == .highlighter) ? 18.0 : 3.1875
+        let w = 18.0
         for i in 1..<activeDraftPoints.count {
             let p0 = activeDraftPoints[i - 1]
             let p1 = activeDraftPoints[i]
@@ -3234,15 +3419,9 @@ private struct VirtualTagPageCardView: View {
             let c2 = Vec2(p0.x + (p1.x - p0.x) * 0.66, p0.y + (p1.y - p0.y) * 0.66)
             segments.append(CubicInkSegment(p0: p0, cp1: c1, cp2: c2, p1: p1, width0: w, width1: w))
         }
-        let isHighlight = (drawTool == .highlighter)
-        // White imported PDF pages keep dark ink even when the notebook paper theme is dark.
-        let isImportedPDFPage = doc.pages.indices.contains(ref.pageIndex) && doc.pages[ref.pageIndex].pdfAssetFilename != nil
-        let color: ColorRGBA = isHighlight
-            ? ColorRGBA(r: 1.0, g: 0.90, b: 0.25, a: 0.42)
-            : ((doc.paperColor.isDarkPaper && !isImportedPDFPage) ? ColorRGBA(r: 0.95, g: 0.96, b: 0.98, a: 1.0) : ColorRGBA(r: 0.08, g: 0.10, b: 0.14, a: 1.0))
         let stroke = InkStroke(
-            tool: isHighlight ? .highlighter : .pen,
-            color: color,
+            tool: .highlighter,
+            color: ColorRGBA(r: 1.0, g: 0.90, b: 0.25, a: 0.42),
             baseWidth: w,
             pageIndex: ref.pageIndex,
             segments: segments
@@ -3250,6 +3429,8 @@ private struct VirtualTagPageCardView: View {
         doc.strokes.append(stroke)
         doc.modifiedAt = Date()
         loadedDocument = doc
+        sessionHighlighterIDs.insert(stroke.id)
+        onHighlighterAction(.added(noteID: doc.id, stroke: stroke))
         try? store.saveDocument(doc)
         onDocumentSynced(doc)
     }
@@ -3257,23 +3438,36 @@ private struct VirtualTagPageCardView: View {
     private func eraseStrokesNear(_ pt: Vec2, in pageRect: RectD) {
         guard var doc = loadedDocument else { return }
         let radius = 18.0
-        let before = doc.strokes.count
+        var removed: [InkStroke] = []
         doc.strokes.removeAll { stroke in
+            // Only erase highlighter strokes added during this Study Feed session.
+            // Never delete underlying notebook ink or pre-existing page highlights.
+            guard stroke.tool == .highlighter && sessionHighlighterIDs.contains(stroke.id) else { return false }
             guard stroke.pageIndex == ref.pageIndex || stroke.bounds.intersects(pageRect) else { return false }
             guard stroke.bounds.insetBy(dx: -radius, dy: -radius).contains(pt) else { return false }
-            return stroke.segments.contains { seg in
+            let hit = stroke.segments.contains { seg in
                 hypot(seg.p0.x - pt.x, seg.p0.y - pt.y) <= radius || hypot(seg.p1.x - pt.x, seg.p1.y - pt.y) <= radius
             }
+            if hit { removed.append(stroke) }
+            return hit
         }
-        guard doc.strokes.count != before else { return }
+        guard !removed.isEmpty else { return }
+        pendingErasedStrokes.append(contentsOf: removed)
         doc.modifiedAt = Date()
         loadedDocument = doc
     }
 
     private func flushPendingEraseSave() {
         guard let doc = loadedDocument else { return }
-        try? store.saveDocument(doc)
-        onDocumentSynced(doc)
+        if !pendingErasedStrokes.isEmpty {
+            let erased = pendingErasedStrokes
+            pendingErasedStrokes.removeAll()
+            let ids = Set(erased.map(\.id))
+            sessionHighlighterIDs.subtract(ids)
+            onHighlighterAction(.erased(noteID: doc.id, strokes: erased))
+            try? store.saveDocument(doc)
+            onDocumentSynced(doc)
+        }
     }
 }
 
@@ -3339,28 +3533,48 @@ private struct VirtualFeedSinglePageCanvas: View {
                     }
                 }
 
-                // 3. Committed strokes on this page
+                // 3. Committed strokes on this page (per-segment width preserves true handwritten weight)
                 for stroke in document.strokes where stroke.pageIndex == pageIndex || stroke.bounds.intersects(pageRect) {
-                    var path = Path()
-                    for seg in stroke.segments {
-                        path.move(to: CGPoint(x: CGFloat(seg.p0.x - pageRect.x) * scale, y: CGFloat(seg.p0.y - pageRect.y) * scale))
-                        path.addCurve(
-                            to: CGPoint(x: CGFloat(seg.p1.x - pageRect.x) * scale, y: CGFloat(seg.p1.y - pageRect.y) * scale),
-                            control1: CGPoint(x: CGFloat(seg.cp1.x - pageRect.x) * scale, y: CGFloat(seg.cp1.y - pageRect.y) * scale),
-                            control2: CGPoint(x: CGFloat(seg.cp2.x - pageRect.x) * scale, y: CGFloat(seg.cp2.y - pageRect.y) * scale)
-                        )
-                    }
                     let col = stroke.displayColor(
                         isDarkPaper: isDarkPaper,
                         contentMatchesTheme: contentMatchesTheme,
                         isNativeDarkPaper: isDarkPaper,
                         isPDFPage: hasPDF
                     )
-                    ctx.stroke(
-                        path,
-                        with: .color(Color(rgba: col)),
-                        style: StrokeStyle(lineWidth: max(0.8, CGFloat(stroke.baseWidth) * scale), lineCap: .round, lineJoin: .round)
-                    )
+                    let strokeColor = Color(rgba: col)
+                    if stroke.tool == .highlighter {
+                        var path = Path()
+                        for seg in stroke.segments {
+                            path.move(to: CGPoint(x: CGFloat(seg.p0.x - pageRect.x) * scale, y: CGFloat(seg.p0.y - pageRect.y) * scale))
+                            path.addCurve(
+                                to: CGPoint(x: CGFloat(seg.p1.x - pageRect.x) * scale, y: CGFloat(seg.p1.y - pageRect.y) * scale),
+                                control1: CGPoint(x: CGFloat(seg.cp1.x - pageRect.x) * scale, y: CGFloat(seg.cp1.y - pageRect.y) * scale),
+                                control2: CGPoint(x: CGFloat(seg.cp2.x - pageRect.x) * scale, y: CGFloat(seg.cp2.y - pageRect.y) * scale)
+                            )
+                        }
+                        ctx.stroke(
+                            path,
+                            with: .color(strokeColor),
+                            style: StrokeStyle(lineWidth: max(1.0, CGFloat(stroke.baseWidth) * scale), lineCap: .round, lineJoin: .round)
+                        )
+                    } else {
+                        for seg in stroke.segments {
+                            var segPath = Path()
+                            segPath.move(to: CGPoint(x: CGFloat(seg.p0.x - pageRect.x) * scale, y: CGFloat(seg.p0.y - pageRect.y) * scale))
+                            segPath.addCurve(
+                                to: CGPoint(x: CGFloat(seg.p1.x - pageRect.x) * scale, y: CGFloat(seg.p1.y - pageRect.y) * scale),
+                                control1: CGPoint(x: CGFloat(seg.cp1.x - pageRect.x) * scale, y: CGFloat(seg.cp1.y - pageRect.y) * scale),
+                                control2: CGPoint(x: CGFloat(seg.cp2.x - pageRect.x) * scale, y: CGFloat(seg.cp2.y - pageRect.y) * scale)
+                            )
+                            let rawSegWidth = (seg.width0 + seg.width1) * 0.5
+                            let effectiveWidth = (rawSegWidth.isFinite && rawSegWidth > 0) ? min(rawSegWidth, stroke.baseWidth) : stroke.baseWidth
+                            ctx.stroke(
+                                segPath,
+                                with: .color(strokeColor),
+                                style: StrokeStyle(lineWidth: max(0.5, CGFloat(effectiveWidth) * scale), lineCap: .round, lineJoin: .round)
+                            )
+                        }
+                    }
                 }
 
                 // 4. Text boxes on this page
@@ -3381,20 +3595,16 @@ private struct VirtualFeedSinglePageCanvas: View {
                 }
 
                 // 5. Live in-flight draft stroke
-                if draftPoints.count >= 2 && (draftTool == .pen || draftTool == .highlighter) {
+                if draftPoints.count >= 2 && draftTool == .highlighter {
                     var draftPath = Path()
                     draftPath.move(to: CGPoint(x: CGFloat(draftPoints[0].x - pageRect.x) * scale, y: CGFloat(draftPoints[0].y - pageRect.y) * scale))
                     for pt in draftPoints.dropFirst() {
                         draftPath.addLine(to: CGPoint(x: CGFloat(pt.x - pageRect.x) * scale, y: CGFloat(pt.y - pageRect.y) * scale))
                     }
-                    let isHighlight = (draftTool == .highlighter)
-                    let draftColor = isHighlight
-                        ? Color(red: 1.0, green: 0.90, blue: 0.25).opacity(0.45)
-                        : ((document.paperColor.isDarkPaper && !hasPDF) ? Color.white : Color.black)
                     ctx.stroke(
                         draftPath,
-                        with: .color(draftColor),
-                        style: StrokeStyle(lineWidth: (isHighlight ? 18.0 : 3.1875) * scale, lineCap: .round, lineJoin: .round)
+                        with: .color(Color(red: 1.0, green: 0.90, blue: 0.25).opacity(0.45)),
+                        style: StrokeStyle(lineWidth: 18.0 * scale, lineCap: .round, lineJoin: .round)
                     )
                 }
             }

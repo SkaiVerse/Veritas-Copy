@@ -2869,7 +2869,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
         let recent = archSample.flatMap { sample -> CGPoint? in
             guard sample.size == bounds.size, bounds.contains(sample.point),
-                  CACurrentMediaTime() - sample.time < 2 else { return nil }
+                  CACurrentMediaTime() - sample.time < 8.0 else { return nil }
+            return sample.point
+        }
+        let recentHover = recentPencilHover.flatMap { sample -> CGPoint? in
+            guard bounds.contains(sample.point), sample.point != .zero,
+                  CACurrentMediaTime() - sample.time < 2.0 else { return nil }
             return sample.point
         }
         let pose = squeeze.hoverPose.map { $0.location }.flatMap { point -> CGPoint? in
@@ -2877,14 +2882,14 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             return point
         }
         if squeeze.phase == .began {
-            squeezeStartPoint = pose ?? recent
+            squeezeStartPoint = pose ?? recentHover ?? recent
             return
         }
         if squeeze.phase == .cancelled { squeezeStartPoint = nil; return }
         guard squeeze.phase == .ended else { return }
         defer { squeezeStartPoint = nil }
-        let hoverPoint = pose ?? squeezeStartPoint ?? recent
-        let source = pose != nil ? "pose" : (squeezeStartPoint != nil ? "begin" : (recent != nil ? "recent" : "fallback"))
+        let hoverPoint = pose ?? squeezeStartPoint ?? recentHover ?? recent
+        let source = pose != nil ? "pose" : (squeezeStartPoint != nil ? "begin" : (recentHover != nil ? "hover" : (recent != nil ? "recent" : "fallback")))
         AppLogManager.shared.log(.info, category: "ARCH", "Squeeze location source=\(source)")
         recentPencilHover = nil
         lastHoverLocation = nil
