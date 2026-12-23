@@ -35,28 +35,23 @@ final class PencilKitMotionPreview: UIView {
         private var previousVisible = CGRect.null
         private var eraseRegion = CGRect.null
 
+        private(set) var lastDamage: CGRect?
         private var identities: [PencilKitDisplay.Entry]?
         private var patchSource: (image: UIImage, damage: CGRect)?
 
         // Compare ordered strokes, including masks, style and placement. An
         // insertion or deletion can shift every subsequent array index.
         private func changedBounds(_ next: PKDrawing, keys: [PencilKitDisplay.Entry]?) -> CGRect? {
+            // A freshly serialized PKDrawing is not a stable stroke key.
+            // Without matching document metadata, redraw from current ink.
+            guard let identities, let keys else { return nil }
             let old = drawing.strokes
             let new = next.strokes
-            func same(_ i: Int, _ j: Int) -> Bool {
-                if let identities, let keys {
-                    return identities[i] == keys[j]
-                }
-                // Standalone drawings have no document IDs. Compare full
-                // archives, never just bounds or a reused creation date.
-                if (old[i] as AnyObject) === (new[j] as AnyObject) { return true }
-                return PKDrawing(strokes: [old[i]]).dataRepresentation() ==
-                    PKDrawing(strokes: [new[j]]).dataRepresentation()
-            }
+            guard identities.count == old.count, keys.count == new.count else { return nil }
             let limit = min(old.count, new.count)
             var prefix = 0, suffix = 0
-            while prefix < limit && same(prefix, prefix) { prefix += 1 }
-            while suffix < limit - prefix && same(old.count - suffix - 1, new.count - suffix - 1) {
+            while prefix < limit && identities[prefix] == keys[prefix] { prefix += 1 }
+            while suffix < limit - prefix && identities[old.count - suffix - 1] == keys[new.count - suffix - 1] {
                 suffix += 1
             }
             guard prefix + suffix > 0 else { return nil }
@@ -70,6 +65,7 @@ final class PencilKitMotionPreview: UIView {
         func replace(_ next: PKDrawing, native: Bool, preserveGrid: Bool = false,
                      entries: [PencilKitDisplay.Entry]? = nil) {
             let keys = entries?.count == next.strokes.count ? entries : nil
+            lastDamage = nil
             patchSource = nil
             if preserveGrid, !isSelection, let cachedImage, !region.isNull,
                let damage = changedBounds(next, keys: keys), !damage.contains(region) {
@@ -259,6 +255,7 @@ final class PencilKitMotionPreview: UIView {
                         let pixels = area.offsetBy(dx: -origin.x, dy: -origin.y).applying(grid).integral
                         let local = pixels.applying(grid.inverted())
                         let rect = local.offsetBy(dx: origin.x, dy: origin.y)
+                        lastDamage = rect
                         let replacement = drawing.image(from: rect, scale: requested)
                         let destination = local.applying(CGAffineTransform(
                             scaleX: old.size.width / eraseRegion.width, y: old.size.height / eraseRegion.height))
@@ -294,6 +291,7 @@ final class PencilKitMotionPreview: UIView {
     }
 
     private let stationary = Patch(selection: false)
+    var stationaryDamage: CGRect? { stationary.lastDamage }
     private let selected = Patch(selection: true)
     // Zero-origin wrapper so the patch can keep laying out its untransformed
     // bitmap and tiles. Only the wrapper moves during a lasso transform.

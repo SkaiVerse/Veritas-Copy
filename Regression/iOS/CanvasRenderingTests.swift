@@ -299,10 +299,35 @@ final class CanvasRenderingTests: XCTestCase {
         let source = mark(.pen, x: 16.5, y: 42)
         let cut = PKStroke(ink: source.ink, path: source.path, transform: .identity,
             mask: UIBezierPath(rect: CGRect(x: 32, y: 32, width: 48, height: 20)), randomSeed: source.randomSeed)
+        // The editor passes stored render entries, including the original
+        // archive. Keep the source ID across the cut to exercise mask changes.
+        @MainActor func entry(_ stroke: PKStroke, id: UUID) throws -> PencilKitDisplay.Entry {
+            let template = InkStroke(tool: .pen, baseWidth: 6, segments: [])
+            let ink = try XCTUnwrap(PencilKitStrokeBridge.convert(stroke, viewport: .init(), template: template))
+            return PencilKitDisplay.Entry(id: id, payload: try XCTUnwrap(ink.nativeInk), transform: .identity,
+                color: .black, width: 6, tool: .pen, movesWithLasso: false)
+        }
+        let sourceID = UUID()
+        let original = try entry(source, id: sourceID)
+        let masked = try entry(cut, id: sourceID)
+        let stationaryKey = try entry(control, id: UUID())
+        XCTAssertNotEqual(original, masked)
+        let frames: [([PKStroke], [PencilKitDisplay.Entry])] = [
+            ([source, control], [original, stationaryKey]),
+            ([cut, control], [masked, stationaryKey]),
+            ([control], [stationaryKey]),
+            ([source, control], [original, stationaryKey]),
+            ([control], [stationaryKey])
+        ]
         var reference: [UInt8]?
-        for (index, strokes) in [[source, control], [cut, control], [control], [source, control], [control]].enumerated() {
-            preview.install(base: PKDrawing(strokes: strokes), selection: nil, preserveEraseGrid: true)
+        for (index, frame) in frames.enumerated() {
+            preview.install(base: PKDrawing(strokes: frame.0), selection: nil,
+                            preserveEraseGrid: true, entries: frame.1)
             preview.update(viewport: .init(), translation: .zero, navigating: false)
+            if index > 0 {
+                let damage = try XCTUnwrap(preview.stationaryDamage, "Full redraw at step \(index)")
+                XCTAssertFalse(damage.intersects(control.renderBounds), "Control included in step \(index)")
+            }
             let context = try XCTUnwrap(CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8,
                 bytesPerRow: 1024, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
             context.clear(preview.bounds)
@@ -316,7 +341,8 @@ final class CanvasRenderingTests: XCTestCase {
             }
             XCTAssertTrue(stationary.contains { $0 > 0 })
             if let reference {
-                XCTAssertEqual(stationary, reference, "Stationary edge changed at erase/history step \(index)")
+                let changed = stationary.indices.filter { stationary[$0] != reference[$0] }
+                XCTAssertTrue(changed.isEmpty, "Step \(index): \(changed.count) stationary bytes changed, first index \(changed.first ?? -1)")
             }
             else { reference = stationary }
             XCTAssertEqual(pixels[4 * (256 * 42 + 24) + 3] > 0, index == 0 || index == 3)

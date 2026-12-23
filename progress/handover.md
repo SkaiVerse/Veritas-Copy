@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · FL-14 and FL-16 simulator follow-up to 778ba84
+
+Clean start. ER-08, UN-03, GU-01 and GU-02 also depend on the preview. The Dec 23 05:50 UTC simulator excerpt reports nine tests, two failures in testEraseAndHistoryKeepStationaryGrid. Only step 2 is visible in the truncated assertion log. This removes the remaining part of the source. The first partial patch fix did not pass this fixture. The editor supplied persistent entries but the fixture compared new archives or boxed value identity. This mismatch is confirmed. Its role in the alpha change remains unverified.
+
+Use the stored render entries for both paths and require valid counts. Missing entries trigger a redraw from current ink. The fixture builds actual payloads with PencilKitStrokeBridge, holds source ID constant through masking, preserves all five frames, both deletion probes and exact equality of all 480 stationary samples. Assert the updated rectangle excludes the control, distinguishing full redraw from compositing changes. Log concise mismatches so the first failure survives log truncation. No changes to document format or gesture routing.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows local | FL-14, FL-16 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD, Node @ast-grep/lang-swift | Passed | Five harness tests, 184 cases inventoried, both Swift files parsed. |
+| Apple tests and device | FL-14, FL-16, ER-08, UN-03 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Swift and Xcode unavailable. Re-run on macOS. Inspect the first step and damage assertion. Check actual iPad erase, undo, redo, zoom, guides and split panes for flashes or stale ink. Revert only this follow-up to roll back. No push. |
+
+
 ### Pencil-Kit-switch · stationary edge regression after 0f664d0
 
 FL-14, FL-16, ER-08, UN-03, GU-01, GU-02. Clean branch at start. Supplied simulator log page_4c9587a2f2348191822ae0b8eaa33338 shows nine tests executed and two assertions in testEraseAndHistoryKeepStationaryGrid at line 318. Each changed 40 alpha samples in a single row from 130 to 132. No step number in the original assertion. This measures a stationary edge, not the cause of every device flash. Pixel-aligned crops alone still rerendered unrelated content.
