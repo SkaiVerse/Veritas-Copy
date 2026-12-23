@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas · PF-14 FL-01 FL-02 FL-05 FL-06 FL-14 FL-15 ER-01 ER-03 AR-01 UN-01 SH-01 · Native comparison
+
+Local branch from 335846a with isolated build correction f3a840d. Settings → About → Native Canvas Test opens one disposable PKCanvasView. No editor replacement. Five default brushes, partial and whole erase, native scrolling, zoom, undo/redo, paper appearance and system hover. No library writes, shape conversion, custom tilt or pressure controls, chain, lasso, split view or export integration. Close discards ink. Revert the scratchpad commit to retain the compiler fix alone.
+
+Hold to Snap starts off. Enabling requests the existing private recognition switch per canvas with no capture handler. PencilKit owns preview and commit. Erasers suspend the request. Missing bridge support disables the switch. Installation of existing Objective-C hooks is process-wide, so record the baseline before enabling and relaunch for a clean comparison. A successful switch checks configuration only. No custom recognition fallback. This trial cannot establish parity with editable shapes or prove the cause of editor flicker.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows branch | PF-14 SH-01 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD, ast-grep Swift parse | Passed | Seven portable tests, 186 registered cases. Syntax checks do not type-check UIKit. |
+| Apple suite | PF-14 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Swift, Xcode, simulator and XcodeGen unavailable. Run NativeCanvasBaselineTests.testToolChangesKeepNativeInkAndNavigation and full suite on macOS. |
+| iPad comparison | PF-14 FL-01 FL-02 FL-05 FL-06 FL-14 FL-15 ER-01 ER-03 AR-01 UN-01 SH-01 | Record first stroke, hold, lift, first cut, repeated erases, hover after drag, pan, pinch, undo/redo and rotation on light and dark paper. Repeat with recognition enabled and in the regular editor. | Unverified | No attached device. Compare frames for flashes, missed snaps, grain changes, lag and stale cursors. Verify closing, reopening and unchanged library before considering migration. |
+
 ### PencilKit-Native-Canvas · FL-15 SH-01 · Build correction over 335846a
 
 The reported Swift error at PencilKitWritingSurface.swift:1490 came from a diagnostic String shadowing the motion preview. Renamed the log variable to animationMode. Keep the original commit condition and handoff. This change is isolated for reuse on Pencil-Kit-switch if authorized. Reverting it reintroduces the compiler error.

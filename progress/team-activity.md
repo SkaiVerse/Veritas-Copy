@@ -4,6 +4,8 @@ Use this page for coordination across local and cloud sessions. Read the [agent 
 
 ## Current handoff
 
+- Local experiment `PencilKit-Native-Canvas` from 335846a. Build correction f3a840d is independent of the PF-14 scratchpad. No push or integration branch edit. Verify both in an Apple build before drawing conclusions about flicker.
+
 - Repository [SkaiVerse/Veritas-Copy](https://github.com/SkaiVerse/Veritas-Copy), integration branch `Pencil-Kit-switch`.
 - Local candidate over `949fe6d` addresses the build 200 drag-origin cursor and first Pencil shape flashes. Coordinate edits to VeritasCanvasPaneActions, PencilKitMotionPreview, PencilKitWritingSurface, InkCanvasView and hosted tests. Device verification remains open for creation and first cut.
 - First action for the next developer is to verify a build containing the candidate and inspect both cache and display assertions. Follow [known issues](known-issues.md) before editing the renderer.

@@ -11,6 +11,7 @@ NSData * _Nullable VeritasGenerateGeometryInk(NSString * _Nonnull kind, UIColor 
 
 // Only armed Pencil contacts participate. Only the active native preview may be advanced.
 void VeritasConfigureSnap(UIView * _Nonnull canvas, BOOL enabled);
+BOOL VeritasSnapEnabled(UIView * _Nonnull canvas);
 void VeritasArmSnap(UIView * _Nonnull canvas, void (^ _Nullable detected)(void));
 BOOL VeritasSnapArmed(UIView * _Nonnull canvas);
 BOOL VeritasPreviewAdvanced(UIView * _Nonnull canvas);

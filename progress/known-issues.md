@@ -4,6 +4,8 @@ This is a triage list. The [catalogue](regression-tests.md) defines acceptance a
 
 ## First priority — stationary ink
 
+**Native baseline PF-14.** The build from the first-snap work reported a String shadowing the motion preview at PencilKitWritingSurface.swift:1490. Fix f3a840d is local to PencilKit-Native-Canvas. Compile verification pending. The scratchpad can request recognition via the existing private bridge. An enabled session alone does not prove that iPadOS shows or commits a shape.
+
 **Build 200.** First Pencil shape flashes on creation. Lasso and eraser cursors can flash at drag origin. Local work over 949fe6d covers initial canvas handoff and hover replay. Check the [build 200 procedure](regression-tests.md#incident-history). The report also shows erase refreshes up to at least 234 ms. Performance remains open.
 
 **Build 199.** First-cut brightening on snapped Pencil geometry and a stuck hover ring after snapping remain open. The local candidate over 3d9a690 coordinates native ink with the shape update and separates contact from hover. Verify the [first-cut sequence](regression-tests.md#incident-history) on hardware before closing. Include presentationMs in performance comparisons.

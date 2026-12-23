@@ -18,4 +18,6 @@ This is a consolidated account of the project conversation available at the hand
 
 11. **First cut after snap.** Build 199 recordings distinguished Pencil shape conversion from subsequent stroke cuts. The user allowed a compatible Apple Notes replacement. Keep working recognition, chain and eraser capabilities until equivalent behavior is demonstrated.
 
+12. **Native canvas comparison.** Try a separate branch with a native canvas and Apple Pencil Hold to Snap where available. Retain the existing editor pending device comparisons. Commit locally unless a push is explicitly requested.
+
 Append only meaningful changes of direction, major incidents or new user preferences. Put implementation logs in the handover instead of duplicating them here.

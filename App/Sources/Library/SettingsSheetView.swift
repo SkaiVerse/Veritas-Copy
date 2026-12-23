@@ -39,6 +39,7 @@ public struct SettingsSheetView: View {
     public let onPermanentDelete: ([UUID]) -> Void
 
     @State private var selectedSection: SettingsSection = .appearance
+    @State private var showNativeCanvasTest = false
     @State private var selectedTrashIDs: Set<UUID> = []
     @State private var logPreviewText: String = AppLogManager.shared.recentLogText()
     @State private var exportedLogURL: URL?
@@ -835,6 +836,20 @@ public struct SettingsSheetView: View {
 
     private var aboutPane: some View {
         Form {
+            Section("Experiments") {
+                Button {
+                    showNativeCanvasTest = true
+                } label: {
+                    Label("Native Canvas Test", systemImage: "pencil.and.scribble")
+                }
+                .fullScreenCover(isPresented: $showNativeCanvasTest) {
+                    NativeCanvasTestView()
+                        .ignoresSafeArea()
+                }
+                Text("Try Apple Pencil on a blank PencilKit canvas. Closing the test discards the drawing. Your notes stay unchanged.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Section("Veritas Note-Taking Engine") {
                 LabeledContent("Version", value: "V\(AppLogManager.formattedAppVersion) (Offline Local-First)")
                 LabeledContent("Ink Pipeline", value: "PencilKit + Veritas Metal")
