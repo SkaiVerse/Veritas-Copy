@@ -5,6 +5,57 @@ import InkEngineMath
 
 /// Paths here are in document coordinates. Bounding boxes only reject candidates.
 enum CanvasInkGeometry {
+    // Only a confirmed, uncut native hold can become an editable chain node.
+    // Geometry classification never runs on ordinary freehand writing.
+    static func snapNode(_ ink: InkStroke, measured: Bool = false) -> ShapeObject? {
+        guard let payload = ink.nativeInk, payload.snapID != nil, payload.snapCount == 1,
+              ink.groupID == nil, let first = ink.segments.first?.p0,
+              let last = ink.segments.last?.p1 else { return nil }
+        let kind: GeometricShapeKind
+        let box: RectD
+        var angle = 0.0
+        var vertices: [Vec2]?
+        switch HoldToSnapRecognizer.recognize(stroke: ink) {
+        case .circle(let center, let radius):
+            kind = .circle
+            box = RectD(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+        case .ellipse(let rect, let rotation):
+            kind = .circle
+            box = rect
+            angle = rotation
+        case .rectangle(let rect, let rotation):
+            kind = .rectangle
+            box = rect
+            angle = rotation
+        case .triangle(let points):
+            kind = .triangle
+            box = RectD.bounding(points: points)
+            vertices = points
+        case .line, .arrow: return nil
+        case nil:
+            guard first.distance(to: last) <= ink.baseWidth, ink.segments.count >= 3 else { return nil }
+            let points = ink.segments.map(\.p0)
+            kind = .rectangle
+            box = RectD.bounding(points: points)
+            vertices = points
+        }
+        guard box.width > 0, box.height > 0 else { return nil }
+        let normalized = vertices?.map { Vec2(($0.x - box.x) / box.width, ($0.y - box.y) / box.height) }
+        var shape = ShapeObject(id: ink.id, kind: kind, rect: box, rotation: angle,
+            strokeColor: ink.color, strokeWidth: ink.baseWidth, dashPattern: ink.dashPattern,
+            pageIndex: ink.pageIndex, customVertices: normalized, toolKind: ink.tool,
+            parentStickerID: ink.parentStickerID, authoredPaperDark: ink.authoredPaperDark)
+        if measured {
+            guard let path = (try? PKDrawing(data: payload.data))?.strokes.first,
+                  path.mask == nil else { return nil }
+            var nib = PencilKitStrokeBridge.heldInkStyle(path, width: payload.width, zoom: 1)
+                ?? ShapeObject.SnappedInk()
+            nib.azimuth -= angle
+            shape.snappedInk = nib
+        }
+        return shape
+    }
+
     static func point(_ p: Vec2) -> CGPoint { CGPoint(x: p.x, y: p.y) }
 
     static func line(_ points: [Vec2], closed: Bool = false) -> CGPath {

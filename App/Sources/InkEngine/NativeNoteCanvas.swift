@@ -52,6 +52,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     private var region = CGRect.null
     private var applying = false
     private var writing: InkStroke?
+    private var snappedContact = false
     private var erasing = false
     struct EraseReceipt {
         let revision: UInt64
@@ -295,6 +296,8 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
     func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
         guard !applying, !active, inputEnabled, let host, let tool else { return }
         if writing != nil { publishWriting() }
+        _ = VeritasConsumeSnap(canvas)
+        snappedContact = false
         settlePublishedErase()
         awaitingErasePublication = nil
         active = true
@@ -395,6 +398,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         } else if erasing {
             finishErase(force: true)
         } else {
+            snappedContact = VeritasConsumeSnap(canvas)
             publishWriting()
             active = false
         }
@@ -436,6 +440,14 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         guard batch.count == paths.count - entries.count else {
             host.mtkView.setNeedsDisplay()
             return
+        }
+        if snappedContact || VeritasConsumeSnap(canvas) {
+            let snapID = UUID()
+            let count = batch.count
+            for i in batch.indices {
+                batch[i].nativeInk?.snapID = snapID
+                batch[i].nativeInk?.snapCount = count
+            }
         }
         host.interactionDelegate?.canvasDidCommitNativeGesture(batch)
         for stroke in batch {

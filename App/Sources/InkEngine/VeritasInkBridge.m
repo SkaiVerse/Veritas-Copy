@@ -231,6 +231,7 @@ BOOL VeritasApplyNativeInk(UIView *canvas, NSInteger smoothingStep, NSInteger pr
 
 // ProDrafts build 973: 0x49354, 0xa0a14. Only adjust the current contact’s native animation.
 @interface VLiveShapeSession : NSObject
+@property(nonatomic) BOOL recognizedContact;
 @property(nonatomic) BOOL enabled;
 @property(nonatomic, weak) UIView *previewOwner;
 @property(nonatomic, strong) id animation;
@@ -398,6 +399,9 @@ static NSData *DetectedInk(id view, id argument, VLiveShapeSession *session) {
 
 static void ShapeDetected(id view, SEL cmd, id controller, BOOL fast) {
     VLiveShapeSession *session = ShapeSession(view);
+    // Passive observation for the persistent pane. Leave Apple's animation
+    // and paths untouched when there is no editor capture handler.
+    if (session.enabled) session.recognizedContact = YES;
     void (^handler)(void) = session.handler;
     originalDetected(view, cmd, controller, fast);
     if (!handler || !session.enabled || session.handler != handler) return;
@@ -409,6 +413,7 @@ static void ShapeDetected(id view, SEL cmd, id controller, BOOL fast) {
 
 static void ShapeCancelled(id view, SEL cmd, id controller) {
     VLiveShapeSession *session = ShapeSession(view);
+    session.recognizedContact = NO;
     session.result = nil;
     EndPreview(session, YES);
     originalCancelled(view, cmd, controller);
@@ -478,6 +483,13 @@ void VeritasArmSnap(UIView *canvas, void (^detected)(void)) {
     session.result = nil;
     EndPreview(session, detected != nil);
     session.handler = detected;
+}
+
+BOOL VeritasConsumeSnap(UIView *canvas) {
+    VLiveShapeSession *session = objc_getAssociatedObject(canvas, &liveShapeKey);
+    BOOL recognized = session.enabled && session.recognizedContact;
+    session.recognizedContact = NO;
+    return recognized;
 }
 
 BOOL VeritasSnapEnabled(UIView *canvas) {

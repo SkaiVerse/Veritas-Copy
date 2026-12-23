@@ -2450,6 +2450,17 @@ struct VeritasCanvasPaneView: View {
             },
             onSingleFingerTapCanvas: { canvasPt in
                 focusPane()
+                if !isKeyObjectAlignmentMode, let shape = selectedNativeSnap(measured: true),
+                   inkHistoryLink.canvas?.selectionContains(viewport.canvasToView(canvasPt)) == true {
+                    pushUndoSnapshot()
+                    promoteNativeSnap(shape)
+                    clearLassoSelection()
+                    selectedShapeID = shape.id
+                    editingShapeLabelID = shape.id
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                    return
+                }
                 if currentLassoSelectionSets.count == 1, let id = lassoSelectedShapeIDs.first,
                    let shape = document.shapes.first(where: { $0.id == id }),
                    shape.canHoldShapeLabelText, !isKeyObjectAlignmentMode,
@@ -5386,10 +5397,15 @@ struct VeritasCanvasPaneView: View {
     @ViewBuilder
     func lassoGroupRotateHandle(w: CGFloat, h: CGFloat, centerScreen: CGPoint) -> some View {
         // Leave a full touch target below the chain button at +24.
-        let hasChain = currentLassoSelectionSets.count == 1 && lassoSelectedShapeIDs.count == 1 &&
-            document.shapes.contains { lassoSelectedShapeIDs.contains($0.id) && $0.canStartChain }
+        let node = selectedNativeSnap()
+        let hasChain = node != nil || (currentLassoSelectionSets.count == 1 && lassoSelectedShapeIDs.count == 1 &&
+            document.shapes.contains { lassoSelectedShapeIDs.contains($0.id) && $0.canStartChain })
         let offset: CGFloat = hasChain ? 74 : 49
         ZStack {
+            if let node, lassoResizeSnapshot == nil, lassoRotateSnapshot == nil,
+               lassoDragTranslationCanvas == .zero {
+                shapeChainDirectionalHandles(shape: node, width: w, height: h)
+            }
             Rectangle()
                 .fill(palette.accentBlue.opacity(0.65))
                 .frame(width: 1.5, height: hasChain ? 36 : 14)
@@ -6296,13 +6312,30 @@ struct VeritasCanvasPaneView: View {
             && nextCenter.y >= inset.minY && nextCenter.y <= inset.maxY
     }
 
+    private func selectedNativeSnap(measured: Bool = false) -> ShapeObject? {
+        guard currentLassoSelectionSets.count == 1, let id = lassoSelectedStrokeIDs.first,
+              let stroke = spatialIndex.stroke(for: id) else { return nil }
+        return CanvasInkGeometry.snapNode(stroke, measured: measured)
+    }
+
+    // Promote only when an operation needs a shape. Keep its ID so connector
+    // anchors, sticker ownership and the undo snapshot refer to one element.
+    private func promoteNativeSnap(_ node: ShapeObject) {
+        document.strokes.removeAll { $0.id == node.id }
+        spatialIndex.remove(id: node.id)
+        document.shapes.append(node)
+    }
+
     func chainNewShapeFrom(shapeID: UUID, direction: ShapeChainDirection) {
         focusPane()
-        guard let source = document.shapes.first(where: { $0.id == shapeID }),
+        let native = selectedNativeSnap(measured: true)
+        guard let source = document.shapes.first(where: { $0.id == shapeID }) ?? native,
+              source.id == shapeID,
               source.canStartChain,
               !source.isLocked,
               chainDirectionFits(shape: source, direction: direction) else { return }
         pushUndoSnapshot()
+        if native?.id == shapeID { promoteNativeSnap(source) }
 
         let localDir: Vec2
         let halfExtent: Double

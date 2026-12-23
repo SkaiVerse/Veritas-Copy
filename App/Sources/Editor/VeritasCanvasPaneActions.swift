@@ -4579,6 +4579,27 @@ extension VeritasCanvasPaneView {
             return
         }
 
+        let contact = CanvasInkGeometry.band([canvasPt], radius: 4 / Double(viewport.zoom))
+        if let hit = document.strokes.last(where: { ink in
+            guard ink.nativeInk?.snapID != nil, ink.bounds.insetBy(dx: -4 / Double(viewport.zoom),
+                dy: -4 / Double(viewport.zoom)).contains(canvasPt) else { return false }
+            if CanvasInkGeometry.hits(ink, region: contact) { return true }
+            return CanvasInkGeometry.snapNode(ink) != nil &&
+                CanvasInkGeometry.inkPath(ink).contains(CanvasInkGeometry.point(canvasPt))
+        }), let snapID = hit.nativeInk?.snapID {
+            pendingPasteCanvasPoint = nil
+            if let group = hit.groupID { selectGroupAsLasso(group); return }
+            selectElementAsLasso(strokeID: hit.id)
+            if let count = hit.nativeInk?.snapCount, count > 1 {
+                let paths = document.strokes.filter { $0.nativeInk?.snapID == snapID }
+                if paths.count == count {
+                    lassoSelectedStrokeIDs = paths.map(\.id)
+                    recomputeLassoSelectionBounds()
+                }
+            }
+            return
+        }
+
         if let hitSticker = document.stickers.last(where: { rotatedHit($0.rect, rotation: $0.rotation, padding: 6) }) {
             pendingPasteCanvasPoint = nil
             if let gid = hitSticker.groupID {

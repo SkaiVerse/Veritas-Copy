@@ -379,6 +379,10 @@ public extension InkColorMode {
 /// A native drawing in canvas coordinates and landmarks from its editable twin.
 /// The whole payload is optional so older notes and non-native ink stay valid.
 public struct NativeInkPayload: Codable, Hashable, Sendable {
+    /// Shared by the paths of one confirmed PencilKit hold. A cut makes
+    /// a new payload without this identity. Missing in pre-integration notes.
+    public var snapID: UUID? = nil
+    public var snapCount: Int? = nil
     /// Guided graphite should stay on live PencilKit tiles at rest.
     public var guidedPencil: Bool? = nil
     public let data: Data
