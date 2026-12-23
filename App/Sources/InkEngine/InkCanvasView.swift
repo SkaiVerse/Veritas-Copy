@@ -404,7 +404,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         }
         nativeDocumentID = documentID
         guard requested else { return }
-        let continuous = NativeNoteCanvas.supports(self, eligible: eligible)
+        let continuous = NativeNoteCanvas.supports(self)
         if let surface = nativeSurface, (surface is NativeNoteCanvas) != continuous {
             surface.detach(finishing: true)
             nativeSurface = nil

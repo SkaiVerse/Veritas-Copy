@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas · Build 203 follow-up · 1 of 6, persistent pane · PF-15 FL-01 FL-02 LS-01 NV-04
+
+Base df13032. Reopen Build 203. Plan: 1 keep stationary PKCanvasView for tools and isolate moving selected ink, 2 protect erase settlement and mixed history (ER-01 FL-16 UN-03), 3 restore native snap identity and Chain (SH-01 CH-01), 4 visible bounds and cursor ownership (LS-02 AR-01 ER-05), 5 guide routing (GU-01 GU-02), 6 regression coverage. Previous surface teardown lost tiles. Preserve brush controls, document deltas, lasso, text, shapes, pan, media and guides. Existing editor switch remains available. No storage migration. Verify toolbar and barrel switches on iPad.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, local phase over df13032 | PF-15 FL-01 FL-02 LS-01 NV-04 | D:/Softwares/Python/python.exe Regression/check.py, git diff --check HEAD and ast-grep Swift parse | Passed | Portable checks and syntax only. Revert this commit in reverse phase order for rollback. |
+| Apple and iPad | PF-15 FL-01 FL-02 LS-01 NV-04 | D:/Softwares/Python/python.exe Regression/check.py --full and PF-15 comparison in both panes | Unverified | Swift, Xcode, simulator and iPad unavailable. Run full catalogue on hardware including both orientations before release. |
+
 ### PencilKit-Native-Canvas · PF-15 PF-14 FL-15 FL-16 IN-01 ER-01 SH-01 GU-01 LS-01 CH-01 AR-01 NV-04 NV-05 UN-01 · Editor integration
 
 Base e6dfbfa. User verified the disposable canvas including native hold and eraser tilt with no flicker. Test the same visible canvas in notes, keeping the pane viewport, index, persistence and mixed history. Preserve specialized guide input, editable shapes, chains, selection, patterned ink and practice through the existing surface. Native holds stay ink. Preserve access to the editable hold workflow via settings. Avoid prior hidden eraser copy, cursor and raster handoffs for native strokes. Roll back via the surface setting or revert the integration commit. Existing notes need no migration.

@@ -32,19 +32,19 @@ extension PencilKitWritingSurface: PaneWritingSurface {}
 /// both the live and finished ink, including native shape and eraser previews.
 @MainActor
 final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate {
-    static func supports(_ host: InkCanvasView, eligible: Bool) -> Bool {
+    static func supports(_ host: InkCanvasView) -> Bool {
         guard UserDefaults.standard.object(forKey: "nativeNoteCanvas") as? Bool != false,
               host.practiceCommit == nil, host.activeRulerGeometry == nil,
-              host.activeCompassGeometry == nil, host.movableSelection == nil,
-              host.renderer?.selectedStrokeAffine == nil,
-              host.renderer?.selectedStrokeTranslation == .zero else { return false }
-        return eligible || host.activeTool == .pan
+              host.activeCompassGeometry == nil else { return false }
+        return true
     }
 
     private weak var host: InkCanvasView?
     let canvas = PaneInkCanvas(frame: .zero)
     private let observer = ObjectEraseObserver(target: nil, action: nil)
     private let display = PencilKitDisplay()
+    private let moving = PencilKitMotionPreview(frame: .zero)
+    private var movingEntries: [PencilKitDisplay.Entry] = []
     private var entries: [PencilKitDisplay.Entry] = []
     private var ids = Set<UUID>()
     private var installed = PKDrawing()
@@ -64,6 +64,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         let dark, adaptive, markerBehind: Bool
         let pdf: Set<Int>
         let audio: Double?
+        let selection: Set<UUID>
     }
     private var revision: Revision?
     private var erasedOrder: [UUID]?
@@ -108,6 +109,8 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         }
         canvas.addGestureRecognizer(observer)
         host.insertSubview(canvas, aboveSubview: host.mtkView)
+        moving.isUserInteractionEnabled = false
+        host.insertSubview(moving, aboveSubview: canvas)
     }
 
     func setInputEnabled(_ enabled: Bool) {
@@ -190,7 +193,8 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
             if canvas.contentSize != size { canvas.contentSize = size }
             let offset = Self.scrollOffset(region: region, viewport: v)
             if canvas.contentOffset != offset { canvas.contentOffset = offset }
-            if dirty || !window.contains(visible) { sync(visible) }
+            sync(visible)
+            selectionDidMove()
         }
     }
 
@@ -201,15 +205,23 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
             window = visible.insetBy(dx: -visible.width, dy: -visible.height).intersection(region)
             revision = nil
         }
+        let selection: Set<UUID> = host.activeTool == .eraser ? [] : renderer.selectedStrokeIDs
         let current = Revision(index: ObjectIdentifier(index), revision: index.revision,
             dark: renderer.isDarkPaper, adaptive: renderer.contentMatchesTheme,
             markerBehind: renderer.isHighlighterBehindText, pdf: renderer.pdfPageIndices,
-            audio: renderer.audioPlaybackHighlightTime)
+            audio: renderer.audioPlaybackHighlightTime, selection: selection)
         guard dirty || current != revision else { return }
         revision = current
         let rect = RectD(x: Double(window.minX), y: Double(window.minY),
                          width: Double(window.width), height: Double(window.height))
-        let source = index.queryStrokes(in: rect)
+        var source = index.queryStrokes(in: rect)
+        display.separateLasso = !selection.isEmpty
+        if !selection.isEmpty {
+            let present = Set(source.map(\.id))
+            for id in selection.subtracting(present).sorted(by: { $0.uuidString < $1.uuidString }) {
+                if let stroke = index.stroke(for: id) { source.append(stroke) }
+            }
+        }
         var next = source.compactMap { display.entry($0, renderer: renderer) }
         hasOtherInk = source.count != next.count
         if next.contains(where: { $0.tool == .highlighter }) {
@@ -217,6 +229,20 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
             let pens = next.filter { $0.tool != .highlighter }
             next = renderer.isHighlighterBehindText ? markers + pens : pens + markers
         }
+        let selected = next.filter { $0.movesWithLasso }
+        if selected != movingEntries {
+            var paths = [PKStroke]()
+            movingEntries = selected.filter { item in
+                guard let path = display.render(item) else { return false }
+                paths.append(path)
+                return true
+            }
+            moving.install(base: nil, selection: paths.isEmpty ? nil : PKDrawing(strokes: paths),
+                           nativeSelection: movingEntries.contains { $0.payload.guidedPencil == true })
+            ids = Set(entries.map(\.id)).union(movingEntries.map(\.id))
+            selectionDidMove()
+        }
+        next.removeAll { $0.movesWithLasso }
         if !dirty {
             if next == entries { return }
             // The editor appends fragment IDs, while PencilKit retains each
@@ -239,7 +265,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
             paths.append(path)
             return true
         }
-        ids = Set(entries.map(\.id))
+        ids = Set(entries.map(\.id)).union(movingEntries.map(\.id))
         hasOtherInk = ids.count != source.count
         display.retainDecoded(ids)
         applying = true
@@ -515,6 +541,7 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         canvas.delegate = nil
         VeritasConfigureSnap(canvas, false)
         canvas.removeFromSuperview()
+        moving.removeFromSuperview()
         host = nil
     }
 
@@ -530,13 +557,17 @@ final class NativeNoteCanvas: NSObject, PaneWritingSurface, PKCanvasViewDelegate
         gesture !== canvas.drawingGestureRecognizer && gesture.view?.isDescendant(of: canvas) == true
     }
 
-    // The system draws its own cursor. Selections, editable shape handoffs
-    // and guides run on PencilKitWritingSurface, never on this canvas.
+    // The system draws its own cursor.
     func acceptEraserHover() -> Bool { false }
     func clearIdleCursor() {}
     func updateEraserHover(at point: CGPoint?, altitude: CGFloat) {}
     func guideNib(for stroke: InkStroke) -> PencilKitStrokeBridge.GuideNib? { nil }
     func expectShapeInk(revision: UUID) {}
     func presentShapeInk(revision: UUID) {}
-    func selectionDidMove() {}
+    func selectionDidMove() {
+        guard !movingEntries.isEmpty, let host, let renderer = host.renderer else { return }
+        moving.frame = host.bounds
+        moving.update(viewport: renderer.viewport, translation: renderer.selectedStrokeTranslation,
+                      navigating: host.isActivelyNavigating, affine: renderer.selectedStrokeAffine)
+    }
 }
