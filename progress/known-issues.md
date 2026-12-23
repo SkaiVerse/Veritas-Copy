@@ -4,6 +4,8 @@ This is a triage list. The [catalogue](regression-tests.md) defines acceptance a
 
 ## First priority — stationary ink
 
+**Build 200.** First Pencil shape flashes on creation. Lasso and eraser cursors can flash at drag origin. Local work over 949fe6d covers initial canvas handoff and hover replay. Check the [build 200 procedure](regression-tests.md#incident-history). The report also shows erase refreshes up to at least 234 ms. Performance remains open.
+
 **Build 199.** First-cut brightening on snapped Pencil geometry and a stuck hover ring after snapping remain open. The local candidate over 3d9a690 coordinates native ink with the shape update and separates contact from hover. Verify the [first-cut sequence](regression-tests.md#incident-history) on hardware before closing. Include presentationMs in performance comparisons.
 
 **Build 196 device recurrence.** Lag and flicker after shape cuts, delayed or lost hover and misplaced Arch remain open. Local changes over 294d124 address page ownership, damage tracking, mask work and hover state. Check the combined sequence in [incident history](regression-tests.md#incident-history). The report does not establish the build SHA, simulator result or exact frame cost.

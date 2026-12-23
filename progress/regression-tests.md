@@ -262,6 +262,8 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 
 ## Incident history
 
+Build 200 recurrence. Reopen AR-01, AR-04, ER-05, LS-01, FL-15, SH-01 and SH-05. On a blank note snap a Pencil rectangle, line and arrow as the first mark in separate runs. Compare a populated note. Record at 60 fps through hold, lift and handle appearance. Require one continuous outline, correct grain and width and no stale shape after immediate undo. Repeat initial cut and redo (FL-16). For lasso and tilted partial and whole eraser, drag from A to B, lift and hover at B. No frame at A on lift. Check tap, closed loop ending at A, cancellation, intentional return to A, hover exit, squeeze at B and next gesture. Compare any drag-origin log against the recording. Run testCursorResumeAfterDragTapAndClosedLoop and testFirstPencilSnapCompletesWithoutPriorInk. Prior cut-only checks missed initial creation and pre-drag hover replay.
+
 Build 199 first-cut recurrence. Reopen FL-11, FL-14, FL-16, ER-04, ER-05, ER-06, ER-08, ER-16, CH-02, AR-01, AR-02, AR-04, UN-03 and PF-02. Earlier pixel checks only saw native ink after conversion. They could miss simultaneous SwiftUI shape and UIKit stroke frames. Run testShapeInkWaitsForMatchingPaneUpdate and testHoverRequiresContactRelease along with the existing exact pixel suite.
 
 1. On dark paper near 201% zoom, snap a 5 pt white Pencil rectangle, lift and switch to tilted partial erase. Move away from the closing corner, hold still and change altitude. Touch empty space, squeeze, dismiss and repeat without reopening. One ring follows current hover and clears on exit. No stuck ring at the closing corner or synthetic cut.

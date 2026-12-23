@@ -500,6 +500,21 @@ final class PencilKitMotionPreview: UIView {
     private var shapeRevision: UUID?
     private var pendingInk: PendingInk?
     var awaitingShapes: Bool { shapeRevision != nil }
+    // Preserve the original view in place. Moving it into the preview
+    // would change its mask and coordinate space during the transition.
+    private var retiringSnap: UIView?
+
+    func keepSnapUntilPresentation(_ view: UIView) {
+        releaseSnap()
+        guard awaitingShapes else { view.removeFromSuperview(); return }
+        view.isUserInteractionEnabled = false
+        retiringSnap = view
+    }
+
+    func releaseSnap() {
+        retiringSnap?.removeFromSuperview()
+        retiringSnap = nil
+    }
 
     func expectShapeInk(revision: UUID) {
         if shapeRevision != revision { pendingInk = nil }
@@ -509,6 +524,8 @@ final class PencilKitMotionPreview: UIView {
     func presentShapeInk(revision: UUID) -> Bool {
         guard revision == shapeRevision else { return false }
         shapeRevision = nil
+        // The first shape often has no preceding native batch to install.
+        releaseSnap()
         guard let ink = pendingInk else { return false }
         pendingInk = nil
         install(base: ink.base, selection: ink.selection, nativeSelection: ink.nativeSelection,

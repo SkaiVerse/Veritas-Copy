@@ -363,6 +363,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
     func detach(finishing: Bool) {
         cancelHold()
         if finishing { flush() }
+        preview.releaseSnap()
         eraseDeadline?.cancel()
         canvas.delegate = nil
         clipView.removeFromSuperview()
@@ -446,7 +447,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         }
     }
 
-    private func retireInput(preservingUnpublished: Bool = false, holdWriting: Bool = false) {
+    private func retireInput(preservingUnpublished: Bool = false, holdWriting: Bool = false,
+                             holdSnap: Bool = false) {
         VeritasConfigureSnap(canvas, false)
         removeHoldPatch()
         releaseWritingCanvas()
@@ -456,7 +458,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
         retiredCanvas = true
         gestureID &+= 1
         canvas.isUserInteractionEnabled = false
-        if !holdWriting { canvas.alpha = 0 }
+        if !holdWriting && !holdSnap { canvas.alpha = 0 }
         // The projected canvas may still publish an old bitmap edit.
         // Detach its delegate before enabling the next writing surface.
         // A clear on a reused canvas can leave its old screen-space tiles
@@ -471,7 +473,9 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             objectObserver.finished = nil
             canvas.removeGestureRecognizer(objectObserver)
             objectObserver = ObjectEraseObserver(target: nil, action: nil)
-            if holdWriting {
+            if holdSnap {
+                preview.keepSnapUntilPresentation(canvas)
+            } else if holdWriting {
                 canvas.parentHandlesHover = true
                 preview.addSubview(canvas)
                 heldWritingCanvas = canvas
@@ -1198,6 +1202,7 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
             finishIfUnreported(cancelled: false)
         case .began, .changed:
             guard active, objectObserver.pencil == nil else { return }
+            if erasing && recognizer.numberOfTouches == 0 { return }
             let point = recognizer.location(in: canvas)
             if erasing { eraseOtherObjects(at: point) }
             else { sampleHold(point) }
@@ -1479,13 +1484,14 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
                     cancelHold()
                     active = false
                     pending.removeAll()
-                    // Detach the entire native result, including separate arrowhead
-                    // strokes, so late publication cannot enter the next gesture.
-                    retireInput(preservingUnpublished: true)
+                    // Register the editor revision before retiring the native
+                    // result. An empty prior batch may require no base update.
+                    let committed = commitMeasuredHold(input, native: template, ink: candidate, captured: profile)
+                    let handoff = committed && preview.awaitingShapes
+                    retireInput(preservingUnpublished: true, holdSnap: handoff)
                     refreshDrawing = true
                     prepareInput()
                     synchronizeDrawing()
-                    _ = commitMeasuredHold(input, native: template, ink: candidate, captured: profile)
                     host.finishNativeContact(on: self)
                     return
                 }

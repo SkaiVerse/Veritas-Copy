@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### Pencil-Kit-switch · FL-15 SH-01 SH-05 AR-01 LS-01 ER-05 · First snap and drag-origin flash
+
+Local work over 949fe6d. Clean at start. Build 200 report from iPad17,1 on iPadOS 27.0.1 includes native Pencil preview, advanced animation and commit for a first rectangle with zero existing strokes and an arrow with two. The user reports a flash at the cursor origin with both eraser and lasso and a flash creating a Pencil shape. No frame capture or cursor positions in this report. Separate partial erase refreshes still reached 234 ms. The first-cut fix did not coordinate initial shape creation.
+
+- InkCanvasView clears the prior hover on lasso contact and removes lift-time replay. Both tools check the first hover against the recorded drag endpoints in screen pixels. A returning sample at the start of an open drag is ignored once and logged without coordinates. Taps and closed loops remain valid. A real return precisely to that pixel can require another sample. The Arch uses accepted hover for these tools. Ignore empty eraser motion callbacks. Tilt and hit geometry remain unchanged.
+- VeritasCanvasPaneActions registers Pencil shapes and lines with the pane revision. PencilKitWritingSurface commits the detected result before detaching input. PencilKitMotionPreview retains the original noninteractive canvas in place until the matched shape update even with no base ink. No extra drawing, timer or recognition replacement. Test fresh and populated notes, arrows, rapid undo, switch, pan, reopen and first cut. Native animation before lift and actual SwiftUI presentation timing still require hardware.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| 200 report | AR-01 ER-05 LS-01 FL-15 | Drag, lift and first Pencil shape | Failed | User report. Sequence inferred from code and log, no frame-level evidence. |
+| Windows local | AR-01 FL-15 | `D:/Softwares/Python/python.exe Regression/check.py`, ast-grep Swift parse, `git diff --check HEAD` | Passed | Seven portable tests passed, 185 cases inventoried, five Swift files parsed, no whitespace errors. No SDK type check. |
+| Apple suite | AR-01 FL-15 SH-01 | `D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified | Windows has no Swift, XcodeGen, Xcode or simulator. Include testCursorResumeAfterDragTapAndClosedLoop and testFirstPencilSnapCompletesWithoutPriorInk on Mac. |
+| Physical iPad | AR-01 AR-04 ER-05 LS-01 FL-15 SH-05 FL-16 | [Build 200 procedure](regression-tests.md#incident-history) | Unverified | Check both orientations and both pane roles plus single pane, including Reading Mode transitions. |
+
+Rollback this local commit only, retaining 949fe6d's first-cut handoff. No push.
+
 ### Pencil-Kit-switch · FL-11 FL-14 FL-16 ER-05 AR-01 PF-02 · First cut and hover after snap
 
 Local candidate over 3d9a690. Started clean. Build 199, iPad17,1, iPadOS 27.0.1. Reviewed four private recordings and diagnostics. Frame comparison using local FFmpeg, grayscale crop 440×48 at 960,568 downsampled to 180×28 on the untouched top edge showed one bright frame at approximately 3.17 s during first cut. The blue rectangle provides a stable comparison. The Pencil ring also stayed near the last snap while hover moved. The log contains 19 erase transactions, six splits and 14 stale-gesture warnings. A 281 ms transaction included 232 ms refresh. No direct log of coordinates or compositor ownership. A luminance spike is consistent with overlapping owners but cannot establish the exact UIKit event order.

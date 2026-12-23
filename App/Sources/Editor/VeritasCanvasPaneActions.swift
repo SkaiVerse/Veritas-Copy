@@ -7038,6 +7038,7 @@ extension VeritasCanvasPaneView {
                     in: document.stickers,
                     layoutMode: document.layoutMode
                 )
+                if inkHistoryLink.canvas?.snappedTool == .pencil { coordinateShapeInkChange() }
                 document.shapes.append(shape)
                 selectedTextBoxID = nil
                 selectedImageID = nil
@@ -7124,6 +7125,7 @@ extension VeritasCanvasPaneView {
             authoredPaperDark: document.paperColor.isDarkPaper
         )
         shape.snappedInk = inkHistoryLink.canvas?.snappedInk ?? ShapeObject.SnappedInk()
+        if inkHistoryLink.canvas?.snappedTool == .pencil { coordinateShapeInkChange() }
         document.shapes.append(shape)
         selectedTextBoxID = nil
         selectedImageID = nil

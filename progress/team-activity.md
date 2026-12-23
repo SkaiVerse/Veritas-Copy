@@ -5,7 +5,7 @@ Use this page for coordination across local and cloud sessions. Read the [agent 
 ## Current handoff
 
 - Repository [SkaiVerse/Veritas-Copy](https://github.com/SkaiVerse/Veritas-Copy), integration branch `Pencil-Kit-switch`.
-- Local candidate over `3d9a690` addresses the build 199 first-cut flash and cursor. Coordinate edits to CanvasEditorSharedHelpers, VeritasCanvasPaneView, VeritasCanvasPaneActions, PencilKitMotionPreview, PencilKitWritingSurface, InkCanvasView and hosted tests. Device verification is open.
+- Local candidate over `949fe6d` addresses the build 200 drag-origin cursor and first Pencil shape flashes. Coordinate edits to VeritasCanvasPaneActions, PencilKitMotionPreview, PencilKitWritingSurface, InkCanvasView and hosted tests. Device verification remains open for creation and first cut.
 - First action for the next developer is to verify a build containing the candidate and inspect both cache and display assertions. Follow [known issues](known-issues.md) before editing the renderer.
 
 | Work | Owner | Scope and coordination | Next evidence |

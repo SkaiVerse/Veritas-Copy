@@ -6,6 +6,53 @@ import DocumentModel
 
 // No library writes. XCTest attachments are disposable test documents.
 final class CanvasRenderingTests: XCTestCase {
+    // AR-01, ER-05, LS-01. Neither drag tool may replay the down point
+    // after moving away. The next real sample must be accepted immediately.
+    @MainActor
+    func testCursorResumeAfterDragTapAndClosedLoop() {
+        var contact = InkCanvasView.PencilCursorContact()
+        let start = CGPoint(x: 64, y: 128)
+        let finish = CGPoint(x: 325, y: 410)
+        contact.record(start, began: true)
+        contact.record(finish, began: false)
+        XCTAssertFalse(contact.accepts(CGPoint(x: 64.1, y: 128.1), scale: 2))
+        XCTAssertTrue(contact.accepts(finish, scale: 2))
+        XCTAssertTrue(contact.accepts(start, scale: 2))
+        contact.record(start, began: true)
+        XCTAssertTrue(contact.accepts(start, scale: 2))
+        contact.record(start, began: true)
+        contact.record(finish, began: false)
+        contact.record(start, began: false)
+        XCTAssertTrue(contact.accepts(start, scale: 2))
+        contact.record(start, began: true)
+        contact.record(finish, began: false)
+        XCTAssertTrue(contact.accepts(finish, scale: 2))
+    }
+
+    // FL-15, SH-01. With no previous writing batch the first shape has
+    // no replacement raster. Its revision must still end the handoff.
+    @MainActor
+    func testFirstPencilSnapCompletesWithoutPriorInk() {
+        let preview = PencilKitMotionPreview(frame: CGRect(x: 0, y: 0, width: 256, height: 256))
+        let pane = UIView(frame: preview.bounds)
+        let original = PKCanvasView(frame: pane.bounds)
+        pane.addSubview(preview)
+        pane.addSubview(original)
+        let revision = UUID()
+        preview.expectShapeInk(revision: revision)
+        preview.keepSnapUntilPresentation(original)
+        XCTAssertFalse(original.isUserInteractionEnabled)
+        XCTAssertFalse(preview.presentShapeInk(revision: UUID()))
+        XCTAssertTrue(preview.awaitingShapes)
+        XCTAssertTrue(original.superview === pane)
+        XCTAssertFalse(original.isHidden)
+        XCTAssertEqual(original.alpha, 1)
+        XCTAssertFalse(preview.presentShapeInk(revision: revision))
+        XCTAssertNil(original.superview)
+        XCTAssertFalse(preview.awaitingShapes)
+        XCTAssertNil(preview.stationaryRaster)
+    }
+
     // AR-01, ER-04, ER-05. A motionless Pencil is still in contact even if
     // the gesture has no samples. After lift, the recognizer can lag behind.
     @MainActor

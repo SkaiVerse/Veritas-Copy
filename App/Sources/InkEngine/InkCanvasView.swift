@@ -475,6 +475,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
     }
 
     private func invalidatePencilPosition() {
+        cursorContact = PencilCursorContact()
         archSample = nil
         squeezeStartPoint = nil
         resetPencilHover()
@@ -527,6 +528,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
                 lastShapeErasePoint = nil
             }
             if oldValue != activeTool {
+                cursorContact = PencilCursorContact()
                 if oldValue == .eraser || (activeTool == .eraser && !hasLivePencilHover) {
                     resetPencilHover()
                 }
@@ -661,8 +663,35 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         archSample = (point, CACurrentMediaTime(), bounds.size)
     }
 
+    // Keep contact coordinates separate from hover. Reject a first sample
+    // that replays the origin of a completed drag. A tap, closed
+    // lasso or genuine return to the origin must still be able to hover.
+    struct PencilCursorContact {
+        private var start: CGPoint?
+        private var last: CGPoint?
+
+        mutating func record(_ point: CGPoint, began: Bool) {
+            if began || start == nil { start = point }
+            last = point
+        }
+
+        mutating func accepts(_ point: CGPoint, scale: CGFloat) -> Bool {
+            func pixel(_ value: CGPoint) -> CGPoint {
+                CGPoint(x: (value.x * scale).rounded(), y: (value.y * scale).rounded())
+            }
+            defer { self = PencilCursorContact() }
+            guard let start, let last else { return true }
+            return pixel(last) == pixel(start) || pixel(point) != pixel(start)
+        }
+    }
+    private var cursorContact = PencilCursorContact()
+
     func rememberPencilContact(_ touch: UITouch) {
-        guard touch.type == .pencil, touch.phase != .cancelled else { return }
+        guard touch.type == .pencil else { return }
+        guard touch.phase != .cancelled else { cursorContact = PencilCursorContact(); return }
+        if activeTool == .eraser || activeTool == .lasso {
+            cursorContact.record(touch.location(in: self), began: touch.phase == .began)
+        }
         rememberArchPoint(touch.preciseLocation(in: self))
     }
     private var lastHoverAzimuth: CGFloat = -.pi * 0.25
@@ -1042,6 +1071,10 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
             activeFingerDrawTouch = nil
             if activePencilTouch == nil, let firstPencil = pencilTouches.first {
                 interactionDelegate?.canvasDidStartDrawingInteraction()
+                if activeTool == .lasso {
+                    resetPencilHover()
+                    rememberPencilContact(firstPencil)
+                }
                 cancelDelayedHoverPreviewReveal()
                 Self.withoutImplicitActions {
                     hoverPreviewLayer.isHidden = true
@@ -1097,6 +1130,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         holdFillWorkItem?.cancel()
 
         if let pencil = activePencilTouch, touches.contains(pencil) {
+            if activeTool == .lasso { rememberPencilContact(pencil) }
             continueDrawingTouch(pencil, event: event)
             return
         }
@@ -1114,11 +1148,12 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         holdFillWorkItem = nil
 
         if let pencil = activePencilTouch, touches.contains(pencil) {
+            if activeTool == .lasso { rememberPencilContact(pencil) }
             endDrawingTouch(pencil, event: event)
             activePencilTouch = nil
             cancelDelayedHoverPreviewReveal()
             Self.withoutImplicitActions { hoverPreviewLayer.isHidden = true }
-            if nativeSurface?.inputEnabled != true && isPencilHovering && settings.applePencilHoverEnabled {
+            if activeTool != .lasso && nativeSurface?.inputEnabled != true && isPencilHovering && settings.applePencilHoverEnabled {
                 if usesDelayedHoverPreview {
                     scheduleHoverPreviewRevealIfNeeded()
                 } else if let pt = lastHoverLocation {
@@ -1150,6 +1185,7 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         holdFillWorkItem = nil
 
         if let pencil = activePencilTouch, touches.contains(pencil) {
+            cursorContact = PencilCursorContact()
             commitPartialOnCancelOrClear()
             activePencilTouch = nil
             cancelDelayedHoverPreviewReveal()
@@ -2531,12 +2567,20 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         case .began, .changed:
             let point = gesture.location(in: self)
             if activeTool == .eraser { pruneEndedPencil() }
-            rememberArchPoint(point)
+            let tracksContact = activeTool == .eraser || activeTool == .lasso
+            if !tracksContact { rememberArchPoint(point) }
             guard point != .zero, bounds.contains(point), window != nil,
                   nativeSurface?.active != true || (activeTool == .eraser && nativeSurface?.acceptEraserHover() == true),
                   activePencilTouch == nil else {
                 resetPencilHover()
                 return
+            }
+            if tracksContact {
+                guard cursorContact.accepts(point, scale: max(1, traitCollection.displayScale)) else {
+                    AppLogManager.shared.log(.info, category: "CANVAS", "Ignored drag-origin hover tool=\(activeTool.rawValue)")
+                    return
+                }
+                rememberArchPoint(point)
             }
             lastHoverLocation = point
             recentPencilHover = (point, CACurrentMediaTime())
@@ -2901,7 +2945,8 @@ public final class InkCanvasView: UIView, UIGestureRecognizerDelegate, UIPencilI
         guard UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
         // UIKit may terminate hover before delivering the squeeze. Preserve
         // the pane-local point independently from the visible cursor.
-        let live = hasLivePencilHover ? hoverRecognizer.location(in: self) : nil
+        let tracksContact = activeTool == .eraser || activeTool == .lasso
+        let live: CGPoint? = hasLivePencilHover ? (tracksContact ? lastHoverLocation : hoverRecognizer.location(in: self)) : nil
         let now = CACurrentMediaTime()
         let recent = archSample.flatMap { sample -> CGPoint? in
             guard sample.size == bounds.size, bounds.contains(sample.point),
