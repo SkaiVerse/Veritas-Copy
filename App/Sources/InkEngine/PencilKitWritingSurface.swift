@@ -1455,8 +1455,8 @@ final class PencilKitWritingSurface: NSObject, PKCanvasViewDelegate {
            let data = VeritasDetectedInk(canvas), let detected = try? PKDrawing(data: data),
            let template = detected.strokes.first, let host,
            let start = holdPoints.first ?? input.guideContact {
-            let preview = VeritasPreviewAdvanced(canvas) ? "advanced" : "system"
-            AppLogManager.shared.log(.info, category: "SHAPE", "Pencil hold animation=\(preview)")
+            let animationMode = VeritasPreviewAdvanced(canvas) ? "advanced" : "system"
+            AppLogManager.shared.log(.info, category: "SHAPE", "Pencil hold animation=\(animationMode)")
             var ink = input.template
             ink.pageIndex = host.pageHeightProvider?(start) ?? 0
             let sheet = host.layoutMode == .whiteboard ? nil : host.pageBoundsForPoint?(start)

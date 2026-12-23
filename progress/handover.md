@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### PencilKit-Native-Canvas · FL-15 SH-01 · Build correction over 335846a
+
+The reported Swift error at PencilKitWritingSurface.swift:1490 came from a diagnostic String shadowing the motion preview. Renamed the log variable to animationMode. Keep the original commit condition and handoff. This change is isolated for reuse on Pencil-Kit-switch if authorized. Reverting it reintroduces the compiler error.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, working tree including concurrent experiment | FL-15 SH-01 | D:/Softwares/Python/python.exe Regression/check.py and ast-grep Swift parse | Passed | Seven portable tests. No Swift syntax errors. |
+| Apple build | FL-15 SH-01 | D:/Softwares/Python/python.exe Regression/check.py --full | Unverified | Swift and Xcode absent. Compile on macOS and run testFirstPencilSnapCompletesWithoutPriorInk and first-snap device procedure. |
+
 ### Pencil-Kit-switch · FL-15 SH-01 SH-05 AR-01 LS-01 ER-05 · First snap and drag-origin flash
 
 Local work over 949fe6d. Clean at start. Build 200 report from iPad17,1 on iPadOS 27.0.1 includes native Pencil preview, advanced animation and commit for a first rectangle with zero existing strokes and an arrow with two. The user reports a flash at the cursor origin with both eraser and lasso and a flash creating a Pencil shape. No frame capture or cursor positions in this report. Separate partial erase refreshes still reached 234 ms. The first-cut fix did not coordinate initial shape creation.
