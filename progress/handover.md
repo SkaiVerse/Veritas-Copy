@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### codex/craft-tables 7D and 7E.1 verification | WD-01 through WD-10, IX-01 through IX-07
+
+7D is implemented. The first 7E milestone covers typed search, block backlinks and navigation. Continue 7E with task integration, backup and restore, exports and older libraries, then keyboard and accessibility, split history, performance, large-document stress and regression review. Keep hardware sign-off open. See [device checks](../Regression/README.md) and the [workflow guide](craft-text-tables-review.md).
+
+Both implementation commits were pushed individually with `git push origin HEAD:refs/heads/codex/craft-tables`. After each push `git rev-parse HEAD` matched `git ls-remote origin refs/heads/codex/craft-tables` exactly.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and follow-up |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | PF-13, WD-01 through WD-10, IX-01 through IX-07 | `& D:/Softwares/Python/python.exe Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, `git diff --check 683370e HEAD` and local Markdown paths | Passed | Seven portable tests. 369 then 376 registered cases. Windows limitations below. |
+| [246](https://app.circleci.com/workflow/5d1c1ac3-b745-4503-8754-8d13b6e3ebab/job/c7a0bbd5-c978-4ded-a498-ae7f4af36bd1) on `04bd0e2bfb10e9647b0a77b88b317e94ddc7fbb7` | WD-01 through WD-10 | macOS Xcode 26.6.0, commands below | Passed | 223 package and 125 focused tests per build mode. 73 simulator tests, unsigned Release IPA and artifact upload. |
+| [247](https://app.circleci.com/workflow/9655f6fe-a58a-40f5-94fd-907ce5f64b13/job/ed4ccc20-4d31-43e6-9fa4-92cf808a33b0) on `2d67c65c1720e7ac5887b0790e393a5a9fb6bf36` | IX-01 through IX-07 and 7D | Same commands | Passed | 225 package and 125 focused tests per build mode. 75 simulator tests. Zero failures, Release build, IPA and upload succeeded. |
+| Physical iPad and LiveContainer | WD-01 through WD-10 and IX-01 through IX-07 | Repeat in single and both split panes in each orientation with light and dark paper | Unverified | Check selection, Focus and audio, restored dates, offline upgrades, backlink freshness, keyboard, VoiceOver and long libraries. Owner plans whole-app testing later. |
+
+Both jobs ran `python3 Regression/check.py --ci`, `swift test --package-path Packages/VeritasKit` and `python3 Regression/table_tests.py -c debug`, repeating both Swift suites with `-c release -Xswiftc -enable-testing`. The suites overlap. Then `xcodegen generate`, `python3 Regression/simulator.py` and the [Release packaging steps](../.circleci/config.yml) ran.
+
+Back up the entire library. Revert in reverse order to 04bd0e2 to retain 7D, or 683370e for the previous baseline. Rebuild the search index after downgrade. Older writers may discard dates on save. Keep the separate 6E.2 checkpoint intact.
+
 ### codex/craft-tables Phase 7E.1 over 04bd0e2bfb10e9647b0a77b88b317e94ddc7fbb7 | IX-01 through IX-07
 
 7D checkpoint. Published 04bd0e2bfb10e9647b0a77b88b317e94ddc7fbb7 using git push origin HEAD:refs/heads/codex/craft-tables. git rev-parse HEAD matched git ls-remote origin refs/heads/codex/craft-tables. [CircleCI 246](https://app.circleci.com/workflow/5d1c1ac3-b745-4503-8754-8d13b6e3ebab/job/c7a0bbd5-c978-4ded-a498-ae7f4af36bd1) passed 7 portable tests, 223 package and 125 overlapping focused tests each in Debug and Release, 73 hosted tests and unsigned Release packaging. Physical iPad testing remains deferred.

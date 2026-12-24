@@ -1,6 +1,6 @@
 # Veritas team activity
 
-Phase 7E.1 Text Note discovery — Work on codex/craft-tables. IX-01 through IX-07 cover this milestone. Continue 7E with task workflows, backup, restore, exports and legacy coverage, then accessibility, keyboard, performance, split history, stress and full regression review.
+Phase 7E.1 Text Note discovery — Work on codex/craft-tables. IX-01 through IX-07 cover this milestone. [CircleCI 247](handover.md) passed on 2d67c65. Continue 7E with task workflows, backup, restore, exports and legacy coverage, then accessibility, keyboard, performance, split history, stress and full regression review.
 
 Phase 7D Writing and Daily Notes — Work on codex/craft-tables. WD-01 through WD-10 cover this milestone. Verified 04bd0e2 in [CircleCI 246](handover.md) before beginning 7E.1. Hardware checks remain open.
 
