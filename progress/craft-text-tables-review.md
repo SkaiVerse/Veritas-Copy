@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 6F.2 Collection search
+
+Use Collections in the global Library source filter. CollectionSearchSection searches titles, fields, choice labels, typed values and page text. Open a record by ID even when a saved view filters it out. Edit through the existing page, then use Collection undo. Results show 50 at a time.
+
+CollectionSearchIndex keeps a transient 16 MiB estimated payload cache scoped to the search session. It compares file identity, size and modification time, searches each active file once per query and refreshes after store notifications. Relation IDs stay shallow. Search the target record directly for its text. No private copy enters the note index.
+
 ## Phase 6F.1 Table conversion
 
 Use Convert Table to Collection from a selected cell or range in either editor. TableCollectionSheet previews the whole grid using TableCollectionConversion. A stored header wins. Otherwise distinct text labels above typed data suggest a header. Override it before mapping fields. Rename columns and choose text, number, date, checkbox, URL, single choice or multiple choice. Commas split multiple choices. Labels ignore surrounding spaces and case, keeping the first spelling. Empty cells stay blank.

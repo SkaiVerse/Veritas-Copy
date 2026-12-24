@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 6F.2 Collection search over 1bad9ec | CL-78 through CL-81
+
+Existing OCR/FTS search addresses note pages only. Add an independent bounded in-memory index for the Library search session. Reuse CollectionEditor and its record sheet. Keep placement counts out of search. Check CL-01 through CL-77, TB-01 through TB-21, BK-01 through BK-12, UN-01 through UN-12, EL-01 through EL-12, NV-09, NV-12, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Preserve the 6E.2 privacy, revision and pane contracts and previous Linux and provider gaps. Roll back by reverting this milestone after saving a full library backup.
+
+Use Collections in the global Library source filter. CollectionSearchSection searches titles, fields, choice labels, typed values and page text. Open a record by ID even when a saved view filters it out. Edit through the existing page, then use Collection undo. Results show 50 at a time. CollectionSearchIndex keeps a transient 16 MiB estimated payload cache scoped to the search session. It compares file identity, size and modification time, searches each active file once per query and refreshes after store notifications. Relation IDs stay shallow. Search the target record directly for its text. No private copy enters the note index.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, CL-78 through CL-81 | \`& D:/Softwares/Python/python.exe Regression/check.py\`, \`git diff --cached --check\` | Passed | Seven portable tests, 303 registered cases (inventory). Reviewed scope, Swift syntax with tree-sitter-swift 0.7.4 and local document paths. |
+| Model, app and hosted checks | CL-78 through CL-81, earlier dependencies | \`& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug\` and \`swift test --package-path Packages/VeritasKit -c debug\`, both again with \`-c release\`, then \`& D:/Softwares/Python/python.exe Regression/check.py --full\` | Unverified | WinError 1314 on focused symlinks. No local Swift, Xcode or simulator. Check CircleCI for this SHA. |
+| Physical iPad | CL-78 through CL-81 | [Device procedures](../Regression/README.md) | Unverified | Deferred by owner. Check rapid query switches, edit and restore, VoiceOver, keyboard navigation, mixed source filters and large libraries with unavailable files. |
+
+Next — Implement scoped exports.
+
 ### codex/craft-tables Phase 6F.1 table conversion over 894f11d | CL-72 through CL-77
 
 Clean local and origin 894f11d755fca252f75fad1d2477164a569c3ab8. Baseline 293 cases, 7 portable tests. The 6E.2 code passed CircleCI at 56ba06d. The documentation-only follow-up reported an error without a description. Its logs require a new CircleCI session. Existing tables and Collections are independent. The Craft review proposes previewing field types and keeping source formulas. No existing conversion route. Preserve ordinary calculation and XLSX behavior, ID-only note placements, independent undo, revision checks, offline backups and single-note privacy. Dependencies TB-01 through TB-21, CL-01 through CL-71, UN-01 through UN-12, BK-01 through BK-12, EL-08, EL-10, EL-11, NV-09, NV-12, PF-04 through PF-07, PF-09, PF-10, PF-13, PF-17 and PF-23. Preserve earlier Files, table transform, page and Linux verification gaps. Keep full backups and revert only 6F for rollback. User defers physical iPad testing until all phases are complete. Finish the draft with explicit choice mapping and conservative header suggestions. Keep existing controls, previews and stale guards. Follow with search, export, backup verification and stabilization. Stop before Phase 7.

@@ -67,6 +67,14 @@ struct CollectionRecordPage: Identifiable {
     var id: UUID { initial.id }
     var isNew: Bool { order.isEmpty }
 
+    init?(item: VeritasCollection, searchID: UUID) {
+        guard let row = item.searchRow(id: searchID) else { return nil }
+        self.item = item
+        initial = item.records[row.index]
+        initialPosition = 0
+        order = [row]
+    }
+
     init(item: VeritasCollection, new record: CollectionRecord) {
         self.item = item
         initial = record

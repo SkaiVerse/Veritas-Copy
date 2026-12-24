@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 6F.2 — CollectionSearchIndex keeps a transient 16 MiB estimated payload cache scoped to the search session. It compares file identity, size and modification time, searches each active file once per query and refreshes after store notifications. Relation IDs stay shallow. Search the target record directly for its text. No private copy enters the note index.
+
 Phase 6F.1 — Keeping the original is the default. Formulas copy as inert results and errors as text, excluding unsupported caches. Formulas, grouped or connected tables and floating Text Note tables cannot be replaced. Confirmed replacement removes styling and rotation, creates an ID-only placement and uses one note undo. The independent Collection survives undo or a stale replacement.
 
 Phase 6E.2 uses VeritasPageLayout as implemented on this branch, including its zero-gap page origins. Only the move handle starts a placement drag. Clear Everything removes placements in the existing canvas snapshot, leaving library data intact. A preview is a bounded excerpt. Open the saved view for full records and summaries. Keep the Library's last-view preference independent. Preserve note text and RTF when managing placements, and track UTF-16 shifts with the existing text save and undo events. Text Reading mode displays previews without editing controls.

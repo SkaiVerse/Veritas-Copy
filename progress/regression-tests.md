@@ -387,6 +387,10 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-75 | Keep or replace the original, cancel, undo and redo. Check placement identity, text anchor, reordered pages and distant canvas locations. | Keeping leaves note history untouched. Replacement requires confirmation and one note undo. The new Collection survives undo. |
 | CL-76 | Lock, group, edit, move or remove the source, switch notes or panes, or interrupt storage during conversion. | Stale input cannot overwrite a note. Failed creation leaves the original untouched. Completed library data remains reachable. |
 | CL-77 | Reopen, duplicate, trash, recover and share converted data. Check large and sparse tables, both panes, keyboard, dark mode and VoiceOver. | Independent IDs, existing backup and privacy rules, bounded samples, responsive interaction and accessible recovery. |
+| CL-78 | Search names, field names, values, choices and page text with mixed case and accents. | A Collection or record appears once per identity, independently of views and placements. |
+| CL-79 | Open a hidden or filtered record from global search, edit and undo. | The full record opens by ID with normal revision guards and backup scheduling. No saved filter changes. |
+| CL-80 | Edit, trash, restore and remove records while searching. | Results update on durable writes. Missing files and obsolete queries never revive a previous result. |
+| CL-81 | Change source categories and search quickly across large or damaged Collections. | Existing note search remains available, partial results report failures and additional matches can be revealed. |
 
 ## Incident history
 

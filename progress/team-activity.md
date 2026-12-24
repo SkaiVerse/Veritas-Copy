@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6F.2 — On codex/craft-tables, CL-78 through CL-81 cover Collection search. Coordinate changes to CollectionSearchTests, LibraryRootView and CollectionEditor. See [handover](handover.md).
+
 Phase 6F.1 — On codex/craft-tables, CL-72 through CL-77 cover Table conversion. Coordinate changes to TableCollectionConversionTests and both editor routes. See [handover](handover.md).
 
 Phase 6E.2 on codex/craft-tables over 953c4fc incorporates the 16 files from checkpoint 690420e and completes the placement UI, history, tests and documentation. Keep codex/craft-tables-6e2-wip at 690420e. Coordinate changes to the note model, Split View, TextKit, store refresh and Collection editor. The code commit 56ba06d passed CircleCI. Physical iPad verification remains open for [CL-62 through CL-71](../Regression/README.md#collections-in-notes-on-ipad). Stop before 6F.

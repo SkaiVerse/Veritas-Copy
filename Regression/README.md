@@ -93,6 +93,10 @@ Run [CL-62 through CL-71](../progress/regression-tests.md#cl-library-collections
 
 Run CL-72 through CL-77 with earlier Collection and table checks. Exercise TableCollectionConversionTests and both editor routes. Try mixed and sparse grids, invalid options, XLSX caches, cancellation and storage failure in every layout and both panes. Verify undo and reopen, VoiceOver and keyboard controls.
 
+### Phase 6F.2 Collection search
+
+Run CL-78 through CL-81 with earlier Collection and table checks. Exercise CollectionSearchTests, LibraryRootView and CollectionEditor. Check rapid query switches, edit and restore, VoiceOver, keyboard navigation, mixed source filters and large libraries with unavailable files.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.

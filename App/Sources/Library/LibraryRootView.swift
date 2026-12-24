@@ -35,6 +35,7 @@ public enum GlobalSearchCategory: String, CaseIterable, Hashable, Identifiable {
     case pdf = "PDFs"
     case images = "Images"
     case titles = "Titles"
+    case collections = "Collections"
 
     public var id: String { rawValue }
 
@@ -45,6 +46,7 @@ public enum GlobalSearchCategory: String, CaseIterable, Hashable, Identifiable {
         case .pdf: return "doc.richtext"
         case .images: return "photo"
         case .titles: return "textformat"
+        case .collections: return "tablecells"
         }
     }
 
@@ -54,7 +56,7 @@ public enum GlobalSearchCategory: String, CaseIterable, Hashable, Identifiable {
         case .textDoc: return "typed"
         case .pdf: return "pdf"
         case .images: return "image"
-        case .titles: return nil
+        case .titles, .collections: return nil
         }
     }
 }
@@ -632,7 +634,7 @@ public struct LibraryRootView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14))
                     .foregroundStyle(palette.secondaryText)
-                TextField("Search notes & handwriting", text: $globalSearchQuery)
+                TextField("Search notes, handwriting & Collections", text: $globalSearchQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .foregroundStyle(palette.primaryText)
@@ -2115,6 +2117,12 @@ public struct LibraryRootView: View {
                         .font(.headline)
                         .foregroundStyle(palette.primaryText)
                     notesGrid(notes: filteredNotes)
+                }
+            }
+
+            if selectedSearchCategories.contains(.collections) {
+                CollectionSearchSection(query: globalSearchQuery, store: store.collections, palette: palette) {
+                    backupManager.scheduleAutoSync(store: store)
                 }
             }
 

@@ -53,6 +53,37 @@ public struct CollectionStore: Sendable {
         try await perform { try read(id) }
     }
 
+    // Store writes atomically replace files. Use file identity and metadata to
+    // reuse search entries without decoding every Collection for every keypress.
+    struct SearchFile: Hashable, Sendable {
+        let id: UUID
+        let inode: UInt64
+        let modified: Date
+        let size: UInt64
+    }
+
+    func searchFiles() async throws -> ([SearchFile], Int) {
+        try await perform {
+            var result = [SearchFile]()
+            var failures = 0
+            for file in try files() {
+                let name = file.lastPathComponent
+                guard let id = UUID(uuidString: String(name.dropLast(Self.suffix.count))),
+                      name == filename(id),
+                      let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
+                      attrs[.type] as? FileAttributeType == .typeRegular,
+                      let modified = attrs[.modificationDate] as? Date,
+                      let size = attrs[.size] as? NSNumber else {
+                    failures += 1
+                    continue
+                }
+                result.append(SearchFile(id: id, inode: (attrs[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0,
+                                         modified: modified, size: size.uint64Value))
+            }
+            return (result, failures)
+        }
+    }
+
     public func list() async throws -> [CollectionListing] {
         try await perform {
             try files().map { file in

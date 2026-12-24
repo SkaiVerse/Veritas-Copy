@@ -170,6 +170,7 @@ struct CollectionEditor: View {
     let didSave: () -> Void
 
     var initialViewID: UUID?
+    var initialRecordID: UUID?
     @State private var session: CollectionEditingSession?
     @State private var loading = false
     @State private var saving = false
@@ -312,6 +313,12 @@ struct CollectionEditor: View {
             if session?.item.revision == item.revision { return }
             let stored = UserDefaults.standard.string(forKey: preferenceKey).flatMap(UUID.init(uuidString:))
             select(selection.selectedID ?? initialViewID ?? stored, in: item)
+            if session == nil, let initialRecordID {
+                page = CollectionRecordPage(item: item, searchID: initialRecordID)
+                if page == nil {
+                    failure = "This search result is no longer available. Search again to find current records."
+                }
+            }
             session = CollectionEditingSession(item, limit: veritasUndoHistoryLimit, budget: veritasUndoMemoryBudgetBytes)
         } catch {
             session = nil
