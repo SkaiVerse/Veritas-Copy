@@ -1,0 +1,189 @@
+import SwiftUI
+import UserNotifications
+import DocumentModel
+
+@MainActor
+final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+    static let shared = TextTaskAlerts()
+    private static let key = "veritas.textTaskAlerts.enabled"
+    @Published private(set) var enabled = UserDefaults.standard.bool(forKey: TextTaskAlerts.key)
+    @Published private(set) var status = "Reminders are available in Tasks."
+    @Published private(set) var asking = false
+    @Published var tapped: String?
+
+    private var activeIDs = Set<UUID>()
+    private var reminders = [UUID: [TextBlockReminder]]()
+    private var edits = [UUID: [TextBlockReminder]]()
+    private var scan: Task<Void, Never>?
+    private var skipped = 0
+    private var syncing = false
+    private var dirty = false
+
+    func installIfEnabled() {
+        guard enabled else { return }
+        let center = UNUserNotificationCenter.current()
+        if center.delegate == nil { center.delegate = self }
+    }
+
+    func setEnabled(_ value: Bool, store: VeritasLibraryStore, summaries: [NoteCardSummary]) async {
+        guard !asking else { return }
+        asking = true
+        defer { asking = false }
+        if value {
+            do {
+                let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
+                guard allowed else {
+                    status = "Alerts unavailable. Check Settings or the host app. Reminder dates still work here."
+                    return
+                }
+            } catch {
+                status = "Could not enable local alerts. Reminder dates still work here."
+                return
+            }
+        }
+        enabled = value
+        UserDefaults.standard.set(value, forKey: Self.key)
+        if value {
+            installIfEnabled()
+            refresh(store: store, summaries: summaries)
+        } else {
+            scan?.cancel()
+            scan = nil
+            reminders = [:]
+            edits = [:]
+            tapped = nil
+            sync()
+        }
+    }
+
+    func refresh(store: VeritasLibraryStore, summaries: [NoteCardSummary], membershipOnly: Bool = false) {
+        guard enabled else { return }
+        let ids = Set(NoteCardSummary.latestByID(summaries).values.filter {
+            $0.deletedAt == nil && $0.isTextDocument
+        }.map(\.id))
+        if membershipOnly && ids == activeIDs { return }
+        activeIDs = ids
+        scan?.cancel()
+        edits = edits.filter { ids.contains($0.key) }
+        scan = Task {
+            let result = await TextNoteLibrary.scan(store, summaries: summaries) { note -> [TextBlockReminder] in
+                guard note.textBlocks?.contains(where: { $0.task?.reminder != nil }) == true else { return [] }
+                return TextTaskRow.rows(in: note).compactMap(TextBlockReminder.init)
+            }
+            guard !Task.isCancelled, enabled else { return }
+            reminders = Dictionary(grouping: result.0, by: { $0.address.noteID })
+            reminders.merge(edits) { _, live in live }
+            edits = [:]
+            skipped = result.1
+            scan = nil
+            sync()
+        }
+    }
+
+    /// Called at the same commit boundaries as RTF, including undo and redo.
+    func changed(_ note: VeritasDocument) {
+        guard enabled, activeIDs.contains(note.id) else { return }
+        let current = note.textBlocks?.contains(where: { $0.task?.reminder != nil }) == true
+            ? TextTaskRow.rows(in: note).compactMap(TextBlockReminder.init) : []
+        if scan != nil { edits[note.id] = current }
+        guard reminders[note.id] != current else { return }
+        reminders[note.id] = current
+        if scan == nil { sync() }
+    }
+
+    // Serialize requests across suspension points. A completion or undo while
+    // add() is pending always causes another comparison against the latest set.
+    private func sync() {
+        dirty = true
+        guard !syncing else { return }
+        syncing = true
+        Task {
+            while dirty {
+                dirty = false
+                await reconcile()
+            }
+            syncing = false
+        }
+    }
+
+    private func reconcile() async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        let allowed = enabled && [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
+        let all = allowed ? reminders.values.flatMap { $0 } : []
+        let now = Date()
+        let desired = TextBlockReminder.pending(all, now: now)
+        let pending = await center.pendingNotificationRequests()
+        let delivered = await center.deliveredNotifications()
+        guard !dirty else { return }
+        let ids = pending.map(\.identifier)
+        let obsolete = TextBlockReminder.obsolete(ids, keeping: desired)
+        if !obsolete.isEmpty { center.removePendingNotificationRequests(withIdentifiers: obsolete) }
+        let received = delivered.map { $0.request.identifier }
+        let expired = TextBlockReminder.obsolete(received, keeping: all)
+        if !expired.isEmpty { center.removeDeliveredNotifications(withIdentifiers: expired) }
+        guard allowed else {
+            status = enabled ? "Alerts unavailable. Check Settings or the host app. Dates remain in Tasks." : "Device alerts off."
+            return
+        }
+        var failures = 0
+        for item in desired where !ids.contains(item.id) {
+            guard !dirty, enabled else { return }
+            guard item.time > Date() else { continue }
+            do { try await center.add(Self.request(item)) }
+            catch { failures += 1 }
+        }
+        let confirmed = await center.pendingNotificationRequests()
+        let queued = Set(confirmed.map(\.identifier))
+        let count = desired.filter { queued.contains($0.id) }.count
+        let future = all.filter { $0.time > now }.count
+        status = "\(count) of \(future) future reminders queued on this device."
+        if skipped > 0 { status += " \(skipped) notes could not be read." }
+        if failures > 0 || count < desired.count { status += " Some alerts are unavailable. Check Tasks." }
+        if future > desired.count { status += " The next 48 are refreshed when Veritas opens." }
+        if settings.alertSetting == .disabled { status += " Banners are disabled in Settings." }
+    }
+
+    static func request(_ item: TextBlockReminder) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = "Veritas"
+        content.body = "A task reminder is due. Open Tasks to review it."
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let components = calendar.dateComponents([.calendar, .timeZone, .year, .month, .day, .hour, .minute, .second], from: item.time)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        return UNNotificationRequest(identifier: item.id, content: content, trigger: trigger)
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler(notification.request.identifier.hasPrefix(TextBlockReminder.prefix) ? [.banner, .list] : [])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                             withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = response.notification.request.identifier
+        if id.hasPrefix(TextBlockReminder.prefix), response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            Task { @MainActor in self.tapped = id }
+        }
+        completionHandler()
+    }
+}
+
+struct TaskAlertControls: View {
+    @ObservedObject private var alerts = TextTaskAlerts.shared
+    let store: VeritasLibraryStore
+    let summaries: [NoteCardSummary]
+
+    var body: some View {
+        Section {
+            Toggle("Local Alerts on This Device", isOn: Binding(get: { alerts.enabled }, set: { enabled in
+                Task { await alerts.setEnabled(enabled, store: store, summaries: summaries) }
+            }))
+            .disabled(alerts.asking)
+            Text(alerts.status).font(.footnote).foregroundStyle(.secondary)
+        } footer: {
+            Text("Alerts omit note and task text. Delivery depends on iPad settings. In LiveContainer, check Fix Local Notifications if permission is unavailable.")
+        }
+    }
+}

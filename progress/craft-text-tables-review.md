@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 7B.3 Local reminders
+
+Set Remind Me in task details. Library → Tasks → Reminders shows all open reminder dates offline. Local Alerts on This Device is optional and off by default. Allow alerts on that installation to queue the next 48 future reminders. The queue refills when Veritas becomes active, on refresh and after relevant edits. Return to the Library after tapping an alert while editing. A supported tap opens the original paragraph after checking that the reminder still matches.
+
+Follow [Apple permission guidance](https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications) and [local scheduling](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app). Request alert permission only on explicit opt-in. Store the preference locally and keep dates in the note. Generic alerts omit user text. Use whole-second UTC instants, the note and block IDs and a Veritas prefix. Remove only superseded Veritas task requests. Preserve an existing host delegate. The 48-request budget is a Veritas choice. [LiveContainer compatibility](https://github.com/LiveContainer/LiveContainer/blob/main/README.md) documents Fix Local Notifications in app-specific settings and excludes remote push. Alert display and tap routing depend on the host and OS. No remote service or entitlement added.
+
 ## Phase 7B.2 Offline Tasks
 
 Place the caret in a paragraph and choose Insert → Create or Edit Task. Add a priority, schedule, deadline and reminder independently. Toggle the existing checkbox or use Completed. Convert to Text removes the marker and task details. In Library → Tasks, search across active Text Notes, choose a status or date filter and sort. Tap the row to edit in the source or its arrow to jump. Reading allows navigation only.

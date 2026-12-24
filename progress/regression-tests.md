@@ -439,6 +439,12 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | TK-10 | Open Tasks with old, new, template, trashed, missing and duplicate-title notes. | Active checklist rows appear once. Exclude templates and trash. Report unavailable notes without discarding valid results. |
 | TK-11 | Search and filter by completion, schedule, reminder, today and overdue. Change sort and cross midnight. | Calendar boundaries and completed states match the filter and the original note. |
 | TK-12 | Open identical task names across notes and nested pages. Edit, undo and redo in the source. | Resolve by note and block ID. Reject stale legacy rows and keep Reading read-only. |
+| TK-13 | Set a reminder with device alerts off, deny permission and return to the app. | Offline dates and the Reminders filter work. No permission request until explicit opt-in. |
+| TK-14 | Allow alerts, set multiple times and inspect pending requests. | Only future open reminders queue. One generic alert per note and block. No task text or remote delivery. |
+| TK-15 | Edit, complete, convert to text, undo, delete, restore or designate as a template. | Reconcile pending alerts. No changes to unrelated requests. Reopening schedules only future dates. |
+| TK-16 | Open a task alert, including a stale target, with and without another note open. | No stale note is resurrected. No active editing session is displaced. |
+| TK-17 | Test a large queue, interrupted scan, disabled notifications and missing files. | Bound pending alerts, report limitations and keep all task dates visible offline. |
+| TK-18 | Verify LiveContainer with local notification support available and unavailable. | Keep scheduling, due dates and completion usable regardless of host authorization. No entitlement dependency. |
 
 ## Incident history
 

@@ -6,6 +6,7 @@ struct TextTaskList: View {
     let summaries: [NoteCardSummary]
     let open: (VeritasDocument, TextBlockJump) -> Void
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var alerts = TextTaskAlerts.shared
     @State private var rows: [TextTaskRow] = []
     @State private var loading = true
     @State private var skipped = 0
@@ -32,6 +33,7 @@ struct TextTaskList: View {
                             }
                         }
                     } footer: { Text("Open a task in its Text Note to edit or complete it. Template sources are excluded.") }
+                    TaskAlertControls(store: store, summaries: summaries)
                     if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
                     if skipped > 0 { Text("\(skipped) notes could not be read. Try Refresh.") }
                     if loading { ProgressView("Finding tasks…") }
@@ -55,7 +57,11 @@ struct TextTaskList: View {
                     Button("Refresh", systemImage: "arrow.clockwise") { revision = UUID() }
                 }
             }
+            .onChange(of: alerts.tapped) { _, id in
+                if !loading, let id { followReminder(id) }
+            }
             .task(id: revision) {
+                TextTaskAlerts.shared.refresh(store: store, summaries: summaries)
                 loading = true
                 errorMessage = nil
                 let result = await TextNoteLibrary.scan(store, summaries: summaries) { TextTaskRow.rows(in: $0) }
@@ -63,6 +69,7 @@ struct TextTaskList: View {
                 rows = result.0
                 skipped = result.1
                 loading = false
+                if let id = TextTaskAlerts.shared.tapped { followReminder(id) }
             }
         }
     }
@@ -97,11 +104,23 @@ struct TextTaskList: View {
         .buttonStyle(.borderless)
     }
 
-    private func follow(_ row: TextTaskRow, edit: Bool) {
+    private func followReminder(_ id: String) {
+        TextTaskAlerts.shared.tapped = nil
+        guard let row = rows.first(where: { TextBlockReminder($0)?.id == id }) else {
+            errorMessage = "This reminder changed or is no longer active."
+            return
+        }
+        follow(row, edit: false, reminder: id)
+    }
+
+    private func follow(_ row: TextTaskRow, edit: Bool, reminder: String? = nil) {
         do {
             guard NoteCardSummary.latestByID(summaries)[row.noteID].map({ $0.deletedAt == nil }) == true
             else { throw TextBlockError.stale }
             var note = try store.loadDocument(id: row.noteID)
+            if let reminder, !TextTaskRow.rows(in: note).contains(where: { TextBlockReminder($0)?.id == reminder }) {
+                throw TextBlockError.stale
+            }
             let address = try row.resolve(in: &note)
             open(note, TextBlockJump(address: address, editTask: edit))
         } catch { errorMessage = "This task changed or is unavailable. Refresh and try again." }

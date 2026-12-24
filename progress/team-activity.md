@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 7B.3 Local reminders — Work on codex/craft-tables. TK-13 through TK-18 cover this milestone. Verify the cumulative branch job. Stop before Phase 7C.
+
 Phase 7B.2 Offline Tasks — Work on codex/craft-tables. TK-07 through TK-12 cover this milestone. Add the opt-in local notification path in 7B.3 and stop before 7C.
 
 Phase 7B.1 Content Templates — Work on codex/craft-tables. TK-01 through TK-06 cover this milestone. Continue with 7B task management. Stop before Phase 7C.

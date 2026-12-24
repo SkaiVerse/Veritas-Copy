@@ -92,7 +92,7 @@ struct TextTaskSheet: View {
                     dateControl("Scheduled", value: $draft.details.scheduled)
                     dateControl("Due", value: $draft.details.due)
                     dateControl("Remind Me", value: $draft.details.reminder)
-                } footer: { Text("Review reminder times in Library → Tasks. Completing a task keeps its dates.") }
+                } footer: { Text("Review reminder times and enable optional local alerts in Library → Tasks. Completed tasks keep their dates and stop alerting.") }
                 if draft.existing {
                     Button("Convert to Text", role: .destructive) { save(remove: true) }
                 }

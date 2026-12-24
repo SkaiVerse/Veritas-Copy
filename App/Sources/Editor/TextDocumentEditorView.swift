@@ -740,10 +740,14 @@ public struct TextDocumentEditorView: View {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
             if textDocSessionID == nil || textDocSessionID == document.id {
+                TextTaskAlerts.shared.changed(document)
                 onSaveDocument(document)
                 ocrIndexer.indexEntireDocument(document)
             }
         }
+        .onChange(of: document.textBlocks) { _, _ in TextTaskAlerts.shared.changed(document) }
+        .onChange(of: document.richBodyPlainText) { _, _ in TextTaskAlerts.shared.changed(document) }
+        .onChange(of: document.isContentTemplate) { _, _ in TextTaskAlerts.shared.changed(document) }
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedTableRange?.tableID != newID {
                 selectedTableRange = nil

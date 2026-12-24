@@ -343,6 +343,9 @@ public struct LibraryRootView: View {
             )
             .frame(minWidth: 700, minHeight: 520)
         }
+        .onReceive(TextTaskAlerts.shared.$tapped) { id in
+            if id != nil { showTasks = true }
+        }
         .sheet(isPresented: $showTasks) {
             TextTaskList(store: store, summaries: manifest.summaries) { note, jump in
                 showTasks = false
@@ -2458,6 +2461,7 @@ public struct LibraryRootView: View {
 
     private func reloadNotesAfterRestore(reindexAll: Bool = true) {
         manifest = store.loadManifestOrBootstrap()
+        TextTaskAlerts.shared.refresh(store: store, summaries: manifest.summaries)
         let files = (try? FileManager.default.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)) ?? []
         let existingIDs = Set(manifest.summaries.map(\.id))
         var appendedAny = false

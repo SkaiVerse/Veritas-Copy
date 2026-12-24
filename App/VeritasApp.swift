@@ -30,6 +30,7 @@ public struct VeritasApp: App {
     private static let presetDefaultsKey = "com.veritas.inkCalibrationPreset.v7_osC"
 
     public init() {
+        TextTaskAlerts.shared.installIfEnabled()
         VeritasTelemetry.shared.start()
         AppLogManager.shared.installCrashHandlersAndLogLaunch()
         PDFAndExportManager.cleanupAllInboxDuplicates()
@@ -118,6 +119,7 @@ public struct VeritasApp: App {
                 }
             }
             .onAppear {
+                TextTaskAlerts.shared.refresh(store: store, summaries: manifest.summaries)
                 UIApplication.shared.isIdleTimerDisabled = manifest.settings.keepScreenAwake
             }
             .onChange(of: manifest.settings.keepScreenAwake) { _, awake in
@@ -132,7 +134,9 @@ public struct VeritasApp: App {
                 }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase != .active {
+                if phase == .active {
+                    TextTaskAlerts.shared.refresh(store: store, summaries: manifest.summaries)
+                } else {
                     if isEditingNote {
                         try? store.saveDocument(editorDocument)
                     }
@@ -144,6 +148,7 @@ public struct VeritasApp: App {
             }
             .onChange(of: manifest.summaries) { _, newSummaries in
                 ocrIndexer.updateActiveSummaries(newSummaries)
+                TextTaskAlerts.shared.refresh(store: store, summaries: newSummaries, membershipOnly: true)
             }
             .sheet(isPresented: $showEditorSettingsSheet) {
                 let currentPalette = VeritasThemePalette.palette(for: manifest.settings.theme)
@@ -156,6 +161,7 @@ public struct VeritasApp: App {
                     onSaveManifest: { try? store.saveManifest(manifest) },
                     onRestoreCompleted: { _ in
                         manifest = store.loadManifestOrBootstrap()
+                        TextTaskAlerts.shared.refresh(store: store, summaries: manifest.summaries)
                         if isEditingNote {
                             if let reloaded = try? store.loadDocument(id: editorDocument.id) {
                                 editorDocument = reloaded

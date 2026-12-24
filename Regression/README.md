@@ -127,6 +127,10 @@ TK-01 through TK-06. Use repeated copies in both panes, emoji, empty notes, page
 
 TK-07 through TK-12. Check old and new checklists, merged and split paragraphs, rich links, typing, completion by tap, schedule edits, move, duplicate, both undo paths and restore. Filter at midnight, change time zone, check offline and open same-name tasks from both sides. Verify selection and focus. Check TK-01 with emoji and combining marks. Inspect both orientations, single and split panes, light and dark paper and the existing Text Notes undo, export and anchored-object cases.
 
+### Phase 7B.3 Local reminders
+
+TK-13 through TK-18. Use a disposable iPad library. Verify disabled and denied states, a foreground and background alert, launch by tap, returning from another open note, stale and completed reminders, undo, restore, time zone change, a queue over 48, unrelated requests and the LiveContainer setting. Inspect keyboard focus, VoiceOver, split layouts and lock-screen privacy. No physical delivery claim. Inspect both orientations, single and split panes, light and dark paper and the existing Text Notes undo, export and anchored-object cases.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.
