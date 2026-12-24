@@ -54,6 +54,7 @@ struct TextDocAnchoredObject: Equatable {
     let height: CGFloat
     /// Vertical breathing room above and below the object, matching the floating object's text gap.
     let gap: CGFloat
+    var sheetStride: CGFloat = 0
 
     static func resolve(_ objects: [Self], width: CGFloat, lineBottom: (Int) -> CGFloat,
                         exclude: (CGRect) -> Void) -> [UUID: CGFloat] {
@@ -62,7 +63,13 @@ struct TextDocAnchoredObject: Equatable {
         for object in objects.sorted(by: { $0.charIndex < $1.charIndex }) {
             let top = max(bottom, lineBottom(object.charIndex))
             let gap = max(0, object.gap)
-            let rect = CGRect(x: 0, y: top, width: width, height: max(0, object.height) + 2 * gap)
+            var height = max(0, object.height) + 2 * gap
+            if object.sheetStride > 0 {
+                // The stage already supplies the top margin on each sheet.
+                let nextTop = ceil((top + height) / object.sheetStride) * object.sheetStride
+                height = max(height, nextTop - top)
+            }
+            let rect = CGRect(x: 0, y: top, width: width, height: height)
             resolved[object.id] = top + gap
             exclude(rect)
             bottom = rect.maxY
@@ -165,6 +172,8 @@ public struct TextDocumentEditorView: View {
     public let onSwapSplit: (() -> Void)?
     public let onCloseSplit: (() -> Void)?
     public let commandBus: SplitPaneCommandBus?
+    private let openBoard: ((UUID, TextBlockAddress) -> Void)?
+    private let publishBoard: ((VeritasDocument) -> Void)?
     private let textSummaries: [NoteCardSummary]
     @State private var advancedTarget: AdvancedTextRequest?
     @State private var taskTarget: TextBlockSnapshot?
@@ -388,6 +397,8 @@ public struct TextDocumentEditorView: View {
         onSwapSplit: (() -> Void)? = nil,
         onCloseSplit: (() -> Void)? = nil,
         commandBus: SplitPaneCommandBus? = nil,
+        openBoard: ((UUID, TextBlockAddress) -> Void)? = nil,
+        publishBoard: ((VeritasDocument) -> Void)? = nil,
         textSummaries: [NoteCardSummary] = [],
         blockJump: Binding<TextBlockJump?> = .constant(nil),
         openBlock: ((TextBlockAddress) -> Void)? = nil,
@@ -417,6 +428,8 @@ public struct TextDocumentEditorView: View {
         self.onSwapSplit = onSwapSplit
         self.onCloseSplit = onCloseSplit
         self.commandBus = commandBus
+        self.openBoard = openBoard
+        self.publishBoard = publishBoard
         self.textSummaries = textSummaries
         self._blockJump = blockJump
         self.openBlock = openBlock
@@ -424,7 +437,7 @@ public struct TextDocumentEditorView: View {
         self.onSendLinkedExcerptToOtherPane = onSendLinkedExcerptToOtherPane
     }
 
-    public var body: some View {
+    private var editorStage: some View {
         ZStack {
             paperBackgroundColor
                 .ignoresSafeArea()
@@ -649,6 +662,10 @@ public struct TextDocumentEditorView: View {
                 .zIndex(70)
             }
         }
+    }
+
+    private var editorWithTables: some View {
+        editorStage
         .modifier(TableFormulaHost(document: $document, editing: $editingTableCell,
                                    draft: $formulaDraft, calculations: $formulaResults,
                                    accent: palette.accentBlue, onCalculated: {
@@ -662,11 +679,22 @@ public struct TextDocumentEditorView: View {
             textFlushBox.flush?()
             textFlushBox.endEditGroup?()
         }, replace: replaceWithCollection))
+    }
+
+    private var editorWithBlocks: some View {
+        editorWithTables
         .sheet(item: $advancedTarget) { request in
-            AdvancedTextSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
-                try commitAdvancedContent(content, request: request)
+            if case .whiteboard(let id) = request.content {
+                TextBoardPicker(summaries: textSummaries, store: store, existing: request.existing == nil ? nil : id) { board, title in
+                    try embedBoard(board, title: title, request: request)
+                }
+                .tint(palette.accentBlue)
+            } else {
+                AdvancedTextSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
+                    try commitAdvancedContent(content, request: request)
+                }
+                .tint(palette.accentBlue)
             }
-            .tint(palette.accentBlue)
         }
         .sheet(item: $taskTarget) { snapshot in
             TextTaskSheet(draft: TextTaskDraft(snapshot)) { draft, remove in
@@ -703,6 +731,10 @@ public struct TextDocumentEditorView: View {
             })
             .tint(palette.accentBlue)
         }
+    }
+
+    private var presentedEditor: some View {
+        editorWithBlocks
         .sheet(item: $collectionRequest) { request in
             CollectionPlacementSheet(request: request, note: $document, store: store,
                                      palette: palette, matchTheme: settings.contentMatchesTheme, commit: commitCollection)
@@ -731,6 +763,10 @@ public struct TextDocumentEditorView: View {
         )) { item in
             TextDocActivityShareSheet(activityItems: [item.url])
         }
+    }
+
+    public var body: some View {
+        presentedEditor
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
             textDocSessionID = document.id
@@ -1185,13 +1221,59 @@ public struct TextDocumentEditorView: View {
     private var advancedPreviews: some View {
         ForEach((document.textBlocks ?? []).filter { $0.content != nil }) { block in
             if let content = block.content, let y = anchoredYById[block.id] {
-                AdvancedTextPreview(content: content, dark: isPaperDark, readOnly: docViewMode.isReadOnly) {
-                    presentAdvancedContent(content, existing: block.id)
-                }
+                advancedCard(content, id: block.id)
                 .frame(width: effectiveColumnWidth, height: content.previewHeight)
                 .position(x: effectiveColumnWidth / 2, y: y + content.previewHeight / 2)
             }
         }
+    }
+
+    @ViewBuilder private func advancedCard(_ content: TextBlockContent, id: UUID) -> some View {
+        switch content {
+        case .whiteboard(let target):
+            let card = textSummaries.first { $0.id == target && $0.isWhiteboard && $0.deletedAt == nil }
+            TextBoardCard(summary: card, store: store, matchTheme: settings.contentMatchesTheme, readOnly: docViewMode.isReadOnly,
+                          open: {
+                textFlushBox.flush?()
+                textFlushBox.endEditGroup?()
+                openBoard?(target, TextBlockAddress(noteID: document.id, blockID: id))
+            }, manage: { presentAdvancedContent(content, existing: id) })
+        case .pageBreak:
+            TextBreakCard(readOnly: docViewMode.isReadOnly) { changePageBreak(existing: id) }
+        default:
+            AdvancedTextPreview(content: content, dark: isPaperDark, readOnly: docViewMode.isReadOnly) {
+                presentAdvancedContent(content, existing: id)
+            }
+        }
+    }
+
+    private func embedBoard(_ id: UUID?, title: String?, request: AdvancedTextRequest) throws {
+        guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+        try checkSnapshot(request.snapshot)
+        if let title, let publishBoard {
+            let board = VeritasDocument(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                        subjectId: document.subjectId, layoutMode: .whiteboard, paperSize: .whiteboard)
+            try store.saveDocument(board)
+            publishBoard(board)
+            try commitAdvancedContent(.whiteboard(board.id), request: request)
+        } else if let id {
+            guard let board = try? store.loadDocument(id: id), board.id == id,
+                  board.deletedAt == nil, board.layoutMode == .whiteboard else { throw TextBlockError.stale }
+            try commitAdvancedContent(.whiteboard(id), request: request)
+        } else if title == nil {
+            try commitAdvancedContent(nil, request: request)
+        } else { throw TextBlockError.stale }
+    }
+
+    private func changePageBreak(existing: UUID? = nil) {
+        guard !docViewMode.isReadOnly else { return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == textDocSessionID else { return }
+        let request = AdvancedTextRequest(snapshot: snapshot, existing: existing, content: .pageBreak)
+        do {
+            try commitAdvancedContent(existing == nil ? .pageBreak : nil, request: request)
+        } catch { showToast(error.localizedDescription) }
     }
 
     private func presentAdvancedContent(_ content: TextBlockContent, existing: UUID? = nil) {
@@ -1203,8 +1285,10 @@ public struct TextDocumentEditorView: View {
     }
 
     private func commitAdvancedContent(_ content: TextBlockContent?, request: AdvancedTextRequest) throws {
-        guard !docViewMode.isReadOnly, advancedTarget?.id == request.id else { throw TextBlockError.stale }
-        try checkSnapshot(request.snapshot)
+        guard !docViewMode.isReadOnly, request.content == .pageBreak || advancedTarget?.id == request.id else {
+            throw TextBlockError.stale
+        }
+        try checkSnapshot(request.snapshot, immediate: request.content == .pageBreak)
         if let id = request.existing {
             var blocks = request.snapshot.index.blocks
             guard let i = blocks.firstIndex(where: { $0.id == id }), blocks[i].content == request.content else {
@@ -1219,7 +1303,7 @@ public struct TextDocumentEditorView: View {
         } else if let content {
             var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: content.title)
             source.textBlocks = [TextBlock(content: content)]
-            try insertTemplate(source, at: request.snapshot)
+            try insertTemplate(source, at: request.snapshot, immediate: request.content == .pageBreak)
         }
     }
 
@@ -1236,9 +1320,9 @@ public struct TextDocumentEditorView: View {
         else { blockBrowser = snapshot }
     }
 
-    private func checkSnapshot(_ snapshot: TextBlockSnapshot) throws {
+    private func checkSnapshot(_ snapshot: TextBlockSnapshot, immediate: Bool = false) throws {
         textFlushBox.flush?()
-        guard snapshot.id == advancedTarget?.snapshot.id || snapshot.id == blockBrowser?.id || snapshot.id == templateTarget?.id || snapshot.id == taskTarget?.id,
+        guard immediate || snapshot.id == advancedTarget?.snapshot.id || snapshot.id == blockBrowser?.id || snapshot.id == templateTarget?.id || snapshot.id == taskTarget?.id,
               snapshot.noteID == document.id, document.id == textDocSessionID,
               let live = textFlushBox.snapshot?(), live.noteID == snapshot.noteID,
               (templateTarget == nil && advancedTarget == nil) || live.offset == snapshot.offset,
@@ -1272,9 +1356,9 @@ public struct TextDocumentEditorView: View {
         commitStructuredEdit(updated, focus: plan.destinationID)
     }
 
-    private func insertTemplate(_ source: VeritasDocument, at target: TextBlockSnapshot) throws {
+    private func insertTemplate(_ source: VeritasDocument, at target: TextBlockSnapshot, immediate: Bool = false) throws {
         guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
-        try checkSnapshot(target)
+        try checkSnapshot(target, immediate: immediate)
         let insertion = try TextBlockRTF.insert(source, at: target, into: document, dark: isPaperDark,
                                                 width: max(220, effectiveColumnWidth - 4))
         commitStructuredEdit(insertion.note, focus: insertion.first)
@@ -1394,7 +1478,9 @@ public struct TextDocumentEditorView: View {
         for block in document.textBlocks ?? [] {
             if let content = block.content {
                 // Resolve against the live index, including unsaved typing and divider attachments.
-                specs.append(.init(id: block.id, charIndex: -1, height: content.previewHeight, gap: 8))
+                let stride = docViewMode == .pages && content == .pageBreak
+                    ? effectiveColumnWidth * TextDocPageMetrics.pageHeight / TextDocPageMetrics.textWidth + 18 : 0
+                specs.append(.init(id: block.id, charIndex: -1, height: content.previewHeight, gap: 8, sheetStride: stride))
             }
         }
         return specs
@@ -1545,6 +1631,8 @@ public struct TextDocumentEditorView: View {
                             presentAdvancedContent(.code(.swift, ""))
                         }
                         Button("Equation", systemImage: "function") { presentAdvancedContent(.equation("")) }
+                        Button("Whiteboard", systemImage: "scribble.variable") { presentAdvancedContent(.whiteboard(UUID())) }
+                        Button("Page Break", systemImage: "doc.on.doc") { changePageBreak() }
                         Button("Create or Edit Task", systemImage: "checklist") { presentBlocks(task: true) }
                         Button("Content Templates", systemImage: "doc.on.doc") { presentBlocks(template: true) }
                     }
@@ -5303,6 +5391,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
             let ns = (textView.text ?? "") as NSString
 
+            // A single paragraph cannot own two cards. Reject a separator-only
+            // join between cards. Larger intentional selections remain deletable.
+            if text.isEmpty, range.length > 0, range.length <= 2,
+               NSMaxRange(range) <= ns.length, blockIndex.length == ns.length,
+               ["\n", "\r", "\r\n", "\u{2029}"].contains(ns.substring(with: range)) {
+                let left = blockIndex.index(at: range.location)
+                let right = blockIndex.index(at: NSMaxRange(range))
+                if left != right, blockIndex.blocks[left].content != nil, blockIndex.blocks[right].content != nil {
+                    return false
+                }
+            }
+
             // Prevent typing directly on a divider line (allow backspace/deletion only)
             if !text.isEmpty, ns.length > 0 {
                 let safeLoc = min(range.location, max(0, ns.length - 1))
@@ -5594,7 +5694,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let live = objects.compactMap { object -> TextDocAnchoredObject? in
                 if object.charIndex < 0 {
                     guard let position = positions[object.id] else { return nil }
-                    return TextDocAnchoredObject(id: object.id, charIndex: position, height: object.height, gap: object.gap)
+                    return TextDocAnchoredObject(id: object.id, charIndex: position, height: object.height, gap: object.gap, sheetStride: object.sheetStride)
                 }
                 guard let offset = pendingOffsets?[object.id] else { return object }
                 return TextDocAnchoredObject(id: object.id, charIndex: offset, height: object.height, gap: object.gap)

@@ -2,8 +2,23 @@ import UIKit
 import DocumentModel
 
 enum TextContentRenderer {
+    private static let literalSource = NSAttributedString.Key("VeritasLiteralSource")
+
+    static func replaceDividers(in body: NSMutableAttributedString, with rule: NSAttributedString) {
+        var remaining = NSRange(location: 0, length: body.length)
+        while remaining.length > 0 {
+            let range = (body.string as NSString).range(of: "[[VERITAS_DIVIDER]]", options: .backwards, range: remaining)
+            guard range.location != NSNotFound else { break }
+            remaining.length = range.location
+            if body.attribute(literalSource, at: range.location, effectiveRange: nil) == nil {
+                body.replaceCharacters(in: range, with: rule)
+            }
+        }
+    }
+
     static func code(_ source: String, language: TextBlockContent.Language, dark: Bool) -> NSAttributedString {
         let text = NSMutableAttributedString(string: source, attributes: [
+            literalSource: true,
             .font: UIFont.monospacedSystemFont(ofSize: 14, weight: .regular),
             .foregroundColor: dark ? UIColor.white : UIColor.black
         ])
@@ -97,6 +112,7 @@ enum TextContentRenderer {
     static func pdf(_ content: TextBlockContent, dark: Bool, width: CGFloat) -> NSAttributedString {
         switch content {
         case .code(let language, let value): return code(value, language: language, dark: dark)
+        case .whiteboard, .pageBreak: return code(content.source, language: .plain, dark: dark)
         case .equation(let source):
             guard let image = try? equation(source, dark: dark) else { return code(source, language: .plain, dark: dark) }
             let attachment = NSTextAttachment()
@@ -105,6 +121,50 @@ enum TextContentRenderer {
             attachment.bounds = CGRect(x: 0, y: 0, width: image.size.width * scale, height: image.size.height * scale)
             return NSAttributedString(attachment: attachment)
         }
+    }
+
+    struct Section {
+        let body: NSMutableAttributedString
+        let start: Int
+    }
+
+    /// Split using metadata only, before replacing divider tokens or adding
+    /// code. Never interpret a literal page marker in user text as a command.
+    static func pdfSections(_ body: NSMutableAttributedString, document: VeritasDocument,
+                            dark: Bool, width: CGFloat) -> [Section] {
+        guard let blocks = document.textBlocks, blocks.contains(where: { $0.content == .pageBreak }) else {
+            expand(body, document: document) { pdf($0, dark: dark, width: width) }
+            return [Section(body: body, start: 0)]
+        }
+        let index = TextBlockIndex(body.string, saved: blocks)
+        guard index.blocks == blocks else { return [Section(body: body, start: 0)] }
+        let string = body.string as NSString
+        var part = NSMutableAttributedString(string: "")
+        var parts = [Section]()
+        var start = 0
+        var live = 0
+        for i in blocks.indices {
+            let range = index.range(i)
+            let line = string.substring(with: range)
+            live += line.replacingOccurrences(of: "[[VERITAS_DIVIDER]]", with: "\u{FFFC}")
+                .replacingOccurrences(of: "────────────────────────", with: "\u{FFFC}").utf16.count
+            let title = line.trimmingCharacters(in: .newlines)
+            if blocks[i].content == .pageBreak {
+                if !title.isEmpty { part.append(body.attributedSubstring(from: range)) }
+                parts.append(Section(body: part, start: start))
+                start = live
+                part = NSMutableAttributedString(string: "")
+            } else if let content = blocks[i].content {
+                part.append(body.attributedSubstring(from: range))
+                if i == blocks.count - 1 { part.append(NSAttributedString(string: "\n")) }
+                part.append(pdf(content, dark: dark, width: width))
+                if i + 1 < blocks.count { part.append(NSAttributedString(string: "\n")) }
+            } else {
+                part.append(body.attributedSubstring(from: range))
+            }
+        }
+        parts.append(Section(body: part, start: start))
+        return parts
     }
 
     /// Resolve paragraphs before expanding dividers, whose export form introduces new lines.

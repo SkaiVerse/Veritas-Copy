@@ -1758,28 +1758,13 @@ public enum PDFAndExportManager {
             }
         }
 
-        TextContentRenderer.expand(mutableBody, document: document) { content in
-            TextContentRenderer.pdf(content, dark: darkPaper, width: contentWidth)
+        let sections = TextContentRenderer.pdfSections(mutableBody, document: document, dark: darkPaper, width: contentWidth)
+        let rule = NSAttributedString(string: "\n────────────────────────\n", attributes: [
+            .font: UIFont.systemFont(ofSize: 12), .foregroundColor: secondaryColor
+        ])
+        for section in sections {
+            TextContentRenderer.replaceDividers(in: section.body, with: rule)
         }
-
-        let dividerMarker = "[[VERITAS_DIVIDER]]"
-        while true {
-            let ns = mutableBody.string as NSString
-            let rng = ns.range(of: dividerMarker)
-            guard rng.location != NSNotFound else { break }
-            let divAttr = NSAttributedString(
-                string: "\n────────────────────────\n",
-                attributes: [
-                    .font: UIFont.systemFont(ofSize: 12.0),
-                    .foregroundColor: secondaryColor
-                ]
-            )
-            mutableBody.replaceCharacters(in: rng, with: divAttr)
-        }
-
-        let textStorage = NSTextStorage(attributedString: mutableBody)
-        let layoutManager = NSLayoutManager()
-        textStorage.addLayoutManager(layoutManager)
 
         // Prepare images & tables mapped into the 516pt content column
         enum TextDocItemPayload {
@@ -1827,11 +1812,7 @@ public enum PDFAndExportManager {
         let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
         var wasCancelled = false
         let out = renderer.pdfData { ctx in
-            let totalGlyphs = layoutManager.numberOfGlyphs
-            var nextGlyphIndex = 0
-            var unplacedItems = allItems
             var pageIndex = 0
-            var pageStartDocY: CGFloat = 0.0
             var lastPageBodyOriginY: CGFloat = page1BodyTopY
             var lastPageUsedBottomY: CGFloat = page1BodyTopY
 
@@ -1859,146 +1840,171 @@ public enum PDFAndExportManager {
                 }
             }
 
-            while pageIndex == 0 || nextGlyphIndex < totalGlyphs || !unplacedItems.isEmpty {
-                if shouldCancel?() == true {
-                    wasCancelled = true
-                    break
+            // A fresh TextKit flow starts on each explicit boundary. A
+            // section can still occupy any number of ordinary overflow pages.
+            let grouped = Dictionary(grouping: allItems) { item -> Int in
+                let anchor: Int?
+                switch item.payload {
+                case .image(let image): anchor = image.isAnchored ? image.anchorCharIndex : nil
+                case .table(let table): anchor = table.isAnchored ? table.anchorCharIndex : nil
                 }
-                if pageIndex >= 5_000 { break }
-                let bodyTopY = (pageIndex == 0) ? page1BodyTopY : pageTopY
-                let availH = pageBottomY - bodyTopY
+                guard let anchor else { return 0 }
+                return sections.lastIndex(where: { $0.start <= anchor }) ?? 0
+            }
+            for (sectionIndex, section) in sections.enumerated() {
+                if wasCancelled || pageIndex >= 5_000 { break }
+                let textStorage = NSTextStorage(attributedString: section.body)
+                let layoutManager = NSLayoutManager()
+                textStorage.addLayoutManager(layoutManager)
+                defer { textStorage.removeLayoutManager(layoutManager) }
+                let totalGlyphs = layoutManager.numberOfGlyphs
+                var nextGlyphIndex = 0
+                var unplacedItems = grouped[sectionIndex] ?? []
+                let firstPage = pageIndex
+                // Later sections have already consumed the vertical gap from
+                // the editor. Rebase their first anchored object to this sheet.
+                var pageStartDocY: CGFloat = sectionIndex == 0 ? 0 : (unplacedItems.first?.docY ?? 0)
+                while pageIndex == firstPage || nextGlyphIndex < totalGlyphs || !unplacedItems.isEmpty {
+                    if shouldCancel?() == true {
+                        wasCancelled = true
+                        break
+                    }
+                    if pageIndex >= 5_000 { break }
+                    let bodyTopY = (pageIndex == 0) ? page1BodyTopY : pageTopY
+                    let availH = pageBottomY - bodyTopY
 
-                if nextGlyphIndex >= totalGlyphs, let firstItem = unplacedItems.first, firstItem.docY >= pageStartDocY + availH {
-                    pageStartDocY = firstItem.docY
-                }
+                    if nextGlyphIndex >= totalGlyphs, let firstItem = unplacedItems.first, firstItem.docY >= pageStartDocY + availH {
+                        pageStartDocY = firstItem.docY
+                    }
 
-                var placedOnPage: [(localY: CGFloat, item: TextDocLayoutItem)] = []
-                var remainingAfterPage: [TextDocLayoutItem] = []
-                var exclusionPaths: [UIBezierPath] = []
-                // Floor for items deferred onto this page so they stack cleanly.
-                var nextDeferredY: CGFloat = 0
+                    var placedOnPage: [(localY: CGFloat, item: TextDocLayoutItem)] = []
+                    var remainingAfterPage: [TextDocLayoutItem] = []
+                    var exclusionPaths: [UIBezierPath] = []
+                    // Floor for items deferred onto this page so they stack cleanly.
+                    var nextDeferredY: CGFloat = 0
 
-                for item in unplacedItems {
-                    if item.docY < pageStartDocY + availH {
-                        var localY = max(0.0, item.docY - pageStartDocY)
-                        if item.isDeferred {
-                            localY = max(localY, nextDeferredY)
-                        }
-                        if localY + item.height <= availH || localY == 0.0 {
-                            var placedItem = item
-                            placedItem.isDeferred = false
-                            placedOnPage.append((localY, placedItem))
+                    for item in unplacedItems {
+                        if item.docY < pageStartDocY + availH {
+                            var localY = max(0.0, item.docY - pageStartDocY)
                             if item.isDeferred {
-                                nextDeferredY = localY + item.height + 8.0
+                                localY = max(localY, nextDeferredY)
                             }
-                            switch item.wrapMode {
-                            case .wrapSquare:
-                                let padRect = CGRect(
-                                    x: max(0.0, item.localX - 8.0),
-                                    y: max(0.0, localY - 6.0),
-                                    width: min(contentWidth - max(0.0, item.localX - 8.0), item.width + 16.0),
-                                    height: item.height + 12.0
-                                )
-                                exclusionPaths.append(UIBezierPath(rect: padRect))
-                            case .breakText:
-                                let bandRect = CGRect(
-                                    x: 0.0,
-                                    y: max(0.0, localY - 8.0),
-                                    width: contentWidth,
-                                    height: item.height + 16.0
-                                )
-                                exclusionPaths.append(UIBezierPath(rect: bandRect))
-                            case .inFront:
-                                break
+                            if localY + item.height <= availH || localY == 0.0 {
+                                var placedItem = item
+                                placedItem.isDeferred = false
+                                placedOnPage.append((localY, placedItem))
+                                if item.isDeferred {
+                                    nextDeferredY = localY + item.height + 8.0
+                                }
+                                switch item.wrapMode {
+                                case .wrapSquare:
+                                    let padRect = CGRect(
+                                        x: max(0.0, item.localX - 8.0),
+                                        y: max(0.0, localY - 6.0),
+                                        width: min(contentWidth - max(0.0, item.localX - 8.0), item.width + 16.0),
+                                        height: item.height + 12.0
+                                    )
+                                    exclusionPaths.append(UIBezierPath(rect: padRect))
+                                case .breakText:
+                                    let bandRect = CGRect(
+                                        x: 0.0,
+                                        y: max(0.0, localY - 8.0),
+                                        width: contentWidth,
+                                        height: item.height + 16.0
+                                    )
+                                    exclusionPaths.append(UIBezierPath(rect: bandRect))
+                                case .inFront:
+                                    break
+                                }
+                            } else {
+                                var deferred = item
+                                deferred.isDeferred = true
+                                remainingAfterPage.append(deferred)
                             }
                         } else {
-                            var deferred = item
-                            deferred.isDeferred = true
-                            remainingAfterPage.append(deferred)
+                            remainingAfterPage.append(item)
                         }
+                    }
+                    unplacedItems = remainingAfterPage
+
+                    let container = NSTextContainer(size: CGSize(width: contentWidth, height: availH))
+                    container.lineFragmentPadding = 0
+                    container.exclusionPaths = exclusionPaths
+                    layoutManager.addTextContainer(container)
+                    let glyphRange = layoutManager.glyphRange(for: container)
+
+                    // Avoid emitting a trailing completely empty page if exclusions blocked layout with 0 items
+                    if pageIndex > 0 && glyphRange.length == 0 && placedOnPage.isEmpty && !unplacedItems.isEmpty {
+                        layoutManager.removeTextContainer(at: layoutManager.textContainers.count - 1)
+                        pageStartDocY += availH
+                        continue
+                    }
+                    if pageIndex > firstPage && glyphRange.length == 0 && placedOnPage.isEmpty {
+                        layoutManager.removeTextContainer(at: layoutManager.textContainers.count - 1)
+                        break
+                    }
+
+                    autoreleasepool {
+                        ctx.beginPage(withBounds: pageBounds, pageInfo: [:])
+                        let cg = ctx.cgContext
+                        cg.setFillColor(paperBG.cgColor)
+                        cg.fill(pageBounds)
+
+                        if pageIndex == 0 {
+                            (titleString as NSString).draw(
+                                in: CGRect(x: margin, y: margin, width: contentWidth, height: titleHeight + 4.0),
+                                withAttributes: titleAttrs
+                            )
+                            cg.saveGState()
+                            cg.setStrokeColor(secondaryColor.withAlphaComponent(0.28).cgColor)
+                            cg.setLineWidth(0.75)
+                            let divY = margin + titleHeight + 6.0
+                            cg.move(to: CGPoint(x: margin, y: divY))
+                            cg.addLine(to: CGPoint(x: margin + contentWidth, y: divY))
+                            cg.strokePath()
+                            cg.restoreGState()
+                        }
+
+                        for placed in placedOnPage where placed.item.wrapMode != .inFront {
+                            drawSingleTextDocItem(
+                                placed.item,
+                                at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
+                                in: cg
+                            )
+                        }
+
+                        if glyphRange.length > 0 {
+                            let textOrigin = CGPoint(x: margin, y: bodyTopY)
+                            layoutManager.drawBackground(forGlyphRange: glyphRange, at: textOrigin)
+                            layoutManager.drawGlyphs(forGlyphRange: glyphRange, at: textOrigin)
+                        }
+
+                        for placed in placedOnPage where placed.item.wrapMode == .inFront {
+                            drawSingleTextDocItem(
+                                placed.item,
+                                at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
+                                in: cg
+                            )
+                        }
+                    }
+
+                    let usedTextBottom = glyphRange.length > 0 ? layoutManager.usedRect(for: container).maxY : 0.0
+                    let usedItemsBottom = placedOnPage.map { $0.localY + $0.item.height }.max() ?? 0.0
+                    lastPageBodyOriginY = bodyTopY
+                    lastPageUsedBottomY = bodyTopY + max(usedTextBottom, usedItemsBottom)
+
+                    let advancedGlyphs = NSMaxRange(glyphRange)
+                    if advancedGlyphs <= nextGlyphIndex && placedOnPage.isEmpty && !unplacedItems.isEmpty {
+                        pageStartDocY += availH
                     } else {
-                        remainingAfterPage.append(item)
+                        nextGlyphIndex = max(nextGlyphIndex, advancedGlyphs)
+                        pageStartDocY += availH
                     }
-                }
-                unplacedItems = remainingAfterPage
+                    pageIndex += 1
 
-                let container = NSTextContainer(size: CGSize(width: contentWidth, height: availH))
-                container.lineFragmentPadding = 0
-                container.exclusionPaths = exclusionPaths
-                layoutManager.addTextContainer(container)
-                let glyphRange = layoutManager.glyphRange(for: container)
-
-                // Avoid emitting a trailing completely empty page if exclusions blocked layout with 0 items
-                if pageIndex > 0 && glyphRange.length == 0 && placedOnPage.isEmpty && !unplacedItems.isEmpty {
-                    layoutManager.removeTextContainer(at: layoutManager.textContainers.count - 1)
-                    pageStartDocY += availH
-                    continue
-                }
-                if pageIndex > 0 && glyphRange.length == 0 && placedOnPage.isEmpty {
-                    layoutManager.removeTextContainer(at: layoutManager.textContainers.count - 1)
-                    break
-                }
-
-                autoreleasepool {
-                    ctx.beginPage(withBounds: pageBounds, pageInfo: [:])
-                    let cg = ctx.cgContext
-                    cg.setFillColor(paperBG.cgColor)
-                    cg.fill(pageBounds)
-
-                    if pageIndex == 0 {
-                        (titleString as NSString).draw(
-                            in: CGRect(x: margin, y: margin, width: contentWidth, height: titleHeight + 4.0),
-                            withAttributes: titleAttrs
-                        )
-                        cg.saveGState()
-                        cg.setStrokeColor(secondaryColor.withAlphaComponent(0.28).cgColor)
-                        cg.setLineWidth(0.75)
-                        let divY = margin + titleHeight + 6.0
-                        cg.move(to: CGPoint(x: margin, y: divY))
-                        cg.addLine(to: CGPoint(x: margin + contentWidth, y: divY))
-                        cg.strokePath()
-                        cg.restoreGState()
+                    if nextGlyphIndex >= totalGlyphs && unplacedItems.isEmpty {
+                        break
                     }
-
-                    for placed in placedOnPage where placed.item.wrapMode != .inFront {
-                        drawSingleTextDocItem(
-                            placed.item,
-                            at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
-                            in: cg
-                        )
-                    }
-
-                    if glyphRange.length > 0 {
-                        let textOrigin = CGPoint(x: margin, y: bodyTopY)
-                        layoutManager.drawBackground(forGlyphRange: glyphRange, at: textOrigin)
-                        layoutManager.drawGlyphs(forGlyphRange: glyphRange, at: textOrigin)
-                    }
-
-                    for placed in placedOnPage where placed.item.wrapMode == .inFront {
-                        drawSingleTextDocItem(
-                            placed.item,
-                            at: CGPoint(x: margin + placed.item.localX, y: bodyTopY + placed.localY),
-                            in: cg
-                        )
-                    }
-                }
-
-                let usedTextBottom = glyphRange.length > 0 ? layoutManager.usedRect(for: container).maxY : 0.0
-                let usedItemsBottom = placedOnPage.map { $0.localY + $0.item.height }.max() ?? 0.0
-                lastPageBodyOriginY = bodyTopY
-                lastPageUsedBottomY = bodyTopY + max(usedTextBottom, usedItemsBottom)
-
-                let advancedGlyphs = NSMaxRange(glyphRange)
-                if advancedGlyphs <= nextGlyphIndex && placedOnPage.isEmpty && !unplacedItems.isEmpty {
-                    pageStartDocY += availH
-                } else {
-                    nextGlyphIndex = max(nextGlyphIndex, advancedGlyphs)
-                    pageStartDocY += availH
-                }
-                pageIndex += 1
-
-                if nextGlyphIndex >= totalGlyphs && unplacedItems.isEmpty {
-                    break
                 }
             }
 
@@ -2445,29 +2451,17 @@ public enum PDFAndExportManager {
         )
         out.append(titleAttr)
 
-        if let data = document.richBodyRTFData,
-           let body = try? NSMutableAttributedString(
-               data: data,
-               options: [.documentType: NSAttributedString.DocumentType.rtf],
-               documentAttributes: nil
-           ) {
-            TextContentRenderer.expand(body, document: document) { content in
-                TextContentRenderer.code(content.source, language: .plain, dark: false)
-            }
-            let marker = "[[VERITAS_DIVIDER]]"
-            while true {
-                let ns = body.string as NSString
-                let rng = ns.range(of: marker)
-                guard rng.location != NSNotFound else { break }
-                body.replaceCharacters(in: rng, with: "\n────────────────────────\n")
-            }
-            out.append(body)
-        } else {
-            out.append(NSAttributedString(
-                string: document.richBodyPlainText,
-                attributes: [.font: UIFont.systemFont(ofSize: 14), .foregroundColor: UIColor.black]
-            ))
+        let body = document.richBodyRTFData.flatMap { data in
+            try? NSMutableAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                          documentAttributes: nil)
+        } ?? NSMutableAttributedString(string: document.richBodyPlainText, attributes: [
+            .font: UIFont.systemFont(ofSize: 14), .foregroundColor: UIColor.black
+        ])
+        TextContentRenderer.expand(body, document: document) { content in
+            TextContentRenderer.code(content.source, language: .plain, dark: false)
         }
+        TextContentRenderer.replaceDividers(in: body, with: NSAttributedString(string: "\n────────────────────────\n"))
+        out.append(body)
 
         for tbl in document.tables {
             let calculation = TableCalculation(tbl)
@@ -2536,14 +2530,11 @@ public enum PDFAndExportManager {
     /// larger font), `**bold**`, `*italic*`, `` `monospaced` ``, and `[text](url)` links.
     /// Falls back to the plain-text normalization when no RTF body exists.
     private static func richBodyMarkdown(_ document: VeritasDocument) -> String {
-        guard let rtf = document.richBodyRTFData,
-              let attr = try? NSAttributedString(
-                  data: rtf,
-                  options: [.documentType: NSAttributedString.DocumentType.rtf],
-                  documentAttributes: nil
-              ) else {
-            return plainBodyMarkdown(document.richBodyPlainText)
+        let rich = document.richBodyRTFData.flatMap { data in
+            try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                    documentAttributes: nil)
         }
+        let attr = rich ?? NSAttributedString(string: document.richBodyPlainText)
 
         if let blocks = document.textBlocks, blocks.contains(where: { $0.content != nil }) {
             let index = TextBlockIndex(attr.string, saved: blocks)
@@ -2560,7 +2551,7 @@ public enum PDFAndExportManager {
                 return output + formattedMarkdown(attr.attributedSubstring(from: NSRange(location: start, length: attr.length - start)))
             }
         }
-        return formattedMarkdown(attr)
+        return rich == nil ? plainBodyMarkdown(document.richBodyPlainText) : formattedMarkdown(attr)
     }
 
     private static func formattedMarkdown(_ attr: NSAttributedString) -> String {

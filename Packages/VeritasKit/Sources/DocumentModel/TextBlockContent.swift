@@ -3,6 +3,8 @@ import Foundation
 public enum TextBlockContent: Codable, Hashable, Sendable {
     case code(Language, String)
     case equation(String)
+    case whiteboard(UUID)
+    case pageBreak
 
     public enum Language: String, CaseIterable, Codable, Sendable {
         case plain = "Plain text", swift = "Swift", python = "Python", javascript = "JavaScript", json = "JSON", sql = "SQL"
@@ -51,12 +53,16 @@ public enum TextBlockContent: Codable, Hashable, Sendable {
         switch self {
         case .code(let language, _): return language == .plain ? "Code" : language.rawValue + " code"
         case .equation: return "Equation"
+        case .whiteboard: return "Whiteboard"
+        case .pageBreak: return ""
         }
     }
 
     public var source: String {
         switch self {
         case .code(_, let value), .equation(let value): return value
+        case .whiteboard(let id): return "Local whiteboard · " + id.uuidString
+        case .pageBreak: return "[Page break]"
         }
     }
 
@@ -72,6 +78,8 @@ public enum TextBlockContent: Codable, Hashable, Sendable {
             let fence = String(repeating: tick, count: longest + 1)
             return fence + language.fence + "\n" + source + "\n" + fence
         case .equation(let value): return "$$\n" + value + "\n$$"
+        case .whiteboard: return source
+        case .pageBreak: return "<!-- pagebreak -->"
         }
     }
 

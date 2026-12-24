@@ -92,6 +92,7 @@ public struct NoteEditorView: View {
     @State private var activeWebArticleEmbed: MediaEmbedObject?
     @State private var activeVideoEmbedTarget: ActiveVideoEmbedTarget?
     @State private var showBacklinksPopover = false
+    @State private var boardReturn: [UUID: TextBlockAddress] = [:]
     @State private var blockJump: TextBlockJump?
     @State private var splitHighlightJump: (nonce: UUID, noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
     @State private var pendingDeepLinkJump: (noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
@@ -539,6 +540,17 @@ public struct NoteEditorView: View {
             } else {
                 canvasPaneView(role: role, documentBinding: documentBinding, rootSize: rootSize)
                     .id(paneIdentity)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let source = boardReturn[doc.id], pagesViewMode == .editing {
+                            Button {
+                                returnFromBoard(doc.id, to: source, role: role)
+                            } label: {
+                                Label("Return to Text", systemImage: "arrow.uturn.left")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .padding(18)
+                        }
+                    }
             }
         }
     }
@@ -768,6 +780,8 @@ public struct NoteEditorView: View {
                 onSwapSplit: role == .secondary ? { swapPrimaryAndSecondaryDocuments() } : nil,
                 onCloseSplit: role == .secondary ? { closeSecondaryDocument() } : nil,
                 commandBus: commandBus,
+                openBoard: { board, source in openEmbeddedBoard(board, source: source, role: role) },
+                publishBoard: onSaveDocument,
                 textSummaries: allSummaries,
                 blockJump: $blockJump,
                 openBlock: { address in navigateToBlock(address, from: role) },
@@ -2216,6 +2230,52 @@ public struct NoteEditorView: View {
             normRect: nil,
             fallbackCanvasRect: ref.citingRect
         )
+    }
+
+    private func openEmbeddedBoard(_ id: UUID, source: TextBlockAddress, role: SplitPaneRole) {
+        let origin = role == .primary ? document : secondaryDocument
+        guard let origin, source.noteID == origin.id,
+              origin.textBlocks?.contains(where: { $0.id == source.blockID && $0.content == .whiteboard(id) }) == true,
+              let summary = NoteCardSummary.latestByID(allSummaries)[id], summary.isWhiteboard, summary.deletedAt == nil
+        else { showToast("Whiteboard unavailable"); return }
+        if document.id == id || secondaryDocument?.id == id {
+            focusedPane = document.id == id ? .primary : .secondary
+        } else {
+            do {
+                let target = try store.loadDocument(id: id)
+                guard target.id == id, target.layoutMode == .whiteboard, target.deletedAt == nil else {
+                    showToast("Whiteboard unavailable")
+                    return
+                }
+                try store.saveDocument(origin)
+                onSaveDocument(origin)
+                if role == .primary { document = target } else { secondaryDocument = target }
+                focusedPane = role
+            } catch { showToast("Could not save the note or open the whiteboard"); return }
+        }
+        boardReturn[id] = source
+    }
+
+    private func returnFromBoard(_ id: UUID, to source: TextBlockAddress, role: SplitPaneRole) {
+        commandBus.handlers(for: role)?.syncAndFlushSave?()
+        let board = role == .primary ? document : secondaryDocument
+        guard let board, board.id == id else { return }
+        do { try store.saveDocument(board) }
+        catch { showToast("Could not save the whiteboard"); return }
+        onSaveDocument(board)
+        if document.id == source.noteID || secondaryDocument?.id == source.noteID {
+            focusedPane = document.id == source.noteID ? .primary : .secondary
+        } else {
+            guard let loaded = try? store.loadDocument(id: source.noteID),
+                  loaded.id == source.noteID, loaded.deletedAt == nil, loaded.layoutMode == .textDocument else {
+                showToast("Original note unavailable")
+                return
+            }
+            if role == .primary { document = loaded } else { secondaryDocument = loaded }
+            focusedPane = role
+        }
+        boardReturn[id] = nil
+        blockJump = TextBlockJump(address: source)
     }
 
     private func navigateToBlock(_ address: TextBlockAddress, from role: SplitPaneRole) {

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 7C.2 Whiteboards and explicit page breaks — On iPad verify preview refresh, draw and return in each pane, missing boards, mixed undo, selection, copy, keyboard deletion, break positions around images and tables, long or consecutive sections, and printed output.
+
 Phase 7C.1 Code and equations — Test script and fraction alignment, long snippets, clipboard whitespace, unsupported input, mixed undo, templates, dark paper, anchored objects, PDF text and equation display, keyboard and VoiceOver. Verify legacy and restored libraries on iPad.
 
 TK-01 — Empty range conversion accepted a caret inside an emoji on macOS in job 239. The composed-character check passed jobs 240 and 241 with the original assertion and a new combining-mark case. Verify keyboard placement and paste on iPad. See [7B evidence](handover.md).

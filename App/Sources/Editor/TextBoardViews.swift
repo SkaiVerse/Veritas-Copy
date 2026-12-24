@@ -1,0 +1,108 @@
+import SwiftUI
+import DocumentModel
+
+struct TextBoardPicker: View {
+    @Environment(\.dismiss) private var dismiss
+    let summaries: [NoteCardSummary]
+    let store: VeritasLibraryStore
+    let existing: UUID?
+    let commit: (UUID?, String?) throws -> Void
+    @State private var title = ""
+    @State private var errorMessage: String?
+    @State private var confirming = false
+
+    private var boards: [NoteCardSummary] {
+        NoteCardSummary.latestByID(summaries).values.filter { $0.isWhiteboard && $0.deletedAt == nil }
+            .sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextField("Whiteboard title", text: $title)
+                    Button("Create and Embed") { save(nil, title: title) }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } footer: {
+                    Text("Drawings live in the Library. Removing this reference or undoing insertion keeps the whiteboard.")
+                }
+                Section("Choose an Existing Whiteboard") {
+                    ForEach(boards) { card in
+                        Button { save(card.id) } label: {
+                            HStack {
+                                CachedNoteThumbnailView(card: card, store: store, contentMatchesTheme: true)
+                                    .frame(width: 76, height: 54).clipped()
+                                Text(card.title)
+                                if existing == card.id { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                }
+                if existing != nil {
+                    Button("Remove Reference", role: .destructive) { confirming = true }
+                }
+                if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            }
+            .navigationTitle("Embed Whiteboard")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .confirmationDialog("Keep the paragraph and remove its whiteboard reference?", isPresented: $confirming) {
+                Button("Remove Reference", role: .destructive) { save(nil) }
+            }
+        }
+    }
+
+    private func save(_ id: UUID?, title: String? = nil) {
+        do { try commit(id, title) }
+        catch { errorMessage = error.localizedDescription }
+    }
+}
+
+struct TextBoardCard: View {
+    let summary: NoteCardSummary?
+    let store: VeritasLibraryStore
+    let matchTheme: Bool
+    let readOnly: Bool
+    let open: () -> Void
+    let manage: () -> Void
+
+    var body: some View {
+        VStack {
+            HStack {
+                Label(summary?.title ?? "Unavailable whiteboard", systemImage: "scribble.variable")
+                    .lineLimit(1)
+                Spacer()
+                if !readOnly { Button("Manage", action: manage) }
+            }
+            if let summary {
+                Button(action: open) {
+                    CachedNoteThumbnailView(card: summary, store: store, contentMatchesTheme: matchTheme)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open whiteboard \(summary.title)")
+            } else {
+                Text("Restore the drawing in the Library or choose another board.")
+                    .font(.footnote).frame(maxHeight: .infinity)
+            }
+        }
+        .padding(10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct TextBreakCard: View {
+    let readOnly: Bool
+    let remove: () -> Void
+    var body: some View {
+        HStack {
+            Divider().frame(height: 16)
+            Label("Page break", systemImage: "doc.on.doc").font(.caption)
+            Rectangle().frame(height: 1)
+            if !readOnly {
+                Button("Remove", action: remove).font(.caption)
+            }
+        }
+        .padding(.horizontal, 10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+    }
+}

@@ -456,8 +456,17 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | AC-04 | Move, duplicate, reuse as a template and restore a note with content. | Copies have independent identities and preserve source. Links and anchors continue to work. |
 | AC-05 | Export a note with code and equations to PDF, Markdown and RTF. | PDF shows formatted content, text formats retain source and fenced code cannot break out early. |
 | AC-06 | Test long content in Reading and split panes, rotate and switch paper. | Full source stays reachable. No overlap, edits in Reading or stale commits. |
+| AC-07 | Embed an existing or newly created Infinite Whiteboard from a Text Note. | Preview opens the original Veritas canvas. Undoing insertion leaves the Library note safe. |
+| AC-08 | Draw, erase, undo and return from each pane. Open the same whiteboard in the opposite pane. | Return to the source block, keep the other pane and avoid a second writer. |
+| AC-09 | Move, duplicate, remove and restore a board reference. Trash or lose its target. | All copies share a local ID. A missing board remains identifiable. No orphan recreation or drawing inserted into ordinary exports. |
+| AC-10 | Insert page breaks around text and nested pages. Rotate, zoom and change layouts. | Pages reserves the next sheet. Continuous and Reading show a marker. Removing a break preserves surrounding text. |
+| AC-11 | Export multiple breaks, formatted code, equations and anchored tables to PDF, Markdown and RTF. | PDF starts a new sheet at each boundary. Text formats preserve explicit break markers and source. |
+| AC-12 | Mix block insertions with typing and history, save and restore, compare prior notes. | No new break for plain marker-like text. IDs, undo order and relative anchor positions survive. |
 
 ## Incident history
+
+AC-06 — Job 243 on 5f3257b passed the package and focused suites. The hosted simulator build stopped before tests because Swift could not type-check the TextDocumentEditorView sheet chain at line 698. Split stage, table hosts, content sheets, export sheets and lifecycle into smaller view expressions while retaining all presentations and their existing state.
+
 
 TK-01 — On 72e8a0f, CircleCI job 239, TextBlockTemplateTests.swift line 24 accepted UTF-16 offset 1 inside an emoji. Converting an empty NSRange to a Swift Range was insufficient on macOS. Check the composed character sequence boundary before inserting, retain the surrogate assertion and also test a combining mark. Verify with an iPad keyboard and pasted mixed-script content.
 

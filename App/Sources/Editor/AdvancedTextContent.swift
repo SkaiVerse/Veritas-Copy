@@ -6,6 +6,8 @@ extension TextBlockContent {
         switch self {
         case .code(_, let source): return min(270, 82 + CGFloat(source.prefix(2048).filter { $0 == "\n" }.count) * 19)
         case .equation: return 142
+        case .whiteboard: return 205
+        case .pageBreak: return 40
         }
     }
 }
@@ -55,6 +57,8 @@ private struct ContentSample: View {
         switch content {
         case .code(let language, let value):
             CodeSample(source: value, language: language, dark: dark)
+        case .whiteboard, .pageBreak:
+            Text(content.source)
         case .equation(let source):
             if let image = try? TextContentRenderer.equation(source, dark: dark) {
                 Image(uiImage: image).resizable().scaledToFit()

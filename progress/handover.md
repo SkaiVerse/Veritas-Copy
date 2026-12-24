@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7C.2 over 5f3257b9fa9095be5085dbff28d8a0e2cf193065 | AC-07 through AC-12
+
+7C.1 added optional source blocks. Pages currently draws a continuous print backdrop and PDF uses successive TextKit containers. Extend the common attachment geometry and paginate explicit boundaries. Reuse the Library overview and native canvas rather than cloning drawings. Preserve rich text, linked paragraphs, TextKit wrapping and UTF-16 anchors, mixed undo, search, export and legacy notes. Keep the TK-01 composed-character correction, stale edit guards and independent whiteboard ownership. No engine replacement. Check BL-01 through BL-12, TK-01 through TK-18, UN-01 through UN-12, BK-01 through BK-12, EL-01 through EL-12, NV-12, TB-01 through TB-21, CL-62 through CL-71, PF-04 through PF-07, PF-09, PF-13 and PF-16. Preserve open hardware and Linux cases. Keep a full library backup. For rollback revert 7C in reverse order to d64ee3e. Older writers can drop advanced metadata. Stop before Phase 7D.
+
+Insert → Whiteboard embeds a new or existing Library drawing. Open the preview and use Return to Text on the native canvas to revisit the paragraph. Manage changes the reference. Insert → Page Break reserves the next sheet in Pages and shows a removable marker in continuous layouts. Each break starts a new PDF section. Markdown and RTF keep explicit markers.
+
+Store a local board ID. Reuse the Library thumbnail and focus an already open board. Undoing insertion keeps the drawing in the Library. Ordinary exports identify the reference and omit drawing contents. Page boundaries use block metadata. Preserve live UTF-16 positions before expanding source or dividers. A separator-only join keeps attached source on the surviving paragraph and the editor blocks a backspace joining two cards.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, AC-07 through AC-12 | `& D:/Softwares/Python/python.exe Regression/check.py`, `git diff --cached --check` | Passed | Seven portable checks, 359 cases registered (inventory). Swift syntax parsed with tree-sitter-swift 0.7.4. Reviewed scope and local documentation links. |
+| Swift and app | AC-07 through AC-12 and dependencies | `& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug`, `swift test --package-path Packages/VeritasKit -c debug` and repeat both with `-c release`, then `& D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified locally | WinError 1314 on focused suite symlinks. Swift, Xcode and iPad simulator unavailable locally. Check the branch macOS job. |
+| Physical iPad | AC-07 through AC-12 | [Device procedures](../Regression/README.md) | Unverified | On iPad verify preview refresh, draw and return in each pane, missing boards, mixed undo, selection, copy, keyboard deletion, break positions around images and tables, long or consecutive sections, and printed output. |
+
+[Job 243](https://app.circleci.com/workflow/d64cc54f-85d4-4025-8fa2-95463239bcf3/job/89b6d84d-ac82-4ef5-acff-1c252ae77e7c) passed package and focused suites but hit AC-06 type-check timeout before hosted tests at TextDocumentEditorView.swift line 698. Split presentations into smaller expressions. TextBreakTests exercises plain fallback with literal source, pagination, caret insertion, geometry and independent drawing persistence. TextBlockContentTests covers title joins. Verify the cumulative branch job and stop before Phase 7D.
+
 ### codex/craft-tables Phase 7C.1 over d64ee3e68c6f0faacfbf43714a492746165bbf72 | AC-01 through AC-06
 
 Clean local and tracking branch at the 7B handover. Existing formatting has no structured code or math. Extend TextBlock with optional content. Use a dedicated title paragraph, the existing exclusions and the structured undo path. Keep the calculator independent. Preserve rich text, linked paragraphs, TextKit wrapping and UTF-16 anchors, mixed undo, search, export and legacy notes. Keep the TK-01 composed-character correction, stale edit guards and independent whiteboard ownership. No engine replacement. Check BL-01 through BL-12, TK-01 through TK-18, UN-01 through UN-12, BK-01 through BK-12, EL-01 through EL-12, NV-12, TB-01 through TB-21, CL-62 through CL-71, PF-04 through PF-07, PF-09, PF-13 and PF-16. Preserve open hardware and Linux cases. Keep a full library backup. For rollback revert 7C in reverse order to d64ee3e. Older writers can drop advanced metadata. Stop before Phase 7D.

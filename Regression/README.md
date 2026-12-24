@@ -135,6 +135,10 @@ TK-13 through TK-18. Use a disposable iPad library. Verify disabled and denied s
 
 AC-01 through AC-06. Test script and fraction alignment, long snippets, clipboard whitespace, unsupported input, mixed undo, templates, dark paper, anchored objects, PDF text and equation display, keyboard and VoiceOver. Verify legacy and restored libraries on iPad. Inspect both orientations, single and split panes, light and dark paper and the existing Text Notes undo, export and anchored-object cases.
 
+### Phase 7C.2 Whiteboards and explicit page breaks
+
+AC-07 through AC-12. On iPad verify preview refresh, draw and return in each pane, missing boards, mixed undo, selection, copy, keyboard deletion, break positions around images and tables, long or consecutive sections, and printed output. Inspect both orientations, single and split panes, light and dark paper and the existing Text Notes undo, export and anchored-object cases.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.

@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 7C.2 Whiteboards and explicit page breaks
+
+Insert → Whiteboard embeds a new or existing Library drawing. Open the preview and use Return to Text on the native canvas to revisit the paragraph. Manage changes the reference. Insert → Page Break reserves the next sheet in Pages and shows a removable marker in continuous layouts. Each break starts a new PDF section. Markdown and RTF keep explicit markers.
+
+Store a local board ID. Reuse the Library thumbnail and focus an already open board. Undoing insertion keeps the drawing in the Library. Ordinary exports identify the reference and omit drawing contents. Page boundaries use block metadata. Preserve live UTF-16 positions before expanding source or dividers. A separator-only join keeps attached source on the surviving paragraph and the editor blocks a backspace joining two cards.
+
 ## Phase 7C.1 Code and equations
 
 In a Text Note use Insert → Code Snippet or Equation. A new title paragraph owns the content. Edit the source in its card, copy it or remove the content while retaining the paragraph. Reading allows inspection and copying. Use Pages & Blocks for movement or duplication. Reuse the note as a template for independent copies.

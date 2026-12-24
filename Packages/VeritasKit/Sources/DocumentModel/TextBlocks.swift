@@ -113,7 +113,14 @@ public struct TextBlockIndex: Sendable {
             if keepRight {
                 changed.append(after)
             } else {
-                changed.insert(before, at: 0)
+                // Joining a title to the preceding line must not discard
+                // its source when only the paragraph separator was removed.
+                var joined = before
+                if inserted.isEmpty, end == begin + 1, NSMaxRange(range) == starts[end],
+                   joined.content == nil {
+                    joined.content = after.content
+                }
+                changed.insert(joined, at: 0)
                 if end != begin && !inserted.isEmpty { changed[changed.count - 1] = after }
             }
             // TextKit can replace a complete list item, including its terminator,

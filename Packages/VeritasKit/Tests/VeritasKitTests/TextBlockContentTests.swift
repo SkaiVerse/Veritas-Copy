@@ -2,6 +2,15 @@ import XCTest
 import DocumentModel
 
 final class TextBlockContentTests: XCTestCase {
+    func testJoinPreservesAttachedSource() {
+        let source = TextBlockContent.code(.swift, "let x = 7")
+        var index = TextBlockIndex("A\nCode", saved: [TextBlock(), TextBlock(content: source)])
+        let first = index.blocks[0].id
+        index.replace(NSRange(location: 1, length: 1), with: "")
+        XCTAssertEqual(index.blocks.map(\.id), [first])
+        XCTAssertEqual(index.blocks.first?.content, source)
+    }
+
     func testLexicalRangesAndFences() {
         let value = "  let n = 42 // 😀\n\"if\""
         let tokens = TextBlockContent.Language.swift.tokens(value)
