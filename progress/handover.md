@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8E selection and history review | DT-10, TB-03, TB-21, KA-01, PF-30
+
+Verified 43d6fbec6604344c4c78598d0b7bf5a6a396d238 against the remote. Review exposed stale selection after undo of an appended row, no remaining member in custom selection, missing sparse cells for new traits and typing after a quick style change inside one first-responder session. Keep the existing TextKit view and first-edit snapshot, end grouping only across a command boundary and keep the default coordinator behavior in canvas. Preserve sparse membership. Roll back this follow-up to 43d6fbe for comparison. Stop before 8F.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| [Job 264](https://app.circleci.com/workflow/6c01b191-621d-469e-9450-9b356d054cce/job/1cb131c7-7857-4d68-abb5-737d4dbe3b6e), Xcode 26.6 build 17F113, 43d6fbe | DT-01 through DT-09, PF-30, TB-07, TB-17 | `python3 Regression/check.py --ci`, `swift test --package-path Packages/VeritasKit` and `python3 Regression/table_tests.py -c debug`, both repeated with `-c release -Xswiftc -enable-testing`, `xcodegen generate`, `python3 Regression/simulator.py` | Passed | Seven portable tests. 236 package and 136 overlapping focused tests in each configuration. 110 hosted tests including six DocsTableTests and DocsOpeningTests. Job 263 also completed Release and unsigned IPA upload. |
+| Windows Python 3.11.9 | DT-10, PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, Markdown and Swift syntax checks | Passed | Seven portable tests, 431 registered cases. Added two hosted regressions. |
+| Apple and device for follow-up | DT-10, PF-30, UN-12 | [8E procedure](../Regression/README.md#phase-8e-docs-tables-and-cards) | Unverified locally | No local Xcode or iPad. Recheck exact revision and device behavior separately. |
+
 ### codex/craft-tables Phase 8E Docs tables and cards | DT-01 through DT-09, PF-30
 
 Verified 2012fed36b1907b777ee1afa23e0629a539b2b25 against origin after push. Follow [8A](docs-8a.md#tables-in-docs) and the 8D insertion decision. Keep one TextKit surface, chronological first-keystroke undo, pane-local selection, drag cancellation, stable IDs, literal clipboard behavior, XLSX metadata and live placement. Keep canvas commands and Library editor unchanged. No optional extensions or Phase 8F. Roll back 8E UI changes to 2012fed with the startup mitigation intact. Back up a disposable library first.

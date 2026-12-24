@@ -3,6 +3,12 @@ import UIKit
 import DocumentModel
 
 extension VeritasTableCellRange {
+    func fits(_ table: VeritasTableObject) -> Bool {
+        tableID == table.id && cellCount > 0 &&
+            rowRange.lowerBound >= 0 && rowRange.upperBound < table.rows &&
+            colRange.lowerBound >= 0 && colRange.upperBound < table.columns
+    }
+
     var docsLabel: String {
         if let customCells, customCells.count > 1 {
             let names = customCells.sorted()
@@ -51,7 +57,7 @@ struct DocsStyleRequest: Identifiable {
     let selection: VeritasTableCellRange?
 
     func accepts(_ live: VeritasTableObject, selection current: VeritasTableCellRange?) -> Bool {
-        !live.isLocked && table == live && current == selection
+        !live.isLocked && table == live && current == selection && selection?.fits(live) != false
     }
 }
 
@@ -184,7 +190,7 @@ struct DocsTableBar: View {
                     }
                 }
                 Button("Custom…") { showStyle(.cell) }
-            } label: { Image(systemName: "paintbucket") }.accessibilityLabel("Cell fill")
+            } label: { Image(systemName: "drop.fill") }.accessibilityLabel("Cell fill")
             Button { change { VeritasTableRangeHelper.toggleBold(in: &$0, range: range) } } label: { Image(systemName: "bold") }.accessibilityLabel("Bold")
             Button { change { VeritasTableRangeHelper.cycleAlignment(in: &$0, range: range) } } label: { Image(systemName: "text.alignleft") }.accessibilityLabel("Cycle alignment")
         }

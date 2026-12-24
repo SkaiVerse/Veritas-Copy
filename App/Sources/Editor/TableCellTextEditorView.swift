@@ -75,6 +75,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     public var textAlignment: NSTextAlignment
     public var horizontalInset: CGFloat = 6
     public var verticalInset: CGFloat = 4
+    /// Docs can apply a command between keystrokes without resigning first responder.
+    let undoGroup: Int
     public var cellLabel: String
     public var isCurrent: () -> Bool
     public var onPasteFormula: (() -> Void)?
@@ -95,6 +97,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         horizontalInset: CGFloat = 6,
         verticalInset: CGFloat = 4,
         cellLabel: String = "Table cell",
+        undoGroup: Int = 0,
         isCurrent: @escaping () -> Bool = { true },
         onPasteFormula: (() -> Void)? = nil,
         onStartFormula: (() -> Void)? = nil,
@@ -113,6 +116,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         self.horizontalInset = horizontalInset
         self.verticalInset = verticalInset
         self.cellLabel = cellLabel
+        self.undoGroup = undoGroup
         self.isCurrent = isCurrent
         self.onPasteFormula = onPasteFormula
         self.onStartFormula = onStartFormula
@@ -323,7 +327,11 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     }
 
     public final class Coordinator: NSObject, UITextViewDelegate {
-        var parent: TableCellTextEditorView
+        var parent: TableCellTextEditorView {
+            didSet {
+                if oldValue.undoGroup != parent.undoGroup { didPushUndoForSession = false }
+            }
+        }
         var isEditing = false
         var didRequestInitialFocus = false
         /// The last text value this editor itself committed/observed, used to distinguish a

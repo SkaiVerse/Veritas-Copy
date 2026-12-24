@@ -76,7 +76,11 @@ struct TableAppearanceSheet: View {
                 if !docs || tab == .table { tableControls }
                 if docs && tab == .format {
                     TableNumberFormatSheet(table: draft, range: range, inline: true) { format in
-                        draft.setNumberFormat(format) { range.contains(row: $0, col: $1) }
+                        if format == nil {
+                            draft.setNumberFormat(nil) { range.contains(row: $0, col: $1) }
+                        } else {
+                            draft.applyDocsTrait(\.numberFormat, value: format, range: range)
+                        }
                     }
                 }
             }

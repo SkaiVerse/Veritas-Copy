@@ -54,9 +54,18 @@ struct DocsColorStrip: View {
 extension VeritasTableObject {
     mutating func applyDocsTrait<T>(_ key: WritableKeyPath<VeritasTableCell, T>, value: T,
                                     range: VeritasTableCellRange) {
-        guard !isLocked, range.tableID == id else { return }
-        for i in cells.indices where range.contains(row: cells[i].row, col: cells[i].col) {
-            cells[i][keyPath: key] = value
+        guard !isLocked, range.fits(self) else { return }
+        var missing = range.resolvedCells
+        for i in cells.indices {
+            if missing.remove(.init(row: cells[i].row, col: cells[i].col)) != nil {
+                cells[i][keyPath: key] = value
+            }
+            if missing.isEmpty { break }
+        }
+        for coord in missing.sorted() {
+            var cell = VeritasTableCell(row: coord.row, col: coord.col)
+            cell[keyPath: key] = value
+            cells.append(cell)
         }
     }
 }

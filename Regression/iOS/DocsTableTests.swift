@@ -107,6 +107,46 @@ final class DocsTableTests: XCTestCase {
         XCTAssertFalse(draft.matches(document))
     }
 
+    func testStaleAndNeverWrittenCoordinates() {
+        var grid = fixture()
+        let last = VeritasTableCellRange.axis(grid, row: grid.rows - 1)
+        XCTAssertTrue(last.fits(grid))
+        grid.removeRow(at: grid.rows - 1)
+        XCTAssertFalse(last.fits(grid))
+        let retired = grid
+        grid.applyDocsTrait(\.isBold, value: true, range: last)
+        XCTAssertEqual(retired, grid)
+        let scope = VeritasTableCellRange(tableID: grid.id, anchorRow: 1, anchorCol: 1)
+        XCTAssertNil(scope.togglingCell(row: 1, col: 1))
+        grid.cells.removeAll { $0.row == 1 && ($0.col == 1 || $0.col == 2) }
+        let stored = grid.cells.count
+        grid.applyDocsTrait(\.isUnderline, value: true, range: scope)
+        XCTAssertEqual(grid.cells.count, stored + 1)
+        XCTAssertTrue(grid.cell(row: 1, col: 1).isUnderline)
+        XCTAssertFalse(grid.cells.contains { $0.row == 1 && $0.col == 2 })
+    }
+
+    @MainActor
+    func testQuickStyleStartsANewTypingGroupOnTheSameField() {
+        var text = ""
+        var history: [String] = []
+        func editor(group: Int) -> TableCellTextEditorView {
+            TableCellTextEditorView(text: Binding(get: { text }, set: { text = $0 }),
+                fontSize: 15, isBold: group != 0, textColor: .label, textAlignment: .left,
+                undoGroup: group, onBeginFirstEdit: { history.append(text) }, onNavigate: { _ in })
+        }
+        let coordinator = editor(group: 0).makeCoordinator()
+        let field = TableCellUITextView(frame: .zero, textContainer: nil)
+        coordinator.textViewDidBeginEditing(field)
+        for (group, value) in [(0, "A"), (0, "AB"), (1, "ABC"), (1, "ABCD")] {
+            coordinator.parent = editor(group: group)
+            field.text = value
+            coordinator.textViewDidChange(field)
+        }
+        XCTAssertEqual(text, "ABCD")
+        XCTAssertEqual(history, ["", "AB"])
+    }
+
     @MainActor
     func testCompactControlsDoNotCommitOnPresentation() throws {
         let grid = fixture()

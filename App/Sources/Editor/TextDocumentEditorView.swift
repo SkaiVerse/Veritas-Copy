@@ -271,6 +271,7 @@ public struct TextDocumentEditorView: View {
     @State private var selectedTableID: UUID?
     @State private var formulaDraft: TableFormulaDraft?
     @State private var formulaResults: [UUID: TableCalculation] = [:]
+    @State private var cellUndoGroup = 0
     @State private var editingTableCell: VeritasTableCellSelection?
     @State private var selectedTableRange: VeritasTableCellRange?
     @State private var isMultiSelectCellMode = false
@@ -1309,7 +1310,14 @@ public struct TextDocumentEditorView: View {
         .onChange(of: bodySearchMatches) { _, _ in
             refreshSearchMatches()
         }
-        .onChange(of: document.tables) { _, _ in
+        .onChange(of: document.tables) { _, tables in
+            if let selectedTableID {
+                let live = tables.first { $0.id == selectedTableID }
+                if live == nil || live?.isLocked == true ||
+                    (selectedTableRange.map { range in live.map { range.fits($0) } != true } ?? false) {
+                    dismissTableSelection()
+                }
+            }
             guard !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             refreshSearchMatches()
         }
@@ -3277,14 +3285,11 @@ public struct TextDocumentEditorView: View {
                 .background(isSel ? palette.accentBlue : (isPaperDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)))
                 .contentShape(Rectangle())
                 .gesture(tableGesture(table, resize: false))
-                .simultaneousGesture(TapGesture().onEnded {
-                    selectedImageID = nil
-                    editingTableCell = nil
-                    selectedTableID = table.id
-                    selectedTableRange = nil
-                    isMultiSelectCellMode = false
-                })
+                .simultaneousGesture(TapGesture().onEnded { selectWholeTable(table.id) })
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Select table for placement and lock controls")
+                .accessibilityAction { selectWholeTable(table.id) }
 
                 ForEach(0..<max(1, table.rows), id: \.self) { r in
                     HStack(spacing: 0) {
@@ -3489,12 +3494,29 @@ public struct TextDocumentEditorView: View {
         modifyTable(id: table.id) { $0.cells = updated.cells }
     }
 
+    private func selectWholeTable(_ id: UUID) {
+        guard !docViewMode.isReadOnly, document.tables.contains(where: { $0.id == id }) else { return }
+        selectedImageID = nil
+        editingTableCell = nil
+        selectedTableID = id
+        selectedTableRange = nil
+        isMultiSelectCellMode = false
+    }
+
+    private func dismissTableSelection() {
+        editingTableCell = nil
+        selectedTableID = nil
+        selectedTableRange = nil
+        isMultiSelectCellMode = false
+    }
+
     private func tableControls(_ table: VeritasTableObject) -> some View {
         let owner = document.id
         let scope = selectedTableRange.flatMap { $0.tableID == table.id ? $0 : nil }
         let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool = { original, selection in
             document.id == owner && textDocSessionID == owner && !docViewMode.isReadOnly &&
                 selectedTableID == original.id && selectedTableRange == selection &&
+                selection?.fits(original) != false &&
                 document.tables.first(where: { $0.id == original.id }) == original
         }
         return DocsTableBar(table: table, selection: scope, modifying: isMultiSelectCellMode,
@@ -3502,10 +3524,7 @@ public struct TextDocumentEditorView: View {
             guard valid(table, scope) else { showToast("Table changed. Select it again."); return }
             switch action {
             case .close:
-                editingTableCell = nil
-                selectedTableID = nil
-                selectedTableRange = nil
-                isMultiSelectCellMode = false
+                dismissTableSelection()
             case .select(let range, let modify):
                 editingTableCell = nil
                 isMultiSelectCellMode = modify
@@ -3525,7 +3544,14 @@ public struct TextDocumentEditorView: View {
                 if result.columns > table.columns {
                     result.rect.width = max(1, min(Double(effectiveColumnWidth) - result.rect.x, result.rect.width))
                 }
-                modifyTable(id: table.id) { $0 = result }
+                modifyTable(id: table.id) { live in
+                    if keep {
+                        live.applyGrid(from: result)
+                        live.textWrapMode = result.textWrapMode
+                    } else {
+                        live = result
+                    }
+                }
             case .lock, .duplicate, .remove:
                 guard let i = document.tables.firstIndex(where: { $0.id == table.id }) else { return }
                 if table.isLocked { guard case .lock = action else { return } }
@@ -3606,6 +3632,7 @@ public struct TextDocumentEditorView: View {
                     horizontalInset: 6,
                     verticalInset: 5,
                     cellLabel: table.accessibleCellLabel(cell, calculation: formulaResults[table.id]),
+                    undoGroup: cellUndoGroup,
                     isCurrent: {
                         guard document.id == documentID,
                               editingTableCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
@@ -3676,6 +3703,7 @@ public struct TextDocumentEditorView: View {
                                 editingTableCell = nil
                                 if let existing = selectedTableRange, existing.tableID == table.id {
                                     selectedTableRange = existing.togglingCell(row: row, col: col)?.clamped(rows: table.rows, columns: table.columns)
+                                    if selectedTableRange == nil { dismissTableSelection() }
                                 } else {
                                     selectedTableRange = VeritasTableCellRange(
                                         tableID: table.id,
@@ -3716,7 +3744,10 @@ public struct TextDocumentEditorView: View {
         }
         .modifier(TableCellAccessibility(
             table: table, cell: cell, displayed: displayed, calculation: formulaResults[table.id],
-            editing: $editingTableCell, selection: $selectedTableRange, multiSelect: $isMultiSelectCellMode,
+            editing: $editingTableCell, selection: Binding(get: { selectedTableRange }, set: { selection in
+                if let selection { selectedTableRange = selection }
+                else { dismissTableSelection() }
+            }), multiSelect: $isMultiSelectCellMode,
             focus: {
                 selectedImageID = nil
                 selectedTableID = table.id
@@ -3912,6 +3943,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func pushDocUndo() {
+        cellUndoGroup &+= 1
         textFlushBox.flush?()
         docUndoStack.append(documentUndoSnapshot())
         trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
@@ -3953,6 +3985,7 @@ public struct TextDocumentEditorView: View {
 
     private func performUndo() {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        cellUndoGroup &+= 1
         textFlushBox.flush?()
         while let lastKind = docUndoTimeline.last {
             switch lastKind {
@@ -4006,6 +4039,7 @@ public struct TextDocumentEditorView: View {
 
     private func performRedo() {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        cellUndoGroup &+= 1
         textFlushBox.flush?()
         while let lastKind = docRedoTimeline.last {
             switch lastKind {
