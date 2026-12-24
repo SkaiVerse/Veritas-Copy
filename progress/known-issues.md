@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 6F.3 — Compare collapsed and hidden fields with complete output and re-decode JSON. Inspect PDF pagination and clipping, multiline text, permission failures, duplicate links and missing placements on iPad. Device verification remains open.
+
 Phase 6F.2 — Check rapid query switches, edit and restore, VoiceOver, keyboard navigation, mixed source filters and large libraries with unavailable files. Device verification remains open.
 
 Phase 6F.1 — Try mixed and sparse grids, invalid options, XLSX caches, cancellation and storage failure in every layout and both panes. Verify undo and reopen, VoiceOver and keyboard controls. Device verification remains open.

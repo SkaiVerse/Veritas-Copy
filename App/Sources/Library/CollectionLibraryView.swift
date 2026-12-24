@@ -180,6 +180,7 @@ struct CollectionEditor: View {
     @State private var viewDraft: CollectionViewDraft?
     @State private var selection = CollectionTableSelection()
     @State private var savedRecord: UUID?
+    @State private var exporting = false
 
     private var preferenceKey: String { "collection.lastView." + id.uuidString }
 
@@ -229,6 +230,7 @@ struct CollectionEditor: View {
                                         Button(field.name) { editor = .field(field, isNew: false) }
                                     }
                                 }.disabled(current.item.fields.isEmpty)
+                                Button("Export Collection…", systemImage: "square.and.arrow.up") { exporting = true }
                                 Button("Reload", systemImage: "arrow.clockwise") { Task { await load() } }
                             } label: {
                                 Image(systemName: "ellipsis.circle")
@@ -245,6 +247,9 @@ struct CollectionEditor: View {
                         }
                         .tint(palette.accentBlue)
                         .preferredColorScheme(palette.isDark ? .dark : .light)
+                    }
+                    .sheet(isPresented: $exporting) {
+                        CollectionExportSheet(source: .collection(current.item, view, store))
                     }
                     .sheet(item: $viewDraft) { draft in
                         CollectionViewOptionsSheet(draft: draft, fields: current.item.fields) { edit in

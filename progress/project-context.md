@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 6F.3 — Choose Export Collection in the editor menu. Save CSV, PDF, Markdown or RTF. Saved view includes visible fields in order, every matching row once including collapsed groups, and relation counts. Complete includes hidden fields, all rows, page text and relation IDs. Complete JSON preserves typed data, settings and identities. Use full library backup for restore. CSV prefixes formula-like text with an apostrophe.
+
 Phase 6F.2 — Use Collections in the global Library source filter. CollectionSearchSection searches titles, fields, choice labels, typed values and page text. Open a record by ID even when a saved view filters it out. Edit through the existing page, then use Collection undo. Results show 50 at a time.
 
 Phase 6F.1 — Use Convert Table to Collection from a selected cell or range in either editor. TableCollectionSheet previews the whole grid using TableCollectionConversion. A stored header wins. Otherwise distinct text labels above typed data suggest a header. Override it before mapping fields. Rename columns and choose text, number, date, checkbox, URL, single choice or multiple choice. Commas split multiple choices. Labels ignore surrounding spaces and case, keeping the first spelling. Empty cells stay blank.

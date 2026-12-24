@@ -18,10 +18,12 @@ struct CollectionPlacementSheet: View {
     @Binding var note: VeritasDocument
     let store: VeritasLibraryStore
     let palette: VeritasThemePalette
+    let matchTheme: Bool
     let commit: (CollectionPlacementChange) throws -> Void
     @EnvironmentObject private var backupManager: FilesFolderBackupManager
     @Environment(\.dismiss) private var dismiss
     @State private var replacing: CollectionReference?
+    @State private var exporting = false
     @State private var removing: CollectionReference?
     @State private var editing: CollectionReference?
     @State private var failure: String?
@@ -98,12 +100,19 @@ struct CollectionPlacementSheet: View {
         return NavigationStack {
             CollectionPreviewProvider(store: store.collections, references: links) { previews, retry in
                 List {
+                    Section {
+                        Button("Export Note with Previews…", systemImage: "square.and.arrow.up") { exporting = true }
+                            .disabled(links.isEmpty)
+                    }
                     ForEach(links) { link in
                         controls(link, preview: previews[.init(link)]) { retry(link.collectionID) }
                     }
                 }
             }
             .navigationTitle("Collections in this note")
+            .sheet(isPresented: $exporting) {
+                CollectionExportSheet(source: .note(note, links, store, matchTheme))
+            }
             .navigationDestination(item: $editing) { link in
                 if note.collectionReferences.contains(link) {
                     CollectionEditor(id: link.collectionID, store: store.collections, palette: palette,

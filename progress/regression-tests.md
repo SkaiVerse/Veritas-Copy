@@ -391,6 +391,11 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-79 | Open a hidden or filtered record from global search, edit and undo. | The full record opens by ID with normal revision guards and backup scheduling. No saved filter changes. |
 | CL-80 | Edit, trash, restore and remove records while searching. | Results update on durable writes. Missing files and obsolete queries never revive a previous result. |
 | CL-81 | Change source categories and search quickly across large or damaged Collections. | Existing note search remains available, partial results report failures and additional matches can be revealed. |
+| CL-82 | Export a filtered and grouped Table, Gallery and Kanban with hidden fields and repeated cards. | Use saved field and result order, one row per matching record. Exclude hidden values, page bodies and linked record payloads. |
+| CL-83 | Export all fields, long pages, numeric values, Unicode, multiline quotes and formula-like text. | Complete CSV, Markdown, RTF and paginated PDF remain readable. Spreadsheet-like text is inert in CSV. |
+| CL-84 | Save complete Collection JSON with page text, choices, links, summaries and views. | The original typed snapshot decodes with unchanged identities. No unrelated records are included. |
+| CL-85 | Export a note normally and then include previews from Manage Collections in each layout. | Normal output excludes shared values. Opt-in output uses bounded excerpts at the requested placements without changing the note. |
+| CL-86 | Cancel export, select a damaged view, remove its page and repeat in the other pane. | Fail visibly on missing positions. Broken references reveal no old values. Never save an incomplete export or mutate history. |
 
 ## Incident history
 

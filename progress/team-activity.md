@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6F.3 — On codex/craft-tables, CL-82 through CL-86 cover Scoped exports. Coordinate changes to CollectionExportTests, CollectionExportIntegrationTests, CollectionExportSheet and CollectionExportRenderer. See [handover](handover.md).
+
 Phase 6F.2 — On codex/craft-tables, CL-78 through CL-81 cover Collection search. Coordinate changes to CollectionSearchTests, LibraryRootView and CollectionEditor. See [handover](handover.md).
 
 Phase 6F.1 — On codex/craft-tables, CL-72 through CL-77 cover Table conversion. Coordinate changes to TableCollectionConversionTests and both editor routes. See [handover](handover.md).

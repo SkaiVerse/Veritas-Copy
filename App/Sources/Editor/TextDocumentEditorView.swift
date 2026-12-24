@@ -649,7 +649,7 @@ public struct TextDocumentEditorView: View {
         }, replace: replaceWithCollection))
         .sheet(item: $collectionRequest) { request in
             CollectionPlacementSheet(request: request, note: $document, store: store,
-                                     palette: palette, commit: commitCollection)
+                                     palette: palette, matchTheme: settings.contentMatchesTheme, commit: commitCollection)
         }
         .sheet(item: $tableInsertion) { request in
             TableSizeSheet { template in

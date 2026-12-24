@@ -292,7 +292,7 @@ enum CollectionPreview: Equatable, Sendable {
         }
     }
 
-    static func load(_ keys: Set<Key>, from store: CollectionStore) async throws -> [Key: Self] {
+    static func load(_ keys: Set<Key>, from store: CollectionStore, forExport: Bool = false) async throws -> [Key: Self] {
         var previews = [Key: Self]()
         for (id, group) in Dictionary(grouping: keys, by: \.collectionID) {
             try Task.checkCancellation()
@@ -312,7 +312,7 @@ enum CollectionPreview: Equatable, Sendable {
                     previews[key] = .missingView
                     continue
                 }
-                do { previews[key] = .available(try sample(item, view: view)) }
+                do { previews[key] = .available(try sample(item, view: view, forExport: forExport)) }
                 catch is CancellationError { throw CancellationError() }
                 catch { previews[key] = .unreadable }
             }
@@ -320,7 +320,7 @@ enum CollectionPreview: Equatable, Sendable {
         return previews
     }
 
-    static func sample(_ item: VeritasCollection, view: CollectionSavedView) throws -> Sample {
+    static func sample(_ item: VeritasCollection, view: CollectionSavedView, forExport: Bool = false) throws -> Sample {
         // The full editor displays summaries. Avoid statistical work for a small excerpt.
         var excerpt = view
         excerpt.configuration.summaries = []
@@ -330,14 +330,16 @@ enum CollectionPreview: Equatable, Sendable {
         func short(_ text: String) -> String { String(text.prefix(80)) }
         func cells(_ row: CollectionViewResult.Row) -> [String] {
             let record = item.records[row.index]
-            if fields.isEmpty { return [short(record.relationTitle)] }
+            if fields.isEmpty { return forExport ? [] : [short(record.relationTitle)] }
             return fields.map { short($0.display(record.values[$0.id]) ?? "—") }
         }
 
         var rows = [[String]](), columns = [String]()
         if view.layout == .kanban {
             for group in result.groups.prefix(3) {
-                columns.append(short(grouping?.display(group.id) ?? "Unassigned") + " (\(group.rows.count))")
+                let hideLabel = forExport && grouping.map { view.configuration.presentation.hidden.contains($0.id) } == true
+                let name = hideLabel ? "Column" : short(grouping?.display(group.id) ?? "Unassigned")
+                columns.append(name + " (\(group.rows.count))")
                 rows.append(group.rows.first.map(cells) ?? [])
             }
         } else {

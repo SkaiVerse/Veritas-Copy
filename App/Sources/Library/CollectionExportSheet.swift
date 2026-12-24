@@ -1,0 +1,127 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import DocumentModel
+
+private extension CollectionExportRenderer.Format {
+    var type: UTType {
+        switch self {
+        case .pdf: return .pdf
+        case .rtf: return .rtf
+        case .markdown: return UTType(filenameExtension: "md") ?? .plainText
+        case .csv: return .commaSeparatedText
+        case .json: return .json
+        }
+    }
+}
+
+private struct CollectionOutputFile: FileDocument {
+    static var readableContentTypes: [UTType] { CollectionExportRenderer.Format.allCases.map(\.type) }
+    let data: Data
+    init(_ data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents else { throw CollectionExportError.rendering }
+        data = bytes
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+struct CollectionExportSheet: View {
+    enum Source {
+        case collection(VeritasCollection, CollectionSavedView, CollectionStore)
+        case note(VeritasDocument, [CollectionReference], VeritasLibraryStore, Bool)
+    }
+    let source: Source
+    @Environment(\.dismiss) private var dismiss
+    @State private var complete = false
+    @State private var format = CollectionExportRenderer.Format.pdf
+    @State private var generating = false
+    @State private var exporting = false
+    @State private var file: CollectionOutputFile?
+    @State private var failure: String?
+
+    private var formats: [CollectionExportRenderer.Format] {
+        switch source {
+        case .collection: return CollectionExportRenderer.Format.allCases.filter { complete || $0 != .json }
+        case .note(let note, _, _, _): return note.layoutMode == .textDocument ? [.pdf, .markdown, .rtf] : [.pdf]
+        }
+    }
+
+    private var filename: String {
+        switch source {
+        case .collection(let item, _, _): return item.name.replacingOccurrences(of: "/", with: "-")
+        case .note(let note, _, _, _): return note.title.replacingOccurrences(of: "/", with: "-") + " with previews"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                switch source {
+                case .collection(let item, let view, _):
+                    Section {
+                        Picker("Include", selection: $complete) {
+                            Text("Saved view · \(view.name)").tag(false)
+                            Text("Complete Collection · \(item.records.count) records").tag(true)
+                        }.onChange(of: complete) { _, all in if !all && format == .json { format = .pdf } }
+                    } footer: {
+                        Text(complete
+                             ? "Includes hidden fields, all records, page text and relation IDs. Editable JSON also preserves views and field settings."
+                             : "Includes visible fields and all matching rows, even in collapsed groups. Repeated cards appear once. Page text and linked records are excluded.")
+                    }
+                case .note(_, let links, _, _):
+                    Section("Shared data") {
+                        Text("Include \(links.count) placement previews in this note export? Each excerpt can reveal values from up to three visible fields. Unavailable views show their status.")
+                        Text("Ordinary note exports exclude these previews.")
+                    }
+                }
+                Picker("Format", selection: $format) {
+                    ForEach(formats, id: \.self) { option in Text(option.rawValue).tag(option) }
+                }
+                if format == .csv {
+                    Text("Formula-like text is prefixed with an apostrophe. Use complete JSON for exact values.")
+                }
+                if generating { ProgressView("Preparing export…") }
+            }
+            .disabled(generating || exporting)
+            .navigationTitle("Export")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save to Files") { generating = true }
+                        .disabled(generating || exporting).keyboardShortcut(.defaultAction)
+                }
+            }
+            .fileExporter(isPresented: $exporting, document: file, contentType: format.type, defaultFilename: filename) { result in
+                file = nil
+                switch result {
+                case .success: dismiss()
+                case .failure(let error): failure = error.localizedDescription
+                }
+            }
+            .collectionError($failure)
+            .task(id: generating) {
+                guard generating else { return }
+                defer { generating = false }
+                do {
+                    let data: Data
+                    switch source {
+                    case .collection(let item, let view, let store):
+                        let current = try await store.load(id: item.id)
+                        guard current.revision == item.revision else { throw CollectionStoreError.staleRevision(item.id) }
+                        data = try await CollectionExportRenderer.data(item: item, view: complete ? nil : view.id, format: format)
+                    case .note(let note, let links, let store, let theme):
+                        data = try await CollectionExportRenderer.noteData(note, links: links, store: store, matchTheme: theme, format: format)
+                    }
+                    try Task.checkCancellation()
+                    file = CollectionOutputFile(data)
+                    exporting = true
+                } catch {
+                    if !Task.isCancelled { failure = collectionErrorMessage(error) }
+                }
+            }
+        }
+    }
+}

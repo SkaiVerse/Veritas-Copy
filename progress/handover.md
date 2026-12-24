@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 6F.3 Scoped exports over f41efcc | CL-82 through CL-86
+
+PDF and text exports currently draw ordinary tables and omit Collections. Reuse existing renderers on disposable copies. Distinguish explicit sharing of visible results from complete data and keep all existing output defaults. Check CL-01 through CL-81, TB-01 through TB-21, BK-01 through BK-12, UN-01 through UN-12, EL-01 through EL-12, NV-09, NV-12, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Preserve the 6E.2 privacy, revision and pane contracts and previous Linux and provider gaps. Roll back by reverting this milestone after saving a full library backup.
+
+Choose Export Collection in the editor menu. Save CSV, PDF, Markdown or RTF. Saved view includes visible fields in order, every matching row once including collapsed groups, and relation counts. Complete includes hidden fields, all rows, page text and relation IDs. Complete JSON preserves typed data, settings and identities. Use full library backup for restore. CSV prefixes formula-like text with an apostrophe. Use Export Note with Previews from Manage Collections for a PDF or, in Text Notes, Markdown or RTF. An individual placement menu includes only that placement. The full manager includes all placements. Temporary copies render bounded excerpts as canvas tables or insert them at UTF-16 offsets. Standard exports and backups keep prior privacy behavior. Missing pages block this export. [CircleCI for 1bad9ec](https://app.circleci.com/workflow/73f7d979-cf55-4c74-9dd4-9d2ceed71baa/job/6055c6bf-b40c-4316-b3ee-057dfbc35f2f) passed. Verified origin at 1bad9eca4fb65f9f62063361c1f3c6c1c10cf0ea then f41efcc3feb80bf80737ba1d778747200b4c3c9a.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, CL-82 through CL-86 | \`& D:/Softwares/Python/python.exe Regression/check.py\`, \`git diff --cached --check\` | Passed | Seven portable tests, 308 registered cases (inventory). Reviewed scope, Swift syntax with tree-sitter-swift 0.7.4 and local document paths. |
+| Model, app and hosted checks | CL-82 through CL-86, earlier dependencies | \`& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug\` and \`swift test --package-path Packages/VeritasKit -c debug\`, both again with \`-c release\`, then \`& D:/Softwares/Python/python.exe Regression/check.py --full\` | Unverified | WinError 1314 on focused symlinks. No local Swift, Xcode or simulator. Check CircleCI for this SHA. |
+| Physical iPad | CL-82 through CL-86 | [Device procedures](../Regression/README.md) | Unverified | Deferred by owner. Compare collapsed and hidden fields with complete output and re-decode JSON. Inspect PDF pagination and clipping, multiline text, permission failures, duplicate links and missing placements on iPad. |
+
+Next — Exercise the complete backup matrix.
+
 ### codex/craft-tables Phase 6F.2 Collection search over 1bad9ec | CL-78 through CL-81
 
 Existing OCR/FTS search addresses note pages only. Add an independent bounded in-memory index for the Library search session. Reuse CollectionEditor and its record sheet. Keep placement counts out of search. Check CL-01 through CL-77, TB-01 through TB-21, BK-01 through BK-12, UN-01 through UN-12, EL-01 through EL-12, NV-09, NV-12, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Preserve the 6E.2 privacy, revision and pane contracts and previous Linux and provider gaps. Roll back by reverting this milestone after saving a full library backup.
