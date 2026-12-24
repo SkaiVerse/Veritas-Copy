@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 4 over b8f318c | TB-14 TB-15 TB-16 TB-17
+
+Baseline matches origin. Extend the existing table editor, menus and canvas insertion. Keep equal widths for legacy tables, the 3×3 shortcut, Text Note slash sizes, anchors, wrapping, rotation, bounded pages and unbounded whiteboards. Preserve TB-01 through TB-13 including raw formulas, header protection and selection undo. Check EL-08 transforms, UN-07, UN-08, UN-09, UN-12 history, BK-05 restore and PF-17 and PF-23 ink, page order and bounds. Watch stale pane callbacks and cancelled gesture locks. No prior Phase 4 fix or subsystem replacement. Roll back by reverting this Phase 4 commit after preserving new documents.
+
+Implemented the [Phase 4 workflows](craft-text-tables-review.md). Both editors use the same cumulative edges for cells, disjoint highlights, range drags and divider guides. Text search and PDF also use those edges. Widths and tints survive editable document coding. Resizing and appearance apply through the existing history paths. The focused pane presents the picker. Existing default insert, formulas, range commands and document geometry remain in place. No changes to PencilKit, backup containers, the formula reference picker or text export formats.
+
+The first run of the new tests incorrectly expected a single reset to equalize all neighbours and a direct reference to coerce literal text to a number. Corrected the assertions to check all redistributed widths, raw text and formatted percentage. A standalone Swift type check found ambiguous formatting of CGFloat. The width label now formats an explicit Double.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| codex/craft-tables over b8f318c, Linux Swift 6.1.2 | TB-01 through TB-17 | python3 Regression/check.py, git diff --check b8f318c, swiftc -frontend -parse $(git diff --name-only b8f318c -- '*.swift') | Passed | 7 portable tests, 218 catalogue entries inventoried. Syntax check only for Apple sources. |
+| Foundation Debug and Release | TB-14 TB-15 TB-16 TB-17 | HOME=/workspace/scratch python3 Regression/table_tests.py and HOME=/workspace/scratch swift test --package-path ../model -c release -j 3 | Passed | 31 XTests each, including eight layout cases. Release uses the same sources linked into a scratch package. Checked 81 sizes, malformed widths, structural edits, lock guards, band order and four layout round trips. |
+| Full package on Linux | TB-01 through TB-17 | HOME=/workspace/scratch swift test --scratch-path /workspace/package-build --package-path Packages/VeritasKit -j 2 | Failed | CoreGraphics and CryptoKit unavailable. Rerun on macOS. |
+| Hosted tests and iPad | TB-01 through TB-17 EL-08 UN-07 UN-08 UN-09 UN-12 BK-05 PF-17 PF-23 | python3 Regression/check.py --full then the catalogue device procedures | Unverified | XcodeGen missing. No Xcode, simulator or iPad here. Run the new TableEditorTests for PDF position, editable archive and disjoint color controls. Verify both panes, dark paper, page edges, portrait and landscape, range gestures, immediate pinch after cancellation, wrapped text, locks, undo, backup restore and ink continuity. |
+
+No unrelated edits. Push requested only for codex/craft-tables. The GitHub IPA workflow excludes this branch from its push filter. Verify the exact revision on Apple before release.
+
 ### codex/craft-tables Phase 3 over bf1fd21 | TB-10 TB-11 TB-12 TB-13
 
 Extend the Phase 2 cell model, calculation snapshots, selection menu, text and canvas views, search and output. Preserve TB-01 through TB-09, EL-08, UN-07/08/09/12, BK-05, PF-17 and PF-23. Check stale editor callbacks, formatted search offsets, split focus and formula cache reuse after header changes. The previous sort test assumed a fixed total incorrectly. Only an enabled header row or the existing first-row sort option protects the top row. No changes to ink, XLSX, geometry, wrapping or archive structure. Revert the Phase 3 commit after backing up to keep a copy of new display metadata.

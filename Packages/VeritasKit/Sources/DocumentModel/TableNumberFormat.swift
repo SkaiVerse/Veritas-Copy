@@ -81,12 +81,19 @@ public extension VeritasTableObject {
     func hasSameGrid(as other: Self) -> Bool {
         id == other.id && rows == other.rows && columns == other.columns
             && hasHeaderRow == other.hasHeaderRow && hasHeaderColumn == other.hasHeaderColumn
+            && columnWidths == other.columnWidths && bandColor == other.bandColor && headerColor == other.headerColor
+            && borderColor == other.borderColor && borderWidth == other.borderWidth
             && cells == other.cells
     }
 
     mutating func applyGrid(from updated: Self) {
         guard !isLocked, id == updated.id, rows == updated.rows, columns == updated.columns else { return }
         cells = updated.cells
+        columnWidths = updated.columnWidths
+        bandColor = updated.bandColor
+        headerColor = updated.headerColor
+        borderColor = updated.borderColor
+        borderWidth = updated.borderWidth
         setHeaders(row: updated.hasHeaderRow, column: updated.hasHeaderColumn)
     }
 }

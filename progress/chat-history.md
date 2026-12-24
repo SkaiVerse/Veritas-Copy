@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The user requested Phase 4 individual column resizing, custom canvas table sizes and advanced appearance across applicable note types. Update regression coverage and project records, commit and push codex/craft-tables. Preserve earlier table features and Veritas interactions.
+
 The user approved Phase 3 number formatting, currency, percentages and persistent headers across applicable note types. They requested a local commit and push to codex/craft-tables for this task, superseding the previous local-only direction.
 
 The user approved Phase 2A–2C on codex/craft-tables. Commit each milestone locally. No push. Keep all supported note types, Veritas styling, legacy literals, PencilKit and existing history, backup and output behavior.

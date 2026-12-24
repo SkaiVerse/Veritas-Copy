@@ -123,6 +123,7 @@ extension VeritasCanvasPaneView {
         handlers.insertTableAtCenter = {
             insertTableAtViewportCenter()
         }
+        handlers.chooseTableSize = { chooseTableSize() }
         handlers.insertMindMapAtCenter = {
             insertMindMapAtViewportCenter()
         }
@@ -9324,6 +9325,12 @@ extension VeritasCanvasPaneView {
                 }
             }
             .buttonStyle(.plain)
+            .contextMenu {
+                Button("Custom Table…") {
+                    longPressCanvasMenuPoint = nil
+                    chooseTableSize(at: canvasPt)
+                }
+            }
 
             Button {
                 longPressCanvasMenuPoint = nil

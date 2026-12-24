@@ -69,6 +69,7 @@ public struct PaneCommandHandlers {
     public var togglePageManager: (() -> Void)?
     public var closePageManager: (() -> Void)?
     public var insertTableAtCenter: (() -> Void)?
+    public var chooseTableSize: (() -> Void)?
     public var insertMindMapAtCenter: (() -> Void)?
     public var clearAllTapes: (() -> Void)?
     public var clearHandwritingOnly: (() -> Void)?

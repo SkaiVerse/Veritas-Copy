@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 4 shares [column layout and row styling](../Packages/VeritasKit/Sources/DocumentModel/TableLayout.swift) between canvas, Text Notes and PDF. The [handles](../App/Sources/Tools/TableColumnHandles.swift) use table-local coordinates inside the rotation. [Table Appearance](../App/Sources/Tools/TableAppearanceSheet.swift) edits a draft from the range badge. [Custom Table](../App/Sources/Tools/TableSizeSheet.swift) returns TableDimensions to the existing pane or anchored insertion path. Split View routes through PaneCommandHandlers.chooseTableSize. See [TB-14 through TB-17](regression-tests.md).
+
 Phase 3 stores optional [TableNumberFormat](../Packages/VeritasKit/Sources/DocumentModel/TableNumberFormat.swift) on each cell and independent header flags on the table. TableCalculation.value(at:) is raw. Use display(at:) for user-visible output. [TableNumberFormatSheet](../App/Sources/Tools/TableNumberFormatSheet.swift) and TableSelectionMenu are shared by both editors. Grid commits preserve the live rect and placement.
 
 Phase 2C puts reference updates and local relative copies in [TableReferences](../Packages/VeritasKit/Sources/DocumentModel/TableReferences.swift). TableCalculation supplies display values to the editors, selection commands, PDF, Markdown, RTF, excerpts and search. The editable document and archive keep source and optional isFormula. User-facing workflows and limits are in the [table review](craft-text-tables-review.md).

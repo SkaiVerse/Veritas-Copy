@@ -106,3 +106,48 @@ extension TableEditorTests {
         XCTAssertEqual(TableCalculation(table).display(table.cells[1]), "1250")
     }
 }
+
+extension TableEditorTests {
+    @MainActor
+    func testDisjointCellColorsKeepFormulaAndRespectLocks() {
+        var table = fixture()
+        table.addRow()
+        let selection = VeritasTableCellRange(tableID: table.id, anchorRow: 0, anchorCol: 1,
+            customCells: [VeritasTableCellCoord(row: 0, col: 1), VeritasTableCellCoord(row: 1, col: 0)])
+        let ink = ColorRGBA(hex: "#3551AA")
+        VeritasTableRangeHelper.applyColor(ink, key: \.textColor, to: &table, range: selection)
+        VeritasTableRangeHelper.applyFill(.white, to: &table, range: selection)
+        XCTAssertEqual(table.cells.map(\.textColor), [nil, ink, ink, nil])
+        XCTAssertEqual(table.cells.map(\.fillColor), [nil, .white, .white, nil])
+        XCTAssertEqual(TableCalculation(table).display(table.cells[1]), "369")
+        table.isLocked = true
+        let before = table
+        VeritasTableRangeHelper.applyColor(nil, key: \.textColor, to: &table, range: selection)
+        VeritasTableRangeHelper.applyFill(nil, to: &table, range: selection)
+        XCTAssertEqual(table, before)
+    }
+
+    @MainActor
+    func testCustomColumnPDFPositionAndArchive() throws {
+        let assets = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        func resultX(_ document: VeritasDocument) throws -> CGFloat {
+            let data = PDFAndExportManager.exportVectorPDF(document: document, assetDirectory: assets)
+            let pdf = try XCTUnwrap(PDFDocument(data: data))
+            let result = try XCTUnwrap(pdf.findString("369", withOptions: []).first)
+            let page = try XCTUnwrap(result.pages.first)
+            return result.bounds(for: page).minX
+        }
+        var table = fixture()
+        let initial = try resultX(VeritasDocument(layoutMode: .textDocument, tables: [table]))
+        table.resizeDivider(1, by: 50)
+        table.bandColor = ColorRGBA(hex: "#27A87F", alpha: 0.18)
+        table.headerColor = .white
+        table.borderWidth = 2
+        table.setHeaders(row: false, column: true)
+        let document = VeritasDocument(layoutMode: .textDocument, tables: [table])
+        XCTAssertEqual(try resultX(document) - initial, 50, accuracy: 1)
+        let data = try PDFAndExportManager.exportVeritasArchive(document: document, assetDirectory: assets)
+        let restored = try PDFAndExportManager.importVeritasArchive(from: data)
+        XCTAssertEqual(restored.document.tables, [table])
+    }
+}

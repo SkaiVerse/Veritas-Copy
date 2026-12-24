@@ -196,6 +196,7 @@ public struct TextDocumentEditorView: View {
     @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
     @State private var editingQuickSwatchIndex: Int?
     @State private var swatchDraftColor: Color = .blue
+    @State private var tableInsertion: TableInsertionPoint<(y: Double, caret: Int)>?
     @State private var selectedTableID: UUID?
     @State private var formulaDraft: TableFormulaDraft?
     @State private var formulaResults: [UUID: TableCalculation] = [:]
@@ -618,6 +619,13 @@ public struct TextDocumentEditorView: View {
             editingTableCell = nil
             modifyTable(id: id) { $0.updateCell(updated) }
         })
+        .sheet(item: $tableInsertion) { request in
+            TableSizeSheet { size in
+                guard document.id == request.id else { return }
+                insertTable(atY: request.point.y, rows: size.rows, columns: size.columns, anchor: request.point.caret)
+            }
+            .tint(palette.accentBlue)
+        }
         .sheet(isPresented: $showAddLinkSheet) {
             addLinkSheetView
         }
@@ -1182,6 +1190,7 @@ public struct TextDocumentEditorView: View {
                     Button { insertTable(atY: activeCursorY + 24) } label: {
                         Label("Insert Table", systemImage: "tablecells")
                     }
+                    customTableButton
                     Button { openAddLinkPrompt() } label: {
                         Label("Add Link", systemImage: "link")
                     }
@@ -1303,6 +1312,7 @@ public struct TextDocumentEditorView: View {
                     } label: {
                         Label("Insert Table", systemImage: "tablecells")
                     }
+                    customTableButton
 
                     Button {
                         openAddLinkPrompt()
@@ -2211,12 +2221,22 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - Movable & Text-Wrapping Interactive Tables
 
+    private func tableColor(_ color: ColorRGBA) -> Color {
+        Color(rgba: isPaperDark && settings.contentMatchesTheme ? color.invertedForDarkPaper() : color)
+    }
+
     @ViewBuilder
     private func movableTableObjectView(_ table: VeritasTableObject) -> some View {
         let isSel = (selectedTableID == table.id || editingTableCell?.tableID == table.id || selectedTableRange?.tableID == table.id)
         let w = max(160, min(effectiveColumnWidth, CGFloat(table.rect.width)))
         let h = max(72, CGFloat(table.rect.height))
-        let borderCol = isPaperDark ? Color.white.opacity(0.35) : Color.black.opacity(0.28)
+        let layout = table.columnLayout(width: w)
+        let gridTopY: CGFloat = 22
+        let gridH = max(50, h - gridTopY)
+        let rowHeight = gridH / CGFloat(max(1, table.rows))
+        let borderCol = table.hasCustomBorder
+            ? tableColor(table.borderColor)
+            : (isPaperDark ? Color.white.opacity(0.35) : Color.black.opacity(0.28))
         let bgFill = isPaperDark ? Color(white: 0.14).opacity(0.95) : Color.white.opacity(0.96)
         let cx = CGFloat(table.rect.x) + w * 0.5
         let cy = displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored) + h * 0.5
@@ -2274,6 +2294,8 @@ public struct TextDocumentEditorView: View {
                     HStack(spacing: 0) {
                         ForEach(0..<max(1, table.columns), id: \.self) { c in
                             inlineTableCell(table: table, row: r, col: c, borderColor: borderCol)
+                                .frame(width: layout.width(c), height: rowHeight)
+                                .clipped()
                         }
                     }
                 }
@@ -2283,26 +2305,23 @@ public struct TextDocumentEditorView: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
-                    .stroke(isSel ? palette.accentBlue : borderCol, lineWidth: isSel ? 1.8 : 1.0)
+                    .stroke(isSel ? palette.accentBlue : borderCol, lineWidth: isSel ? 1.8 : (table.hasCustomBorder ? CGFloat(table.borderWidth) : 1.0))
             )
             .shadow(color: .black.opacity(isSel ? 0.16 : 0.06), radius: 5, y: 2)
 
             // Find & Replace matches inside this table (the active one is drawn stronger).
-            let searchGridTopY: CGFloat = 22
-            let searchGridH = max(50, h - searchGridTopY)
-            let searchCellW = w / CGFloat(max(1, table.columns))
-            let searchCellH = searchGridH / CGFloat(max(1, table.rows))
             ForEach(searchMatchedCells.filter { $0.tableID == table.id }, id: \.self) { searchCell in
                 let isActiveSearchCell = (activeSearchCell == searchCell)
+                let column = min(max(0, searchCell.col), max(0, table.columns - 1))
                 Rectangle()
                     .fill(isActiveSearchCell ? Color.orange.opacity(0.28) : Color.yellow.opacity(0.20))
                     .overlay(
                         Rectangle().stroke(Color.orange.opacity(isActiveSearchCell ? 1.0 : 0.55), lineWidth: isActiveSearchCell ? 2 : 1)
                     )
-                    .frame(width: searchCellW, height: searchCellH)
+                    .frame(width: layout.width(column), height: rowHeight)
                     .position(
-                        x: (CGFloat(min(max(0, searchCell.col), max(0, table.columns - 1))) + 0.5) * searchCellW,
-                        y: searchGridTopY + (CGFloat(min(max(0, searchCell.row), max(0, table.rows - 1))) + 0.5) * searchCellH
+                        x: layout.center(column),
+                        y: gridTopY + (CGFloat(min(max(0, searchCell.row), max(0, table.rows - 1))) + 0.5) * rowHeight
                     )
                     .allowsHitTesting(false)
             }
@@ -2319,27 +2338,33 @@ public struct TextDocumentEditorView: View {
                     return nil
                 }()
 
+                if !table.isLocked && table.columns > 1 {
+                    TableColumnHandles(table: table, width: w, height: gridH, tint: palette.accentBlue,
+                                       begin: {}) { original, updated in
+                        guard document.tables.first(where: { $0.id == original.id }) == original else { return }
+                        modifyTable(id: original.id) { $0.applyGrid(from: updated) }
+                    }
+                    .offset(y: gridTopY)
+                }
+
                 if let activeRange {
-                    let gridTopY: CGFloat = 22
-                    let gridH = max(50, h - gridTopY)
-                    let cellW = w / CGFloat(max(1, table.columns))
-                    let cellH = gridH / CGFloat(max(1, table.rows))
+                    let cellH = rowHeight
 
                     if activeRange.isArbitrarySet {
                         ForEach(Array(activeRange.resolvedCells), id: \.self) { coord in
-                            let cx = (CGFloat(coord.col) + 0.5) * cellW
+                            let cx = layout.center(coord.col)
                             let cy = gridTopY + (CGFloat(coord.row) + 0.5) * cellH
                             Rectangle()
                                 .fill(palette.accentBlue.opacity(0.18))
                                 .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.8))
-                                .frame(width: cellW, height: cellH)
+                                .frame(width: layout.width(coord.col), height: cellH)
                                 .position(x: cx, y: cy)
                                 .allowsHitTesting(false)
                         }
                     } else {
-                        let rx = CGFloat(activeRange.colRange.lowerBound) * cellW
+                        let rx = layout.edge(activeRange.colRange.lowerBound)
                         let ry = gridTopY + CGFloat(activeRange.rowRange.lowerBound) * cellH
-                        let rw = CGFloat(activeRange.colRange.count) * cellW
+                        let rw = layout.span(activeRange.colRange)
                         let rh = CGFloat(activeRange.rowRange.count) * cellH
                         let isAtBottomRightCorner = (activeRange.rowRange.upperBound == table.rows - 1 && activeRange.colRange.upperBound == table.columns - 1)
                         let dotX = rx + rw - (isAtBottomRightCorner ? 9 : 0)
@@ -2369,7 +2394,7 @@ public struct TextDocumentEditorView: View {
                         }
                         .position(x: dotX, y: dotY)
                         .highPriorityGesture(
-                            DragGesture(minimumDistance: 1, coordinateSpace: .local)
+                            DragGesture(minimumDistance: 1, coordinateSpace: .named(table.id))
                                 .updating($isTextDocRangeDragActive) { _, state, _ in
                                     state = true
                                 }
@@ -2378,7 +2403,7 @@ public struct TextDocumentEditorView: View {
                                         textDocRangeAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
                                     }
                                     guard let anchor = textDocRangeAnchorCell else { return }
-                                    let targetCol = max(0, min(table.columns - 1, Int(floor(val.location.x / max(1, cellW)))))
+                                    let targetCol = layout.column(at: val.location.x)
                                     let targetRow = max(0, min(table.rows - 1, Int(floor((val.location.y - gridTopY) / max(1, cellH)))))
                                     let nextRange = VeritasTableCellRange(
                                         tableID: table.id,
@@ -2470,6 +2495,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .frame(width: w, height: h)
+        .coordinateSpace(name: table.id)
         .position(x: cx, y: cy)
         .animation(nil, value: table.rect)
         .zIndex(isSel ? 31 : 14)
@@ -2855,7 +2881,8 @@ public struct TextDocumentEditorView: View {
         let displayed = cell.isFormula == true || cell.numberFormat != nil
             ? (formulaResults[table.id]?.display(cell) ?? (cell.isFormula == true ? "…" : cell.text)) : cell.text
         let isEditing = (editingTableCell?.tableID == table.id && editingTableCell?.row == row && editingTableCell?.col == col)
-        let cellFill: Color = cell.fillColor.map { Color(rgba: $0) } ?? (isHeader ? palette.accentBlue.opacity(0.14) : Color.clear)
+        let textColor = cell.textColor.map(tableColor) ?? paperForegroundColor
+        let cellFill: Color = table.fillColor(for: cell).map(tableColor) ?? (isHeader ? palette.accentBlue.opacity(0.14) : Color.clear)
         let nsAlign: NSTextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .right : .left)
         let cellAlignment: Alignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
         let cellTextAlignment: TextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
@@ -2889,7 +2916,7 @@ public struct TextDocumentEditorView: View {
                     isItalic: cell.isItalic,
                     isUnderline: cell.isUnderline,
                     isStrikethrough: cell.isStrikethrough,
-                    textColor: UIColor(paperForegroundColor),
+                    textColor: UIColor(textColor),
                     textAlignment: nsAlign,
                     horizontalInset: 6,
                     verticalInset: 5,
@@ -2939,13 +2966,14 @@ public struct TextDocumentEditorView: View {
                     .italic(cell.isItalic)
                     .underline(cell.isUnderline)
                     .strikethrough(cell.isStrikethrough)
-                    .foregroundStyle(paperForegroundColor)
+                    .foregroundStyle(textColor)
                     .multilineTextAlignment(cellTextAlignment)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: cellAlignment)
                     .background(cellFill)
-                    .overlay(Rectangle().stroke(borderColor.opacity(0.65), lineWidth: 0.6))
+                    .overlay(Rectangle().stroke(table.hasCustomBorder ? borderColor : borderColor.opacity(0.65),
+                                                lineWidth: table.hasCustomBorder ? CGFloat(table.borderWidth) * 0.7 : 0.6))
                     .contentShape(Rectangle())
                     .overlay {
                         VeritasTableShiftTapOverlay { isShiftClick, isToggleCellClick in
@@ -3480,7 +3508,15 @@ public struct TextDocumentEditorView: View {
         linkClearSelectionForSlash = false
     }
 
-    private func insertTable(atY targetY: Double, rows: Int = 3, columns: Int = 3) {
+    private var customTableButton: some View {
+        Button {
+            tableInsertion = TableInsertionPoint(id: document.id, point: (y: Double(activeCursorY + 24), caret: activeCaretLocation))
+        } label: {
+            Label("Custom Table…", systemImage: "tablecells.badge.ellipsis")
+        }
+    }
+
+    private func insertTable(atY targetY: Double, rows: Int = 3, columns: Int = 3, anchor: Int? = nil) {
         pushDocUndo()
         let w = min(440.0, Double(effectiveColumnWidth))
         let tbl = VeritasTableObject(
@@ -3490,7 +3526,7 @@ public struct TextDocumentEditorView: View {
             pageIndex: 0,
             textWrapMode: .breakText,
             placement: .anchored,
-            anchorCharIndex: activeCaretLocation
+            anchorCharIndex: anchor ?? activeCaretLocation
         )
         document.tables.append(tbl)
         selectedTableID = tbl.id

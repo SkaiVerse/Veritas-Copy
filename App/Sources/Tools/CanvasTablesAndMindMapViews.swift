@@ -244,12 +244,25 @@ public enum VeritasTableRangeHelper {
     }
 
     public static func applyFill(_ color: ColorRGBA?, to table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
+        applyColor(color, key: \.fillColor, to: &table, range: rawRange)
+    }
+
+    static func applyColor(_ color: ColorRGBA?, key: WritableKeyPath<VeritasTableCell, ColorRGBA?>,
+                           to table: inout VeritasTableObject, range rawRange: VeritasTableCellRange) {
         guard !table.isLocked else { return }
         let range = rawRange.clamped(rows: table.rows, columns: table.columns)
-        for coord in range.resolvedCells {
-            var cell = table.cell(row: coord.row, col: coord.col)
-            cell.fillColor = color
-            table.updateCell(cell)
+        // A continuous color picker can send many changes. Scan the grid once,
+        // then materialize any selected coordinates missing from a sparse table.
+        var remaining = range.resolvedCells
+        for i in table.cells.indices {
+            let coord = VeritasTableCellCoord(row: table.cells[i].row, col: table.cells[i].col)
+            if remaining.remove(coord) != nil { table.cells[i][keyPath: key] = color }
+            if remaining.isEmpty { break }
+        }
+        for coord in remaining.sorted() {
+            var cell = VeritasTableCell(row: coord.row, col: coord.col)
+            cell[keyPath: key] = color
+            table.cells.append(cell)
         }
     }
 
@@ -634,6 +647,8 @@ public struct VeritasTableOverlayLayer: View {
         let h = CGFloat(baseRect.height) * viewport.zoom
         let isSel = (selectedTableID == table.id)
         let isEditingThisTable = (editingCell?.tableID == table.id)
+        let layout = table.columnLayout(width: w)
+        let rowHeight = h / CGFloat(max(1, table.rows))
         let activeBorder = isSel ? palette.accentBlue : Color(rgba: isDarkPaper && contentMatchesTheme ? table.borderColor.invertedForDarkPaper() : table.borderColor)
 
         ZStack(alignment: .topLeading) {
@@ -643,6 +658,8 @@ public struct VeritasTableOverlayLayer: View {
                     HStack(spacing: 0) {
                         ForEach(0..<max(1, table.columns), id: \.self) { c in
                             tableCellView(table: table, row: r, col: c, isSel: isSel)
+                                .frame(width: layout.width(c), height: rowHeight)
+                                .clipped()
                         }
                     }
                 }
@@ -708,25 +725,32 @@ public struct VeritasTableOverlayLayer: View {
                     return nil
                 }()
 
+                if table.columns > 1 {
+                    TableColumnHandles(table: table, width: w, height: h, tint: palette.accentBlue,
+                                       begin: { onInteraction?() }) { original, updated in
+                        guard document.tables.first(where: { $0.id == original.id }) == original else { return }
+                        mutateTable(tableID: original.id, clampGeometry: false) { $0.applyGrid(from: updated) }
+                    }
+                }
+
                 if let activeRange {
-                    let cellW = w / CGFloat(max(1, table.columns))
-                    let cellH = h / CGFloat(max(1, table.rows))
+                    let cellH = rowHeight
 
                     if activeRange.isArbitrarySet {
                         ForEach(Array(activeRange.resolvedCells), id: \.self) { coord in
-                            let cx = (CGFloat(coord.col) + 0.5) * cellW
+                            let cx = layout.center(coord.col)
                             let cy = (CGFloat(coord.row) + 0.5) * cellH
                             Rectangle()
                                 .fill(palette.accentBlue.opacity(0.18))
                                 .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.8))
-                                .frame(width: cellW, height: cellH)
+                                .frame(width: layout.width(coord.col), height: cellH)
                                 .position(x: cx, y: cy)
                                 .allowsHitTesting(false)
                         }
                     } else {
-                        let rx = CGFloat(activeRange.colRange.lowerBound) * cellW
+                        let rx = layout.edge(activeRange.colRange.lowerBound)
                         let ry = CGFloat(activeRange.rowRange.lowerBound) * cellH
-                        let rw = CGFloat(activeRange.colRange.count) * cellW
+                        let rw = layout.span(activeRange.colRange)
                         let rh = CGFloat(activeRange.rowRange.count) * cellH
                         let isAtBottomRightCorner = (activeRange.rowRange.upperBound == table.rows - 1 && activeRange.colRange.upperBound == table.columns - 1)
                         let dotX = rx + rw - (isAtBottomRightCorner ? 9 : 0)
@@ -756,7 +780,7 @@ public struct VeritasTableOverlayLayer: View {
                         }
                         .position(x: dotX, y: dotY)
                         .highPriorityGesture(
-                            DragGesture(minimumDistance: 1, coordinateSpace: .local)
+                            DragGesture(minimumDistance: 1, coordinateSpace: .named(table.id))
                                 .updating($isCellRangeDragActive) { _, state, _ in
                                     state = true
                                 }
@@ -767,7 +791,7 @@ public struct VeritasTableOverlayLayer: View {
                                         rangeDragAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
                                     }
                                     guard let anchor = rangeDragAnchorCell else { return }
-                                    let targetCol = max(0, min(table.columns - 1, Int(floor(val.location.x / max(1, cellW)))))
+                                    let targetCol = layout.column(at: val.location.x)
                                     let targetRow = max(0, min(table.rows - 1, Int(floor(val.location.y / max(1, cellH)))))
                                     let nextRange = VeritasTableCellRange(
                                         tableID: table.id,
@@ -901,6 +925,7 @@ public struct VeritasTableOverlayLayer: View {
             }
         }
         .frame(width: w, height: h, alignment: .topLeading)
+        .coordinateSpace(name: table.id)
         .rotationEffect(.radians(activeRot))
         .transformEffect(CGAffineTransform(translationX: tl.x + offsetPt.width, y: tl.y + offsetPt.height))
         .transaction { $0.disablesAnimations = true; $0.animation = nil }
@@ -922,8 +947,8 @@ public struct VeritasTableOverlayLayer: View {
         let nsAlign: NSTextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .right : .left)
 
         ZStack(alignment: align) {
-            if let fill = cell.fillColor {
-                Color(rgba: fill)
+            if let fill = table.fillColor(for: cell) {
+                Color(rgba: isDarkPaper && contentMatchesTheme ? fill.invertedForDarkPaper() : fill)
             } else if isHeader {
                 palette.accentBlue.opacity(0.14)
             } else {

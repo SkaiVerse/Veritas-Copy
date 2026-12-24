@@ -383,6 +383,7 @@ struct VeritasCanvasPaneView: View {
 
     @State var showPinsPanel = false
     @State var editingPinID: UUID?
+    @State var tableInsertion: TableInsertionPoint<Vec2>?
     @State var selectedTableID: UUID?
     @State var editingTableCell: VeritasTableCellSelection?
     @State var selectedMindMapNodeRef: VeritasMindMapNodeSelection?
@@ -929,6 +930,14 @@ struct VeritasCanvasPaneView: View {
         }
         return attachPaneSyncAndBacklinkModifiers(to: attachPaneOverrideReconciliationModifiers(to: geoContent))
             .ignoresSafeArea(.keyboard, edges: .bottom)
+            .sheet(item: $tableInsertion) { request in
+                TableSizeSheet { size in
+                    guard document.id == request.id else { return }
+                    focusPane()
+                    insertTableAtViewportCenter(at: request.point, size: size)
+                }
+                .tint(palette.accentBlue)
+            }
             .sheet(item: $lookupDictionaryItem) { item in
                 PDFDictionaryLookupSheet(term: item.term)
             }
@@ -1878,6 +1887,9 @@ struct VeritasCanvasPaneView: View {
                     insertTableAtViewportCenter()
                 } label: {
                     Label("Insert Table", systemImage: "tablecells")
+                }
+                Button { chooseTableSize() } label: {
+                    Label("Custom Table…", systemImage: "tablecells.badge.ellipsis")
                 }
                 Button {
                     focusPane()
@@ -7270,16 +7282,25 @@ struct VeritasCanvasPaneView: View {
         return keys
     }
 
-    func insertTableAtViewportCenter(at optionalCanvasPoint: Vec2? = nil) {
-        let center = optionalCanvasPoint ?? viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
-        let rawRect = RectD(x: center.x - 160, y: center.y - 60, width: 320, height: 120)
+    private var tableInsertionCenter: Vec2 {
+        viewport.viewToCanvas(CGPoint(x: containerSize.width * 0.5, y: containerSize.height * 0.45))
+    }
+
+    func chooseTableSize(at point: Vec2? = nil) {
+        focusPane()
+        tableInsertion = TableInsertionPoint(id: document.id, point: point ?? tableInsertionCenter)
+    }
+
+    func insertTableAtViewportCenter(at optionalCanvasPoint: Vec2? = nil, size: TableDimensions? = nil) {
+        guard let dimensions = size ?? TableDimensions(rows: 3, columns: 3) else { return }
+        let rawRect = dimensions.canvasRect(center: optionalCanvasPoint ?? tableInsertionCenter)
         let clamped = clampedEmbedRect(rawRect)
         pushUndoSnapshot()
         hideNewNoteQuickBar = true
         let tbl = VeritasTableObject(
             rect: clamped.rect,
-            rows: 3,
-            columns: 3,
+            rows: dimensions.rows,
+            columns: dimensions.columns,
             pageIndex: clamped.pageIndex
         )
         document.tables.append(tbl)

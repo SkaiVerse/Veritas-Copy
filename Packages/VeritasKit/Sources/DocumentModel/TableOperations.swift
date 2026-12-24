@@ -4,13 +4,24 @@ public struct TableDimensions: Equatable, Sendable {
     public let rows: Int
     public let columns: Int
 
+    public init?(rows: Int, columns: Int) {
+        guard (1...9).contains(rows), (1...9).contains(columns) else { return nil }
+        self.rows = rows
+        self.columns = columns
+    }
+
+    public func canvasRect(center: Vec2) -> RectD {
+        let width = max(120, Double(columns) * 320 / 3)
+        let height = max(48, Double(rows) * 40)
+        return RectD(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height)
+    }
+
     // The editor has already removed the leading slash from the query.
     public init?(query: String) {
         let parts = query.split(omittingEmptySubsequences: false) { $0 == "x" || $0 == "X" || $0 == "×" }
         guard parts.count == 2, parts[0].count == 1, parts[1].count == 1,
-              let r = Int(parts[0]), let c = Int(parts[1]), (1...9).contains(r), (1...9).contains(c) else { return nil }
-        rows = r
-        columns = c
+              let r = Int(parts[0]), let c = Int(parts[1]) else { return nil }
+        self.init(rows: r, columns: c)
     }
 }
 
@@ -114,6 +125,11 @@ public extension VeritasTableObject {
         guard !isLocked, (0..<columns).contains(source), (0..<columns).contains(destination) else { return }
         let positions = (0..<columns).map { Self.movedIndex($0, from: source, to: destination) }
         remapFormulas(rows: false, edit: .reorder(positions))
+        if var widths = columnWidths {
+            let moved = widths.remove(at: source)
+            widths.insert(moved, at: destination)
+            columnWidths = widths
+        }
         for i in cells.indices where positions.indices.contains(cells[i].col) {
             cells[i].col = positions[cells[i].col]
         }

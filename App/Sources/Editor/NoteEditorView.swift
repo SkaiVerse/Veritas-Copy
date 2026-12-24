@@ -1162,6 +1162,9 @@ public struct NoteEditorView: View {
                 Button { targetHandlers?.insertTableAtCenter?() } label: {
                     Label("Insert Table", systemImage: "tablecells")
                 }
+                Button { targetHandlers?.chooseTableSize?() } label: {
+                    Label("Custom Table…", systemImage: "tablecells.badge.ellipsis")
+                }
                 Button { targetHandlers?.insertMindMapAtCenter?() } label: {
                     Label("Insert Mind Map", systemImage: "point.3.connected.trianglepath.dotted")
                 }

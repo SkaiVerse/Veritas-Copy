@@ -2,6 +2,16 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Veritas Phase 4 on codex/craft-tables
+
+**Custom Table…** opens a 1×1 through 9×9 picker in Text Notes, Pages, Single Page and Infinite Canvas. Tap or drag the grid, or use the row and column steppers. Insert uses the original pane and location. The canvas Table shortcut also has a context menu for custom insertion at the pressed point. **Insert Table** still creates 3×3. Text shortcuts such as /3x4 continue to work. Use the existing add controls to grow a table further.
+
+Select a table and drag the small handles along the top of the grid. A guide shows the new divider position. Lift to adjust the two neighbours while keeping the table's outer bounds. For precision, open the cell or range badge and choose **Table Appearance**. Tap a preview column or use the picker, adjust in points, reset that column to the mean width or equalize all columns. Column proportions follow whole-table scaling, column moves and PDF rendering.
+
+The same sheet offers text and fill colors for the selection, alternating row tints, header tint when a header is enabled, grid color and weight. A cell fill takes priority over headers and bands. Bands start on the second body row after a header and stay in position through sorting. **Reset Table Appearance** restores grid and tint defaults. **Clear Formatting** still acts on selected cells. Cancel discards the draft and Apply records one edit.
+
+These interaction and sizing rules are Veritas choices. See [TB-14 through TB-17](regression-tests.md) for acceptance procedures and [handover](handover.md) for remaining Apple checks.
+
 ## Veritas Phase 3 on codex/craft-tables
 
 Select a cell or range and open its badge. Choose **Number Format** to preview Number, Currency or Percentage, select a currency by name or code, toggle grouping and choose 0–12 decimal places. Apply commits the selection once. Automatic removes the numeric style. Clear Formatting also resets other cell styles. Clear Contents keeps formatting. The editor shows raw input. In an en_US display, 1250 with INR and two places appears as ₹1,250.00, and 0.875 appears as 87.50%. Currency selection does not perform conversion. Sorting and formulas use unrounded source values.

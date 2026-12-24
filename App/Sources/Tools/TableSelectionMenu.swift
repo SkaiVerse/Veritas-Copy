@@ -8,6 +8,7 @@ struct TableSelectionMenu: View {
     let range: VeritasTableCellRange
     let startFormula: (VeritasTableCell) -> Void
     let commit: (VeritasTableObject) -> Void
+    @State private var appearanceGrid: VeritasTableObject?
     @State private var formattingGrid: VeritasTableObject?
     @State private var summary: TableSelectionSummary?
     @State private var summaryTitle = "Selection"
@@ -58,6 +59,11 @@ struct TableSelectionMenu: View {
                     formattingGrid = table
                 } label: {
                     Label("Number Format", systemImage: "number")
+                }
+                Button {
+                    appearanceGrid = table
+                } label: {
+                    Label("Table Appearance", systemImage: "paintpalette")
                 }
                 Menu("Headers") {
                     Button {
@@ -111,7 +117,13 @@ struct TableSelectionMenu: View {
             .padding(.vertical, 4)
             .background(Color.primary.opacity(0.07), in: Capsule())
         }
-        .accessibilityHint("Calculate, format numbers, set headers, sort or move cells")
+        .accessibilityHint("Calculate, format, resize columns, style tables, set headers, sort or move cells")
+        .sheet(item: $appearanceGrid) { original in
+            TableAppearanceSheet(table: original, range: range) { updated in
+                guard original.hasSameGrid(as: table), !table.isLocked else { return }
+                commit(updated)
+            }
+        }
         .sheet(item: $formattingGrid) { original in
             TableNumberFormatSheet(table: original, range: range) { format in
                 guard original.hasSameGrid(as: table), !table.isLocked else { return }

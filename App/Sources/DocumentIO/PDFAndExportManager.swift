@@ -2102,7 +2102,7 @@ public enum PDFAndExportManager {
             let calculation = TableCalculation(table)
             let rows = max(1, table.rows)
             let cols = max(1, table.columns)
-            let cellW = table.rect.width / Double(cols)
+            let layout = table.columnLayout(width: CGFloat(table.rect.width))
             let cellH = table.rect.height / Double(rows)
             let border = invertColor ? table.borderColor.adaptedForDarkPaper(preserveLightColors: true) : table.borderColor
             let defaultText: ColorRGBA = invertColor ? .white : .black
@@ -2119,14 +2119,14 @@ public enum PDFAndExportManager {
             for r in 0..<rows {
                 for c in 0..<cols {
                     let cellRect = CGRect(
-                        x: table.rect.x + Double(c) * cellW,
+                        x: CGFloat(table.rect.x) + layout.edge(c),
                         y: table.rect.y + yShift + Double(r) * cellH,
-                        width: cellW,
+                        width: layout.width(c),
                         height: cellH
                     )
                     let cell = table.cell(row: r, col: c)
                     let header = table.isHeader(row: r, col: c)
-                    if let fill = cell.fillColor {
+                    if let fill = table.fillColor(for: cell) {
                         cg.setFillColor(UIColor(rgba: invertColor ? fill.adaptedForDarkPaper(preserveLightColors: true) : fill).cgColor)
                         cg.fill(cellRect)
                     } else if header {
@@ -2135,7 +2135,7 @@ public enum PDFAndExportManager {
                     }
                     cg.stroke(cellRect)
                     let displayed = calculation.display(cell)
-                    if !displayed.isEmpty {
+                    if !displayed.isEmpty, !cellRect.isEmpty {
                         let baseFont = UIFont.systemFont(ofSize: CGFloat(cell.fontSize), weight: cell.isBold || header ? .bold : .regular)
                         var traits: UIFontDescriptor.SymbolicTraits = []
                         if cell.isBold || header { traits.insert(.traitBold) }
@@ -2158,7 +2158,11 @@ public enum PDFAndExportManager {
                         ]
                         if cell.isUnderline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
                         if cell.isStrikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-                        (displayed as NSString).draw(in: cellRect.insetBy(dx: 5, dy: 4), withAttributes: attrs)
+                        let textRect = cellRect.insetBy(dx: min(5, cellRect.width / 4), dy: min(4, cellRect.height / 4))
+                        cg.saveGState()
+                        cg.clip(to: cellRect)
+                        (displayed as NSString).draw(in: textRect, withAttributes: attrs)
+                        cg.restoreGState()
                     }
                 }
             }

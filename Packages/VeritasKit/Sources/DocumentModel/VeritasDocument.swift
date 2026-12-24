@@ -1913,6 +1913,10 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     public var columns: Int
     public internal(set) var hasHeaderRow = false
     public internal(set) var hasHeaderColumn = false
+    /// Relative widths. A missing array uses the original equal-width grid.
+    public internal(set) var columnWidths: [Double]?
+    public var bandColor: ColorRGBA?
+    public var headerColor: ColorRGBA?
     public var cells: [VeritasTableCell]
     public var borderColor: ColorRGBA
     public var borderWidth: Double
@@ -1937,8 +1941,8 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         rows: Int = 2,
         columns: Int = 2,
         cells: [VeritasTableCell]? = nil,
-        borderColor: ColorRGBA = ColorRGBA(r: 0.55, g: 0.58, b: 0.64, a: 1.0),
-        borderWidth: Double = 1.25,
+        borderColor: ColorRGBA = VeritasTableObject.defaultBorderColor,
+        borderWidth: Double = VeritasTableObject.defaultBorderWidth,
         pageIndex: Int = 0,
         zOrder: Double = 12.0,
         isLocked: Bool = false,
@@ -1978,7 +1982,7 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, rect, rows, columns, hasHeaderRow, hasHeaderColumn, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, placement, anchorCharIndex, groupID, rotation
+        case id, rect, rows, columns, hasHeaderRow, hasHeaderColumn, columnWidths, bandColor, headerColor, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, placement, anchorCharIndex, groupID, rotation
     }
 
     public init(from decoder: Decoder) throws {
@@ -1993,6 +1997,10 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         columns = max(1, decodedColumns)
         hasHeaderRow = try c.decodeIfPresent(Bool.self, forKey: .hasHeaderRow) ?? false
         hasHeaderColumn = try c.decodeIfPresent(Bool.self, forKey: .hasHeaderColumn) ?? false
+        if let widths = try? c.decode([Double].self, forKey: .columnWidths),
+           TableColumnLayout.valid(widths, count: columns) { columnWidths = widths }
+        bandColor = try? c.decode(ColorRGBA.self, forKey: .bandColor)
+        headerColor = try? c.decode(ColorRGBA.self, forKey: .headerColor)
         cells = try c.decode([VeritasTableCell].self, forKey: .cells)
         borderColor = try c.decode(ColorRGBA.self, forKey: .borderColor)
         borderWidth = try c.decode(Double.self, forKey: .borderWidth)
@@ -2050,10 +2058,13 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         let clamped = max(0, min(oldCols, index))
         remapFormulas(rows: false, edit: .insert(clamped))
         let colW = rect.width / Double(oldCols)
+        var widths = columnWidths == nil ? nil : currentColumnWidths
+        widths?.insert(preserveWidthPerCol ? max(64, colW) : colW, at: clamped)
         for i in cells.indices where cells[i].col >= clamped {
             cells[i].col += 1
         }
         columns = oldCols + 1
+        if let widths { storeWidths(widths) }
         for r in 0..<rows {
             cells.append(VeritasTableCell(row: r, col: clamped))
         }
@@ -2079,12 +2090,14 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         guard !isLocked else { return }
         guard columns > 1, index >= 0, index < columns else { return }
         remapFormulas(rows: false, edit: .remove(index))
-        let colW = rect.width / Double(columns)
+        var widths = columnWidths == nil ? nil : currentColumnWidths
+        let colW = widths?.remove(at: index) ?? rect.width / Double(columns)
         cells.removeAll { $0.col == index }
         for i in cells.indices where cells[i].col > index {
             cells[i].col -= 1
         }
         columns -= 1
+        if let widths { storeWidths(widths) }
         rect.width = max(80.0, rect.width - colW)
     }
 }
