@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### codex/craft-tables Docs opening test host | PF-30, PF-09, PF-13
+
+Implementation 2012fed36b1907b777ee1afa23e0629a539b2b25 matched origin. [Job 262](https://app.circleci.com/workflow/5a3993c7-dcc8-4681-80ae-b82877e7a096/job/f2f61939-9ced-42be-aa62-6927f7613111) passed portable, package and focused tests. Hosted run failed two assertions in the new test. The detached host had zero writing views on first layout. No signal 11 observed. Attach a scene window and wait for appearance before checking actual TextKit count and identity. No app change in this correction.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Job 262, 104 hosted tests | PF-30 | `python3 Regression/simulator.py` | Failed | Recheck both original assertions in CI with a mounted host. No Release packaging on this job. |
+| Windows | PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, repeat with `--ci`, staged whitespace | Passed | Seven portable tests. Concurrent 8E UI work is unstaged. |
+| Physical iPad | PF-09, PF-30 | [Device procedure](../Regression/README.md#docs-startup-on-device) | Unverified | No local iPad. Revert this test-only change for detached-host comparison. Continue Docs 8E only.
+
 ### codex/craft-tables Docs opening crash over e553e07cc4952a1e16feacfc945d26dab10cb24f | PF-09, PF-30, PF-13
 
 Clean Windows baseline passed seven portable tests. Build 261 twice stopped with signal 11 immediately after a two-page textDocument open. A repeated Swift runtime stack is consistent with deep view metadata construction. The failing app frame and root cause are unconfirmed. Separate Docs shell, stage and presentation types using the existing lazy boundary. Preserve TextKit identity, first responder, sheets, pane ownership, history and settings. Check DS-01, DS-02, DI-01, KA-01, UN-12. Undo this change to e553e07 for comparison on a disposable library only. No native ink work.

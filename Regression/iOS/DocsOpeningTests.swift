@@ -20,7 +20,23 @@ final class DocsOpeningTests: XCTestCase {
             onOpenSettings: {}, onOpenTemplates: {}, onOpenAudioSheet: {}, onInsertPhotoLibrary: {},
             onInsertImageFile: {}, onScanDocument: nil, onExportPDF: {}, onExportVeritas: {}
         )
-        let host = UIHostingController(rootView: editor)
+        // A detached host can measure SwiftUI without mounting its UIViewRepresentables.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let container = UIViewController()
+        let appeared = expectation(description: "Docs appeared")
+        let host = UIHostingController(rootView: editor.onAppear { appeared.fulfill() })
+        window.rootViewController = container
+        container.addChild(host)
+        host.view.frame = container.view.bounds
+        container.view.addSubview(host.view)
+        host.didMove(toParent: container)
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        wait(for: [appeared], timeout: 5)
         func surfaces(_ view: UIView) -> [WordUndoTextView] {
             if let body = view as? WordUndoTextView { return [body] }
             return view.subviews.flatMap { surfaces($0) }
