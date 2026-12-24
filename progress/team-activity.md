@@ -1,6 +1,6 @@
 # Veritas team activity
 
-Phase 8B on codex/craft-tables covers Docs shell, page settings, export, backup references and regression only. Implementation through 097bd73 passed 89 hosted tests. Two further cases cover highlight and spacing behavior. [Check the handover](handover.md) before continuing. Stop before 8C. Keep the WIP checkpoint separate.
+Phase 8B on codex/craft-tables covers Docs shell, page settings, export, backup references and regression only. Final code through 0dc7890 passed 91 hosted tests, including both highlight and spacing corrections. Physical iPad acceptance remains open. [Check the handover](handover.md) before continuing. Stop before 8C. Keep the WIP checkpoint separate.
 
 Phase 8A on codex/craft-tables is design work only. Review the [mockups](docs-8a.html) before starting 8B. No application, package, test or build changes.
 

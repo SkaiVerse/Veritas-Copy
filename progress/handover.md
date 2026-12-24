@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8B Docs verification | DS-01 through DS-08, PF-13
+
+Stop before Phase 8C. The [Docs walkthrough](craft-text-tables-review.md#phase-8b-docs-shell-and-page-style) covers the header, contextual bar, Aa and Page Style. Shared canvas controls are unchanged. The full catalogue includes 404 cases, eight for this phase. Counts below are automated runs only. Both code pushes matched origin/codex/craft-tables via `git rev-parse HEAD` and `git ls-remote origin refs/heads/codex/craft-tables`. The first revision was 097bd73e6c12de043c0e2583562e6cf5136cc1a8. Final code is 0dc78902d331f5925d8c826e0319b54ae7e70521.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| [CircleCI 255](https://app.circleci.com/workflow/f2b1cd17-613c-4eaf-aad2-f5ca2722e2bb/job/04556acb-fd56-43d9-aa03-28e806d6580e), macOS, Xcode 26.6 build 17F113 | DS-04 through DS-07, PF-13 | `python3 Regression/check.py --ci`, `swift test --package-path Packages/VeritasKit` in Debug and with `-c release -Xswiftc -enable-testing`, `python3 Regression/table_tests.py -c debug` and `-c release -Xswiftc -enable-testing` | Passed | Seven portable tests. Each configuration passed 231 package tests and 131 focused tests that overlap the full package suite. |
+| Hosted simulator, iPadOS 26.5 | DS-04 through DS-08, IT-01 through IT-06, KA-01 through KA-07 | `xcodegen generate`, `python3 Regression/simulator.py` | Passed | 91 tests, zero failures. Seven DocsPageTests include the cover-only spacing and paper highlight corrections. TextStorageIntegrationTests passed. Simulator launch reported a missing cached thumbnail before the suite. No user asset loss observed in the tests. |
+| Job 255, unsigned Release | PF-13, DS-01 through DS-08 build coverage | [CircleCI build and packaging steps](../.circleci/config.yml), `xcodebuild` with `-configuration Release` | Passed | Release app built, unsigned IPA packaged and artifacts uploaded. No installation or device test. |
+| Windows Python 3.11.9, documentation | PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, local Markdown target validation | Passed | Seven portable tests and all local paths resolved. |
+| Physical iPad, LiveContainer | DS-01 through DS-08 and related cases below | [Device procedures](../Regression/README.md#phase-8b-docs-shell-and-page-style) | Unverified | No connected iPad. Check keyboard overlap, composition, VoiceOver, contrast, large text, both pane roles, rotation, long notes, real backup providers and the unchanged canvas. Visual acceptance remains open. |
+
+For the old toolbar arrangement choose More → Classic toolbars. Keep a full editable backup before downgrading. If necessary revert the Phase 8B commits in reverse order to 4ae86d564bc9973acfb3b0aa0f05f17afce1e7b2. Older writers can drop optional page settings and cover references.
+
 ### codex/craft-tables Phase 8B styling verification over 097bd73e6c12de043c0e2583562e6cf5136cc1a8 | DS-04, DS-05, DS-07, DS-08
 
 Static review found that the first cover or width change could replace legacy zero line spacing with regular spacing. Built-in highlight fills stayed fixed when default foreground changed on a paper switch. Preserve original typography in a new draft and match swatches to foreground in the editor and PDF. Preserve other fills, attributed runs, new style defaults, undo and backup. Check all DS-01 through DS-08, WD, IT, KA and PF-13. No prior correction attempted. Retain the backup and revert the styling correction separately if needed. Stop before 8C.
@@ -20,8 +34,8 @@ Implemented the [Docs shell and page settings](craft-text-tables-review.md#phase
 
 | Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
 |---|---|---|---|---|
-| Windows Python 3.11.9 | PF-13, DS-01 through DS-08 | \`& D:/Softwares/Python/python.exe -B Regression/check.py\`, repeat with \`--ci\`, \`git diff --cached --check\`, tree-sitter-swift 0.7.4 and local Markdown path validation | Passed | Seven portable checks, 404 registered cases. All eleven changed Swift files parsed. |
-| Windows local Apple and Swift suites | DS-04, DS-05, DS-06, DS-07, IT-01, KA-01 | \`Get-Command swift,swiftc,xcodebuild,xcodegen\` | Unverified | No Swift, Xcode, XcodeGen or WSL. Verify the authorized push with CircleCI on macOS. |
+| Windows Python 3.11.9 | PF-13, DS-01 through DS-08 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, tree-sitter-swift 0.7.4 and local Markdown path validation | Passed | Seven portable checks, 404 registered cases. All eleven changed Swift files parsed. |
+| Windows local Apple and Swift suites | DS-04, DS-05, DS-06, DS-07, IT-01, KA-01 | `Get-Command swift,swiftc,xcodebuild,xcodegen` | Unverified | No Swift, Xcode, XcodeGen or WSL. Verify the authorized push with CircleCI on macOS. |
 | Device | DS-01 through DS-08 and related groups | Follow the linked iPad procedure | Unverified | No iPad or LiveContainer on host. Verify composition, accessibility, layout and real backup providers. Keep original notes before any downgrade. |
 
 ### codex/craft-tables Phase 8A design review over e137b6600b0161759c839f85ea6590e49a1b782b | PF-13, TB-07, TB-17, BL-07, KA-01
