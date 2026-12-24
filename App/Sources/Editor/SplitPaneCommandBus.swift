@@ -403,7 +403,7 @@ func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
     // behind each element (each stroke's `segments` buffer, image/text data) is shared with the
     // live document and other snapshots, so it must not be charged per snapshot or the budget
     // would trim a 250-step stack down to ~25 entries on stroke-heavy notes.
-    let blockBytes = (document.textBlocks?.count ?? 0) * MemoryLayout<TextBlock>.stride
+    let blockBytes = document.textBlocks?.reduce(0) { $0 + MemoryLayout<TextBlock>.stride + ($1.content?.estimatedBytes ?? 0) } ?? 0
     let fixedBytes = 8_192
     let strokeBytes = document.strokes.count * MemoryLayout<InkStroke>.stride
     let pageBytes = document.pages.count * MemoryLayout<VeritasPage>.stride

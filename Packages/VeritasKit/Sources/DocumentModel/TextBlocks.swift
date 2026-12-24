@@ -6,10 +6,12 @@ public struct TextBlock: Identifiable, Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Hashable, Sendable { case paragraph, section, page }
     public let id: UUID
     public var task: TextBlockTask? = nil
+    public var content: TextBlockContent? = nil
     public internal(set) var kind: Kind
     public internal(set) var depth: Int
 
-    public init(kind: Kind = .paragraph, depth: Int = 0) {
+    public init(kind: Kind = .paragraph, depth: Int = 0, content: TextBlockContent? = nil) {
+        self.content = content
         id = UUID()
         self.kind = kind
         self.depth = depth

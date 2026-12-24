@@ -1741,21 +1741,6 @@ public enum PDFAndExportManager {
             )
         }
 
-        let dividerMarker = "[[VERITAS_DIVIDER]]"
-        while true {
-            let ns = mutableBody.string as NSString
-            let rng = ns.range(of: dividerMarker)
-            guard rng.location != NSNotFound else { break }
-            let divAttr = NSAttributedString(
-                string: "\n────────────────────────\n",
-                attributes: [
-                    .font: UIFont.systemFont(ofSize: 12.0),
-                    .foregroundColor: secondaryColor
-                ]
-            )
-            mutableBody.replaceCharacters(in: rng, with: divAttr)
-        }
-
         mutableBody.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: mutableBody.length)) { val, range, _ in
             if mutableBody.attribute(.link, at: range.location, effectiveRange: nil) != nil { return }
             guard let col = val as? UIColor else {
@@ -1771,6 +1756,25 @@ public enum PDFAndExportManager {
             if contentMatchesTheme || invisibleOnPaper {
                 mutableBody.addAttribute(.foregroundColor, value: fgColor, range: range)
             }
+        }
+
+        TextContentRenderer.expand(mutableBody, document: document) { content in
+            TextContentRenderer.pdf(content, dark: darkPaper, width: contentWidth)
+        }
+
+        let dividerMarker = "[[VERITAS_DIVIDER]]"
+        while true {
+            let ns = mutableBody.string as NSString
+            let rng = ns.range(of: dividerMarker)
+            guard rng.location != NSNotFound else { break }
+            let divAttr = NSAttributedString(
+                string: "\n────────────────────────\n",
+                attributes: [
+                    .font: UIFont.systemFont(ofSize: 12.0),
+                    .foregroundColor: secondaryColor
+                ]
+            )
+            mutableBody.replaceCharacters(in: rng, with: divAttr)
         }
 
         let textStorage = NSTextStorage(attributedString: mutableBody)
@@ -2447,6 +2451,9 @@ public enum PDFAndExportManager {
                options: [.documentType: NSAttributedString.DocumentType.rtf],
                documentAttributes: nil
            ) {
+            TextContentRenderer.expand(body, document: document) { content in
+                TextContentRenderer.code(content.source, language: .plain, dark: false)
+            }
             let marker = "[[VERITAS_DIVIDER]]"
             while true {
                 let ns = body.string as NSString
@@ -2538,6 +2545,25 @@ public enum PDFAndExportManager {
             return plainBodyMarkdown(document.richBodyPlainText)
         }
 
+        if let blocks = document.textBlocks, blocks.contains(where: { $0.content != nil }) {
+            let index = TextBlockIndex(attr.string, saved: blocks)
+            if index.blocks == blocks {
+                var output = ""
+                var start = 0
+                for i in blocks.indices {
+                    guard let content = blocks[i].content else { continue }
+                    let end = NSMaxRange(index.range(i))
+                    output += formattedMarkdown(attr.attributedSubstring(from: NSRange(location: start, length: end - start)))
+                    output += "\n" + content.markdown + "\n\n"
+                    start = end
+                }
+                return output + formattedMarkdown(attr.attributedSubstring(from: NSRange(location: start, length: attr.length - start)))
+            }
+        }
+        return formattedMarkdown(attr)
+    }
+
+    private static func formattedMarkdown(_ attr: NSAttributedString) -> String {
         // Body font size = smallest run size; anything bold and ≥ +3pt is treated as a heading.
         var sizes: [CGFloat] = []
         attr.enumerateAttribute(.font, in: NSRange(location: 0, length: attr.length)) { val, _, _ in

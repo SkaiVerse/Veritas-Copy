@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 7C.1 Code and equations
+
+In a Text Note use Insert → Code Snippet or Equation. A new title paragraph owns the content. Edit the source in its card, copy it or remove the content while retaining the paragraph. Reading allows inspection and copying. Use Pages & Blocks for movement or duplication. Reuse the note as a template for independent copies.
+
+Keep source in optional TextBlock metadata and count it in the undo budget. Resolve full-width cards below live paragraphs through TextKit. The code editor disables smart punctuation. Highlight Swift, Python, JavaScript, JSON and SQL lexically up to 65,536 UTF-16 units, with plain monospace beyond that. No execution. The offline equation parser supports groups, scripts, fractions, square roots, common Greek letters, operators and functions. Unsupported or oversized notation displays source. PDF uses styled code and rendered equations. RTF retains source and Markdown uses adaptive fences and display math.
+
 ## Phase 7B.3 Local reminders
 
 Set Remind Me in task details. Library → Tasks → Reminders shows all open reminder dates offline. Local Alerts on This Device is optional and off by default. Allow alerts on that installation to queue the next 48 future reminders. The queue refills when Veritas becomes active, on refresh and after relevant edits. Return to the Library after tapping an alert while editing. A supported tap opens the original paragraph after checking that the reminder still matches.

@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7C.1 over d64ee3e68c6f0faacfbf43714a492746165bbf72 | AC-01 through AC-06
+
+Clean local and tracking branch at the 7B handover. Existing formatting has no structured code or math. Extend TextBlock with optional content. Use a dedicated title paragraph, the existing exclusions and the structured undo path. Keep the calculator independent. Preserve rich text, linked paragraphs, TextKit wrapping and UTF-16 anchors, mixed undo, search, export and legacy notes. Keep the TK-01 composed-character correction, stale edit guards and independent whiteboard ownership. No engine replacement. Check BL-01 through BL-12, TK-01 through TK-18, UN-01 through UN-12, BK-01 through BK-12, EL-01 through EL-12, NV-12, TB-01 through TB-21, CL-62 through CL-71, PF-04 through PF-07, PF-09, PF-13 and PF-16. Preserve open hardware and Linux cases. Keep a full library backup. For rollback revert 7C in reverse order to d64ee3e. Older writers can drop advanced metadata. Stop before Phase 7D.
+
+In a Text Note use Insert → Code Snippet or Equation. A new title paragraph owns the content. Edit the source in its card, copy it or remove the content while retaining the paragraph. Reading allows inspection and copying. Use Pages & Blocks for movement or duplication. Reuse the note as a template for independent copies.
+
+Keep source in optional TextBlock metadata and count it in the undo budget. Resolve full-width cards below live paragraphs through TextKit. The code editor disables smart punctuation. Highlight Swift, Python, JavaScript, JSON and SQL lexically up to 65,536 UTF-16 units, with plain monospace beyond that. No execution. The offline equation parser supports groups, scripts, fractions, square roots, common Greek letters, operators and functions. Unsupported or oversized notation displays source. PDF uses styled code and rendered equations. RTF retains source and Markdown uses adaptive fences and display math.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, AC-01 through AC-06 | `& D:/Softwares/Python/python.exe Regression/check.py`, `git diff --cached --check` | Passed | Seven portable checks, 353 cases registered (inventory). Swift syntax parsed with tree-sitter-swift 0.7.4. Reviewed scope and local documentation links. |
+| Swift and app | AC-01 through AC-06 and dependencies | `& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug`, `swift test --package-path Packages/VeritasKit -c debug` and repeat both with `-c release`, then `& D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified locally | WinError 1314 on focused suite symlinks. Swift, Xcode and iPad simulator unavailable locally. Check the branch macOS job. |
+| Physical iPad | AC-01 through AC-06 | [Device procedures](../Regression/README.md) | Unverified | Test script and fraction alignment, long snippets, clipboard whitespace, unsupported input, mixed undo, templates, dark paper, anchored objects, PDF text and equation display, keyboard and VoiceOver. Verify legacy and restored libraries on iPad. |
+
+TextBlockContentTests and AdvancedTextTests cover tokens, TeX limits, ownership, formatting and export. Continue with embedded whiteboards and explicit page breaks only. Stop before 7D.
+
 ### codex/craft-tables Phase 7B verification | TK-01 through TK-18
 
 Phase 7B is implemented through `c064bba228791baa930d8a76d7263d0f5c7f4d71`. This follow-up records evidence only. Stop before Phase 7C. Use the [workflow guide](craft-text-tables-review.md) and [device checklist](../Regression/README.md). The 6E.2 checkpoint remains independent.

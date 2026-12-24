@@ -1,0 +1,126 @@
+import UIKit
+import DocumentModel
+
+enum TextContentRenderer {
+    static func code(_ source: String, language: TextBlockContent.Language, dark: Bool) -> NSAttributedString {
+        let text = NSMutableAttributedString(string: source, attributes: [
+            .font: UIFont.monospacedSystemFont(ofSize: 14, weight: .regular),
+            .foregroundColor: dark ? UIColor.white : UIColor.black
+        ])
+        for (range, kind) in language.tokens(source) {
+            let color: UIColor
+            switch kind {
+            case .keyword: color = dark ? UIColor(red: 0.93, green: 0.68, blue: 1, alpha: 1) : .purple
+            case .number: color = dark ? .cyan : .blue
+            case .string: color = dark ? UIColor(red: 1, green: 0.77, blue: 0.53, alpha: 1) : .brown
+            case .comment: color = dark ? UIColor(red: 0.55, green: 0.88, blue: 0.66, alpha: 1)
+                                        : UIColor(red: 0, green: 0.4, blue: 0.18, alpha: 1)
+            }
+            text.addAttribute(.foregroundColor, value: color, range: range)
+        }
+        return text
+    }
+
+    private struct Box {
+        let width: CGFloat
+        let above: CGFloat
+        let below: CGFloat
+        let draw: (CGPoint) -> Void
+        var height: CGFloat { above + below }
+    }
+
+    private static func typeset(_ node: TextEquation.Node, size: CGFloat, color: UIColor) -> Box {
+        let smaller = max(10, size * 0.76)
+        switch node {
+        case .text(let string):
+            let font = UIFont(name: "TimesNewRomanPSMT", size: size) ?? UIFont.systemFont(ofSize: size)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+            let width = (string as NSString).size(withAttributes: attrs).width
+            return Box(width: width + 1, above: font.ascender, below: -font.descender) { point in
+                (string as NSString).draw(at: CGPoint(x: point.x, y: point.y - font.ascender), withAttributes: attrs)
+            }
+        case .row(let nodes):
+            let boxes = nodes.map { typeset($0, size: size, color: color) }
+            return Box(width: boxes.reduce(0) { $0 + $1.width },
+                       above: boxes.map(\.above).max() ?? 0, below: boxes.map(\.below).max() ?? 0) { point in
+                var p = point
+                for box in boxes { box.draw(p); p.x += box.width }
+            }
+        case .script(let body, let upper):
+            let box = typeset(body, size: smaller, color: color)
+            let offset = size * (upper ? -0.48 : 0.28)
+            return Box(width: box.width, above: max(0, box.above - offset), below: max(0, box.below + offset)) {
+                box.draw(CGPoint(x: $0.x, y: $0.y + offset))
+            }
+        case .fraction(let numerator, let denominator):
+            let a = typeset(numerator, size: smaller, color: color)
+            let b = typeset(denominator, size: smaller, color: color)
+            let width = max(a.width, b.width) + 8
+            let axis = size * 0.22
+            return Box(width: width, above: a.height + 3 + axis, below: b.height + 3 - axis) { p in
+                let y = p.y - axis
+                a.draw(CGPoint(x: p.x + (width - a.width) / 2, y: y - 3 - a.below))
+                b.draw(CGPoint(x: p.x + (width - b.width) / 2, y: y + 3 + b.above))
+                color.setFill()
+                UIRectFill(CGRect(x: p.x + 2, y: y, width: width - 4, height: 1))
+            }
+        case .root(let body):
+            let box = typeset(body, size: size, color: color)
+            let lead = size * 0.7
+            return Box(width: lead + box.width + 3, above: box.above + 4, below: box.below) { p in
+                let top = p.y - box.above - 2
+                let line = UIBezierPath()
+                line.move(to: CGPoint(x: p.x, y: p.y - size * 0.3))
+                line.addLine(to: CGPoint(x: p.x + lead * 0.25, y: p.y - size * 0.35))
+                line.addLine(to: CGPoint(x: p.x + lead * 0.55, y: p.y + box.below - 1))
+                line.addLine(to: CGPoint(x: p.x + lead, y: top))
+                line.addLine(to: CGPoint(x: p.x + lead + box.width, y: top))
+                color.setStroke()
+                line.lineWidth = 1.3
+                line.stroke()
+                box.draw(CGPoint(x: p.x + lead, y: p.y))
+            }
+        }
+    }
+
+    static func equation(_ source: String, dark: Bool) throws -> UIImage {
+        let box = typeset(try TextEquation.parse(source), size: 26, color: dark ? .white : .black)
+        guard box.width < 2000, box.height < 400 else { throw TextEquation.Issue.limit }
+        let size = CGSize(width: ceil(box.width + 10), height: ceil(box.height + 10))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            box.draw(CGPoint(x: 5, y: 5 + box.above))
+        }
+    }
+
+    static func pdf(_ content: TextBlockContent, dark: Bool, width: CGFloat) -> NSAttributedString {
+        switch content {
+        case .code(let language, let value): return code(value, language: language, dark: dark)
+        case .equation(let source):
+            guard let image = try? equation(source, dark: dark) else { return code(source, language: .plain, dark: dark) }
+            let attachment = NSTextAttachment()
+            attachment.image = image
+            let scale = min(1, (width - 4) / image.size.width)
+            attachment.bounds = CGRect(x: 0, y: 0, width: image.size.width * scale, height: image.size.height * scale)
+            return NSAttributedString(attachment: attachment)
+        }
+    }
+
+    /// Resolve paragraphs before expanding dividers, whose export form introduces new lines.
+    static func expand(_ body: NSMutableAttributedString, document: VeritasDocument,
+                       render: (TextBlockContent) -> NSAttributedString) {
+        guard let blocks = document.textBlocks, blocks.contains(where: { $0.content != nil }) else { return }
+        let index = TextBlockIndex(body.string, saved: blocks)
+        guard index.blocks == blocks else { return }
+        let string = body.string as NSString
+        for i in blocks.indices.reversed() {
+            guard let content = blocks[i].content else { continue }
+            let range = index.range(i)
+            let title = string.substring(with: range).trimmingCharacters(in: .newlines)
+            let added = NSMutableAttributedString(string: "\n")
+            added.append(render(content))
+            body.insert(added, at: range.location + title.utf16.count)
+        }
+    }
+}

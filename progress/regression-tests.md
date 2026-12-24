@@ -446,6 +446,17 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | TK-17 | Test a large queue, interrupted scan, disabled notifications and missing files. | Bound pending alerts, report limitations and keep all task dates visible offline. |
 | TK-18 | Verify LiveContainer with local notification support available and unavailable. | Keep scheduling, due dates and completion usable regardless of host authorization. No entitlement dependency. |
 
+## AC Advanced Text Note content
+
+| ID | Action | Expected |
+|---|---|---|
+| AC-01 | Insert code beside emoji, tasks, nested titles and anchors. Edit, copy and remove. | Preserve exact source, whitespace and selected language. One undo step per commit. |
+| AC-02 | Highlight comments, strings, numbers and keywords across languages. | Plain text remains literal. Highlighting never executes code or changes source. |
+| AC-03 | Enter scripts, Greek names, radicals and nested fractions. Edit and reopen. | Render supported notation. Unsupported or malformed input retains its source with visible feedback. |
+| AC-04 | Move, duplicate, reuse as a template and restore a note with content. | Copies have independent identities and preserve source. Links and anchors continue to work. |
+| AC-05 | Export a note with code and equations to PDF, Markdown and RTF. | PDF shows formatted content, text formats retain source and fenced code cannot break out early. |
+| AC-06 | Test long content in Reading and split panes, rotate and switch paper. | Full source stays reachable. No overlap, edits in Reading or stale commits. |
+
 ## Incident history
 
 TK-01 — On 72e8a0f, CircleCI job 239, TextBlockTemplateTests.swift line 24 accepted UTF-16 offset 1 inside an emoji. Converting an empty NSRange to a Swift Range was insufficient on macOS. Check the composed character sequence boundary before inserting, retain the surrogate assertion and also test a combining mark. Verify with an iPad keyboard and pasted mixed-script content.

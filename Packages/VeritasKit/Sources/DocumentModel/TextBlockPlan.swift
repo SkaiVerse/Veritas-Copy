@@ -59,7 +59,7 @@ public struct TextBlockPlan: Sendable {
             order.insert(contentsOf: next, at: i)
         case .duplicate:
             let copies = order[range].map { part in
-                Part(TextBlock(kind: part.block.kind, depth: part.block.depth), source: part.source, copy: true)
+                Part(TextBlock(kind: part.block.kind, depth: part.block.depth, content: part.block.content), source: part.source, copy: true)
             }
             target = copies[0].block.id
             order.insert(contentsOf: copies, at: end)

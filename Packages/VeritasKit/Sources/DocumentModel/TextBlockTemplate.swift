@@ -24,7 +24,7 @@ public struct TextBlockTemplate {
         let atEnd = caret == rich.length || [10, 13, 0x2029].contains(Int((rich.string as NSString).character(at: caret)))
         let split = !start && !atEnd
         let depth = owner.depth + (start || owner.kind == .paragraph ? 0 : 1)
-        var copies = template.blocks.map { TextBlock(kind: $0.kind, depth: depth + $0.depth) }
+        var copies = template.blocks.map { TextBlock(kind: $0.kind, depth: depth + $0.depth, content: $0.content) }
         let ids = Dictionary(uniqueKeysWithValues: zip(template.blocks.map(\.id), copies.map(\.id)))
         first = copies[0].id
         if split { copies.append(TextBlock(depth: depth)) }

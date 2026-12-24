@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 7C.1 Code and equations — Work on codex/craft-tables. AC-01 through AC-06 cover this milestone. Continue with embedded whiteboards and explicit page breaks only. Stop before 7D.
+
 Phase 7B.3 Local reminders — Work on codex/craft-tables. TK-13 through TK-18 cover this milestone. The [cumulative 7B job](handover.md) passed at c064bba. Physical iPad and LiveContainer delivery checks remain open. Stop before Phase 7C.
 
 Phase 7B.2 Offline Tasks — Work on codex/craft-tables. TK-07 through TK-12 cover this milestone. Add the opt-in local notification path in 7B.3 and stop before 7C.

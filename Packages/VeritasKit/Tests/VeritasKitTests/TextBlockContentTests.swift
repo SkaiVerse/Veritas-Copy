@@ -1,0 +1,46 @@
+import XCTest
+import DocumentModel
+
+final class TextBlockContentTests: XCTestCase {
+    func testLexicalRangesAndFences() {
+        let value = "  let n = 42 // 😀\n\"if\""
+        let tokens = TextBlockContent.Language.swift.tokens(value)
+        XCTAssertEqual(tokens.map { (value as NSString).substring(with: $0.0) }, ["let", "42", "// 😀", "\"if\""])
+        XCTAssertEqual(tokens.map { $0.1 }, [.keyword, .number, .comment, .string])
+        XCTAssertTrue(TextBlockContent.Language.plain.tokens(value).isEmpty)
+        XCTAssertEqual(TextBlockContent.Language.python.tokens("# if").first?.1, .comment)
+        XCTAssertEqual(TextBlockContent.Language.sql.tokens("SELECT").first?.1, .keyword)
+        XCTAssertEqual(TextBlockContent.Language.json.tokens("true").first?.1, .keyword)
+        XCTAssertEqual(TextBlockContent.Language.javascript.tokens("const").first?.1, .keyword)
+        let fence = "\u{60}\u{60}\u{60}"
+        let source = value + "\n" + fence
+        let snippet = TextBlockContent.code(.swift, source)
+        XCTAssertTrue(snippet.markdown.hasPrefix(fence + "\u{60}swift\n"))
+        XCTAssertEqual(snippet.source, source)
+    }
+
+    func testEquationGrammarAndFailureBoundaries() throws {
+        XCTAssertEqual(try TextEquation.parse("x^2"), .row([.text("x"), .script(.text("2"), true)]))
+        XCTAssertNoThrow(try TextEquation.parse(#"\frac{\sqrt{x_1}}{\pi^{2}}"#))
+        for malformed in ["", "x_", "{x", "x}", "\\frac{a}", "\\unknown", String(repeating: "{", count: 25) + "x"] {
+            XCTAssertThrowsError(try TextEquation.parse(malformed))
+        }
+        XCTAssertThrowsError(try TextEquation.parse(String(repeating: "x", count: 1025)))
+    }
+
+    func testMetadataMovesAndCopiesWithoutAliasing() throws {
+        let code = TextBlockContent.code(.swift, "  var text = \"😀\"\n")
+        let math = TextBlockContent.equation("x^2")
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Code\nMath")
+        note.textBlocks = [TextBlock(content: code), TextBlock(content: math)]
+        var copy = try JSONDecoder().decode(VeritasDocument.self, from: JSONEncoder().encode(note))
+        let index = TextBlockIndex(note.richBodyPlainText, saved: copy.textBlocks)
+        let plan = try TextBlockPlan(index, first: index.blocks[0].id, action: .duplicate)
+        copy = try plan.applying(to: copy, rendered: "Code\nCode\nMath")
+        XCTAssertEqual(copy.textBlocks?.compactMap(\.content), [code, code, math])
+        XCTAssertNotEqual(copy.textBlocks?[0].id, copy.textBlocks?[1].id)
+        copy.textBlocks?[0].content = nil
+        XCTAssertEqual(copy.textBlocks?[1].content, code)
+        XCTAssertEqual(note.textBlocks?[0].content, code)
+    }
+}

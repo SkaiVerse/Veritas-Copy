@@ -166,6 +166,7 @@ public struct TextDocumentEditorView: View {
     public let onCloseSplit: (() -> Void)?
     public let commandBus: SplitPaneCommandBus?
     private let textSummaries: [NoteCardSummary]
+    @State private var advancedTarget: AdvancedTextRequest?
     @State private var taskTarget: TextBlockSnapshot?
     @State private var templateTarget: TextBlockSnapshot?
     @Binding private var blockJump: TextBlockJump?
@@ -661,6 +662,12 @@ public struct TextDocumentEditorView: View {
             textFlushBox.flush?()
             textFlushBox.endEditGroup?()
         }, replace: replaceWithCollection))
+        .sheet(item: $advancedTarget) { request in
+            AdvancedTextSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
+                try commitAdvancedContent(content, request: request)
+            }
+            .tint(palette.accentBlue)
+        }
         .sheet(item: $taskTarget) { snapshot in
             TextTaskSheet(draft: TextTaskDraft(snapshot)) { draft, remove in
                 guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
@@ -873,8 +880,12 @@ public struct TextDocumentEditorView: View {
         let collectionBottom = document.collectionReferences.map { link in
             (anchoredYById[link.id] ?? 0) + CGFloat(link.position(in: document).size.height)
         }.max() ?? 0
+        let advancedBottom = (document.textBlocks ?? []).reduce(CGFloat.zero) { bottom, block in
+            guard let content = block.content, let y = anchoredYById[block.id] else { return bottom }
+            return max(bottom, y + content.previewHeight)
+        }
         let maxObjBottom = max(
-            collectionBottom,
+            max(collectionBottom, advancedBottom),
             document.images.map { CGFloat($0.rect.maxY) }.max() ?? 0,
             document.tables.map { CGFloat($0.rect.maxY) }.max() ?? 0
         )
@@ -1023,6 +1034,8 @@ public struct TextDocumentEditorView: View {
                 collectionPreviews
             }
 
+            advancedPreviews
+
             // Notion-style Slash Menu overlay near cursor
             if let slash = slashMenuState {
                 TextDocSlashMenuCard(
@@ -1169,6 +1182,47 @@ public struct TextDocumentEditorView: View {
         .id(document.id)
     }
 
+    private var advancedPreviews: some View {
+        ForEach((document.textBlocks ?? []).filter { $0.content != nil }) { block in
+            if let content = block.content, let y = anchoredYById[block.id] {
+                AdvancedTextPreview(content: content, dark: isPaperDark, readOnly: docViewMode.isReadOnly) {
+                    presentAdvancedContent(content, existing: block.id)
+                }
+                .frame(width: effectiveColumnWidth, height: content.previewHeight)
+                .position(x: effectiveColumnWidth / 2, y: y + content.previewHeight / 2)
+            }
+        }
+    }
+
+    private func presentAdvancedContent(_ content: TextBlockContent, existing: UUID? = nil) {
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard document.id == textDocSessionID, let snapshot = textFlushBox.snapshot?(),
+              snapshot.noteID == document.id else { showToast("Finish typing first"); return }
+        advancedTarget = AdvancedTextRequest(snapshot: snapshot, existing: existing, content: content)
+    }
+
+    private func commitAdvancedContent(_ content: TextBlockContent?, request: AdvancedTextRequest) throws {
+        guard !docViewMode.isReadOnly, advancedTarget?.id == request.id else { throw TextBlockError.stale }
+        try checkSnapshot(request.snapshot)
+        if let id = request.existing {
+            var blocks = request.snapshot.index.blocks
+            guard let i = blocks.firstIndex(where: { $0.id == id }), blocks[i].content == request.content else {
+                throw TextBlockError.stale
+            }
+            if blocks[i].content == content { advancedTarget = nil; return }
+            blocks[i].content = content
+            var updated = document
+            updated.textBlocks = blocks
+            updated.modifiedAt = Date()
+            commitStructuredEdit(updated, focus: id)
+        } else if let content {
+            var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: content.title)
+            source.textBlocks = [TextBlock(content: content)]
+            try insertTemplate(source, at: request.snapshot)
+        }
+    }
+
     private func presentBlocks(template: Bool = false, task: Bool = false) {
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
@@ -1184,10 +1238,10 @@ public struct TextDocumentEditorView: View {
 
     private func checkSnapshot(_ snapshot: TextBlockSnapshot) throws {
         textFlushBox.flush?()
-        guard snapshot.id == blockBrowser?.id || snapshot.id == templateTarget?.id || snapshot.id == taskTarget?.id,
+        guard snapshot.id == advancedTarget?.snapshot.id || snapshot.id == blockBrowser?.id || snapshot.id == templateTarget?.id || snapshot.id == taskTarget?.id,
               snapshot.noteID == document.id, document.id == textDocSessionID,
               let live = textFlushBox.snapshot?(), live.noteID == snapshot.noteID,
-              templateTarget == nil || live.offset == snapshot.offset,
+              (templateTarget == nil && advancedTarget == nil) || live.offset == snapshot.offset,
               live.index.blocks == snapshot.index.blocks, live.rich.isEqual(to: snapshot.rich) else {
             throw TextBlockError.stale
         }
@@ -1239,6 +1293,7 @@ public struct TextDocumentEditorView: View {
         onSaveDocument(updated)
         ocrIndexer.syncImagesImmediately(document: updated)
         blockBrowser = nil
+        advancedTarget = nil
         taskTarget = nil
         templateTarget = nil
         blockJump = TextBlockJump(address: .init(noteID: updated.id, blockID: focus))
@@ -1335,6 +1390,12 @@ public struct TextDocumentEditorView: View {
             let placement = link.position(in: document)
             specs.append(.init(id: link.id, charIndex: placement.textIndex,
                                height: CGFloat(placement.size.height), gap: CGFloat(Self.tableTextGap)))
+        }
+        for block in document.textBlocks ?? [] {
+            if let content = block.content {
+                // Resolve against the live index, including unsaved typing and divider attachments.
+                specs.append(.init(id: block.id, charIndex: -1, height: content.previewHeight, gap: 8))
+            }
         }
         return specs
     }
@@ -1480,6 +1541,10 @@ public struct TextDocumentEditorView: View {
                         Label("Add Link", systemImage: "link")
                     }
                     if !docViewMode.isReadOnly {
+                        Button("Code Snippet", systemImage: "chevron.left.forwardslash.chevron.right") {
+                            presentAdvancedContent(.code(.swift, ""))
+                        }
+                        Button("Equation", systemImage: "function") { presentAdvancedContent(.equation("")) }
                         Button("Create or Edit Task", systemImage: "checklist") { presentBlocks(task: true) }
                         Button("Content Templates", systemImage: "doc.on.doc") { presentBlocks(template: true) }
                     }
@@ -5519,7 +5584,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
             tc.exclusionPaths = floatingRects.map { exclusionPath(for: $0, inset: tv.textContainerInset) }
             lm.ensureLayout(for: tc)
 
-            let live = objects.map { object in
+            var positions = [UUID: Int]()
+            if objects.contains(where: { $0.charIndex < 0 }) {
+                for (i, block) in blockIndex.blocks.enumerated() where block.content != nil {
+                    let range = blockIndex.range(i)
+                    positions[block.id] = max(range.location, NSMaxRange(range) - 1)
+                }
+            }
+            let live = objects.compactMap { object -> TextDocAnchoredObject? in
+                if object.charIndex < 0 {
+                    guard let position = positions[object.id] else { return nil }
+                    return TextDocAnchoredObject(id: object.id, charIndex: position, height: object.height, gap: object.gap)
+                }
                 guard let offset = pendingOffsets?[object.id] else { return object }
                 return TextDocAnchoredObject(id: object.id, charIndex: offset, height: object.height, gap: object.gap)
             }
@@ -5918,7 +5994,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         // MARK: - Word-by-Word Undo / Redo & Link / Heading Helpers
 
         private static func estimatedBytes(for snapshot: TextDocUndoSnapshot) -> Int {
-            let structure = (snapshot.textBlocks?.count ?? 0) * MemoryLayout<TextBlock>.stride
+            let structure = snapshot.textBlocks?.reduce(0) { $0 + MemoryLayout<TextBlock>.stride + ($1.content?.estimatedBytes ?? 0) } ?? 0
             return 2_048 + structure + snapshot.attributedText.length * 32 + snapshot.collectionOffsets.count * 64
         }
 
