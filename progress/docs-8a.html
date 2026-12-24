@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Veritas · Docs design review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9ebe9;color:#232e31;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 11px;min-height:42px;border-radius:10px;font-weight:500}
+button:disabled{opacity:1;cursor:default}button:not(:disabled):hover{background:var(--wash,#dce2e0)}:focus-visible{outline:3px solid #4594ee;outline-offset:1px}svg:not(.land):not([width]), .ic{width:21px;height:21px;flex:none;vertical-align:middle}
+header,footer{display:flex;align-items:center;gap:14px;margin:auto;width:min(94%,1160px);min-height:72px}
+header strong{font-size:18px;letter-spacing:-.5px}.tag{font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:1.6px;color:#526862}
+select{max-width:44vw;border:1px solid #c8cecb;background:white;border-radius:10px;padding:9px 10px;cursor:pointer}
+.sp{flex:1}header button{background:white;border:1px solid #d1d8d5}footer{min-height:68px;font-size:14px;gap:16px;padding:12px 0}footer strong{white-space:nowrap;color:#126858}footer span{color:#475955}
+#stage{width:min(94vw,1160px);margin:auto;position:relative}
+#app{--paper:#fff;--surface:#f6f7f8;--ink:#22282e;--muted:#67727b;--line:#e3e6e9;--blue:#1465cb;--wash:#eaf3ff;--tint:#d4e8ff;--sand:#fbefde;--green:#15745e;--mint:#e4f4ed;--warning:#b14132;--shadow:0 12px 44px #1929441c,0 2px 8px #1929440c;position:relative;isolation:isolate;overflow:hidden;border-radius:21px;box-shadow:0 16px 40px #1c302813,0 1px 5px #1727251a;background:var(--paper);color:var(--ink);height:800px;width:1160px;transform-origin:top left}
+#app.dark{--paper:#1c2026;--surface:#282e36;--ink:#f1f4f8;--muted:#b1bbc5;--line:#414954;--blue:#8bc2ff;--wash:#263f60;--tint:#33517a;--sand:#483827;--green:#78d8b6;--mint:#243e37;--warning:#ffae98;--shadow:0 12px 40px #0006}
+nav,.row,.bar,.group,.item,.between,.spread,.tools,.navside{display:flex;align-items:center;gap:10px}nav{height:64px;padding:0 18px;gap:2px;border-bottom:1px solid var(--line);font-size:15px}
+nav button{color:var(--ink);white-space:nowrap}nav>svg:not(.land):not([width]){color:var(--muted);width:14px}.icbtn{width:44px;min-height:44px;padding:0}.muted,small{color:var(--muted)}.blue,#app button.active{color:var(--blue)}#app button.active{background:var(--wash)}#app .primary{background:#1265ca;color:white;padding:0 18px;font-weight:600}#app .danger{color:var(--warning)}
+h1,h2,h3,p{margin:0}h1{font-size:41px;font-weight:700;letter-spacing:-1.65px;line-height:1.18}h2{font-size:24px;letter-spacing:-.6px;line-height:1.28}h3{font-size:17px;letter-spacing:-.25px}
+p{font-size:18px;line-height:1.56}small{font-size:13px}b,strong{font-weight:620}hr{border:none;border-top:1px solid var(--line);margin:9px 0}.sep{height:24px;width:1px;background:var(--line);margin:0 6px}
+article{margin:0 auto;width:760px;position:relative;padding-top:30px}.narrow{width:618px;margin-left:74px}
+.cover{height:165px;overflow:hidden;border-radius:13px;margin-bottom:22px;position:relative}.land{width:100%;height:100%;display:block}
+.sub{margin:9px 0 19px;color:var(--muted);font-size:16px}.section{margin:18px 0 8px;position:relative}.fold{position:absolute;right:100%;top:-5px;color:var(--muted)}
+.card{border:1px solid var(--line);padding:12px 16px;border-radius:13px;display:flex;align-items:center;gap:14px;min-height:78px;text-align:left;width:100%;margin-top:18px}.thumb{width:88px;height:58px;border-radius:7px;overflow:hidden}.card small{display:block;margin-top:4px}
+.task{font-size:17px;display:flex;align-items:center;gap:10px;margin-top:14px}.check{border:1.7px solid var(--muted);border-radius:5px;width:19px;height:19px;display:inline-block;flex:none}.date{font-size:14px;color:var(--blue);background:var(--wash);border-radius:15px;min-height:31px}
+.bar,.pop,.float{background:var(--paper);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:18px;position:absolute;z-index:3}.bar{bottom:24px;left:50%;transform:translateX(-50%);padding:7px 10px;gap:3px;white-space:nowrap}.bar button{min-width:44px}.bar b{padding:0 12px}
+.pop{max-height:695px;overflow:auto;padding:16px;width:360px;right:34px;top:88px}.between,.spread{justify-content:space-between}.spread{margin:13px 0}.item{justify-content:flex-start;text-align:left;width:100%;padding:0 8px;gap:12px;min-height:45px}.item small{margin-left:auto}.item>svg{color:var(--muted)}.item.active svg{color:var(--blue)}
+.label{font-size:12px;letter-spacing:1px;font-weight:650;text-transform:uppercase;color:var(--muted);margin:15px 8px 6px}
+.seg,.field{display:flex;align-items:center;gap:4px;padding:4px;background:var(--surface);border-radius:11px}.seg button{flex:1;font-size:14px;min-height:35px;padding:0 9px;white-space:nowrap}.seg .chosen{background:var(--paper);box-shadow:0 1px 4px #17203320;font-weight:600}
+.field{padding:11px 12px;gap:10px}.field input{border:0;outline:0;min-width:0;flex:1;background:none}.grid{display:grid;gap:9px;grid-template-columns:repeat(2,1fr)}.grid button,.option{background:var(--surface);font-size:15px;min-height:44px}.option{padding:11px 14px;border-radius:11px}
+.swatches{display:flex;justify-content:space-between;gap:7px;margin:10px 3px 15px}.swatch{border-radius:50%;width:30px;height:30px;display:grid;place-items:center;border:1px solid #879aaa44}.swatch.sel{outline:2px solid var(--blue);outline-offset:2px}
+.on,.off{background:#2bb575;border-radius:20px;width:44px;padding:3px;display:flex;justify-content:flex-end}.off{background:var(--line);justify-content:flex-start}.on:before,.off:before{content:"";background:white;border-radius:50%;width:21px;height:21px;box-shadow:0 1px 4px #0002}
+.select{position:relative;background:var(--wash);padding:12px 15px;margin:5px -15px;border-radius:9px}.pick svg{width:16px;height:16px}.pick{position:absolute;left:-39px;top:15px;width:23px;height:23px;background:var(--blue);border-radius:50%;display:grid;place-items:center;color:var(--paper)}
+mark{background:var(--tint);color:inherit;position:relative}mark:before,mark:after{content:"";position:absolute;height:100%;width:2px;top:0;left:0;background:var(--blue)}mark:after{left:auto;right:0}.dot{width:10px;height:10px;position:absolute;background:var(--blue);border-radius:50%;left:-4px;top:-7px}.dot.end{top:auto;bottom:-7px;left:auto;right:-4px}
+td[data-go]{cursor:pointer}.tablebox{position:relative;margin:44px 0 18px}.sheet{width:100%;border-spacing:0;table-layout:fixed;position:relative;font-size:16px;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-bottom:none;border-right:none}
+.sheet td{position:relative;height:48px;text-align:right;padding:0 14px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sheet tr:first-child td{background:var(--mint);font-weight:620;color:var(--green)}.sheet tr:nth-child(3) td{background:var(--surface)}
+.sheet td:first-child{text-align:left;width:34%}#app:not(.compact) .sheet td:last-child{width:25%}.sheet tr:last-child td{font-weight:620}.letter,.num{position:absolute;font-size:13px;font-weight:500;color:var(--muted);text-align:center;pointer-events:none}.letter{top:-24px;left:0;width:100%}.num{top:13px;left:-32px;width:28px}.knob{position:absolute;right:-5px;top:-21px;border-radius:5px;width:9px;height:14px;background:var(--line)}
+.sheet td.picked{background:var(--wash)!important;border-left:2px solid var(--blue);border-right:2px solid var(--blue)}td.first{box-shadow:inset 0 2px var(--blue)}td.last{box-shadow:inset 0 -2px var(--blue)}td.first.last{box-shadow:inset 0 2px var(--blue), inset 0 -2px var(--blue)}
+.first:before,.last:after{content:'';width:12px;height:12px;border-radius:50%;background:var(--blue);border:2px solid var(--paper);position:absolute;z-index:1}.first:before{top:-7px;left:-8px}.last:after{bottom:-7px;right:-8px}
+.sheet .imported{font-size:13px;letter-spacing:-.5px;color:var(--warning)}.sheet td.result{outline:2px solid var(--green);outline-offset:-2px;color:var(--green);background:var(--mint)}
+.add{position:absolute;color:var(--muted);background:var(--surface);min-height:30px;width:30px;border-radius:20px;padding:0}.add svg{width:16px}.side{left:22px;top:78px;width:270px}
+.mono,code{font-family:Consolas,monospace}code{border-radius:5px;background:var(--wash);color:var(--blue);padding:2px 5px;font-size:.92em}
+.flag{padding:5px 10px;border-radius:8px;background:var(--mint);color:var(--green);font-weight:600;font-size:14px}
+#app.compact{width:518px;height:800px}#app.compact article{width:420px}#app.compact .sheet td{padding:0 6px;font-size:14px;height:42px}
+#app.compact .pop{top:auto;bottom:0;left:0;width:100%;border-radius:22px 22px 0 0;padding:14px 24px 22px}#app.compact .num{top:11px}#app.compact .tablebox{margin-top:34px}#app.compact .pop{padding-top:10px}#app.compact .pop:before{display:block;margin:0 auto 2px;content:"";height:4px;width:36px;border-radius:4px;background:var(--line)}
+@media(max-width:760px){header,footer{flex-wrap:wrap;gap:6px;padding:10px 0}header .tag,header .brand{display:none}header select{max-width:60vw;flex:1}footer strong{white-space:normal}header button{padding:0 6px;min-height:36px}}
+@media print{header button,header select{display:none}body{background:white}}
+.icbtn:disabled{color:var(--muted)}.cue{font-size:12px;color:var(--muted)}#app .bar{max-width:95%}.sheet td:first-child .num{font-variant-numeric:tabular-nums} @media(max-height:620px){footer{padding-top:5px}}
+</style></head><body>
+<header><strong class="brand">Veritas <span style="font-weight:400">/ Docs</span></strong><span class="tag">Phase 8A · Design review</span><div class="sp"></div><select id="screens" aria-label="Review screen"></select><button id="back" aria-label="Previous screen">←</button><button id="next" aria-label="Next screen">→</button><button id="theme" aria-label="Toggle dark paper">◐</button></header>
+<main id="stage"><div id="app"></div></main>
+<footer aria-live="polite"><strong id="label"></strong><span id="note"></span></footer>
+<script>
+'use strict';
+const scenes=[
+['Document','Try the table card, the + button or the brush. Use the arrows or the menu above to review every state. These are linked mockups using sample content.'],
+['Outline & subpages','Tap a destination in the outline. Opening a child page preserves the parent’s reading position and breadcrumb.'],
+['Select blocks','Swipe sideways on a block, then sweep the selection circles. The bottom bar acts on both blocks. Text selection stays independent.'],
+['Text & block style','Select words for Aa. The popover names the scope so a color change can never restyle the whole page by accident.'],
+['Page style','Use the brush or More → Page Style. Preview the cover, background, type and spacing together. Cancel restores the original.'],
+['Insert & slash','Type a command or use +. Try filtering for table, code, task or equation. Custom dimensions use rows × columns.'],
+['Table size','Choose a grid size, type /3x4 or import an XLSX sheet. This preview opens the populated example after insertion.'],
+['Table selection','Use the range badge for calculations. In this example, Formula opens the existing total in D5. Try Style, Format or More.'],
+['Formula','Start with = in an empty cell or use ƒx. Blue marks the source range and green marks D5. Tap the result to review an error.'],
+['Formula error','An invalid divisor stays visible with its source. Edit the draft to recover or cancel to keep the previous result.'],
+['Cell style','The selection stays visible. Cell, Table and Format have separate scopes. Resetting a fill never clears values.'],
+['Table style','See changes against real data. The header row and first column have separate switches. Reset appearance retains widths and cell overrides.'],
+['Number format','Preview the value in the current locale before applying. Changing precision affects display only.'],
+['Row, column & more','Select a column by its letter. Sorting moves whole rows, including the total. Review the warning or cancel.'],
+['Compact formula','With the keyboard hidden, expand the sheet for range selection. Tap the source to see the keyboard.'],
+['Task details','Tap the date beside a task. Schedule, deadline and optional reminder are independent. Notification permission stays device-local.'],
+['Linked content','An inline view of a shared Collection opens the existing editor. Replacing a view or removing the reference only changes this document.'],
+['Child page & Focus','Focus removes navigation chrome. Exit returns to the child page context. The pinned controls keep recording and undo reachable.'],
+['Document menu','Keep existing View, export, audio, search and recovery controls within reach. Reading suppresses edits and retains navigation.'],
+['Research · Analysis','Optional concepts only. Charts follow a source range, rules apply to displayed cells and scientific functions show domain help.'],
+['Research · Structure & ink','Optional concepts only. A merge protects existing content, a reference includes its source and ink stays recoverable after recognition.']
+,['Block style','Use Style with whole blocks selected to change their role, list or alignment. Text runs stay intact.'],
+['Move & fold','The drop line sits after the entire collapsed group. A destination menu offers an alternative to dragging.'],
+['Selection calculations','Copy a result without opening a formula or changing the document. From Here offers directional calculations.'],
+['Import & conflict','An unsupported spreadsheet expression keeps its source. A stale draft can be copied even when saving is disabled.'],
+['Keyboard & formula','Compact editing pins the source and total above the system keyboard. Dismiss the keyboard to expand the reference controls.'],
+['Code, equation & break','The code card retains language and copy actions. Tap an equation to edit its source. A page break remains visible in continuous mode.']
+];
+const paths={
+left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',plus:'M12 5v14M5 12h14',close:'M6 6l12 12M6 18L18 6',check:'M4 12l5 5L20 6',
+outline:'M3 5h18v14H3zM9 5v14M5 9h2m-2 3h2',search:'M17 10a7 7 0 1 0-14 0 7 7 0 0 0 14 0Zm-2 5 6 6',
+undo:'M9 5 3 11l6 6M3 11h10q8 0 8 8',redo:'M15 5l6 6-6 6m6-6h-10q-8 0-8 8',
+share:'M5 10H4v11h16V10h-1M12 15V2M7 7l5-5 5 5',style:'M5 15 16 4q4-4 5 0 0 1-1 2L10 17M5 15q-2 1-2 6 6 0 7-4l-5-2Z',
+more:'M5 12h.1M12 12h.1M19 12h.1',table:'M3 4h18v16H3ZM3 9h18M3 14h18M9 4v16m6-16v16',
+photo:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0',
+calendar:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M7 14h2m3 0h2m-7 3h2',
+link:'M9 15l6-6M11 6l2-2a5 5 0 0 1 7 7l-2 2m-5 5-2 2a5 5 0 0 1-7-7l2-2',
+task:'M20 12v8H4V4h11M8 11l4 4 9-10',doc:'M5 3h10l4 4v14H5ZM9 11h6m-6 4h6M14 3v5h5',
+move:'M2 12h20M12 2v20M9 5l3-3 3 3M5 9l-3 3 3 3M9 19l3 3 3-3M19 9l3 3-3 3',
+copy:'M8 8h12v13H8zM4 16V3h12',trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 11v6m4-6v6',
+audio:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v3',
+focus:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',code:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',list:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
+sort:'M3 6h11M3 11h8M3 16h5M18 5v15m-4-4 4 4 4-4',clock:'M21 12a9 9 0 1 0-18 0 9 9 0 0 0 18 0M12 6v6l4 2',
+layers:'M2 8l10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5',pen:'M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4',
+pin:'M3 21l7-7M6 10l8 8m-7-7 5-2 5-5 3 3-5 5-2 5',cols:'M3 4h18v16H3zM10 4v16m5-16v16',align:'M3 5h18M3 10h12M3 15h18M3 20h12'};
+const icon=k=>paths[k]?`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k==='more'?3.5:1.75}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`:'';
+const b=(label,to,k='',cls='')=>`<button class="${cls}" ${to?'data-go="'+to+'"':'disabled'}>${icon(k)}${label}</button>`;
+const ib=(k,to,t)=>`<button class="icbtn" aria-label="${t}" title="${t}" ${to?'data-go="'+to+'"':'disabled'}>${icon(k)}</button>`;
+const item=(k,t,to,end='',cls='')=>b(t+'<small>'+end+'</small>',to,k,'item '+cls);
+const seg=(list,i=0)=>'<div class="seg">'+list.map(([v,to],j)=>b(v,to,'',i===j?'chosen':'')).join('')+'</div>';
+const row=(a,c)=>`<div class="spread"><span>${a}</span>${c}</div>`, toggle=(t,on)=>row(t,`<span class="${on?'on':'off'}"></span>`);
+const title=(t,to=1)=>`<div class="between"><h3>${t}</h3>${ib('close',to,'Dismiss')}</div>`;
+const sep='<span class="sep"></span>',bar=t=>'<div class="bar">'+t+'</div>',pop=(t,pos='')=>`<div class="pop" style="${pos}">${t}</div>`;
+const done=(to=8,action='Apply')=>`<hr><div class="between">${b('Cancel',to,'','blue')}${b(action,to,'','primary')}</div>`;
+const colors=(i=2,deep=false)=>'<div class="swatches">'+(deep?['#283446','#b03e37','#b37719','#147a60','#1670ce','#7651c2','#b14383']:['#fff','#ffe2de','#ffedbe','#c7eddf','#cce3fe','#e1d7fa','#fad9ef']).map((c,j)=>`<span class="swatch ${i===j?'sel':''}" style="background:${c}"></span>`).join('')+'</div>';
+function coast(id){return `<svg viewBox="0 0 900 200" preserveAspectRatio="xMidYMid slice" class="land" role="img" aria-label="Illustration of the headland at sunset"><defs>
+<linearGradient id="sky${id}" x2="0" y2="1"><stop stop-color="#8bbabb"/><stop offset=".6" stop-color="#f9d6aa"/><stop offset="1" stop-color="#f4a076"/></linearGradient>
+<linearGradient id="sea${id}" x2="0" y2="1"><stop stop-color="#95c9bf"/><stop offset="1" stop-color="#267581"/></linearGradient></defs>
+<path fill="url(#sky${id})" d="M0 0h900v200H0z"/><circle cx="552" cy="89" r="34" fill="#fff4cd"/>
+<g fill="#fff1d5" opacity=".58"><path d="M40 46q100-19 150-7 55-3 87 7Zm335 22q80-11 129 0Zm235-38q80-16 163 0Z"/></g>
+<path d="M0 42 90 58 147 81 202 75 245 91 326 90 398 108 446 105 507 121H0" fill="#88aaa0"/>
+<path d="M900 35 820 64 738 69 660 97 628 97 576 119H900" fill="#7fa29a"/>
+<path fill="url(#sea${id})" d="M0 116h900v84H0z"/><path d="M517 117h74l-23 4 32 2-64 3 37 4-62 5 72 3-25 5 52 3-72 3 68 5-128 3 77 4-53 6 88 4-55-15 18-16-20-13Z" fill="#ffe2ae" opacity=".75"/>
+<path fill="#386b6b" d="M0 65 110 81 183 99 245 100 315 123 369 134H0Z"/>
+<path fill="#244f50" d="M900 68 807 89 753 96 704 120 674 126 649 145H900Z"/>
+<g fill="#153f45"><path d="M900 62 839 104 808 108 769 137 730 145 710 172 663 185 644 200H900Z"/><path d="M0 100 96 121 150 151 230 160 262 178 310 189 326 200H0Z"/></g>
+<g transform="translate(746 50)"><path fill="#fff5da" d="M-7 15h14l5 40h-24Z"/><path fill="#df7356" d="M-9 28H9l1 9h-20Z"/><path fill="#223c42" d="M-11 16h22v3h-22ZM-10 7 0-1 10 7Z"/><path stroke="#213940" stroke-width="2" fill="#ffd67b" d="M-6 7h12v9H-6z"/></g>
+<g fill="#133c40">${[8,32,49,72,113,140,830,854,881,899].map((x,i)=>`<path transform="translate(${x} ${x>800?118:132+i*5}) scale(${[1,.78,1.25,.64][i%4]})" d="M0 0v-72l-13 39h6l-12 26H19L7-33h6L0-72Z"/>`).join('')}</g>
+<path d="M392 159h33l-6 5h-22Z" fill="#143d48"/><path fill="#fff7df" d="M409 127v29h-15Zm3 7 10 22h-10Z"/><path stroke="#32545b" stroke-width="2" fill="none" d="M333 47q7-2 12 4 5-7 12-6m16 15q5-3 9 2 3-6 8-5m-74 9q5-2 9 2 3-6 8-4"/>
+<path stroke="#f7ebcb" opacity=".7" stroke-width="2" d="M331 150h42m87-8h40m80-10h38m-198 49h48m-112-11h26m175 17h56M245 143h56"/></svg>`}
+const app=document.getElementById('app'), stage=document.getElementById('stage'), screens=document.getElementById('screens');
+let n=1,dark=location.search.includes('dark');
+function nav(){return `<nav>${ib('outline',2,'Outline')}${ib('left',1,'Parent')}${(n===15||n===26)?'':b('Field notes',2,'','muted')+icon('right')}${b((n===15||n===26)?'Budget':'North coast',1)}${n>=7&&n<=14?icon('right')+b('Budget',8):''}<div class="sp"></div>${n!==15&&n!==26?ib('undo',null,'Undo')+ib('redo',null,'Redo')+sep+ib('search',2,'Find')+ib('style',5,'Page style')+ib('share',19,'Export'):''}${ib('more',19,'Document options')}</nav>`}
+const normalBar=()=>bar(b('Insert',6,'plus','blue')+sep+b('Aa',4)+ib('task',16,'Task')+ib('table',7,'Table')+ib('photo',6,'Media')+ib('link',17,'Link')+ib('audio',19,'Audio')+sep+ib('more',19,'More'));
+const card=(k,t,h,to,art=false)=>`<button class="card" data-go="${to}">${art?'<div class="thumb">'+coast(2)+'</div>':icon(k)}<div><h3>${t}</h3><small>${h}</small></div><span class="sp"></span>${icon('right')}</button>`;
+function documentView(){
+ const select=n===3,wide=[1,2,3,18,19].includes(n), narrow=!wide;
+ const text='Meet at the south pier before sunrise. Leave the afternoon open for the lighthouse trail.';
+ const pick='<span class="pick">'+icon('check')+'</span>';
+ let lead=`<div class="cover">${coast(1)}</div><h1>North coast</h1><div class="sub">Field notes &nbsp; / &nbsp; 14–16 June &nbsp; · &nbsp; Three days on the water</div>`;
+ const intro=`<div class="section"><span class="fold">${ib('down',23,'Folded section example')}</span><h2>Day one</h2></div>
+ <div class="${select?'select':''}" data-go="3" style="cursor:pointer">${select?pick:''}<p>${n===4?text.replace('south pier','<mark><i class="dot"></i>south pier<i class="dot end"></i></mark>'):text}</p></div>
+ <div class="${select?'select':''}">${select?pick:''}<div class="task" style="${select?'margin:0':''}"><span class="check"></span>Reserve the morning ferry ${b('12 Jun',16,'calendar','date')}</div></div>`;
+ let content=lead+intro+card('table','Trip budget','4 columns · 5 rows · $640.00',8)+card('doc','Lighthouse trail','Child page · Route, gear and weather',18,true);
+ let menu='',dock=normalBar();
+ if(narrow||n===3)content=content.slice(0,content.lastIndexOf('<button class="card"'));
+ if(n===2){
+ content='<h1>North coast</h1><div class="sub">Contents &nbsp; · &nbsp; 3 sections</div>'+intro+card('doc','Lighthouse trail','Open child page',18,true)+card('table','Trip budget','Table · 3 expenses',8)+card('layers','Field kit','Linked collection',17)+card('link','2 backlinks','Daily Notes · Field research',17);
+ menu=pop(title('Pages & Blocks')+'<div class="field">'+icon('search')+'Find in this document</div><div class="label">North coast</div>'+item('down','Day one',1,'','active')+item('doc','Lighthouse trail',18)+item('table','Trip budget',8)+item('layers','Field kit',17)+'<hr>'+item('link','Backlinks',17,'2')+item('plus','New page',6),'left:20px;top:80px;width:302px');dock='';
+ }
+ if(select)dock=bar('<b>2 selected</b>'+sep+b('Style',22,'style')+b('Group',2,'layers')+b('Move',23,'move')+ib('copy',null,'Duplicate')+ib('more',19,'More')+ib('close',1,'Cancel selection'));
+ if(n===4)menu=pop(title('Text style')+seg([['Text',4],['Block',22],['Page',5]])+'<div class="label">Selected text</div>'+seg([['<b>B</b>'],['<i>I</i>'],['<u>U</u>'],['<s>S</s>'],['&lt;/&gt;']],-1)+row('Size','<strong>− &nbsp; 17 pt &nbsp; ＋</strong>')+row('Text color','<small>Automatic</small>')+colors(0,true)+'Highlight'+colors(-1)+'<hr>'+item('link','Add link',17)+item('align','Paragraph options',22,'Body')+item('undo','Clear formatting',1)+done(1,'Done'));
+ if(n===5)menu=pop(title('Page style')+'<div style="height:83px;overflow:hidden;border-radius:9px">'+coast(3)+'</div>'+row('Cover image',b('Change',6,'','blue'))+'<hr>Paper'+colors(0)+row('Typeface','<b>System &nbsp; ›</b>')+seg([['Default'],['Serif'],['Mono']])+row('Spacing','<small>Comfortable</small>')+seg([['Tight'],['Regular'],['Relaxed']],1)+toggle('Wide page',false)+toggle('Show title',true)+done(1));
+ if(n===6){
+ content=lead+intro+'<p style="margin-top:23px" class="blue">/▏</p>';
+ menu=pop(title('Insert')+'<div class="field">'+icon('search')+'<input id="filter" aria-label="Filter insert actions" placeholder="Search or type /3x4"></div><div id="results" style="max-height:443px;overflow:auto;margin-top:9px"></div>','right:48px;top:111px;width:371px');
+ }
+ if(n===16)menu=pop(title('Task details')+'<p>Reserve the morning ferry</p><hr>'+item('calendar','Schedule',null,'10 Jun')+item('clock','Due date',null,'12 Jun')+item('audio','Remind me',null,'11 Jun · 9 am')+'<small>Local alerts are off on this device. The reminder still appears in Tasks.</small><div class="label">Priority</div>'+seg([['None'],['Low'],['Medium'],['High']],2)+toggle('Completed',false)+'<hr>'+item('doc','Convert to text',1)+done(1,'Save'));
+ if(n===17){content=`<h1>Field kit</h1><div class="sub">North coast &nbsp; / &nbsp; Packing checklist</div><div class="between"><h2>${icon('layers')} Equipment</h2>${ib('more',19,'Manage placement')}</div><div class="spread"><span class="flag">Shared · 4 records</span><small>Gallery &nbsp;⌄</small></div><div class="grid">${['Wide lens','Tripod','Waterproof bag','Field recorder'].map((v,i)=>`<div class="option"><div style="height:72px;display:grid;place-items:center;background:var(--${['sand','mint','wash','tint'][i]});border-radius:8px">${icon(['photo','focus','layers','audio'][i])}</div><div class="between" style="margin-top:10px"><b>${v}</b><small>${i<2?'Packed':'To pack'}</small></div></div>`).join('')}</div>${card('pen','Route sketch','Whiteboard · Open drawing',18)}`;
+ menu=pop(title('Linked Collection')+item('layers','Open shared records',null)+item('table','Change Collection or view',null)+item('move','Move to cursor',null)+row('Preview','<b>Standard &nbsp; ›</b>')+'<hr><small>Edits to records appear in every note that links here. Removing this preview keeps the original.</small>'+item('trash','Remove from note',null,'','danger')+'<hr>'+item('link','Show block backlinks',2,'2'));
+ }
+ if(n===18)return `<article style="padding-top:88px;width:720px"><h1>Lighthouse trail</h1><div class="sub">North coast &nbsp; / &nbsp; Day one</div><div class="cover" style="height:222px">${coast(7)}</div><p>Beyond the harbour, a narrow trail follows the ridge. The light sweeps across the bay twice before we hear the ferry below.</p><div class="section"><h2>At the headland</h2></div><p>Record a minute of the wind against the railings. <span class="blue">▏</span></p></article>${bar(b('Exit Focus',2,'focus')+sep+ib('undo',null,'Undo')+ib('redo',null,'Redo')+sep+'<span class="danger">● &nbsp; 00:32</span>'+b('Stop',1))}`;
+ if(n===19)menu=pop(title('Document')+seg([['Pageless',1],['Pages'],['Reading']])+row('Zoom','<b>− &nbsp; 100% &nbsp; ＋</b>')+item('style','Page style',5)+item('focus','Focus mode',18,'⌃⌘J')+item('outline','Pages & Blocks',2,'⌃⌘B')+item('search','Find and replace',2)+item('link','Block backlinks',17,'⌃⌘K')+item('calendar','Daily Notes',16,'⌃⌘D')+item('audio','Recordings & sync',null)+'<hr>'+item('share','Export a copy',null,'PDF · RTF · MD')+item('layers','Manage Collections',17)+item('more','Settings',null));
+ return nav()+`<article class="${narrow?'narrow':''}" style="${n===2?'width:710px;margin-left:377px':''}">${content}</article>`+menu+dock;
+}
+const commands=[['table','Table',7],['layers','Collection',17],['task','Task',16],['doc','Nested page',2],['style','Style',4],['code','Code snippet',27],['pen','Equation',27],['photo','Image'],['pen','Whiteboard'],['copy','Content template'],['calendar','Daily Note',16],['align','Monospaced text'],['list','Bulleted list'],['doc','Page break',27],['link','Block link',17],['audio','Audio recording'],['table','Calculator'],['layers','Kanban',17],['layers','Gallery',17]];
+function filterCommands(v){let q=v.toLowerCase().replace(/^\//,'').trim();q=({math:'equation',page:'nested',snippet:'code',break:'page break',template:'content template'})[q]||q;document.getElementById('results').innerHTML=/^[1-9]x[1-9]$/.test(q)?item('table','Table · '+q,7):commands.filter(c=>c[1].toLowerCase().includes(q)).map(([k,t,to])=>item(k,t,to,'/'+({'Equation':'math','Content template':'template','Nested page':'page','Page break':'break'}[t]||t.toLowerCase().split(' ')[0]))).join('')||'<p>No matching block</p>'}
+const data=[['Expense','Qty','Rate','Amount'],['Ferry tickets','4','$35.00','$140.00'],['Cabin nights','2','$180.00','$360.00'],['Kayak hire','4','$35.00','$140.00'],['Total','','','$640.00']];
+function sheet(formula=false){
+ const compact=n===15,selected=![7,12].includes(n);
+ return `<div class="tablebox"><table class="sheet" aria-label="Trip budget">${data.map((r,i)=>'<tr>'+r.map((value,j)=>{
+ const hit=n!==25&&selected&&j===3&&i>0&&(i<4||n===14);
+ let amount=i===4&&j===3;
+ return `<td ${n===8||n===7||n===12?'data-go="'+(amount?9:8)+'"':''} class="${hit?'picked '+(i===1?'first ':'')+(i===(n===14?4:3)?'last':''):amount&&formula?'result':''}">${!i?'<span class="letter">'+('ABCD'[j])+'</span>'+(j<3?'<span class="knob"></span>':''):''}${!j?'<span class="num">'+(i+1)+'</span>':''}${amount&&n===10?'<span class="danger">#DIV/0!</span>':value}</td>`}).join('')+'</tr>').join('')}</table>${compact||formula?'':'<button class="add" aria-label="Column actions" data-go="14" style="top:43%;right:-36px">'+icon('plus')+'</button><button class="add" aria-label="Row actions" data-go="14" style="bottom:-34px;left:48%">'+icon('plus')+'</button>'} </div>`;
+}
+const tableBar=()=>bar(b('D2:D4',24,'table','active')+b('ƒx &nbsp; Formula · D5',9)+b('Style',11,'style')+b('123 &nbsp; Format',13)+b('More',14,'more')+sep+ib('close',1,'Deselect'));
+function formulaEditor(compact){
+ const err=n===10;
+ return title('Formula',8)+`<div class="field mono" data-go="${compact?26:15}" style="cursor:pointer;font-size:19px;gap:4px"><b class="flag" style="margin-right:6px">D5</b>=SUM(<code>D2:D4</code>)${err?'/0':''}<span class="blue">▏</span></div>`+
+ (err?`<div class="option danger" style="margin:12px 0"><b>#DIV/0!</b><div>Dividing by zero. Change the divisor or remove <strong>/0</strong>.</div></div>${b('Remove /0',9,'undo','active')}`:`<button class="between" style="width:100%;margin:9px 0;background:var(--mint);color:var(--green)" data-go="10">Preview <b>$640.00</b></button>`)+
+ seg([['Scroll'],['Select range']],1)+
+ (compact?'':`<div class="label">References</div>${item('table','D2:D4',15,'3 amounts')}<small>Tap a cell or drag across a range. Use Start and End to pick without dragging.</small><div class="label">Function help</div>${item('code','SUM',null,'range, …','active')}${item('code','AVERAGE',null,'range, …')}${item('code','ROUND',null,'number, digits')}`)+
+ done(8,'Done')
+}
+function tableView(){
+ const compact=n===15, formula=[9,10,15].includes(n), slim=n!==8&&!compact, size=n===7;
+ let menu='',dock=tableBar();
+ const tabs=seg([['Cell',11],['Table',12],['Format',13]],n-11);
+ if(size){
+ menu=pop(title('Insert table')+`<div class="between"><b>3 rows × 4 columns</b><code>/3x4</code></div><div style="display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin:18px 0">${Array.from({length:81},(_,i)=>`<div style="background:var(--${i<27&&i%9<4?'tint':'surface'});border:1px solid var(--line);height:25px;border-radius:4px"></div>`).join('')}</div>`+row('Rows','<b>− &nbsp; 3 &nbsp; ＋</b>')+row('Columns','<b>− &nbsp; 4 &nbsp; ＋</b>')+item('table','Import spreadsheet',25,'XLSX')+done(8,'Insert'),'right:148px;top:118px');
+ return nav()+'<article class="narrow" style="width:495px"><h1>Trip budget</h1><div class="sub">North coast &nbsp; / &nbsp; Day one</div><p>Split shared expenses across four people.</p><p style="margin-top:30px"><code>/3x4</code></p></article>'+menu+normalBar();
+ }
+ if(formula){menu=pop(formulaEditor(compact));dock=compact?'':bar(b('Start range',null,'table')+b('End range',null)+sep+b('D2:D4',null,'','active')+ib('close',8,'Exit reference picker'))}
+ if(n===11)menu=pop(title('Style · D2:D4',8)+tabs+'<div class="label">Text</div>'+seg([['<b>B</b>'],['<i>I</i>'],['<u>U</u>'],['<s>S</s>']],-1)+row('Alignment',seg([['Left'],['Center'],['Right']],2))+'Text color'+colors(0,true)+'Fill'+colors(0)+item('style','Custom color',null,'＋')+'<hr>'+item('undo','Clear cell formatting',null)+done());
+ if(n===12)menu=pop(title('Table style',8)+tabs+toggle('Header row',true)+toggle('Header column',false)+'Header tint'+colors(3)+toggle('Alternating rows',true)+row('Band color','<span class="swatch" style="background:var(--surface)"></span>')+'<hr>'+row('Grid color','<span class="swatch" style="background:var(--line)"></span>')+row('Line weight','<b>− &nbsp; 1 pt &nbsp; ＋</b>')+item('cols','Column widths',14,'Custom')+item('undo','Reset appearance',null)+done());
+ if(n===13)menu=pop(title('Number format · D2:D4',8)+tabs+'<div class="label">Preview · D2</div><div class="option"><h2>$140.00</h2><small>Raw value &nbsp; 140</small></div><div class="label">Display as</div><div class="grid">'+b('Automatic')+b('Number')+b('Currency',13,'check','active')+b('Percent')+'</div>'+item('search','Currency',null,'USD · $')+row('Decimal places','<b>− &nbsp; 2 &nbsp; ＋</b>')+toggle('Group thousands',true)+'<small>Values and formula sources stay unchanged.</small>'+done());
+ if(n===14){menu=pop(title('Column D',8)+item('plus','Insert column',null,'Left / Right')+item('move','Move column',null,'Left / Right')+item('cols','Reset width',null)+item('sort','Sort rows by amount',null,'↑ / ↓')+toggle('Keep first row fixed',true)+'<small>Includes the total in row 5. Review before sorting.</small><hr>'+item('copy','Copy',null,'Values / Formulas')+item('table','Paste cells',null)+item('layers','Convert to Collection',17)+item('move','Placement',null,'Anchored')+item('undo','Clear contents',null)+item('trash','Delete column',null,'','danger'));dock=bar(b('Column D',14,'cols','active')+b('Style',12,'style')+b('Format',13)+ib('close',8,'Return to range'))}
+ let sub=compact?'':`<div class="sub">North coast &nbsp; / &nbsp; Shared expenses &nbsp; · &nbsp; USD</div>`;
+ return nav()+`<article class="${slim?'narrow':''}" style="${compact?'padding-top:16px':''}">${compact?'<h2>Trip budget</h2>':'<h1>Trip budget</h1>'}${sub}${sheet(formula)}${compact?'':`<div class="spread" style="margin-top:46px">${n===12?'<small>Preview · Entire table</small>':n===14?'<small>4 body cells · Header fixed</small>':'<span class="flag">D2:D4 &nbsp; · &nbsp; 3 cells</span><small>Sum &nbsp;<b>$640</b> &nbsp; · &nbsp; Average &nbsp;<b>$213.33</b></small>'}</div>${n===8?'<hr><div class="section"><h2>Split four ways</h2></div><p>Set aside <b>$160 per person</b> for the cabin, ferry and kayaks.</p>':formula?'<p style="color:var(--muted)">D5 &nbsp; · &nbsp; Total cost of the trip</p>':''}`}</article>`+menu+dock
+}
+function research(){
+ const chart=`<div class="option"><div class="between"><b>Expenses by item</b><small>D2:D4 · USD</small></div>${['Ferry','Cabin','Kayaks'].map((v,i)=>row(v,`<div style="width:72%;display:flex;align-items:center;gap:12px"><div style="height:23px;border-radius:4px;background:var(--green);width:${i===1?73:28.39}%"></div><b>${i===1?360:140}</b></div>`)).join('')}</div>`;
+ const sample=(t,d,h)=>`<section style="padding:20px;border:1px solid var(--line);border-radius:16px"><h3 style="margin-bottom:13px">${t}</h3>${d}<div style="margin-top:13px;color:var(--muted)">${h}</div></section>`;
+ let parts=n===20?
+ sample('Chart · Linked range',chart,'Insert below the source table. Always include a readable data summary.')+
+ sample('Conditional formatting',seg([['Amount'],['Greater than'],['$200']])+'<br><div class="option" style="background:var(--sand)"><b>△ &nbsp; Cabin nights</b><strong style="float:right">$360.00</strong></div>'+row('1 of 3 matches','<b class="blue">Edit rules</b>'),'First matching rule wins. Keep the original fill underneath and show a symbol.')+
+ sample('Scientific functions','<div class="field mono">=ROUND(SQRT(2), 3)</div>'+row('Preview','<span class="flag">1.414</span>')+'<small>SQRT(number) &nbsp; · &nbsp; number ≥ 0</small>','Show domains, units and argument hints. Flag invalid inputs at the source.')+
+ sample('Function picker',item('code','SIN',null,'angle in radians','active')+item('code','RADIANS',null,'degrees')+item('code','LOG',null,'number, base'),'Angle conversions are explicit. Keep the calculator separate.') :
+ sample('Merge cells · B2:C2','<div class="grid"><div class="option">4</div><div class="option">$35.00</div></div><div class="option danger" style="margin-top:10px">Two values. Move one before merging.</div>','Protect every value, reference and cell identity. Allow unmerge without reconstructing data.')+
+ sample('Cross-table reference','<div class="field mono">=<code>Budget › D5</code> / 4</div>'+row('Share per person','<span class="flag">$160.00</span>')+'<small>North coast &nbsp; / &nbsp; Budget</small>','Start within this document. Broken links show #REF! and a repair action.')+
+ sample('Handwriting · D3','<div class="option"><svg width="100%" height="76" viewBox="0 0 240 76" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="4"><path d="M53 21Q98 -5 71 30Q58 42 66 37C109 14 80 76 48 59M132 13C92 31 93 77 119 57C145 34 111 27 103 44M168 13C142 17 137 76 162 60C183 49 184 2 162 14"/></svg></div>','Write in an expanded cell pad. Preserve pressure, erasure and undo. Keep the source mark.')+
+ sample('Confirm recognition','<div class="option"><small>Recognized number</small><h2>360</h2></div>'+row('Keep original ink','<span class="on"></span>')+seg([['Ink only'],['Use 360']],1),'The calculation changes only after explicit acceptance. An unrecognized value stays blank.');
+ return `<nav>${ib('left',8,'Back to table')}<b>Table concepts</b><span class="sp"></span><span class="flag">Research only</span></nav><article style="width:968px"><h1>${n===20?'Analysis & calculations':'Structure & handwriting'}</h1><div class="sub">Proposed extensions &nbsp; / &nbsp; Separate review required</div><div class="grid" style="gap:18px">${parts}</div></article>`
+}
+function details(){
+ const block=n===22||n===23,calc=n===24,compact=n===26,extra=n===27;
+ const mini=compact||block;
+ let content=block?`<h1>North coast</h1><div class="sub">Field notes &nbsp; / &nbsp; 14–16 June</div><div class="section"><h2>${icon('down')} Day one</h2></div>
+ <div class="select"><span class="pick">${icon('check')}</span><p>Meet at the south pier before sunrise.</p></div><div class="select"><span class="pick">${icon('check')}</span><p>Reserve the morning ferry</p></div>
+ <div class="section" style="margin-top:36px"><h2>${icon('right')} Day two &nbsp; <small>6 blocks folded</small></h2></div>${n===23?'<div style="margin:26px 0;border-top:3px solid var(--blue)"></div><div class="option" style="transform:rotate(-2deg);box-shadow:var(--shadow);background:var(--paper)">'+icon('move')+' &nbsp; Move 2 blocks here</div>':''}
+ ${card('doc','Lighthouse trail','Child page · 3 blocks',18,true)}`:
+ extra?`<h1>Tide log</h1><div class="sub">North coast &nbsp; / &nbsp; Field measurements</div><h2>Sampling window</h2><div class="option" style="margin:18px 0 24px"><div class="between"><b>${icon('code')} &nbsp; Python</b>${ib('copy',null,'Copy code')}</div><p class="mono"><span class="blue">for</span> hour <span class="blue">in</span> range(6, 10):<br>&nbsp;&nbsp;&nbsp;&nbsp;log_tide(hour)</p></div><div class="option"><div class="between"><b>Equation</b>${ib('pen',null,'Edit source')}</div><div style="font:italic 28px Georgia;text-align:center;padding:12px">v = d / t</div></div><div class="spread"><hr style="flex:1"><small>Page break</small><hr style="flex:1"></div>${card('pen','Route sketch','Open whiteboard · Return to text',18)}`:
+ `${compact?'<h2>Trip budget</h2>':'<h1>Trip budget</h1>'}${sheet(!calc)}`;
+ let panel='',dock='';
+ if(n===22)panel=title('Block style · 2 selected',3)+seg([['Text',4],['Block',22],['Page',5]],1)+'<div class="label">Turn into</div>'+item('align','Body',null,'Default','active')+seg([['H1'],['H2'],['H3'],['H4']],-1)+item('code','Monospaced',null)+item('task','Checklist',16)+item('list','Bulleted list',null)+item('list','Numbered list',null)+item('down','Collapsible section',23)+item('doc','Child page',2)+'<hr>'+row('Alignment',seg([['Left'],['Center'],['Right']]))+done(3);
+ if(n===23)panel=title('Move 2 blocks',3)+'<small>After Day two in North coast</small>'+item('move','Place here',1,'','active')+item('doc','Into Lighthouse trail',18)+item('layers','Choose page',2)+'<hr>'+item('doc','Another document',null,'Proposed')+item('calendar','Daily Note',null,'Proposed')+'<hr><small>Move the group and its attached items together. Cancel to keep the current order.</small>'+done(3,'Move');
+ if(calc){panel=title('Selection · 3 cells',8)+seg([['Selection',24],['From here · 1 cell']],0)+['Sum|$640.00','Average|$213.33','Minimum|$140.00','Maximum|$360.00','Count|3'].map(t=>item('copy',t.split('|')[0],null,t.split('|')[1])).join('')+'<small>Copy a snapshot. Formulas stay unchanged.</small><hr>'+item('plus','Add or remove cells',null)+item('table','Row and column actions',14)+item('move','Select entire table',null)+item('layers','Placement & wrapping',null,'Anchored')+item('trash','Clear contents',null,'','danger');dock=bar(b('Selection',24,'table','active')+b('Formula',9)+b('Style',11)+b('More',14,'more'))}
+ if(n===25){content=content.replace('$640.00','<span class="imported">#UNSUPPORTED!</span>');panel=title('Imported formula · D5',8)+'<div class="field mono">=Other!D5</div><div class="label">Original workbook</div>'+row('Sheet / cell','<b>Trips / D5</b>')+row('Last cached value','<b>$640.00</b>')+'<small>Other refers to a different sheet. The cached amount cannot be used for calculations.</small><hr><div class="option danger"><b>This table changed.</b><br>Copy your draft and reopen the cell. Saving is unavailable.</div>'+item('copy','Copy draft',null)+item('undo','Cancel and reopen',9)+'<hr><small>Replacing an imported formula also replaces its original cache.</small>'}
+ if(compact){
+ panel='<div class="between">'+b('Cancel',8,'','blue')+'<b>D5 &nbsp; · &nbsp; $640.00</b>'+b('Done',8,'','blue')+'</div><div class="field mono">=SUM(<code>D2:D4</code>)▏</div>';
+ dock='<div style="position:absolute;bottom:0;width:100%;background:var(--surface);padding:7px">'+['1 2 3 4 5 6 7 8 9 0','Q W E R T Y U I O P','A S D F G H J K L','⇧ Z X C V B N M ⌫','123 space return'].map(r=>'<div class="seg">'+r.split(' ').map(k=>'<button disabled class="chosen" style="min-height:32px">'+k+'</button>').join('')+'</div>').join('')+'</div>';
+ }
+ if(extra)panel=title('Edit equation',1)+'<div class="field mono">v = d / t</div><div class="label">Preview</div><div class="option" style="font:italic 27px Georgia;text-align:center">v = d / t</div><hr><small>Unsupported notation stays readable as source. Export a PDF for rendered math.</small>'+item('copy','Copy source',null)+item('trash','Remove equation',null,'','danger')+done(1,'Done');
+ return nav()+`<article class="${compact?'':'narrow'}" style="${compact?'padding-top:12px':''}">${content}</article>`+pop(panel,compact?'bottom:214px':'')+dock
+}
+function fit(){
+ let w=(n===15||n===26)?518:1160;
+ let scale=Math.min(1,window.innerWidth*.94/w,Math.max(0.64,(window.innerHeight-152)/800));
+ stage.style.width=w*scale+'px';stage.style.height=800*scale+'px';
+ app.style.transform='scale('+scale+')';
+}
+function show(v){
+ n=Number(v);if(!scenes[n-1])n=1;
+ screens.value=n;
+ app.className=((n===15||n===26)?'compact ':'')+(dark?'dark':'');
+ app.innerHTML=n>=22?details():n>=20?research():n>=7&&n<=15?tableView():documentView();
+ document.getElementById('label').textContent=String(n).padStart(2,'0')+' / '+scenes.length+'   ·   '+scenes[n-1][0];
+ document.getElementById('note').textContent=scenes[n-1][1];
+ if(n===6){filterCommands('');let f=document.getElementById('filter');f.oninput=()=>filterCommands(f.value)}
+ if((n>=9&&n<=14)||n===24){
+  const dock=app.querySelector('.bar');
+  dock.style.left='33%';
+  if(dock.offsetWidth>700) dock.style.fontSize='14px';
+ }
+ fit()
+}
+screens.innerHTML=scenes.map((s,i)=>`<option value="${i+1}">${String(i+1).padStart(2,'0')}  ·  ${s[0]}</option>`).join('');
+const go=v=>{let idx=(Number(v)+scenes.length-1)%scenes.length+1;location.hash=idx;show(idx)};
+screens.onchange=()=>go(screens.value);
+document.getElementById('back').onclick=()=>go(n-1);
+document.getElementById('next').onclick=()=>go(n+1);
+document.getElementById('theme').onclick=()=>{dark=!dark;app.classList.toggle('dark',dark)};
+app.addEventListener('click',e=>{let hit=e.target.closest('[data-go]');if(hit)go(hit.dataset.go)});
+window.onkeydown=e=>{if(e.key==='Escape')go(n>=9&&n<=15?8:1);else if(!['INPUT','SELECT'].includes(e.target.tagName)){if(e.key==='ArrowRight')go(n+1);if(e.key==='ArrowLeft')go(n-1);if(e.key==='/'){e.preventDefault();go(6);document.getElementById('filter').focus()}}};
+window.onresize=fit;
+window.onhashchange=()=>{if(n!==Number(location.hash.slice(1)))show(location.hash.slice(1))};
+show(location.hash.slice(1));
+</script></body></html>

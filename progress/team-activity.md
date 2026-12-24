@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 8A on codex/craft-tables is design work only. Review the [mockups](docs-8a.html) before starting 8B. No application, package, test or build changes.
+
 Phase 7E.4 Performance and regression review — Work on codex/craft-tables. ST-01 through ST-07 cover this milestone. Implementation through e0635a8 passed the [cumulative job](handover.md). Stop after 7E. Keep device acceptance open.
 
 Phase 7E.3 Keyboard, accessibility and pane history — Work on codex/craft-tables. KA-01 through KA-07 cover this milestone. Selector compilation in the keyboard tests was corrected in 7E.4.

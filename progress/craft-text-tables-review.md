@@ -1,5 +1,9 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 8A Docs interface proposal
+
+See the [design and evidence](docs-8a.md), [mockups](docs-8a.html) and [six extension studies](docs-8a-research.md). The original visual constraint is superseded for Docs design only. Historical implementation notes below remain the shipping baseline for this branch.
+
 ## Phase 7E.4 Performance and regression review
 
 Large notes now reuse the byte estimate of each immutable text undo snapshot. Trimming finishes before history is exported. The editor looks up anchored objects by ID and applies changed positions together, rejecting retired layouts. Task and outline scans avoid copying irrelevant lines. Source export appends styled spans in document order.

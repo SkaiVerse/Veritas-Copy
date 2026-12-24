@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 8A evidence gap — The [Docs review](docs-8a.md) combines published Craft guidance and package metadata. Native Craft visuals, actual iPad gestures, keyboard avoidance, VoiceOver, pane behavior and rendering remain unverified. Mockups do not close any device cases.
+
 KA-01, KA-02 — [Job 250](https://app.circleci.com/workflow/298613ed-c657-4e32-933d-121d10d232f8/job/f71573c2-6635-4740-830d-34edd8af8b80) on 14019c8 passed package and focused suites. Hosted tests did not run because UIKeyCommand.action is optional. TextKeyboardHistoryTests lines 18, 27 and 41 now require a selector with XCTUnwrap before dispatch. The [cumulative 7E build](handover.md) passed all four keyboard and history tests with the original assertions. Check real keyboards and assistive input on iPad.
 
 Phase 7E.4 Performance and regression review — Profile actual iPad memory, open, edit, scrolling, search and export time. Test real keyboard and Pencil input, VoiceOver, both pane roles, both orientations, light and dark paper and provider restore.

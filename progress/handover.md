@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8A design review over e137b6600b0161759c839f85ea6590e49a1b782b | PF-13, TB-07, TB-17, BL-07, KA-01
+
+Review the [Docs specification](docs-8a.md), [27 linked screens](docs-8a.html) and [optional extension research](docs-8a-research.md). No editor, build, data, asset or catalogue behavior changed. Scope is Text Notes only. No 8B implementation. The baseline remains the Phase 7E build below. The earlier restriction on changing appearance is superseded for this design review. Consult the specification for parity, input precedence, rollback and dependencies before implementing.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9, design only | PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, local Markdown target validation | Passed | Seven tests. 396 inventory entries unchanged. Local paths resolved. All 11 cited reference URLs were consulted. |
+| Windows Node 26.13.1 and Edge, offline review | TB-07, TB-17, BL-07, KA-01 design coverage only | `node -` with the inline script and a minimal document stub. Render each local HTML fragment with Edge `--headless=new --disable-gpu --hide-scrollbars --window-size=1280,970 --screenshot=<preview.png>` or smaller preview dimensions | Passed | 27 views generated per theme, navigation targets, nine slash filters and wraparound checked. Inspected preview images, corrected oversized breadcrumb icons and checked compact and dark examples. Controls illustrate the proposal. No Swift or iPad execution. |
+| Craft and Veritas on hardware | Referenced groups in the specification | Compare live iPad table, style, keyboard, selection and pane flows | Unverified | Used official guidance and static package resources only. No runtime or pixel parity claim. All existing hardware gaps stay open. |
+
+Wait for design review before starting 8B. Roll back this documentation commit independently. Preserve the 6E.2 checkpoint and the existing 7E history.
+
 ### codex/craft-tables Phase 7E verification | IT-01 through IT-06, KA-01 through KA-07, ST-01 through ST-07
 
 All planned 7E implementation is complete through `e0635a89662da1735c7eca0e709f8fcbc6d31182`. Stop at 7E. This entry records verification only. The [regression review](../Regression/README.md#regression-review-for-phase-7e) covers every [catalogue group](regression-tests.md) and separates automated evidence from physical acceptance. See the [feature guide](craft-text-tables-review.md) for the shortcuts and task date filter.

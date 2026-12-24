@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 8A updates the earlier visual constraint for Text Notes only. A complete Docs redesign is permitted for review. Keep the app, canvas editors, Library, persistence and shared commands unchanged during design. The [proposed interactions](docs-8a.md) and six possible extensions await review.
+
 Phase 7E.4 Performance and regression review — Keep TextKit as the layout authority. Ignore nonfinite and sub-threshold changes. Preserve the 250-step and 128 MiB limits and the newest snapshot. Test structure, navigation, queue bounds, source order, CRLF, formatting and anchors under load. The full catalogue review is in the regression guide.
 
 Phase 7E.3 Keyboard, accessibility and pane history — Route shortcuts through the receiving UITextView. Give the toolbar and block controls accessible labels. Explain break and content cards even when their title is empty. New edits clear text and document redo together. Check note ownership before a deferred table history append. Keep the first-keystroke table snapshot and chronological hardware undo.
