@@ -207,8 +207,12 @@ public struct TextDocumentEditorView: View {
     @State private var taskTarget: TextBlockSnapshot?
     @State private var templateTarget: TextBlockSnapshot?
     @Binding private var blockJump: TextBlockJump?
+    private let onOrganizeBlocks: () -> Void
     private let openBlock: ((TextBlockAddress) -> Void)?
     @State private var blockBrowser: TextBlockSnapshot?
+    @State private var blockSession: DocsBlockSession?
+    @State private var foldedBlocks: Set<UUID> = []
+    @State private var bodyFocused = false
     @State private var blockScrollY: CGFloat = 0
     @State private var blockScrollToken = UUID()
     public var onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil
@@ -440,6 +444,7 @@ public struct TextDocumentEditorView: View {
         openDaily: ((VeritasDocument, Bool) throws -> Void)? = nil,
         textSummaries: [NoteCardSummary] = [],
         blockJump: Binding<TextBlockJump?> = .constant(nil),
+        onOrganizeBlocks: @escaping () -> Void = {},
         openBlock: ((TextBlockAddress) -> Void)? = nil,
         onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil,
         onSendLinkedExcerptToOtherPane: ((VeritasEditorClipboard.LinkedExcerptPayload) -> Void)? = nil
@@ -472,6 +477,7 @@ public struct TextDocumentEditorView: View {
         self.openDaily = openDaily
         self.textSummaries = textSummaries
         self._blockJump = blockJump
+        self.onOrganizeBlocks = onOrganizeBlocks
         self.openBlock = openBlock
         self.onOpenDeepLink = onOpenDeepLink
         self.onSendLinkedExcerptToOtherPane = onSendLinkedExcerptToOtherPane
@@ -500,14 +506,13 @@ public struct TextDocumentEditorView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                if writingFocus {
-                    focusBar
-                } else {
-                    if classicToolbars { topChromeBar.zIndex(42) }
+                if blockSession == nil {
+                    if writingFocus { focusBar }
+                    else if classicToolbars { topChromeBar.zIndex(42) }
                     else { docsHeader.zIndex(42) }
                 }
 
-                if showSearchBar && !writingFocus {
+                if blockSession == nil && showSearchBar && !writingFocus {
                     inNoteSearchStrip
                 }
 
@@ -515,7 +520,7 @@ public struct TextDocumentEditorView: View {
                     audioSyncBanner
                 }
 
-                if classicToolbars && !docViewMode.isReadOnly && !writingFocus {
+                if blockSession == nil && classicToolbars && !docViewMode.isReadOnly && !writingFocus {
                     formattingToolbarStrip
                 }
 
@@ -647,15 +652,18 @@ public struct TextDocumentEditorView: View {
                         }
                     }
                 }
-                if !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
+                .disabled(blockSession != nil)
+                .accessibilityHidden(blockSession != nil)
+                .overlay { blockOrganizer }
+                if blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
                     selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
                     docsContextBar
                 }
             }
-            .padding(.bottom, classicToolbars ? 0 : docsKeyboardInset)
+            .padding(.bottom, classicToolbars && blockSession == nil ? 0 : docsKeyboardInset)
             .background { DocsKeyboardGuide(inset: $docsKeyboardInset).allowsHitTesting(false) }
 
-            if showCalculator && !writingFocus {
+            if blockSession == nil && showCalculator && !writingFocus {
                 FloatingCalculatorView(
                     isPresented: $showCalculator,
                     palette: palette,
@@ -667,12 +675,12 @@ public struct TextDocumentEditorView: View {
                 .zIndex(65)
             }
 
-            if let linkURL = activeTappedLinkURL {
+            if blockSession == nil, let linkURL = activeTappedLinkURL {
                 tappedLinkBanner(linkURL)
                     .zIndex(66)
             }
 
-            if docViewMode == .reading {
+            if docViewMode == .reading && blockSession == nil {
                 VStack {
                     Spacer()
                     Button {
@@ -893,6 +901,15 @@ public struct TextDocumentEditorView: View {
                 ocrIndexer.indexEntireDocument(document)
             }
         }
+        .onChange(of: document.id) { _, _ in
+            blockSession = nil
+            foldedBlocks.removeAll()
+        }
+        .onChange(of: blockJump?.id) { _, token in
+            if token != nil, blockJump?.address.noteID == document.id { blockSession = nil }
+        }
+        .onChange(of: externalDocumentUndoNonce) { _, _ in blockSession = nil }
+        .onChange(of: docViewMode) { _, _ in blockSession = nil }
         .onChange(of: document.textBlocks) { _, _ in TextTaskAlerts.shared.changed(document) }
         .onChange(of: document.richBodyPlainText) { _, _ in TextTaskAlerts.shared.changed(document) }
         .onChange(of: document.isContentTemplate) { _, _ in TextTaskAlerts.shared.changed(document) }
@@ -1096,6 +1113,9 @@ public struct TextDocumentEditorView: View {
                 threeFingerRedoEnabled: settings.threeFingerTapRedoEnabled,
                 isSlashMenuOpen: slashMenuState != nil,
                 writingFocus: writingFocus,
+                allowBlockSwipe: canSelectBlock && !classicToolbars && !docViewMode.isReadOnly,
+                bodyFocused: $bodyFocused,
+                selectBlock: { offset in organizeBlocks(at: offset) },
                 onShortcut: handleShortcut,
                 hasOppositeSplitPane: onSendLinkedExcerptToOtherPane != nil,
                 onTextUndoPushed: {
@@ -1163,6 +1183,20 @@ public struct TextDocumentEditorView: View {
                 }
             )
             .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
+
+            if bodyFocused && !classicToolbars && canSelectBlock && !docViewMode.isReadOnly &&
+                selectedTextForLink.isEmpty && documentAreaWidth - effectiveColumnWidth * resolvedZoom >= 96 {
+                Button { organizeBlocks() } label: {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 17 / resolvedZoom, weight: .semibold))
+                        .foregroundStyle(paperSecondaryText)
+                        .frame(width: 44 / resolvedZoom, height: 44 / resolvedZoom)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Select Block")
+                .position(x: -24 / resolvedZoom, y: max(10, activeCursorY - 10))
+            }
 
             // Word / Notion-style movable & text-wrapping Photos
             ForEach(document.images, id: \.id) { imgObj in
@@ -1408,6 +1442,7 @@ public struct TextDocumentEditorView: View {
               slashMenuState == nil else { return }
         switch item {
         case .blocks: presentBlocks()
+        case .organize: organizeBlocks()
         case .task: presentBlocks(task: true)
         case .focus: focusRequested.toggle()
         case .dates:
@@ -1419,6 +1454,53 @@ public struct TextDocumentEditorView: View {
             guard openBlock != nil else { return }
             textFlushBox.flush?()
             showBlockBacklinks = true
+        }
+    }
+
+    private var canSelectBlock: Bool {
+        blockSession == nil && !writingFocus && !isTitleFocused && slashMenuState == nil &&
+            selectedTableID == nil && selectedImageID == nil && editingTableCell == nil &&
+            !isTextDocRangeDragActive && !tableTransformActive && dragBaseRectByID.isEmpty &&
+            anchorResolutionRequests.isEmpty && resolvedAnchorIndices.isEmpty
+    }
+
+    private func organizeBlocks(at offset: Int? = nil) {
+        guard canSelectBlock, document.id == textDocSessionID, blockJump?.address.noteID != document.id,
+              textFlushBox.endBodyEditing?() == true else {
+            showToast("Finish editing before selecting a block")
+            return
+        }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
+        onOrganizeBlocks()
+        blockSession = DocsBlockSession(snapshot, note: document, revision: externalDocumentUndoNonce, offset: offset)
+    }
+
+    private func validateOrganizer(_ session: DocsBlockSession) throws {
+        guard blockSession?.id == session.id, blockJump?.address.noteID != document.id,
+              session.accepts(document, revision: externalDocumentUndoNonce) else { throw TextBlockError.stale }
+    }
+
+    @ViewBuilder private var blockOrganizer: some View {
+        if let session = blockSession {
+            DocsBlockOrganizer(session: session, title: document.title, readOnly: docViewMode.isReadOnly,
+                               canCopy: !docViewMode.isReadOnly || document.textBlocks == session.snapshot.index.blocks,
+                               folded: $foldedBlocks, close: { blockSession = nil }, jump: { id in
+                try validateOrganizer(session)
+                try checkSnapshot(session.snapshot)
+                blockSession = nil
+                blockJump = TextBlockJump(address: .init(noteID: session.snapshot.noteID, blockID: id))
+            }, copy: { id in
+                try validateOrganizer(session)
+                try copyBlockLink(id, from: session.snapshot)
+            }, apply: { plan in
+                try validateOrganizer(session)
+                try applyBlockPlan(plan, from: session.snapshot)
+            })
+            .id(session.id)
+            .tint(palette.accentBlue)
+            .environment(\.colorScheme, isPaperDark ? .dark : .light)
         }
     }
 
@@ -1437,7 +1519,7 @@ public struct TextDocumentEditorView: View {
 
     private func checkSnapshot(_ snapshot: TextBlockSnapshot, immediate: Bool = false) throws {
         textFlushBox.flush?()
-        guard immediate || snapshot.id == advancedTarget?.snapshot.id || snapshot.id == blockBrowser?.id || snapshot.id == templateTarget?.id || snapshot.id == taskTarget?.id,
+        guard immediate || snapshot.id == blockSession?.id || snapshot.id == advancedTarget?.snapshot.id || snapshot.id == blockBrowser?.id || snapshot.id == templateTarget?.id || snapshot.id == taskTarget?.id,
               snapshot.noteID == document.id, document.id == textDocSessionID,
               let live = textFlushBox.snapshot?(), live.noteID == snapshot.noteID,
               (templateTarget == nil && advancedTarget == nil) || live.offset == snapshot.offset,
@@ -1492,6 +1574,7 @@ public struct TextDocumentEditorView: View {
         onSaveDocument(updated)
         ocrIndexer.syncImagesImmediately(document: updated)
         blockBrowser = nil
+        blockSession = nil
         advancedTarget = nil
         taskTarget = nil
         templateTarget = nil
@@ -1775,6 +1858,9 @@ public struct TextDocumentEditorView: View {
     }
 
     @ViewBuilder private var moreItems: some View {
+        Button(docViewMode.isReadOnly ? "Browse Blocks" : "Select Block",
+               systemImage: "checkmark.circle") { organizeBlocks() }
+            .disabled(!canSelectBlock)
         if !docViewMode.isReadOnly {
             Button {
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
@@ -1961,6 +2047,10 @@ public struct TextDocumentEditorView: View {
             .popover(isPresented: $showDocsFormatting) {
                 docsFormatting
                     .presentationCompactAdaptation(.sheet)
+            }
+            if !compact && documentAreaWidth >= 580 && selectedTextForLink.isEmpty {
+                docsButton("Select Block", "checkmark.circle") { organizeBlocks() }
+                    .disabled(!canSelectBlock)
             }
             if !selectedTextForLink.isEmpty {
                 if !compact {
@@ -5107,11 +5197,12 @@ private struct TextDocActivityShareSheet: UIViewControllerRepresentable {
 // MARK: - Rich UITextView Wrapper (Word-by-Word Undo/Redo + Mouse Double-Click + Line Tap Cursor + Exclusion Wrapping + Slash & Headings)
 
 enum TextNoteShortcut: String, CaseIterable {
-    case blocks = "b", dates = "d", backlinks = "k", task = "t", focus = "j"
+    case blocks = "b", organize = "o", dates = "d", backlinks = "k", task = "t", focus = "j"
 
     var title: String {
         switch self {
         case .blocks: return "Pages & Blocks"
+        case .organize: return "Organize Blocks"
         case .dates: return "Daily Notes"
         case .backlinks: return "Block Backlinks"
         case .task: return "Create or Edit Task"
@@ -5345,6 +5436,7 @@ enum TextBlockRTF {
 
 private final class TextDocCoordinatorFlushBox {
     var hasCaret: (() -> Bool)?
+    var endBodyEditing: (() -> Bool)?
     var blocks: (() -> [TextBlock]?)?
     var snapshot: (() -> TextBlockSnapshot?)?
     var flush: (() -> Void)?
@@ -5400,6 +5492,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let threeFingerRedoEnabled: Bool
     let isSlashMenuOpen: Bool
     let writingFocus: Bool
+    let allowBlockSwipe: Bool
+    @Binding var bodyFocused: Bool
+    let selectBlock: (Int) -> Void
     let onShortcut: (TextNoteShortcut) -> Void
     let hasOppositeSplitPane: Bool
     let onTextUndoPushed: () -> Void
@@ -5469,6 +5564,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tap.delegate = context.coordinator
         tv.addGestureRecognizer(tap)
 
+        let blockSwipe = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swipeBlock(_:)))
+        blockSwipe.maximumNumberOfTouches = 1
+        blockSwipe.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        blockSwipe.delegate = context.coordinator
+        context.coordinator.blockSwipe = blockSwipe
+        tv.addGestureRecognizer(blockSwipe)
+
         let undo2 = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTwoFingerUndo))
         undo2.numberOfTouchesRequired = 2
         undo2.cancelsTouchesInView = true
@@ -5482,6 +5584,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
         flushBox.discardTextRedo = { [weak coordinatorRef] in coordinatorRef?.discardRedo() }
+        flushBox.endBodyEditing = { [weak tv] in
+            guard let tv, tv.markedTextRange == nil else { return false }
+            return !tv.isFirstResponder || tv.resignFirstResponder()
+        }
         flushBox.hasCaret = { [weak tv] in tv?.isFirstResponder == true && tv?.markedTextRange == nil }
         flushBox.blocks = { [weak coordinatorRef] in coordinatorRef?.blockIndex.blocks }
         flushBox.snapshot = { [weak coordinatorRef, weak tv] in
@@ -5744,6 +5850,45 @@ private struct TextDocRichTextView: UIViewRepresentable {
             self.parent = parent
         }
 
+        weak var blockSwipe: UIPanGestureRecognizer?
+        private var swipeStart: (offset: Int, note: UUID, revision: Int, id: UUID)?
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = blockSwipe, gestureRecognizer === pan else { return true }
+            swipeStart = nil
+            guard let tv = attachedTextView, !parent.isReadOnly, !parent.isSlashMenuOpen else { return false }
+            let point = pan.location(in: tv)
+            let delta = pan.translation(in: tv)
+            let start = CGPoint(x: point.x - delta.x, y: point.y - delta.y)
+            guard DocsBlockSession.maySwipe(start: start.x, width: tv.bounds.width, velocity: pan.velocity(in: tv),
+                                            selected: tv.selectedRange, marked: tv.markedTextRange != nil,
+                                            editing: tv.isFirstResponder, enabled: parent.allowBlockSwipe),
+                  let position = tv.closestPosition(to: start) else { return false }
+            let caret = tv.caretRect(for: position)
+            let offset = tv.offset(from: tv.beginningOfDocument, to: position)
+            guard !caret.isNull, caret.minY - 6 <= start.y, start.y <= caret.maxY + 6,
+                  offset >= 0, offset <= tv.textStorage.length else { return false }
+            if offset < tv.textStorage.length {
+                let attrs = tv.textStorage.attributes(at: offset, effectiveRange: nil)
+                if attrs[.link] != nil || attrs[.attachment] != nil { return false }
+            }
+            swipeStart = (offset, parent.noteID, parent.externalDocumentUndoNonce,
+                          blockIndex.blocks[blockIndex.index(at: offset)].id)
+            return true
+        }
+
+        @objc func swipeBlock(_ pan: UIPanGestureRecognizer) {
+            guard pan.state == .ended || pan.state == .cancelled || pan.state == .failed else { return }
+            defer { swipeStart = nil }
+            guard pan.state == .ended, let start = swipeStart, let tv = attachedTextView,
+                  parent.allowBlockSwipe, !parent.isReadOnly, !tv.isFirstResponder, tv.markedTextRange == nil,
+                  tv.selectedRange.length == 0, parent.isCurrent(start.note, start.revision),
+                  blockIndex.blocks[blockIndex.index(at: start.offset)].id == start.id else { return }
+            let delta = pan.translation(in: tv)
+            guard abs(delta.x) >= 36 && abs(delta.x) > abs(delta.y) * 1.6 else { return }
+            parent.selectBlock(start.offset)
+        }
+
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
             true
         }
@@ -5760,6 +5905,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func textViewDidBeginEditing(_ textView: UITextView) {
             isLocallyEditing = true
+            parent.bodyFocused = true
             captureSelection(from: textView)
             sanitizeLinkTypingAttributesIfNeeded(in: textView, forceStripLink: textView.textStorage.length == 0)
             syncStyleSnapshot(from: textView)
@@ -5768,6 +5914,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func textViewDidEndEditing(_ textView: UITextView) {
             isLocallyEditing = false
+            parent.bodyFocused = false
             activeEditGroup = .none
             lastEditEndLocation = nil
             if !parent.isReadOnly { flushPendingCommitIfNeeded(from: textView, forceSave: true) }

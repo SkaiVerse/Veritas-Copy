@@ -1,5 +1,15 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 8C Docs blocks
+
+Use **More → Select Block**, the checkmark on a wide writing bar or Control-Command-O in the body. With the keyboard dismissed, swipe horizontally across an inactive paragraph in the new layout. A focused caret has a handle when the side margin is wide enough. In Reading use **Browse Blocks**. The existing Pages & Blocks sheet and Control-Command-B remain available.
+
+The organizer opens in the same pane. Tap another circle to extend from the first block, or sweep the circle column in either direction. Select consecutive siblings. The count shows selected roots. Pages and sections carry all descendants, including folded rows, attached cards, tables, photos and Collection placements. The × clears the selection. A heading fold based only on font size changes visibility without creating a group.
+
+Drag the first selected handle to the blue line on another visible row. Release outside to cancel. The arrows menu offers **Move To** for a distant destination, including inside a page or section. It also offers up, down, indent into a previous group and lift to parent. Group creates pages or sections and adds children. The ellipsis menu includes Duplicate, Copy Block Link and confirmed deletion. Unlock attached tables or photos before deleting. Shared boards and Collections remain in the library. Each accepted structure change returns to the body with one undo step.
+
+Tap a chevron to fold, a child card to enter, or Back to return. Search finds paragraph titles and attachment labels across folded pages. Pick a result to reveal it and tap the row to go to the body. Done leaves the writing view in place. Folding only affects this pane’s organizer. Writing, body Find, links and export use the complete document. No cross-note moves, insert redesign or table UI changes.
+
 ## Phase 8B Docs shell and Page Style
 
 In a Text Note use the sidebar button for the heading outline and the title for Pages & Blocks. The header keeps navigation and adds history, Find, Page Style and Export when room permits. On narrow panes use More. View retains layouts, zoom, Daily Notes, Focus, backlinks and the outline. More → Classic toolbars restores the previous two strips across Docs. The same TextKit view, split handlers and history remain mounted.

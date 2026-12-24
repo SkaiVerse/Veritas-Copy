@@ -787,6 +787,7 @@ public struct NoteEditorView: View {
                 },
                 textSummaries: allSummaries,
                 blockJump: $blockJump,
+                onOrganizeBlocks: { focusedPane = role },
                 openBlock: { address in navigateToBlock(address, from: role) },
                 onOpenDeepLink: { link in navigateToDeepLink(link) },
                 onSendLinkedExcerptToOtherPane: secondaryDocument == nil ? nil : { payload in

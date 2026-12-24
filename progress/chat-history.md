@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner authorized Phase 8C blocks and direct manipulation in Docs only, with regression tests, documentation and exact verification after each push. Stop before Phase 8D.
+
 The owner approved Phase 8B only. Implement the new UI in Docs, run regressions, document changes and publish each commit with exact SHA verification. Stop before Phase 8C.
 
 The owner requested Phase 8A research, specifications and visual mockups for Docs, including table controls, formula and style popups. A full Text Note interface redesign is permitted. Keep the editor unchanged during review. Research the six optional table extensions separately.

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 8C — Render a structured organizer inside the requesting pane while keeping the writing view mounted. Folding is local to this organizer. Reuse the original sheet, full TextKit layout, history and export. Allow direct touch swipes on inactive text and keep native selection and composition first. Recheck the session, note, revision, attachment ownership and attributed snapshot on commit. Reject recursive moves and locked attachment deletion. Shared targets survive. No cross-document moves.
+
 Phase 8B — The owner approved Docs implementation through the shell and page style. Keep one mounted TextKit editor and a reversible Classic toolbars preference. Photo headers have their own deduplicated asset reference. Preserve existing Library covers, regular document history, explicit formatting and per-pane commands. Keep paper in the existing paperColor property. Require opt-in to update matching body runs. New references follow native export and backup remaps.
 
 Phase 8A updates the earlier visual constraint for Text Notes only. A complete Docs redesign is permitted for review. Keep the app, canvas editors, Library, persistence and shared commands unchanged during design. The [proposed interactions](docs-8a.md) and six possible extensions await review.

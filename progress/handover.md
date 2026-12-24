@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8C Docs interaction over 807f9a182bf6b229a9b82aade827ea6bb07ab5f2 | BM-03 through BM-08
+
+The model push matched origin. Use the [block test plan](regression-tests.md#bm--docs-block-manipulation) and dependencies in the entry below. Preserve TextKit identity, caret and wrapping in the writing view. Use a temporary in-pane organizer for selection, folds and page navigation. Leave the 7A sheet, Classic controls, search, print layout, insert menu and table tools intact. Roll back interaction before model. Stop before 8D.
+
+The [Docs walkthrough](craft-text-tables-review.md#phase-8c-docs-blocks) covers horizontal selection, the focused gutter, More and Control-Command-O, range sweep, drag, Move To, fold counts, page return and search. The editor owns the pane-local state. The organizer uses block labels and attachment badges. A structure edit rechecks the live snapshot and uses one existing history step. A jump to the other pane leaves this session alone. No editing or deleting in Reading. The new [device procedure](../Regression/README.md#phase-8c-docs-block-manipulation) covers input, storage and history.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| [CircleCI 257](https://app.circleci.com/workflow/5b118f04-a53b-4e2d-8f13-03d530560d27/job/31182d59-22f4-4999-972f-3f09a83485aa) on 807f9a1, model only | BM-01, BM-02, BL-01 through BL-12 | [Configured package, focused and simulator commands](../.circleci/config.yml) | Passed | Both configurations passed 236 package and 136 overlapping focused tests. 91 hosted tests passed. |
+| Windows Python 3.11.9, organizer | BM-01 through BM-08, PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, Swift tree-sitter syntax and local Markdown targets | Passed | Seven checks. 412 registered cases. Four changed Swift files parsed. |
+| Apple tests on Windows and physical iPad | BM-03 through BM-08, DS-01 through DS-08, KA-01 through KA-07 | `Get-Command swift,xcodebuild,xcodegen`, device procedure above | Unverified locally | Missing local Swift, Xcode and hardware. Check the pushed integration on CircleCI. Physical interactions, split view, scrolling, accessibility, cancellation, caret return and provider restore remain open. |
+
 ### codex/craft-tables Phase 8C block destinations and deletion over fe02f8999770bd25b5e903cc83588d607164f7d2 | BM-01 through BM-08
 
 Clean Windows baseline, seven portable tests passed and 404 cases registered. Follow the [8A block scope](docs-8a.md#implementation-boundary-and-verification-plan). Reuse BL-01 through BL-12 stable identity, attributed runs and placement remapping. Keep the original Pages & Blocks sheet, body, heading outline, links, search, templates, page styles, split routing, Reading and chronological undo. Existing folds are sheet-only. Add a pane-local structured view with one drop indicator and no writes during a gesture. Retain the full TextKit layout for editing and print. No cross-note moves or 8D insertion changes. Check DS-01 through DS-08, TK, AC, WD, IX, IT, KA, ST, UN, BK, CL, TB, EL, NV, PF-13. Avoid the previous optional keyboard selector issue, large SwiftUI expressions and stale history writes. No prior 8C fix. Roll back UI before model on a backed-up library. No model schema change.

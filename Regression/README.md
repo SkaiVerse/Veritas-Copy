@@ -212,3 +212,9 @@ Copy the following table for each candidate. Expand grouped rows when outcomes d
 | Branch, SHA, touched features and dependencies | Relevant IDs | OS, hardware, fixture, exact command | Unverified | Expected vs actual, owner and next action |
 
 Use Passed only for observed successful tests, Failed for observed failures, Unverified for checks not run, Pending only for a scheduled or running job and Not applicable with a specific reason. Include unrelated changes, outstanding issues and rollback. Reopen the same case on recurrence, document why prior checks missed it and add coverage. Register new cases with the next stable ID and extend COUNTS in check.py.
+
+### Phase 8C Docs block manipulation
+
+[BM-01 through BM-08](../progress/regression-tests.md#bm--docs-block-manipulation) bring the inventory to 412. Run TextBlockMoveTests with the complete and focused suites in Debug and Release. Run DocsBlockOrganizerTests, TextBlockEditorTests, TextKeyboardHistoryTests and DocsPageTests in the hosted suite. See the [walkthrough](../progress/craft-text-tables-review.md#phase-8c-docs-blocks).
+
+On a disposable iPad library create two Text Notes and a native canvas. In each pane, make a section with a task, photo, formula table, Collection, page break and child containing emoji and a block link. Use the gutter to sweep and drag, including an outside release and a split swap. Compare with Move To. Try an invalid parent, a locked attachment, copy, duplicate, delete and alternating text/table undo. Verify full export and backup after a fold and a move. Test native selection, links, composition, zoom, VoiceOver, large type, keyboard commands, recording, compact Reading, light and dark, and portrait and landscape. Check the adjacent canvas and the existing Pages & Blocks sheet independently.
