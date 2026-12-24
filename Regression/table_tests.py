@@ -61,10 +61,10 @@ let package = Package(name: "TableChecks", platforms: [.iOS(.v17), .macOS(.v14)]
 ])
 """, encoding="utf-8")
     for path, patterns in [
-        ("Sources/DocumentModel", ["Collection*.swift", "Table*.swift", "VeritasDocument.swift", "VeritasPageLayout.swift"]),
+        ("Sources/DocumentModel", ["Collection*.swift", "Table*.swift", "TextBlock*.swift", "VeritasDocument.swift", "VeritasPageLayout.swift"]),
         ("Sources/FileParsers", ["ParsedContent.swift", "XLSXParser.swift", "ZipArchiveReader.swift",
                                  "XMLTreeBuilder.swift"]),
-        ("Tests/VeritasKitTests", ["Collection*Tests.swift", "Table*Tests.swift"]),
+        ("Tests/VeritasKitTests", ["Collection*Tests.swift", "Table*Tests.swift", "TextBlock*Tests.swift"]),
     ]:
         (root / path).mkdir(parents=True)
         for pattern in patterns:

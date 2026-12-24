@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 7A.1 Text block model — TextBlockIndex maps live UTF-16 paragraph offsets to optional ordered TextBlock identities on VeritasDocument. TextBlockPlan computes movement, duplication, wrapping, nesting and ungrouping. The Foundation tests in TextBlockTests exercise changes, rich runs, identity, invalid metadata and anchored copies.
+
 Phase 6F.5 — Search builds and checks entries together, discards projections above budget and stops at the first match beyond the page. CollectionStore publishes the new revision. The shared editor offers Reload on external changes and Retry on a failed load. Close a draft before reloading. Use Command-R for recovery and Shift-Command-E for export.
 
 Phase 6F.4 — LibraryCollectionBackupMatrixTests exercise converted choices, hidden and ordered fields, all three layouts, scoped summaries and page text across folder and legacy recovery. CollectionBackupIntegrationTests now restore two notes sharing a view plus a trashed relation target through Files, ZIP and legacy containers.

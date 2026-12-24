@@ -111,6 +111,10 @@ On codex/craft-tables the CircleCI macOS job also runs the full Release package 
 
 Run CL-91 through CL-95 with earlier Collection and table checks. Exercise CollectionSearchTests, CollectionPlacementTests and CollectionPresentationTests. Test VoiceOver, keyboard, narrow panes, both rotations, dark mode, undo with competing writers and the full CL-01 through CL-95 sequence. Profile large views, repeated placements and exports with Instruments.
 
+### Phase 7A.1 Text block model
+
+BL-01 through BL-06. Check legacy and archived notes, emoji, CRLF, blank lines, rich formatting, divider markers, moves, locked objects and duplicated formulas or shared placements on iPad. Inspect both orientations, single and split panes, light and dark paper and the existing Text Notes undo, export and anchored-object cases.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.

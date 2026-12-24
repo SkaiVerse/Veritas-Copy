@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 7A.1 Text block model
+
+TextBlockIndex maps live UTF-16 paragraph offsets to optional ordered TextBlock identities on VeritasDocument. TextBlockPlan computes movement, duplication, wrapping, nesting and ungrouping. The Foundation tests in TextBlockTests exercise changes, rich runs, identity, invalid metadata and anchored copies.
+
+The first paragraph of a page or section is its title. Depth determines the parent in document order. No secondary file or independent child note is created. Retain links by note and paragraph ID. Preserve shared targets when copying objects. Ignore malformed hierarchy without discarding the body.
+
 ## Phase 6 architecture review
 
 The Library owns one file per Collection. Serialized compare-and-replace protects the writer, and each successful write invalidates affected previews. Saved views hold presentation and typed calculations. Records own plain page text and directed links. Search and export derive their results from those identities. A copied note keeps shared targets, while duplicating the Collection remaps internal identities. The shared editor remains the only writer for record edits from search and placements.

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 7A.1 Text block model — The first paragraph of a page or section is its title. Depth determines the parent in document order. No secondary file or independent child note is created. Retain links by note and paragraph ID. Preserve shared targets when copying objects. Ignore malformed hierarchy without discarding the body.
+
 Phase 6F.5 — Large accessibility sizes use a single flexible Gallery column and expanding search and conversion samples. Board headers announce counts and preview controls name the placement. Keep Collection history separate from note history. No changes to document schema, ink, gesture routing or backup formats.
 
 Phase 6F.4 — Retain the existing backup formats. Verify Keep Local, Keep Newer and Overwrite against edited data, old archives without Collections, interrupted staging, hash and missing-file failures, revision invalidation, search refresh and recovery of linked identities.

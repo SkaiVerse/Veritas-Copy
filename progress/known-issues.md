@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 7A.1 Text block model — Check legacy and archived notes, emoji, CRLF, blank lines, rich formatting, divider markers, moves, locked objects and duplicated formulas or shared placements on iPad.
+
 The [CircleCI cumulative build](https://app.circleci.com/workflow/8b9c08f3-fc5e-496a-98da-95c980b03b80/job/3ad3fcc2-e0ba-4227-a08a-c0fb7900571c) passed on ca49dbd with all 6F.4 tests present. The earlier dafead6 job error has no confirmed cause. Verification still requires physical iPad input, VoiceOver, display and keyboard checks, real Files providers and performance traces. See [the Phase 6 review](craft-text-tables-review.md#phase-6-architecture-review).
 
 Phase 6F.5 — Test VoiceOver, keyboard, narrow panes, both rotations, dark mode, undo with competing writers and the full CL-01 through CL-95 sequence. Profile large views, repeated placements and exports with Instruments. Device verification remains open.

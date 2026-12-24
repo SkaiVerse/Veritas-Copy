@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7A structure over 3515b66 | BL-01 through BL-06
+
+Clean local and tracking branch at 3515b66e1e48862136daa4f7b14ccb9091bb9d67. The owner authorized Phase 7A, regression work and publication only through 7A. Existing headings use transient offsets. Preserve the RTF body, plain fallback, divider attachments, selection, Outline, reading, print layout, zoom, clipboard, wrapping, pane routing and mixed text/document undo. Add optional note-local metadata and a structured view, retaining the current editor. No replacement or migration. Never use a row index as a durable link. Check UN-01 through UN-12, BK-01 through BK-12, NV-01 through NV-13, EL-01 through EL-12, TB-01 through TB-21, CL-62 through CL-95, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Preserve previous stale text callback, table caret, Linux and device gaps. Roll back by backing up the whole library and reverting 7A in reverse order. Older writers can discard block metadata.
+
+TextBlockIndex maps live UTF-16 paragraph offsets to optional ordered TextBlock identities on VeritasDocument. TextBlockPlan computes movement, duplication, wrapping, nesting and ungrouping. The Foundation tests in TextBlockTests exercise changes, rich runs, identity, invalid metadata and anchored copies.
+
+The first paragraph of a page or section is its title. Depth determines the parent in document order. No secondary file or independent child note is created. Retain links by note and paragraph ID. Preserve shared targets when copying objects. Ignore malformed hierarchy without discarding the body.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, BL-01 through BL-06 | \`& D:/Softwares/Python/python.exe Regression/check.py\`, \`git diff --cached --check\` | Passed | Seven portable checks, 323 cases registered (inventory). Swift syntax parsed with tree-sitter-swift 0.7.4. Reviewed scope and local documentation links. |
+| Swift and app | BL-01 through BL-06 and dependencies | \`& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug\`, \`swift test --package-path Packages/VeritasKit -c debug\` and repeat both with \`-c release\`, then \`& D:/Softwares/Python/python.exe Regression/check.py --full\` | Unverified locally | WinError 1314 on focused suite symlinks. Swift, Xcode and iPad simulator unavailable locally. Check the branch macOS job. |
+| Physical iPad | BL-01 through BL-06 | [Device procedures](../Regression/README.md) | Unverified | Check legacy and archived notes, emoji, CRLF, blank lines, rich formatting, divider markers, moves, locked objects and duplicated formulas or shared placements on iPad. |
+
+Connect the model to the editor, navigation and chronological history in 7A.2.
+
 ### codex/craft-tables Phase 6F verification at ca49dbd | CL-72 through CL-95
 
 All five milestones are committed. Stop before Phase 7. The [architecture review](craft-text-tables-review.md#phase-6-architecture-review) covers ownership, undo, exports and residual risks. Each code commit was pushed with \`git push origin HEAD:refs/heads/codex/craft-tables\`. For each push, \`git rev-parse HEAD\` matched \`git ls-remote origin refs/heads/codex/craft-tables\`.

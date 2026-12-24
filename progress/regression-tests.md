@@ -406,6 +406,17 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-94 | Keep one Collection open while another editor writes, trashes, restores or removes a saved view. | Offer explicit recovery. Retain unsaved edits until the user dismisses them, then reload current data without stale writes. |
 | CL-95 | Run the complete Phase 6 sequence from conversion to scoped sharing and recovery with both note and Collection history. | Typed data, privacy, backups, editor focus and independent undo survive. Record all host and device gaps before release. |
 
+## BL Text Note blocks and navigation
+
+| ID | Action | Expected |
+|---|---|---|
+| BL-01 | Open a legacy Text Note with repeated paragraphs, empty lines, emoji, dividers, CRLF and a final newline. | The same RTF and plain text remain readable. Each paragraph has its own identity, including the trailing blank. |
+| BL-02 | Type, paste, replace all, split at the beginning or middle, join and undo. | Surviving paragraphs retain their links. A removed target becomes unavailable. Undo restores its identity. |
+| BL-03 | Wrap adjacent siblings in a section or child page. Nest pages, lift a child and ungroup. | Content remains in order, ownership is acyclic and title text survives ungrouping. |
+| BL-04 | Move and duplicate sibling ranges including nested pages and identical paragraphs. | Moves retain stable IDs, copies get fresh IDs. Boundary actions and stale selections leave source unchanged. |
+| BL-05 | Move and duplicate anchored images, tables with formulas and Collection placements. | UTF-16 offsets follow their owners. Copies have fresh object and cell IDs, the same assets and shared Collection targets. Floating objects stay independent. |
+| BL-06 | Round-trip structure and links in document JSON, editable archive, backup and duplicate note. | IDs are note-scoped. Older notes decode, invalid structure cannot corrupt text or create cycles. |
+
 ## Incident history
 
 PF-17 simulator follow-up on 0234e43. At 15% zoom compare exact document displacement and screen placement separately using an independent UIKit scroll offset. The old expectation ignored display rounding. Keep the 0.01 pt checks and the physical drawer test.
