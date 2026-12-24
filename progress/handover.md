@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8F test evidence | DA-01, DA-02, PF-13, PF-30
+
+The remote for the visual follow-up matched 04f229d98e555430995d5ccfa9b6a18708b3f92f. [Job 268](https://app.circleci.com/workflow/5feeea05-4de3-4b8c-ac0a-3eff05dddafd/job/2a6d2a6d-0265-40c1-b42c-1a0272d88ce6) passed the portable, package and focused checks and the Debug gate. Release XCTest reported 118 passes and no failures. The checker stopped packaging because output split the prefix of CanvasRenderingTests/testPageSwapPublishesInkWithoutZoomOrReopen, leaving a partial line ending in a pass. The new geometry and preview assertions passed. Repeat both builds and inspect the exported captures before drawing visual conclusions.
+
+Keep each source name mandatory, keep failure diagnostics and exit codes, and verify individual test nodes alongside the independent summary. Restore the previous runner and its tests together to roll back. That restores the split-line false failure. No app changes in this correction.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DA-01, PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py` with and without `--ci`, `git diff --cached --check` | Passed | Ten portable tests including interleaving, missing, skipped, duplicate and failed results. |
+| Apple builds and iPad | DA-01, DA-02, PF-30 | `python3 Regression/simulator.py` after XcodeGen and the device launch checklist | Unverified locally | No local Apple tools or iPad. Repeat via CI and separately on hardware. |
+
 ### codex/craft-tables Phase 8F visual follow-up | DA-02, DT-01, DT-04, DS-01, PF-30
 
 Job 267 at 7904f2b8870aba5a28cee77f6d7faeacbe7695cc passed the automated checks. Its synthetic Pages capture showed an off-center sheet with the left edge cut off. Both modes also captured the stale model position covering part of the next line before the live anchor arrived. Formula was still calculating. Check geometry after TextKit publishes the live position and capture the completed preview. Keep the column, zoom, exclusions, horizontal scrolling policy, overlay coordinates and stored values unchanged. Reserve both margins outside the scaled stage. Replace the misleading Move Table handle label only in Reading, retaining the editable gesture and locked behavior. Revert the visual follow-up to 7904f2b independently if needed. Verify narrow and wide views, zoom and touch on device. Keep PF-30 open.

@@ -41,6 +41,25 @@ def test_inventory(folder):
     return expected
 
 
+def passed_methods(report):
+    """The test bundle keeps case identities intact even if console writers interleave."""
+    passed = set()
+    nodes = list(report["testNodes"])
+    while nodes:
+        node = nodes.pop()
+        nodes.extend(node.get("children", []))
+        if node.get("nodeType") != "Test Case" or node.get("result") != "Passed":
+            continue
+        identifier = node.get("nodeIdentifier", "")
+        parts = identifier.split("/")
+        if len(parts) < 2:
+            raise SystemExit(f"Missing suite or method in hosted test identifier: {identifier!r}")
+        suite = parts[-2].split(".")[-1]
+        method = parts[-1].removesuffix("()")
+        passed.add((suite, method))
+    return passed
+
+
 def verify_results(summary, expected, passed):
     missing = sorted(expected - passed)
     if (missing or summary.get("passedTests", 0) < len(expected) or
@@ -52,15 +71,10 @@ def verify_results(summary, expected, passed):
 def run_tests(command):
     # Keep the full live log, but repeat diagnostics after xcodebuild's footer.
     errors = deque(maxlen=10)
-    passed = set()
-    marker = re.compile(r"Test Case '-\[(?:\w+\.)?(\w+) (test\w+)\]' passed")
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding="utf-8", errors="replace") as process:
         for line in process.stdout:
             print(line, end="", flush=True)
-            match = marker.search(line)
-            if match:
-                passed.add(match.groups())
             if ": error:" in line or line.startswith("error:"):
                 message = line.strip()
                 errors.append(message if len(message) <= 1200 else message[:800] + " ... " + message[-380:])
@@ -68,7 +82,6 @@ def run_tests(command):
     if status:
         print(f"xcodebuild failed (exit {status})", *errors, sep="\n", file=sys.stderr)
         raise SystemExit(status)
-    return passed
 
 
 def main():
@@ -81,7 +94,7 @@ def main():
         directory = Path(tempfile.mkdtemp(prefix=configuration + "-", dir=artifacts))
         result = directory / "Tests.xcresult"
         print("Simulator:", udid, configuration, "Results:", result, flush=True)
-        passed = run_tests([
+        run_tests([
             "xcodebuild", "test", "-project", "Veritas.xcodeproj", "-scheme", "Veritas",
             "-configuration", configuration, "-destination", "platform=iOS Simulator,id=" + udid,
             "-derivedDataPath", "build/RegressionDerivedData", "-resultBundlePath", str(result),
@@ -91,7 +104,10 @@ def main():
         summary = json.loads(subprocess.check_output([
             "xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(result)
         ]))
-        verify_results(summary, expected, passed)
+        report = json.loads(subprocess.check_output([
+            "xcrun", "xcresulttool", "get", "test-results", "tests", "--path", str(result)
+        ]))
+        verify_results(summary, expected, passed_methods(report))
         print(f"{configuration} verified {len(expected)} distinct hosted XCTest methods", flush=True)
         if configuration == "Release":
             subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(result),

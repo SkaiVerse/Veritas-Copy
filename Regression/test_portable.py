@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 import unittest
 from frames import compare
-from simulator import choose_ipad, run_tests, test_inventory, verify_results
+from simulator import choose_ipad, passed_methods, run_tests, test_inventory, verify_results
 from check import verify_context, verify_report
 
 
@@ -98,15 +98,35 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(expected, {("Sample", "testA"), ("Sample", "testB")})
         summary = dict(result="Passed", passedTests=2, failedTests=0, skippedTests=0)
         verify_results(summary, expected, expected)
-        line = "Test Case '-[VeritasRegressionTests.Sample testA]' passed (0.01 seconds)."
-        with redirect_stdout(io.StringIO()):
-            repeated = run_tests([sys.executable, "-c", f"print({line!r}); print({line!r})"])
+        case = dict(nodeType="Test Case", nodeIdentifier="Sample/testA()", result="Passed")
+        repeated = passed_methods({"testNodes": [case, case]})
         self.assertEqual(repeated, {("Sample", "testA")})
         with self.assertRaisesRegex(SystemExit, "testB"):
             verify_results(summary, expected, repeated)
         for change in [dict(result="Failed"), dict(failedTests=1), dict(skippedTests=1), dict(passedTests=1)]:
             with self.subTest(change=change), self.assertRaises(SystemExit):
                 verify_results({**summary, **change}, expected, expected)
+
+    def test_use_bundle_for_interleaved_simulator_output(self):
+        broken = "Test Case '-[VeritasReg\nother output\nressionTests.Sample testA]' passed"
+        log = io.StringIO()
+        with redirect_stdout(log):
+            run_tests([sys.executable, "-c", f"print({broken!r})"])
+        self.assertIn(broken, log.getvalue())
+        case = dict(nodeType="Test Case", nodeIdentifier="Sample/testA()", result="Passed")
+        summary = dict(result="Passed", passedTests=1, failedTests=0, skippedTests=0)
+        expected = {("Sample", "testA")}
+        for result in ["Passed", "Skipped", "Failed", "Unknown"]:
+            node = dict(case, result=result)
+            suite = dict(nodeType="Test Suite", result="Passed", children=[node])
+            actual = passed_methods({"testNodes": [dict(children=[suite])]})
+            if result == "Passed":
+                verify_results(summary, expected, actual)
+            else:
+                with self.assertRaisesRegex(SystemExit, "testA"):
+                    verify_results(summary, expected, actual)
+        with self.assertRaises(SystemExit):
+            passed_methods({"testNodes": [dict(case, nodeIdentifier="testA()")]})
 
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
