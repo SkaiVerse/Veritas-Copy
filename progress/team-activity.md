@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 8F automated review through f562681 passed in [job 269](https://app.circleci.com/workflow/9f748548-a3e6-4eec-813c-2d684d50a79c/job/b716965b-7f2e-4bff-ab24-fe1bdf49696f). The [review](docs-8f.md) covers 436 cases and four Release captures. Keep PF-30 and physical acceptance open. No Phase 9 work.
+
 Phase 8F on codex/craft-tables covers acceptance, named XCTest checks, optimized simulator runs and Docs input safeguards. Preserve the WIP checkpoint and the startup fix. Stop before Phase 9.
 
 Phase 8E code through 10d2b64 passed package and focused tests, 112 simulator tests and unsigned Release packaging on codex/craft-tables. [Verification and rollback](handover.md) include the PF-30 startup mitigation. Physical iPad confirmation remains open. Stop before 8F.

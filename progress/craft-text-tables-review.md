@@ -1,5 +1,9 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 8F Docs acceptance
+
+The [acceptance review](docs-8f.md) compares the implemented surfaces on this branch with the 8A designs and lists device checks in order. Start with the [two-page launch check](../Regression/README.md#docs-startup-on-device) on a copy. In Reading the table strip identifies the table. Choose Edit before moving it.
+
 ## Phase 8E Docs tables and cards
 
 Tap a cell to type. Its address appears at the left of the table bar. The bar stays in your pane and scrolls horizontally. Use the checkmark to return to writing. Tap the move strip to select the whole table, or drag it to move. The bottom corner resizes and the small dividers redistribute neighboring column widths.

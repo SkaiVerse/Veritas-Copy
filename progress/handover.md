@@ -2,6 +2,25 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8F verification | DA-01 through DA-05, ST-06, ST-07, PF-13, PF-30
+
+[Docs acceptance review](docs-8f.md) maps all 436 procedures in 28 groups, compares 8A–8E and separates automation from physical acceptance. Stop before Phase 9. The WIP checkpoint remains separate. After each push to codex/craft-tables, `git rev-parse HEAD` matched `git ls-remote origin refs/heads/codex/craft-tables`.
+
+| Revision | Evidence |
+|---|---|
+| `7904f2b8870aba5a28cee77f6d7faeacbe7695cc` | [267](https://app.circleci.com/workflow/beaa19e2-e0d8-4f0f-a101-a6514adb9ead/job/6908be90-191a-4633-8081-5791d69d4034) passed through packaging. Initial Release images exposed the left sheet clipping and an inactive movement label. |
+| `04f229d98e555430995d5ccfa9b6a18708b3f92f` | [268](https://app.circleci.com/workflow/5feeea05-4de3-4b8c-ac0a-3eff05dddafd/job/2a6d2a6d-0265-40c1-b42c-1a0272d88ce6) passed the new layout checks. Interleaved test output caused a false missing method in Release. Packaging blocked. |
+| `f5626814c05a44a60f1fd41ba0fc371c29ac8acf` | [269](https://app.circleci.com/workflow/9f748548-a3e6-4eec-813c-2d684d50a79c/job/b716965b-7f2e-4bff-ab24-fe1bdf49696f) verified named tests from the matching Xcode result bundles in both configurations. The unsigned Release build and IPA packaging passed. Reviewed all four synthetic captures. |
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DA-01, ST-07, PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py` with and without `--ci`, `git diff --cached --check`, local links, catalogue comparison and Swift syntax | Passed | Ten portable tests. Inventory coverage is distinct from execution. |
+| CircleCI 269, Xcode 26.6 | TB-01, CL-01, ST-07, DA-03 | `python3 Regression/check.py --ci`, `swift test --package-path Packages/VeritasKit` and `python3 Regression/table_tests.py -c debug`. Repeat the Swift and focused suites in Release with `-c release -Xswiftc -enable-testing`. | Passed | Ten portable tests plus 236 package and 136 focused tests per Swift configuration. Focused results overlap the package suite. |
+| Hosted iPad simulator | DA-01 through DA-05, PF-30 | `xcodegen generate`, `python3 Regression/simulator.py` | Passed | 118 methods in Debug and 118 in optimized Release with testability enabled. Six Docs acceptance methods. See the review for capture limitations. |
+| iPad | PF-30, DA-02 through DA-05, ST-06 | `Get-Command swift,xcodebuild,xcodegen`, `Get-PnpDevice -PresentOnly`, [device procedure](docs-8f.md#device-run-order) | Unverified | No local Apple toolchain or attached device. Begin with the original two-page Doc opening failure. Keep real keyboard, Pencil, VoiceOver, split navigation, provider recovery, recording and performance open. |
+
+Roll back 8F by reverting its commits in reverse order to fc0a3f80bcc6cd330daf3cb92e8eedd14995b29c. Retain the 8E startup mitigation. No stored schema, asset, canvas mode or backup migration.
+
 ### codex/craft-tables Phase 8F test evidence | DA-01, DA-02, PF-13, PF-30
 
 The remote for the visual follow-up matched 04f229d98e555430995d5ccfa9b6a18708b3f92f. [Job 268](https://app.circleci.com/workflow/5feeea05-4de3-4b8c-ac0a-3eff05dddafd/job/2a6d2a6d-0265-40c1-b42c-1a0272d88ce6) passed the portable, package and focused checks and the Debug gate. Release XCTest reported 118 passes and no failures. The checker stopped packaging because output split the prefix of CanvasRenderingTests/testPageSwapPublishesInkWithoutZoomOrReopen, leaving a partial line ending in a pass. The new geometry and preview assertions passed. Repeat both builds and inspect the exported captures before drawing visual conclusions.

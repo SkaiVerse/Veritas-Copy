@@ -1,5 +1,7 @@
 # Veritas known issues
 
+DA-02 and PF-30 — Job 269 showed centered sheets and readable text under the resolved table in both modes. Check stale positions on the first frame, large type with truncated dates, horizontal popup controls and the original startup incident on iPad. The DA-01 console parsing failure in job 268 was corrected using structured test results. See [evidence](docs-8f.md).
+
 DA-01 through DA-05 and PF-30 — No physical iPad is attached to the Windows checkout. The Debug-only simulator baseline did not exercise optimized startup. Marked text could still trigger cached history and navigation actions. Confirm the guards with live input methods. Keep Release hardware performance, provider recovery, VoiceOver, Pencil and the reported crash open.
 
 PF-30, DT-01 through DT-10 — Job 265 passed against 10d2b64. The mounted simulator test preserves a single writing view across widths. The original signal 11 happened on physical hardware in build 261. An optimized launch on the same device and private document remains necessary to confirm the mitigation. Keep keyboard, gesture, accessibility, preview and export acceptance open.
