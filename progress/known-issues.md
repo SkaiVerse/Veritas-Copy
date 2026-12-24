@@ -1,5 +1,7 @@
 # Veritas known issues
 
+PF-30, DT-01 through DT-10 — Job 265 passed against 10d2b64. The mounted simulator test preserves a single writing view across widths. The original signal 11 happened on physical hardware in build 261. An optimized launch on the same device and private document remains necessary to confirm the mitigation. Keep keyboard, gesture, accessibility, preview and export acceptance open.
+
 DT-01 through DT-09 — Physical iPad acceptance remains open. Verify dirty sheet dismissal, keyboard retention, focus after style and formula edits, VoiceOver, small gutters, custom colors on dark paper, dense grid performance, shared placement recovery, Classic, Reading, both panes and native restore. The hosted tests cannot establish device visuals or fix confirmation for PF-30.
 
 PF-09 and PF-30 — Build 261 crashed twice on opening a two-page Doc. Swift runtime recursion suggests stack pressure. No app call site is identified. Verify the new lazy boundaries in optimized builds on the affected iPad and collect a symbolicated IPS privately on recurrence. No evidence connects canvas redraw warnings to these crashes.

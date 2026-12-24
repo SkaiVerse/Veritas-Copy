@@ -2,6 +2,27 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8E verification | DT-01 through DT-10, PF-09, PF-30, PF-13
+
+Stop before Phase 8F. [Docs tables and cards](craft-text-tables-review.md#phase-8e-docs-tables-and-cards) use pane-local commands and drafts. No storage changes. Canvas retains its own menus, default typing group and presentation. The separate WIP checkpoint stays untouched. Each push was checked immediately by comparing `git rev-parse HEAD` with `git ls-remote origin refs/heads/codex/craft-tables`.
+
+| Revision | Verification |
+|---|---|
+| `2012fed36b1907b777ee1afa23e0629a539b2b25` | Startup mitigation. Job 262 failed in the new detached test host. |
+| `4d2f98cc7fd25f5c84e3efe6987e074addfeadef` | Scene-backed test host. Job 263 passed 104 hosted tests and packaging. |
+| `43d6fbec6604344c4c78598d0b7bf5a6a396d238` | Tables and cards. Job 264 passed 110 hosted tests and packaging. |
+| `10d2b64921d2481ed723d2d68e1a609b433d578f` | Selection and undo follow-up. [Job 265](https://app.circleci.com/workflow/b8c99a5c-85f9-4c3d-a30b-81adf2e7a8df/job/4809f98e-7ab9-4576-b9ca-81bea8dc986a) passed. |
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Job 265, macOS Xcode 26.6 build 17F113 | PF-13, TB-01 through TB-21, CL-62 through CL-77 model coverage | `python3 Regression/check.py --ci`, `swift test --package-path Packages/VeritasKit`, `python3 Regression/table_tests.py -c debug`, Release with `-c release -Xswiftc -enable-testing` | Passed | Seven portable, 236 package and 136 overlapping focused tests per Swift configuration. |
+| iPad simulator 26.5 build 23F77 | DT-01 through DT-10 automated coverage, PF-30, KA-01, AC-01 | `xcodegen generate`, `python3 Regression/simulator.py` | Passed | 112 tests with zero failures including eight DocsTableTests, DocsOpeningTests and existing table, keyboard and history suites. |
+| Unsigned Release | PF-09 build only | [Configured Release build](../.circleci/config.yml), `xcodebuild` with `-configuration Release` and generic iOS destination | Passed | Release compiled, unsigned IPA packaged and artifacts uploaded. |
+| Windows Python 3.11.9 | PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py` and `--ci`, `git diff --cached --check`, local Markdown paths and heading anchors | Passed | Seven portable tests and 431 registered cases. |
+| Physical iPad and LiveContainer | PF-09, PF-30, DT-01 through DT-10 | [Startup](../Regression/README.md#docs-startup-on-device) and [Docs interactions](../Regression/README.md#phase-8e-docs-tables-and-cards) | Unverified | No attached device. Retest the affected Doc privately, then check keyboard, VoiceOver, dirty dismissal, rotation, layout, both panes, restore and exports. |
+
+The signal 11 cause remains unconfirmed until tested on the affected iPad. The report contained repeated Swift runtime frames without a usable failing app frame. Keep PF-30 open and obtain a matching symbolicated IPS privately if it recurs. To roll back only the redesign, revert the two UI commits newest first to 4d2f98c after backup. Reverting the entire phase to e553e07 also removes the startup mitigation.
+
 ### codex/craft-tables Phase 8E selection and history review | DT-10, TB-03, TB-21, KA-01, PF-30
 
 Verified 43d6fbec6604344c4c78598d0b7bf5a6a396d238 against the remote. Review exposed stale selection after undo of an appended row, no remaining member in custom selection, missing sparse cells for new traits and typing after a quick style change inside one first-responder session. Keep the existing TextKit view and first-edit snapshot, end grouping only across a command boundary and keep the default coordinator behavior in canvas. Preserve sparse membership. Roll back this follow-up to 43d6fbe for comparison. Stop before 8F.
