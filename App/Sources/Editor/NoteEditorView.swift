@@ -1165,6 +1165,9 @@ public struct NoteEditorView: View {
                 Button { targetHandlers?.chooseTableSize?() } label: {
                     Label("Custom Table…", systemImage: "tablecells.badge.ellipsis")
                 }
+                CollectionPlacementCommands(count: targetDoc.collectionReferences.count) { action in
+                    targetHandlers?.presentCollection?(action)
+                }
                 Button { targetHandlers?.insertMindMapAtCenter?() } label: {
                     Label("Insert Mind Map", systemImage: "point.3.connected.trianglepath.dotted")
                 }

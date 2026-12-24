@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6E.2 on codex/craft-tables over 953c4fc incorporates the 16 files from checkpoint 690420e and completes the placement UI, history, tests and documentation. Keep codex/craft-tables-6e2-wip at 690420e. Coordinate changes to the note model, Split View, TextKit, store refresh and Collection editor. Apple verification remains open for [CL-62 through CL-71](../Regression/README.md#collections-in-notes-on-ipad). Stop before 6F.
+
 Phase 6E.1 on codex/craft-tables over 1272e88 implements relations and saved summaries. Coordinate schema 4, CollectionStore and Library editor changes with the upcoming approved 6E.2 note placements. Keep Apple checks open.
 
 Phase 6D on codex/craft-tables follows the verified publication rule commit 767310a2070c8db728b4d24525d8b56455011673. Gallery, Kanban, record pages and CL-39 through CL-50 are implemented. Coordinate schema 3 and the Library editor with anyone changing Collections, backup or navigation. Native verification remains open. Stop here pending approval for 6E. Push every completed commit to the assigned branch and verify its exact remote SHA. The GitHub IPA push filter still excludes this branch.

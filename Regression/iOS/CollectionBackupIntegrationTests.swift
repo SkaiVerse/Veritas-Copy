@@ -65,7 +65,8 @@ final class CollectionBackupIntegrationTests: XCTestCase {
         }
 
         var note = VeritasDocument()
-        try note.setCollectionReferences([.init(collectionID: item.id, viewID: item.views[0].id),
+        let geometry = CollectionPlacement.at(Vec2(190, 180), in: note, size: .compact)
+        try note.setCollectionReferences([.init(collectionID: item.id, viewID: item.views[0].id, placement: geometry),
                                           .init(collectionID: other.id, viewID: board.id)])
         let data = try PDFAndExportManager.exportVeritasArchive(document: note)
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains(item.name))
@@ -73,6 +74,12 @@ final class CollectionBackupIntegrationTests: XCTestCase {
         XCTAssertEqual(decoded.document.collectionReferences, note.collectionReferences)
         let noteJSON = try JSONEncoder().encode(decoded.document)
         XCTAssertFalse(String(decoding: noteJSON, as: UTF8.self).contains("Private page body"))
+        XCTAssertFalse(String(decoding: noteJSON, as: UTF8.self).contains(item.name))
+        var copy = decoded.document
+        copy.renewIdentityForCopy()
+        XCTAssertEqual(copy.collectionReferences.first?.placement, geometry)
+        XCTAssertNotEqual(copy.collectionReferences.first?.id, note.collectionReferences.first?.id)
+        XCTAssertEqual(copy.collectionReferences.first?.collectionID, item.id)
     }
 
     // CL-11 through CL-14. A damaged payload must leave the note recoverable and
@@ -95,7 +102,8 @@ final class CollectionBackupIntegrationTests: XCTestCase {
         XCTAssertEqual(old.count, 1)
 
         let item = try await library.collections.create(VeritasCollection(name: "Shared"))
-        let reference = CollectionReference(collectionID: item.id, viewID: item.views[0].id)
+        let reference = CollectionReference(collectionID: item.id, viewID: item.views[0].id,
+                                            placement: .at(Vec2(140, 200), in: note))
         try note.setCollectionReferences([reference])
         try library.saveDocument(note)
         let prepared = await manager.prepareBackupStagingFolder(store: library)

@@ -70,6 +70,7 @@ public struct PaneCommandHandlers {
     public var closePageManager: (() -> Void)?
     public var insertTableAtCenter: (() -> Void)?
     public var chooseTableSize: (() -> Void)?
+    var presentCollection: ((CollectionPlacementRequest.Action) -> Void)?
     public var insertMindMapAtCenter: (() -> Void)?
     public var clearAllTapes: (() -> Void)?
     public var clearHandwritingOnly: (() -> Void)?
@@ -345,15 +346,18 @@ public struct TextDocUndoSnapshot {
     public let attributedText: NSAttributedString
     public let selectedRange: NSRange
     public let typingAttributes: [NSAttributedString.Key: Any]
+    public let collectionOffsets: [UUID: Int]
 
     public init(
         attributedText: NSAttributedString,
         selectedRange: NSRange,
-        typingAttributes: [NSAttributedString.Key: Any]
+        typingAttributes: [NSAttributedString.Key: Any],
+        collectionOffsets: [UUID: Int] = [:]
     ) {
         self.attributedText = attributedText
         self.selectedRange = selectedRange
         self.typingAttributes = typingAttributes
+        self.collectionOffsets = collectionOffsets
     }
 }
 
@@ -406,6 +410,7 @@ func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
     let mediaBytes = document.mediaEmbeds.count * MemoryLayout<MediaEmbedObject>.stride
     let tableCellBytes = document.tables.reduce(0) { $0 + $1.cells.count * MemoryLayout<VeritasTableCell>.stride }
     let tableBytes = document.tables.count * MemoryLayout<VeritasTableObject>.stride + tableCellBytes
+    let placementBytes = document.collectionReferences.count * MemoryLayout<CollectionReference>.stride
     let mindMapNodeBytes = document.mindMaps.reduce(0) { $0 + $1.nodes.count * MemoryLayout<VeritasMindMapNode>.stride }
     let mindMapBytes = document.mindMaps.count * MemoryLayout<VeritasMindMapObject>.stride + mindMapNodeBytes
     let pinBytes = document.pins.count * MemoryLayout<VeritasPinObject>.stride
@@ -419,6 +424,7 @@ func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
         + stickerBytes
         + mediaBytes
         + tableBytes
+        + placementBytes
         + mindMapBytes
         + pinBytes
         + tapeBytes

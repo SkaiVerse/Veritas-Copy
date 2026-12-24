@@ -124,6 +124,11 @@ extension VeritasCanvasPaneView {
             insertTableAtViewportCenter()
         }
         handlers.chooseTableSize = { chooseTableSize() }
+        let owner = document.id
+        handlers.presentCollection = { action in
+            guard document.id == owner else { return }
+            presentCollection(action)
+        }
         handlers.insertMindMapAtCenter = {
             insertMindMapAtViewportCenter()
         }
@@ -4121,8 +4126,12 @@ extension VeritasCanvasPaneView {
     /// Highest 0-based page index containing any annotation, foreground element, pin, or PDF page.
     func highestOccupiedPageIndex(in doc: VeritasDocument) -> Int {
         guard !doc.pages.isEmpty else { return 0 }
+        let placedPages = Set(doc.collectionReferences.compactMap { link -> UUID? in
+            if case .page(let id, _) = link.position(in: doc).anchor { return id }
+            return nil
+        })
         for idx in doc.pages.indices.reversed() {
-            if doc.pages[idx].pdfAssetFilename != nil {
+            if placedPages.contains(doc.pages[idx].id) || doc.pages[idx].pdfAssetFilename != nil {
                 return idx
             }
             if PDFAndExportManager.pageHasForegroundAnnotations(idx, in: doc) {
@@ -4465,6 +4474,7 @@ extension VeritasCanvasPaneView {
             || !document.stickers.isEmpty
             || !document.mediaEmbeds.isEmpty
             || !document.tables.isEmpty
+            || !document.collectionReferences.isEmpty
             || !document.mindMaps.isEmpty
             || !document.pins.isEmpty
             || hasWhiteboardPDFs
@@ -4485,6 +4495,7 @@ extension VeritasCanvasPaneView {
         document.stickers.removeAll()
         document.mediaEmbeds.removeAll()
         document.tables.removeAll()
+        document.removeAllCollectionReferences()
         document.mindMaps.removeAll()
         document.pins.removeAll()
         if hasWhiteboardPDFs {
@@ -9329,6 +9340,10 @@ extension VeritasCanvasPaneView {
                 Button("Custom Table…") {
                     longPressCanvasMenuPoint = nil
                     chooseTableSize(at: canvasPt)
+                }
+                Button("Insert Collection…") {
+                    longPressCanvasMenuPoint = nil
+                    presentCollection(.insert, at: canvasPt)
                 }
             }
 

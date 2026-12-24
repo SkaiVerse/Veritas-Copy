@@ -47,13 +47,28 @@ private struct TextDocAnchorRequest: Equatable {
     let y: CGFloat
 }
 
-/// A text-anchored image/table measured by the rich-text view to derive its flowing Y position.
-private struct TextDocAnchoredObject: Equatable {
+/// An image, table or Collection positioned below a line in the rich-text view.
+struct TextDocAnchoredObject: Equatable {
     let id: UUID
     let charIndex: Int
     let height: CGFloat
     /// Vertical breathing room above and below the object, matching the floating object's text gap.
     let gap: CGFloat
+
+    static func resolve(_ objects: [Self], width: CGFloat, lineBottom: (Int) -> CGFloat,
+                        exclude: (CGRect) -> Void) -> [UUID: CGFloat] {
+        var bottom: CGFloat = 0
+        var resolved = [UUID: CGFloat]()
+        for object in objects.sorted(by: { $0.charIndex < $1.charIndex }) {
+            let top = max(bottom, lineBottom(object.charIndex))
+            let gap = max(0, object.gap)
+            let rect = CGRect(x: 0, y: top, width: width, height: max(0, object.height) + 2 * gap)
+            resolved[object.id] = top + gap
+            exclude(rect)
+            bottom = rect.maxY
+        }
+        return resolved
+    }
 }
 
 /// Presentation modes for the rich-text document editor, mirroring the
@@ -196,6 +211,7 @@ public struct TextDocumentEditorView: View {
     @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
     @State private var editingQuickSwatchIndex: Int?
     @State private var swatchDraftColor: Color = .blue
+    @State private var collectionRequest: CollectionPlacementRequest?
     @State private var tableInsertion: TableInsertionPoint<(y: Double, caret: Int)>?
     @State private var selectedTableID: UUID?
     @State private var formulaDraft: TableFormulaDraft?
@@ -328,6 +344,10 @@ public struct TextDocumentEditorView: View {
     }
 
     private func setViewMode(_ mode: TextDocViewMode) {
+        if mode.isReadOnly, !document.collectionReferences.isEmpty {
+            textFlushBox.flush?()
+            collectionRequest = nil
+        }
         if docViewMode != .reading {
             lastEditingViewMode = docViewMode
         }
@@ -622,6 +642,10 @@ public struct TextDocumentEditorView: View {
             editingTableCell = nil
             modifyTable(id: id) { $0.updateCell(updated) }
         })
+        .sheet(item: $collectionRequest) { request in
+            CollectionPlacementSheet(request: request, note: $document, store: store,
+                                     palette: palette, commit: commitCollection)
+        }
         .sheet(item: $tableInsertion) { request in
             TableSizeSheet { template in
                 guard document.id == request.id else { return }
@@ -788,7 +812,11 @@ public struct TextDocumentEditorView: View {
 
     @ViewBuilder
     private func documentCanvasStage(scrollProxy: ScrollViewProxy) -> some View {
+        let collectionBottom = document.collectionReferences.map { link in
+            (anchoredYById[link.id] ?? 0) + CGFloat(link.position(in: document).size.height)
+        }.max() ?? 0
         let maxObjBottom = max(
+            collectionBottom,
             document.images.map { CGFloat($0.rect.maxY) }.max() ?? 0,
             document.tables.map { CGFloat($0.rect.maxY) }.max() ?? 0
         )
@@ -812,6 +840,8 @@ public struct TextDocumentEditorView: View {
                 isReadOnly: docViewMode.isReadOnly,
                 exclusionRects: computeTextExclusionRects(),
                 anchoredObjects: anchoredObjectSpecs,
+                collectionOffsets: collectionOffsets,
+                saveCollectionOffsets: saveCollectionOffsets,
                 anchoredYById: $anchoredYById,
                 anchorRequests: $anchorResolutionRequests,
                 resolvedAnchorIndices: $resolvedAnchorIndices,
@@ -914,6 +944,10 @@ public struct TextDocumentEditorView: View {
                 movableTableObjectView(table)
             }
             .allowsHitTesting(!docViewMode.isReadOnly)
+
+            if !document.collectionReferences.isEmpty {
+                collectionPreviews
+            }
 
             // Notion-style Slash Menu overlay near cursor
             if let slash = slashMenuState {
@@ -1040,7 +1074,67 @@ public struct TextDocumentEditorView: View {
     private static let imageTextGap: Double = 8
     private static let tableTextGap: Double = 10
 
-    /// Anchored image/table specs handed to the rich-text view so it can derive their flowing Y.
+    private var collectionPreviews: some View {
+        CollectionPreviewProvider(store: store.collections, references: document.collectionReferences) { previews, retry in
+            ZStack(alignment: .topLeading) {
+                ForEach(document.collectionReferences) { link in
+                    if let y = anchoredYById[link.id] {
+                        let size = link.position(in: document).size
+                        CollectionPreviewCard(link: link, preview: previews[.init(link)], palette: palette,
+                                              movable: false, readOnly: docViewMode.isReadOnly,
+                                              present: presentCollection, retry: { retry(link.collectionID) })
+                            .frame(width: min(effectiveColumnWidth, CGFloat(size.width)), height: CGFloat(size.height))
+                            .position(x: effectiveColumnWidth / 2, y: y + CGFloat(size.height) / 2)
+                    }
+                }
+            }
+        }
+        .id(document.id)
+    }
+
+    private var collectionOffsets: [UUID: Int] {
+        Dictionary(uniqueKeysWithValues: document.collectionReferences.map {
+            ($0.id, $0.position(in: document).textIndex)
+        })
+    }
+
+    private func saveCollectionOffsets(_ offsets: [UUID: Int]) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        document.updateCollectionTextOffsets(offsets)
+    }
+
+    private func presentCollection(_ action: CollectionPlacementRequest.Action) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        let before = document.collectionReferences
+        textFlushBox.flush?()
+        // A pending text save can advance the tapped placement's UTF-16 offset.
+        let route: CollectionPlacementRequest.Action
+        switch action {
+        case .open(let link), .manage(.some(let link)):
+            guard before.contains(link), let current = document.collectionReferences.first(where: { $0.id == link.id })
+            else { return }
+            if case .open = action { route = .open(current) } else { route = .manage(current) }
+        default: route = action
+        }
+        collectionRequest = .init(noteID: document.id, anchor: .text(activeCaretLocation), action: route)
+        textFlushBox.endEditGroup?()
+    }
+
+    private func commitCollection(_ change: CollectionPlacementChange) throws {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { throw CollectionPlacementError.stale }
+        guard let links = try change.updatedReferences(in: document) else { return }
+        pushDocUndo()
+        try document.setCollectionReferences(links)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private var collectionCommands: some View {
+        CollectionPlacementCommands(count: document.collectionReferences.count, present: presentCollection)
+            .disabled(docViewMode.isReadOnly)
+    }
+
+    /// Full-width text exclusions are shared by images, tables and Collections.
     private var anchoredObjectSpecs: [TextDocAnchoredObject] {
         var specs: [TextDocAnchoredObject] = []
         for img in document.images where img.isAnchored {
@@ -1058,6 +1152,11 @@ public struct TextDocumentEditorView: View {
                 height: CGFloat(max(40, displayedRect(tbl).height)),
                 gap: CGFloat(Self.tableTextGap)
             ))
+        }
+        for link in document.collectionReferences {
+            let placement = link.position(in: document)
+            specs.append(.init(id: link.id, charIndex: placement.textIndex,
+                               height: CGFloat(placement.size.height), gap: CGFloat(Self.tableTextGap)))
         }
         return specs
     }
@@ -1198,6 +1297,7 @@ public struct TextDocumentEditorView: View {
                         Label("Insert Table", systemImage: "tablecells")
                     }
                     customTableButton
+                    collectionCommands
                     Button { openAddLinkPrompt() } label: {
                         Label("Add Link", systemImage: "link")
                     }
@@ -1320,6 +1420,7 @@ public struct TextDocumentEditorView: View {
                         Label("Insert Table", systemImage: "tablecells")
                     }
                     customTableButton
+                    collectionCommands
 
                     Button {
                         openAddLinkPrompt()
@@ -4286,6 +4387,7 @@ private final class TextDocSearchHighlightOverlay: UIView {
 
 private final class TextDocCoordinatorFlushBox {
     var flush: (() -> Void)?
+    var endEditGroup: (() -> Void)?
     var initialTextUndoStack: [TextDocUndoSnapshot] = []
     var initialTextRedoStack: [TextDocUndoSnapshot] = []
     var exportTextUndoStacks: (() -> ([TextDocUndoSnapshot], [TextDocUndoSnapshot]))?
@@ -4304,6 +4406,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
     /// coordinator itself (see `syncAnchoredObjects`).
     let exclusionRects: [CGRect]
     let anchoredObjects: [TextDocAnchoredObject]
+    let collectionOffsets: [UUID: Int]
+    let saveCollectionOffsets: ([UUID: Int]) -> Void
     @Binding var anchoredYById: [UUID: CGFloat]
     @Binding var anchorRequests: [TextDocAnchorRequest]
     @Binding var resolvedAnchorIndices: [UUID: Int]
@@ -4402,6 +4506,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
+        flushBox.endEditGroup = { [weak coordinatorRef] in coordinatorRef?.endEditGroup() }
         flushBox.flush = { [weak coordinatorRef, weak tv] in
             guard let coordinatorRef, let tv else { return }
             coordinatorRef.flushPendingCommitIfNeeded(from: tv)
@@ -4420,6 +4525,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             )
         }
         loadInitialAttributedText(into: tv, coordinator: context.coordinator)
+        NotificationCenter.default.addObserver(coordinatorRef, selector: #selector(Coordinator.trackTextEdit(_:)),
+                                               name: NSTextStorage.didProcessEditingNotification, object: tv.textStorage)
         context.coordinator.recomputeHeightAndHeadings(for: tv)
         DispatchQueue.main.async {
             context.coordinator.recomputeHeightAndHeadings(for: tv)
@@ -4429,6 +4536,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ tv: UITextView, context: Context) {
+        let reflowCollections = !collectionOffsets.isEmpty && context.coordinator.parent.columnWidth != columnWidth
         context.coordinator.parent = self
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
@@ -4456,7 +4564,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark)
         }
 
-        if context.coordinator.lastExclusionRects != exclusionRects || context.coordinator.lastAnchoredObjects != anchoredObjects {
+        if reflowCollections || context.coordinator.lastExclusionRects != exclusionRects || context.coordinator.lastAnchoredObjects != anchoredObjects {
             context.coordinator.lastExclusionRects = exclusionRects
             context.coordinator.lastAnchoredObjects = anchoredObjects
             context.coordinator.recomputeHeightAndHeadings(for: tv)
@@ -4510,6 +4618,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
     }
 
     private func loadInitialAttributedText(into tv: UITextView, coordinator: Coordinator) {
+        coordinator.pendingOffsets = nil
+        coordinator.loadingText = true
+        defer { coordinator.loadingText = false }
         if let data = rtfData,
            let attr = try? NSAttributedString(
                data: data,
@@ -4548,6 +4659,32 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var lastSearchQuery: String = ""
         var lastExclusionRects: [CGRect] = []
         var lastAnchoredObjects: [TextDocAnchoredObject] = []
+        var loadingText = false
+        var pendingOffsets: [UUID: Int]?
+
+        // Follow actual storage changes, including paste, dictation and
+        // autocorrection. Publish with the existing RTF save, never per key.
+        @objc func trackTextEdit(_ notification: Notification) {
+            guard !loadingText, !parent.collectionOffsets.isEmpty,
+                  let storage = notification.object as? NSTextStorage,
+                  storage.editedMask.contains(.editedCharacters),
+                  storage.changeInLength != 0 else { return }
+            let edited = storage.editedRange
+            let original = NSRange(location: edited.location, length: edited.length - storage.changeInLength)
+            shiftOffsets(replacing: original, length: edited.length)
+        }
+
+        private func shiftOffsets(replacing range: NSRange, length: Int) {
+            pendingOffsets = (pendingOffsets ?? parent.collectionOffsets).mapValues {
+                CollectionPlacement.shiftedTextIndex($0, replacing: range, withLength: length)
+            }
+        }
+
+        private func commitOffsets() {
+            guard let offsets = pendingOffsets else { return }
+            pendingOffsets = nil
+            parent.saveCollectionOffsets(offsets)
+        }
         var lastAnchorRequests: [TextDocAnchorRequest] = []
         var lastSearchCommandNonce: Int = -1
         var lastActiveBodyMatchIndex: Int = -1
@@ -5029,19 +5166,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
             tc.exclusionPaths = floatingRects.map { exclusionPath(for: $0, inset: tv.textContainerInset) }
             lm.ensureLayout(for: tc)
 
-            var resolved: [UUID: CGFloat] = [:]
-            for obj in objects.sorted(by: { $0.charIndex < $1.charIndex }) {
-                // `anchorTopOffset` is the bottom of the anchor text line; the object is drawn `gap`
-                // below it and reserves `gap` of text padding above and below in the exclusion.
-                let anchorBottom = anchorTopOffset(charIndex: obj.charIndex, in: tv)
-                let gap = max(0, obj.gap)
-                resolved[obj.id] = anchorBottom + gap
-                let rect = CGRect(
-                    x: 0,
-                    y: anchorBottom,
-                    width: max(40, parent.columnWidth),
-                    height: max(0, obj.height) + gap * 2
-                )
+            let live = objects.map { object in
+                guard let offset = pendingOffsets?[object.id] else { return object }
+                return TextDocAnchoredObject(id: object.id, charIndex: offset, height: object.height, gap: object.gap)
+            }
+            let resolved = TextDocAnchoredObject.resolve(live, width: max(40, parent.columnWidth), lineBottom: {
+                anchorTopOffset(charIndex: $0, in: tv)
+            }) { rect in
                 tc.exclusionPaths.append(exclusionPath(for: rect, inset: tv.textContainerInset))
                 lm.ensureLayout(for: tc)
             }
@@ -5434,7 +5565,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         // MARK: - Word-by-Word Undo / Redo & Link / Heading Helpers
 
         private static func estimatedBytes(for snapshot: TextDocUndoSnapshot) -> Int {
-            2_048 + snapshot.attributedText.length * 32
+            2_048 + snapshot.attributedText.length * 32 + snapshot.collectionOffsets.count * 64
         }
 
         func exportedUndoStacks() -> ([TextDocUndoSnapshot], [TextDocUndoSnapshot]) {
@@ -5492,7 +5623,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             return TextDocUndoSnapshot(
                 attributedText: NSAttributedString(attributedString: tv.attributedText ?? NSAttributedString(string: "")),
                 selectedRange: tv.selectedRange,
-                typingAttributes: attrs
+                typingAttributes: attrs,
+                collectionOffsets: pendingOffsets ?? parent.collectionOffsets
             )
         }
 
@@ -5501,7 +5633,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             activeEditGroup = .none
             lastEditEndLocation = nil
             pendingStripLinkFormatting = false
+            loadingText = true
             tv.attributedText = snap.attributedText
+            loadingText = false
+            pendingOffsets = snap.collectionOffsets.isEmpty ? nil : snap.collectionOffsets
             let safeLoc = max(0, min(snap.selectedRange.location, snap.attributedText.length))
             let safeLen = max(0, min(snap.selectedRange.length, snap.attributedText.length - safeLoc))
             tv.selectedRange = NSRange(location: safeLoc, length: safeLen)
@@ -5593,7 +5728,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let snap = TextDocUndoSnapshot(
                 attributedText: previous,
                 selectedRange: tv.selectedRange,
-                typingAttributes: attrs
+                typingAttributes: attrs,
+                collectionOffsets: pendingOffsets ?? parent.collectionOffsets
             )
             undoStack.append(snap)
             trimStack(&undoStack)
@@ -5969,11 +6105,21 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 guard !ranges.isEmpty else { refreshSearch(in: tv); return }
                 let base = NSAttributedString(attributedString: tv.attributedText ?? NSAttributedString(string: ""))
                 let updated = replacingMatches(in: base, ranges: ranges, with: replacement)
+                // TextKit sees one full-document replacement. Apply the real
+                // edits in reverse order instead, after capturing undo.
+                loadingText = true
                 replaceWithUndo(
                     in: tv,
                     range: NSRange(location: 0, length: tv.textStorage.length),
                     replacement: updated
                 )
+                loadingText = false
+                if !parent.collectionOffsets.isEmpty {
+                    for range in ranges.reversed() {
+                        shiftOffsets(replacing: range, length: replacement.utf16.count)
+                    }
+                    recomputeMeasuredHeightOnly(for: tv)
+                }
                 refreshSearch(in: tv)
             }
         }
@@ -6153,6 +6299,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
             hasPendingAsyncRTFCommit = false
         }
 
+        func endEditGroup() {
+            activeEditGroup = .none
+            lastEditEndLocation = nil
+        }
+
         func flushPendingCommitIfNeeded(from tv: UITextView, forceSave: Bool = false) {
             let hadPendingSave = (pendingSaveWorkItem != nil) || hasPendingAsyncRTFCommit
             let hadPendingHeadings = (pendingHeadingSearchWorkItem != nil)
@@ -6222,6 +6373,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     self.parent.plainText = plain
                     self.parent.rtfData = data
                     self.hasPendingAsyncRTFCommit = false
+                    self.commitOffsets()
                     self.parent.onCommitEdit()
                 } else {
                     hasPendingAsyncRTFCommit = true
@@ -6229,6 +6381,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         self.parent.plainText = plain
                         self.parent.rtfData = data
                         self.hasPendingAsyncRTFCommit = false
+                        self.commitOffsets()
                         self.parent.onCommitEdit()
                     }
                 }
@@ -6237,11 +6390,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 if synchronous {
                     self.parent.plainText = plain
                     self.hasPendingAsyncRTFCommit = false
+                    self.commitOffsets()
                     self.parent.onCommitEdit()
                 } else {
                     DispatchQueue.main.async {
                         self.parent.plainText = plain
                         self.hasPendingAsyncRTFCommit = false
+                        self.commitOffsets()
                         self.parent.onCommitEdit()
                     }
                 }

@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The user asked to finish Phase 6E.2 from the PC checkpoint and confirmed publication to codex/craft-tables while preserving codex/craft-tables-6e2-wip unchanged. Push each completed commit immediately, verify the full remote SHA and stop before 6F.
+
 The user approved Phase 6E with regression and documentation updates, immediate push after each commit, exact SHAs and verification gaps. Stop before 6F.
 
 Phase 6D implementation covers Gallery, Kanban and record pages in the shared Library Collection editor. The development pass uses record-owned plain text for the page body. See [the implementation and limits](craft-text-tables-review.md#phase-6d-gallery-kanban-and-record-pages) and [outstanding verification](handover.md). Phase 6E remains pending separate approval.

@@ -2,6 +2,21 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Phase 6E.2 Collections in notes
+
+Choose **Insert Collection…** beside Insert Table in a Text Note or canvas pane. Select an active Collection and its saved Table, Gallery or Kanban view. Create Collections in Library first. On a canvas, the Table button in the long-press menu also offers Insert Collection in its context menu. That path uses the pressed point. The toolbar uses the current pane’s viewport.
+
+Tap a preview to open the shared editor on that view. Edit records there and use Collection undo for shared changes. Each successful write refreshes the affected previews. Switching views inside the editor leaves both the placement and the Library’s saved selection alone. Use **Change Collection or View** to change the link itself.
+
+The preview shows a unique matching count and samples up to three visible fields, four Table or Gallery memberships, or the first card in each of three Kanban columns. Long strings are shortened to 80 characters. A record in several groups can appear more than once. Open the Collection for full values and configured summaries. The preview size and text settings affect how much fits.
+
+- Tap the ellipsis to manage that instance. **Manage Collections** lists every placement in the note, including overlapping or offscreen instances. Choose Compact, Standard or Large, move, relink, or confirm **Remove from Note**. Note undo reverses placement changes without reverting shared edits.
+- Pages and Single Page follow the page ID. Drag the arrow handle to reposition or cross pages. Infinite Canvas retains negative and distant coordinates. **Move to Viewport Center** also recovers a placement whose page was removed. Clear Everything clears the note’s placements with its other objects. Handwriting-only erase and lasso leave placements alone.
+- Text Notes reserve the full column below the caret line. Multiple anchors stack. Put the caret elsewhere and choose **Move to Caret**. Reading mode leaves the previews visible and disables interaction.
+- Missing Collections, deleted saved views, trash and unreadable files have separate messages. Restore the original and use **Retry**, relink to another view, or remove the local placement. A copied note has fresh placement IDs and the same shared targets. A single-note archive carries the links and geometry only. Keep a full library backup to transfer the records. Preview contents stay out of static exports.
+
+These are Veritas interaction choices. See the [iPad procedures](../Regression/README.md#collections-in-notes-on-ipad) for outstanding verification.
+
 ## Phase 6E.1 Relations and summaries
 
 The [Craft findings](#collections-are-a-different-feature) establish the operation list. Scope, blank handling and storage below are Veritas decisions.

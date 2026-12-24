@@ -294,7 +294,7 @@ struct CollectionTableView: View {
     }
 }
 
-private extension CollectionSavedView.Layout {
+extension CollectionSavedView.Layout {
     var symbol: String {
         switch self {
         case .table: return "tablecells"
@@ -328,23 +328,6 @@ extension CollectionField.Kind {
         case .singleChoice: return "checkmark.circle"
         case .multipleChoice: return "checklist"
         case .relation: return "arrow.triangle.branch"
-        }
-    }
-}
-
-extension CollectionField {
-    func display(_ value: CollectionValue?) -> String? {
-        switch value {
-        case .none: return nil
-        case .text(let text): return text.isEmpty ? "Empty text" : text
-        case .url(let url): return url
-        case .number(let number): return number.formatted(.number.precision(.significantDigits(1...15)))
-        case .date(let year, let month, let day): return String(format: "%04d-%02d-%02d", year, month, day)
-        case .checkbox(let checked): return checked ? "Checked" : "Unchecked"
-        case .singleChoice(let id): return choices.first { $0.id == id }?.name
-        case .multipleChoice(let ids):
-            return choices.filter { ids.contains($0.id) }.map(\.name).joined(separator: ", ")
-        case .relation(let links): return "\(links.count) related records"
         }
     }
 }

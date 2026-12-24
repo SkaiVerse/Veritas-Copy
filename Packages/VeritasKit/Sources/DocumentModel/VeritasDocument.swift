@@ -2478,12 +2478,36 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     private var storedCollectionReferences: [CollectionReference]?
     public var collectionReferences: [CollectionReference] { storedCollectionReferences ?? [] }
 
-    public mutating func setCollectionReferences(_ references: [CollectionReference]) throws {
-        var ids = Set<UUID>()
-        for reference in references where !ids.insert(reference.id).inserted {
-            throw CollectionValidationError.duplicateID(reference.id)
+    public mutating func removeAllCollectionReferences() {
+        storedCollectionReferences = nil
+    }
+
+    /// Apply a text edit or its undo only to surviving instances, without
+    /// restoring a removed reference or overwriting its target or size.
+    public mutating func updateCollectionTextOffsets(_ offsets: [UUID: Int]) {
+        guard layoutMode == .textDocument, !offsets.isEmpty else { return }
+        var links = collectionReferences
+        for i in links.indices {
+            guard let index = offsets[links[i].id], index >= 0 else { continue }
+            let old = links[i].position(in: self)
+            if index != old.textIndex {
+                links[i].placement = .init(.text(index), size: old.size)
+            }
         }
+        if links != collectionReferences { storedCollectionReferences = links }
+    }
+
+    public mutating func setCollectionReferences(_ references: [CollectionReference]) throws {
+        try Self.validateCollectionReferences(references)
         storedCollectionReferences = references.isEmpty ? nil : references
+    }
+
+    static func validateCollectionReferences(_ references: [CollectionReference]) throws {
+        var ids = Set<UUID>()
+        for reference in references {
+            guard ids.insert(reference.id).inserted else { throw CollectionValidationError.duplicateID(reference.id) }
+            guard reference.placement?.isValid != false else { throw CollectionValidationError.invalidMetadata }
+        }
     }
 
     public var mindMaps: [VeritasMindMapObject]
@@ -2646,7 +2670,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     public mutating func renewIdentityForCopy() {
         id = UUID()
         storedCollectionReferences = storedCollectionReferences?.map {
-            CollectionReference(collectionID: $0.collectionID, viewID: $0.viewID)
+            CollectionReference(collectionID: $0.collectionID, viewID: $0.viewID, placement: $0.placement)
         }
     }
 

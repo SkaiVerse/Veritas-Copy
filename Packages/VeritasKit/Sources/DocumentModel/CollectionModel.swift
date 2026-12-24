@@ -5,11 +5,13 @@ public struct CollectionReference: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
     public let collectionID: UUID
     public var viewID: UUID
+    public var placement: CollectionPlacement?
 
-    public init(id: UUID = UUID(), collectionID: UUID, viewID: UUID) {
+    public init(id: UUID = UUID(), collectionID: UUID, viewID: UUID, placement: CollectionPlacement? = nil) {
         self.id = id
         self.collectionID = collectionID
         self.viewID = viewID
+        self.placement = placement
     }
 }
 

@@ -384,6 +384,7 @@ struct VeritasCanvasPaneView: View {
     @State var showPinsPanel = false
     @State var editingPinID: UUID?
     @State var tableInsertion: TableInsertionPoint<Vec2>?
+    @State var collectionRequest: CollectionPlacementRequest?
     @State var selectedTableID: UUID?
     @State var editingTableCell: VeritasTableCellSelection?
     @State var selectedMindMapNodeRef: VeritasMindMapNodeSelection?
@@ -780,6 +781,19 @@ struct VeritasCanvasPaneView: View {
                     )
                 }
 
+                IsolatedEditorNode {
+                    if !document.collectionReferences.isEmpty {
+                        CanvasCollectionLayer(note: document, viewport: viewport, size: geo.size,
+                                              space: paneRole.coordinateSpaceName, store: store.collections,
+                                              palette: palette, focus: focusPane,
+                                              present: { presentCollection($0) }, commit: { change in
+                            do { try commitCollection(change) }
+                            catch { onShowToast(error.localizedDescription) }
+                        })
+                        .id(document.id)
+                    }
+                }
+
                 if let snapCand = arrowSnapIndicator {
                     connectorSnapIndicatorOverlay(candidate: snapCand)
                         .allowsHitTesting(false)
@@ -930,6 +944,10 @@ struct VeritasCanvasPaneView: View {
         }
         return attachPaneSyncAndBacklinkModifiers(to: attachPaneOverrideReconciliationModifiers(to: geoContent))
             .ignoresSafeArea(.keyboard, edges: .bottom)
+            .sheet(item: $collectionRequest) { request in
+                CollectionPlacementSheet(request: request, note: $document, store: store,
+                                         palette: palette, commit: commitCollection)
+            }
             .sheet(item: $tableInsertion) { request in
                 TableSizeSheet { template in
                     guard document.id == request.id else { return }
@@ -1891,6 +1909,7 @@ struct VeritasCanvasPaneView: View {
                 Button { chooseTableSize() } label: {
                     Label("Custom Table…", systemImage: "tablecells.badge.ellipsis")
                 }
+                CollectionPlacementCommands(count: document.collectionReferences.count) { presentCollection($0) }
                 Button {
                     focusPane()
                     insertMindMapAtViewportCenter()
@@ -7289,6 +7308,22 @@ struct VeritasCanvasPaneView: View {
     func chooseTableSize(at point: Vec2? = nil) {
         focusPane()
         tableInsertion = TableInsertionPoint(id: document.id, point: point ?? tableInsertionCenter)
+    }
+
+    func presentCollection(_ action: CollectionPlacementRequest.Action, at point: Vec2? = nil) {
+        focusPane()
+        let placement = CollectionPlacement.at(point ?? tableInsertionCenter, in: document)
+        collectionRequest = .init(noteID: document.id, anchor: placement.anchor, action: action)
+    }
+
+    private func commitCollection(_ change: CollectionPlacementChange) throws {
+        guard let links = try change.updatedReferences(in: document) else { return }
+        focusPane()
+        pushUndoSnapshot()
+        try document.setCollectionReferences(links)
+        hideNewNoteQuickBar = true
+        document.modifiedAt = Date()
+        onSaveDocument(document)
     }
 
     func insertTableAtViewportCenter(at optionalCanvasPoint: Vec2? = nil, template: VeritasTableObject? = nil) {

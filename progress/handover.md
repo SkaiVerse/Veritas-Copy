@@ -2,6 +2,41 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 6E.2 note placements over 953c4fc | CL-62 through CL-71
+
+User confirmed publishing to codex/craft-tables and preserving the WIP branch. Both working trees were clean when checked. `git ls-remote origin refs/heads/codex/craft-tables refs/heads/codex/craft-tables-6e2-wip` matched 953c4fc43bd68fe1dfc0ad1a1f461aec60dc79a2 and 690420e8fb95bfaf80c137e0afc66d424ecaa7aa respectively. Restored only the 16 changed paths from the checkpoint onto its parent. `git diff --cached --exit-code 690420e --stat` was empty before continuing. No second patch application or merge. The checkpoint's 93/93 focused and 189/191 adapted Linux results below predate these changes.
+
+Implemented [placement workflows](craft-text-tables-review.md#phase-6e2-collections-in-notes). Shared preview requests deduplicate targets, drop offscreen canvas keys and invalidate on store writes. The pane's saved view opens in CollectionEditor with separate history and backup scheduling. Use the ellipsis for one instance or Manage for missing pages and overlapping links. The chooser replaces the manager within one sheet. Changes compare the owner and original before pushing history. Canvas movement previews locally and commits on lift. Page IDs use VeritasPageLayout, whose current gap is zero. TextKit exclusions stack below lines and track UTF-16 changes with text undo and RTF saves. Copies keep targets and geometry. Preview data stays out of note content and exports.
+
+Dependencies and prior failures are listed in the checkpoint below. Include AR-01 through AR-13 and the full FL, NV and PF groups for toolbar and navigation integration. Windows, PowerShell, Python 3.11.9. Inspected the changed sources, SwiftUI state, actor boundaries, package visibility, editor routes, history, tests and documentation. No other working changes at pickup.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable checks and inventory | PF-13, CL-62 through CL-71 | `& D:/Softwares/Python/python.exe Regression/check.py`, `git diff --cached --check` | Passed | 7 portable tests and 293 registered cases. Inventory does not execute the catalogue. |
+| Syntax and links | CL-62 through CL-71 | `& D:/Softwares/Python/python.exe -B -` with temporary tree-sitter 0.27.0 and tree-sitter-swift 0.7.4, then a pathlib and regex link check | Passed | Parsed all 21 changed Swift files with no error or missing nodes. Checked local Markdown paths and heading fragments across changed documents. No Swift type checking. |
+| Focused model and presentation | CL-62 through CL-71, CL-01 through CL-61, TB-01 through TB-21 | `& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug` and repeat with `-c release` | Unverified | WinError 1314 on temporary symlinks in both modes including an elevated retry. An in-memory copy adapter using shutil and runpy reached the missing Swift executable. Run both on macOS or Linux. Includes new anchor, orphan, cache invalidation and bounded sample checks. |
+| Package and expanded comparisons | CL-62 through CL-71 and dependencies | `swift test --package-path Packages/VeritasKit -c debug` and repeat with `-c release` | Unverified | No Swift or WSL. Prior Linux scratch adapters, comparison, repeat runs and ZIP scripts unavailable. MOBI missingContent and NativeInkTests stationary grid assertions at line 625 remain open. |
+| Apple, hosted and device | CL-62 through CL-71 and dependencies | `& D:/Softwares/Python/python.exe Regression/check.py --full`, [iPad steps](../Regression/README.md#collections-in-notes-on-ipad) | Unverified | Stops at missing Swift. No XcodeGen, Xcode, Apple SDKs, simulator or iPad. Run the full gate including CollectionPlacementEditorTests and CollectionBackupIntegrationTests, then both pane roles, Reading, rotation, keyboard, accessibility, Files, PencilKit and Instruments on device. |
+
+Publish immediately with `git push origin HEAD:refs/heads/codex/craft-tables` and compare `git rev-parse HEAD` with the exact remote ref. The GitHub IPA push filter excludes this branch. No release sign-off. Preserve the full library and original notes before rollback. Revert only this completed commit to return to 6E.1. Older writers can drop geometry on resave. Keep schema 4 support for summaries. Stop before Phase 6F.
+
+### codex/craft-tables-6e2-wip Phase 6E.2 checkpoint over 953c4fc | CL-62 through CL-71
+
+Clean local and origin 953c4fc43bd68fe1dfc0ad1a1f461aec60dc79a2 after immediate 6E.1 push. Baseline 283 cases, 7 portable, 88 focused and 185/187 supplemental in each build. Existing ID-only links survive note copies but have no placement UI or geometry. No previous 6E.2 implementation. Before coding registered CL-62 through CL-71 and specified selection, anchoring, resize and history in [decisions](decisions.md).
+
+Dependencies CL-01 through CL-61, BK-01 through BK-12, UN-01 through UN-12, EL-01 through EL-12, NV-01 through NV-13, TB-01 through TB-21, PF-04 through PF-07, PF-09 PF-10 PF-13 PF-16 PF-17 PF-20 PF-23 PF-24, LS-02 LS-10 and FL-14 FL-16. Keep prior Files, page reorder, transforms, ink and Linux failures open. Guard pane identity, stale sheets, missing anchors, undo chronology, data isolation and heavy previews. Roll back by archiving full notes and library separately and reverting only this commit. Older writers can drop geometry on resave. Keep schema 4 readers for saved summaries.
+
+**Paused at user request for immediate transfer. The codex/craft-tables-6e2-wip branch contains the unfinished 6E.2 changes for PC pickup. Use the branch directly without applying the ZIP patch.** Placement geometry, guards, notification, preview sampling, tests and an initial sheet exist. The app integration is incomplete. CollectionPlacementSheet still needs CollectionPreviewProvider and CollectionPreview.title. Finish the preview layer, both pane routes, text anchor spacing and history, then rerun all checks and finish documentation. Never publish the incomplete app as finished. Do not start 6F.
+
+The pending runs finished after the initial handoff. Debian 13 and Swift 6.1.2 with the 6E.1 scratch setup. The app still needs the missing UI types and editor wiring.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable handoff | PF-13 CL-62 through CL-71 | `python3 Regression/check.py`, `git diff --cached --check`, `swiftc -frontend -parse $(git diff --cached --name-only -- '*.swift')` | Passed | 7 tests, 293 catalogue cases. Syntax only. |
+| Focused model and presentation | CL-62 through CL-71 | `python3 Regression/table_tests.py -c debug` and release | Passed | 93/93 in each build. |
+| Supplemental Linux package | CL-62 through CL-71 and package dependencies | `bash ../scratch/kit.sh e2` | Failed | 189/191 in each build with the same MOBI and stationary grid failures as 6E.1. |
+| Apple and device | CL-62 through CL-71 and dependencies above | `python3 Regression/check.py --full` and device checks after integration | Unverified | Xcode, XcodeGen, Apple SDKs, simulator and iPad unavailable. |
+
 ### codex/craft-tables Phase 6E.1 over 1272e88 | CL-51 through CL-61
 
 Clean local and remote 1272e88e1c7bac1e465717d1e4afccb047a1b28c. Baseline 7 portable, 272 cases, 80 focused and 177/179 adapted per build. Relation IDs already duplicate and restore but the editor is read only. No saved summaries yet. Preserve missing targets, nonrecursive reads, 6C blank semantics, per-view settings, single-record counts, offline storage and independent undo. Guard stale revisions, date arithmetic, extreme numbers and empty denominators. No prior 6E implementation.
