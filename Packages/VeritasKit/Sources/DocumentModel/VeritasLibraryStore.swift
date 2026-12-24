@@ -44,6 +44,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     public let rootDirectory: URL
     public let notesDirectory: URL
+    /// Access is lazy. Collection commits are durable on return and have no debounced note writes.
+    public var collections: CollectionStore { CollectionStore(libraryRoot: rootDirectory) }
     public let assetsDirectory: URL
     public let thumbnailsDirectory: URL
     private let manifestURL: URL

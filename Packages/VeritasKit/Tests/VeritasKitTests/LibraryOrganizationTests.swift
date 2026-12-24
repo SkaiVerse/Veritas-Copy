@@ -5,6 +5,40 @@ import DocumentModel
 /// nested folders (`LibrarySubject.parentSubjectId`), anchored-vs-floating rich-text objects, and
 /// global tag rename/merge/delete.
 final class LibraryOrganizationTests: XCTestCase {
+    // CL-03, CL-06, CL-09. Replaying a document snapshot cannot roll back shared data.
+    func testCollectionSurvivesDuplicateSnapshotReplayAndNoteDeletion() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = VeritasLibraryStore(rootDirectory: root)
+        let field = CollectionField(name: "Title", kind: .text)
+        var item = try await library.collections.create(VeritasCollection(name: "Library", fields: [field]))
+        let reference = CollectionReference(collectionID: item.id, viewID: item.views[0].id)
+        var note = VeritasDocument(title: "Original")
+        try note.setCollectionReferences([reference])
+        try library.saveDocument(note)
+        var copied = try library.loadDocument(id: note.id)
+        copied.renewIdentityForCopy()
+        try library.saveDocument(copied)
+        let oldSnapshot = note
+        try note.setCollectionReferences([])
+        try library.saveDocument(note)
+        item.records.append(CollectionRecord(values: [field.id: .text("Shared record only")]))
+        let committed = try await library.collections.save(item)
+        try library.saveDocument(oldSnapshot)
+        let data = try Data(contentsOf: library.noteURL(for: note.id))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("Shared record only"))
+        XCTAssertEqual(try library.loadDocument(id: note.id).collectionReferences, [reference])
+        try library.deleteDocumentPermanently(id: note.id)
+        let other = try library.loadDocument(id: copied.id)
+        let link = try XCTUnwrap(other.collectionReferences.first)
+        XCTAssertNotEqual(link.id, reference.id)
+        let status = try await library.collections.resolve(link)
+        XCTAssertEqual(status, .available)
+        try library.deleteDocumentPermanently(id: copied.id)
+        let reopened = try await VeritasLibraryStore(rootDirectory: root).collections.load(id: item.id)
+        XCTAssertEqual(reopened, committed)
+    }
+
     func testDuplicateManifestIDsUseNewestChangeIncludingDeletion() {
         var original = NoteCardSummary(from: VeritasDocument(title: "First"))
         original.modifiedAt = Date(timeIntervalSince1970: 100)

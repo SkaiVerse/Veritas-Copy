@@ -304,6 +304,23 @@ Run on Text Notes and canvas tables unless specified. Use the cell address or ra
 | TB-20 | Use VoiceOver in both panes and all layouts with blank, formatted, formula, error, header and locked cells. Edit, select a range, inspect its badge, resize and use the reference picker without dragging. | Announce coordinates, headers, displayed value or error and state. Activate only editable cells. Keep normal text entry and provide accessible alternative actions. |
 | TB-21 | Resize and cancel, alternate locked and unlocked tables, move and delete while editing, undo, reopen, navigate by keyboard and change panes. Profile a dense import and a sparse grid. | No misplaced edits, accidental history, stuck gestures, stale selections or geometry changes. Bounded formula evaluation and stable cell identity across moves and restore. |
 
+## CL Library Collections
+
+Use synthetic data in disposable libraries. Run model tests in Debug and Release. Repeat file lifecycle checks on Apple storage and test the existing note workflows alongside references.
+
+| ID | Action | Required result |
+|---|---|---|
+| CL-01 | Round-trip all eight field types, a leap date, blank, empty text, zero and false. | Typed values, calendar day, choice IDs and default Table view survive. No formula inference. |
+| CL-02 | Rename and reorder fields, choices, records and views, then save and reopen. | Identity and value associations survive independent of names or positions. |
+| CL-03 | Load pre-Collections notes, add references, duplicate and reopen in Text, Pages, Single Page and Infinite. | Missing references default to empty. New placements have independent IDs and share the same targets. Notes never embed records. |
+| CL-04 | Save, reopen, interrupt replacement and take a snapshot including trash. Repeat on a device with limited space. | Only complete revisions visible. Failed writes preserve the prior file. Backup inputs retain the original bytes. |
+| CL-05 | Duplicate with internal, missing, external and cyclic relations and choice values. | Fresh identities throughout the copy, local targets remapped, external targets and unresolved identities preserved. Original stays independent. |
+| CL-06 | Resolve missing records, views and Collections, trash, restore and remove a referencing note. | Distinct unavailable states, no cascade or lost IDs. Restore reconnects by identity. |
+| CL-07 | Race two edits from one revision. Retry a stale save after trash and restore. | One winner, explicit conflicts, no stale overwrite or resurrection. |
+| CL-08 | Try duplicate IDs, invalid types, options, numbers, dates and URLs, damaged files and future schemas. | Reject invalid writes. Keep unreadable or unsupported files intact and other Collections accessible. |
+| CL-09 | Save a reference beside a table with a live formula and literal equals text. Change shared records, undo note changes and reopen. | Table results, source and metadata remain independent. Note history cannot revert shared data. |
+| CL-10 | Store thousands of records, enumerate, reopen, update one Collection and inspect unrelated files. Profile launch and dense notes on iPad. | No eager migration or record copies in notes, bounded listing output, intact unrelated files and responsive editing. |
+
 ## Incident history
 
 PF-17 simulator follow-up on 0234e43. At 15% zoom compare exact document displacement and screen placement separately using an independent UIKit scroll offset. The old expectation ignored display rounding. Keep the 0.01 pt checks and the physical drawer test.

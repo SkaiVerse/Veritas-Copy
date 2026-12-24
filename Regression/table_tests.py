@@ -1,4 +1,4 @@
-"""Run the shared table model and real XLSX import path without an Apple UI target."""
+"""Run the shared Collection and table models and real XLSX import path without an Apple UI target."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
@@ -51,7 +51,7 @@ with TemporaryDirectory() as directory:
     root = Path(directory)
     (root / "Package.swift").write_text("""// swift-tools-version: 5.9
 import PackageDescription
-let package = Package(name: "TableChecks", targets: [
+let package = Package(name: "TableChecks", platforms: [.iOS(.v17), .macOS(.v14)], targets: [
     .target(name: "DocumentModel"),
     .target(name: "FileParsers", dependencies: [.target(name: "Compression", condition: .when(platforms: [.linux]))]),
     .systemLibrary(name: "Compression"),
@@ -61,10 +61,10 @@ let package = Package(name: "TableChecks", targets: [
 ])
 """, encoding="utf-8")
     for path, patterns in [
-        ("Sources/DocumentModel", ["Table*.swift", "VeritasDocument.swift", "VeritasPageLayout.swift"]),
+        ("Sources/DocumentModel", ["Collection*.swift", "Table*.swift", "VeritasDocument.swift", "VeritasPageLayout.swift"]),
         ("Sources/FileParsers", ["ParsedContent.swift", "XLSXParser.swift", "ZipArchiveReader.swift",
                                  "XMLTreeBuilder.swift"]),
-        ("Tests/VeritasKitTests", ["Table*Tests.swift"]),
+        ("Tests/VeritasKitTests", ["Collection*Tests.swift", "Table*Tests.swift"]),
     ]:
         (root / path).mkdir(parents=True)
         for pattern in patterns:

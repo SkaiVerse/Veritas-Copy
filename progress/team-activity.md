@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6A on codex/craft-tables over d9c537f. Local only. Scope includes DocumentModel, three note copy/import call sites, the portable Swift harness, package tests and documentation. Coordinate future backup work with FilesFolderBackupManager before enabling Collection creation. No permissions to push or start Phase 6B. Apple and iPad checks remain open. See the [handover](handover.md).
+
 Phase 5 on codex/craft-tables over 5e9ce11 includes shared input, geometry, accessibility, the XLSX parser and table importer, regression fixtures and briefs. The user authorized a branch push. Full-app device acceptance is planned after the remaining phases. Keep Apple checks open and preserve this branch for integration.
 
 Phase 4 on codex/craft-tables starts from b8f318c with a clean matching remote. Scope includes DocumentModel, shared table controls, the focused pane insertion command, both editors, PDF and regression coverage. Push authorized for this branch. Verify the candidate on Apple platforms before integration. No base branch change.

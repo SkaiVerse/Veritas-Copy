@@ -484,7 +484,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         var doc = imported.document
         var manifest = store.loadManifestOrBootstrap()
         if manifest.summaries.contains(where: { $0.id == doc.id }) {
-            doc.id = UUID()
+            doc.renewIdentityForCopy()
         }
         if !imported.assets.isEmpty {
             PDFAndExportManager.installRestoredAssets(

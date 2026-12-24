@@ -2473,6 +2473,19 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     public var mediaEmbeds: [MediaEmbedObject]
     public var audioTracks: [VeritasAudioTrack]
     public var tables: [VeritasTableObject]
+
+    // Omit the key entirely for notes without placements, including pre-Collections notes.
+    private var storedCollectionReferences: [CollectionReference]?
+    public var collectionReferences: [CollectionReference] { storedCollectionReferences ?? [] }
+
+    public mutating func setCollectionReferences(_ references: [CollectionReference]) throws {
+        var ids = Set<UUID>()
+        for reference in references where !ids.insert(reference.id).inserted {
+            throw CollectionValidationError.duplicateID(reference.id)
+        }
+        storedCollectionReferences = references.isEmpty ? nil : references
+    }
+
     public var mindMaps: [VeritasMindMapObject]
     public var pins: [VeritasPinObject]
     public var richBodyRTFData: Data?
@@ -2580,6 +2593,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         case isHighlighterBehindText, narrowMargins
         case pages, strokes, shapes, tapes, textBoxes, images, stickers, mediaEmbeds, audioTracks
         case tables, mindMaps, pins, richBodyRTFData, richBodyPlainText
+        case storedCollectionReferences = "collectionReferences"
         case coverSpec, inkZOrder, lastViewportX, lastViewportY, lastViewportZoom
         case pageLayoutVersion
     }
@@ -2622,7 +2636,18 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         lastViewportY = try c.decodeIfPresent(Double.self, forKey: .lastViewportY)
         lastViewportZoom = try c.decodeIfPresent(Double.self, forKey: .lastViewportZoom)
         pageLayoutVersion = try c.decodeIfPresent(Int.self, forKey: .pageLayoutVersion)
+        if let references = try c.decodeIfPresent([CollectionReference].self, forKey: .storedCollectionReferences) {
+            try setCollectionReferences(references)
+        }
         migratePageGapIfNeeded()
+    }
+
+    /// Import as a copy or duplicate in this library. Shared targets retain their identities.
+    public mutating func renewIdentityForCopy() {
+        id = UUID()
+        storedCollectionReferences = storedCollectionReferences?.map {
+            CollectionReference(collectionID: $0.collectionID, viewID: $0.viewID)
+        }
     }
 
     /// Outgoing deep-link excerpt references carried by images and text boxes in this note.

@@ -2894,7 +2894,7 @@ public struct LibraryRootView: View {
     private func duplicateNote(id: UUID) {
         guard var doc = try? store.loadDocument(id: id) else { return }
         let sourceAssetDir = store.assetDirectory(for: id)
-        doc.id = UUID()
+        doc.renewIdentityForCopy()
         doc.title = "\(doc.title) Copy"
         doc.createdAt = Date()
         doc.modifiedAt = Date()

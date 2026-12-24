@@ -1,0 +1,273 @@
+import Foundation
+
+/// A note owns the placement only. Shared records never enter document undo snapshots.
+public struct CollectionReference: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public let collectionID: UUID
+    public var viewID: UUID
+
+    public init(id: UUID = UUID(), collectionID: UUID, viewID: UUID) {
+        self.id = id
+        self.collectionID = collectionID
+        self.viewID = viewID
+    }
+}
+
+public struct CollectionRelation: Codable, Hashable, Sendable {
+    public let collectionID: UUID
+    public let recordID: UUID
+
+    public init(collectionID: UUID, recordID: UUID) {
+        self.collectionID = collectionID
+        self.recordID = recordID
+    }
+}
+
+public struct CollectionChoice: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public var name: String
+
+    public init(id: UUID = UUID(), name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+public struct CollectionField: Identifiable, Codable, Hashable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        case text, number, date, checkbox, url, singleChoice, multipleChoice, relation
+    }
+
+    public let id: UUID
+    public var name: String
+    public var kind: Kind
+    public var choices: [CollectionChoice]
+
+    public init(id: UUID = UUID(), name: String, kind: Kind, choices: [CollectionChoice] = []) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.choices = choices
+    }
+}
+
+/// Days have no time zone. An absent field key is blank, distinct from every value below.
+public enum CollectionValue: Codable, Hashable, Sendable {
+    case text(String)
+    case number(Double)
+    case date(year: Int, month: Int, day: Int)
+    case checkbox(Bool)
+    case url(String)
+    case singleChoice(UUID)
+    case multipleChoice([UUID])
+    case relation([CollectionRelation])
+
+    fileprivate func matches(_ kind: CollectionField.Kind, choices: Set<UUID>) -> Bool {
+        switch (kind, self) {
+        case (.text, .text), (.checkbox, .checkbox):
+            return true
+        case (.number, .number(let number)):
+            return number.isFinite
+        case (.date, .date(let year, let month, let day)):
+            guard (1...9999).contains(year), (1...12).contains(month) else { return false }
+            let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+            let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+            return (1...days[month - 1]).contains(day)
+        case (.url, .url(let raw)):
+            guard let parts = URLComponents(string: raw, encodingInvalidCharacters: false),
+                  let scheme = parts.scheme?.lowercased(), parts.url != nil else { return false }
+            if let port = parts.port, !(0...65535).contains(port) { return false }
+            let hasHost = parts.host?.isEmpty == false
+            if scheme == "https" || scheme == "http" { return hasHost }
+            return hasHost || !parts.path.isEmpty
+        case (.singleChoice, .singleChoice(let id)):
+            return choices.contains(id)
+        case (.multipleChoice, .multipleChoice(let ids)):
+            return Set(ids).count == ids.count && ids.allSatisfy(choices.contains)
+        case (.relation, .relation(let targets)):
+            // A target can be trashed or restored later, including in a different file.
+            return Set(targets).count == targets.count
+        default:
+            return false
+        }
+    }
+}
+
+public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public var values: [UUID: CollectionValue]
+
+    public init(id: UUID = UUID(), values: [UUID: CollectionValue] = [:]) {
+        self.id = id
+        self.values = values
+    }
+
+    // Keep duplicate field keys observable on disk. A Dictionary decoder can silently
+    // overwrite one value with another before schema validation sees the record.
+    private enum CodingKeys: CodingKey { case id, values }
+    private struct Entry: Codable {
+        let fieldID: UUID
+        let value: CollectionValue
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        var entries = try c.nestedUnkeyedContainer(forKey: .values)
+        values = [:]
+        while !entries.isAtEnd {
+            let entry = try entries.decode(Entry.self)
+            guard values[entry.fieldID] == nil else { throw CollectionValidationError.duplicateID(entry.fieldID) }
+            values[entry.fieldID] = entry.value
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        var entries = c.nestedUnkeyedContainer(forKey: .values)
+        for (key, value) in values {
+            try entries.encode(Entry(fieldID: key, value: value))
+        }
+    }
+}
+
+public struct CollectionSavedView: Identifiable, Codable, Hashable, Sendable {
+    public enum Layout: String, Codable, Sendable { case table }
+
+    public let id: UUID
+    public var name: String
+    public var layout: Layout
+
+    public init(id: UUID = UUID(), name: String = "Table", layout: Layout = .table) {
+        self.id = id
+        self.name = name
+        self.layout = layout
+    }
+}
+
+public enum CollectionValidationError: Error, Equatable, Sendable {
+    case unsupportedSchema(Int)
+    case duplicateID(UUID)
+    case missingView
+    case unexpectedChoices(field: UUID)
+    case invalidValue(record: UUID, field: UUID)
+    case invalidMetadata
+}
+
+public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
+    public static let currentSchemaVersion = 1
+    public let schemaVersion: Int
+    public let id: UUID
+    public internal(set) var revision: UUID
+    public let createdAt: Date
+    public internal(set) var modifiedAt: Date
+    public internal(set) var deletedAt: Date?
+    public var name: String
+    public var fields: [CollectionField]
+    public var records: [CollectionRecord]
+    public var views: [CollectionSavedView]
+
+    public init(id: UUID = UUID(), name: String, fields: [CollectionField] = [],
+                records: [CollectionRecord] = [], views: [CollectionSavedView] = [CollectionSavedView()]) {
+        schemaVersion = Self.currentSchemaVersion
+        self.id = id
+        revision = UUID()
+        createdAt = Date()
+        modifiedAt = createdAt
+        self.name = name
+        self.fields = fields
+        self.records = records
+        self.views = views
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        guard schemaVersion == Self.currentSchemaVersion else {
+            throw CollectionValidationError.unsupportedSchema(schemaVersion)
+        }
+        id = try c.decode(UUID.self, forKey: .id)
+        revision = try c.decode(UUID.self, forKey: .revision)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        modifiedAt = try c.decode(Date.self, forKey: .modifiedAt)
+        deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
+        name = try c.decode(String.self, forKey: .name)
+        fields = try c.decode([CollectionField].self, forKey: .fields)
+        records = try c.decode([CollectionRecord].self, forKey: .records)
+        views = try c.decode([CollectionSavedView].self, forKey: .views)
+        try validate()
+    }
+
+    public func validate() throws {
+        guard !views.isEmpty else { throw CollectionValidationError.missingView }
+        guard createdAt <= modifiedAt, deletedAt.map({ $0 >= createdAt && $0 <= modifiedAt }) ?? true else {
+            throw CollectionValidationError.invalidMetadata
+        }
+        var ids: Set<UUID> = [id]
+        func register(_ id: UUID) throws {
+            guard ids.insert(id).inserted else { throw CollectionValidationError.duplicateID(id) }
+        }
+        for view in views { try register(view.id) }
+        var schema = [UUID: (CollectionField.Kind, Set<UUID>)]()
+        for field in fields {
+            try register(field.id)
+            if !field.choices.isEmpty && field.kind != .singleChoice && field.kind != .multipleChoice {
+                throw CollectionValidationError.unexpectedChoices(field: field.id)
+            }
+            for choice in field.choices { try register(choice.id) }
+            schema[field.id] = (field.kind, Set(field.choices.map(\.id)))
+        }
+        for record in records {
+            try register(record.id)
+            for (key, value) in record.values {
+                guard let (kind, choices) = schema[key], value.matches(kind, choices: choices) else {
+                    throw CollectionValidationError.invalidValue(record: record.id, field: key)
+                }
+            }
+        }
+    }
+
+    /// Reuse each new ID for all occurrences, including forward links, cycles and self-links.
+    public func duplicate(named name: String) throws -> Self {
+        try validate()
+        var copy = Self(name: name)
+        var replacements = [UUID: UUID]()
+        func freshID(_ original: UUID) -> UUID {
+            if let existing = replacements[original] { return existing }
+            let new = UUID()
+            replacements[original] = new
+            return new
+        }
+        let ownedRecords = Set(records.map(\.id))
+        copy.views = views.map { CollectionSavedView(name: $0.name, layout: $0.layout) }
+        copy.fields = fields.map { field in
+            CollectionField(id: freshID(field.id), name: field.name, kind: field.kind,
+                            choices: field.choices.map { CollectionChoice(id: freshID($0.id), name: $0.name) })
+        }
+        let copyID = copy.id
+        copy.records = records.map { record in
+            var new = CollectionRecord(id: freshID(record.id))
+            for (fieldID, value) in record.values {
+                let key = freshID(fieldID)
+                switch value {
+                case .singleChoice(let choice):
+                    new.values[key] = .singleChoice(freshID(choice))
+                case .multipleChoice(let choices):
+                    new.values[key] = .multipleChoice(choices.map(freshID))
+                case .relation(let targets):
+                    new.values[key] = .relation(targets.map { target in
+                        guard target.collectionID == id else { return target }
+                        let row = target.recordID
+                        return CollectionRelation(collectionID: copyID,
+                                                  recordID: ownedRecords.contains(row) ? freshID(row) : row)
+                    })
+                default:
+                    new.values[key] = value
+                }
+            }
+            return new
+        }
+        return copy
+    }
+}

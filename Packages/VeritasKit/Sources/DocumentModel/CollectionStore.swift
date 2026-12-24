@@ -1,0 +1,215 @@
+import Foundation
+
+public enum CollectionStoreError: Error, Equatable, Sendable {
+    case alreadyExists(UUID)
+    case missing(UUID)
+    case staleRevision(UUID)
+    case invalidTrashTransition(UUID)
+    case mismatchedIdentity(UUID)
+    case unexpectedFile(String)
+}
+
+public enum CollectionResolution: Equatable, Sendable {
+    case available, missingCollection, trashed, missingView, missingRecord
+}
+
+/// A listing retains no record payloads. An unreadable file must remain visible to recovery tools.
+public enum CollectionListing: Sendable {
+    case collection(id: UUID, name: String, revision: UUID, modifiedAt: Date, deletedAt: Date?, recordCount: Int)
+    case unavailable(filename: String, error: Error)
+}
+
+/// All handles, including two opened on the same library, serialize read/check/replace together.
+/// Use a dedicated utility queue so a large Collection cannot block the note save queue.
+public struct CollectionStore: Sendable {
+    private static let queue = DispatchQueue(label: "com.veritas.library.collections", qos: .utility)
+    private static let suffix = ".collection.json"
+    private let directory: URL
+    private let writeAtomically: @Sendable (Data, URL) throws -> Void
+
+    init(libraryRoot: URL,
+         writeAtomically: @escaping @Sendable (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }) {
+        directory = libraryRoot.appendingPathComponent("Collections", isDirectory: true)
+        self.writeAtomically = writeAtomically
+    }
+
+    private func perform<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            Self.queue.async {
+                continuation.resume(with: Result { try work() })
+            }
+        }
+    }
+
+    public func create(_ draft: VeritasCollection) async throws -> VeritasCollection {
+        try await perform { try insert(draft) }
+    }
+
+    /// Includes trashed Collections so the caller can explicitly restore them.
+    public func load(id: UUID) async throws -> VeritasCollection {
+        try await perform { try read(id) }
+    }
+
+    public func list() async throws -> [CollectionListing] {
+        try await perform {
+            try files().map { file in
+                do {
+                    let name = file.lastPathComponent
+                    guard let id = UUID(uuidString: String(name.dropLast(Self.suffix.count))),
+                          name == filename(id) else { throw CollectionStoreError.unexpectedFile(name) }
+                    let item = try read(id)
+                    return .collection(id: id, name: item.name, revision: item.revision,
+                                       modifiedAt: item.modifiedAt, deletedAt: item.deletedAt,
+                                       recordCount: item.records.count)
+                } catch {
+                    return .unavailable(filename: file.lastPathComponent, error: error)
+                }
+            }
+        }
+    }
+
+    /// Supply the revision returned by load or the last write. The caller cannot edit lifecycle metadata.
+    public func save(_ draft: VeritasCollection) async throws -> VeritasCollection {
+        try await perform {
+            let current = try checked(draft.id, revision: draft.revision)
+            guard current.deletedAt == nil, draft.deletedAt == nil else {
+                throw CollectionStoreError.invalidTrashTransition(draft.id)
+            }
+            guard draft.createdAt == current.createdAt else {
+                throw CollectionStoreError.mismatchedIdentity(draft.id)
+            }
+            if current == draft { return current }
+            return try persist(draft, modifiedAt: max(Date(), current.modifiedAt))
+        }
+    }
+
+    public func duplicate(id: UUID, revision: UUID, named name: String) async throws -> VeritasCollection {
+        try await perform {
+            let source = try checked(id, revision: revision)
+            guard source.deletedAt == nil else { throw CollectionStoreError.invalidTrashTransition(id) }
+            return try insert(source.duplicate(named: name))
+        }
+    }
+
+    public func trash(id: UUID, revision: UUID) async throws -> VeritasCollection {
+        try await setTrashed(true, id: id, revision: revision)
+    }
+
+    public func restore(id: UUID, revision: UUID) async throws -> VeritasCollection {
+        try await setTrashed(false, id: id, revision: revision)
+    }
+
+    private func setTrashed(_ trashed: Bool, id: UUID, revision: UUID) async throws -> VeritasCollection {
+        try await perform {
+            var item = try checked(id, revision: revision)
+            guard trashed == (item.deletedAt == nil) else {
+                throw CollectionStoreError.invalidTrashTransition(id)
+            }
+            let now = max(Date(), item.modifiedAt)
+            item.deletedAt = trashed ? now : nil
+            return try persist(item, modifiedAt: now)
+        }
+    }
+
+    public func resolve(_ reference: CollectionReference) async throws -> CollectionResolution {
+        try await resolve(id: reference.collectionID) { item in
+            item.views.contains { $0.id == reference.viewID } ? .available : .missingView
+        }
+    }
+
+    public func resolve(_ target: CollectionRelation) async throws -> CollectionResolution {
+        try await resolve(id: target.collectionID) { item in
+            item.records.contains { $0.id == target.recordID } ? .available : .missingRecord
+        }
+    }
+
+    private func resolve(id: UUID, check: (VeritasCollection) -> CollectionResolution) async throws -> CollectionResolution {
+        do {
+            let item = try await load(id: id)
+            return item.deletedAt == nil ? check(item) : .trashed
+        } catch CollectionStoreError.missing {
+            return .missingCollection
+        }
+    }
+
+    /// Stream a consistent snapshot to a staging sink, one file at a time, including trash
+    /// and unknown schemas. A failed read or sink aborts the snapshot. No note filtering.
+    public func forEachBackupFile(_ consume: @escaping @Sendable (String, Data) throws -> Void) async throws {
+        try await perform {
+            for file in try files() {
+                guard let data = try bytes(at: file) else {
+                    throw CollectionStoreError.unexpectedFile(file.lastPathComponent)
+                }
+                try consume(file.lastPathComponent, data)
+            }
+        }
+    }
+
+    private func filename(_ id: UUID) -> String { id.uuidString + Self.suffix }
+
+    /// Only a genuinely absent directory means an empty legacy library. Propagate access
+    /// errors and refuse to follow a redirected Collections directory or record file.
+    private func fileType(at url: URL) throws -> FileAttributeType? {
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            return attributes[.type] as? FileAttributeType ?? .typeUnknown
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return nil
+        }
+    }
+
+    private func hasDirectory() throws -> Bool {
+        guard let type = try fileType(at: directory) else { return false }
+        guard type == .typeDirectory else { throw CollectionStoreError.unexpectedFile(directory.lastPathComponent) }
+        return true
+    }
+
+    private func files() throws -> [URL] {
+        guard try hasDirectory() else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil,
+                                                           options: .skipsHiddenFiles)
+            .filter { $0.lastPathComponent.hasSuffix(Self.suffix) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private func bytes(at url: URL) throws -> Data? {
+        guard let type = try fileType(at: url) else { return nil }
+        guard type == .typeRegular else { throw CollectionStoreError.unexpectedFile(url.lastPathComponent) }
+        return try Data(contentsOf: url)
+    }
+
+    private func read(_ id: UUID) throws -> VeritasCollection {
+        let file = directory.appendingPathComponent(filename(id))
+        guard try hasDirectory(), let data = try bytes(at: file) else { throw CollectionStoreError.missing(id) }
+        let item = try JSONDecoder().decode(VeritasCollection.self, from: data)
+        guard item.id == id else { throw CollectionStoreError.mismatchedIdentity(id) }
+        return item
+    }
+
+    private func checked(_ id: UUID, revision: UUID) throws -> VeritasCollection {
+        let item = try read(id)
+        guard item.revision == revision else { throw CollectionStoreError.staleRevision(id) }
+        return item
+    }
+
+    private func insert(_ item: VeritasCollection) throws -> VeritasCollection {
+        guard item.deletedAt == nil else { throw CollectionStoreError.invalidTrashTransition(item.id) }
+        if try !hasDirectory() {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        guard try fileType(at: directory.appendingPathComponent(filename(item.id))) == nil else {
+            throw CollectionStoreError.alreadyExists(item.id)
+        }
+        return try persist(item, modifiedAt: max(Date(), item.createdAt))
+    }
+
+    private func persist(_ draft: VeritasCollection, modifiedAt: Date) throws -> VeritasCollection {
+        var item = draft
+        item.modifiedAt = modifiedAt
+        item.revision = UUID()
+        try item.validate()
+        let data = try JSONEncoder().encode(item)
+        try writeAtomically(data, directory.appendingPathComponent(filename(item.id)))
+        return item
+    }
+}

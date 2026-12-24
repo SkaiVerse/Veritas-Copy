@@ -266,7 +266,7 @@ public struct VeritasApp: App {
                 let data = try Data(contentsOf: url)
                 let imported = try PDFAndExportManager.importVeritasArchive(from: data)
                 var doc = imported.document
-                doc.id = UUID()
+                doc.renewIdentityForCopy()
                 doc.modifiedAt = Date()
                 if doc.subjectId == nil {
                     doc.subjectId = manifest.subjects.first(where: { $0.name == "Welcome" })?.id ?? manifest.subjects.first?.id

@@ -2,6 +2,17 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Veritas Phase 6A on codex/craft-tables
+
+The [Collections research](#collections-are-a-different-feature) informed this foundation. The following storage and lifecycle rules are Veritas decisions. Phase 6A has no new UI, automatic table conversion, production backup integration or cross-note editor.
+
+- The first creation writes `Collections/<UUID>.collection.json` in the library. Schema 1 uses Foundation JSON with numeric Date timestamps relative to the Foundation reference date. Calendar fields use explicit Gregorian year, month and day. Values include text, finite Double, date, checkbox, absolute URL text, single and multiple choice IDs and lists of Collection/record pairs. A missing field is blank. Formulas are never inferred. A default Table view has its own UUID.
+- Edit a value copy returned by create, load or save. Await save and use its result for the next edit. A stale revision requires reloading and reconciling the draft. No-op saves keep the same revision. The store validates identity, type, option membership and metadata before atomic replacement. Unsupported schemas need a newer reader. Damaged files appear as unavailable. Neither is overwritten by a normal save.
+- A note encodes only placement, Collection and view IDs, omitting the key when empty. Duplicating a note or importing it with a fresh identity creates fresh placements. Copying a Collection remaps all owned IDs, including choice selections, cycles and forward links. External links stay external. A missing local record keeps its record ID in the copy's namespace. Missing records and views remain distinct from missing or trashed Collections. Trash and restore change only the Collection file. No automatic purge or deletion cascade.
+- For a future full-library backup, await pending commands and stream forEachBackupFile to staging. This includes unreferenced, trashed, damaged and future-version files byte for byte. Abort and discard an incomplete stage on error. The snapshot orders only Collection operations within this app process. Coordinate it with note flushing and any restore separately. A missing Collections section in an old backup must preserve existing files. Validate incoming files and apply Keep Local, Keep Newer or explicit Overwrite Local per identity before resolving note references. Never silently replace an unreadable local file. Single-note archives currently carry only references. Opening in a library without the target leaves them unresolved.
+
+See [regression cases](regression-tests.md#cl-library-collections) and [verification](handover.md).
+
 ## Veritas Phase 5 on codex/craft-tables
 
 Import an XLSX through the library to create a paged workbook note. In Text Notes, Pages, Single Page or Infinite Canvas choose **Custom Table… → Import Excel Table… → Choose XLSX File…**. Choose one worksheet or section to insert at the original location. Each section repeats the first row and includes up to 28 more rows. Cancel leaves the existing note intact. The first row retains the existing bold treatment. Semantic header switches remain under user control.
