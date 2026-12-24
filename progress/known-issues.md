@@ -1,5 +1,7 @@
 # Veritas known issues
 
+BL-06 — The 7A.1 model build failed. After restoring Hashable on TextBlock, the corrected model and cumulative editor job passed. [Build evidence](handover.md) covers automated verification. Physical iPad rows below remain open.
+
 Phase 7A.2 Pages and Blocks — On iPad use repeated text, trailing blanks, links, dividers and anchored objects. Fold nested headings and sections, drill down and return, then verify range operations, link routing from both panes, deletion, restore and mixed undo across reopen. Check Reading, appearance changes, tablet keyboard focus and long notes. Compare exported content to the unfolded body.
 
 Phase 7A.1 Text block model — Check legacy and archived notes, emoji, CRLF, blank lines, rich formatting, divider markers, moves, locked objects and duplicated formulas or shared placements on iPad.

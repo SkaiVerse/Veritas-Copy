@@ -2,6 +2,26 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7A verification | BL-01 through BL-12
+
+Phase 7A implementation ends at `4326f87f25fc154835b08e5437ac7d5ad6b0a459`. This follow-up records evidence only. Stop before Phase 7B. Use the [Pages & Blocks guide](craft-text-tables-review.md) and [device procedures](../Regression/README.md). The separate 6E.2 checkpoint was not used for publication.
+
+Each commit below was pushed immediately with `git push origin HEAD:refs/heads/codex/craft-tables`. The full output of `git rev-parse HEAD` matched `git ls-remote origin refs/heads/codex/craft-tables` after each push.
+
+| Commit | Scope | CircleCI |
+|---|---|---|
+| `1a1dd2e988f6363ab443ac92c30c84ae143b9028` | BL-01 through BL-06 model | [Failed](https://app.circleci.com/workflow/31cd281e-456e-48e7-b6d5-6f55e95ba9e3/job/d939b8fe-1a57-4c78-b590-8f6c35c46731). Private step output unavailable. Static review identified missing Hashable conformance. |
+| `e97425ba798a78acdcf1d7b02aa82c542fa7e3f2` | BL-06 conformance and test | [Passed](https://app.circleci.com/workflow/fff90d34-348d-4b2a-9948-64ad4085b5db/job/5140c60d-5037-4556-937b-39d9ab13994c) |
+| `4326f87f25fc154835b08e5437ac7d5ad6b0a459` | BL-01 through BL-12 editor integration and cumulative regression | [Passed](https://app.circleci.com/workflow/6adf7856-8d2a-432d-86ab-1c719c358f50/job/0d0ca39e-d68d-4824-ad46-d5c8358ac43b) |
+
+| Build and scope | IDs | Command or procedure | Status | Evidence and follow-up |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | PF-13, BL-01 through BL-12 | `& D:/Softwares/Python/python.exe Regression/check.py`, `& D:/Softwares/Python/python.exe Regression/check.py --ci`, `git diff --cached --check`, local Markdown path verification | Passed | Seven tests, 329 catalogue entries. See prior entries for local Apple and symlink limitations. |
+| CircleCI macOS Xcode 26.6.0 | BL-01 through BL-12 and automated dependencies | [Branch job commands](../.circleci/config.yml) including `swift test --package-path Packages/VeritasKit`, `python3 Regression/table_tests.py -c debug`, Release variants with testing enabled, `xcodegen generate`, `python3 Regression/simulator.py`, unsigned Release build and IPA packaging | Passed | GitHub combined commit status for the cumulative implementation above. No individual test count inferred. |
+| Physical iPad | BL-01 through BL-12 and dependencies listed below | Run the device rows with legacy and restored libraries, portrait and landscape, single and split panes. | Unverified | Owner plans whole-app testing later. Verify actual selection, input methods, pane focus, page return position, anchored layout, mixed undo, links and export parity. No device or release sign-off. |
+
+Preserve a full backup before rollback. Revert the editor work first and both model commits together to return to `3515b66e1e48862136daa4f7b14ccb9091bb9d67`. Old builds can read the body but may discard structure on save.
+
 ### codex/craft-tables Phase 7A.2 editor over e97425b | BL-07 through BL-12
 
 Start clean on e97425ba798a78acdcf1d7b02aa82c542fa7e3f2 after the model conformance correction. Preserve the existing TextKit editor, RTF, Outline, search, selection, layouts, exports and pane ownership. Add navigation and structure commands with the existing mixed undo timeline, avoiding stale saves and caret resets. No editor replacement. Check BL-01 through BL-06, UN-01 through UN-12, BK-01 through BK-12, NV-01 through NV-13, EL-01 through EL-12, TB-01 through TB-21, CL-62 through CL-95, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Retain the earlier device and Linux gaps. Back up the library before rollback. Revert editor integration first and both model commits together if required. Older writers lose metadata.
