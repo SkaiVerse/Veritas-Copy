@@ -2,6 +2,24 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7E.1 over 04bd0e2bfb10e9647b0a77b88b317e94ddc7fbb7 | IX-01 through IX-07
+
+7D checkpoint. Published 04bd0e2bfb10e9647b0a77b88b317e94ddc7fbb7 using git push origin HEAD:refs/heads/codex/craft-tables. git rev-parse HEAD matched git ls-remote origin refs/heads/codex/craft-tables. [CircleCI 246](https://app.circleci.com/workflow/5d1c1ac3-b745-4503-8754-8d13b6e3ebab/job/c7a0bbd5-c978-4ded-a498-ae7f4af36bd1) passed 7 portable tests, 223 package and 125 overlapping focused tests each in Debug and Release, 73 hosted tests and unsigned Release packaging. Physical iPad testing remains deferred.
+
+First integration milestone after WD-01 through WD-10. Existing typed FTS covers the rich body but omits advanced source and the calendar key. Existing backlinks cover canvas excerpts. Add terms to the same typed index and derive incoming paragraph links from RTF on demand. Reuse block jumps in both panes. Keep search selection separate from editing a task. Preserve the TK-01 composed character guard, AC-06 smaller SwiftUI expressions, block identity, independent board ownership and stale edit checks. No editor or storage replacement. Check NV-12, UN-01 through UN-12, EL-01 through EL-12, BK-01 through BK-12, PF-04 through PF-07, PF-09, PF-13, PF-16, TB-01 through TB-21, CL-62 through CL-95, BL-01 through BL-12, TK-01 through TK-18 and AC-01 through AC-12. Existing device and supplemental Linux issues remain open. Back up the whole library first. If needed revert this phase in reverse order to 04bd0e2bfb10e9647b0a77b88b317e94ddc7fbb7 and keep the backup. Older writers may discard optional metadata.
+
+Use the typed filter in Library search for code, equation source or a Daily Note date. Matching a saved source or literal paragraph opens its first current block. In a Text Note, View → Block Backlinks finds referencing paragraphs in other active Text Notes. Select one to return to its source. Missing destination paragraphs are labeled.
+
+Continue using the local typed FTS index and page signatures. Upgrade existing structured notes during background reconciliation. Identical source terms share a row. Legacy, fuzzy or unresolved results can open without a paragraph jump. A deleted result cannot restore a document. Backlinks scan saved RTF on demand and recheck the source on selection. Require stable paragraph IDs, ignore external links and keep excerpt backlinks separate.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, IX-01 through IX-07 | `& D:/Softwares/Python/python.exe Regression/check.py`, `git diff --cached --check` | Passed | Seven portable checks, 376 cases registered (inventory). Swift syntax parsed with tree-sitter-swift 0.7.4. Reviewed scope and local documentation links. |
+| Swift and app | IX-01 through IX-07 and dependencies | `& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug`, `swift test --package-path Packages/VeritasKit -c debug` and repeat both with `-c release`, then `& D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified locally | WinError 1314 on focused suite symlinks. Swift, Xcode and iPad simulator unavailable locally. Check the branch macOS job. |
+| Physical iPad | IX-01 through IX-07 | [Device procedures](../Regression/README.md) | Unverified | Check cold upgrades, restored and deleted notes, open split panes, stale results, dynamic type, keyboard focus and large libraries on iPad. Backlinks reflect saved links, so check pending edits in the opposite pane. |
+
+TextNoteSearchTests exercises SQLite updates and the task hit route. TextBacklinkTests covers RTF deduplication, deletion and partial failures. Continue 7E with task workflows, backup, restore, exports and legacy coverage, then accessibility, keyboard, performance, split history, stress and full regression review.
+
 ### codex/craft-tables Phase 7D over 683370e8c7dc63595d9d73da3acbaf2090360be6 | WD-01 through WD-10
 
 Pageless and Pages are editable. Reading is read-only. Add temporary per-pane Focus without changing modes or replacing TextKit. Reuse the Library, content template copy path and existing pane switch for calendar navigation. The prior build 245 passed. Preserve the TK-01 composed character guard, AC-06 smaller SwiftUI expressions, block identity, independent board ownership and stale edit checks. No editor or storage replacement. Check NV-12, UN-01 through UN-12, EL-01 through EL-12, BK-01 through BK-12, PF-04 through PF-07, PF-09, PF-13, PF-16, TB-01 through TB-21, CL-62 through CL-95, BL-01 through BL-12, TK-01 through TK-18 and AC-01 through AC-12. Existing device and supplemental Linux issues remain open. Back up the whole library first. If needed revert this phase in reverse order to 683370e8c7dc63595d9d73da3acbaf2090360be6 and keep the backup. Older writers may discard optional metadata.

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 7E.1 Text Note discovery — Check cold upgrades, restored and deleted notes, open split panes, stale results, dynamic type, keyboard focus and large libraries on iPad. Backlinks reflect saved links, so check pending edits in the opposite pane.
+
 Phase 7D Writing and Daily Notes — Verify keyboard, selection, active audio, Focus exit and undo in both panes, narrow layouts, date changes, duplicate restores, backup, cancellation, current-subject creation and template assets on iPad.
 
 AC-06 — The editor sheet chain exceeded the Swift type-checking budget on 5f3257b. Job 244 passed the hosted suite and Release build on ebe64ff after splitting the view expressions. Check presentation, dismissal and pane focus on hardware. See [7C evidence](handover.md).

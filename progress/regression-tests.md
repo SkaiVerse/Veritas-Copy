@@ -478,6 +478,18 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | WD-09 | Switch dates in both panes including a day already open. | Flush edits, avoid duplicate writers, preserve each history and restore focus. |
 | WD-10 | Reopen a dated note from disk and backup and read older manifests. | Calendar identity survives. Legacy documents stay undated. Verify export and task visibility. |
 
+## IX Text Note integration
+
+| ID | Action | Required result |
+|---|---|---|
+| IX-01 | Search typed text for code, TeX, a renamed daily date and ordinary rich text. | Use the same local FTS rows and filter. Exclude drawing IDs and synthetic break markers. |
+| IX-02 | Update and remove source, undo, rebuild, restart and restore legacy notes. | Refresh existing typed rows without stale matches or duplicate migration rows. |
+| IX-03 | Open a search hit after moving a paragraph, including a checklist item. | Jump to the matching saved block when resolved. No task editing or note mutation. |
+| IX-04 | Search during a category switch or after a deletion. | Outdated hits never revive or open a trashed note. |
+| IX-05 | Paste links to another note across several paragraphs and format them. | Incoming block links lead to each referencing paragraph. No duplicates from styling. |
+| IX-06 | Remove a link or its target, trash or lose a source, then scan again. | Report unavailable targets or sources and keep intact results. Ignore external URLs. |
+| IX-07 | Follow a backlink across panes with unsaved text, also in Reading. | Keep source edits and pane histories. Focus an already open destination without creating another writer. |
+
 ## Incident history
 
 AC-06 — Job 243 on 5f3257b passed the package and focused suites. The hosted simulator build stopped before tests because Swift could not type-check the TextDocumentEditorView sheet chain at line 698. Split stage, table hosts, content sheets, export sheets and lifecycle into smaller view expressions while retaining all presentations and their existing state.

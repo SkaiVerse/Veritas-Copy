@@ -1,6 +1,8 @@
 # Veritas team activity
 
-Phase 7D Writing and Daily Notes — Work on codex/craft-tables. WD-01 through WD-10 cover this milestone. Gate the 7E integration pass on the cumulative automated job.
+Phase 7E.1 Text Note discovery — Work on codex/craft-tables. IX-01 through IX-07 cover this milestone. Continue 7E with task workflows, backup, restore, exports and legacy coverage, then accessibility, keyboard, performance, split history, stress and full regression review.
+
+Phase 7D Writing and Daily Notes — Work on codex/craft-tables. WD-01 through WD-10 cover this milestone. Verified 04bd0e2 in [CircleCI 246](handover.md) before beginning 7E.1. Hardware checks remain open.
 
 Phase 7C.2 Whiteboards and explicit page breaks — Work on codex/craft-tables. AC-07 through AC-12 cover this milestone. The [cumulative 7C build](handover.md) passed on ebe64ff. Device verification remains open. Stop before Phase 7D.
 

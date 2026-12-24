@@ -2052,7 +2052,14 @@ public struct LibraryRootView: View {
 
     private func runGlobalSearchAsync(trimmedQuery: String) async {
         let types = selectedOCRSourceTypes
-        let searchableIDs = Set(manifest.summaries.filter { $0.deletedAt == nil }.map { $0.id })
+        func activeIDs() -> Set<UUID> {
+            Set(NoteCardSummary.latestByID(manifest.summaries).values.filter { $0.deletedAt == nil }.map { $0.id })
+        }
+        func isCurrent() -> Bool {
+            !Task.isCancelled && types == selectedOCRSourceTypes &&
+                trimmedQuery == globalSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let searchableIDs = activeIDs()
         guard !types.isEmpty else {
             globalSearchHits = []
             isGlobalOCRIndexing = false
@@ -2063,17 +2070,19 @@ public struct LibraryRootView: View {
         let hits = await Task.detached(priority: .userInitiated) {
             indexer.search(query: trimmedQuery, sourceTypes: types, activeNoteIDs: searchableIDs)
         }.value
-        guard !Task.isCancelled else { return }
-        globalSearchHits = hits
+        guard isCurrent() else { return }
+        let currentIDs = activeIDs()
+        globalSearchHits = hits.filter { currentIDs.contains($0.noteID) }
         isGlobalOCRIndexing = indexer.hasPendingIndexing(for: nil)
         if isGlobalOCRIndexing {
             try? await Task.sleep(nanoseconds: 700_000_000)
-            guard !Task.isCancelled else { return }
+            guard isCurrent() else { return }
             let refreshed = await Task.detached(priority: .userInitiated) {
                 indexer.search(query: trimmedQuery, sourceTypes: types, activeNoteIDs: searchableIDs)
             }.value
-            guard !Task.isCancelled else { return }
-            globalSearchHits = refreshed
+            guard isCurrent() else { return }
+            let remainingIDs = activeIDs()
+            globalSearchHits = refreshed.filter { remainingIDs.contains($0.noteID) }
             isGlobalOCRIndexing = indexer.hasPendingIndexing(for: nil)
         }
     }
@@ -2241,15 +2250,23 @@ public struct LibraryRootView: View {
     }
 
     private func openSearchHit(_ hit: HandwritingSearchHit) {
-        if var loaded = try? store.loadDocument(id: hit.noteID) {
-            let summary = manifest.summaries.first(where: { $0.id == hit.noteID })
-            if summary?.deletedAt == nil && loaded.deletedAt != nil {
-                loaded.deletedAt = nil
-                try? store.saveDocument(loaded)
-            }
-            pendingSearchJump = (hit.pageIndex, hit.normalizedRect)
-            activeDocument = loaded
+        guard let card = NoteCardSummary.latestByID(manifest.summaries)[hit.noteID], card.deletedAt == nil,
+              let loaded = try? store.loadDocument(id: hit.noteID), loaded.id == hit.noteID, loaded.deletedAt == nil else {
+            globalSearchHits.removeAll { $0.noteID == hit.noteID }
+            recoveryNoticeMessage = "This search result is no longer available."
+            return
         }
+        pendingTaskJump = nil
+        if loaded.layoutMode == .textDocument {
+            pendingSearchJump = nil
+            if hit.sourceType == "typed",
+               let address = TextBlockSearch.destination(in: loaded, matched: hit.matchedText, query: globalSearchQuery) {
+                pendingTaskJump = TextBlockJump(address: address)
+            }
+        } else {
+            pendingSearchJump = (hit.pageIndex, hit.normalizedRect)
+        }
+        activeDocument = loaded
     }
 
     private func subjectInfo(for id: UUID?) -> LibrarySubject? {

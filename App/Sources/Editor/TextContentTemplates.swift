@@ -5,7 +5,7 @@ import DocumentModel
 /// Read on demand, without a second task/template database. Keep only projections.
 enum TextNoteLibrary {
     static func scan<Item: Sendable>(_ store: VeritasLibraryStore, summaries: [NoteCardSummary],
-                                     project: @escaping @Sendable (VeritasDocument) -> [Item]) async -> ([Item], Int) {
+                                     project: @escaping @Sendable (VeritasDocument) throws -> [Item]) async -> ([Item], Int) {
         let worker = Task.detached(priority: .utility) { () -> ([Item], Int) in
             var result = [Item]()
             var failures = 0
@@ -17,7 +17,8 @@ enum TextNoteLibrary {
                         return
                     }
                     if doc.deletedAt == nil, doc.layoutMode == .textDocument {
-                        result.append(contentsOf: project(doc))
+                        do { result.append(contentsOf: try project(doc)) }
+                        catch { failures += 1 }
                     }
                 }
             }

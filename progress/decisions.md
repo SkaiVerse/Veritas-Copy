@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 7E.1 Text Note discovery — Continue using the local typed FTS index and page signatures. Upgrade existing structured notes during background reconciliation. Identical source terms share a row. Legacy, fuzzy or unresolved results can open without a paragraph jump. A deleted result cannot restore a document. Backlinks scan saved RTF on demand and recheck the source on selection. Require stable paragraph IDs, ignore external links and keep excerpt backlinks separate.
+
 Phase 7D Writing and Daily Notes — Focus is temporary and pane-local. Keep TextKit mounted. An optional Gregorian calendar date on a regular Text Note and its summary supports offline navigation without scanning bodies. Creation inherits the current subject or the normal Library destination. Renames preserve the date. Copies are undated, trash is excluded and restored conflicts remain selectable. Creation checks active dates again before saving. Reuse 7B templates and their existing copy and asset rules.
 
 Phase 7C.2 Whiteboards and explicit page breaks — Store a local board ID. Reuse the Library thumbnail and focus an already open board. Undoing insertion keeps the drawing in the Library. Ordinary exports identify the reference and omit drawing contents. Page boundaries use block metadata. Preserve live UTF-16 positions before expanding source or dividers. A separator-only join keeps attached source on the surviving paragraph and the editor blocks a backspace joining two cards.

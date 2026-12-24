@@ -2245,6 +2245,7 @@ public struct NoteEditorView: View {
             return
         }
         try store.saveDocument(current)
+        ocrIndexer.syncTypedContentImmediately(document: current)
         onSaveDocument(current)
         if creating {
             try store.saveDocument(target)
@@ -2271,6 +2272,7 @@ public struct NoteEditorView: View {
                     return
                 }
                 try store.saveDocument(origin)
+                ocrIndexer.syncTypedContentImmediately(document: origin)
                 onSaveDocument(origin)
                 if role == .primary { document = target } else { secondaryDocument = target }
                 focusedPane = role
@@ -2323,6 +2325,7 @@ public struct NoteEditorView: View {
                 showToast("Could not save this note before switching")
                 return
             }
+            ocrIndexer.syncTypedContentImmediately(document: source)
             if role == .primary {
                 onSaveDocument(source)
                 document = loaded

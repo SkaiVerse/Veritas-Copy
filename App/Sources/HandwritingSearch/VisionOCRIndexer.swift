@@ -44,18 +44,22 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
+    private static let textIndexVersion = "text-blocks-1"
+
     private struct ReconcileNoteMeta: Decodable {
+        let hasTextMetadata: Bool
         let id: UUID
         let deletedAt: Date?
         let pages: [ReconcilePageMeta]
         let images: [ReconcileImageMeta]
 
         enum CodingKeys: String, CodingKey {
-            case id, deletedAt, pages, images
+            case id, deletedAt, pages, images, textBlocks, dailyDate
         }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            hasTextMetadata = c.contains(.textBlocks) || c.contains(.dailyDate)
             id = try c.decode(UUID.self, forKey: .id)
             deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
             pages = try c.decodeIfPresent([ReconcilePageMeta].self, forKey: .pages) ?? []
@@ -408,6 +412,12 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                       let meta = try? decoder.decode(ReconcileNoteMeta.self, from: data),
                       meta.deletedAt == nil else { continue }
                 activeMetaByID[meta.id] = meta
+                // Upgrade old typed rows once, on the same serial queue as edits.
+                if meta.hasTextMetadata,
+                   ftsIndex.indexedPageSignature(noteID: meta.id, pageIndex: 0, sourceType: "typed") != Self.textIndexVersion,
+                   let note = try? decoder.decode(VeritasDocument.self, from: data), note.layoutMode == .textDocument {
+                    self.syncTypedContentLocked(document: note)
+                }
             }
 
             self.activeIDsLock.lock()
@@ -644,12 +654,16 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 pageSnippets.append((pageIndex: pIdx, snippets: snips))
             }
         }
-        try? ftsIndex.replaceNoteSourceType(
-            noteID: document.id,
-            noteTitle: document.title,
-            sourceType: "typed",
-            pageSnippets: pageSnippets
-        )
+        do {
+            try ftsIndex.replaceNoteSourceType(noteID: document.id, noteTitle: document.title,
+                                               sourceType: "typed", pageSnippets: pageSnippets)
+            if document.layoutMode == .textDocument {
+                ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: 0, sourceType: "typed",
+                                               signature: Self.textIndexVersion)
+            }
+        } catch {
+            AppLogManager.shared.log(.error, category: "OCR", "Could not refresh the typed search index")
+        }
         var mediaSnippets: [(pageIndex: Int, snippets: [RecognizedPageSnippet])] = []
         for pIdx in 0..<pageCount {
             let page = document.pages.indices.contains(pIdx)
@@ -716,6 +730,9 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
 
         if pageIndex == 0 && document.layoutMode == .textDocument {
+            for term in TextBlockSearch.terms(in: document) {
+                snippets.append(RecognizedPageSnippet(text: term, normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84), sourceType: "typed"))
+            }
             let richBody = document.richBodyPlainText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !richBody.isEmpty {
                 snippets.append(RecognizedPageSnippet(text: richBody, normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84), sourceType: "typed"))

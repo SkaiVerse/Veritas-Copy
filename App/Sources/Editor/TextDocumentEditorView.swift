@@ -178,6 +178,7 @@ public struct TextDocumentEditorView: View {
     private let publishBoard: ((VeritasDocument) -> Void)?
     private let openDaily: ((VeritasDocument, Bool) throws -> Void)?
     @State private var showDailyNotes = false
+    @State private var showBlockBacklinks = false
     @State private var focusRequested = false
     private var writingFocus: Bool { docViewMode.showsFocus(focusRequested) }
     private let textSummaries: [NoteCardSummary]
@@ -763,6 +764,16 @@ public struct TextDocumentEditorView: View {
 
     private var editorWithCalendar: some View {
         editorWithBlocks
+            .sheet(isPresented: $showBlockBacklinks) {
+                TextBlockBacklinks(store: store, summaries: textSummaries, destination: document.id,
+                                   targets: Set((document.textBlocks ?? []).map(\.id))) { address in
+                    guard textDocSessionID == document.id else { return }
+                    textFlushBox.flush?()
+                    textFlushBox.endEditGroup?()
+                    openBlock?(address)
+                }
+                .tint(palette.accentBlue)
+            }
             .sheet(isPresented: $showDailyNotes) {
                 DailyNoteSheet(store: store, summaries: textSummaries, subject: document.subjectId,
                                paper: document.paperColor, narrow: settings.narrowMargins,
@@ -1787,6 +1798,12 @@ public struct TextDocumentEditorView: View {
                     Divider()
 
                     Button("Pages & Blocks", systemImage: "rectangle.3.group") { presentBlocks() }
+                    if openBlock != nil {
+                        Button("Block Backlinks", systemImage: "link") {
+                            textFlushBox.flush?()
+                            showBlockBacklinks = true
+                        }
+                    }
                     if !docViewMode.isReadOnly {
                         Button("Paste Block Link", systemImage: "link") {
                             guard let raw = UIPasteboard.general.string, let url = URL(string: raw),
