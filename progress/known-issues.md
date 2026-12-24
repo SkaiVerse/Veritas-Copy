@@ -1,5 +1,7 @@
 # Veritas known issues
 
+PF-09 and PF-30 — Build 261 crashed twice on opening a two-page Doc. Swift runtime recursion suggests stack pressure. No app call site is identified. Verify the new lazy boundaries in optimized builds on the affected iPad and collect a symbolicated IPS privately on recurrence. No evidence connects canvas redraw warnings to these crashes.
+
 DI-01 through DI-08 — Check actual keyboard and IME selection retention, compact keyboard fit, Focus, VoiceOver, Files and photo provider cancellation, multi-page scanner, microphone permission and stale picker completion during pane switches. Test automatic and manual asset cleanup after undo. The prior slash menu deleted the prefix before a picker returned. The new picker checks the source before committing.
 
 BM-01 through BM-08 — Verify the horizontal gesture beside native selection and screen edges, row dragging and cancellation, sweep versus scroll, compact layouts, VoiceOver, hardware keys and split swaps on an iPad. Dragging targets visible rows. Use Move To for distant or collapsed destinations. TextKit editing and print retain the unfolded document. Moving between notes still requires recovery and incoming-link support.

@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner authorized Docs-only Phase 8E tables and cards, regression tests, documentation and immediate publication with SHA checks. Investigate the reported crash and track its fix. Stop before 8F.
+
 The owner authorized the Docs Insert menu and slash-command redesign through Phase 8D, tests, documentation and immediate push with full SHA verification after each commit. Stop before 8E.
 
 The owner authorized Phase 8C blocks and direct manipulation in Docs only, with regression tests, documentation and exact verification after each push. Stop before Phase 8D.

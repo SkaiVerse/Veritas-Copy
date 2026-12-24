@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 8E on codex/craft-tables starts with PF-30. Coordinate TextDocumentEditorView and hosted tests. Leave the WIP checkpoint intact.
+
 Phase 8D on codex/craft-tables through 056a408 passed both package configurations and 103 hosted tests for Docs Insert and slash commands. Job 260 also built Release and uploaded the unsigned IPA. Physical acceptance stays open. Check the [handover](handover.md) for evidence. Keep the WIP branch separate. Stop before 8E.
 
 Phase 8C on codex/craft-tables through 693f6b3 passed the package, focused and 96 hosted simulator tests for the Docs organizer. Device acceptance remains open. Check the [handover](handover.md) for tested revisions. Preserve the original sheet, separate WIP checkpoint and previous milestones. Stop before 8D.

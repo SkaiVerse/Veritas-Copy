@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### codex/craft-tables Docs opening crash over e553e07cc4952a1e16feacfc945d26dab10cb24f | PF-09, PF-30, PF-13
+
+Clean Windows baseline passed seven portable tests. Build 261 twice stopped with signal 11 immediately after a two-page textDocument open. A repeated Swift runtime stack is consistent with deep view metadata construction. The failing app frame and root cause are unconfirmed. Separate Docs shell, stage and presentation types using the existing lazy boundary. Preserve TextKit identity, first responder, sheets, pane ownership, history and settings. Check DS-01, DS-02, DI-01, KA-01, UN-12. Undo this change to e553e07 for comparison on a disposable library only. No native ink work.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | PF-13, PF-30 | `& D:/Softwares/Python/python.exe -B Regression/check.py` and `--ci`, `git diff --cached --check` | Passed | Seven portable tests. Added stable LazyTypeErasedNode boundaries around Docs stage, chrome, objects and modal groups. |
+| Apple and iPad | PF-09, PF-30 | `python3 Regression/simulator.py`, [optimized device checks](../Regression/README.md#docs-startup-on-device) | Unverified locally | No local Apple tools or iPad. New DocsOpeningTests mounts the real editor and checks the writing surface across widths. Check CI and retest the affected device. |
+
 ### codex/craft-tables Phase 8D verification | DI-01 through DI-08, PF-13
 
 Stop before 8E. Implementation 056a40823b06cb07926798d40ed342e544195eee matched `git rev-parse HEAD` and `git ls-remote origin refs/heads/codex/craft-tables` immediately after push. The [Docs walkthrough](craft-text-tables-review.md#phase-8d-docs-insert) includes +, Classic, slash and Control-Command-I. The editor keeps the existing Pages & Blocks browser, organizer, grid sizing and table editors. The three media picker types are visible inside the app module so Docs can validate its own results. The native canvas calls are unchanged.

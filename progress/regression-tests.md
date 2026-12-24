@@ -275,6 +275,7 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | PF-27 | Draw free and box lassos across visible strokes, photos, shapes and mixed items. Hover immediately after lift. Repeat add, subtract, cancel and blank areas. | Exactly one completed selection on lift, none on cancellation. Deleted ink stays excluded. |
 | PF-28 | Tap and lasso native held short lines and arrows, drag the middle and ends, undo, then add text on a held closed shape. | On-stroke handles before editing. First edit is undoable. Closed shapes show Add text and support Chain. |
 | PF-29 | Double tap pins near four edges, expand zoom lock, scroll to Remove in portrait, landscape and narrow panes. | Entire menu is reachable within the active pane without moving the pin. |
+| PF-30 | Launch an optimized build and repeatedly open a two-page Doc directly and after canvas notes, in single and split panes. | Text appears without signal 11. Edit, present and dismiss Insert, return to Library and reopen with the same text. |
 
 ## Shared table commands
 

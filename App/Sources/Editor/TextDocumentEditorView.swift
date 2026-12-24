@@ -506,6 +506,9 @@ public struct TextDocumentEditorView: View {
         .tint(palette.accentBlue)
     }
 
+    // PF-30: computed "some View" properties still compose one nested generic type.
+    // Keep fixed boundaries between independently changing subtrees and sheet groups.
+    // Never key these nodes by selection or revision. TextKit must stay mounted.
     private var editorStage: some View {
         ZStack {
             paperBackgroundColor
@@ -514,20 +517,20 @@ public struct TextDocumentEditorView: View {
             VStack(spacing: 0) {
                 if blockSession == nil {
                     if writingFocus { focusBar }
-                    else if classicToolbars { topChromeBar.zIndex(42) }
-                    else { docsHeader.zIndex(42) }
+                    else if classicToolbars { LazyTypeErasedNode { topChromeBar }.zIndex(42) }
+                    else { LazyTypeErasedNode { docsHeader }.zIndex(42) }
                 }
 
                 if blockSession == nil && showSearchBar && !writingFocus {
-                    inNoteSearchStrip
+                    LazyTypeErasedNode { inNoteSearchStrip }
                 }
 
                 if audioManager.isRecording || (!document.audioTracks.isEmpty && (!writingFocus || audioManager.isPlaying)) {
-                    audioSyncBanner
+                    LazyTypeErasedNode { audioSyncBanner }
                 }
 
                 if blockSession == nil && classicToolbars && !docViewMode.isReadOnly && !writingFocus {
-                    formattingToolbarStrip
+                    LazyTypeErasedNode { formattingToolbarStrip }
                 }
 
                 Divider()
@@ -541,7 +544,7 @@ public struct TextDocumentEditorView: View {
                                     titleHeadingSection
                                         .id("TextDocTopAnchor")
 
-                                    documentCanvasStage(scrollProxy: scrollProxy)
+                                    LazyTypeErasedNode { documentCanvasStage(scrollProxy: scrollProxy) }
 
                                     let linkedExcerpts = document.textBoxes.filter { $0.deepLinkSource != nil }
                                     if !linkedExcerpts.isEmpty {
@@ -669,7 +672,7 @@ public struct TextDocumentEditorView: View {
                 .overlay { blockOrganizer }
                 if !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
                     selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
-                    docsContextBar
+                    LazyTypeErasedNode { docsContextBar }
                 }
             }
             .padding(.bottom, classicToolbars && blockSession == nil && !insertVisible ? 0 : docsKeyboardInset)
@@ -758,7 +761,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private var editorWithTables: some View {
-        editorStage
+        LazyTypeErasedNode { editorStage }
         .modifier(TableFormulaHost(document: $document, editing: $editingTableCell,
                                    draft: $formulaDraft, calculations: $formulaResults,
                                    accent: palette.accentBlue, onCalculated: {
@@ -775,7 +778,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private var editorWithBlocks: some View {
-        editorWithTables
+        LazyTypeErasedNode { editorWithTables }
         .sheet(item: $advancedTarget) { request in
             if case .whiteboard(let id) = request.content {
                 TextBoardPicker(summaries: textSummaries, store: store, existing: request.existing == nil ? nil : id) { board, title in
@@ -827,7 +830,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private var editorWithCalendar: some View {
-        editorWithBlocks
+        LazyTypeErasedNode { editorWithBlocks }
             .sheet(isPresented: $showBlockBacklinks) {
                 TextBlockBacklinks(store: store, summaries: textSummaries, destination: document.id,
                                    targets: Set((document.textBlocks ?? []).map(\.id))) { address in
@@ -853,7 +856,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private var presentedEditor: some View {
-        editorWithCalendar
+        LazyTypeErasedNode { editorWithCalendar }
         .popover(item: $pageDraft, attachmentAnchor: .point(.topTrailing)) { draft in
             DocsPageInspector(draft: draft, title: document.title, directory: assetDirectory, apply: applyPageStyle)
                 .frame(idealWidth: 366, idealHeight: 630)
@@ -900,7 +903,7 @@ public struct TextDocumentEditorView: View {
     }
 
     public var body: some View {
-        presentedEditor
+        LazyTypeErasedNode { presentedEditor }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
             textDocSessionID = document.id
@@ -1225,22 +1228,22 @@ public struct TextDocumentEditorView: View {
 
             // Word / Notion-style movable & text-wrapping Photos
             ForEach(document.images, id: \.id) { imgObj in
-                movableImageObjectView(imgObj)
+                LazyTypeErasedNode { movableImageObjectView(imgObj) }
             }
             // Reading mode is read-only: photos/tables stay visible but stop taking drags.
             .allowsHitTesting(!docViewMode.isReadOnly)
 
             // Movable & text-wrapping Interactive Tables
             ForEach(document.tables, id: \.id) { table in
-                movableTableObjectView(table)
+                LazyTypeErasedNode { movableTableObjectView(table) }
             }
             .allowsHitTesting(!docViewMode.isReadOnly)
 
             if !document.collectionReferences.isEmpty {
-                collectionPreviews
+                LazyTypeErasedNode { collectionPreviews }
             }
 
-            advancedPreviews
+            LazyTypeErasedNode { advancedPreviews }
 
             // Scroll target used when stepping through Find & Replace matches.
             Color.clear
