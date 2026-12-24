@@ -24,14 +24,18 @@ struct CollectionViewOptionsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if draft.action != .rename { layoutPicker }
                 if draft.action == .options {
                     filters
                     sorting
-                    grouping
+                    if draft.view.layout != .kanban { grouping }
                     presentation
                     Section {
-                        Button("Reset View Options") { draft.view.configuration = .init() }
-                            .disabled(config == .init())
+                        Button("Reset View Options") {
+                            draft.view.configuration = .init()
+                            draft.setLayout(draft.view.layout, fields: fields)
+                        }
+                        .disabled(config == .init())
                     } footer: {
                         Text("Settings apply only to this view. Older versions of Veritas cannot open Collections with custom view settings.")
                     }
@@ -71,6 +75,41 @@ struct CollectionViewOptionsSheet: View {
         }
     }
 
+    private var layoutPicker: some View {
+        let eligible = fields.filter(\.supportsBoard)
+        return Section {
+            Picker("Layout", selection: Binding(get: { draft.view.layout }, set: {
+                draft.setLayout($0, fields: fields)
+            })) {
+                Text("Table").tag(CollectionSavedView.Layout.table)
+                Text("Gallery").tag(CollectionSavedView.Layout.gallery)
+                if !eligible.isEmpty { Text("Kanban").tag(CollectionSavedView.Layout.kanban) }
+            }.pickerStyle(.segmented)
+            if draft.view.layout == .kanban {
+                Picker("Columns", selection: Binding(get: { config.grouping?.fieldID }, set: { id in
+                    if let id { draft.view.configuration.grouping = CollectionSort(id) }
+                })) {
+                    ForEach(eligible) { field in Text(field.name).tag(Optional(field.id)) }
+                }
+                Toggle("Ascending column order", isOn: Binding(get: { config.grouping?.ascending ?? true }, set: {
+                    draft.view.configuration.grouping?.ascending = $0
+                }))
+            }
+        } footer: {
+            if eligible.isEmpty {
+                Text("Add a single or multiple choice field to use Kanban.")
+            }
+            if draft.view.layout == .kanban {
+                Text("Drag a card or use Move. A multiple choice card can appear in several columns. Moving changes the source choice and keeps the others.")
+            } else if draft.view.layout == .gallery {
+                Text("The first visible field is the card title. Use Fields in View Options to choose and order properties.")
+            }
+            if draft.view.layout != .table {
+                Text("Older versions of Veritas cannot open Collections with Gallery or Kanban views.")
+            }
+        }
+    }
+
     private func submit() {
         guard !saving else { return }
         saving = true
@@ -78,6 +117,7 @@ struct CollectionViewOptionsSheet: View {
             defer { saving = false }
             do {
                 try config.validate(fields: fields)
+                if draft.view.layout == .kanban { _ = try draft.view.boardField(in: fields) }
                 try await save(draft.edit())
                 dismiss()
             } catch { failure = collectionErrorMessage(error) }

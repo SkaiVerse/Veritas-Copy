@@ -18,12 +18,14 @@ struct CollectionTablePresentation: Sendable {
         let collectionID: UUID
         let revision: UUID
         let viewID: UUID
+        let layout: CollectionSavedView.Layout
         let configuration: CollectionViewConfiguration
 
         init(_ item: VeritasCollection, _ view: CollectionSavedView) {
             collectionID = item.id
             revision = item.revision
             viewID = view.id
+            layout = view.layout
             configuration = view.configuration
         }
     }
@@ -31,16 +33,67 @@ struct CollectionTablePresentation: Sendable {
     let key: Key
     let result: CollectionViewResult
     let filteredOut: Bool
+    let pageOrder: [CollectionViewResult.Row]
 
     /// Nonisolated async work inherits cancellation from the view's keyed task.
     static func make(_ item: VeritasCollection, view: CollectionSavedView,
                      savedRecord: UUID?) async throws -> Self {
-        let result = try CollectionViewEvaluator.evaluate(item, configuration: view.configuration)
-        let filteredOut = savedRecord.map { id in
-            !result.groups.contains { $0.rows.contains { $0.id == id } }
-        } ?? false
+        let result = try CollectionViewEvaluator.evaluate(item, view: view)
+        // Use the first visible membership for navigation through repeated cards.
+        var seen = Set<UUID>()
+        var order = [CollectionViewResult.Row]()
+        if result.groups.count == 1 {
+            order = result.groups[0].rows
+        } else {
+            order.reserveCapacity(result.count)
+            for group in result.groups {
+                try Task.checkCancellation()
+                for row in group.rows where seen.insert(row.id).inserted { order.append(row) }
+            }
+        }
+        let filteredOut = savedRecord.map { id in !order.contains { $0.id == id } } ?? false
         try Task.checkCancellation()
-        return Self(key: Key(item, view), result: result, filteredOut: filteredOut)
+        return Self(key: Key(item, view), result: result, filteredOut: filteredOut, pageOrder: order)
+    }
+}
+
+/// Keep navigation tied to the revision that supplied the row indices. Saving
+/// through the editor also checks this revision against the current session.
+struct CollectionRecordPage: Identifiable {
+    let item: VeritasCollection
+    let initial: CollectionRecord
+    let order: [CollectionViewResult.Row]
+    let initialPosition: Int
+    var id: UUID { initial.id }
+    var isNew: Bool { order.isEmpty }
+
+    init(item: VeritasCollection, new record: CollectionRecord) {
+        self.item = item
+        initial = record
+        order = []
+        initialPosition = 0
+    }
+
+    init?(item: VeritasCollection, record: CollectionRecord, snapshot: CollectionTablePresentation) {
+        guard snapshot.key.collectionID == item.id, snapshot.key.revision == item.revision,
+              let position = snapshot.pageOrder.firstIndex(where: { $0.id == record.id }) else { return nil }
+        let index = snapshot.pageOrder[position].index
+        guard item.records.indices.contains(index), item.records[index] == record else { return nil }
+        initialPosition = position
+        self.item = item
+        initial = record
+        order = snapshot.pageOrder
+    }
+
+    func hasEdits(_ draft: CollectionRecord, at position: Int, numberText: [UUID: String]) -> Bool {
+        !numberText.isEmpty || draft != (isNew ? initial : record(at: position))
+    }
+
+    func record(at position: Int) -> CollectionRecord? {
+        guard order.indices.contains(position) else { return nil }
+        let row = order[position]
+        guard item.records.indices.contains(row.index), item.records[row.index].id == row.id else { return nil }
+        return item.records[row.index]
     }
 }
 
@@ -59,9 +112,20 @@ struct CollectionViewDraft: Identifiable {
         revision = item.revision
         switch action {
         case .create: view = CollectionSavedView(name: "")
-        case .duplicate: view = CollectionSavedView(name: current.name + " Copy", configuration: current.configuration)
+        case .duplicate: view = CollectionSavedView(name: current.name + " Copy", layout: current.layout, configuration: current.configuration)
         case .rename, .options: view = current
         }
+    }
+
+    mutating func setLayout(_ layout: CollectionSavedView.Layout, fields: [CollectionField]) {
+        if layout == .kanban {
+            let eligible = fields.filter(\.supportsBoard)
+            guard let first = eligible.first else { return }
+            if !eligible.contains(where: { $0.id == view.configuration.grouping?.fieldID }) {
+                view.configuration.grouping = CollectionSort(first.id)
+            }
+        }
+        view.layout = layout
     }
 
     func edit() -> CollectionEdit {

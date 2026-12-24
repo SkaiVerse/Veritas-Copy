@@ -22,6 +22,24 @@ public enum CollectionViewEvaluator {
     private typealias Row = CollectionViewResult.Row
     private typealias Group = CollectionViewResult.Group
 
+    /// A board keeps empty destinations and Unassigned available even when
+    /// filters remove every row. Other layouts keep the exact 6C grouping rules.
+    public static func evaluate(_ item: VeritasCollection, view: CollectionSavedView) throws -> CollectionViewResult {
+        let result = try evaluate(item, configuration: view.configuration)
+        guard view.layout == .kanban else { return result }
+        let field = try view.boardField(in: item.fields)
+        let existing = Dictionary(uniqueKeysWithValues: result.groups.map { ($0.id, $0) })
+        var choices = field.choices
+        if view.configuration.grouping?.ascending == false { choices.reverse() }
+        var columns = try choices.map { option in
+            try Task.checkCancellation()
+            let key = CollectionValue.singleChoice(option.id)
+            return existing[key] ?? Group(id: key, rows: [])
+        }
+        columns.append(existing[nil] ?? Group(id: nil, rows: []))
+        return CollectionViewResult(fields: result.fields, groups: columns, count: result.count)
+    }
+
     /// Evaluate a validated Collection snapshot. Do not load relations or change source order.
     public static func evaluate(_ item: VeritasCollection, configuration: CollectionViewConfiguration) throws
         -> CollectionViewResult {

@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6D on codex/craft-tables follows the verified publication rule commit 767310a2070c8db728b4d24525d8b56455011673. Gallery, Kanban, record pages and CL-39 through CL-50 are implemented. Coordinate schema 3 and the Library editor with anyone changing Collections, backup or navigation. Native verification remains open. Stop here pending approval for 6E. Push every completed commit to the assigned branch and verify its exact remote SHA. The GitHub IPA push filter still excludes this branch.
+
 Phase 6C.2 follows 8bcd454 on codex/craft-tables. UI, portable presentation checks and handover complete for the branch push. Confirm the exact pushed SHA before native testing. No base branch edits or 6D work. The GitHub IPA push filter excludes this branch.
 
 Phase 6C on codex/craft-tables over 80dfac4. Approved two local milestones and a push to this branch only. Coordinate DocumentModel, Collection UI and regression changes. Stop before 6D.

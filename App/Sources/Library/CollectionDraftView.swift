@@ -26,6 +26,7 @@ enum CollectionDraft: Identifiable {
 struct CollectionDraftView: View {
     let draft: CollectionDraft
     let item: VeritasCollection
+    let page: CollectionRecordPage?
     let save: @MainActor (CollectionEdit) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -35,11 +36,16 @@ struct CollectionDraftView: View {
     @State private var saving = false
     @State private var failure: String?
     @State private var deleting = false
+    @State private var position = 0
+    private enum PageExit { case cancel, navigate(Int) }
+    @State private var pendingExit: PageExit?
 
-    init(draft: CollectionDraft, item: VeritasCollection,
+    init(draft: CollectionDraft, item: VeritasCollection, page: CollectionRecordPage? = nil,
          save: @escaping @MainActor (CollectionEdit) async throws -> Void) {
         self.draft = draft
         self.item = item
+        self.page = page
+        if let page { _position = State(initialValue: page.initialPosition) }
         self.save = save
         switch draft {
         case .rename: _name = State(initialValue: item.name)
@@ -57,27 +63,15 @@ struct CollectionDraftView: View {
                 case .field(_, let isNew):
                     fieldForm(isNew: isNew)
                 case .record(_, let isNew):
-                    ForEach(item.fields) { column in
-                        Section {
-                            input(for: column)
-                            if column.kind != .relation && (record.values[column.id] != nil || numberText[column.id] != nil) {
-                                Button("Clear value") {
-                                    record.values[column.id] = nil
-                                    numberText[column.id] = nil
-                                }.font(.caption)
-                            }
-                        } header: {
-                            Label(column.name, systemImage: column.kind.symbol)
-                        }
-                    }
-                    if !isNew { deleteButton("Delete Record") }
+                    recordForm(isNew: isNew)
                 }
             }
-            .navigationTitle(draft.title)
+            .id(record.id)
+            .navigationTitle(pageTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Cancel") { requestExit(.cancel) }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { submit() }.keyboardShortcut("s")
@@ -85,8 +79,16 @@ struct CollectionDraftView: View {
             }
             .disabled(saving)
             .overlay { if saving { ProgressView() } }
-            .interactiveDismissDisabled(saving)
+            .interactiveDismissDisabled(saving || page != nil)
             .collectionError($failure)
+            .alert("Discard changes to this record?", isPresented: Binding(
+                get: { pendingExit != nil }, set: { if !$0 { pendingExit = nil } }
+            ), presenting: pendingExit) { destination in
+                Button("Discard Changes", role: .destructive) { finishExit(destination) }
+                Button("Keep Editing", role: .cancel) {}
+            } message: { _ in
+                Text("Stay on this page and choose Save to keep your changes.")
+            }
             .confirmationDialog("Confirm deletion", isPresented: $deleting, titleVisibility: .visible) {
                 switch draft {
                 case .field: Button("Delete Field and Values", role: .destructive) { submit(.deleteField(field.id)) }
@@ -97,11 +99,91 @@ struct CollectionDraftView: View {
             } message: {
                 if case .field = draft {
                     let count = item.views.filter { $0.configuration.references(field.id) }.count
-                    Text("This removes the field and its values from all records. Filters, sorting, grouping and field settings using it will be removed from \(count) saved view(s).")
+                    let boards = item.views.filter { $0.layout == .kanban && $0.configuration.grouping?.fieldID == field.id }.count
+                    Text("This removes the field and its values from all records and settings from \(count) affected view(s). \(boards) Kanban view(s) using it for columns will switch to Table.")
                 } else {
-                    Text("This removes the entire record. Links to it will be unavailable.")
+                    Text("This removes the entire record and its page text from every view. Links to it will be unavailable.")
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func recordForm(isNew: Bool) -> some View {
+        if let page, !isNew { pageNavigation(page) }
+        Section {
+            TextEditor(text: Binding(get: { record.pageText ?? "" }, set: {
+                record.pageText = $0.isEmpty ? nil : $0
+            }))
+            .frame(minHeight: 150)
+            .accessibilityLabel("Record page text")
+        } header: {
+            Label("Page text", systemImage: "doc.text")
+        } footer: {
+            Text("Saved with this record across all views. Older versions cannot open Collections with page text.")
+        }
+        ForEach(item.fields) { column in
+            Section {
+                input(for: column)
+                if column.kind != .relation && (record.values[column.id] != nil || numberText[column.id] != nil) {
+                    Button("Clear value") {
+                        record.values[column.id] = nil
+                        numberText[column.id] = nil
+                    }.font(.caption)
+                }
+            } header: {
+                Label(column.name, systemImage: column.kind.symbol)
+            }
+        }
+        if !isNew { deleteButton("Delete Record") }
+    }
+
+    private var pageTitle: String {
+        guard let page, !page.isNew else { return draft.title }
+        if let first = item.fields.first, case .text(let name) = record.values[first.id], !name.isEmpty {
+            return String(name.prefix(80))
+        }
+        return "Record \(position + 1)"
+    }
+
+    private func pageNavigation(_ page: CollectionRecordPage) -> some View {
+        HStack {
+            Button { requestExit(.navigate(position - 1)) } label: {
+                Image(systemName: "chevron.left").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Previous record")
+            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            .disabled(position == 0)
+            Spacer()
+            Text("\(position + 1) of \(page.order.count)").monospacedDigit()
+            Spacer()
+            Button { requestExit(.navigate(position + 1)) } label: {
+                Image(systemName: "chevron.right").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Next record")
+            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            .disabled(position + 1 >= page.order.count)
+        }.buttonStyle(.borderless)
+    }
+
+    private func requestExit(_ destination: PageExit) {
+        guard !saving else { return }
+        if let page, page.hasEdits(record, at: position, numberText: numberText) {
+            pendingExit = destination
+        } else {
+            finishExit(destination)
+        }
+    }
+
+    private func finishExit(_ destination: PageExit) {
+        pendingExit = nil
+        switch destination {
+        case .cancel:
+            dismiss()
+        case .navigate(let index):
+            guard let next = page?.record(at: index) else { return }
+            numberText = [:]
+            record = next
+            position = index
         }
     }
 

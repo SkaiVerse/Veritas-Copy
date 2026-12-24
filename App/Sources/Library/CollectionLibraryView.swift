@@ -174,6 +174,7 @@ private struct CollectionEditor: View {
     @State private var saving = false
     @State private var failure: String?
     @State private var editor: CollectionDraft?
+    @State private var page: CollectionRecordPage?
     @State private var viewDraft: CollectionViewDraft?
     @State private var selection = CollectionTableSelection()
     @State private var savedRecord: UUID?
@@ -197,7 +198,14 @@ private struct CollectionEditor: View {
                     configure: { viewDraft = CollectionViewDraft($0, current: view, item: current.item) },
                     deleteView: { history(.deleteView(view.id), revision: current.item.revision) },
                     editField: { editor = .field($0, isNew: false) },
-                    editRecord: { editor = .record($0, isNew: false) }
+                    editRecord: { record, snapshot in
+                        page = CollectionRecordPage(item: current.item, record: record, snapshot: snapshot)
+                    },
+                    newCard: { page = CollectionRecordPage(item: current.item, new: $0) },
+                    moveCard: { source, destination, confirmed in
+                        guard source.viewID == selection.selectedID else { return }
+                        history(.moveCard(source, to: destination, confirmClear: confirmed), revision: source.revision)
+                    }
                 )
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         ViewThatFits(in: .horizontal) {
@@ -212,11 +220,27 @@ private struct CollectionEditor: View {
                             Menu {
                                 Button("Rename", systemImage: "pencil") { editor = .rename }
                                 Button("Add Field", systemImage: "plus") { addField() }
+                                Menu("Edit Field") {
+                                    ForEach(current.item.fields) { field in
+                                        Button(field.name) { editor = .field(field, isNew: false) }
+                                    }
+                                }.disabled(current.item.fields.isEmpty)
                                 Button("Reload", systemImage: "arrow.clockwise") { Task { await load() } }
                             } label: {
                                 Image(systemName: "ellipsis.circle")
                             }.accessibilityLabel("Collection actions")
                         }
+                    }
+                    .fullScreenCover(item: $page) { route in
+                        CollectionDraftView(draft: .record(route.initial, isNew: route.isNew),
+                                            item: route.item, page: route) { edit in
+                            guard session?.item.revision == route.item.revision else {
+                                throw CollectionStoreError.staleRevision(id)
+                            }
+                            try await commit(edit)
+                        }
+                        .tint(palette.accentBlue)
+                        .preferredColorScheme(palette.isDark ? .dark : .light)
                     }
                     .sheet(item: $viewDraft) { draft in
                         CollectionViewOptionsSheet(draft: draft, fields: current.item.fields) { edit in
@@ -261,13 +285,12 @@ private struct CollectionEditor: View {
             Spacer()
             Button { addField() } label: { Label("Field", systemImage: "plus.rectangle") }
                 .accessibilityLabel("Add field")
-            Button { editor = .record(CollectionRecord(), isNew: true) } label: {
+            Button { page = CollectionRecordPage(item: current.item, new: CollectionRecord()) } label: {
                 Label("Record", systemImage: "plus")
             }
             .buttonStyle(.borderedProminent)
             .accessibilityLabel("Add record")
             .keyboardShortcut("n")
-            .disabled(current.item.fields.isEmpty)
         }
         .padding(.horizontal).padding(.vertical, 10)
     }
@@ -309,6 +332,7 @@ private struct CollectionEditor: View {
         savedRecord = nil
         switch edit {
         case .addView(let view): select(view.id, in: updated.item)
+        case .moveCard(let source, _, _): savedRecord = source.recordID
         case .addRecord(let record), .changeRecord(let record): savedRecord = record.id
         default:
             if !updated.item.views.contains(where: { $0.id == selection.selectedID }) {

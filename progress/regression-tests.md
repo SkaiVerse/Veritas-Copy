@@ -348,6 +348,18 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-36 | Restore configured active and trashed views via folder, ZIP and legacy backups under each conflict policy. Interrupt publication and share one note. | Settings and identities survive, prior payload protected, single note includes references only. |
 | CL-37 | Use keyboard and VoiceOver through view controls, groups and rows, rotate at large text size and change theme. | Operable without drag, reachable controls, clear counts, labels, focus and filtered-out feedback. |
 | CL-38 | Profile 5k, 10k and 50k rows, rapidly change views, cancel and reload. | No stale results or per-cell reads, stable IDs and bounded cached results. Record time, memory and device scrolling evidence separately. |
+| CL-39 | Open schema 1 and 2, save Gallery, Kanban or page text, reset and try future or mismatched versions. | Old content and IDs survive. Schema 3 protects new data. Invalid files remain untouched. |
+| CL-40 | Create, duplicate, rename and switch layouts, edit a shared record and reopen. | Independent options and layout per view, same record IDs, no record mutations during switches. |
+| CL-41 | Filter, group, sort, hide and move Gallery fields. Try blank, page-only, relation, URL and literal values. | Adaptive cards use visible properties only and local previews. Empty and filtered states remain usable. |
+| CL-42 | Open a board with empty choices, unassigned and assigned rows. Reverse grouping and filter everything out. | Columns include empty options and Unassigned. Counts match memberships and unique records. |
+| CL-43 | Create in each column, cancel, save and move by drag and menu. | Correct draft value, no write on cancel, one undoable typed change, filters and sorting reapplied. |
+| CL-44 | Move a multi-choice card to a new and an existing membership, then Unassigned. | Preserve unrelated memberships, no duplicate option, confirm before clearing choices and restore on undo. |
+| CL-45 | Try stale, foreign, invalid, same-column and missing moves, change options and delete the grouping field. | No stale overwrite. Preserve a usable view after confirmed deletion and restore the board on undo. |
+| CL-46 | Open record pages from all layouts, navigate through filtered, sorted, multi-group rows and boundaries. | Each visible record once in view order. Stable identity, no draft leakage or silent loss. |
+| CL-47 | Edit properties and multiline page text, cancel, undo, redo, reopen, delete a field and restore. | Record owns text. One save preserves hidden values and relations. No note history changes. |
+| CL-48 | Duplicate and trash configured Collections with page text, round-trip folder, ZIP and legacy archives, share a note. | Copies remap owned IDs, page content and board settings restore, private records stay out of single notes. |
+| CL-49 | Exercise Gallery, board and page controls with VoiceOver, keyboard, large type, dark mode, narrow width and rotation. | Reachable alternatives to dragging, readable titles, properties, counts and navigation. |
+| CL-50 | Profile dense grouped results and rapid layout changes while saving, backgrounding and restoring. | Bounded projections and lazy rendering, cancelled results ignored, history limits and revision checks preserved. |
 
 ## Incident history
 

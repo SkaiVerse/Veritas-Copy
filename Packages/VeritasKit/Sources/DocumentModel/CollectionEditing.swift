@@ -8,6 +8,7 @@ public enum CollectionEdit: Sendable {
     case addRecord(CollectionRecord)
     case changeRecord(CollectionRecord)
     case deleteRecord(UUID)
+    case moveCard(CollectionCardSource, to: UUID?, confirmClear: Bool)
     case addView(CollectionSavedView)
     case changeView(CollectionSavedView)
     case deleteView(UUID)
@@ -147,9 +148,16 @@ public struct CollectionEditingSession: Sendable {
             guard let index = item.fields.firstIndex(where: { $0.id == id }) else { throw CollectionEditError.missing }
             item.fields.remove(at: index)
             var views = item.views
-            for i in views.indices { views[i].configuration.removeField(id, remaining: item.fields) }
+            for i in views.indices {
+                if views[i].layout == .kanban && views[i].configuration.grouping?.fieldID == id {
+                    views[i].layout = .table
+                }
+                views[i].configuration.removeField(id, remaining: item.fields)
+            }
             item.views = views
             for row in item.records.indices { item.records[row].values.removeValue(forKey: id) }
+        case let .moveCard(source, destination, confirmClear):
+            try item.moveCard(source, to: destination, confirmClear: confirmClear)
         case .addRecord(let record):
             item.records.append(record)
         case .changeRecord(let record):

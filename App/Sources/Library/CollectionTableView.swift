@@ -12,7 +12,10 @@ struct CollectionTableView: View {
     let configure: (CollectionViewDraft.Action) -> Void
     let deleteView: () -> Void
     let editField: (CollectionField) -> Void
-    let editRecord: (CollectionRecord) -> Void
+    let editRecord: (CollectionRecord, CollectionTablePresentation) -> Void
+    let newCard: (CollectionRecord) -> Void
+    let moveCard: (CollectionCardSource, UUID?, Bool) -> Void
+    @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 224
     @ScaledMetric(relativeTo: .body) private var cellWidth: CGFloat = 176.0
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 54.0
 
@@ -34,12 +37,12 @@ struct CollectionTableView: View {
                 Text("The previous view is unavailable. Showing \(view.name). Note links are unchanged.")
                     .font(.footnote).foregroundStyle(palette.secondaryText).padding(.horizontal)
             }
-            if item.fields.isEmpty {
+            if item.fields.isEmpty && item.records.isEmpty && view.layout == .table {
                 ContentUnavailableView("No fields", systemImage: "tablecells",
                                        description: Text("Add a field to start recording values."))
             } else if let snapshot, snapshot.key == key {
                 summary(snapshot)
-                grid(snapshot.result)
+                content(snapshot)
             } else if let failure {
                 ContentUnavailableView("View unavailable", systemImage: "exclamationmark.triangle",
                                        description: Text(failure))
@@ -60,6 +63,7 @@ struct CollectionTableView: View {
                 if !Task.isCancelled { failure = collectionErrorMessage(error) }
             }
         }
+        .onChange(of: view.layout) { _, _ in collapsed.removeAll() }
         .onChange(of: view.id) { _, _ in collapsed.removeAll() }
         .onChange(of: view.configuration.grouping?.fieldID) { _, _ in collapsed.removeAll() }
         .confirmationDialog("Delete “\(view.name)”?", isPresented: $deleting, titleVisibility: .visible) {
@@ -74,7 +78,7 @@ struct CollectionTableView: View {
         HStack {
             Menu {
                 Picker("Saved views", selection: Binding(get: { view.id }, set: select)) {
-                    ForEach(item.views) { other in Text(other.name).tag(other.id) }
+                    ForEach(item.views) { other in Label(other.name, systemImage: other.layout.symbol).tag(other.id) }
                 }.pickerStyle(.inline)
                 Divider()
                 Button("New View", systemImage: "plus") { configure(.create) }
@@ -85,6 +89,7 @@ struct CollectionTableView: View {
                 }.disabled(item.views.count <= 1)
             } label: {
                 HStack {
+                    Image(systemName: view.layout.symbol)
                     Text(view.name).lineLimit(1).font(.headline)
                     Image(systemName: "chevron.down").font(.caption)
                 }.frame(minHeight: 44)
@@ -134,9 +139,11 @@ struct CollectionTableView: View {
                         }
                         if let grouping {
                             Button("Group by \(grouping.name)") { configure(.options) }
-                            Button("Expand All") { collapsed.removeAll() }.disabled(collapsed.isEmpty)
-                            Button("Collapse All") { collapsed = Set(result.groups.map(\.id)) }
-                                .disabled(result.groups.isEmpty)
+                            if view.layout != .kanban {
+                                Button("Expand All") { collapsed.removeAll() }.disabled(collapsed.isEmpty)
+                                Button("Collapse All") { collapsed = Set(result.groups.map(\.id)) }
+                                    .disabled(result.groups.isEmpty)
+                            }
                         }
                         if options.presentation != .init() {
                             Button("Fields (\(result.fields.count))") { configure(.options) }
@@ -152,6 +159,46 @@ struct CollectionTableView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal).padding(.vertical, 6)
         .foregroundStyle(palette.primaryText)
+    }
+
+    @ViewBuilder private func content(_ presentation: CollectionTablePresentation) -> some View {
+        if view.layout == .kanban, let grouping {
+            CollectionBoardView(item: item, view: view, field: grouping, result: presentation.result,
+                                palette: palette, open: { editRecord($0, presentation) },
+                                create: newCard, move: moveCard)
+                .id(view.id)
+        } else if view.layout == .gallery || item.fields.isEmpty {
+            gallery(presentation)
+        } else {
+            grid(presentation.result)
+        }
+    }
+
+    private func gallery(_ presentation: CollectionTablePresentation) -> some View {
+        let result = presentation.result
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if result.count == 0 {
+                    ContentUnavailableView(item.records.isEmpty ? "No records" : "No matches",
+                                           systemImage: "square.grid.2x2",
+                                           description: Text(item.records.isEmpty ? "Add a record to get started." : "Try changing the filters in View Options."))
+                }
+                ForEach(result.groups) { group in
+                    if let grouping { groupHeader(group, field: grouping) }
+                    if view.configuration.grouping == nil || !collapsed.contains(group.id) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cardWidth), spacing: 12, alignment: .top)],
+                                  spacing: 12) {
+                            ForEach(group.rows) { row in
+                                let record = item.records[row.index]
+                                CollectionCard(record: record, fields: result.fields, palette: palette) {
+                                    editRecord(record, presentation)
+                                }
+                            }
+                        }
+                    }
+                }
+            }.padding()
+        }.id(view.id)
     }
 
     private func grid(_ result: CollectionViewResult) -> some View {
@@ -226,7 +273,9 @@ struct CollectionTableView: View {
 
     private func cell(_ record: CollectionRecord, _ field: CollectionField, row: Int) -> some View {
         let value = field.display(record.values[field.id])
-        return Button { editRecord(record) } label: {
+        return Button {
+            if let snapshot, snapshot.key == key { editRecord(record, snapshot) }
+        } label: {
             Text(value ?? "—")
                 .lineLimit(2)
                 .foregroundStyle(value == nil ? palette.secondaryText : palette.primaryText)
@@ -239,6 +288,16 @@ struct CollectionTableView: View {
         .accessibilityLabel("Record \(row), \(field.name)")
         .accessibilityValue(value ?? "Blank")
         .accessibilityHint("Edit this record")
+    }
+}
+
+private extension CollectionSavedView.Layout {
+    var symbol: String {
+        switch self {
+        case .table: return "tablecells"
+        case .gallery: return "square.grid.2x2"
+        case .kanban: return "rectangle.split.3x1"
+        }
     }
 }
 

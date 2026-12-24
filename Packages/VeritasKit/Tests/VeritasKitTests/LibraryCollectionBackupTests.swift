@@ -2,6 +2,28 @@ import XCTest
 import DocumentModel
 
 final class LibraryCollectionBackupTests: XCTestCase {
+    // CL-48
+    func testBoardAndPageFolderRoundTrip() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = VeritasLibraryStore(rootDirectory: root)
+        let choice = CollectionChoice(name: "Open")
+        let field = CollectionField(name: "Status", kind: .singleChoice, choices: [choice])
+        var config = CollectionViewConfiguration()
+        config.grouping = .init(field.id)
+        let board = CollectionSavedView(name: "Tasks", layout: .kanban, configuration: config)
+        var card = try board.newCard(in: [field], column: choice.id)
+        card.pageText = "Only in this library"
+        let item = try await source.collections.create(.init(name: "Board", fields: [field], records: [card], views: [board]))
+        var files = [String: Data]()
+        let folder = try LibraryCollectionBackup.stage(from: source.collections) { files[$0] = $1 }
+        let target = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("Recovered"))
+        XCTAssertEqual(folder.restore(into: target.collections, policy: .keepLocal) { try XCTUnwrap(files[$0]) }.restored, 1)
+        let restored = try await target.collections.load(id: item.id)
+        XCTAssertEqual(restored.records, item.records)
+        XCTAssertEqual(restored.views, item.views)
+    }
+
     // CL-36
     func testConfiguredFolderRestoresActiveAndTrashedViews() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

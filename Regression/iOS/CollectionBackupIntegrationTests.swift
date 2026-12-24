@@ -22,7 +22,18 @@ final class CollectionBackupIntegrationTests: XCTestCase {
             name: "Private record set", fields: [field],
             views: [CollectionSavedView(), CollectionSavedView(name: "Open", configuration: config)]
         ))
-        let other = try await library.collections.create(VeritasCollection(name: "Trash"))
+        // CL-48. The original schema 2 fixture above remains in this mixed backup.
+        let option = CollectionChoice(name: "Priority")
+        let column = CollectionField(name: "Label", kind: .singleChoice, choices: [option])
+        var settings = CollectionViewConfiguration()
+        settings.grouping = .init(column.id)
+        let board = CollectionSavedView(name: "Tasks", layout: .kanban, configuration: settings)
+        var card = try board.newCard(in: [column], column: option.id)
+        card.pageText = "Private page body"
+        let other = try await library.collections.create(VeritasCollection(
+            name: "Trash", fields: [column], records: [card],
+            views: [board, CollectionSavedView(name: "Cards", layout: .gallery)]
+        ))
         let trash = try await library.collections.trash(id: other.id, revision: other.revision)
 
         let preparedFolder = await manager.prepareBackupStagingFolder(store: library)
@@ -49,14 +60,19 @@ final class CollectionBackupIntegrationTests: XCTestCase {
             XCTAssertEqual(restored.views, item.views)
             let deleted = try await target.collections.load(id: trash.id)
             XCTAssertEqual(deleted.deletedAt, trash.deletedAt)
+            XCTAssertEqual(deleted.views, trash.views)
+            XCTAssertEqual(deleted.records, [card])
         }
 
         var note = VeritasDocument()
-        try note.setCollectionReferences([.init(collectionID: item.id, viewID: item.views[0].id)])
+        try note.setCollectionReferences([.init(collectionID: item.id, viewID: item.views[0].id),
+                                          .init(collectionID: other.id, viewID: board.id)])
         let data = try PDFAndExportManager.exportVeritasArchive(document: note)
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains(item.name))
         let decoded = try PDFAndExportManager.importVeritasArchive(from: data)
         XCTAssertEqual(decoded.document.collectionReferences, note.collectionReferences)
+        let noteJSON = try JSONEncoder().encode(decoded.document)
+        XCTAssertFalse(String(decoding: noteJSON, as: UTF8.self).contains("Private page body"))
     }
 
     // CL-11 through CL-14. A damaged payload must leave the note recoverable and

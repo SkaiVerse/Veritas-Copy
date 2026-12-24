@@ -102,4 +102,50 @@ final class CollectionPresentationTests: XCTestCase {
         let newSnapshot = VeritasCollection(id: item.id, name: "Updated", fields: [tags], views: [view])
         XCTAssertNotEqual(visible.key, .init(newSnapshot, view))
     }
+
+    // CL-40, CL-41, CL-42, CL-46, CL-50
+    func testLayoutDraftAndUniqueRecordNavigation() async throws {
+        let first = CollectionChoice(name: "First"), last = CollectionChoice(name: "Last")
+        let tags = CollectionField(name: "Status", kind: .multipleChoice, choices: [first,last])
+        let rank = CollectionField(name: "Rank", kind: .number)
+        let a = CollectionRecord(values: [tags.id: .multipleChoice([last.id, first.id]), rank.id: .number(3)])
+        let b = CollectionRecord(values: [tags.id: .multipleChoice([first.id]), rank.id: .number(2)])
+        let c = CollectionRecord(values: [rank.id: .number(1)], pageText: "Unassigned")
+        let hidden = CollectionRecord()
+        let item = VeritasCollection(name: "Work", fields: [tags,rank], records: [a,b,c,hidden])
+        var draft = CollectionViewDraft(.options, current: item.views[0], item: item)
+        draft.setLayout(.kanban, fields: [rank])
+        XCTAssertEqual(draft.view.layout, .table)
+        draft.view.configuration.filters = [.init(rank.id, .isPresent)]
+        draft.view.configuration.sorts = [.init(rank.id)]
+        draft.setLayout(.kanban, fields: item.fields)
+        XCTAssertEqual(draft.view.configuration.grouping?.fieldID, tags.id)
+        let board = try await CollectionTablePresentation.make(item, view: draft.view, savedRecord: nil)
+        XCTAssertEqual(board.pageOrder.map(\.id), [b.id,a.id,c.id])
+        let page = try XCTUnwrap(CollectionRecordPage(item: item, record: c, snapshot: board))
+        XCTAssertEqual(page.initialPosition, 2)
+        XCTAssertFalse(page.hasEdits(c, at: 2, numberText: [:]))
+        XCTAssertTrue(page.hasEdits(c, at: 2, numberText: [rank.id: "invalid"]))
+        var changed = c
+        changed.pageText = "Draft"
+        XCTAssertTrue(page.hasEdits(changed, at: 2, numberText: [:]))
+        XCTAssertNil(CollectionRecordPage(item: item, record: changed, snapshot: board))
+        let new = CollectionRecordPage(item: item, new: c)
+        XCTAssertFalse(new.hasEdits(c, at: 0, numberText: [:]))
+        XCTAssertTrue(new.hasEdits(changed, at: 0, numberText: [:]))
+        XCTAssertEqual(page.record(at: 2)?.pageText, "Unassigned")
+        XCTAssertEqual(page.record(at: 0), b)
+        XCTAssertNil(page.record(at: -1))
+        XCTAssertNil(page.record(at: 3))
+        XCTAssertNil(CollectionRecordPage(item: item, record: hidden, snapshot: board))
+        let other = VeritasCollection(id: item.id, name: "Newer", fields: item.fields, records: item.records)
+        XCTAssertNil(CollectionRecordPage(item: other, record: a, snapshot: board))
+        let copy = CollectionViewDraft(.duplicate, current: draft.view, item: item)
+        XCTAssertEqual(copy.view.layout, .kanban)
+        draft.setLayout(.gallery, fields: item.fields)
+        let gallery = try await CollectionTablePresentation.make(item, view: draft.view, savedRecord: nil)
+        XCTAssertNotEqual(board.key, gallery.key)
+        XCTAssertEqual(board.pageOrder.map(\.id), gallery.pageOrder.map(\.id))
+        XCTAssertEqual(item.views[0].layout, .table)
+    }
 }

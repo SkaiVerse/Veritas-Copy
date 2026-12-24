@@ -96,15 +96,18 @@ public enum CollectionValue: Codable, Hashable, Sendable {
 public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
     public var values: [UUID: CollectionValue]
+    /// Owned by this record. Never create a note, asset or separate undo timeline.
+    public var pageText: String?
 
-    public init(id: UUID = UUID(), values: [UUID: CollectionValue] = [:]) {
+    public init(id: UUID = UUID(), values: [UUID: CollectionValue] = [:], pageText: String? = nil) {
         self.id = id
         self.values = values
+        self.pageText = pageText
     }
 
     // Keep duplicate field keys observable on disk. A Dictionary decoder can silently
     // overwrite one value with another before schema validation sees the record.
-    private enum CodingKeys: CodingKey { case id, values }
+    private enum CodingKeys: CodingKey { case id, values, pageText }
     private struct Entry: Codable {
         let fieldID: UUID
         let value: CollectionValue
@@ -113,6 +116,7 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
+        pageText = try c.decodeIfPresent(String.self, forKey: .pageText)
         var entries = try c.nestedUnkeyedContainer(forKey: .values)
         values = [:]
         while !entries.isAtEnd {
@@ -125,6 +129,7 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(pageText, forKey: .pageText)
         var entries = c.nestedUnkeyedContainer(forKey: .values)
         for (key, value) in values {
             try entries.encode(Entry(fieldID: key, value: value))
@@ -133,7 +138,7 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
 }
 
 public struct CollectionSavedView: Identifiable, Codable, Hashable, Sendable {
-    public enum Layout: String, Codable, Sendable { case table }
+    public enum Layout: String, Codable, Sendable { case table, gallery, kanban }
 
     public let id: UUID
     public var name: String
@@ -165,8 +170,15 @@ public enum CollectionValidationError: Error, Equatable, Sendable {
 }
 
 public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 2
-    public private(set) var schemaVersion: Int
+    public static let currentSchemaVersion = 3
+    // Derive at serialization boundaries. A per-record observer would turn field
+    // deletion into repeated scans of a potentially large collection.
+    public var schemaVersion: Int {
+        if views.contains(where: { $0.layout != .table }) || records.contains(where: { $0.pageText != nil }) {
+            return Self.currentSchemaVersion
+        }
+        return views.contains { $0.configuration != .init() } ? 2 : 1
+    }
     public let id: UUID
     public internal(set) var revision: UUID
     public let createdAt: Date
@@ -175,17 +187,28 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
     public var name: String
     public var fields: [CollectionField]
     public var records: [CollectionRecord]
-    public var views: [CollectionSavedView] {
-        didSet { schemaVersion = Self.version(for: views) }
+    public var views: [CollectionSavedView]
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, id, revision, createdAt, modifiedAt, deletedAt, name, fields, records, views
     }
 
-    private static func version(for views: [CollectionSavedView]) -> Int {
-        views.contains { $0.configuration != .init() } ? currentSchemaVersion : 1
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(schemaVersion, forKey: .schemaVersion)
+        try c.encode(id, forKey: .id)
+        try c.encode(revision, forKey: .revision)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(modifiedAt, forKey: .modifiedAt)
+        try c.encodeIfPresent(deletedAt, forKey: .deletedAt)
+        try c.encode(name, forKey: .name)
+        try c.encode(fields, forKey: .fields)
+        try c.encode(records, forKey: .records)
+        try c.encode(views, forKey: .views)
     }
 
     public init(id: UUID = UUID(), name: String, fields: [CollectionField] = [],
                 records: [CollectionRecord] = [], views: [CollectionSavedView] = [CollectionSavedView()]) {
-        schemaVersion = Self.version(for: views)
         self.id = id
         revision = UUID()
         createdAt = Date()
@@ -198,9 +221,9 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
-        guard schemaVersion == 1 || schemaVersion == Self.currentSchemaVersion else {
-            throw CollectionValidationError.unsupportedSchema(schemaVersion)
+        let version = try c.decode(Int.self, forKey: .schemaVersion)
+        guard (1...Self.currentSchemaVersion).contains(version) else {
+            throw CollectionValidationError.unsupportedSchema(version)
         }
         id = try c.decode(UUID.self, forKey: .id)
         revision = try c.decode(UUID.self, forKey: .revision)
@@ -211,11 +234,11 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
         fields = try c.decode([CollectionField].self, forKey: .fields)
         records = try c.decode([CollectionRecord].self, forKey: .records)
         views = try c.decode([CollectionSavedView].self, forKey: .views)
+        guard schemaVersion == version else { throw CollectionValidationError.invalidMetadata }
         try validate()
     }
 
     public func validate() throws {
-        guard schemaVersion == Self.version(for: views) else { throw CollectionValidationError.invalidMetadata }
         guard !views.isEmpty else { throw CollectionValidationError.missingView }
         guard createdAt <= modifiedAt, deletedAt.map({ $0 >= createdAt && $0 <= modifiedAt }) ?? true else {
             throw CollectionValidationError.invalidMetadata
@@ -234,7 +257,10 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
             for choice in field.choices { try register(choice.id) }
             schema[field.id] = (field.kind, Set(field.choices.map(\.id)))
         }
-        for view in views { try view.configuration.validate(fields: fields) }
+        for view in views {
+            try view.configuration.validate(fields: fields)
+            if view.layout == .kanban { _ = try view.boardField(in: fields) }
+        }
         for record in records {
             try register(record.id)
             for (key, value) in record.values {
@@ -266,7 +292,7 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
         }
         let copyID = copy.id
         copy.records = records.map { record in
-            var new = CollectionRecord(id: freshID(record.id))
+            var new = CollectionRecord(id: freshID(record.id), pageText: record.pageText)
             for (fieldID, value) in record.values {
                 let key = freshID(fieldID)
                 switch value {

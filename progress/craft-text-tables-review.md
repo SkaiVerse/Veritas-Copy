@@ -2,6 +2,18 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Phase 6D Gallery, Kanban and record pages
+
+These are Veritas implementation choices. In Library → Collections, open the saved views menu. **New View** starts with default options. **Duplicate View** copies the current settings. Choose Table, Gallery or Kanban and save under a distinct name. Use **View Options** to change the selected layout in place. Switching between saved views keeps each view’s fields, filters, sorts and groups. Every view reads the same records.
+
+- **Gallery** lays out cards to fit the available width. Reorder or hide properties under Fields. The first visible property supplies the heading. Cards show up to 240 characters of page text and the other visible properties. URLs appear as text and relations as counts. Previews use local data only. Tap a group header to collapse it, change filters when there are no matches or use Record to add a page.
+- **Kanban** requires a single or multiple choice field. Add one with Field if needed. Choose Columns and the direction in View Options. Each choice has a column, including unused choices, with Unassigned at the end. Reset View Options keeps the board valid by selecting the first eligible field. Use the plus button in a column to prefill a new draft. Change or clear the selection on the page before saving if needed.
+- Drag a card to another column or use **Move**. Both actions change the grouping property and reapply sorting and filtering. A multiple choice record appears in each assigned column and counts once overall. Moving from A to B keeps other choices and removes A even when B was already present. Moving to Unassigned asks before clearing several choices. Undo and Redo apply to the shared data. Deleting the grouping field after confirmation converts affected boards to Table. Undo restores the field, values and views.
+- **Record pages** open from a Table cell or any card. The arrows and Option-Command-Left/Right visit each filtered record once in group and sort order, including collapsed groups. The editor shows hidden fields too. Imported relations remain read only. Save or Command-S commits all property edits and multiline plain text together and returns to the current view. Cancel, Escape or changing pages with a dirty draft offers a discard prompt. When there are records and no fields, Table shows cards so pages remain accessible.
+- A page belongs to its record. It shares the Collection’s revision checks, history, duplication, trash and full backups. It creates no separate note or asset. A single-note share keeps only the existing reference information. Gallery, Kanban and page bodies require Collection schema 3. Keep a complete backup before upgrading. Older readers cannot open these files.
+
+The [device procedures](../Regression/README.md#gallery-kanban-and-record-pages-on-ipad) remain open. See the [handover](handover.md) for automated results. This phase ends at the Library editor.
+
 ## Phase 6C.2 saved Table views
 
 In Library → Collections, open a Collection and tap the current view name. New View starts with all fields and records. Duplicate View copies the current options. Give each new view a distinct name. Rename keeps the view ID. Delete View requires confirmation and is disabled for the last view. Undo while the Collection is open restores the same ID. Notes referencing a removed view keep their IDs and resolve as missing until restored. If a remembered view is unavailable, the library identifies the fallback. The last library selection is local to this installation.
