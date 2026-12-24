@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6F is implemented through ca49dbd on codex/craft-tables. The cumulative CircleCI job passed. The 6E.2 checkpoint is independent. Stop before Phase 7. See [verification](handover.md) for remaining device work.
+
 Phase 6F.5 — On codex/craft-tables, CL-91 through CL-95 cover Stabilization and review. Coordinate changes to CollectionSearchTests, CollectionPlacementTests and CollectionPresentationTests. See [handover](handover.md).
 
 Phase 6F.4 — On codex/craft-tables, CL-87 through CL-90 cover Backup compatibility. Coordinate changes to LibraryCollectionBackupMatrixTests, LibraryCollectionBackupTests and CollectionBackupIntegrationTests. See [handover](handover.md).

@@ -2,6 +2,26 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 6F verification at ca49dbd | CL-72 through CL-95
+
+All five milestones are committed. Stop before Phase 7. The [architecture review](craft-text-tables-review.md#phase-6-architecture-review) covers ownership, undo, exports and residual risks. Each code commit was pushed with \`git push origin HEAD:refs/heads/codex/craft-tables\`. For each push, \`git rev-parse HEAD\` matched \`git ls-remote origin refs/heads/codex/craft-tables\`.
+
+| Milestone | Verified SHA | CircleCI |
+|---|---|---|
+| Conversion | 1bad9eca4fb65f9f62063361c1f3c6c1c10cf0ea | Passed |
+| Search | f41efcc3feb80bf80737ba1d778747200b4c3c9a | Passed |
+| Scoped exports | b860aacea45db0bb5967e1b9ad615b6c6c08a440 | Passed |
+| Backup verification | dafead658a3d84bdd01f29249236ea4b2c36b868 | Error without diagnostic details. Tests retained in the passing cumulative build. |
+| Stabilization | ca49dbd06572a99e7316e96441ca7c98422c5e7c | Passed |
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, TB-01 through TB-21, CL-01 through CL-95 | \`& D:/Softwares/Python/python.exe Regression/check.py --ci\`, \`git diff --check 894f11d HEAD\` | Passed | Seven portable checks and 317 registered cases. Checked all 26 changed Swift files with tree-sitter, parsed CI YAML and validated 230 local documentation links. |
+| macOS, ca49dbd | CL-72 through CL-95 and dependencies | [CircleCI cumulative build](https://app.circleci.com/workflow/8b9c08f3-fc5e-496a-98da-95c980b03b80/job/3ad3fcc2-e0ba-4227-a08a-c0fb7900571c), [job commands](../.circleci/config.yml) | Passed | GitHub reported success for the job with package and focused tests in Debug and Release, hosted iPad simulator tests, unsigned Release build and IPA packaging. Includes 15 new XCTest methods across the five milestones. No individual test totals inferred. |
+| Physical iPad | CL-01 through CL-95 and dependencies below | [Device procedures](../Regression/README.md) | Unverified | Owner defers full-app testing. Check real provider failures, pane focus, rotation, input, assistive technology and Instruments before release. |
+
+For rollback retain a full backup, then revert affected milestones newest first. Shared data lives in the Library even after undoing a conversion. No schema migration was introduced by 6F.
+
 ### codex/craft-tables Phase 6F.5 Stabilization and review over dafead6 | CL-91 through CL-95
 
 Keep the shared editing session, view evaluator and preview manager. Existing cards can outgrow narrow widths at large type, the editor lacks a recovery action on initial failure, and cold search builds a full second copy even for a zero-byte budget. Preserve normal controls, ID semantics, theme tokens and undo behavior. Check CL-01 through CL-90, TB-01 through TB-21, BK-01 through BK-12, UN-01 through UN-12, EL-01 through EL-12, NV-09, NV-12, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Preserve the 6E.2 privacy, revision and pane contracts and previous Linux and provider gaps. Roll back by reverting this milestone after saving a full library backup.
