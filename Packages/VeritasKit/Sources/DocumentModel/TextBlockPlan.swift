@@ -1,11 +1,35 @@
 import Foundation
 
+/// Indices belong to one immutable snapshot. Only sibling roots are selectable.
+public struct TextBlockSelection: Equatable, Sendable {
+    public let first: Int
+    public let last: Int
+    public let range: Range<Int>
+    public let count: Int
+
+    public init(_ index: TextBlockIndex, from a: Int, to b: Int) throws {
+        let blocks = index.blocks
+        let lo = min(a, b), hi = max(a, b)
+        guard blocks.indices.contains(lo), blocks.indices.contains(hi),
+              blocks[lo].depth == blocks[hi].depth, index.parent(of: lo) == index.parent(of: hi)
+        else { throw TextBlockError.invalidSelection }
+        first = lo
+        last = hi
+        range = lo..<index.end(of: hi)
+        count = blocks[lo...hi].reduce(0) { $0 + ($1.depth == blocks[lo].depth ? 1 : 0) }
+    }
+}
+
+public enum TextBlockDestination: Equatable, Sendable {
+    case before(UUID), after(UUID), inside(UUID), documentEnd
+}
+
 /// The editor supplies rich runs. This plan computes a single permutation for
 /// the runs, paragraph identities, embedded objects and shared placements.
 public struct TextBlockPlan: Sendable {
     public enum Action: Sendable {
         case up, down, duplicate, wrap(TextBlock.Kind, String), childPage(String)
-        case ungroup, indent, lift
+        case ungroup, indent, lift, move(TextBlockDestination), delete
     }
 
     public struct Part: Sendable {
@@ -29,11 +53,11 @@ public struct TextBlockPlan: Sendable {
     public init(_ index: TextBlockIndex, first: UUID, through last: UUID? = nil, action: Action) throws {
         let blocks = index.blocks
         guard let i = blocks.firstIndex(where: { $0.id == first }),
-              let j = blocks.firstIndex(where: { $0.id == (last ?? first) }), j >= i,
-              blocks[i].depth == blocks[j].depth, index.parent(of: i) == index.parent(of: j)
+              let j = blocks.firstIndex(where: { $0.id == (last ?? first) }), j >= i
         else { throw TextBlockError.invalidSelection }
+        let selection = try TextBlockSelection(index, from: i, to: j)
         let depth = blocks[i].depth
-        let end = index.end(of: j)
+        let end = selection.range.upperBound
         var order = blocks.enumerated().map { Part($0.element, source: $0.offset) }
         var target = first
         let previous = (0..<i).last { blocks[$0].depth <= depth }
@@ -46,6 +70,31 @@ public struct TextBlockPlan: Sendable {
             return Part(TextBlock(kind: kind, depth: depth), inserted: trimmed)
         }
         switch action {
+        case .move(let destination):
+            let insertion: Int, newDepth: Int
+            switch destination {
+            case .documentEnd:
+                insertion = blocks.count
+                newDepth = 0
+            case .before(let id), .after(let id), .inside(let id):
+                guard let row = blocks.firstIndex(where: { $0.id == id }) else { throw TextBlockError.stale }
+                guard !range.contains(row) else { throw TextBlockError.invalidDestination }
+                let inside = destination == .inside(id)
+                if inside && blocks[row].kind == .paragraph { throw TextBlockError.invalidDestination }
+                insertion = destination == .before(id) ? row : index.end(of: row)
+                newDepth = blocks[row].depth + (inside ? 1 : 0)
+            }
+            // Resolve against the pre-removal tree, including drops after a parent.
+            let slot = insertion >= end ? insertion - range.count : insertion
+            guard slot != i || depth != newDepth else { throw TextBlockError.invalidDestination }
+            var moved = Array(order[range])
+            for k in moved.indices { moved[k].block.depth += newDepth - depth }
+            order.removeSubrange(range)
+            order.insert(contentsOf: moved, at: slot)
+        case .delete:
+            order.removeSubrange(range)
+            if order.isEmpty { order = [Part(TextBlock(), inserted: "")] }
+            target = order[min(i, order.count - 1)].block.id
         case .up:
             guard let previous, blocks[previous].depth == depth else { throw TextBlockError.boundary }
             let earlier = Array(order[previous..<i])
@@ -178,6 +227,24 @@ public struct TextBlockPlan: Sendable {
                 result.tables.append(copy)
             }
         }
+        // Only deletion can orphan an anchor. Filter after remapping so that the
+        // original array indices remain valid throughout the loops above.
+        if moved.count < original.blocks.count {
+            for i in note.images.indices.reversed() {
+                let image = note.images[i]
+                if image.isAnchored, let anchor = image.anchorCharIndex, remap(anchor) == nil {
+                    guard !image.isLocked else { throw TextBlockError.lockedAttachment }
+                    result.images.remove(at: i)
+                }
+            }
+            for i in note.tables.indices.reversed() {
+                let table = note.tables[i]
+                if table.isAnchored, let anchor = table.anchorCharIndex, remap(anchor) == nil {
+                    guard !table.isLocked else { throw TextBlockError.lockedAttachment }
+                    result.tables.remove(at: i)
+                }
+            }
+        }
         var links = note.collectionReferences
         for (i, link) in note.collectionReferences.enumerated() {
             let position = link.position(in: note)
@@ -186,6 +253,12 @@ public struct TextBlockPlan: Sendable {
             if let location = remap(anchor, copy: true) {
                 links.append(.init(collectionID: link.collectionID, viewID: link.viewID,
                                    placement: .init(.text(location), size: position.size)))
+            }
+        }
+        if moved.count < original.blocks.count {
+            for i in note.collectionReferences.indices.reversed()
+                where remap(note.collectionReferences[i].position(in: note).textIndex) == nil {
+                links.remove(at: i)
             }
         }
         try result.setCollectionReferences(links)

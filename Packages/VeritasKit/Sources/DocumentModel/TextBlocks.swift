@@ -169,9 +169,11 @@ public struct TextBlockIndex: Sendable {
 }
 
 public enum TextBlockError: LocalizedError {
-    case stale, boundary, invalidSelection, emptyTitle, cannotSave
+    case stale, boundary, invalidSelection, emptyTitle, cannotSave, invalidDestination, lockedAttachment
     public var errorDescription: String? {
         switch self {
+        case .invalidDestination: return "Choose a different position outside the selected blocks."
+        case .lockedAttachment: return "Unlock the attached image or table before deleting this block."
         case .stale: return "The text changed. Reopen Pages & Blocks to use the current note."
         case .boundary: return "There is no adjacent block in that direction."
         case .invalidSelection: return "Select consecutive blocks under the same parent."

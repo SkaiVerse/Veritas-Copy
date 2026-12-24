@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8C block destinations and deletion over fe02f8999770bd25b5e903cc83588d607164f7d2 | BM-01 through BM-08
+
+Clean Windows baseline, seven portable tests passed and 404 cases registered. Follow the [8A block scope](docs-8a.md#implementation-boundary-and-verification-plan). Reuse BL-01 through BL-12 stable identity, attributed runs and placement remapping. Keep the original Pages & Blocks sheet, body, heading outline, links, search, templates, page styles, split routing, Reading and chronological undo. Existing folds are sheet-only. Add a pane-local structured view with one drop indicator and no writes during a gesture. Retain the full TextKit layout for editing and print. No cross-note moves or 8D insertion changes. Check DS-01 through DS-08, TK, AC, WD, IX, IT, KA, ST, UN, BK, CL, TB, EL, NV, PF-13. Avoid the previous optional keyboard selector issue, large SwiftUI expressions and stale history writes. No prior 8C fix. Roll back UI before model on a backed-up library. No model schema change.
+
+Added validated sibling ranges, before/after/inside/end movement and delete plans. Protect locked attachments and retain floating objects. Filter only deleted placements. Deleting everything creates one fresh paragraph. The existing focused runner includes TextBlockMoveTests. Continue with the Docs-only UI in this phase.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | BM-01, BM-02, PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, tree-sitter-swift and local Markdown target check | Passed | Seven tests, 412 cases registered. Three Swift files parsed. |
+| Swift and physical device | BM-01 through BM-08 | `Get-Command swift,xcodebuild,xcodegen`, [execution guide](../Regression/README.md) | Unverified locally | No local Apple tools or iPad. Check CI on the exact pushed revision and repeat on integration. |
+
 ### codex/craft-tables Phase 8B Docs verification | DS-01 through DS-08, PF-13
 
 Stop before Phase 8C. The [Docs walkthrough](craft-text-tables-review.md#phase-8b-docs-shell-and-page-style) covers the header, contextual bar, Aa and Page Style. Shared canvas controls are unchanged. The full catalogue includes 404 cases, eight for this phase. Counts below are automated runs only. Both code pushes matched origin/codex/craft-tables via `git rev-parse HEAD` and `git ls-remote origin refs/heads/codex/craft-tables`. The first revision was 097bd73e6c12de043c0e2583562e6cf5136cc1a8. Final code is 0dc78902d331f5925d8c826e0319b54ae7e70521.

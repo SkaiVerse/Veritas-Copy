@@ -605,3 +605,16 @@ Keep evidence distinct from hypotheses. Detailed earlier investigations remain i
 | BK-01 to BK-05 | Files sometimes stayed open after Open. Portable restore was separately reported working. Cause unconfirmed. | Test real providers independently on a fresh installation. |
 
 For every recurrence append build, case ID, reproduction, evidence, established cause or unknown, previous unsuccessful fixes, change, test added, remaining risk and rollback reference. Preserve prior failures.
+
+## BM — Docs block manipulation
+
+| ID | Exercise | Expected result |
+|---|---|---|
+| BM-01 | Move a sibling range with a nested page, emoji, CRLF and final blank before, after and inside other groups. Try the source and its children. | Preserve order, depth, runs, stable IDs, tasks and anchors. Reject stale destinations, cycles, no-ops and mixed parents. |
+| BM-02 | Confirm deletion of a subtree with an anchored table, image, shared placement and page break. Repeat with locked objects and the only paragraph. | Remove only owned objects and placements. Retain floating objects, shared source and other anchors. Block locked deletion. Keep an editable empty paragraph. Undo restores everything. |
+| BM-03 | Swipe inactive text or use Select Block. Try vertical scrolling, edge swipes, marked text, a native selection, links and object gestures. | Only eligible input opens the organizer in this pane. Keep native text handling, Reading and Focus safe. |
+| BM-04 | Tap circles and sweep up and down the gutter. Change parents, select a folded section and use keyboard or VoiceOver actions. | Count contiguous siblings. Include descendants. Explain invalid choices. Cancel restores the previous selection. |
+| BM-05 | Drag a selected range by its handle. Cancel, drop outside, onto itself, above and below other rows. Repeat via Move To. | One insertion line, one change on a valid drop. No intermediate writes. Reject old snapshots and off-note commands. |
+| BM-06 | Fold headings and sections around a table, a page break and a child page. Enter a child, go Back, search and follow a block link. | Show hidden count, restore parent context and reveal targets. Full text, export, print, search and offsets are unchanged. |
+| BM-07 | Use group, child, lift, indent, duplicate, copy link, ungroup and delete. Mix typing, table changes, undo and redo. | One chronological history step per structure change. Reopen with rich text, metadata, references and placement ownership intact. |
+| BM-08 | Repeat in both split roles, orientations, light and dark, large text, Reading, recording, Classic and Pages. Swap notes mid-action. | Isolate pane state. Keep recording stop reachable. Preserve the prior browser and keyboard shortcuts. No late mutation or interference with native canvas. |
