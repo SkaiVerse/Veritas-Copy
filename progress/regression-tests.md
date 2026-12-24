@@ -396,6 +396,10 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-84 | Save complete Collection JSON with page text, choices, links, summaries and views. | The original typed snapshot decodes with unchanged identities. No unrelated records are included. |
 | CL-85 | Export a note normally and then include previews from Manage Collections in each layout. | Normal output excludes shared values. Opt-in output uses bounded excerpts at the requested placements without changing the note. |
 | CL-86 | Cancel export, select a damaged view, remove its page and repeat in the other pane. | Fail visibly on missing positions. Broken references reveal no old values. Never save an incomplete export or mutate history. |
+| CL-87 | Back up converted records with single and multiple choices, filtered views, a board, a gallery and scoped summaries. | Every restored view evaluates against the same identities and typed values. Page text and options survive. |
+| CL-88 | Restore a mixed folder, ZIP and legacy library with linked records, notes in different layouts and a trashed target. | Both notes resolve the same view. Restoring the target reconnects its relation. Private records stay out of note payloads. |
+| CL-89 | Interrupt publication, truncate or omit one payload and retry each conflict policy. | The published snapshot remains usable. Bad blobs cannot replace local data. A subsequent overwrite invalidates open revisions. |
+| CL-90 | Restore an older archive and repeat a current restore after local edits and search. | Legacy gaps leave local Collections intact. Keep Local, Keep Newer and Overwrite preserve their respective semantics and search follows the resulting data. |
 
 ## Incident history
 

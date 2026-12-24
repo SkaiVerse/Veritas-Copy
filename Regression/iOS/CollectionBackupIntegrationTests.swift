@@ -3,6 +3,77 @@ import DocumentModel
 @testable import Veritas
 
 final class CollectionBackupIntegrationTests: XCTestCase {
+    // CL-87, CL-88. One shared page and two note placements across all native containers.
+    @MainActor
+    func testLinkedSchemaFourLibraryAcrossAllContainers() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("Source"))
+        try source.saveManifest(.init())
+        let manager = FilesFolderBackupManager()
+        let related = try await source.collections.create(.init(name: "Destination", records: [
+            CollectionRecord(pageText: "Related body")
+        ]))
+        let relation = CollectionRelation(collectionID: related.id, recordID: related.records[0].id)
+        let links = CollectionField(name: "Links", kind: .relation)
+        let points = CollectionField(name: "Score", kind: .number)
+        var config = CollectionViewConfiguration()
+        config.summaries = [.init(points.id, .sum, scope: .all)]
+        let view = CollectionSavedView(name: "Cards", layout: .gallery, configuration: config)
+        let record = CollectionRecord(values: [links.id: .relation([relation]), points.id: .number(12)],
+                                      pageText: "Shared text")
+        let shared = try await source.collections.create(.init(name: "Shared", fields: [links, points],
+                                                               records: [record], views: [view]))
+        _ = try await source.collections.trash(id: related.id, revision: related.revision)
+        var notes = [VeritasDocument]()
+        for mode in [CanvasLayoutMode.textDocument, .whiteboard] {
+            var note = VeritasDocument(layoutMode: mode)
+            let position = mode == .textDocument ? CollectionPlacement(.text(0)) : .at(Vec2(-900, 600), in: note)
+            try note.setCollectionReferences([.init(collectionID: shared.id, viewID: view.id, placement: position)])
+            try source.saveDocument(note)
+            notes.append(note)
+        }
+        let staged = await manager.prepareBackupStagingFolder(store: source)
+        let folder = try XCTUnwrap(staged)
+        defer { manager.cleanupBackupStagingFolder() }
+        let zipped = await manager.preparePortableZipBackup(store: source)
+        let zip = try XCTUnwrap(zipped)
+        defer { try? FileManager.default.removeItem(at: zip.url) }
+        let archived = await manager.prepareSingleFileCloudBackup(store: source)
+        let legacy = try XCTUnwrap(archived)
+        defer { try? FileManager.default.removeItem(at: legacy.url) }
+        for backup in [folder, zip, legacy] {
+            let target = VeritasLibraryStore(rootDirectory: root.appendingPathComponent(UUID().uuidString))
+            try target.saveManifest(.init())
+            XCTAssertEqual(backup.count, 4)
+            if backup.url == folder.url {
+                _ = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+            } else {
+                _ = await manager.restoreSingleFileCloudBackup(from: backup.url, into: target)
+            }
+            XCTAssertNil(manager.conflictNoticeMessage, manager.statusMessage)
+            let item = try await target.collections.load(id: shared.id)
+            XCTAssertEqual(item.views, shared.views)
+            XCTAssertEqual(item.records, shared.records)
+            let result = try CollectionViewEvaluator.evaluate(item, view: view)
+            XCTAssertEqual(result.summaries[points.id], .number(12))
+            for note in notes {
+                let copy = try target.loadDocument(id: note.id)
+                XCTAssertEqual(copy.collectionReferences, note.collectionReferences)
+                let link = try XCTUnwrap(copy.collectionReferences.first)
+                let available = try await target.collections.resolve(link)
+                XCTAssertEqual(available, .available)
+                XCTAssertFalse(String(decoding: try JSONEncoder().encode(copy), as: UTF8.self).contains("Shared text"))
+            }
+            let before = try await target.collections.resolve(relation)
+            XCTAssertEqual(before, .trashed)
+            let trash = try await target.collections.load(id: related.id)
+            _ = try await target.collections.restore(id: trash.id, revision: trash.revision)
+            let after = try await target.collections.resolve(relation)
+            XCTAssertEqual(after, .available)
+        }
+    }
+
     // CL-11, CL-12. Exercise the actual coordinator, ZIP extractor and compressed legacy container.
     @MainActor
     func testCollectionsOnlyBackupsAndSingleNotePrivacy() async throws {

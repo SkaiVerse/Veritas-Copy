@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 6F.4 Backup compatibility
+
+LibraryCollectionBackupMatrixTests exercise converted choices, hidden and ordered fields, all three layouts, scoped summaries and page text across folder and legacy recovery. CollectionBackupIntegrationTests now restore two notes sharing a view plus a trashed relation target through Files, ZIP and legacy containers.
+
+Retain the existing backup formats. Verify Keep Local, Keep Newer and Overwrite against edited data, old archives without Collections, interrupted staging, hash and missing-file failures, revision invalidation, search refresh and recovery of linked identities.
+
 ## Phase 6F.3 Scoped exports
 
 Choose Export Collection in the editor menu. Save CSV, PDF, Markdown or RTF. Saved view includes visible fields in order, every matching row once including collapsed groups, and relation counts. Complete includes hidden fields, all rows, page text and relation IDs. Complete JSON preserves typed data, settings and identities. Use full library backup for restore. CSV prefixes formula-like text with an apostrophe.

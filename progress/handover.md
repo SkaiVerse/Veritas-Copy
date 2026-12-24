@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 6F.4 Backup compatibility over b860aac | CL-87 through CL-90
+
+Keep existing folder staging, checksums, conflict handling, legacy decoding and note IDs. Earlier tests isolate features. Exercise their interaction on schema 4 data, including recovery with the search index open. Check CL-01 through CL-86, TB-01 through TB-21, BK-01 through BK-12, UN-01 through UN-12, EL-01 through EL-12, NV-09, NV-12, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Preserve the 6E.2 privacy, revision and pane contracts and previous Linux and provider gaps. Roll back by reverting this milestone after saving a full library backup.
+
+LibraryCollectionBackupMatrixTests exercise converted choices, hidden and ordered fields, all three layouts, scoped summaries and page text across folder and legacy recovery. CollectionBackupIntegrationTests now restore two notes sharing a view plus a trashed relation target through Files, ZIP and legacy containers. Retain the existing backup formats. Verify Keep Local, Keep Newer and Overwrite against edited data, old archives without Collections, interrupted staging, hash and missing-file failures, revision invalidation, search refresh and recovery of linked identities. Origin verified at b860aacea45db0bb5967e1b9ad615b6c6c08a440. No production backup changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, CL-87 through CL-90 | \`& D:/Softwares/Python/python.exe Regression/check.py\`, \`git diff --cached --check\` | Passed | Seven portable tests, 312 registered cases (inventory). Reviewed scope, Swift syntax with tree-sitter-swift 0.7.4 and local document paths. |
+| Model, app and hosted checks | CL-87 through CL-90, earlier dependencies | \`& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug\` and \`swift test --package-path Packages/VeritasKit -c debug\`, both again with \`-c release\`, then \`& D:/Softwares/Python/python.exe Regression/check.py --full\` | Unverified | WinError 1314 on focused symlinks. No local Swift, Xcode or simulator. Check CircleCI for this SHA. |
+| Physical iPad | CL-87 through CL-90 | [Device procedures](../Regression/README.md) | Unverified | Deferred by owner. Repeat with a disposable Files provider, interrupt sync before manifest publication, disconnect storage, restore mixed archives with every policy and confirm both pane previews refresh. |
+
+Next — Complete the Phase 6 architecture, performance and accessibility review.
+
 ### codex/craft-tables Phase 6F.3 Scoped exports over f41efcc | CL-82 through CL-86
 
 PDF and text exports currently draw ordinary tables and omit Collections. Reuse existing renderers on disposable copies. Distinguish explicit sharing of visible results from complete data and keep all existing output defaults. Check CL-01 through CL-81, TB-01 through TB-21, BK-01 through BK-12, UN-01 through UN-12, EL-01 through EL-12, NV-09, NV-12, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Preserve the 6E.2 privacy, revision and pane contracts and previous Linux and provider gaps. Roll back by reverting this milestone after saving a full library backup.

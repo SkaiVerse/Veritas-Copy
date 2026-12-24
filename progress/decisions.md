@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 6F.4 — Retain the existing backup formats. Verify Keep Local, Keep Newer and Overwrite against edited data, old archives without Collections, interrupted staging, hash and missing-file failures, revision invalidation, search refresh and recovery of linked identities.
+
 Phase 6F.3 — Use Export Note with Previews from Manage Collections for a PDF or, in Text Notes, Markdown or RTF. An individual placement menu includes only that placement. The full manager includes all placements. Temporary copies render bounded excerpts as canvas tables or insert them at UTF-16 offsets. Standard exports and backups keep prior privacy behavior. Missing pages block this export.
 
 Phase 6F.2 — CollectionSearchIndex keeps a transient 16 MiB estimated payload cache scoped to the search session. It compares file identity, size and modification time, searches each active file once per query and refreshes after store notifications. Relation IDs stay shallow. Search the target record directly for its text. No private copy enters the note index.

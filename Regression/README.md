@@ -101,6 +101,10 @@ Run CL-78 through CL-81 with earlier Collection and table checks. Exercise Colle
 
 Run CL-82 through CL-86 with earlier Collection and table checks. Exercise CollectionExportTests, CollectionExportIntegrationTests, CollectionExportSheet and CollectionExportRenderer. Compare collapsed and hidden fields with complete output and re-decode JSON. Inspect PDF pagination and clipping, multiline text, permission failures, duplicate links and missing placements on iPad.
 
+### Phase 6F.4 Backup compatibility
+
+Run CL-87 through CL-90 with earlier Collection and table checks. Exercise LibraryCollectionBackupMatrixTests, LibraryCollectionBackupTests and CollectionBackupIntegrationTests. Repeat with a disposable Files provider, interrupt sync before manifest publication, disconnect storage, restore mixed archives with every policy and confirm both pane previews refresh.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.
