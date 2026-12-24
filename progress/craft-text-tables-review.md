@@ -2,6 +2,19 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Phase 6C.2 saved Table views
+
+In Library → Collections, open a Collection and tap the current view name. New View starts with all fields and records. Duplicate View copies the current options. Give each new view a distinct name. Rename keeps the view ID. Delete View requires confirmation and is disabled for the last view. Undo while the Collection is open restores the same ID. Notes referencing a removed view keep their IDs and resolve as missing until restored. If a remembered view is unavailable, the library identifies the fallback. The last library selection is local to this installation.
+
+Open **View Options** to customize the selected Table.
+
+1. Add filters. Pick the field and comparison, then enter the value. Use YYYY-MM-DD for dates. Choose All or Any. Tap a condition to revise it. Done changes the draft. Apply saves all options as one undo step. Cancel discards the draft. Clear Filters keeps the other options.
+2. Add sorts in priority order. Tap the direction to reverse it and use the arrows to change priority. Clear Sorting returns to stored order within groups.
+3. Choose a field under Grouping or select None. Toggle the group direction. Tap a section header to collapse it. Expand All and Collapse All affect the open Table. For several choices, each group links to the same editable record.
+4. Use the eye and arrow buttons under Fields. Restore Default Fields preserves filters, sorts and groups. Reset View Options clears all settings on this view. Tap any visible cell to edit the entire record. A confirmation appears when a saved record no longer passes the filters.
+
+Use Option-Command-Left/Right to cycle views and Option-Command-V to open options. Command-S confirms the current sheet and Escape cancels. Command-N, Command-Z and Shift-Command-Z retain the Collection editor actions. Native keyboard and assistive technology verification is outstanding. Gallery, Kanban, record pages and note placements are separate work.
+
 ## Phase 6C.1 view model
 
 The [Craft labels](#collections-are-a-different-feature) support the broad feature set. The rules here are Veritas decisions.

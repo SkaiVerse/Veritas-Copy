@@ -174,13 +174,31 @@ private struct CollectionEditor: View {
     @State private var saving = false
     @State private var failure: String?
     @State private var editor: CollectionDraft?
+    @State private var viewDraft: CollectionViewDraft?
+    @State private var selection = CollectionTableSelection()
+    @State private var savedRecord: UUID?
+
+    private var preferenceKey: String { "collection.lastView." + id.uuidString }
+
+    private func select(_ requested: UUID?, in item: VeritasCollection) {
+        selection.select(requested, in: item)
+        UserDefaults.standard.set(selection.selectedID?.uuidString, forKey: preferenceKey)
+        savedRecord = nil
+    }
 
     var body: some View {
         Group {
-            if let current = session {
-                CollectionTableView(item: current.item, palette: palette,
-                                    editField: { editor = .field($0, isNew: false) },
-                                    editRecord: { editor = .record($0, isNew: false) })
+            if let current = session,
+               let view = current.item.views.first(where: { $0.id == selection.selectedID }) ?? current.item.views.first {
+                CollectionTableView(
+                    item: current.item, view: view, palette: palette,
+                    missingView: selection.missing, savedRecord: savedRecord,
+                    select: { select($0, in: current.item) },
+                    configure: { viewDraft = CollectionViewDraft($0, current: view, item: current.item) },
+                    deleteView: { history(.deleteView(view.id), revision: current.item.revision) },
+                    editField: { editor = .field($0, isNew: false) },
+                    editRecord: { editor = .record($0, isNew: false) }
+                )
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         ViewThatFits(in: .horizontal) {
                             actions(current)
@@ -198,6 +216,14 @@ private struct CollectionEditor: View {
                             } label: {
                                 Image(systemName: "ellipsis.circle")
                             }.accessibilityLabel("Collection actions")
+                        }
+                    }
+                    .sheet(item: $viewDraft) { draft in
+                        CollectionViewOptionsSheet(draft: draft, fields: current.item.fields) { edit in
+                            guard session?.item.revision == draft.revision else {
+                                throw CollectionStoreError.staleRevision(id)
+                            }
+                            try await commit(edit)
                         }
                     }
                     .sheet(item: $editor) { draft in
@@ -254,6 +280,8 @@ private struct CollectionEditor: View {
             let item = try await store.load(id: id)
             guard item.deletedAt == nil else { throw CollectionStoreError.invalidTrashTransition(id) }
             if session?.item.revision == item.revision { return }
+            let stored = UserDefaults.standard.string(forKey: preferenceKey).flatMap(UUID.init(uuidString:))
+            select(selection.selectedID ?? stored, in: item)
             session = CollectionEditingSession(item, limit: veritasUndoHistoryLimit, budget: veritasUndoMemoryBudgetBytes)
         } catch {
             session = nil
@@ -261,9 +289,12 @@ private struct CollectionEditor: View {
         }
     }
 
-    private func history(_ edit: CollectionEdit) {
+    private func history(_ edit: CollectionEdit, revision: UUID? = nil) {
         Task { @MainActor in
-            do { try await commit(edit) }
+            do {
+                if let revision, revision != session?.item.revision { throw CollectionStoreError.staleRevision(id) }
+                try await commit(edit)
+            }
             catch { failure = collectionErrorMessage(error) }
         }
     }
@@ -274,7 +305,17 @@ private struct CollectionEditor: View {
         defer { saving = false }
         let updated = try await current.committing(edit, to: store)
         session = updated
-        if updated.item.revision != current.item.revision { didSave() }
+        guard updated.item.revision != current.item.revision else { return }
+        savedRecord = nil
+        switch edit {
+        case .addView(let view): select(view.id, in: updated.item)
+        case .addRecord(let record), .changeRecord(let record): savedRecord = record.id
+        default:
+            if !updated.item.views.contains(where: { $0.id == selection.selectedID }) {
+                select(nil, in: updated.item)
+            }
+        }
+        didSave()
     }
 }
 

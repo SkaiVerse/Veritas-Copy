@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6C.2 follows 8bcd454 on codex/craft-tables. UI, portable presentation checks and handover complete for the branch push. Confirm the exact pushed SHA before native testing. No base branch edits or 6D work. The GitHub IPA push filter excludes this branch.
+
 Phase 6C on codex/craft-tables over 80dfac4. Approved two local milestones and a push to this branch only. Coordinate DocumentModel, Collection UI and regression changes. Stop before 6D.
 
 Phase 6B on codex/craft-tables starts from local 3632133, with origin still at d9c537f before publication. The user approved library creation, typed record and field editing and the shared Table view, with backup and restore first. Coordinate changes to DocumentModel, the Files manager, Settings, Library and regression fixtures. The user authorized pushing both local milestones on this branch after coding. Leave Phase 6C untouched. See the [handover](handover.md) before Apple and iPad verification.

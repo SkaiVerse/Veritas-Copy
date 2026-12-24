@@ -4,55 +4,224 @@ import DocumentModel
 /// Shared presentation only. The host owns the draft, history and persistence.
 struct CollectionTableView: View {
     let item: VeritasCollection
+    let view: CollectionSavedView
     let palette: VeritasThemePalette
+    let missingView: Bool
+    let savedRecord: UUID?
+    let select: (UUID) -> Void
+    let configure: (CollectionViewDraft.Action) -> Void
+    let deleteView: () -> Void
     let editField: (CollectionField) -> Void
     let editRecord: (CollectionRecord) -> Void
     @ScaledMetric(relativeTo: .body) private var cellWidth: CGFloat = 176.0
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 54.0
 
+    @State private var snapshot: CollectionTablePresentation?
+    @State private var failure: String?
+    @State private var deleting = false
+    @State private var collapsed = Set<CollectionValue?>()
+
+    private var key: CollectionTablePresentation.Key { .init(item, view) }
+    private var grouping: CollectionField? {
+        guard let rule = view.configuration.grouping else { return nil }
+        return item.fields.first { $0.id == rule.fieldID }
+    }
+
     var body: some View {
-        if item.fields.isEmpty {
-            ContentUnavailableView("No fields", systemImage: "tablecells",
-                                   description: Text("Add a field to start recording values."))
-        } else {
-            ScrollView([.horizontal, .vertical]) {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    Section {
-                        if item.records.isEmpty {
-                            Text("Add a record to get started.")
-                                .foregroundStyle(palette.secondaryText).padding()
+        VStack(spacing: 0) {
+            controls
+            if missingView {
+                Text("The previous view is unavailable. Showing \(view.name). Note links are unchanged.")
+                    .font(.footnote).foregroundStyle(palette.secondaryText).padding(.horizontal)
+            }
+            if item.fields.isEmpty {
+                ContentUnavailableView("No fields", systemImage: "tablecells",
+                                       description: Text("Add a field to start recording values."))
+            } else if let snapshot, snapshot.key == key {
+                summary(snapshot)
+                grid(snapshot.result)
+            } else if let failure {
+                ContentUnavailableView("View unavailable", systemImage: "exclamationmark.triangle",
+                                       description: Text(failure))
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task(id: key) { @MainActor in
+            failure = nil
+            guard snapshot?.key != key else { return }
+            do {
+                let next = try await CollectionTablePresentation.make(item, view: view, savedRecord: savedRecord)
+                try Task.checkCancellation()
+                snapshot = next
+            } catch is CancellationError {
+                return
+            } catch {
+                if !Task.isCancelled { failure = collectionErrorMessage(error) }
+            }
+        }
+        .onChange(of: view.id) { _, _ in collapsed.removeAll() }
+        .onChange(of: view.configuration.grouping?.fieldID) { _, _ in collapsed.removeAll() }
+        .confirmationDialog("Delete “\(view.name)”?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete View", role: .destructive, action: deleteView)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Records will stay in this Collection. Notes using this view will have a missing view link. Undo restores the original view and its links.")
+        }
+    }
+
+    private var controls: some View {
+        HStack {
+            Menu {
+                Picker("Saved views", selection: Binding(get: { view.id }, set: select)) {
+                    ForEach(item.views) { other in Text(other.name).tag(other.id) }
+                }.pickerStyle(.inline)
+                Divider()
+                Button("New View", systemImage: "plus") { configure(.create) }
+                Button("Rename View", systemImage: "pencil") { configure(.rename) }
+                Button("Duplicate View", systemImage: "plus.square.on.square") { configure(.duplicate) }
+                Button(role: .destructive) { deleting = true } label: {
+                    Label("Delete View", systemImage: "trash")
+                }.disabled(item.views.count <= 1)
+            } label: {
+                HStack {
+                    Text(view.name).lineLimit(1).font(.headline)
+                    Image(systemName: "chevron.down").font(.caption)
+                }.frame(minHeight: 44)
+            }.accessibilityLabel("Saved views, \(view.name)")
+            Spacer()
+            if item.views.count > 1, let index = item.views.firstIndex(where: { $0.id == view.id }) {
+                Button {
+                    select(item.views[(index + item.views.count - 1) % item.views.count].id)
+                } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                    .accessibilityLabel("Previous view")
+                Button {
+                    select(item.views[(index + 1) % item.views.count].id)
+                } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                    .accessibilityLabel("Next view")
+            }
+            Button { configure(.options) } label: {
+                ViewThatFits(in: .horizontal) {
+                    Label("View Options", systemImage: "slider.horizontal.3").fixedSize()
+                    Image(systemName: "slider.horizontal.3")
+                }.frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("View options")
+            .keyboardShortcut("v", modifiers: [.command, .option])
+        }
+        .padding(.horizontal)
+        .background(palette.cardBackground)
+    }
+
+    private func summary(_ snapshot: CollectionTablePresentation) -> some View {
+        let result = snapshot.result
+        let options = view.configuration
+        let showActions = !options.filters.isEmpty || !options.sorts.isEmpty ||
+            options.grouping != nil || options.presentation != .init()
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("\(result.count) of \(item.records.count) records")
+                .font(.subheadline.weight(.semibold))
+            if showActions {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 16) {
+                        if !options.filters.isEmpty {
+                            Button("Filters (\(options.filters.count))") { configure(.options) }
                         }
-                        ForEach(Array(item.records.enumerated()), id: \.element.id) { index, record in
-                            HStack(spacing: 0) {
-                                ForEach(item.fields) { field in
-                                    cell(record, field, row: index + 1)
-                                }
-                            }
+                        if !options.sorts.isEmpty {
+                            Button("Sort (\(options.sorts.count))") { configure(.options) }
                         }
-                    } header: {
-                        HStack(spacing: 0) {
-                            ForEach(item.fields) { field in
-                                Button { editField(field) } label: {
-                                    HStack {
-                                        Image(systemName: field.kind.symbol).foregroundStyle(palette.accentBlue)
-                                        Text(field.name).font(.subheadline.weight(.semibold)).lineLimit(2)
-                                        Spacer(minLength: 2)
-                                        Image(systemName: "chevron.down").font(.caption2)
-                                    }
-                                    .padding(.horizontal, 10)
-                                    .frame(width: cellWidth, height: rowHeight)
-                                    .background(palette.cardBackground)
-                                    .overlay(Rectangle().strokeBorder(palette.cardBorder, lineWidth: 0.5))
-                                }
-                                .accessibilityLabel("Edit field \(field.name), \(field.kind.label)")
-                            }
-                        }.accessibilityAddTraits(.isHeader)
-                    }
+                        if let grouping {
+                            Button("Group by \(grouping.name)") { configure(.options) }
+                            Button("Expand All") { collapsed.removeAll() }.disabled(collapsed.isEmpty)
+                            Button("Collapse All") { collapsed = Set(result.groups.map(\.id)) }
+                                .disabled(result.groups.isEmpty)
+                        }
+                        if options.presentation != .init() {
+                            Button("Fields (\(result.fields.count))") { configure(.options) }
+                        }
+                    }.frame(minHeight: 44).font(.subheadline)
                 }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(palette.primaryText)
+            if snapshot.filteredOut && savedRecord != nil {
+                Label("Record saved. It doesn’t match this view’s filters.", systemImage: "line.3.horizontal.decrease.circle")
+                    .font(.footnote)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal).padding(.vertical, 6)
+        .foregroundStyle(palette.primaryText)
+    }
+
+    private func grid(_ result: CollectionViewResult) -> some View {
+        ScrollView([.horizontal, .vertical]) {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
+                    if result.count == 0 {
+                        Text(item.records.isEmpty ? "Add a record to get started." : "No matches. Adjust the filters in View Options.")
+                            .foregroundStyle(palette.secondaryText).padding()
+                    }
+                    ForEach(result.groups) { group in
+                        if let grouping { groupHeader(group, field: grouping) }
+                        if view.configuration.grouping == nil || !collapsed.contains(group.id) {
+                            ForEach(group.rows) { row in
+                                HStack(spacing: 0) {
+                                    ForEach(result.fields) { field in
+                                        cell(item.records[row.index], field, row: row.index + 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    headers(result.fields)
+                }
+            }
+        }
+        .id(view.id)
+        .buttonStyle(.plain)
+        .foregroundStyle(palette.primaryText)
+    }
+
+    private func groupHeader(_ group: CollectionViewResult.Group, field: CollectionField) -> some View {
+        let closed = collapsed.contains(group.id)
+        let name = field.display(group.id) ?? "Unassigned"
+        return Button {
+            if closed { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
+        } label: {
+            HStack {
+                Image(systemName: closed ? "chevron.right" : "chevron.down")
+                Text(name).fontWeight(.semibold)
+                Text("(\(group.rows.count))").foregroundStyle(palette.secondaryText)
+            }
+            .frame(minHeight: 44)
+            .padding(.horizontal, 10)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(field.name), \(name), \(group.rows.count) records")
+        .accessibilityValue(closed ? "Collapsed" : "Expanded")
+        .accessibilityHint(closed ? "Expand group" : "Collapse group")
+    }
+
+    private func headers(_ fields: [CollectionField]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(fields) { field in
+                Button { editField(field) } label: {
+                    HStack {
+                        Image(systemName: field.kind.symbol).foregroundStyle(palette.accentBlue)
+                        Text(field.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        Spacer(minLength: 2)
+                        Image(systemName: "chevron.down").font(.caption2)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(width: cellWidth, height: rowHeight)
+                    .background(palette.cardBackground)
+                    .overlay(Rectangle().strokeBorder(palette.cardBorder, lineWidth: 0.5))
+                }
+                .accessibilityLabel("Edit field \(field.name), \(field.kind.label)")
+            }
+        }.accessibilityAddTraits(.isHeader)
     }
 
     private func cell(_ record: CollectionRecord, _ field: CollectionField, row: Int) -> some View {
@@ -67,7 +236,7 @@ struct CollectionTableView: View {
                 .overlay(Rectangle().strokeBorder(palette.cardBorder, lineWidth: 0.5))
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("Row \(row), \(field.name)")
+        .accessibilityLabel("Record \(row), \(field.name)")
         .accessibilityValue(value ?? "Blank")
         .accessibilityHint("Edit this record")
     }
@@ -101,7 +270,7 @@ extension CollectionField.Kind {
     }
 }
 
-private extension CollectionField {
+extension CollectionField {
     func display(_ value: CollectionValue?) -> String? {
         switch value {
         case .none: return nil

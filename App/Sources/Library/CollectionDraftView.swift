@@ -96,7 +96,8 @@ struct CollectionDraftView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 if case .field = draft {
-                    Text("This removes the field and its values from all records in this Collection.")
+                    let count = item.views.filter { $0.configuration.references(field.id) }.count
+                    Text("This removes the field and its values from all records. Filters, sorting, grouping and field settings using it will be removed from \(count) saved view(s).")
                 } else {
                     Text("This removes the entire record. Links to it will be unavailable.")
                 }
@@ -141,7 +142,7 @@ struct CollectionDraftView: View {
             } header: {
                 Text("Choices")
             } footer: {
-                Text("A choice in use can be renamed. Clear it from records before removing it.")
+                Text("A choice in use can be renamed. Clear it from records and saved filters before removing it.")
             }
         }
         if !isNew { deleteButton("Delete Field") }

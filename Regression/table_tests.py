@@ -73,9 +73,12 @@ let package = Package(name: "TableChecks", platforms: [.iOS(.v17), .macOS(.v14)]
     (root / "Sources/Compression").symlink_to(regression / "Linux/Compression", target_is_directory=True)
     (root / "Sources/Veritas").mkdir()
     importer = regression.parent / "App/Sources/DocumentIO/SpreadsheetTableImporter.swift"
-    (root / "Sources/Veritas" / importer.name).symlink_to(importer)
+    presentation = regression.parent / "App/Sources/Library/CollectionTablePresentation.swift"
+    for source in (importer, presentation):
+        (root / "Sources/Veritas" / source.name).symlink_to(source)
     tests = root / "Tests/VeritasKitTests"
     (tests / "WorkbookTests.swift").symlink_to(regression / "WorkbookTests.swift")
+    (tests / "CollectionPresentationTests.swift").symlink_to(regression / "iOS/CollectionPresentationTests.swift")
     workbook(tests / "Workbook.xlsx")
     out_of_bounds(tests / "Oversize.xlsx")
     subprocess.run(["swift", "test", "--package-path", directory, "-j", "4", *sys.argv[1:]], check=True)

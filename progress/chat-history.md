@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+Both approved Phase 6C milestones have been implemented. The next decision is separate approval for 6D. Keep Apple and physical-device validation open for the complete app pass.
+
 The user approved the Phase 6C.1 model and 6C.2 Table controls with verification, documentation, separate local commits and a push to codex/craft-tables. Phase 6D requires new approval.
 
 The user approved Phase 6B and required backup and restore integration before enabling Collection creation. Run all available checks, maintain the regression catalogue and project briefs, and commit locally on codex/craft-tables. The user subsequently authorized pushing the completed code to that branch, including its local Phase 6A parent. Stop before Phase 6C.

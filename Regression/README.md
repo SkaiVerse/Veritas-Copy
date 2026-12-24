@@ -52,6 +52,14 @@ Run [CL-11 through CL-20](../progress/regression-tests.md#cl-library-collections
 
 Alternate field and record edits with keyboard undo, redo, cancellation, a second writer and reload. Check VoiceOver row and field announcements, all draft controls, dark mode, accessibility sizes, rotation and narrow widths. Monitor memory and responsiveness with 5,000 rows. Recheck existing notes, both panes, PencilKit, Reading Mode and exports against the earlier build.
 
+### Saved Table views on iPad
+
+Run CL-21 through CL-38 on the same disposable library as CL-01 through CL-20. The focused Swift runner also compiles [the presentation state](../App/Sources/Library/CollectionTablePresentation.swift) with [CollectionPresentationTests](iOS/CollectionPresentationTests.swift). This exercises view selection fallback, filter validation, independent drafts, move controls, filtered-save feedback and result keys. Native SwiftUI verification remains separate.
+
+1. Start with a 6B Collection. Duplicate its Table, switch, rename and set All then Any filters, two sorts and grouping. Cancel after editing a nested condition, then apply and undo once. Check stored order and all original record IDs on reopen. Delete the selected view, undo, try removing the last view and open with a missing saved selection.
+2. Put one book in two topic groups. Edit either row, check both and the unique count, hide a field and change it from the full editor. Collapse individual groups and all groups. Filter out an edited row and verify the notice. Remove a filtered field and undo. Try removing a filtered option. Check active and trashed settings after each backup route and conflict policy.
+3. Use Option-Command-Left/Right and Option-Command-V, Command-S, Escape, Command-N and both history shortcuts. Operate filters, sort order, visibility and group buttons without dragging. Repeat with VoiceOver, accessibility text sizes, dark mode, narrow widths and rotation. Switch rapidly during evaluation and background a pending draft. Verify only the selected revision displays and use Instruments for scrolling and memory. Recheck existing notes, exports, both pane roles, Reading Mode and PencilKit.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.
