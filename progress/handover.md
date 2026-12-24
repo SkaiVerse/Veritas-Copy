@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8F Docs acceptance review | DA-01 through DA-05, ST-07, PF-09, PF-13, PF-30
+
+Clean base fc0a3f80bcc6cd330daf3cb92e8eedd14995b29c matched origin. Seven portable checks and 431 inventory entries. Review the [8A acceptance plan](docs-8a.md#implementation-boundary-and-verification-plan) across DS-01 through DS-08, BM-01 through BM-08, DI-01 through DI-08 and DT-01 through DT-10. Include TB, CL, BL, TK, AC, WD, IX, IT, KA, ST, UN, BK, EL and adjacent canvas cases. Preserve the mounted editor, first-keystroke grouping, sparse selection, legacy RTF, IDs, single-commit drafts, live anchors, presentation-only preferences, shared target privacy and canvas behavior. The detached test in job 262 missed the writing surface. Use a scene window. Keep PF-30 open for optimized iPad confirmation. Stop before Phase 9.
+
+Baseline simulator.py ran Debug only and accepted four passes. Keep Debug and existing failure propagation, verify every expected hosted test and repeat with Release before packaging. Check a dense Doc, dark and enlarged text, both pane roles, Reading, insertion through moved blocks and export. Review marked input where cached navigation or undo keys can take priority over composition. Roll back this phase by reverting the 8F changes to the base, retaining the 8E startup mitigation. No migration.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DA-01, PF-13, ST-07 | `& D:/Softwares/Python/python.exe -B Regression/check.py` and repeat with `--ci`, `git diff --cached --check`, Swift parser and local links | Passed | Nine portable checks, 436 registered rows. Added six hosted integration tests. |
+| Simulator and hardware | DA-01 through DA-05, PF-30 | `Get-Command swift,xcodebuild,xcodegen`, `Get-PnpDevice -PresentOnly`, [acceptance procedures](../Regression/README.md#phase-8f-docs-acceptance) | Unverified locally | No local Apple tools or iPad. Inspect CI runs, attachments and actual device behavior separately. |
+
 ### codex/craft-tables Phase 8E verification | DT-01 through DT-10, PF-09, PF-30, PF-13
 
 Stop before Phase 8F. [Docs tables and cards](craft-text-tables-review.md#phase-8e-docs-tables-and-cards) use pane-local commands and drafts. No storage changes. Canvas retains its own menus, default typing group and presentation. The separate WIP checkpoint stays untouched. Each push was checked immediately by comparing `git rev-parse HEAD` with `git ls-remote origin refs/heads/codex/craft-tables`.

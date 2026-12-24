@@ -3632,7 +3632,7 @@ public struct TextDocumentEditorView: View {
                     horizontalInset: 6,
                     verticalInset: 5,
                     cellLabel: table.accessibleCellLabel(cell, calculation: formulaResults[table.id]),
-                    undoGroup: cellUndoGroup,
+                    undoGroup: cellUndoGroup, docsInput: true,
                     isCurrent: {
                         guard document.id == documentID,
                               editingTableCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
@@ -4976,7 +4976,7 @@ final class WordUndoTextView: UITextView {
             escCmd.wantsPriorityOverSystemBehavior = true
             commands.append(contentsOf: [downCmd, upCmd, enterCmd, escCmd])
         }
-        if !isReadOnly {
+        if !isReadOnly && markedTextRange == nil {
             commands.append(contentsOf: [undoCmd, redoCmd, redoCmdY])
         }
         return commands + (super.keyCommands ?? [])
@@ -4994,12 +4994,12 @@ final class WordUndoTextView: UITextView {
     }
 
     @objc private func handleHardwareUndo() {
-        guard !isReadOnly else { return }
+        guard !isReadOnly, markedTextRange == nil else { return }
         onHardwareUndo?()
     }
 
     @objc private func handleHardwareRedo() {
-        guard !isReadOnly else { return }
+        guard !isReadOnly, markedTextRange == nil else { return }
         onHardwareRedo?()
     }
 

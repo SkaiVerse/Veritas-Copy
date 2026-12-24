@@ -1,5 +1,7 @@
 # Veritas known issues
 
+DA-01 through DA-05 and PF-30 — No physical iPad is attached to the Windows checkout. The Debug-only simulator baseline did not exercise optimized startup. Marked text could still trigger cached history and navigation actions. Confirm the guards with live input methods. Keep Release hardware performance, provider recovery, VoiceOver, Pencil and the reported crash open.
+
 PF-30, DT-01 through DT-10 — Job 265 passed against 10d2b64. The mounted simulator test preserves a single writing view across widths. The original signal 11 happened on physical hardware in build 261. An optimized launch on the same device and private document remains necessary to confirm the mitigation. Keep keyboard, gesture, accessibility, preview and export acceptance open.
 
 DT-01 through DT-09 — Physical iPad acceptance remains open. Verify dirty sheet dismissal, keyboard retention, focus after style and formula edits, VoiceOver, small gutters, custom colors on dark paper, dense grid performance, shared placement recovery, Classic, Reading, both panes and native restore. The hosted tests cannot establish device visuals or fix confirmation for PF-30.

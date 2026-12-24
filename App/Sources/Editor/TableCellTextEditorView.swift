@@ -77,6 +77,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     public var verticalInset: CGFloat = 4
     /// Docs can apply a command between keystrokes without resigning first responder.
     let undoGroup: Int
+    let docsInput: Bool
     public var cellLabel: String
     public var isCurrent: () -> Bool
     public var onPasteFormula: (() -> Void)?
@@ -98,6 +99,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         verticalInset: CGFloat = 4,
         cellLabel: String = "Table cell",
         undoGroup: Int = 0,
+        docsInput: Bool = false,
         isCurrent: @escaping () -> Bool = { true },
         onPasteFormula: (() -> Void)? = nil,
         onStartFormula: (() -> Void)? = nil,
@@ -117,6 +119,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         self.verticalInset = verticalInset
         self.cellLabel = cellLabel
         self.undoGroup = undoGroup
+        self.docsInput = docsInput
         self.isCurrent = isCurrent
         self.onPasteFormula = onPasteFormula
         self.onStartFormula = onStartFormula
@@ -134,6 +137,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         tv.delegate = context.coordinator
         tv.accessibilityLabel = cellLabel
         tv.isCurrentEditor = isCurrent
+        tv.docsInput = docsInput
         tv.onPasteFormula = onPasteFormula
         tv.backgroundColor = .clear
         tv.textContainer.lineFragmentPadding = 0
@@ -164,6 +168,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         context.coordinator.parent = self
         uiView.accessibilityLabel = cellLabel
         uiView.isCurrentEditor = isCurrent
+        uiView.docsInput = docsInput
         uiView.onPasteFormula = onPasteFormula
         uiView.onNavCommand = { [weak coordinator = context.coordinator, weak uiView] action in
             guard let uiView else { return }
@@ -384,6 +389,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         ) -> Bool {
             guard parent.isCurrent() else { return false }
             guard let tv = textView as? TableCellUITextView else { return true }
+            if parent.docsInput && (tv.markedTextRange != nil || tv.isPastingText) { return true }
             if replacement == "=", !tv.isPastingText, tv.text.isEmpty,
                range.location == 0, range.length == 0, let start = parent.onStartFormula {
                 start()
@@ -444,6 +450,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 }
 
 public final class TableCellUITextView: UITextView {
+    var docsInput = false
+    private var composing: Bool { docsInput && markedTextRange != nil }
     fileprivate var isCurrentEditor: () -> Bool = { true }
     var onNavCommand: ((VeritasTableNavAction) -> Void)?
     var activeKeyModifiers: UIKeyModifierFlags = []
@@ -483,7 +491,7 @@ public final class TableCellUITextView: UITextView {
     }()
 
     public override var keyCommands: [UIKeyCommand]? {
-        navKeyCommands
+        composing ? super.keyCommands : navKeyCommands
     }
 
     public override func didMoveToWindow() {
@@ -532,22 +540,27 @@ public final class TableCellUITextView: UITextView {
     }
 
     @objc private func handleTabKey() {
+        guard !composing else { return }
         onNavCommand?(.tab)
     }
 
     @objc private func handleBacktabKey() {
+        guard !composing else { return }
         onNavCommand?(.backtab)
     }
 
     @objc private func handleEnterKey() {
+        guard !composing else { return }
         onNavCommand?(.enter)
     }
 
     @objc private func handleEscapeKey() {
+        guard !composing else { return }
         onNavCommand?(.escape)
     }
 
     @objc private func handleLiteralNewlineKey() {
+        guard !composing else { return }
         isInsertingLiteralNewline = true
         insertText("\n")
         isInsertingLiteralNewline = false

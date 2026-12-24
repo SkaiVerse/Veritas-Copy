@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 import unittest
 from frames import compare
-from simulator import choose_ipad, run_tests
+from simulator import choose_ipad, run_tests, test_inventory, verify_results
 from check import verify_context, verify_report
 
 
@@ -89,6 +89,31 @@ class EvidenceTests(unittest.TestCase):
         self.write(self.after, 0, [0])
         with self.assertRaises(ValueError):
             compare(self.before, self.after)
+
+    def test_simulator_requires_every_distinct_method(self):
+        source = self.before / "Sample.swift"
+        source.write_text("final class Sample: XCTestCase {\n func testA() {}\n}\n"
+                          "extension Sample {\n func testB() throws {}\n}", encoding="utf-8")
+        expected = test_inventory(self.before)
+        self.assertEqual(expected, {("Sample", "testA"), ("Sample", "testB")})
+        summary = dict(result="Passed", passedTests=2, failedTests=0, skippedTests=0)
+        verify_results(summary, expected, expected)
+        line = "Test Case '-[VeritasRegressionTests.Sample testA]' passed (0.01 seconds)."
+        with redirect_stdout(io.StringIO()):
+            repeated = run_tests([sys.executable, "-c", f"print({line!r}); print({line!r})"])
+        self.assertEqual(repeated, {("Sample", "testA")})
+        with self.assertRaisesRegex(SystemExit, "testB"):
+            verify_results(summary, expected, repeated)
+        for change in [dict(result="Failed"), dict(failedTests=1), dict(skippedTests=1), dict(passedTests=1)]:
+            with self.subTest(change=change), self.assertRaises(SystemExit):
+                verify_results({**summary, **change}, expected, expected)
+
+    def test_docs_acceptance_inventory(self):
+        expected = test_inventory(Path(__file__).parent / "iOS")
+        for name in ["DocsPageTests", "DocsBlockOrganizerTests", "DocsInsertTests",
+                     "DocsOpeningTests", "DocsTableTests", "DocsAcceptanceTests",
+                     "TextStressTests", "TextStorageIntegrationTests", "TextKeyboardHistoryTests"]:
+            self.assertIn(name, {suite for suite, _ in expected})
 
     def test_require_compatible_ipad(self):
         device = dict(name="iPad Pro", isAvailable=True, state="Shutdown", udid="ipad")

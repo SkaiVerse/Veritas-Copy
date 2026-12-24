@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 8F — Preserve the full Debug simulator run. Require the complete hosted XCTest inventory in both Debug and Release with testability enabled. Keep device acceptance separate. In Docs, marked text owns editing and navigation keys, including previously cached commands. The canvas cell editor retains its default input policy.
+
 DT-10 — In Docs a document command or undo starts a new cell typing group without recreating the UITextView. A lost or out-of-bounds selection must be dismissed. Keep the default group constant in canvas. Apply a nonempty format to selected empty coordinates as well as stored cells.
 
 Phase 8E — Use a scrollable bar in the receiving pane for tables and photos. Keep the address menu available when gutters cannot fit. Preserve exact custom membership and require a rectangle for paste. Keep existing shared model operations and canvas defaults. Style freezes the original selection and grid. Formula uses a dedicated reference grid with separate destination and dependency markers. Only the Docs host requests the new presentation. Keep fixed SwiftUI type boundaries around Docs subtrees for PF-30.

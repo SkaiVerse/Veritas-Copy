@@ -647,3 +647,13 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | DT-08 | Place each Collection view, lose the target, retry and relink. Open a board, code, math, image and page break. | Bounded shared preview, explicit recovery, editable source, correct return and original export rules. |
 | DT-09 | Repeat in both panes, Reading, Classic, large type, dark mode and canvas. | Pane ownership, focus, accessibility, undo, anchored layout and canvas controls preserved. |
 | DT-10 | Type, use quick bold without leaving the cell, type again and undo three times. Undo an appended row with its cell selected. Toggle the last member off. Format a never-written coordinate. | Undo separates typing from style without replacing the editor. No retired or empty selection can target the table. Sparse styling materializes only selected cells. |
+
+## DA Docs acceptance
+
+| ID | Action | Expected |
+|---|---|---|
+| DA-01 | Compare all hosted XCTest names and results for Debug and optimized Release. Remove a result or simulate skipped, duplicated or failed evidence. | Reject incomplete runs before packaging. Retain both bundles and actionable diagnostics. |
+| DA-02 | Mount two Docs with different contents. Exercise Classic, the new shell, Reading, Pages, large text and dark paper. Resize and switch focus. | Each pane keeps one correct selectable writing view and its own text, selection and permitted shortcuts. Reading stays immutable. |
+| DA-03 | Insert beside emoji and linked objects, move a section, style the formula grid and round-trip the note. Compare ordinary exports. | Text, metadata, IDs, live positions and results survive. No unintended shared data or expression disclosure. |
+| DA-04 | Open a dense Doc in Release and check the first and last paragraphs. Measure load, edit, navigation, scroll, memory and export separately on device. | Full text and stable identity. Report repeatable fixture sizes and separate simulator samples from physical performance. |
+| DA-05 | Start marked input after caching hardware shortcuts. Try undo, redo, Return, Tab, Escape, formula suggestions and single-character paste. Finish composition and retry. | Composition owns the keys. Literal paste stays inert. Normal shortcuts return after composition. No cross-pane action or canvas change. |

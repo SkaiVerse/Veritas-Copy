@@ -272,7 +272,7 @@ struct TableFormulaEditor: View {
                 HStack {
                     Text(draft.address.name).font(.headline.monospaced())
                         .padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
-                    FormulaField(input: input, text: $source, submit: save).frame(height: 44)
+                    FormulaField(input: input, text: $source, submit: save, docs: true).frame(height: 44)
                     Button {
                         UIPasteboard.general.string = source
                         UIAccessibility.post(notification: .announcement, argument: "Formula copied")
@@ -500,9 +500,11 @@ struct TableFormulaEditor: View {
 @MainActor
 private final class FormulaInput: ObservableObject {
     weak var field: UITextField?
+    var protectComposition = false
 
     func insert(_ text: String, completing name: String? = nil) {
-        guard let field, let range = field.selectedTextRange else { return }
+        guard let field, !protectComposition || field.markedTextRange == nil,
+              let range = field.selectedTextRange else { return }
         var start = range.start
         if let name, range.isEmpty, let prefix = field.textRange(from: field.beginningOfDocument, to: start) {
             let token = String((field.text(in: prefix) ?? "").reversed().prefix {
@@ -522,6 +524,7 @@ private struct FormulaField: UIViewRepresentable {
     let input: FormulaInput
     @Binding var text: String
     let submit: () -> Void
+    var docs = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -538,6 +541,7 @@ private struct FormulaField: UIViewRepresentable {
         field.accessibilityLabel = "Formula source"
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
         field.delegate = context.coordinator
+        input.protectComposition = docs
         input.field = field
         DispatchQueue.main.async { [weak field] in field?.becomeFirstResponder() }
         return field
@@ -545,7 +549,7 @@ private struct FormulaField: UIViewRepresentable {
 
     func updateUIView(_ field: UITextField, context: Context) {
         context.coordinator.parent = self
-        if field.text != text { field.text = text }
+        if (!docs || field.markedTextRange == nil), field.text != text { field.text = text }
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate {
@@ -553,6 +557,7 @@ private struct FormulaField: UIViewRepresentable {
         init(_ parent: FormulaField) { self.parent = parent }
         @objc func changed(_ sender: UITextField) { parent.text = sender.text ?? "" }
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            if parent.docs && textField.markedTextRange != nil { return true }
             parent.submit()
             return false
         }

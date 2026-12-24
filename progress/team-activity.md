@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 8F on codex/craft-tables covers acceptance, named XCTest checks, optimized simulator runs and Docs input safeguards. Preserve the WIP checkpoint and the startup fix. Stop before Phase 9.
+
 Phase 8E code through 10d2b64 passed package and focused tests, 112 simulator tests and unsigned Release packaging on codex/craft-tables. [Verification and rollback](handover.md) include the PF-30 startup mitigation. Physical iPad confirmation remains open. Stop before 8F.
 
 Phase 8E on codex/craft-tables covers the Docs table bar, style and formula controls, card surfaces and hosted checks. The original canvas menus remain in use. See [handover](handover.md) for CI and outstanding device evidence. Stop before 8F.
