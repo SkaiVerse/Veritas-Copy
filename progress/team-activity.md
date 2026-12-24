@@ -1,6 +1,6 @@
 # Veritas team activity
 
-Phase 7C.2 Whiteboards and explicit page breaks — Work on codex/craft-tables. AC-07 through AC-12 cover this milestone. Verify the cumulative branch job and stop before Phase 7D.
+Phase 7C.2 Whiteboards and explicit page breaks — Work on codex/craft-tables. AC-07 through AC-12 cover this milestone. The [cumulative 7C build](handover.md) passed on ebe64ff. Device verification remains open. Stop before Phase 7D.
 
 Phase 7C.1 Code and equations — Work on codex/craft-tables. AC-01 through AC-06 cover this milestone. Continue with embedded whiteboards and explicit page breaks only. Stop before 7D.
 

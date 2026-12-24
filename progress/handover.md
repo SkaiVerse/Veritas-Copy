@@ -2,6 +2,28 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7C verification | AC-01 through AC-12
+
+Implementation ends at `ebe64ff7e2c8446edd60290f940b3a60d205d0f9`. This follow-up records verification only. Stop before 7D. See the [feature guide](craft-text-tables-review.md) and [device procedures](../Regression/README.md).
+
+For each completed commit, publish with `git push origin HEAD:refs/heads/codex/craft-tables` and compare `git rev-parse HEAD` with `git ls-remote origin refs/heads/codex/craft-tables`. Both implementation pushes matched exactly. The 6E.2 WIP checkpoint stays separate.
+
+| Commit | Scope | CircleCI result |
+|---|---|---|
+| `5f3257b9fa9095be5085dbff28d8a0e2cf193065` | AC-01 through AC-06, code and equations | [243 failed](https://app.circleci.com/workflow/d64cc54f-85d4-4025-8fa2-95463239bcf3/job/89b6d84d-ac82-4ef5-acff-1c252ae77e7c) during simulator compilation. See AC-06 below. |
+| `ebe64ff7e2c8446edd60290f940b3a60d205d0f9` | AC-06 compiler fix, AC-07 through AC-12 whiteboards and breaks, source preservation | [244 passed](https://app.circleci.com/workflow/97aa67ba-b776-49d6-a8e8-4ac49f7b7555/job/0559463d-13af-4f1d-8e85-6c8a5cc758e7) through unsigned IPA packaging and upload. |
+
+| Build and scope | IDs | Commands or procedure | Status | Evidence and follow-up |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, AC-01 through AC-12 | `& D:/Softwares/Python/python.exe Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, `git diff --check d64ee3e HEAD` and local Markdown path validation | Passed | Seven portable tests, 359 catalogue rows. Local Apple and symlink limitations below. |
+| CircleCI 244, macOS Xcode 26.6.0 | AC-01 through AC-12 and automated dependencies | `swift test --package-path Packages/VeritasKit`, `python3 Regression/table_tests.py -c debug`, repeat both with `-c release -Xswiftc -enable-testing` | Passed | 220 package tests and 122 focused tests per configuration, zero failures. Counts overlap. |
+| Same job | Hosted integration tests and packaging | `xcodegen generate`, `python3 Regression/simulator.py`, [Release build and packaging commands](../.circleci/config.yml) | Passed | All 70 simulator tests passed, including both AdvancedTextTests and all four TextBreakTests. PDF tests checked sheet count, per-page text and source. |
+| Physical iPad and LiveContainer | AC-01 through AC-12 and dependencies below | Test keyboard, Pencil, clipboard, VoiceOver, edit and return in both panes, mixed undo, printing, backups and restore in a disposable library. | Unverified | Owner plans whole-app testing later. Compare Pages and PDF with long sections, consecutive breaks and wrapped images or tables. Check colors and equation alignment in both appearances. |
+
+Use the card Copy command for source and Pages & Blocks for structured duplication. Ordinary text selection covers the paragraph title. Equations use a limited offline TeX grammar. Whiteboard references require the original Library drawing. The PDF uses the first anchored object in each later section as its vertical origin, so inspect spacing on printouts. Free floating objects retain their original document coordinates.
+
+Keep a full library backup. For rollback revert Phase 7C commits in reverse order to `d64ee3e68c6f0faacfbf43714a492746165bbf72`. Opening and saving in older builds can strip source and break metadata. Preserve independent whiteboard notes.
+
 ### codex/craft-tables Phase 7C.2 over 5f3257b9fa9095be5085dbff28d8a0e2cf193065 | AC-07 through AC-12
 
 7C.1 added optional source blocks. Pages currently draws a continuous print backdrop and PDF uses successive TextKit containers. Extend the common attachment geometry and paginate explicit boundaries. Reuse the Library overview and native canvas rather than cloning drawings. Preserve rich text, linked paragraphs, TextKit wrapping and UTF-16 anchors, mixed undo, search, export and legacy notes. Keep the TK-01 composed-character correction, stale edit guards and independent whiteboard ownership. No engine replacement. Check BL-01 through BL-12, TK-01 through TK-18, UN-01 through UN-12, BK-01 through BK-12, EL-01 through EL-12, NV-12, TB-01 through TB-21, CL-62 through CL-71, PF-04 through PF-07, PF-09, PF-13 and PF-16. Preserve open hardware and Linux cases. Keep a full library backup. For rollback revert 7C in reverse order to d64ee3e. Older writers can drop advanced metadata. Stop before Phase 7D.

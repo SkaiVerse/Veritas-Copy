@@ -1,5 +1,7 @@
 # Veritas known issues
 
+AC-06 — The editor sheet chain exceeded the Swift type-checking budget on 5f3257b. Job 244 passed the hosted suite and Release build on ebe64ff after splitting the view expressions. Check presentation, dismissal and pane focus on hardware. See [7C evidence](handover.md).
+
 Phase 7C.2 Whiteboards and explicit page breaks — On iPad verify preview refresh, draw and return in each pane, missing boards, mixed undo, selection, copy, keyboard deletion, break positions around images and tables, long or consecutive sections, and printed output.
 
 Phase 7C.1 Code and equations — Test script and fraction alignment, long snippets, clipboard whitespace, unsupported input, mixed undo, templates, dark paper, anchored objects, PDF text and equation display, keyboard and VoiceOver. Verify legacy and restored libraries on iPad.
