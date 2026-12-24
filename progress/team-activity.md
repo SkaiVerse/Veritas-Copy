@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 7E.4 Performance and regression review — Work on codex/craft-tables. ST-01 through ST-07 cover this milestone. Verify all cumulative CI jobs. Stop after 7E and retain open hardware checks.
+
 Phase 7E.3 Keyboard, accessibility and pane history — Work on codex/craft-tables. KA-01 through KA-07 cover this milestone. Continue 7E.4 with performance, stress and full regression review.
 
 Phase 7E.2 Tasks, restore and export — Work on codex/craft-tables. IT-01 through IT-06 cover this milestone. Continue 7E.3 with accessibility, keyboard navigation and split undo, then 7E.4 with performance, stress and regression review.

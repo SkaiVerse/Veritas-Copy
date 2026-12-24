@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 7E.4 Performance and regression review — Large notes now reuse the byte estimate of each immutable text undo snapshot. Trimming finishes before history is exported. The editor looks up anchored objects by ID and applies changed positions together, rejecting retired layouts. Task and outline scans avoid copying irrelevant lines. Source export appends styled spans in document order.
+
 Phase 7E.3 Keyboard, accessibility and pane history — With the Text Note body active, hold Control and Command and press B for Pages & Blocks, D for Daily Notes, K for Block Backlinks, T for task details or J for Focus. Escape exits Focus after the slash menu and text composition have finished. The existing menus remain available. Reading keeps Find and navigation and blocks insert, replace and undo actions.
 
 Phase 7E.2 Tasks, restore and export — In Library → Tasks choose On Date. Open tasks from the selected Daily Note appear alongside tasks due, scheduled or set to remind you that day. The original Today filter and reminder eligibility stay unchanged. Restore rebuilds calendar and layout flags from the accepted document.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+KA-01, KA-02 — [Job 250](https://app.circleci.com/workflow/298613ed-c657-4e32-933d-121d10d232f8/job/f71573c2-6635-4740-830d-34edd8af8b80) on 14019c8 passed package and focused suites. Hosted tests did not run because UIKeyCommand.action is optional. TextKeyboardHistoryTests lines 18, 27 and 41 now require a selector with XCTUnwrap before dispatch. Retain the receiving-pane, stale command, slash and Escape assertions.
+
+Phase 7E.4 Performance and regression review — Profile actual iPad memory, open, edit, scrolling, search and export time. Test real keyboard and Pencil input, VoiceOver, both pane roles, both orientations, light and dark paper and provider restore.
+
 Phase 7E.3 Keyboard, accessibility and pane history — Check both panes with a hardware keyboard, marked text, slash navigation, VoiceOver, large text, Reading, Focus and rotation. Mix task, typing and table undo, switch notes and retry redo after a new edit.
 
 Phase 7E.2 Tasks, restore and export — Test renamed Daily Notes, midnight, alerts, trash and restore conflicts. Compare old and new archives in a disposable Files provider, including scoped previews beside dividers, emoji, anchored tables and breaks.

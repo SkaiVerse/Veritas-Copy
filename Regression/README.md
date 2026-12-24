@@ -155,6 +155,28 @@ IT-01 through IT-06. Test renamed Daily Notes, midnight, alerts, trash and resto
 
 KA-01 through KA-07. Check both panes with a hardware keyboard, marked text, slash navigation, VoiceOver, large text, Reading, Focus and rotation. Mix task, typing and table undo, switch notes and retry redo after a new edit. Inspect both orientations, single and split panes, light and dark paper and the existing Text Notes undo, export and anchored-object cases.
 
+### Phase 7E.4 Performance and regression review
+
+ST-01 through ST-07. Profile actual iPad memory, open, edit, scrolling, search and export time. Test real keyboard and Pencil input, VoiceOver, both pane roles, both orientations, light and dark paper and provider restore. Inspect both orientations, single and split panes, light and dark paper and the existing Text Notes undo, export and anchored-object cases.
+
+#### Regression review for Phase 7E
+
+Use [the permanent catalogue](../progress/regression-tests.md) for individual actions and expected outcomes. The 396 cases below are the review inventory. Passing a test suite does not close the corresponding device rows. See [the handover](../progress/handover.md) for exact builds, commands, counts and open issues.
+
+| Cases reviewed | Automated evidence to inspect | Still requires device evidence |
+|---|---|---|
+| FL-01–18, IN-01–16, ER-01–18 | NativeInk, InkPhysics, CanvasRendering, NativeCanvasBaseline | Capture actual Pencil input, latency, pressure, tilt, tool transitions, erase persistence and frame stability. |
+| SH-01–15, GU-01–10, LS-01–20, CH-01–13 | CanvasRegression, CubicSpanFit and CanvasRendering cover portions of geometry and identity | Check guides, snapped shapes, lasso precision, fragment styles and connector drags. |
+| AR-01–13, NV-01–13, EL-01–12 | CanvasRendering and VeritasPageLayout cover selected placement, navigation and reader cases | Repeat hover, squeeze, gestures, orientation, page changes and object transforms in both panes. |
+| UN-01–12, BK-01–12 | TextKeyboardHistory, TextStress, TextStorageIntegration, LibraryCollectionBackupMatrix and CollectionBackupIntegration | Interleave keyboard, gesture and table history past 250 steps. Interrupt Files-provider operations, reopen old notes and compare after updating LiveContainer. |
+| PF-01–29 | Portable failure-path tests, native baseline, canvas and optimized build | Keep PF-12, PF-16 and historical hardware reports open. Use the [iPad checklist](../progress/ipad-checklist.md) with Instruments and recordings. |
+| TB-01–21, CL-01–95 | Focused Debug and Release runner, TableEditor, CollectionPlacementEditor, CollectionPresentation, CollectionExportIntegration and backup tests | Repeat conversions, editing, resize, archived links, accessibility and dense interactions on the device. |
+| BL-01–12, TK-01–18 | TextBlock, TextBlockTemplate, TextBlockTask, TextBlockReminder, TextTaskEditor, TextTemplateEditor and TextTaskAlert | Check dictation, keyboard focus, selections, task navigation, permission and local alert delivery. |
+| AC-01–12, WD-01–10, IX-01–07 | AdvancedText, TextBreak, TextBlockDay, DailyNote, TextNoteSearch and TextBacklink | Verify rendered equations, anchored print spacing, drawing returns, restored dates and fresh results across panes. |
+| IT-01–06, KA-01–07, ST-01–07 | TextBlockIntegration, TextStorageIntegration, TextKeyboardHistory, TextBlockStress and TextStress | Repeat with VoiceOver, large type, composition, cold start, pending saves and real provider backups. |
+
+For ST-06 use the same device, OS, appearance, orientation, zoom and synthetic fixture on the 7E.1 baseline and candidate. Use 20,000 paragraphs with 200 groups, 5,000 checklist items in a second note and a dense mix of anchored and floating objects. Measure open time, typing and scrolling hitches, search, first and last block jumps, peak resident memory and export time. Record the document dimensions, run count and per-run measurements. The automated fixtures exercise correctness and trimming under load. They do not establish an interactive frame rate or peak device memory.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.

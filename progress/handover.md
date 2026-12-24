@@ -2,6 +2,24 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7E.4 over 14019c84e4185b588aa750623379c526e548ab1a | ST-01 through ST-07
+
+Review the entire catalogue. Current hot paths repeatedly scan snapshots, build strings for every task candidate, look up every anchor against all objects and insert source in the middle of long attributed strings. Preserve text formatting, chronological history, anchors, task identity, cancellation and search coverage. Include WD-01 through WD-10, IX-01 through IX-07, IT-01 through IT-06 and KA-01 through KA-07. Preserve the TK-01 composed character guard, AC-06 smaller SwiftUI expressions, block identity, independent board ownership and stale edit checks. No editor or storage replacement. Check NV-12, UN-01 through UN-12, EL-01 through EL-12, BK-01 through BK-12, PF-04 through PF-07, PF-09, PF-13, PF-16, TB-01 through TB-21, CL-62 through CL-95, BL-01 through BL-12, TK-01 through TK-18 and AC-01 through AC-12. Existing device and supplemental Linux issues remain open. Back up the whole library first. If needed revert this phase in reverse order to 14019c84e4185b588aa750623379c526e548ab1a and keep the backup. Older writers may discard optional metadata.
+
+Large notes now reuse the byte estimate of each immutable text undo snapshot. Trimming finishes before history is exported. The editor looks up anchored objects by ID and applies changed positions together, rejecting retired layouts. Task and outline scans avoid copying irrelevant lines. Source export appends styled spans in document order.
+
+Keep TextKit as the layout authority. Ignore nonfinite and sub-threshold changes. Preserve the 250-step and 128 MiB limits and the newest snapshot. Test structure, navigation, queue bounds, source order, CRLF, formatting and anchors under load. The full catalogue review is in the regression guide.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, ST-01 through ST-07 | `& D:/Softwares/Python/python.exe Regression/check.py`, `git diff --cached --check` | Passed | Seven portable checks, 396 cases registered (inventory). Swift syntax parsed with tree-sitter-swift 0.7.4. Reviewed scope and local documentation links. |
+| Swift and app | ST-01 through ST-07 and dependencies | `& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug`, `swift test --package-path Packages/VeritasKit -c debug` and repeat both with `-c release`, then `& D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified locally | WinError 1314 on focused suite symlinks. Swift, Xcode and iPad simulator unavailable locally. Check the branch macOS job. |
+| Physical iPad | ST-01 through ST-07 | [Device procedures](../Regression/README.md) | Unverified | Profile actual iPad memory, open, edit, scrolling, search and export time. Test real keyboard and Pencil input, VoiceOver, both pane roles, both orientations, light and dark paper and provider restore. |
+
+KA-01, KA-02 — [Job 250](https://app.circleci.com/workflow/298613ed-c657-4e32-933d-121d10d232f8/job/f71573c2-6635-4740-830d-34edd8af8b80) on 14019c8 passed package and focused suites. Hosted tests did not run because UIKeyCommand.action is optional. TextKeyboardHistoryTests lines 18, 27 and 41 now require a selector with XCTUnwrap before dispatch. Retain the receiving-pane, stale command, slash and Escape assertions.
+
+TextBlockStressTests uses 20000 paragraphs, 200 groups and a separate 5000-task fixture. TextStressTests covers 1000 anchored images, 2000 source cards, snapshot stability and budget trimming. Verify all cumulative CI jobs. Stop after 7E and retain open hardware checks.
+
 ### codex/craft-tables Phase 7E.3 over 18a9518de7b8b1243939b0c6d32450bbeb96e439 | KA-01 through KA-07
 
 Text and document edits currently clear the opposite redo timeline without clearing its snapshots. Fallback redo can replay an abandoned branch. Reading still exposes history and replacement commands. Use the existing per-pane text responder and keep slash navigation, IME, hardware undo and active recording controls. Include WD-01 through WD-10, IX-01 through IX-07 and IT-01 through IT-06. Preserve the TK-01 composed character guard, AC-06 smaller SwiftUI expressions, block identity, independent board ownership and stale edit checks. No editor or storage replacement. Check NV-12, UN-01 through UN-12, EL-01 through EL-12, BK-01 through BK-12, PF-04 through PF-07, PF-09, PF-13, PF-16, TB-01 through TB-21, CL-62 through CL-95, BL-01 through BL-12, TK-01 through TK-18 and AC-01 through AC-12. Existing device and supplemental Linux issues remain open. Back up the whole library first. If needed revert this phase in reverse order to 18a9518de7b8b1243939b0c6d32450bbeb96e439 and keep the backup. Older writers may discard optional metadata.

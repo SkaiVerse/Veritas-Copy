@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 7E.4 Performance and regression review
+
+Large notes now reuse the byte estimate of each immutable text undo snapshot. Trimming finishes before history is exported. The editor looks up anchored objects by ID and applies changed positions together, rejecting retired layouts. Task and outline scans avoid copying irrelevant lines. Source export appends styled spans in document order.
+
+Keep TextKit as the layout authority. Ignore nonfinite and sub-threshold changes. Preserve the 250-step and 128 MiB limits and the newest snapshot. Test structure, navigation, queue bounds, source order, CRLF, formatting and anchors under load. The full catalogue review is in the regression guide.
+
 ## Phase 7E.3 Keyboard, accessibility and pane history
 
 With the Text Note body active, hold Control and Command and press B for Pages & Blocks, D for Daily Notes, K for Block Backlinks, T for task details or J for Focus. Escape exits Focus after the slash menu and text composition have finished. The existing menus remain available. Reading keeps Find and navigation and blocks insert, replace and undo actions.

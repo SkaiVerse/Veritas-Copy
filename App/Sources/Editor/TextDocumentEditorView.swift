@@ -56,6 +56,27 @@ struct TextDocAnchoredObject: Equatable {
     let gap: CGFloat
     var sheetStride: CGFloat = 0
 
+    /// Look up each placed object once. Other entries in the layout map
+    /// (including content cards and Collections) are presentation only.
+    static func applying(_ map: [UUID: CGFloat], to note: VeritasDocument) -> VeritasDocument? {
+        guard !map.isEmpty else { return nil }
+        var updated = note
+        var changed = false
+        for (i, image) in note.images.enumerated() where image.isAnchored {
+            if let y = map[image.id], y.isFinite, abs(image.rect.y - Double(y)) > 0.5 {
+                updated.images[i].rect.y = Double(y)
+                changed = true
+            }
+        }
+        for (i, table) in note.tables.enumerated() where table.isAnchored {
+            if let y = map[table.id], y.isFinite, abs(table.rect.y - Double(y)) > 0.5 {
+                updated.tables[i].rect.y = Double(y)
+                changed = true
+            }
+        }
+        return changed ? updated : nil
+    }
+
     static func resolve(_ objects: [Self], width: CGFloat, lineBottom: (Int) -> CGFloat,
                         exclude: (CGRect) -> Void) -> [UUID: CGFloat] {
         var bottom: CGFloat = 0
@@ -1233,25 +1254,10 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: anchoredYById) { _, map in
-            guard !map.isEmpty else { return }
-            var changed = false
-            for (id, y) in map {
-                let newY = Double(y)
-                if let i = document.images.firstIndex(where: { $0.id == id }), document.images[i].isAnchored {
-                    if abs(document.images[i].rect.y - newY) > 0.5 {
-                        document.images[i].rect.y = newY
-                        changed = true
-                    }
-                } else if let t = document.tables.firstIndex(where: { $0.id == id }), document.tables[t].isAnchored {
-                    if abs(document.tables[t].rect.y - newY) > 0.5 {
-                        document.tables[t].rect.y = newY
-                        changed = true
-                    }
-                }
-            }
-            if changed {
-                store.scheduleSaveDocument(document, debounce: 0.5)
-            }
+            guard document.id == textDocSessionID,
+                  let updated = TextDocAnchoredObject.applying(map, to: document) else { return }
+            document = updated
+            store.scheduleSaveDocument(updated, debounce: 0.5)
         }
     }
 
@@ -5310,6 +5316,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var pendingOffsets: [UUID: Int]?
         var blockIndex = TextBlockIndex("")
         var lastJump: UUID?
+        private var layoutGeneration = 0
         private var saveGeneration = 0
 
         func reconcileBlocks(_ text: String) {
@@ -5370,7 +5377,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         private var undoStack: [TextDocUndoSnapshot] = []
         private var redoStack: [TextDocUndoSnapshot] = []
-        private let maxUndoDepth = veritasUndoHistoryLimit
         private var isApplyingUndoRedo = false
         private var suppressNextUndoPush = false
         private var activeEditGroup: ActiveEditGroup = .none
@@ -5873,7 +5879,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 lm.ensureLayout(for: tc)
             }
             lm.ensureLayout(for: tc)
+            layoutGeneration &+= 1
+            let generation = layoutGeneration
+            let owner = parent.noteID
+            let version = parent.externalDocumentUndoNonce
             DispatchQueue.main.async {
+                guard self.layoutGeneration == generation, self.parent.isCurrent(owner, version) else { return }
                 if self.parent.anchoredYById != resolved {
                     self.parent.anchoredYById = resolved
                 }
@@ -6260,11 +6271,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         // MARK: - Word-by-Word Undo / Redo & Link / Heading Helpers
 
-        private static func estimatedBytes(for snapshot: TextDocUndoSnapshot) -> Int {
-            let structure = snapshot.textBlocks?.reduce(0) { $0 + MemoryLayout<TextBlock>.stride + ($1.content?.estimatedBytes ?? 0) } ?? 0
-            return 2_048 + structure + snapshot.attributedText.length * 32 + snapshot.collectionOffsets.count * 64
-        }
-
         func discardRedo() { redoStack.removeAll() }
 
         func exportedUndoStacks() -> ([TextDocUndoSnapshot], [TextDocUndoSnapshot]) {
@@ -6280,29 +6286,20 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
-        private func trimStack(_ stack: inout [TextDocUndoSnapshot], notifyTrim: Bool = false) {
-            var droppedCount = 0
-            while stack.count > maxUndoDepth {
-                stack.removeFirst()
-                droppedCount += 1
-            }
-            if stack.count > 1 {
-                var total = stack.reduce(0) { $0 + Self.estimatedBytes(for: $1) }
-                while stack.count > 1 && total > veritasUndoMemoryBudgetBytes {
-                    total -= Self.estimatedBytes(for: stack.removeFirst())
-                    droppedCount += 1
-                }
-            }
-            if notifyTrim && droppedCount > 0 {
-                parent.onTextUndoTrimmed(droppedCount)
-            }
+        private func trimTextUndo() {
+            // The parent exports both stacks during this callback. End the
+            // inout access before it reads the newly trimmed undo history.
+            let previousCount = undoStack.count
+            trimUndoHistory(&undoStack) { $0.estimatedBytes }
+            let dropped = previousCount - undoStack.count
+            if dropped > 0 { parent.onTextUndoTrimmed(dropped) }
         }
 
         func performUndo(on tv: UITextView) {
             guard let prev = undoStack.popLast() else { return }
             let current = captureUndoSnapshot(for: tv)
             redoStack.append(current)
-            trimStack(&redoStack)
+            trimUndoHistory(&redoStack) { $0.estimatedBytes }
             restoreUndoSnapshot(prev, on: tv)
         }
 
@@ -6310,7 +6307,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard let next = redoStack.popLast() else { return }
             let current = captureUndoSnapshot(for: tv)
             undoStack.append(current)
-            trimStack(&undoStack, notifyTrim: true)
+            trimTextUndo()
             restoreUndoSnapshot(next, on: tv)
         }
 
@@ -6357,7 +6354,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard !suppressNextUndoPush else { return }
             let snap = captureUndoSnapshot(for: tv)
             undoStack.append(snap)
-            trimStack(&undoStack, notifyTrim: true)
+            trimTextUndo()
             if clearRedo {
                 redoStack.removeAll()
                 parent.onTextUndoPushed()
@@ -6434,7 +6431,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 collectionOffsets: pendingOffsets ?? parent.collectionOffsets
             )
             undoStack.append(snap)
-            trimStack(&undoStack)
+            trimTextUndo()
             redoStack.removeAll()
             parent.onTextUndoPushed()
             syncUndoRedoState(from: tv)
@@ -7110,21 +7107,21 @@ private struct TextDocRichTextView: UIViewRepresentable {
             var cursor = 0
             while cursor < ns.length {
                 let lineRange = ns.lineRange(for: NSRange(location: cursor, length: 0))
-                let rawLine = ns.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !rawLine.isEmpty && lineRange.location < tv.textStorage.length {
-                    if let f = tv.textStorage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont {
-                        if let lvl = TextBlockSnapshot.headingLevel(f) {
-                            let glyphRng = lm.glyphRange(forCharacterRange: lineRange, actualCharacterRange: nil)
-                            let lineRect = lm.boundingRect(forGlyphRange: glyphRng, in: tc)
-                            let yPos = max(1, lineRect.minY + tv.textContainerInset.top)
-                            foundHeadings.append(TextDocHeadingItem(
-                                id: "\(lineRange.location)-\(lvl)",
-                                level: lvl,
-                                title: rawLine,
-                                charLocation: lineRange.location,
-                                yOffset: yPos
-                            ))
-                        }
+                if lineRange.location < tv.textStorage.length,
+                   let f = tv.textStorage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont,
+                   let lvl = TextBlockSnapshot.headingLevel(f) {
+                    let rawLine = ns.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !rawLine.isEmpty {
+                        let glyphRng = lm.glyphRange(forCharacterRange: lineRange, actualCharacterRange: nil)
+                        let lineRect = lm.boundingRect(forGlyphRange: glyphRng, in: tc)
+                        let yPos = max(1, lineRect.minY + tv.textContainerInset.top)
+                        foundHeadings.append(TextDocHeadingItem(
+                            id: "\(lineRange.location)-\(lvl)",
+                            level: lvl,
+                            title: rawLine,
+                            charLocation: lineRange.location,
+                            yOffset: yPos
+                        ))
                     }
                 }
                 cursor = NSMaxRange(lineRange)

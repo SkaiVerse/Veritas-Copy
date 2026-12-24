@@ -15,7 +15,7 @@ final class TextKeyboardHistoryTests: XCTestCase {
         for item in TextNoteShortcut.allCases {
             let key = try XCTUnwrap(keys.first { $0.input == item.rawValue && $0.modifierFlags == [.command, .control] })
             XCTAssertEqual(key.discoverabilityTitle, item.title)
-            XCTAssertTrue(UIApplication.shared.sendAction(key.action, to: right, from: key, for: nil))
+            XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(key.action), to: right, from: key, for: nil))
         }
         XCTAssertEqual(actions, TextNoteShortcut.allCases)
         right.isReadOnly = true
@@ -24,7 +24,7 @@ final class TextKeyboardHistoryTests: XCTestCase {
             XCTAssertEqual(reading.contains { $0.discoverabilityTitle == item.title }, item.allowed(readOnly: true))
         }
         let task = try XCTUnwrap(keys.first { $0.discoverabilityTitle == TextNoteShortcut.task.title })
-        _ = UIApplication.shared.sendAction(task.action, to: right, from: task, for: nil)
+        _ = UIApplication.shared.sendAction(try XCTUnwrap(task.action), to: right, from: task, for: nil)
         XCTAssertEqual(actions.count, TextNoteShortcut.allCases.count)
     }
 
@@ -38,7 +38,7 @@ final class TextKeyboardHistoryTests: XCTestCase {
         for slash in [true, false] {
             view.isSlashMenuOpen = slash
             let key = try XCTUnwrap(view.keyCommands?.first { $0.input == UIKeyCommand.inputEscape })
-            XCTAssertTrue(UIApplication.shared.sendAction(key.action, to: view, from: key, for: nil))
+            XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(key.action), to: view, from: key, for: nil))
             XCTAssertEqual(focus, slash ? 0 : 1)
             XCTAssertEqual(dismiss, 1)
         }

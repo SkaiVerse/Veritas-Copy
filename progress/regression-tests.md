@@ -513,7 +513,21 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | KA-06 | Switch, swap or close split documents during edits. Return and undo. | Document histories follow note IDs. Ignore late edits from a replaced pane. |
 | KA-07 | Interleave text, task, table and advanced block history around a switch. | Preserve identities, live UTF-16 offsets and chronological undo, redo and trimming. |
 
+## ST Large Text Notes and regression review
+
+| ID | Action | Required result |
+|---|---|---|
+| ST-01 | Create 20000 paragraphs with composed characters, nested groups, code and repeated tasks. Edit near the start and end. | Keep stable block identities, UTF-16 boundaries and task counts after edits, rendering and a round trip. |
+| ST-02 | Filter large task and reminder sets and search for repeated code. | Return the same eligible rows and a deterministic bounded queue. Omit template and deleted sources. |
+| ST-03 | Resolve dense image and table anchors alongside unrelated cards. | Only anchored objects move. Repeated identical positions do not republish the document. |
+| ST-04 | Trim large rich and structured undo stacks and retry after a pane switch. | Account for source bytes, honor depth and memory limits and keep at least the latest entry. |
+| ST-05 | Export a long attributed body with inline styles, breaks, code, dividers and emoji. | Preserve source order, run styling, sheet identity and explicit selection scope. |
+| ST-06 | Open and scroll dense notes in both orientations with search, outline and split panes. | Measure memory, responsiveness and typing with Instruments and compare with the baseline. No stale layout callbacks. |
+| ST-07 | Review every catalogue group, run all automated suites and record device gaps. | Keep failures visible, publish exact commit evidence and distinguish automated results from device sign-off. |
+
 ## Incident history
+
+KA-01, KA-02 — [Job 250](https://app.circleci.com/workflow/298613ed-c657-4e32-933d-121d10d232f8/job/f71573c2-6635-4740-830d-34edd8af8b80) on 14019c8 passed package and focused suites. Hosted tests did not run because UIKeyCommand.action is optional. TextKeyboardHistoryTests lines 18, 27 and 41 now require a selector with XCTUnwrap before dispatch. Retain the receiving-pane, stale command, slash and Escape assertions.
 
 AC-06 — Job 243 on 5f3257b passed the package and focused suites. The hosted simulator build stopped before tests because Swift could not type-check the TextDocumentEditorView sheet chain at line 698. Split stage, table hosts, content sheets, export sheets and lifecycle into smaller view expressions while retaining all presentations and their existing state.
 

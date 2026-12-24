@@ -174,13 +174,25 @@ enum TextContentRenderer {
         let index = TextBlockIndex(body.string, saved: blocks)
         guard index.blocks == blocks else { return }
         let string = body.string as NSString
-        for i in blocks.indices.reversed() {
+        // Append contiguous rich spans once. Inserting into the original
+        // buffer for each card repeatedly moves an ever-growing suffix.
+        let expanded = NSMutableAttributedString(string: "")
+        var start = 0
+        for i in blocks.indices {
             guard let content = blocks[i].content else { continue }
             let range = index.range(i)
-            let title = string.substring(with: range).trimmingCharacters(in: .newlines)
-            let added = NSMutableAttributedString(string: "\n")
-            added.append(render(content))
-            body.insert(added, at: range.location + title.utf16.count)
+            var end = NSMaxRange(range)
+            if i + 1 < blocks.count {
+                end -= 1
+                if end > range.location, string.character(at: end) == 10,
+                   string.character(at: end - 1) == 13 { end -= 1 }
+            }
+            expanded.append(body.attributedSubstring(from: NSRange(location: start, length: end - start)))
+            expanded.append(NSAttributedString(string: "\n"))
+            expanded.append(render(content))
+            start = end
         }
+        expanded.append(body.attributedSubstring(from: NSRange(location: start, length: body.length - start)))
+        body.setAttributedString(expanded)
     }
 }

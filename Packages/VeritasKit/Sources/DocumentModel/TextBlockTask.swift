@@ -42,7 +42,12 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
         let saved = note.textBlocks?.count == offsets.count ? note.textBlocks : nil
         return offsets.indices.compactMap { i -> Self? in
             let end = i + 1 < offsets.count ? offsets[i + 1] : text.length
-            let line = text.substring(with: NSRange(location: offsets[i], length: end - offsets[i]))
+            // Avoid materializing non-task paragraphs during library scans.
+            let start = offsets[i]
+            guard end - start >= 2, text.character(at: start + 1) == 0x20 else { return nil }
+            let marker = text.character(at: start)
+            guard marker == 0x25CB || marker == 0x2611 else { return nil }
+            let line = text.substring(with: NSRange(location: start, length: end - start))
             guard let completed = TextBlockTask.completion(line) else { return nil }
             return Self(noteID: note.id, noteTitle: note.title, dailyDate: note.dailyDate, blockID: saved?[i].id, ordinal: i,
                         title: String(line.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines),

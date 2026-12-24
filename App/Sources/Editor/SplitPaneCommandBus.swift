@@ -347,6 +347,9 @@ public struct TextDocUndoSnapshot {
     public let selectedRange: NSRange
     public let typingAttributes: [NSAttributedString.Key: Any]
     public let textBlocks: [TextBlock]?
+    // This snapshot is immutable. Trimming a stack should not revisit every
+    // paragraph and source string in every previous snapshot.
+    let estimatedBytes: Int
     public let collectionOffsets: [UUID: Int]
 
     public init(
@@ -356,10 +359,15 @@ public struct TextDocUndoSnapshot {
         textBlocks: [TextBlock]? = nil,
         collectionOffsets: [UUID: Int] = [:]
     ) {
-        self.attributedText = attributedText
+        self.attributedText = attributedText is NSMutableAttributedString
+            ? NSAttributedString(attributedString: attributedText) : attributedText
         self.selectedRange = selectedRange
         self.typingAttributes = typingAttributes
         self.textBlocks = textBlocks
+        let structure = textBlocks?.reduce(0) {
+            $0 + MemoryLayout<TextBlock>.stride + ($1.content?.estimatedBytes ?? 0)
+        } ?? 0
+        estimatedBytes = 2_048 + structure + attributedText.length * 32 + collectionOffsets.count * 64
         self.collectionOffsets = collectionOffsets
     }
 }
