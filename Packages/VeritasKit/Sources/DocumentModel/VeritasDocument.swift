@@ -2479,11 +2479,16 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     public var collectionReferences: [CollectionReference] { storedCollectionReferences ?? [] }
 
     public mutating func setCollectionReferences(_ references: [CollectionReference]) throws {
-        var ids = Set<UUID>()
-        for reference in references where !ids.insert(reference.id).inserted {
-            throw CollectionValidationError.duplicateID(reference.id)
-        }
+        try Self.validateCollectionReferences(references)
         storedCollectionReferences = references.isEmpty ? nil : references
+    }
+
+    static func validateCollectionReferences(_ references: [CollectionReference]) throws {
+        var ids = Set<UUID>()
+        for reference in references {
+            guard ids.insert(reference.id).inserted else { throw CollectionValidationError.duplicateID(reference.id) }
+            guard reference.placement?.isValid != false else { throw CollectionValidationError.invalidMetadata }
+        }
     }
 
     public var mindMaps: [VeritasMindMapObject]
@@ -2646,7 +2651,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     public mutating func renewIdentityForCopy() {
         id = UUID()
         storedCollectionReferences = storedCollectionReferences?.map {
-            CollectionReference(collectionID: $0.collectionID, viewID: $0.viewID)
+            CollectionReference(collectionID: $0.collectionID, viewID: $0.viewID, placement: $0.placement)
         }
     }
 

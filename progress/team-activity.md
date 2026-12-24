@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6E.2 active after verified push of 953c4fc. Coordinate note model, Split View, text anchors, preview invalidation and history. Preserve existing 6E.1 behavior.
+
 Phase 6E.1 on codex/craft-tables over 1272e88 implements relations and saved summaries. Coordinate schema 4, CollectionStore and Library editor changes with the upcoming approved 6E.2 note placements. Keep Apple checks open.
 
 Phase 6D on codex/craft-tables follows the verified publication rule commit 767310a2070c8db728b4d24525d8b56455011673. Gallery, Kanban, record pages and CL-39 through CL-50 are implemented. Coordinate schema 3 and the Library editor with anyone changing Collections, backup or navigation. Native verification remains open. Stop here pending approval for 6E. Push every completed commit to the assigned branch and verify its exact remote SHA. The GitHub IPA push filter still excludes this branch.

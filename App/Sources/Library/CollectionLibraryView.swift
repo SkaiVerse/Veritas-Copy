@@ -163,12 +163,13 @@ struct CollectionLibraryView: View {
     }
 }
 
-private struct CollectionEditor: View {
+struct CollectionEditor: View {
     let id: UUID
     let store: CollectionStore
     let palette: VeritasThemePalette
     let didSave: () -> Void
 
+    var initialViewID: UUID?
     @State private var session: CollectionEditingSession?
     @State private var loading = false
     @State private var saving = false
@@ -183,7 +184,9 @@ private struct CollectionEditor: View {
 
     private func select(_ requested: UUID?, in item: VeritasCollection) {
         selection.select(requested, in: item)
-        UserDefaults.standard.set(selection.selectedID?.uuidString, forKey: preferenceKey)
+        if initialViewID == nil {
+            UserDefaults.standard.set(selection.selectedID?.uuidString, forKey: preferenceKey)
+        }
         savedRecord = nil
     }
 
@@ -304,7 +307,7 @@ private struct CollectionEditor: View {
             guard item.deletedAt == nil else { throw CollectionStoreError.invalidTrashTransition(id) }
             if session?.item.revision == item.revision { return }
             let stored = UserDefaults.standard.string(forKey: preferenceKey).flatMap(UUID.init(uuidString:))
-            select(selection.selectedID ?? stored, in: item)
+            select(selection.selectedID ?? initialViewID ?? stored, in: item)
             session = CollectionEditingSession(item, limit: veritasUndoHistoryLimit, budget: veritasUndoMemoryBudgetBytes)
         } catch {
             session = nil

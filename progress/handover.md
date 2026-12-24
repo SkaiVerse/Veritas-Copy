@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### codex/craft-tables-6e2-wip Phase 6E.2 checkpoint over 953c4fc | CL-62 through CL-71
+
+Clean local and origin 953c4fc43bd68fe1dfc0ad1a1f461aec60dc79a2 after immediate 6E.1 push. Baseline 283 cases, 7 portable, 88 focused and 185/187 supplemental in each build. Existing ID-only links survive note copies but have no placement UI or geometry. No previous 6E.2 implementation. Before coding registered CL-62 through CL-71 and specified selection, anchoring, resize and history in [decisions](decisions.md).
+
+Dependencies CL-01 through CL-61, BK-01 through BK-12, UN-01 through UN-12, EL-01 through EL-12, NV-01 through NV-13, TB-01 through TB-21, PF-04 through PF-07, PF-09 PF-10 PF-13 PF-16 PF-17 PF-20 PF-23 PF-24, LS-02 LS-10 and FL-14 FL-16. Keep prior Files, page reorder, transforms, ink and Linux failures open. Guard pane identity, stale sheets, missing anchors, undo chronology, data isolation and heavy previews. Roll back by archiving full notes and library separately and reverting only this commit. Older writers can drop geometry on resave. Keep schema 4 readers for saved summaries.
+
+**Paused at user request for immediate transfer. The codex/craft-tables-6e2-wip branch contains the unfinished 6E.2 changes for PC pickup. Use the branch directly without applying the ZIP patch.** Placement geometry, guards, notification, preview sampling, tests and an initial sheet exist. The app integration is incomplete. CollectionPlacementSheet still needs CollectionPreviewProvider and CollectionPreview.title. Finish the preview layer, both pane routes, text anchor spacing and history, then rerun all checks and finish documentation. Never publish the incomplete app as finished. Do not start 6F.
+
+The pending runs finished after the initial handoff. Debian 13 and Swift 6.1.2 with the 6E.1 scratch setup. The app still needs the missing UI types and editor wiring.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable handoff | PF-13 CL-62 through CL-71 | `python3 Regression/check.py`, `git diff --cached --check`, `swiftc -frontend -parse $(git diff --cached --name-only -- '*.swift')` | Passed | 7 tests, 293 catalogue cases. Syntax only. |
+| Focused model and presentation | CL-62 through CL-71 | `python3 Regression/table_tests.py -c debug` and release | Passed | 93/93 in each build. |
+| Supplemental Linux package | CL-62 through CL-71 and package dependencies | `bash ../scratch/kit.sh e2` | Failed | 189/191 in each build with the same MOBI and stationary grid failures as 6E.1. |
+| Apple and device | CL-62 through CL-71 and dependencies above | `python3 Regression/check.py --full` and device checks after integration | Unverified | Xcode, XcodeGen, Apple SDKs, simulator and iPad unavailable. |
+
 ### codex/craft-tables Phase 6E.1 over 1272e88 | CL-51 through CL-61
 
 Clean local and remote 1272e88e1c7bac1e465717d1e4afccb047a1b28c. Baseline 7 portable, 272 cases, 80 focused and 177/179 adapted per build. Relation IDs already duplicate and restore but the editor is read only. No saved summaries yet. Preserve missing targets, nonrecursive reads, 6C blank semantics, per-view settings, single-record counts, offline storage and independent undo. Guard stale revisions, date arithmetic, extreme numbers and empty denominators. No prior 6E implementation.

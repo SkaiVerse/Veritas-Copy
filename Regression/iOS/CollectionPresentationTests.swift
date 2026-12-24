@@ -1,5 +1,5 @@
 import XCTest
-import DocumentModel
+@testable import DocumentModel
 @testable import Veritas
 
 /// Runs both in the hosted app and against the same Foundation-only presentation code on Linux.
@@ -147,5 +147,59 @@ final class CollectionPresentationTests: XCTestCase {
         XCTAssertNotEqual(board.key, gallery.key)
         XCTAssertEqual(board.pageOrder.map(\.id), gallery.pageOrder.map(\.id))
         XCTAssertEqual(item.views[0].layout, .table)
+    }
+
+    // CL-67, CL-69, CL-71
+    func testPlacementPreviewRefreshAndBrokenViews() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = CollectionStore(libraryRoot: root)
+        let name = CollectionField(name: "Title", kind: .text)
+        let hidden = CollectionField(name: "Private", kind: .text)
+        let choice = CollectionChoice(name: "Inbox")
+        let field = CollectionField(name: "Stage", kind: .singleChoice, choices: [choice])
+        var config = CollectionViewConfiguration()
+        config.presentation.hidden = [hidden.id]
+        config.filters = [.init(name.id,.isPresent)]
+        config.grouping = .init(field.id)
+        config.summaries = [.init(name.id,.total)]
+        let views = [CollectionSavedView.Layout.table,.gallery,.kanban].map {
+            CollectionSavedView(name: $0.rawValue, layout: $0, configuration: config)
+        }
+        let rows = (0..<10).map { i in
+            CollectionRecord(values: [name.id:.text("Book \(i)"), hidden.id:.text("Secret"), field.id:.singleChoice(choice.id)])
+        }
+        var item = try await store.create(.init(name: "Books", fields: [name,hidden,field],
+                                                records: rows + [.init()], views: views))
+        typealias Key = CollectionPreview.Key
+        let keys = views.map { Key(.init(collectionID: item.id, viewID: $0.id)) }
+        let missing = Key(.init(collectionID: UUID(), viewID: UUID()))
+        let old = Key(.init(collectionID: item.id, viewID: UUID()))
+        let group = Set(keys + [old, missing, keys[0]])
+        let previews = try await CollectionPreview.load(group, from: store)
+        XCTAssertEqual(previews.count, 5)
+        XCTAssertEqual(previews[missing], .missingCollection)
+        XCTAssertEqual(previews[old], .missingView)
+        for key in keys {
+            guard case .available(let value) = previews[key] else { return XCTFail("Missing preview") }
+            XCTAssertEqual(value.count, 10)
+            XCTAssertEqual(value.headings, ["Title", "Stage"])
+            XCTAssertLessThanOrEqual(value.rows.count, 4)
+            XCTAssertEqual(value.rows.first, ["Book 0", "Inbox"])
+        }
+        item.records[0].values[name.id] = .text("New title")
+        item = try await store.save(item)
+        let next = try await CollectionPreview.load(group, from: store)
+        XCTAssertNotEqual(previews[keys[0]], next[keys[0]])
+        let trashed = try await store.trash(id: item.id, revision: item.revision)
+        let trashPreview = try await CollectionPreview.load(group, from: store)
+        XCTAssertEqual(trashPreview[keys[0]], .trashed)
+        _ = try await store.restore(id: item.id, revision: trashed.revision)
+        let recovered = try await CollectionPreview.load(group, from: store)
+        XCTAssertEqual(recovered, next)
+        let file = root.appendingPathComponent("Collections/\(item.id.uuidString).collection.json")
+        try Data("corrupt".utf8).write(to: file)
+        let damaged = try await CollectionPreview.load(group, from: store)
+        XCTAssertEqual(damaged[keys[0]], .unreadable)
     }
 }

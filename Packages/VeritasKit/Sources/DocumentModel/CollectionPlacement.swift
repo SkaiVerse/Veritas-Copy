@@ -1,0 +1,109 @@
+import Foundation
+
+/// Geometry belongs to the note. Position is a centre in page-local or world
+/// units. UTF-16 offsets use the same text layout path as anchored tables.
+public struct CollectionPlacement: Hashable, Codable, Sendable {
+    public enum Anchor: Hashable, Codable, Sendable {
+        case text(Int)
+        case page(UUID, Vec2)
+        case canvas(Vec2)
+    }
+    public enum Size: String, CaseIterable, Codable, Sendable {
+        case compact, standard, large
+        public var width: Double {
+            switch self { case .compact: return 260; case .standard: return 360; case .large: return 520 }
+        }
+        public var height: Double {
+            switch self { case .compact: return 132; case .standard: return 192; case .large: return 264 }
+        }
+    }
+    public var anchor: Anchor
+    public var size: Size
+
+    public init(_ anchor: Anchor, size: Size = .standard) {
+        self.anchor = anchor
+        self.size = size
+    }
+
+    var isValid: Bool {
+        switch anchor {
+        case .text(let index): return index >= 0
+        case .canvas(let p), .page(_, let p): return p.x.isFinite && p.y.isFinite
+        }
+    }
+
+    public var textIndex: Int {
+        if case .text(let index) = anchor { return index }
+        return 0
+    }
+
+    public static func at(_ point: Vec2, in note: VeritasDocument, size: Size = .standard) -> Self {
+        guard note.layoutMode != .whiteboard, !note.pages.isEmpty else { return Self(.canvas(point), size: size) }
+        let index = VeritasPageLayout.pageIndex(pages: note.pages, atY: point.y)
+        let bounds = VeritasPageLayout.pageRect(pages: note.pages, index: index)
+        return Self(.page(note.pages[index].id, point - Vec2(bounds.x, bounds.y)), size: size)
+    }
+
+    /// A missing sheet has no canvas position. Keep the reference reachable
+    /// from the placement list instead of drawing it on an unrelated page.
+    public func rect(in note: VeritasDocument) -> RectD? {
+        switch anchor {
+        case .text: return nil
+        case .canvas(let p):
+            return RectD(x: p.x - size.width / 2, y: p.y - size.height / 2, width: size.width, height: size.height)
+        case let .page(id, center):
+            guard let index = note.pages.firstIndex(where: { $0.id == id }) else { return nil }
+            let bounds = VeritasPageLayout.pageRect(pages: note.pages, index: index)
+            let width = min(size.width, bounds.width), height = min(size.height, bounds.height)
+            return RectD(x: bounds.x + min(max(0, center.x - width / 2), bounds.width - width),
+                         y: bounds.y + min(max(0, center.y - height / 2), bounds.height - height),
+                         width: width, height: height)
+        }
+    }
+}
+
+public extension CollectionReference {
+    func position(in note: VeritasDocument) -> CollectionPlacement {
+        if let placement { return placement }
+        if note.layoutMode == .textDocument { return CollectionPlacement(.text(0)) }
+        return .at(Vec2(200, 120), in: note)
+    }
+}
+
+public enum CollectionPlacementError: LocalizedError {
+    case stale
+    public var errorDescription: String? { "The note or placement changed. Reopen Collections in this note." }
+}
+
+/// Compare the original instance before committing a sheet or gesture. Two
+/// identical targets in the same document are still separate placements.
+public struct CollectionPlacementChange: Sendable {
+    public let noteID: UUID
+    public let original: CollectionReference?
+    public let replacement: CollectionReference?
+
+    public init(noteID: UUID, original: CollectionReference?, replacement: CollectionReference?) {
+        self.noteID = noteID
+        self.original = original
+        self.replacement = replacement
+    }
+
+    public func updatedReferences(in note: VeritasDocument) throws -> [CollectionReference]? {
+        guard note.id == noteID else { throw CollectionPlacementError.stale }
+        var links = note.collectionReferences
+        if let original {
+            guard let index = links.firstIndex(of: original) else { throw CollectionPlacementError.stale }
+            if let replacement {
+                guard replacement.id == original.id else { throw CollectionPlacementError.stale }
+                links[index] = replacement
+            } else {
+                links.remove(at: index)
+            }
+        } else if let replacement {
+            links.append(replacement)
+        }
+        guard links != note.collectionReferences else { return nil }
+        try VeritasDocument.validateCollectionReferences(links)
+        return links
+    }
+}

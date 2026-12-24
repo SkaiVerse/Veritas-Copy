@@ -76,6 +76,7 @@ public struct VeritasApp: App {
                         },
                         initialSearchJump: pendingSearchJump
                     )
+                    .environmentObject(backupManager)
                     .transition(.opacity)
                 } else {
                     LibraryRootView(

@@ -231,3 +231,102 @@ struct CollectionFilterDraft: Identifiable {
         return rule
     }
 }
+
+extension CollectionField {
+    func display(_ value: CollectionValue?) -> String? {
+        switch value {
+        case .none: return nil
+        case .text(let text): return text.isEmpty ? "Empty text" : text
+        case .url(let url): return url
+        case .number(let number): return number.formatted(.number.precision(.significantDigits(1...15)))
+        case .date(let year, let month, let day): return String(format: "%04d-%02d-%02d", year, month, day)
+        case .checkbox(let checked): return checked ? "Checked" : "Unchecked"
+        case .singleChoice(let id): return choices.first { $0.id == id }?.name
+        case .multipleChoice(let ids):
+            return choices.filter { ids.contains($0.id) }.map(\.name).joined(separator: ", ")
+        case .relation(let links): return "\(links.count) related records"
+        }
+    }
+}
+
+/// Compact snapshots are transient. Notes persist only the reference and anchor.
+/// Repeated placements of one view share a preview even if the sizes differ.
+enum CollectionPreview: Equatable, Sendable {
+    struct Key: Hashable, Sendable {
+        let collectionID: UUID
+        let viewID: UUID
+        init(_ link: CollectionReference) {
+            collectionID = link.collectionID
+            viewID = link.viewID
+        }
+    }
+
+    struct Sample: Equatable, Sendable {
+        let name: String
+        let viewName: String
+        let layout: CollectionSavedView.Layout
+        let count: Int
+        let headings: [String]
+        let rows: [[String]]
+        let columns: [String]
+    }
+
+    case available(Sample)
+    case missingCollection, missingView, trashed, unreadable
+
+    static func load(_ keys: Set<Key>, from store: CollectionStore) async throws -> [Key: Self] {
+        var previews = [Key: Self]()
+        for (id, group) in Dictionary(grouping: keys, by: \.collectionID) {
+            try Task.checkCancellation()
+            let item: VeritasCollection
+            do { item = try await store.load(id: id) }
+            catch CollectionStoreError.missing {
+                for key in group { previews[key] = .missingCollection }
+                continue
+            } catch {
+                for key in group { previews[key] = .unreadable }
+                continue
+            }
+            for key in group {
+                try Task.checkCancellation()
+                guard item.deletedAt == nil else { previews[key] = .trashed; continue }
+                guard let view = item.views.first(where: { $0.id == key.viewID }) else {
+                    previews[key] = .missingView
+                    continue
+                }
+                previews[key] = .available(try sample(item, view: view))
+            }
+        }
+        return previews
+    }
+
+    static func sample(_ item: VeritasCollection, view: CollectionSavedView) throws -> Sample {
+        // The full editor displays summaries. Avoid statistical work for a small excerpt.
+        var excerpt = view
+        excerpt.configuration.summaries = []
+        let result = try CollectionViewEvaluator.evaluate(item, view: excerpt)
+        let fields = result.fields.prefix(3)
+        let grouping = item.fields.first { $0.id == view.configuration.grouping?.fieldID }
+        func short(_ text: String) -> String { String(text.prefix(80)) }
+        func cells(_ row: CollectionViewResult.Row) -> [String] {
+            let record = item.records[row.index]
+            if fields.isEmpty { return [record.relationTitle] }
+            return fields.map { short($0.display(record.values[$0.id]) ?? "—") }
+        }
+
+        var rows = [[String]](), columns = [String]()
+        if view.layout == .kanban {
+            for group in result.groups.prefix(3) {
+                columns.append(short(grouping?.display(group.id) ?? "Unassigned") + " (\(group.rows.count))")
+                rows.append(group.rows.first.map(cells) ?? [])
+            }
+        } else {
+            for group in result.groups {
+                for row in group.rows.prefix(4 - rows.count) { rows.append(cells(row)) }
+                if rows.count == 4 { break }
+            }
+        }
+        return Sample(name: short(item.name), viewName: short(view.name), layout: view.layout, count: result.count,
+                      headings: fields.map { short($0.name) }, rows: rows, columns: columns)
+    }
+}

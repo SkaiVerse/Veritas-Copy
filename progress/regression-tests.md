@@ -371,6 +371,16 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-59 | Switch summary scope and layout, filter out every row, group multi-choice records and hide fields. | Each matching ID once or all stored rows. Hidden fields stay hidden. No ordinary formula changes. |
 | CL-60 | Remove a summarized field, undo, duplicate, restore and load older and mismatched files. | Summary settings validated, remapped and reversible. Compatible schemas remain readable. |
 | CL-61 | Profile dense summaries and relation lists, switch rapidly, use large type, keyboard and VoiceOver. | Only requested statistics and targets loaded. No stale counts, recursive fetches or blocked controls. |
+| CL-62 | Insert and reopen multiple placements of one view in the same and different notes. | Independent IDs and geometry, shared data. Old notes with no placements or only target IDs remain readable. |
+| CL-63 | Insert in Text Notes by the caret, type above, resize, reanchor, toggle reading and undo. | Existing text flow reserves space. Adjacent previews stay separate. No reading-mode edits or RTF history loss. |
+| CL-64 | Insert on Pages and Single Page with different sizes, reorder and remove a page. | Placement follows its page ID and stays inside it. Missing anchors can be relocated or removed without losing the link. |
+| CL-65 | Move and resize on Infinite Canvas with zoom, negative positions, rotation and cancellation. | World coordinates survive. One note action per committed change. No writes during drag. |
+| CL-66 | Use left, right, single and mixed panes. Switch notes during selection or editing. | Commands and history target only the owner. Late actions cannot affect another note or replaced reference. |
+| CL-67 | Display a filtered Table, Gallery and Kanban. Open, edit, undo and restore from a second placement. | Matching saved view and summaries, no duplicated memberships in total, other previews refresh with committed records. |
+| CL-68 | Change a saved view on one placement, resize, remove, undo and redo across note and Collection edits. | Independent timelines. Only layout and reference IDs enter note undo. Shared records remain current. |
+| CL-69 | Delete a view, trash, damage, restore and replace the underlying target. | Distinct broken states. Reload, choose another view, relink and remove remain available without silent retargeting. |
+| CL-70 | Duplicate, delete and restore notes sharing a Collection. Share a note and inspect payloads. | Fresh placement IDs retain geometry and targets. Notes and their exports contain no private record payloads. |
+| CL-71 | Check viewport culling, repeated links, rapid writes, low zoom, VoiceOver, keyboard, dark mode and large text. | Bounded previews, no per-cell file reads, management controls reachable without dragging. Stale async work discarded. |
 
 ## Incident history
 
