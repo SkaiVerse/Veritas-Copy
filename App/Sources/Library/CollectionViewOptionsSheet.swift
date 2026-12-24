@@ -30,6 +30,7 @@ struct CollectionViewOptionsSheet: View {
                     sorting
                     if draft.view.layout != .kanban { grouping }
                     presentation
+                    CollectionSummaryOptions(configuration: $draft.view.configuration, fields: fields)
                     Section {
                         Button("Reset View Options") {
                             draft.view.configuration = .init()

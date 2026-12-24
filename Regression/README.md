@@ -71,6 +71,14 @@ Run CL-39 through CL-50 with the earlier Collection and backup procedures. Run t
 4. Duplicate, trash and restore boards and pages through folder, ZIP and legacy backups. Compare all settings, text and remapped IDs. Try a damaged file, incompatible version and interrupted write. Confirm a shared note reveals no record values or page text. Preserve originals when testing older readers.
 5. Repeat with VoiceOver, large type, dark mode, rotation and a narrow pane. Check column announcements, drag feedback, Move, focus and navigation. Profile the dense fixture described above with 12 choices plus Unassigned. Measure rendering, scrolling, cancellation, memory and writes separately from evaluation. Recheck both pane roles, the four note layouts, Reading Mode, exports and PencilKit.
 
+### Relations and summaries on iPad
+
+Run CL-51 through CL-61 with [CollectionRelationTests](../Packages/VeritasKit/Tests/VeritasKitTests/CollectionRelationTests.swift) and [CollectionSummaryTests](../Packages/VeritasKit/Tests/VeritasKitTests/CollectionSummaryTests.swift) in both builds. Follow the [operation definitions](../progress/craft-text-tables-review.md#phase-6e1-relations-and-summaries).
+
+1. Link A to A and B, and B back to A in a different Collection. Add a second link with the same title. Follow the cycle repeatedly with unsaved source edits. Check Cancel, Save, unlink, undo, redo and reopening. Delete or trash a selected target before saving. Retain older missing links through unrelated edits and restore the target. Duplicate the graph and repeat through all backup routes.
+2. Use negative numbers, zero, false, blanks, repeated values, a leap day and several memberships. Apply each operation and compare Matching with All across filters, grouped layouts and hidden fields. Try empty scopes, overflow, field deletion, undo, incompatible versions and restore. Recheck ordinary table results.
+3. Check VoiceOver labels, narrow panes, keyboard, large text and contrast. Profile the dense board fixture with matching numeric median, unique tags and all titles counted. Monitor file reads for many links to one target, cancellation and scrolling. Recheck prior Collection, note, backup, undo and pane cases.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.

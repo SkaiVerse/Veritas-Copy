@@ -26,6 +26,7 @@ enum CollectionDraft: Identifiable {
 struct CollectionDraftView: View {
     let draft: CollectionDraft
     let item: VeritasCollection
+    let store: CollectionStore
     let page: CollectionRecordPage?
     let save: @MainActor (CollectionEdit) async throws -> Void
     @Environment(\.dismiss) private var dismiss
@@ -33,6 +34,7 @@ struct CollectionDraftView: View {
     @State private var field = CollectionField(name: "", kind: .text)
     @State private var record = CollectionRecord()
     @State private var numberText = [UUID: String]()
+    @State private var linkLabels = [CollectionRelation: CollectionLinkLabel]()
     @State private var saving = false
     @State private var failure: String?
     @State private var deleting = false
@@ -40,10 +42,11 @@ struct CollectionDraftView: View {
     private enum PageExit { case cancel, navigate(Int) }
     @State private var pendingExit: PageExit?
 
-    init(draft: CollectionDraft, item: VeritasCollection, page: CollectionRecordPage? = nil,
+    init(draft: CollectionDraft, item: VeritasCollection, store: CollectionStore, page: CollectionRecordPage? = nil,
          save: @escaping @MainActor (CollectionEdit) async throws -> Void) {
         self.draft = draft
         self.item = item
+        self.store = store
         self.page = page
         if let page { _position = State(initialValue: page.initialPosition) }
         self.save = save
@@ -67,6 +70,11 @@ struct CollectionDraftView: View {
                 }
             }
             .id(record.id)
+            .task(id: record.relationTargets) {
+                let links = record.relationTargets
+                if links.isEmpty { linkLabels = [:] }
+                else if let labels = try? await store.labels(for: links), !Task.isCancelled { linkLabels = labels }
+            }
             .navigationTitle(pageTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -196,7 +204,7 @@ struct CollectionDraftView: View {
             TextField("Field name", text: $field.name)
             if isNew {
                 Picker("Type", selection: $field.kind) {
-                    ForEach([CollectionField.Kind.text, .number, .date, .checkbox, .url, .singleChoice, .multipleChoice],
+                    ForEach([CollectionField.Kind.text, .number, .date, .checkbox, .url, .singleChoice, .multipleChoice, .relation],
                             id: \.self) { kind in
                         Label(kind.label, systemImage: kind.symbol).tag(kind)
                     }
@@ -285,9 +293,7 @@ struct CollectionDraftView: View {
                 }))
             }
         case .relation:
-            // Shared relation selection is a later phase. Preserve imported targets as-is.
-            if case .relation(let targets) = value { Text("\(targets.count) related records • Read only") }
-            else { Text("No related records • Read only") }
+            CollectionRelationField(field: column, store: store, record: $record, labels: linkLabels)
         }
     }
 

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 6E.1 requires Apple validation of the nested relation picker, draft retention, summary controls and [CL-51 through CL-61 device steps](../Regression/README.md#relations-and-summaries-on-ipad). Opening the picker still uses the existing library listing, which decodes each Collection once. Check memory with large libraries. The related page inspector is read only. Preserve a separate full library before downgrading schema 4. Linux MOBI and stationary grid failures remain open.
+
 Phase 6D adds [CL-39 through CL-50](../Regression/README.md#gallery-kanban-and-record-pages-on-ipad). Older readers cannot open schema 3 Collections. Keep full originals before downgrading or restoring on another installation. Board moves and page saves use the existing whole-Collection history and file writes. Check large bodies, memory limits, scroll position after re-evaluation and interrupted writes. Record text is plain text. Relation selection and note embedding remain future work.
 
 Linux evidence covers the underlying data, presentation and local backup paths. Native builds, hosted folder, ZIP and legacy recovery, single-note privacy, provider failures, drag recognition, keyboard focus, VoiceOver, rotation, accessibility sizes and Instruments still need Apple verification. Both expanded builds retain the 6C MOBI missing-content failure and NativeInk stationary grid failure. See [handover](handover.md) for counts and controls. No release sign-off.

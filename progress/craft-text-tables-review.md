@@ -2,6 +2,21 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Phase 6E.1 Relations and summaries
+
+The [Craft findings](#collections-are-a-different-feature) establish the operation list. Scope, blank handling and storage below are Veritas decisions.
+
+In Library → Collections add a **Relation** field. Rename it like other fields. On a record page use **Link Record**, choose the same or another Collection and pick an existing record. Repeat for several links. Minus removes just that link. Save commits the page in one step. Cancel discards draft edits. Tap a link to inspect the related page and follow its links. Back and Done return without overwriting the original draft. Returning to an ancestor shortens the path. Deleted, trashed and unreadable targets keep their identities. Restore the original target to reconnect it.
+
+In **View Options → Summaries** pick a field, operation and scope. Apply saves one calculation per selected field. Matching uses all records passing the filters, including collapsed groups, counted once before grouping. All uses the complete Collection. Hiding a field hides and suspends its calculation. Remove a rule to stop saving it. Results appear in a horizontal strip in Table, Gallery and Kanban.
+
+- Every field supports record, populated, empty and unique counts and populated and empty percentages. Only missing values are blank. Explicit empty text, false and zero are present. Unique excludes blanks and compares multi-choice and relation memberships independent of order.
+- Number fields add sum, mean, median, minimum, maximum and spread. Sum over no numbers is zero. Missing statistics, zero denominators and results outside finite range show a dash.
+- Dates add earliest, latest and spans in elapsed Gregorian days or complete months. A month completes on the same day number. February 28 to March 27 in 2024 spans 28 days and zero complete months.
+- Checkboxes add checked and unchecked counts and percentages. All percentages use every record in scope as the denominator. An absent checkbox contributes to neither numerator.
+
+Schema 4 stores only configured rules. Results are computed on demand. Removing the last rule returns the Collection to its lowest compatible schema. These calculations do not use the spreadsheet engine.
+
 ## Phase 6D Gallery, Kanban and record pages
 
 These are Veritas implementation choices. In Library → Collections, open the saved views menu. **New View** starts with default options. **Duplicate View** copies the current settings. Choose Table, Gallery or Kanban and save under a distinct name. Use **View Options** to change the selected layout in place. Switching between saved views keeps each view’s fields, filters, sorts and groups. Every view reads the same records.

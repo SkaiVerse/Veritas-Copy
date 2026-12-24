@@ -233,7 +233,7 @@ private struct CollectionEditor: View {
                     }
                     .fullScreenCover(item: $page) { route in
                         CollectionDraftView(draft: .record(route.initial, isNew: route.isNew),
-                                            item: route.item, page: route) { edit in
+                                            item: route.item, store: store, page: route) { edit in
                             guard session?.item.revision == route.item.revision else {
                                 throw CollectionStoreError.staleRevision(id)
                             }
@@ -251,7 +251,7 @@ private struct CollectionEditor: View {
                         }
                     }
                     .sheet(item: $editor) { draft in
-                        CollectionDraftView(draft: draft, item: current.item) { edit in
+                        CollectionDraftView(draft: draft, item: current.item, store: store) { edit in
                             guard session?.item.revision == current.item.revision else {
                                 throw CollectionStoreError.staleRevision(id)
                             }
@@ -326,7 +326,7 @@ private struct CollectionEditor: View {
         guard let current = session, !saving, !loading else { throw CollectionEditError.missing }
         saving = true
         defer { saving = false }
-        let updated = try await current.committing(edit, to: store)
+        let updated = try await current.committing(edit, to: store, verifyNewRelations: true)
         session = updated
         guard updated.item.revision != current.item.revision else { return }
         savedRecord = nil

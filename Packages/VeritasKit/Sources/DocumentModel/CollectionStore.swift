@@ -68,8 +68,44 @@ public struct CollectionStore: Sendable {
         }
     }
 
+    /// One read per distinct target Collection, with no graph expansion or cached record payloads.
+    public func labels(for targets: Set<CollectionRelation>) async throws -> [CollectionRelation: CollectionLinkLabel] {
+        var labels = [CollectionRelation: CollectionLinkLabel]()
+        for (id, links) in Dictionary(grouping: targets, by: \.collectionID) {
+            try Task.checkCancellation()
+            let resolved = try await perform { () -> [CollectionRelation: CollectionLinkLabel] in
+                var group = [CollectionRelation: CollectionLinkLabel]()
+                let item: VeritasCollection
+                do { item = try read(id) }
+                catch CollectionStoreError.missing {
+                    for link in links { group[link] = .missingCollection }
+                    return group
+                } catch {
+                    for link in links { group[link] = .unreadable }
+                    return group
+                }
+                for link in links { group[link] = item.deletedAt == nil ? .missingRecord : .trashed }
+                if item.deletedAt == nil {
+                    for row in item.records {
+                        let link = CollectionRelation(collectionID: id, recordID: row.id)
+                        if group[link] != nil {
+                            group[link] = .available(collection: item.name, title: row.relationTitle(in: item.fields))
+                        }
+                    }
+                }
+                return group
+            }
+            labels.merge(resolved) { _, next in next }
+        }
+        return labels
+    }
+
     /// Supply the revision returned by load or the last write. The caller cannot edit lifecycle metadata.
     public func save(_ draft: VeritasCollection) async throws -> VeritasCollection {
+        try await save(draft, checkingLinksOf: nil)
+    }
+
+    func save(_ draft: VeritasCollection, checkingLinksOf rowID: UUID?) async throws -> VeritasCollection {
         try await perform {
             let current = try checked(draft.id, revision: draft.revision)
             guard current.deletedAt == nil, draft.deletedAt == nil else {
@@ -77,6 +113,24 @@ public struct CollectionStore: Sendable {
             }
             guard draft.createdAt == current.createdAt else {
                 throw CollectionStoreError.mismatchedIdentity(draft.id)
+            }
+            // Validate additions atomically with the write. Unrelated edits,
+            // history replay and imports must preserve older unresolved links.
+            if let rowID, let row = draft.records.first(where: { $0.id == rowID }) {
+                let old = current.records.first { $0.id == rowID }
+                var additions = Set<CollectionRelation>()
+                for (field, value) in row.values {
+                    guard case .relation(let targets) = value else { continue }
+                    var fresh = Set(targets)
+                    if case .relation(let existing) = old?.values[field] { fresh.subtract(existing) }
+                    additions.formUnion(fresh)
+                }
+                for (id, links) in Dictionary(grouping: additions, by: \.collectionID) {
+                    guard let target = try? read(id), target.deletedAt == nil,
+                          Set(target.records.map(\.id)).isSuperset(of: links.map(\.recordID)) else {
+                        throw CollectionLinkError.unavailable
+                    }
+                }
             }
             if current == draft { return current }
             return try persist(draft, modifiedAt: max(Date(), current.modifiedAt))

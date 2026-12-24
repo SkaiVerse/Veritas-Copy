@@ -151,6 +151,9 @@ struct CollectionTableView: View {
                     }.frame(minHeight: 44).font(.subheadline)
                 }
             }
+            if !result.summaries.isEmpty {
+                CollectionSummaryStrip(rules: options.summaries, result: result)
+            }
             if snapshot.filteredOut && savedRecord != nil {
                 Label("Record saved. It doesn’t match this view’s filters.", systemImage: "line.3.horizontal.decrease.circle")
                     .font(.footnote)

@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The user approved Phase 6E with regression and documentation updates, immediate push after each commit, exact SHAs and verification gaps. Stop before 6F.
+
 Phase 6D implementation covers Gallery, Kanban and record pages in the shared Library Collection editor. The development pass uses record-owned plain text for the page body. See [the implementation and limits](craft-text-tables-review.md#phase-6d-gallery-kanban-and-record-pages) and [outstanding verification](handover.md). Phase 6E remains pending separate approval.
 
 The user approved Phase 6D after the verified 6C push and changed the repository rule to push after each commit. This supersedes earlier local-only defaults. Continue on codex/craft-tables and stop before 6E.

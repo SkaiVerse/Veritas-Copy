@@ -360,6 +360,17 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-48 | Duplicate and trash configured Collections with page text, round-trip folder, ZIP and legacy archives, share a note. | Copies remap owned IDs, page content and board settings restore, private records stay out of single notes. |
 | CL-49 | Exercise Gallery, board and page controls with VoiceOver, keyboard, large type, dark mode, narrow width and rotation. | Reachable alternatives to dragging, readable titles, properties, counts and navigation. |
 | CL-50 | Profile dense grouped results and rapid layout changes while saving, backgrounding and restoring. | Bounded projections and lazy rendering, cancelled results ignored, history limits and revision checks preserved. |
+| CL-51 | Create and rename a relation, select local, self and external records, deselect one, cancel and save. | No duplicates or implicit inverse edits. Changes commit once. Undo and redo preserve IDs. |
+| CL-52 | Navigate self and cyclic links, repeat a target and return to a dirty page. | User-driven navigation stays bounded. The original draft survives. |
+| CL-53 | Delete, trash, restore and damage targets with unrelated edits in flight. | Distinguish unavailable states, preserve unresolved links, reject newly invalid targets and stale saves. |
+| CL-54 | Duplicate and restore a graph with internal and external links and summaries. | Internal IDs remap and external IDs persist. Restore reconnects without recursive loading. |
+| CL-55 | Count records, populated, empty and distinct values for each type. | Absent keys are empty. Empty strings, false and zero remain explicit values. Membership order does not affect uniqueness. |
+| CL-56 | Test empty and nonempty percentages, checked and unchecked counts and percentages with blanks. | Document denominators. Empty scopes yield no invalid arithmetic. |
+| CL-57 | Calculate sum, mean, median, minimum, maximum and spread on zero, odd and even samples with negatives and extremes. | Correct finite outputs, no coercion or invalid numbers. |
+| CL-58 | Compare earliest, latest and day and month spans across leap days, time zones and partial months. | Deterministic Gregorian day arithmetic, no time-of-day shifts. |
+| CL-59 | Switch summary scope and layout, filter out every row, group multi-choice records and hide fields. | Each matching ID once or all stored rows. Hidden fields stay hidden. No ordinary formula changes. |
+| CL-60 | Remove a summarized field, undo, duplicate, restore and load older and mismatched files. | Summary settings validated, remapped and reversible. Compatible schemas remain readable. |
+| CL-61 | Profile dense summaries and relation lists, switch rapidly, use large type, keyboard and VoiceOver. | Only requested statistics and targets loaded. No stale counts, recursive fetches or blocked controls. |
 
 ## Incident history
 

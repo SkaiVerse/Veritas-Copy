@@ -121,6 +121,11 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
     /// A single grouping criterion uses the same field and direction as a sort.
     public var grouping: CollectionSort?
     public var presentation = CollectionFieldPresentation()
+    private var calculations: [CollectionSummary]?
+    public var summaries: [CollectionSummary] {
+        get { calculations ?? [] }
+        set { calculations = newValue.isEmpty ? nil : newValue }
+    }
 
     public init() {}
 
@@ -139,6 +144,13 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
                 throw CollectionViewError.invalidFields
             }
         }
+        var summarized = Set<UUID>()
+        for rule in summaries {
+            guard let field = byID[rule.fieldID], summarized.insert(field.id).inserted,
+                  CollectionSummary.Operation.available(for: field.kind).contains(rule.operation) else {
+                throw CollectionViewError.invalidFields
+            }
+        }
         for filter in filters {
             guard let field = byID[filter.fieldID] else { throw CollectionViewError.invalidFields }
             try filter.validate(for: field)
@@ -146,11 +158,12 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
     }
 
     public func references(_ field: UUID) -> Bool {
-        filters.contains { $0.fieldID == field } || sorts.contains { $0.fieldID == field } ||
+        summaries.contains { $0.fieldID == field } || filters.contains { $0.fieldID == field } || sorts.contains { $0.fieldID == field } ||
             grouping?.fieldID == field || presentation.order.contains(field) || presentation.hidden.contains(field)
     }
 
     mutating func removeField(_ id: UUID, remaining: [CollectionField]) {
+        summaries.removeAll { $0.fieldID == id }
         filters.removeAll { $0.fieldID == id }
         sorts.removeAll { $0.fieldID == id }
         if grouping?.fieldID == id { grouping = nil }
@@ -176,6 +189,7 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
         func criterion(_ sort: CollectionSort) -> CollectionSort {
             CollectionSort(fresh(sort.fieldID), ascending: sort.ascending)
         }
+        result.summaries = summaries.map { CollectionSummary(fresh($0.fieldID), $0.operation, scope: $0.scope) }
         result.sorts = sorts.map(criterion)
         result.grouping = grouping.map(criterion)
         result.presentation.order = presentation.order.map(fresh)

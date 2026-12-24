@@ -67,7 +67,8 @@ public struct CollectionEditingSession: Sendable {
     public var canUndo: Bool { !past.isEmpty }
     public var canRedo: Bool { !future.isEmpty }
 
-    public func committing(_ edit: CollectionEdit, to store: CollectionStore) async throws -> Self {
+    public func committing(_ edit: CollectionEdit, to store: CollectionStore,
+                           verifyNewRelations: Bool = false) async throws -> Self {
         var next = self
         let previous = try JSONEncoder().encode(item)
         let movingBack: Bool
@@ -102,7 +103,12 @@ public struct CollectionEditingSession: Sendable {
                 bytes -= next.future.removeFirst().count
             }
         }
-        next.item = try await store.save(next.item)
+        let editedID: UUID?
+        switch edit {
+        case .addRecord(let row), .changeRecord(let row): editedID = row.id
+        default: editedID = nil
+        }
+        next.item = try await store.save(next.item, checkingLinksOf: verifyNewRelations ? editedID : nil)
         return next
     }
 

@@ -16,6 +16,7 @@ public struct CollectionViewResult: Sendable {
     public let fields: [CollectionField]
     public let groups: [Group]
     public let count: Int
+    public let summaries: [UUID: CollectionSummary.Result]
 }
 
 public enum CollectionViewEvaluator {
@@ -37,7 +38,7 @@ public enum CollectionViewEvaluator {
             return existing[key] ?? Group(id: key, rows: [])
         }
         columns.append(existing[nil] ?? Group(id: nil, rows: []))
-        return CollectionViewResult(fields: result.fields, groups: columns, count: result.count)
+        return CollectionViewResult(fields: result.fields, groups: columns, count: result.count, summaries: result.summaries)
     }
 
     /// Evaluate a validated Collection snapshot. Do not load relations or change source order.
@@ -61,6 +62,11 @@ public enum CollectionViewEvaluator {
             if matches { rows.append(Row(id: record.id, index: index)) }
         }
 
+        var summaries = [UUID: CollectionSummary.Result]()
+        for rule in configuration.summaries where !configuration.presentation.hidden.contains(rule.fieldID) {
+            summaries[rule.fieldID] = try rule.calculate(item.records, matching: rows)
+        }
+
         // Precompute comparison keys only for the filtered records and requested sorts.
         if !configuration.sorts.isEmpty {
             let keys = try rows.map { row in
@@ -80,7 +86,7 @@ public enum CollectionViewEvaluator {
         }
 
         guard let grouping = configuration.grouping else {
-            return CollectionViewResult(fields: fields, groups: [Group(id: nil, rows: rows)], count: rows.count)
+            return CollectionViewResult(fields: fields, groups: [Group(id: nil, rows: rows)], count: rows.count, summaries: summaries)
         }
         var buckets = [CollectionValue?: [Row]]()
         var groups = [CollectionValue?]()
@@ -104,7 +110,7 @@ public enum CollectionViewEvaluator {
             return before(keys[a], keys[b], ascending: grouping.ascending) ?? (a < b)
         }
         let sections = ordered.map { Group(id: groups[$0], rows: buckets[groups[$0]] ?? []) }
-        return CollectionViewResult(fields: fields, groups: sections, count: rows.count)
+        return CollectionViewResult(fields: fields, groups: sections, count: rows.count, summaries: summaries)
     }
 
     private static func predicate(_ rule: CollectionFilter) -> (CollectionRecord) -> Bool {

@@ -170,12 +170,13 @@ public enum CollectionValidationError: Error, Equatable, Sendable {
 }
 
 public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 3
+    public static let currentSchemaVersion = 4
     // Derive at serialization boundaries. A per-record observer would turn field
     // deletion into repeated scans of a potentially large collection.
     public var schemaVersion: Int {
+        if views.contains(where: { !$0.configuration.summaries.isEmpty }) { return 4 }
         if views.contains(where: { $0.layout != .table }) || records.contains(where: { $0.pageText != nil }) {
-            return Self.currentSchemaVersion
+            return 3
         }
         return views.contains { $0.configuration != .init() } ? 2 : 1
     }
