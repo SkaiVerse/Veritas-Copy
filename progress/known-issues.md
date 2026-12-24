@@ -1,5 +1,7 @@
 # Veritas known issues
 
+DS-01 through DS-08 — Verify the new Docs header, context bar, Aa presentation and nested font/color pickers on iPad. Check compact split panes, floating keyboard avoidance, marked text, VoiceOver, custom text contrast across paper changes, long notes, cover cropping, interrupted provider restore and history after cleanup. The 8A visuals were proposals. No live Craft or physical Veritas visual comparison yet.
+
 Phase 8A evidence gap — The [Docs review](docs-8a.md) combines published Craft guidance and package metadata. Native Craft visuals, actual iPad gestures, keyboard avoidance, VoiceOver, pane behavior and rendering remain unverified. Mockups do not close any device cases.
 
 KA-01, KA-02 — [Job 250](https://app.circleci.com/workflow/298613ed-c657-4e32-933d-121d10d232f8/job/f71573c2-6635-4740-830d-34edd8af8b80) on 14019c8 passed package and focused suites. Hosted tests did not run because UIKeyCommand.action is optional. TextKeyboardHistoryTests lines 18, 27 and 41 now require a selector with XCTUnwrap before dispatch. The [cumulative 7E build](handover.md) passed all four keyboard and history tests with the original assertions. Check real keyboards and assistive input on iPad.

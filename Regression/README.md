@@ -177,6 +177,12 @@ Use [the permanent catalogue](../progress/regression-tests.md) for individual ac
 
 For ST-06 use the same device, OS, appearance, orientation, zoom and synthetic fixture on the 7E.1 baseline and candidate. Use 20,000 paragraphs with 200 groups, 5,000 checklist items in a second note and a dense mix of anchored and floating objects. Measure open time, typing and scrolling hitches, search, first and last block jumps, peak resident memory and export time. Record the document dimensions, run count and per-run measurements. The automated fixtures exercise correctness and trimming under load. They do not establish an interactive frame rate or peak device memory.
 
+### Phase 8B Docs shell and Page Style
+
+Include DS-01 through DS-08 in addition to the 396-case 7E baseline. The current inventory is 404 cases. Run TextPageStyleTests in the package and focused runners, then DocsPageTests and TextStorageIntegrationTests in the hosted suite. Validate the native photo bytes across folder, ZIP and single-file backup. Keep the keyboard and mixed undo suites enabled.
+
+On a disposable iPad library open a pre-update RTF note with a linked paragraph, wrapped image, formula table, divider and multiple headings. Compare both toolbars and both split roles beside a canvas. Change paper, set a large cover and crop, rename, hide and reveal the title, restyle matching body runs, cancel and repeat. Check one-step apply, undo/redo across typing, switch note and restore. Compare PDF, Markdown and RTF, including page breaks. Verify physical input with docked, floating and external keyboards, Pencil, VoiceOver, large type, both orientations, light/dark, Focus, Reading and active audio. Watch for occlusion, a jumped caret, a late write or a control affecting the other pane. Verify the unchanged native canvas separately.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.

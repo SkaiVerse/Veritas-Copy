@@ -1,0 +1,113 @@
+import XCTest
+import UIKit
+import PDFKit
+import DocumentModel
+@testable import Veritas
+
+final class DocsPageTests: XCTestCase {
+    @MainActor
+    func testDraftIsolationAndOwnership() {
+        var note = VeritasDocument(title: "Draft", layoutMode: .textDocument)
+        let original = note
+        var draft = DocsPageDraft(note)
+        draft.style.wide = true
+        draft.paper = .dark
+        XCTAssertEqual(original, note)
+        XCTAssertTrue(draft.accepts(note, reading: false))
+        XCTAssertFalse(draft.accepts(note, reading: true))
+        XCTAssertFalse(draft.accepts(VeritasDocument(layoutMode: .textDocument), reading: false))
+        note.textPageStyle = draft.style
+        XCTAssertFalse(draft.accepts(note, reading: false))
+        note = original
+        note.paperColor = .cream
+        XCTAssertFalse(draft.accepts(note, reading: false))
+        note = original
+        note.layoutMode = .whiteboard
+        XCTAssertFalse(draft.accepts(note, reading: false))
+    }
+
+    @MainActor
+    func testPageGeometryAndCrop() {
+        XCTAssertEqual(DocsPageLayout.columnWidth(pane: 320, wide: false), 288)
+        XCTAssertEqual(DocsPageLayout.columnWidth(pane: 1200, wide: false), 760)
+        XCTAssertEqual(DocsPageLayout.columnWidth(pane: 1200, wide: true), 1080)
+        let image = CGSize(width: 200, height: 300)
+        let rect = CGRect(x: 48, y: 48, width: 400, height: 100)
+        XCTAssertEqual(DocsPageLayout.crop(image, in: rect, position: 0).minY, rect.minY)
+        XCTAssertEqual(DocsPageLayout.crop(image, in: rect, position: 1).maxY, rect.maxY)
+        XCTAssertEqual(DocsPageLayout.crop(image, in: rect, position: 0.5).midY, rect.midY)
+    }
+
+    @MainActor
+    func testTypeDefaultsSkipExplicitRunsAndLinks() throws {
+        let body = NSMutableAttributedString(string: "Body\nTitle\nLink\nStyled 😀",
+                                            attributes: DocsPageLayout.body(nil, color: .black))
+        body.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 28), range: NSRange(location: 5, length: 5))
+        body.addAttribute(.link, value: "https://example.com", range: NSRange(location: 11, length: 4))
+        let custom = UIFont.italicSystemFont(ofSize: 17)
+        body.addAttribute(.font, value: custom, range: NSRange(location: 16, length: 6))
+        var style = TextPageStyle()
+        style.face = .serif
+        style.spacing = .relaxed
+        let result = DocsPageLayout.restyle(body, from: nil, to: style)
+        XCTAssertEqual(result.string, body.string)
+        let p = try XCTUnwrap(result.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        XCTAssertEqual(p.lineSpacing, 7)
+        XCTAssertEqual(result.attribute(.font, at: 0, effectiveRange: nil) as? UIFont,
+                       DocsPageLayout.font(.serif, size: 15.5))
+        for i in [5, 11, 16] {
+            XCTAssertEqual(result.attributedSubstring(from: NSRange(location: i, length: 4)),
+                           body.attributedSubstring(from: NSRange(location: i, length: 4)))
+        }
+    }
+
+    @MainActor
+    func testHighlightAndClearKeepLinksAndAttachments() {
+        let defaults = DocsPageLayout.body(nil, color: .black)
+        var run: [NSAttributedString.Key: Any] = [.link: "https://example.com", .underlineStyle: 1]
+        DocsPageLayout.format(&run, clearing: false, highlight: DocsHighlight.mint.color(dark: true), defaults: defaults)
+        XCTAssertNotNil(run[.backgroundColor])
+        DocsPageLayout.format(&run, clearing: true, highlight: nil, defaults: defaults)
+        XCTAssertNil(run[.backgroundColor])
+        XCTAssertNotNil(run[.link])
+        XCTAssertEqual(run[.underlineStyle] as? Int, 1)
+        let attachment = NSTextAttachment()
+        var divider: [NSAttributedString.Key: Any] = [.attachment: attachment]
+        DocsPageLayout.format(&divider, clearing: true, highlight: nil, defaults: defaults)
+        XCTAssertEqual(divider.count, 1)
+        XCTAssertTrue(divider[.attachment] as? NSTextAttachment === attachment)
+    }
+
+    @MainActor
+    func testVisibleAndHiddenTitleExportsAndCoverRetention() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var note = VeritasDocument(title: "Summit", layoutMode: .textDocument, richBodyPlainText: "Valley")
+        var style = TextPageStyle()
+        let bytes = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 60)).pngData { ctx in
+            UIColor.blue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 60))
+        }
+        let name = try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "png")
+        style.coverFilename = name
+        let directory = store.assetDirectory(for: note.id)
+        for visible in [true, false] {
+            style.showTitle = visible
+            note.textPageStyle = style
+            try store.saveDocument(note)
+            XCTAssertTrue(PDFAndExportManager.referencedAssetNames(in: note).contains(name))
+            _ = store.cleanUpUnusedAssets()
+            XCTAssertNotNil(DocsPageLayout.cover(name, directory: directory))
+            let pdf = try XCTUnwrap(PDFDocument(data: PDFAndExportManager.exportVectorPDF(document: note, assetDirectory: directory)))
+            let md = try XCTUnwrap(PDFAndExportManager.exportTextDocumentMarkdown(document: note))
+            let rtf = try XCTUnwrap(PDFAndExportManager.exportTextDocumentRTF(document: note))
+            let rich = try NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                              documentAttributes: nil)
+            for output in [try XCTUnwrap(pdf.string), String(decoding: md, as: UTF8.self), rich.string] {
+                XCTAssertTrue(output.contains("Valley"))
+                XCTAssertEqual(output.contains("Summit"), visible)
+            }
+        }
+    }
+}

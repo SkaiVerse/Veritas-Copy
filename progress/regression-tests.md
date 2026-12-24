@@ -525,6 +525,20 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | ST-06 | Open and scroll dense notes in both orientations with search, outline and split panes. | Measure memory, responsiveness and typing with Instruments and compare with the baseline. No stale layout callbacks. |
 | ST-07 | Review every catalogue group, run all automated suites and record device gaps. | Keep failures visible, publish exact commit evidence and distinguish automated results from device sign-off. |
 
+## DS Docs shell and page styling
+
+| ID | Action | Expected |
+|---|---|---|
+| DS-01 | Open legacy Text Notes alone, beside canvas and in each split role. Resize and rotate, toggle the toolbar and return. | Back or Swap and Close, switcher, title, outline, history, Find, export and More stay reachable. Only Docs changes. |
+| DS-02 | Use Insert, Aa, selection formatting, links, lists, fonts, colors, photos, table, tasks, audio and the calculator with keyboard shown and hidden. | Single contextual bar, correct insertion point, reachable last line, no lost caret, duplicate action or mutation in the wrong pane. |
+| DS-03 | Try Reading, Focus, Pages, Pageless, zoom and a recording during mode changes. | Reading keeps navigation and selection, disallows edits. Exit Focus, recording stop and correct history remain available. |
+| DS-04 | Open Page Style, preview a paper, cover, crop, description, title, width, type and spacing. Cancel, retry, apply, undo and redo. | Cancel and unchanged drafts are inert. One chronological document action per change, no text or anchor loss and no write after switching notes. |
+| DS-05 | Mix styles, headings, links, blank paragraphs, dividers, emoji and wrapped objects. Change body defaults and undo after typing. | Preserve explicit formatting, anchors and block IDs. New body defaults persist. Print layout retains its margins. |
+| DS-06 | Use a large photo as a header. Duplicate, clean assets, restore all backup formats and import a single note. Try missing photos. | Bounded shared image survives remapping and cleanup, independent Library cover, recoverable missing state. Legacy notes still decode. |
+| DS-07 | Export visible and hidden titles with cover, breaks, code, equations and tables. Compare PDF, RTF, Markdown and editable backup. | PDF header and title respect display controls. Text exports preserve the body. Native copies retain editable settings. |
+| DS-08 | Use large text, VoiceOver, hardware keys, dark paper, marked text and rapid note changes while editing. | Labelled controls, readable selections, composition and keyboard routing stay isolated in portrait and landscape. No stale apply or history loss. |
+
+
 ## Incident history
 
 KA-01, KA-02 — [Job 250](https://app.circleci.com/workflow/298613ed-c657-4e32-933d-121d10d232f8/job/f71573c2-6635-4740-830d-34edd8af8b80) on 14019c8 passed package and focused suites. Hosted tests did not run because UIKeyCommand.action is optional. TextKeyboardHistoryTests lines 18, 27 and 41 now require a selector with XCTUnwrap before dispatch. The [cumulative 7E build](handover.md) passed all four keyboard and history tests with the original assertions. Check real keyboards and assistive input on iPad.

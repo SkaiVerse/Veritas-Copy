@@ -243,6 +243,11 @@ public struct TextDocumentEditorView: View {
     @State private var textDocSessionID: UUID? = nil
     @State private var pendingTextCommand: TextDocFormatCommand?
     @State private var activeStyleSnapshot = TextDocStyleSnapshot()
+    @AppStorage("veritas.docs.classicToolbars") private var classicToolbars = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var pageDraft: DocsPageDraft?
+    @State private var docsKeyboardInset: CGFloat = 0
+    @State private var showDocsFormatting = false
     @State private var showFontPicker = false
     // View mode / zoom / outline. Presentation-only and persisted app-globally (UserDefaults),
     // never written onto the document, so `.veritas` notes and backups are unaffected.
@@ -324,7 +329,7 @@ public struct TextDocumentEditorView: View {
     private var effectiveColumnWidth: CGFloat {
         switch docViewMode {
         case .pageless:
-            return max(280, min(780, documentAreaWidth - 56))
+            return DocsPageLayout.columnWidth(pane: documentAreaWidth, wide: document.textPageStyle?.wide == true)
         case .pages:
             // Print layout: the text block is ~82% of the page width (54 pt side margins on a
             // 612 pt page), so size the column to keep the whole page sheet inside the pane.
@@ -337,7 +342,7 @@ public struct TextDocumentEditorView: View {
 
     /// Horizontal padding around the scroll content (Pages needs less room for the page sheet).
     private var scrollContentPadding: CGFloat {
-        docViewMode == .pages ? 4 : 28
+        docViewMode == .pages ? 4 : (docViewMode == .pageless ? (documentAreaWidth < 560 ? 16 : 32) : 28)
     }
 
     /// Ratio of the stage's on-screen footprint to its text column, including the page sheet
@@ -393,6 +398,8 @@ public struct TextDocumentEditorView: View {
         if mode.isReadOnly {
             textFlushBox.flush?()
             collectionRequest = nil
+            pageDraft = nil
+            showDocsFormatting = false
             showCalculator = false
             slashMenuState = nil
             focusRequested = false
@@ -496,7 +503,8 @@ public struct TextDocumentEditorView: View {
                 if writingFocus {
                     focusBar
                 } else {
-                    topChromeBar.zIndex(42)
+                    if classicToolbars { topChromeBar.zIndex(42) }
+                    else { docsHeader.zIndex(42) }
                 }
 
                 if showSearchBar && !writingFocus {
@@ -507,7 +515,7 @@ public struct TextDocumentEditorView: View {
                     audioSyncBanner
                 }
 
-                if !docViewMode.isReadOnly && !writingFocus {
+                if classicToolbars && !docViewMode.isReadOnly && !writingFocus {
                     formattingToolbarStrip
                 }
 
@@ -572,6 +580,7 @@ public struct TextDocumentEditorView: View {
                                                                         .foregroundStyle(.red.opacity(0.85))
                                                                 }
                                                                 .buttonStyle(.plain)
+                                                                .disabled(docViewMode.isReadOnly)
                                                             }
                                                         }
                                                     }
@@ -598,6 +607,11 @@ public struct TextDocumentEditorView: View {
                             .onAppear {
                                 documentAreaWidth = areaGeo.size.width
                                 VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(activeCursorY)
+                            }
+                            .onChange(of: areaGeo.size.height) { oldHeight, height in
+                                guard !classicToolbars, height < oldHeight, docsKeyboardInset > 40,
+                                      textFlushBox.hasCaret?() == true else { return }
+                                scrollProxy.scrollTo("TextDocCaret", anchor: .center)
                             }
                             .onChange(of: areaGeo.size.width) { _, w in
                                 documentAreaWidth = w
@@ -633,7 +647,13 @@ public struct TextDocumentEditorView: View {
                         }
                     }
                 }
+                if !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
+                    selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
+                    docsContextBar
+                }
             }
+            .padding(.bottom, classicToolbars ? 0 : docsKeyboardInset)
+            .background { DocsKeyboardGuide(inset: $docsKeyboardInset).allowsHitTesting(false) }
 
             if showCalculator && !writingFocus {
                 FloatingCalculatorView(
@@ -814,6 +834,12 @@ public struct TextDocumentEditorView: View {
 
     private var presentedEditor: some View {
         editorWithCalendar
+        .popover(item: $pageDraft, attachmentAnchor: .point(.topTrailing)) { draft in
+            DocsPageInspector(draft: draft, title: document.title, directory: assetDirectory, apply: applyPageStyle)
+                .frame(idealWidth: 366, idealHeight: 630)
+                .preferredColorScheme(palette.isDark ? .dark : .light)
+                .presentationCompactAdaptation(.sheet)
+        }
         .sheet(item: $collectionRequest) { request in
             CollectionPlacementSheet(request: request, note: $document, store: store,
                                      palette: palette, matchTheme: settings.contentMatchesTheme, commit: commitCollection)
@@ -1018,6 +1044,9 @@ public struct TextDocumentEditorView: View {
             Color.clear.frame(width: 1, height: 1).allowsHitTesting(false)
                 .position(x: 1, y: max(1, blockScrollY)).id("TextDocBlockAnchor")
 
+            Color.clear.frame(width: 1, height: 1).allowsHitTesting(false)
+                .position(x: 1, y: max(1, activeCursorY)).id("TextDocCaret")
+
             TextDocRichTextView(
                 noteID: document.id,
                 isCurrent: { id, version in document.id == id && externalDocumentUndoNonce == version },
@@ -1035,6 +1064,7 @@ public struct TextDocumentEditorView: View {
                 rtfData: $document.richBodyRTFData,
                 plainText: $document.richBodyPlainText,
                 isPaperDark: isPaperDark,
+                pageStyle: document.textPageStyle,
                 searchQuery: searchQuery,
                 columnWidth: effectiveColumnWidth,
                 isReadOnly: docViewMode.isReadOnly,
@@ -1609,6 +1639,401 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - Top Navigation & Menu Chrome
 
+    @ViewBuilder private var insertItems: some View {
+        Button { onInsertPhotoLibrary() } label: {
+            Label("Photo Library", systemImage: "photo.on.rectangle")
+        }
+        Button { onInsertImageFile() } label: {
+            Label("Choose Image File", systemImage: "folder")
+        }
+        if let onScanDocument {
+            Button { onScanDocument() } label: {
+                Label("Scan Document", systemImage: "doc.viewfinder")
+            }
+        }
+
+        Divider()
+
+        Button { insertTable(atY: activeCursorY + 24) } label: {
+            Label("Insert Table", systemImage: "tablecells")
+        }
+        customTableButton
+        collectionCommands
+        Button { openAddLinkPrompt() } label: {
+            Label("Add Link", systemImage: "link")
+        }
+        if !docViewMode.isReadOnly {
+            Button("Code Snippet", systemImage: "chevron.left.forwardslash.chevron.right") {
+                presentAdvancedContent(.code(.swift, ""))
+            }
+            Button("Equation", systemImage: "function") { presentAdvancedContent(.equation("")) }
+            Button("Whiteboard", systemImage: "scribble.variable") { presentAdvancedContent(.whiteboard(UUID())) }
+            Button("Page Break", systemImage: "doc.on.doc") { changePageBreak() }
+            Button("Create or Edit Task", systemImage: "checklist") { presentBlocks(task: true) }
+            Button("Content Templates", systemImage: "doc.on.doc") { presentBlocks(template: true) }
+        }
+        Button { dispatchCommand(.toggleChecklist) } label: {
+            Label("Add Checklist", systemImage: "checklist")
+        }
+        Button { dispatchCommand(.insertDivider) } label: {
+            Label("Insert Divider", systemImage: "minus")
+        }
+        if VeritasEditorClipboard.shared.linkedExcerptPayload != nil {
+            Divider()
+            Button {
+                pasteLinkedExcerptIntoTextDoc()
+            } label: {
+                Label("Paste Linked Excerpt", systemImage: "arrow.up.right.doc.on.clipboard")
+            }
+        }
+
+        Divider()
+
+        Button { toggleAudioRecording() } label: {
+            Label(audioManager.isRecording ? "Stop Recording" : "Record Audio", systemImage: "mic")
+        }
+
+    }
+
+    @ViewBuilder private var exportItems: some View {
+        Button { exportDocumentRTF() } label: {
+            Label("Export as Document (.rtf)", systemImage: "doc.text")
+        }
+        Button { exportDocumentMarkdown() } label: {
+            Label("Export as Markdown (.md)", systemImage: "doc.plaintext")
+        }
+        Divider()
+        Button { onExportPDF() } label: {
+            Label("Export as PDF", systemImage: "doc.richtext")
+        }
+        Button { onExportVeritas() } label: {
+            Label("Export Veritas Note (.veritas)", systemImage: "archivebox")
+        }
+
+    }
+
+    @ViewBuilder private var viewItems: some View {
+        if !docViewMode.isReadOnly {
+            Button("Focus Mode", systemImage: "arrow.up.left.and.arrow.down.right") { handleShortcut(.focus) }
+        }
+        if openDaily != nil {
+            Button("Daily Notes", systemImage: "calendar") { handleShortcut(.dates) }
+        }
+        Picker("View Mode", selection: Binding(
+            get: { docViewMode },
+            set: { setViewMode($0) }
+        )) {
+            ForEach(TextDocViewMode.allCases) { mode in
+                Label(mode.title, systemImage: mode.symbol).tag(mode)
+            }
+        }
+        .pickerStyle(.inline)
+
+        Divider()
+
+        Button {
+            adjustZoom(by: -TextDocZoom.step)
+        } label: {
+            Label("Zoom Out", systemImage: "minus.magnifyingglass")
+        }
+        .disabled(resolvedZoom <= TextDocZoom.minZoom + 0.001)
+
+        Button {
+            resetZoom()
+        } label: {
+            Label("Actual Size — \(Int((resolvedZoom * 100).rounded()))%", systemImage: "1.magnifyingglass")
+        }
+
+        Button {
+            adjustZoom(by: TextDocZoom.step)
+        } label: {
+            Label("Zoom In", systemImage: "plus.magnifyingglass")
+        }
+        .disabled(resolvedZoom >= maxFittingZoom - 0.001)
+
+        Divider()
+
+        Button("Pages & Blocks", systemImage: "rectangle.3.group") { presentBlocks() }
+        if openBlock != nil {
+            Button("Block Backlinks", systemImage: "link") { handleShortcut(.backlinks) }
+        }
+        if !docViewMode.isReadOnly {
+            Button("Paste Block Link", systemImage: "link") {
+                guard let raw = UIPasteboard.general.string, let url = URL(string: raw),
+                      let address = TextBlockAddress(url: url) else {
+                    showToast("Copy a link from Pages & Blocks first")
+                    return
+                }
+                let label = selectedTextForLink.isEmpty ? "Linked paragraph" : selectedTextForLink
+                dispatchCommand(.insertLink(text: label, url: address.url))
+            }
+        }
+        Toggle(isOn: $showOutlinePanel) {
+            Label("Outline", systemImage: "list.bullet.indent")
+        }
+
+    }
+
+    @ViewBuilder private var moreItems: some View {
+        if !docViewMode.isReadOnly {
+            Button {
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                    showCalculator.toggle()
+                }
+            } label: {
+                Label(showCalculator ? "Hide Calculator" : "Calculator", systemImage: "plus.forwardslash.minus")
+            }
+
+            Button {
+                insertTable(atY: activeCursorY + 24)
+            } label: {
+                Label("Insert Table", systemImage: "tablecells")
+            }
+            customTableButton
+            collectionCommands
+
+            Button {
+                openAddLinkPrompt()
+            } label: {
+                Label("Add Link", systemImage: "link")
+            }
+        }
+
+        if !detectedHeadings.isEmpty {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showHeadingOutlineCard.toggle() }
+            } label: {
+                Label("Headings Outline (\(detectedHeadings.count))", systemImage: "list.bullet.indent")
+            }
+        }
+
+        Divider()
+
+        Button("Search in Document", systemImage: "magnifyingglass", action: toggleFind)
+        if classicToolbars && !docViewMode.isReadOnly {
+            Button("Page Style", systemImage: "paintbrush", action: openPageStyle)
+        }
+        Toggle("Classic toolbars", isOn: $classicToolbars)
+
+        Button {
+            onOpenTemplates()
+        } label: {
+            Label("Paper Background & Theme", systemImage: "doc.text.image")
+        }
+        .disabled(docViewMode.isReadOnly)
+
+        Button {
+            onOpenAudioSheet()
+        } label: {
+            Label("Audio Recordings & Sync", systemImage: "waveform")
+        }
+
+        Divider()
+
+        Button {
+            onOpenSettings()
+        } label: {
+            Label("App Settings", systemImage: "gearshape")
+        }
+
+    }
+
+    private var docsHistory: some View {
+        Group {
+            docsButton("Undo", "arrow.uturn.backward", performUndo)
+                .disabled(docViewMode.isReadOnly || (!canTextUndo && docUndoStack.isEmpty))
+            docsButton("Redo", "arrow.uturn.forward", performRedo)
+                .disabled(docViewMode.isReadOnly || (!canTextRedo && docRedoStack.isEmpty))
+        }
+    }
+
+    private func docsGlyph(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.body.weight(.medium))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    private func docsButton(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { docsGlyph(symbol) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .help(title)
+    }
+
+    private func toggleFind() {
+        showSearchBar.toggle()
+        if !showSearchBar {
+            searchQuery = ""
+            replaceQuery = ""
+            searchMatchCount = 0
+            activeSearchMatch = 0
+        }
+    }
+
+    private var docsNavigation: some View {
+        HStack(spacing: 0) {
+            if isSplitSecondary {
+                if let onSwapSplit { docsButton("Swap panes", "arrow.left.arrow.right", onSwapSplit) }
+                if let onCloseSplit { docsButton("Close pane", "xmark", onCloseSplit) }
+            } else {
+                docsButton("Back", "chevron.left", onBack)
+                if hasNoteSwitcherTarget { docsButton("Switch note", "rectangle.on.rectangle", onToggleSwitcher) }
+            }
+            docsButton("Outline", "sidebar.left") { showOutlinePanel.toggle() }
+                .foregroundStyle(showOutlinePanel ? palette.accentBlue : palette.primaryText)
+            if documentAreaWidth >= 740 {
+                Button("Pages & Blocks") { presentBlocks() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(palette.secondaryText)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.bold())
+                    .foregroundStyle(palette.secondaryText)
+                    .padding(.horizontal, 8)
+            }
+            Button { presentBlocks() } label: {
+                Text(document.title.isEmpty ? "Untitled" : document.title)
+                    .lineLimit(1)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Open Pages and Blocks")
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var docsMore: some View {
+        Menu {
+            if documentAreaWidth < 620 {
+                ControlGroup {
+                    Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
+                        .disabled(docViewMode.isReadOnly || (!canTextUndo && docUndoStack.isEmpty))
+                    Button("Redo", systemImage: "arrow.uturn.forward", action: performRedo)
+                        .disabled(docViewMode.isReadOnly || (!canTextRedo && docRedoStack.isEmpty))
+                }
+                Menu("Export", systemImage: "square.and.arrow.up") { exportItems }
+            }
+            if !docViewMode.isReadOnly { Button("Page Style", systemImage: "paintbrush", action: openPageStyle) }
+            Menu("View", systemImage: "textformat.size") { viewItems }
+            Divider()
+            moreItems
+        } label: { docsGlyph("ellipsis") }
+        .accessibilityLabel("Document options")
+    }
+
+    private var docsHeader: some View {
+        HStack(spacing: 0) {
+            docsNavigation
+            if documentAreaWidth >= 620 {
+                docsHistory
+                Divider().frame(height: 20).padding(.horizontal, 6)
+                docsButton("Find in document", "magnifyingglass", toggleFind)
+                if !docViewMode.isReadOnly { docsButton("Page Style", "paintbrush", openPageStyle) }
+                Menu { exportItems } label: { docsGlyph("square.and.arrow.up") }
+                    .accessibilityLabel("Export")
+            }
+            docsMore
+        }
+        .foregroundStyle(palette.primaryText)
+        .tint(palette.primaryText)
+        .padding(.horizontal, documentAreaWidth < 500 ? 4 : 12)
+        .padding(.vertical, 5)
+        .background(palette.cardBackground)
+    }
+
+    private var docsContextBar: some View {
+        let compact = documentAreaWidth < 500 || dynamicTypeSize.isAccessibilitySize
+        return HStack(spacing: 0) {
+            Menu { insertItems } label: {
+                HStack(spacing: 4) {
+                    docsGlyph("plus")
+                    if !compact { Text("Insert").font(.subheadline.weight(.semibold)).padding(.trailing, 12) }
+                }
+            }
+            .accessibilityLabel("Insert")
+            .tint(palette.accentBlue)
+            Divider().frame(height: 22)
+            Button { showDocsFormatting = true } label: {
+                Text("Aa").font(.headline).frame(width: 48, height: 44)
+            }
+            .accessibilityLabel("Text style")
+            .popover(isPresented: $showDocsFormatting) {
+                docsFormatting
+                    .presentationCompactAdaptation(.sheet)
+            }
+            if !selectedTextForLink.isEmpty {
+                if !compact {
+                    formatToggle(icon: "bold", active: activeStyleSnapshot.isBold) { dispatchCommand(.toggleBold) }
+                    formatToggle(icon: "italic", active: activeStyleSnapshot.isItalic) { dispatchCommand(.toggleItalic) }
+                    formatToggle(icon: "underline", active: activeStyleSnapshot.isUnderline) { dispatchCommand(.toggleUnderline) }
+                }
+                docsButton("Add or edit link", "link", { openAddLinkPrompt() })
+            } else {
+                docsButton("Create or edit task", "checklist") { presentBlocks(task: true) }
+                docsButton("Insert table", "tablecells") { insertTable(atY: activeCursorY + 24) }
+                if !compact {
+                    docsButton("Photo Library", "photo", onInsertPhotoLibrary)
+                    docsButton("Add link", "link") { openAddLinkPrompt() }
+                }
+            }
+            docsButton(audioManager.isRecording ? "Stop recording" : "Record audio",
+                       audioManager.isRecording ? "stop.circle.fill" : "mic", toggleAudioRecording)
+                .foregroundStyle(audioManager.isRecording ? Color.red : palette.primaryText)
+            if !compact {
+                Menu { viewItems } label: { docsGlyph("ellipsis") }
+                    .accessibilityLabel("View")
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(palette.primaryText)
+        .tint(palette.primaryText)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.cardBorder))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .padding(.vertical, 10)
+    }
+
+    private func openPageStyle() {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        pageDraft = DocsPageDraft(document)
+    }
+
+    private func applyPageStyle(_ draft: DocsPageDraft, photo: UIImage?) throws {
+        guard draft.accepts(document, reading: docViewMode.isReadOnly), textDocSessionID == draft.id else {
+            throw TextBlockError.stale
+        }
+        guard draft.paper != document.paperColor || draft.style != (draft.original ?? TextPageStyle()) || photo != nil else { return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        var updated = document
+        let updateText = draft.typographyChanged && draft.updateBody
+        if updateText {
+            guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == draft.id else { throw TextBlockError.stale }
+            let body = DocsPageLayout.restyle(snapshot.rich, from: draft.original, to: draft.style)
+            if !body.isEqual(to: snapshot.rich) {
+                updated = try TextBlockRTF.saving(body, into: updated)
+            }
+        }
+        var style = draft.style
+        if let photo {
+            guard let asset = PDFAndExportManager.preparedImageAssetData(from: photo) else { throw CocoaError(.fileWriteUnknown) }
+            style.coverFilename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+        }
+        updated.textPageStyle = style
+        updated.paperColor = draft.paper
+        updated.modifiedAt = Date()
+        let reload = textChanged(in: updated)
+        pushDocUndo()
+        document = updated
+        if reload { reloadStructuredText() }
+        onSaveDocument(updated)
+    }
+
     private var topChromeBar: some View {
         let undoAvailable = !docViewMode.isReadOnly && (canTextUndo || !docUndoStack.isEmpty)
         let redoAvailable = !docViewMode.isReadOnly && (canTextRedo || !docRedoStack.isEmpty)
@@ -1691,58 +2116,7 @@ public struct TextDocumentEditorView: View {
 
                 // Insert menu (Photos, Files, Scans, Table, Link, Checklist, Audio)
                 Menu {
-                    Button { onInsertPhotoLibrary() } label: {
-                        Label("Photo Library", systemImage: "photo.on.rectangle")
-                    }
-                    Button { onInsertImageFile() } label: {
-                        Label("Choose Image File", systemImage: "folder")
-                    }
-                    if let onScanDocument {
-                        Button { onScanDocument() } label: {
-                            Label("Scan Document", systemImage: "doc.viewfinder")
-                        }
-                    }
-
-                    Divider()
-
-                    Button { insertTable(atY: activeCursorY + 24) } label: {
-                        Label("Insert Table", systemImage: "tablecells")
-                    }
-                    customTableButton
-                    collectionCommands
-                    Button { openAddLinkPrompt() } label: {
-                        Label("Add Link", systemImage: "link")
-                    }
-                    if !docViewMode.isReadOnly {
-                        Button("Code Snippet", systemImage: "chevron.left.forwardslash.chevron.right") {
-                            presentAdvancedContent(.code(.swift, ""))
-                        }
-                        Button("Equation", systemImage: "function") { presentAdvancedContent(.equation("")) }
-                        Button("Whiteboard", systemImage: "scribble.variable") { presentAdvancedContent(.whiteboard(UUID())) }
-                        Button("Page Break", systemImage: "doc.on.doc") { changePageBreak() }
-                        Button("Create or Edit Task", systemImage: "checklist") { presentBlocks(task: true) }
-                        Button("Content Templates", systemImage: "doc.on.doc") { presentBlocks(template: true) }
-                    }
-                    Button { dispatchCommand(.toggleChecklist) } label: {
-                        Label("Add Checklist", systemImage: "checklist")
-                    }
-                    Button { dispatchCommand(.insertDivider) } label: {
-                        Label("Insert Divider", systemImage: "minus")
-                    }
-                    if VeritasEditorClipboard.shared.linkedExcerptPayload != nil {
-                        Divider()
-                        Button {
-                            pasteLinkedExcerptIntoTextDoc()
-                        } label: {
-                            Label("Paste Linked Excerpt", systemImage: "arrow.up.right.doc.on.clipboard")
-                        }
-                    }
-
-                    Divider()
-
-                    Button { toggleAudioRecording() } label: {
-                        Label(audioManager.isRecording ? "Stop Recording" : "Record Audio", systemImage: "mic")
-                    }
+                    insertItems
                 } label: {
                     Image(systemName: "plus.circle")
                         .font(.system(size: 17, weight: .semibold))
@@ -1767,19 +2141,7 @@ public struct TextDocumentEditorView: View {
                 .disabled(docViewMode.isReadOnly && !audioManager.isRecording)
 
                 Menu {
-                    Button { exportDocumentRTF() } label: {
-                        Label("Export as Document (.rtf)", systemImage: "doc.text")
-                    }
-                    Button { exportDocumentMarkdown() } label: {
-                        Label("Export as Markdown (.md)", systemImage: "doc.plaintext")
-                    }
-                    Divider()
-                    Button { onExportPDF() } label: {
-                        Label("Export as PDF", systemImage: "doc.richtext")
-                    }
-                    Button { onExportVeritas() } label: {
-                        Label("Export Veritas Note (.veritas)", systemImage: "archivebox")
-                    }
+                    exportItems
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .frame(width: 38, height: 38)
@@ -1790,64 +2152,7 @@ public struct TextDocumentEditorView: View {
 
                 // View menu: Pageless / Pages / Reading, zoom, and the docked Outline.
                 Menu {
-                    if !docViewMode.isReadOnly {
-                        Button("Focus Mode", systemImage: "arrow.up.left.and.arrow.down.right") { handleShortcut(.focus) }
-                    }
-                    if openDaily != nil {
-                        Button("Daily Notes", systemImage: "calendar") { handleShortcut(.dates) }
-                    }
-                    Picker("View Mode", selection: Binding(
-                        get: { docViewMode },
-                        set: { setViewMode($0) }
-                    )) {
-                        ForEach(TextDocViewMode.allCases) { mode in
-                            Label(mode.title, systemImage: mode.symbol).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.inline)
-
-                    Divider()
-
-                    Button {
-                        adjustZoom(by: -TextDocZoom.step)
-                    } label: {
-                        Label("Zoom Out", systemImage: "minus.magnifyingglass")
-                    }
-                    .disabled(resolvedZoom <= TextDocZoom.minZoom + 0.001)
-
-                    Button {
-                        resetZoom()
-                    } label: {
-                        Label("Actual Size — \(Int((resolvedZoom * 100).rounded()))%", systemImage: "1.magnifyingglass")
-                    }
-
-                    Button {
-                        adjustZoom(by: TextDocZoom.step)
-                    } label: {
-                        Label("Zoom In", systemImage: "plus.magnifyingglass")
-                    }
-                    .disabled(resolvedZoom >= maxFittingZoom - 0.001)
-
-                    Divider()
-
-                    Button("Pages & Blocks", systemImage: "rectangle.3.group") { presentBlocks() }
-                    if openBlock != nil {
-                        Button("Block Backlinks", systemImage: "link") { handleShortcut(.backlinks) }
-                    }
-                    if !docViewMode.isReadOnly {
-                        Button("Paste Block Link", systemImage: "link") {
-                            guard let raw = UIPasteboard.general.string, let url = URL(string: raw),
-                                  let address = TextBlockAddress(url: url) else {
-                                showToast("Copy a link from Pages & Blocks first")
-                                return
-                            }
-                            let label = selectedTextForLink.isEmpty ? "Linked paragraph" : selectedTextForLink
-                            dispatchCommand(.insertLink(text: label, url: address.url))
-                        }
-                    }
-                    Toggle(isOn: $showOutlinePanel) {
-                        Label("Outline", systemImage: "list.bullet.indent")
-                    }
+                    viewItems
                 } label: {
                     Image(systemName: "textformat.size")
                         .frame(width: 38, height: 38)
@@ -1858,72 +2163,7 @@ public struct TextDocumentEditorView: View {
 
                 // Hamburger "..." menu (Calculator +/-, Table, Link, Heading Outline, Search, Templates, Audio Sync, Settings)
                 Menu {
-                    if !docViewMode.isReadOnly {
-                        Button {
-                            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                showCalculator.toggle()
-                            }
-                        } label: {
-                            Label(showCalculator ? "Hide Calculator" : "Calculator", systemImage: "plus.forwardslash.minus")
-                        }
-
-                        Button {
-                            insertTable(atY: activeCursorY + 24)
-                        } label: {
-                            Label("Insert Table", systemImage: "tablecells")
-                        }
-                        customTableButton
-                        collectionCommands
-
-                        Button {
-                            openAddLinkPrompt()
-                        } label: {
-                            Label("Add Link", systemImage: "link")
-                        }
-                    }
-
-                    if !detectedHeadings.isEmpty {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) { showHeadingOutlineCard.toggle() }
-                        } label: {
-                            Label("Headings Outline (\(detectedHeadings.count))", systemImage: "list.bullet.indent")
-                        }
-                    }
-
-                    Divider()
-
-                    Button {
-                        showSearchBar.toggle()
-                        if !showSearchBar {
-                            searchQuery = ""
-                            replaceQuery = ""
-                            searchMatchCount = 0
-                            activeSearchMatch = 0
-                        }
-                    } label: {
-                        Label("Search in Document", systemImage: "magnifyingglass")
-                    }
-
-                    Button {
-                        onOpenTemplates()
-                    } label: {
-                        Label("Paper Background & Theme", systemImage: "doc.text.image")
-                    }
-                    .disabled(docViewMode.isReadOnly)
-
-                    Button {
-                        onOpenAudioSheet()
-                    } label: {
-                        Label("Audio Recordings & Sync", systemImage: "waveform")
-                    }
-
-                    Divider()
-
-                    Button {
-                        onOpenSettings()
-                    } label: {
-                        Label("App Settings", systemImage: "gearshape")
-                    }
+                    moreItems
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .frame(width: 38, height: 38)
@@ -2265,196 +2505,273 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - Rich Text Formatting Bar
 
+    @ViewBuilder private var styleMenu: some View {
+        Menu {
+            Button("Heading 1") { dispatchCommand(.applyBlockStyle(.heading1)) }
+            Button("Heading 2") { dispatchCommand(.applyBlockStyle(.heading2)) }
+            Button("Heading 3") { dispatchCommand(.applyBlockStyle(.heading3)) }
+            Button("Heading 4") { dispatchCommand(.applyBlockStyle(.heading4)) }
+            Divider()
+            Button("Body") { dispatchCommand(.applyBlockStyle(.body)) }
+            Button("Monospaced") { dispatchCommand(.applyBlockStyle(.monospaced)) }
+        } label: {
+            HStack(spacing: 4) {
+                Text(activeStyleSnapshot.blockStyle.rawValue)
+                    .font(.caption.weight(.semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(palette.pillBackground, in: Capsule())
+            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        }
+    }
+
+    @ViewBuilder private var traitButtons: some View {
+        formatToggle(icon: "bold", active: activeStyleSnapshot.isBold) {
+            dispatchCommand(.toggleBold)
+        }
+        formatToggle(icon: "italic", active: activeStyleSnapshot.isItalic) {
+            dispatchCommand(.toggleItalic)
+        }
+        formatToggle(icon: "underline", active: activeStyleSnapshot.isUnderline) {
+            dispatchCommand(.toggleUnderline)
+        }
+        formatToggle(icon: "strikethrough", active: activeStyleSnapshot.isStrikethrough) {
+            dispatchCommand(.toggleStrikethrough)
+        }
+        if activeStyleSnapshot.isLink {
+            Menu {
+                Button {
+                    startFormattingLink()
+                } label: {
+                    Label("Edit Link...", systemImage: "link")
+                }
+                Button(role: .destructive) {
+                    dispatchCommand(.removeLink(charLocation: nil))
+                    activeTappedLinkURL = nil
+                    activeTappedLinkCharIndex = nil
+                } label: {
+                    Label("Remove Link", systemImage: "link.badge.minus")
+                }
+            } label: {
+                Image(systemName: "link")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 30, height: 28)
+                    .background(palette.accentBlue, in: RoundedRectangle(cornerRadius: 7))
+                    .contentShape(Rectangle())
+            }
+        } else {
+            formatToggle(icon: "link", active: false) {
+                startFormattingLink()
+            }
+        }
+    }
+
+    @ViewBuilder private var listButtons: some View {
+        formatToggle(icon: "checklist", active: false) {
+            dispatchCommand(.toggleChecklist)
+        }
+        formatToggle(icon: "list.bullet", active: false) {
+            dispatchCommand(.toggleBulletList)
+        }
+        formatToggle(icon: "list.number", active: false) {
+            dispatchCommand(.toggleNumberedList)
+        }
+    }
+
+    @ViewBuilder private var alignmentButtons: some View {
+        formatToggle(icon: "text.alignleft", active: activeStyleSnapshot.alignmentRaw == 0) {
+            dispatchCommand(.setAlignment(0))
+        }
+        formatToggle(icon: "text.aligncenter", active: activeStyleSnapshot.alignmentRaw == 1) {
+            dispatchCommand(.setAlignment(1))
+        }
+        formatToggle(icon: "text.alignright", active: activeStyleSnapshot.alignmentRaw == 2) {
+            dispatchCommand(.setAlignment(2))
+        }
+    }
+
+    @ViewBuilder private var fontButtons: some View {
+        Button { dispatchCommand(.adjustFontSize(-2)) } label: {
+            Text("A-").font(.caption.weight(.bold)).frame(width: classicToolbars ? 28 : 44, height: classicToolbars ? 28 : 44)
+        }
+        .buttonStyle(.plain)
+
+        Text("\(Int(activeStyleSnapshot.fontSize))")
+            .font(.caption2.monospacedDigit().weight(.semibold))
+            .foregroundStyle(palette.secondaryText)
+
+        Button { dispatchCommand(.adjustFontSize(2)) } label: {
+            Text("A+").font(.caption.weight(.bold)).frame(width: classicToolbars ? 28 : 44, height: classicToolbars ? 28 : 44)
+        }
+        .buttonStyle(.plain)
+
+        Button {
+            showFontPicker.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Text(activeStyleSnapshot.fontFamily)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .frame(maxWidth: 88, alignment: .leading)
+                Image(systemName: "chevron.down").font(.system(size: 9))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(palette.pillBackground, in: Capsule())
+            .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $showFontPicker) {
+            fontFamilyPopover
+        }
+    }
+
+    @ViewBuilder private var swatchButtons: some View {
+        ForEach(Array(quickColors.enumerated()), id: \.offset) { idx, c in
+            let isEditing = editingQuickSwatchIndex == idx
+            Button {
+                dispatchCommand(.setTextColor(c))
+            } label: {
+                Circle()
+                    .fill(Color(rgba: c))
+                    .frame(width: classicToolbars ? 18 : 26, height: classicToolbars ? 18 : 26)
+                    .overlay(Circle().stroke(Color.primary.opacity(0.25), lineWidth: 1))
+                    .frame(width: classicToolbars ? 20 : 44, height: classicToolbars ? 20 : 44)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("Text color \(idx + 1)")
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button {
+                    swatchDraftColor = Color(rgba: c)
+                    editingQuickSwatchIndex = idx
+                } label: {
+                    Label("Customize Swatch Color...", systemImage: "paintpalette")
+                }
+                Button(role: .destructive) {
+                    customQuickColors = nil
+                    UserDefaults.standard.removeObject(forKey: Self.quickColorsDefaultsKey)
+                } label: {
+                    Label("Reset Swatches to Defaults", systemImage: "arrow.counterclockwise")
+                }
+            }
+            .popover(isPresented: Binding(
+                get: { isEditing },
+                set: { if !$0 && isEditing { editingQuickSwatchIndex = nil } }
+            )) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Customize Color")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Done") { editingQuickSwatchIndex = nil }
+                            .font(.caption.weight(.semibold))
+                    }
+                    ColorPicker("Color", selection: $swatchDraftColor, supportsOpacity: false)
+                        .font(.caption)
+                        .onChange(of: swatchDraftColor) { _, picked in
+                            let ui = UIColor(picked)
+                            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+                            ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+                            let rgba = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 1.0)
+                            var base = customQuickColors ?? Self.defaultQuickColors(isPaperDark: isPaperDark)
+                            if base.indices.contains(idx) {
+                                base[idx] = rgba
+                                customQuickColors = base
+                                Self.persistQuickColors(base)
+                                dispatchCommand(.setTextColor(rgba))
+                            }
+                        }
+                    Button("Reset All to Defaults", role: .destructive) {
+                        customQuickColors = nil
+                        UserDefaults.standard.removeObject(forKey: Self.quickColorsDefaultsKey)
+                        editingQuickSwatchIndex = nil
+                    }
+                    .font(.caption)
+                }
+                .padding(14)
+                .frame(width: 220)
+            }
+        }
+    }
+
+    private func startFormattingLink() {
+        showDocsFormatting = false
+        openAddLinkPrompt()
+    }
+
+    private var docsFormatting: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        styleMenu
+                        Spacer()
+                        if activeStyleSnapshot.mixed {
+                            Text("Mixed").font(.caption).foregroundStyle(palette.secondaryText)
+                        }
+                    }
+                    HStack(spacing: 8) { fontButtons }
+                    Divider()
+                    HStack(spacing: 6) {
+                        traitButtons
+                        Menu {
+                            Button("Yellow") { dispatchCommand(.highlight(.yellow)) }
+                            Button("Mint") { dispatchCommand(.highlight(.mint)) }
+                            Button("Blue") { dispatchCommand(.highlight(.blue)) }
+                            Button("Remove highlight") { dispatchCommand(.highlight(nil)) }
+                        } label: { docsGlyph("highlighter") }
+                        .accessibilityLabel("Highlight")
+                    }
+                    Text("Text color").font(.subheadline.weight(.semibold))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)], spacing: 2) {
+                        swatchButtons
+                    }
+                    Divider()
+                    Text("Paragraph").font(.subheadline.weight(.semibold))
+                    HStack(spacing: 2) {
+                        listButtons
+                        Spacer(minLength: 2)
+                        alignmentButtons
+                    }
+                    Button("Clear text formatting", systemImage: "textformat") {
+                        dispatchCommand(.clearTextFormatting)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .foregroundStyle(palette.primaryText)
+                .padding(16)
+            }
+            .navigationTitle(selectedTextForLink.isEmpty ? "Text style" : "Selected text")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showDocsFormatting = false }
+                }
+            }
+        }
+        .frame(idealWidth: 360, idealHeight: 540)
+        .preferredColorScheme(palette.isDark ? .dark : .light)
+    }
+
     private var formattingToolbarStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                Menu {
-                    Button("Heading 1") { dispatchCommand(.applyBlockStyle(.heading1)) }
-                    Button("Heading 2") { dispatchCommand(.applyBlockStyle(.heading2)) }
-                    Button("Heading 3") { dispatchCommand(.applyBlockStyle(.heading3)) }
-                    Button("Heading 4") { dispatchCommand(.applyBlockStyle(.heading4)) }
-                    Divider()
-                    Button("Body") { dispatchCommand(.applyBlockStyle(.body)) }
-                    Button("Monospaced") { dispatchCommand(.applyBlockStyle(.monospaced)) }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(activeStyleSnapshot.blockStyle.rawValue)
-                            .font(.caption.weight(.semibold))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .bold))
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(palette.pillBackground, in: Capsule())
-                    .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-                }
-
+                styleMenu
                 Divider().frame(height: 18)
-
-                formatToggle(icon: "bold", active: activeStyleSnapshot.isBold) {
-                    dispatchCommand(.toggleBold)
-                }
-                formatToggle(icon: "italic", active: activeStyleSnapshot.isItalic) {
-                    dispatchCommand(.toggleItalic)
-                }
-                formatToggle(icon: "underline", active: activeStyleSnapshot.isUnderline) {
-                    dispatchCommand(.toggleUnderline)
-                }
-                formatToggle(icon: "strikethrough", active: activeStyleSnapshot.isStrikethrough) {
-                    dispatchCommand(.toggleStrikethrough)
-                }
-                if activeStyleSnapshot.isLink {
-                    Menu {
-                        Button {
-                            openAddLinkPrompt()
-                        } label: {
-                            Label("Edit Link...", systemImage: "link")
-                        }
-                        Button(role: .destructive) {
-                            dispatchCommand(.removeLink(charLocation: nil))
-                            activeTappedLinkURL = nil
-                            activeTappedLinkCharIndex = nil
-                        } label: {
-                            Label("Remove Link", systemImage: "link.badge.minus")
-                        }
-                    } label: {
-                        Image(systemName: "link")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color.white)
-                            .frame(width: 30, height: 28)
-                            .background(palette.accentBlue, in: RoundedRectangle(cornerRadius: 7))
-                            .contentShape(Rectangle())
-                    }
-                } else {
-                    formatToggle(icon: "link", active: false) {
-                        openAddLinkPrompt()
-                    }
-                }
-
+                traitButtons
                 Divider().frame(height: 18)
-
-                formatToggle(icon: "checklist", active: false) {
-                    dispatchCommand(.toggleChecklist)
-                }
-                formatToggle(icon: "list.bullet", active: false) {
-                    dispatchCommand(.toggleBulletList)
-                }
-                formatToggle(icon: "list.number", active: false) {
-                    dispatchCommand(.toggleNumberedList)
-                }
-
+                listButtons
                 Divider().frame(height: 18)
-
-                formatToggle(icon: "text.alignleft", active: activeStyleSnapshot.alignmentRaw == 0) {
-                    dispatchCommand(.setAlignment(0))
-                }
-                formatToggle(icon: "text.aligncenter", active: activeStyleSnapshot.alignmentRaw == 1) {
-                    dispatchCommand(.setAlignment(1))
-                }
-                formatToggle(icon: "text.alignright", active: activeStyleSnapshot.alignmentRaw == 2) {
-                    dispatchCommand(.setAlignment(2))
-                }
-
+                alignmentButtons
                 Divider().frame(height: 18)
-
-                Button { dispatchCommand(.adjustFontSize(-2)) } label: {
-                    Text("A-").font(.caption.weight(.bold)).frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-
-                Text("\(Int(activeStyleSnapshot.fontSize))")
-                    .font(.caption2.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(palette.secondaryText)
-
-                Button { dispatchCommand(.adjustFontSize(2)) } label: {
-                    Text("A+").font(.caption.weight(.bold)).frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    showFontPicker.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(activeStyleSnapshot.fontFamily)
-                            .font(.caption)
-                            .lineLimit(1)
-                            .frame(maxWidth: 88, alignment: .leading)
-                        Image(systemName: "chevron.down").font(.system(size: 9))
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(palette.pillBackground, in: Capsule())
-                    .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $showFontPicker) {
-                    fontFamilyPopover
-                }
-
-                ForEach(Array(quickColors.enumerated()), id: \.offset) { idx, c in
-                    let isEditing = editingQuickSwatchIndex == idx
-                    Button {
-                        dispatchCommand(.setTextColor(c))
-                    } label: {
-                        Circle()
-                            .fill(Color(rgba: c))
-                            .frame(width: 18, height: 18)
-                            .overlay(Circle().stroke(Color.primary.opacity(0.25), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button {
-                            swatchDraftColor = Color(rgba: c)
-                            editingQuickSwatchIndex = idx
-                        } label: {
-                            Label("Customize Swatch Color...", systemImage: "paintpalette")
-                        }
-                        Button(role: .destructive) {
-                            customQuickColors = nil
-                            UserDefaults.standard.removeObject(forKey: Self.quickColorsDefaultsKey)
-                        } label: {
-                            Label("Reset Swatches to Defaults", systemImage: "arrow.counterclockwise")
-                        }
-                    }
-                    .popover(isPresented: Binding(
-                        get: { isEditing },
-                        set: { if !$0 && isEditing { editingQuickSwatchIndex = nil } }
-                    )) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text("Customize Color")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Button("Done") { editingQuickSwatchIndex = nil }
-                                    .font(.caption.weight(.semibold))
-                            }
-                            ColorPicker("Color", selection: $swatchDraftColor, supportsOpacity: false)
-                                .font(.caption)
-                                .onChange(of: swatchDraftColor) { _, picked in
-                                    let ui = UIColor(picked)
-                                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
-                                    ui.getRed(&r, green: &g, blue: &b, alpha: &a)
-                                    let rgba = ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: 1.0)
-                                    var base = customQuickColors ?? Self.defaultQuickColors(isPaperDark: isPaperDark)
-                                    if base.indices.contains(idx) {
-                                        base[idx] = rgba
-                                        customQuickColors = base
-                                        Self.persistQuickColors(base)
-                                        dispatchCommand(.setTextColor(rgba))
-                                    }
-                                }
-                            Button("Reset All to Defaults", role: .destructive) {
-                                customQuickColors = nil
-                                UserDefaults.standard.removeObject(forKey: Self.quickColorsDefaultsKey)
-                                editingQuickSwatchIndex = nil
-                            }
-                            .font(.caption)
-                        }
-                        .padding(14)
-                        .frame(width: 220)
-                    }
-                }
+                fontButtons
+                swatchButtons
             }
             .foregroundStyle(palette.primaryText)
             .padding(.horizontal, 20)
@@ -2467,11 +2784,15 @@ public struct TextDocumentEditorView: View {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(active ? Color.white : palette.primaryText)
-                .frame(width: 30, height: 28)
+                .frame(width: classicToolbars ? 30 : 44, height: classicToolbars ? 28 : 44)
                 .background(active ? palette.accentBlue : Color.clear, in: RoundedRectangle(cornerRadius: 7))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(["list.bullet": "Bulleted list", "list.number": "Numbered list",
+                             "text.alignleft": "Align left", "text.alignright": "Align right",
+                             "text.aligncenter": "Center"][icon] ?? icon.capitalized)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private var fontFamilyPopover: some View {
@@ -2515,41 +2836,57 @@ public struct TextDocumentEditorView: View {
 
     private var titleHeadingSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField(
-                "Note Heading",
-                text: Binding(
-                    get: { document.title },
-                    set: { newTitle in
-                        document.title = newTitle
-                        document.modifiedAt = Date()
-                        store.scheduleSaveDocument(document, debounce: 0.35)
-                    }
-                ),
-                axis: .vertical
-            )
-            .focused($isTitleFocused)
-            .font(.system(size: 31, weight: .bold))
-            .foregroundStyle(paperForegroundColor)
-            .lineLimit(1...4)
-            .submitLabel(.next)
-            .disabled(docViewMode.isReadOnly)
-
-            HStack(spacing: 10) {
-                Text(document.modifiedAt.formatted(date: .abbreviated, time: .shortened))
-                Text("•")
-                Text("\(wordCount) words")
-                if !document.tables.isEmpty {
-                    Text("•")
-                    Text("\(document.tables.count) table\(document.tables.count == 1 ? "" : "s")")
-                }
-                if !document.images.isEmpty {
-                    Text("•")
-                    Text("\(document.images.count) photo\(document.images.count == 1 ? "" : "s")")
-                }
+            if let style = document.textPageStyle, style.coverFilename != nil {
+                DocsCover(style: style, directory: assetDirectory)
+                    .padding(.bottom, 12)
             }
-            .font(.caption)
-            .foregroundStyle(paperSecondaryText)
+            if document.textPageStyle?.showTitle != false {
+                titleField
+            }
+            titleMetadata
         }
+    }
+
+    private var titleField: some View {
+        TextField(
+            "Note Heading",
+            text: Binding(
+                get: { document.title },
+                set: { newTitle in
+                    document.title = newTitle
+                    document.modifiedAt = Date()
+                    store.scheduleSaveDocument(document, debounce: 0.35)
+                }
+            ),
+            axis: .vertical
+        )
+        .focused($isTitleFocused)
+        .font(Font(DocsPageLayout.font(document.textPageStyle?.face ?? .system,
+                                       size: documentAreaWidth < 560 ? 32 : 40, bold: true)))
+        .foregroundStyle(paperForegroundColor)
+        .lineLimit(1...4)
+        .submitLabel(.next)
+        .disabled(docViewMode.isReadOnly)
+
+    }
+
+    private var titleMetadata: some View {
+        HStack(spacing: 10) {
+            Text(document.modifiedAt.formatted(date: .abbreviated, time: .shortened))
+            Text("•")
+            Text("\(wordCount) words")
+            if !document.tables.isEmpty {
+                Text("•")
+                Text("\(document.tables.count) table\(document.tables.count == 1 ? "" : "s")")
+            }
+            if !document.images.isEmpty {
+                Text("•")
+                Text("\(document.images.count) photo\(document.images.count == 1 ? "" : "s")")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(paperSecondaryText)
+        .lineLimit(1)
     }
 
     // MARK: - Movable & Text-Wrapping Photos
@@ -4383,6 +4720,7 @@ public enum TextDocBlockStyle: String, CaseIterable {
 
 public struct TextDocStyleSnapshot: Equatable {
     public var blockStyle: TextDocBlockStyle = .body
+    public var mixed = false
     public var isBold: Bool = false
     public var isItalic: Bool = false
     public var isUnderline: Bool = false
@@ -4470,6 +4808,8 @@ public enum TextDocFormatCommand {
     case adjustFontSize(CGFloat)
     case setFontFamily(String)
     case setTextColor(ColorRGBA)
+    case highlight(DocsHighlight?)
+    case clearTextFormatting
     case insertText(String)
     case insertLink(text: String, url: URL)
     case removeLink(charLocation: Int?)
@@ -5004,6 +5344,7 @@ enum TextBlockRTF {
 }
 
 private final class TextDocCoordinatorFlushBox {
+    var hasCaret: (() -> Bool)?
     var blocks: (() -> [TextBlock]?)?
     var snapshot: (() -> TextBlockSnapshot?)?
     var flush: (() -> Void)?
@@ -5024,6 +5365,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var rtfData: Data?
     @Binding var plainText: String
     let isPaperDark: Bool
+    let pageStyle: TextPageStyle?
     let searchQuery: String
     let columnWidth: CGFloat
     /// Reading view mode: read-only, but selection/copy stay enabled.
@@ -5140,6 +5482,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
         flushBox.discardTextRedo = { [weak coordinatorRef] in coordinatorRef?.discardRedo() }
+        flushBox.hasCaret = { [weak tv] in tv?.isFirstResponder == true && tv?.markedTextRange == nil }
         flushBox.blocks = { [weak coordinatorRef] in coordinatorRef?.blockIndex.blocks }
         flushBox.snapshot = { [weak coordinatorRef, weak tv] in
             guard let coordinatorRef, let tv, tv.markedTextRange == nil else { return nil }
@@ -5177,7 +5520,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ tv: UITextView, context: Context) {
-        let reflowCollections = !collectionOffsets.isEmpty && context.coordinator.parent.columnWidth != columnWidth
+        let widthChanged = context.coordinator.parent.columnWidth != columnWidth
+        let styleChanged = context.coordinator.parent.pageStyle != pageStyle
         context.coordinator.parent = self
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
@@ -5206,7 +5550,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
             context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark)
         }
 
-        if reflowCollections || context.coordinator.lastExclusionRects != exclusionRects || context.coordinator.lastAnchoredObjects != anchoredObjects {
+        if styleChanged && tv.markedTextRange == nil && tv.selectedRange.length == 0 {
+            let location = tv.selectedRange.location
+            let text = tv.textStorage.string as NSString
+            if text.length == 0 || (location == text.length && text.hasSuffix("\n")) {
+                tv.typingAttributes = DocsPageLayout.body(pageStyle, color: defaultForeground)
+            }
+        }
+
+        if widthChanged || context.coordinator.lastExclusionRects != exclusionRects || context.coordinator.lastAnchoredObjects != anchoredObjects {
             context.coordinator.lastExclusionRects = exclusionRects
             context.coordinator.lastAnchoredObjects = anchoredObjects
             context.coordinator.recomputeHeightAndHeadings(for: tv)
@@ -5286,12 +5638,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
             tv.attributedText = mutable
             coordinator.lastSavedRTFData = data
         } else {
-            let font = UIFont.systemFont(ofSize: 15.5, weight: .regular)
-            tv.typingAttributes = [.font: font, .foregroundColor: defaultForeground]
-            tv.attributedText = NSAttributedString(
-                string: plainText,
-                attributes: [.font: font, .foregroundColor: defaultForeground]
-            )
+            let attributes = DocsPageLayout.body(pageStyle, color: defaultForeground)
+            tv.attributedText = NSAttributedString(string: plainText, attributes: attributes)
+        }
+        if tv.textStorage.length == 0 {
+            tv.typingAttributes = DocsPageLayout.body(pageStyle, color: defaultForeground)
         }
     }
 
@@ -5588,11 +5939,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     }
                 }
                 if lineHasDivider && range.length == 0 {
-                    let bodyFont = UIFont.systemFont(ofSize: 15.5, weight: .regular)
-                    let cleanAttrs: [NSAttributedString.Key: Any] = [
-                        .font: bodyFont,
-                        .foregroundColor: parent.defaultForeground
-                    ]
+                    let cleanAttrs = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
                     let afterLine = min(ns.length, NSMaxRange(lineRng))
                     if text == "\n" {
                         pushWordBoundaryUndoForInsertion(text: text, range: range, in: textView)
@@ -5769,10 +6116,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         if !tv.isFirstResponder { tv.becomeFirstResponder() }
                         let below = min(ns.length, NSMaxRange(tappedLineRange))
                         tv.selectedRange = NSRange(location: below, length: 0)
-                        tv.typingAttributes = [
-                            .font: UIFont.systemFont(ofSize: 15.5, weight: .regular),
-                            .foregroundColor: parent.defaultForeground
-                        ]
+                        tv.typingAttributes = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
                         return
                     }
 
@@ -6003,11 +6347,23 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let targetRange = lineScopeRange(in: tv)
                 let baseFamily = cleanBodyFontFamily(from: tv.typingAttributes[.font] as? UIFont)
                 let family = (block == .monospaced) ? "Menlo" : baseFamily
-                let newFont = resolveUIFont(family: family, size: block.defaultFontSize, bold: block.isDefaultBold, italic: false)
+                let newFont: UIFont
+                if let page = parent.pageStyle, block == .body {
+                    newFont = DocsPageLayout.font(page.face, size: block.defaultFontSize)
+                    let paragraph = (tv.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
+                    let updated = paragraph ?? NSMutableParagraphStyle()
+                    updated.lineSpacing = DocsPageLayout.spacing(page.spacing)
+                    tv.typingAttributes[.paragraphStyle] = updated
+                } else {
+                    newFont = resolveUIFont(family: family, size: block.defaultFontSize, bold: block.isDefaultBold, italic: false)
+                }
                 if targetRange.length > 0 {
                     registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: tv.attributedText))
                     storage.beginEditing()
                     storage.addAttribute(.font, value: newFont, range: targetRange)
+                    if block == .body, parent.pageStyle != nil, let paragraph = tv.typingAttributes[.paragraphStyle] {
+                        storage.addAttribute(.paragraphStyle, value: paragraph, range: targetRange)
+                    }
                     storage.endEditing()
                 }
                 tv.typingAttributes[.font] = newFont
@@ -6119,10 +6475,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let lineStart = ns.lineRange(for: NSRange(location: rawLoc, length: 0)).location
                 let needLeadingNewline = rawLoc > lineStart
                 let out = NSMutableAttributedString()
-                let cleanBodyAttrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.systemFont(ofSize: 15.5, weight: .regular),
-                    .foregroundColor: parent.defaultForeground
-                ]
+                let cleanBodyAttrs = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
                 if needLeadingNewline {
                     out.append(NSAttributedString(string: "\n", attributes: cleanBodyAttrs))
                 }
@@ -6139,7 +6492,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
             case .setAlignment(let raw):
                 let range = lineScopeRange(in: tv)
-                let para = NSMutableParagraphStyle()
+                let para = (tv.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
                 para.alignment = (raw == 1) ? .center : ((raw == 2) ? .right : .left)
                 if range.length > 0 {
                     registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: tv.attributedText))
@@ -6192,6 +6545,36 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         italic: traits.contains(.traitItalic)
                     )
                 }
+
+            case .highlight, .clearTextFormatting:
+                guard !parent.isReadOnly, tv.markedTextRange == nil else { return }
+                var attributes = tv.typingAttributes
+                if sel.length > 0 {
+                    registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: tv.attributedText))
+                }
+                let highlight: DocsHighlight?
+                let clearing: Bool
+                if case .highlight(let shade) = cmd {
+                    highlight = shade
+                    clearing = false
+                } else {
+                    highlight = nil
+                    clearing = true
+                }
+                let color = highlight?.color(dark: parent.isPaperDark)
+                let defaults = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
+                DocsPageLayout.format(&attributes, clearing: clearing, highlight: color, defaults: defaults)
+                if sel.length > 0 {
+                    let copy = storage.attributedSubstring(from: sel)
+                    storage.beginEditing()
+                    copy.enumerateAttributes(in: NSRange(location: 0, length: copy.length)) { attrs, range, _ in
+                        var run = attrs
+                        DocsPageLayout.format(&run, clearing: clearing, highlight: color, defaults: defaults)
+                        storage.setAttributes(run, range: NSRange(location: sel.location + range.location, length: range.length))
+                    }
+                    storage.endEditing()
+                }
+                tv.typingAttributes = attributes
 
             case .setTextColor(let rgba):
                 let uiColor = UIColor(rgba: rgba)
@@ -6516,6 +6899,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func cleanBodyAttributes(basedOn font: UIFont?) -> [NSAttributedString.Key: Any] {
+            if let style = parent.pageStyle {
+                return DocsPageLayout.body(style, color: parent.defaultForeground)
+            }
             let bodyFont = resolveUIFont(
                 family: cleanBodyFontFamily(from: font),
                 size: TextDocBlockStyle.body.defaultFontSize,
@@ -6959,8 +7345,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 guard let probe, let val = tv.textStorage.attribute(.link, at: probe, effectiveRange: nil) else { return nil }
                 return (val as? URL)?.absoluteString ?? (val as? String)
             }()
+            var mixed = false
+            if tv.selectedRange.length > 1, NSMaxRange(tv.selectedRange) <= tv.textStorage.length {
+                tv.textStorage.enumerateAttributes(in: tv.selectedRange) { run, _, stop in
+                    if !(attrs as NSDictionary).isEqual(run as NSDictionary) {
+                        mixed = true
+                        stop.pointee = true
+                    }
+                }
+            }
             let snap = TextDocStyleSnapshot(
                 blockStyle: block,
+                mixed: mixed,
                 isBold: traits.contains(.traitBold),
                 isItalic: traits.contains(.traitItalic),
                 isUnderline: ((attrs[.underlineStyle] as? Int) ?? 0) != 0,

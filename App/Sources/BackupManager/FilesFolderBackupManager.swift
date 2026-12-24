@@ -1929,6 +1929,7 @@ public final class FilesFolderBackupManager: ObservableObject {
                 document.audioTracks[idx].filename = new
             }
         }
+        document.remapTextCover(remap)
         if var cover = document.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {
             cover.customImageFilename = newCover
             document.coverSpec = cover

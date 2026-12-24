@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 8B on codex/craft-tables covers Docs shell, page settings, export, backup references and regression only. [Check the handover](handover.md) before continuing. Stop before 8C. Keep the WIP checkpoint separate.
+
 Phase 8A on codex/craft-tables is design work only. Review the [mockups](docs-8a.html) before starting 8B. No application, package, test or build changes.
 
 Phase 7E.4 Performance and regression review — Work on codex/craft-tables. ST-01 through ST-07 cover this milestone. Implementation through e0635a8 passed the [cumulative job](handover.md). Stop after 7E. Keep device acceptance open.

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 8B — The owner approved Docs implementation through the shell and page style. Keep one mounted TextKit editor and a reversible Classic toolbars preference. Photo headers have their own deduplicated asset reference. Preserve existing Library covers, regular document history, explicit formatting and per-pane commands. Keep paper in the existing paperColor property. Require opt-in to update matching body runs. New references follow native export and backup remaps.
+
 Phase 8A updates the earlier visual constraint for Text Notes only. A complete Docs redesign is permitted for review. Keep the app, canvas editors, Library, persistence and shared commands unchanged during design. The [proposed interactions](docs-8a.md) and six possible extensions await review.
 
 Phase 7E.4 Performance and regression review — Keep TextKit as the layout authority. Ignore nonfinite and sub-threshold changes. Preserve the 250-step and 128 MiB limits and the newest snapshot. Test structure, navigation, queue bounds, source order, CRLF, formatting and anchors under load. The full catalogue review is in the regression guide.

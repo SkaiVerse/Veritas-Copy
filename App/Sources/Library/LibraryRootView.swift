@@ -3036,6 +3036,7 @@ public struct LibraryRootView: View {
                         doc.audioTracks[idx].filename = new
                     }
                 }
+                doc.remapTextCover(remap)
                 if var cover = doc.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {
                     cover.customImageFilename = newCover
                     doc.coverSpec = cover

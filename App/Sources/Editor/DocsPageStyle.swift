@@ -1,0 +1,359 @@
+import SwiftUI
+import UIKit
+import PhotosUI
+import DocumentModel
+
+public enum DocsHighlight {
+    case yellow, mint, blue
+
+    func color(dark: Bool) -> UIColor {
+        switch self {
+        case .yellow: return dark ? UIColor(red: 0.38, green: 0.29, blue: 0.06, alpha: 1) : UIColor(red: 1, green: 0.94, blue: 0.64, alpha: 1)
+        case .mint: return dark ? UIColor(red: 0.07, green: 0.32, blue: 0.24, alpha: 1) : UIColor(red: 0.75, green: 0.94, blue: 0.84, alpha: 1)
+        case .blue: return dark ? UIColor(red: 0.11, green: 0.24, blue: 0.42, alpha: 1) : UIColor(red: 0.78, green: 0.89, blue: 1, alpha: 1)
+        }
+    }
+}
+
+/// Shared measurements for the local style preview, document header and PDF.
+enum DocsPageLayout {
+    static func format(_ attributes: inout [NSAttributedString.Key: Any], clearing: Bool,
+                       highlight: UIColor?, defaults: [NSAttributedString.Key: Any]) {
+        guard attributes[.attachment] == nil else { return }
+        attributes[.backgroundColor] = highlight
+        guard clearing else { return }
+        attributes[.font] = defaults[.font]
+        attributes.removeValue(forKey: .strikethroughStyle)
+        if attributes[.link] == nil {
+            attributes.removeValue(forKey: .underlineStyle)
+            attributes[.foregroundColor] = defaults[.foregroundColor]
+        }
+    }
+
+    static func columnWidth(pane: CGFloat, wide: Bool) -> CGFloat {
+        max(240, min(wide ? 1080 : 760, pane - (pane < 560 ? 32 : 64)))
+    }
+
+    static func crop(_ image: CGSize, in bounds: CGRect, position: Double) -> CGRect {
+        guard image.width > 0, image.height > 0 else { return bounds }
+        let scale = max(bounds.width / image.width, bounds.height / image.height)
+        let w = image.width * scale, h = image.height * scale
+        return CGRect(x: bounds.midX - w / 2, y: bounds.minY + (bounds.height - h) * CGFloat(min(1, max(0, position))),
+                      width: w, height: h)
+    }
+
+    static func cover(_ name: String?, directory: URL) -> UIImage? {
+        guard let name else { return nil }
+        let url = PDFAndExportManager.resolveAssetURL(filename: name, assetDirectory: directory)
+        return PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 2048)
+    }
+
+    static func font(_ face: TextPageStyle.Face, size: CGFloat, bold: Bool = false) -> UIFont {
+        let base = UIFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+        switch face {
+        case .system: return base
+        case .mono: return .monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+        case .serif:
+            guard let desc = base.fontDescriptor.withDesign(.serif) else { return base }
+            return UIFont(descriptor: desc, size: size)
+        }
+    }
+
+    static func spacing(_ style: TextPageStyle.Spacing) -> CGFloat {
+        switch style {
+        case .tight: return 0
+        case .regular: return 3
+        case .relaxed: return 7
+        }
+    }
+
+    static func body(_ style: TextPageStyle?, color: UIColor) -> [NSAttributedString.Key: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = style.map { spacing($0.spacing) } ?? 0
+        return [.foregroundColor: color, .font: font(style?.face ?? .system, size: 15.5), .paragraphStyle: paragraph]
+    }
+
+    /// Explicit opt-in. Skip headings, links, attachments, custom type and custom line spacing.
+    static func restyle(_ source: NSAttributedString, from old: TextPageStyle?, to new: TextPageStyle) -> NSAttributedString {
+        let original = font(old?.face ?? .system, size: 15.5)
+        let result = NSMutableAttributedString(attributedString: source)
+        source.enumerateAttributes(in: NSRange(location: 0, length: source.length)) { attributes, range, _ in
+            guard attributes[.attachment] == nil, attributes[.link] == nil,
+                  let current = attributes[.font] as? UIFont,
+                  current.fontName == original.fontName, abs(current.pointSize - original.pointSize) < 0.1 else { return }
+            if (old?.face ?? .system) != new.face {
+                result.addAttribute(.font, value: font(new.face, size: current.pointSize), range: range)
+            }
+            let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle) ?? NSParagraphStyle.default
+            if old?.spacing != new.spacing,
+               abs(paragraph.lineSpacing - (old.map { spacing($0.spacing) } ?? 0)) < 0.1,
+               let copy = paragraph.mutableCopy() as? NSMutableParagraphStyle {
+                copy.lineSpacing = spacing(new.spacing)
+                result.addAttribute(.paragraphStyle, value: copy, range: range)
+            }
+        }
+        return result
+    }
+}
+
+struct DocsPageDraft: Identifiable {
+    let id: UUID
+    let original: TextPageStyle?
+    let originalPaper: PaperThemeColor
+    var style: TextPageStyle
+    var paper: PaperThemeColor
+    var updateBody = false
+
+    init(_ document: VeritasDocument) {
+        id = document.id
+        original = document.textPageStyle
+        originalPaper = document.paperColor
+        paper = originalPaper
+        style = original ?? TextPageStyle()
+    }
+
+    var typographyChanged: Bool {
+        let base = original ?? TextPageStyle()
+        return base.face != style.face || base.spacing != style.spacing
+    }
+
+    func accepts(_ document: VeritasDocument, reading: Bool) -> Bool {
+        !reading && document.layoutMode == .textDocument && id == document.id &&
+            original == document.textPageStyle && originalPaper == document.paperColor
+    }
+}
+
+struct DocsCover: View {
+    let style: TextPageStyle
+    let directory: URL
+    var preview: UIImage? = nil
+    @State private var loaded: UIImage?
+    @State private var loadedName: String?
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let image = preview ?? (loadedName == style.coverFilename ? loaded : nil) {
+                let rect = DocsPageLayout.crop(image.size, in: CGRect(origin: .zero, size: proxy.size),
+                                               position: style.coverPosition)
+                Image(uiImage: image).resizable()
+                    .frame(width: rect.width, height: rect.height)
+                    .position(x: rect.midX, y: rect.midY)
+                    .accessibilityLabel(style.coverDescription.isEmpty ? "Document cover" : style.coverDescription)
+            } else if loadedName == style.coverFilename {
+                Label("Cover unavailable", systemImage: "photo")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .aspectRatio(4.6, contentMode: .fit)
+        .background(.quaternary)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .task(id: style.coverFilename) {
+            let name = style.coverFilename
+            guard let name else { return }
+            let dir = directory
+            let image = await Task.detached(priority: .userInitiated) {
+                DocsPageLayout.cover(name, directory: dir)
+            }.value
+            guard !Task.isCancelled else { return }
+            loaded = image
+            loadedName = name
+        }
+    }
+}
+
+struct DocsPageInspector: View {
+    @State var draft: DocsPageDraft
+    let title: String
+    let directory: URL
+    let apply: (DocsPageDraft, UIImage?) throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var picker: PhotosPickerItem?
+    @State private var photo: UIImage?
+    @State private var loading = false
+    @State private var failure: String?
+
+    private var hasCover: Bool { photo != nil || draft.style.coverFilename != nil }
+
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if hasCover {
+                DocsCover(style: draft.style, directory: directory, preview: photo)
+            }
+            if draft.style.showTitle {
+                Text(title.isEmpty ? "Untitled" : title)
+                    .font(Font(DocsPageLayout.font(draft.style.face, size: 23, bold: true)))
+                    .lineLimit(2)
+            }
+            Text("A change of scenery.\nA little space to write.")
+                .font(Font(DocsPageLayout.font(draft.style.face, size: 16)))
+                .lineSpacing(DocsPageLayout.spacing(draft.style.spacing))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, draft.style.wide ? 10 : 26)
+        .padding(.vertical, 12)
+        .foregroundStyle(draft.paper.isDarkPaper ? Color.white : Color.black)
+        .background(Color(rgba: draft.paper.lightColor), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.secondary.opacity(0.3)))
+    }
+
+    private var coverControls: some View {
+        Group {
+            PhotosPicker(selection: $picker, matching: .images) {
+                Label(hasCover ? "Change cover" : "Add cover", systemImage: "photo")
+            }
+            if loading { ProgressView("Preparing photo") }
+            if hasCover {
+                TextField("Cover description", text: $draft.style.coverDescription)
+                HStack {
+                    Image(systemName: "arrow.up")
+                    Slider(value: $draft.style.coverPosition, in: 0...1)
+                        .accessibilityLabel("Cover position")
+                    Image(systemName: "arrow.down")
+                }
+                Button("Remove cover", role: .destructive) {
+                    photo = nil
+                    picker = nil
+                    draft.style.coverFilename = nil
+                    draft.style.coverDescription = ""
+                    draft.style.coverPosition = 0.5
+                }
+            }
+        }
+    }
+
+    private var styleControls: some View {
+        Group {
+            Toggle("Show title", isOn: $draft.style.showTitle)
+            Toggle("Wide pageless layout", isOn: $draft.style.wide)
+            Text("Paper").font(.headline)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 2) {
+                ForEach(PaperThemeColor.allCases, id: \.self) { tone in
+                    Button { draft.paper = tone } label: {
+                        Circle().fill(Color(rgba: tone.lightColor))
+                            .overlay(Circle().stroke(.secondary.opacity(0.45)))
+                            .overlay {
+                                if draft.paper == tone {
+                                    Image(systemName: "checkmark").foregroundStyle(tone.isDarkPaper ? Color.white : Color.black)
+                                }
+                            }
+                            .frame(width: 30, height: 30)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tone.displayName)
+                    .accessibilityAddTraits(tone == draft.paper ? .isSelected : [])
+                }
+            }
+            Text("Typeface").font(.headline)
+            Picker("Typeface", selection: $draft.style.face) {
+                ForEach(TextPageStyle.Face.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+            }.pickerStyle(.segmented)
+            Text("Line spacing").font(.headline)
+            Picker("Line spacing", selection: $draft.style.spacing) {
+                ForEach(TextPageStyle.Spacing.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+            }.pickerStyle(.segmented)
+            if draft.typographyChanged {
+                Toggle("Update matching body text", isOn: $draft.updateBody)
+                Text("New body text uses these defaults. Existing custom fonts and links stay intact.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    preview
+                    coverControls
+                    Divider()
+                    styleControls
+                    if let failure { Text(failure).foregroundStyle(.red) }
+                }.padding()
+            }
+            .navigationTitle("Page Style")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Apply") {
+                        do {
+                            try apply(draft, photo)
+                            dismiss()
+                        } catch { failure = error.localizedDescription }
+                    }.disabled(loading)
+                }
+            }
+        }
+        .task(id: picker) {
+            guard let picker else { loading = false; return }
+            loading = true
+            failure = nil
+            defer { if !Task.isCancelled { loading = false } }
+            do {
+                guard let data = try await picker.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
+                let image = await Task.detached(priority: .userInitiated) {
+                    PDFAndExportManager.downsampledImage(data: data, maxPixelEdge: 2048)
+                }.value
+                try Task.checkCancellation()
+                guard let image else { throw CocoaError(.fileReadCorruptFile) }
+                photo = image
+                draft.style.coverPosition = 0.5
+                draft.style.coverDescription = ""
+            } catch {
+                if !Task.isCancelled { failure = "Could not load this photo. Choose a different image." }
+            }
+        }
+    }
+}
+
+/// The shared editor host extends under the keyboard for canvas gestures.
+/// Measure the actual overlap of this pane without changing its sibling's layout.
+struct DocsKeyboardGuide: UIViewRepresentable {
+    @Binding var inset: CGFloat
+
+    final class Probe: UIView {
+        var report: ((CGFloat) -> Void)?
+        private var last: CGFloat = -1
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            keyboardLayoutGuide.followsUndockedKeyboard = true
+            // Let UIKit invalidate layout whenever the keyboard guide moves.
+            let indicator = UIView()
+            indicator.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(indicator)
+            NSLayoutConstraint.activate([
+                indicator.topAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+                indicator.bottomAnchor.constraint(equalTo: bottomAnchor),
+                indicator.leadingAnchor.constraint(equalTo: leadingAnchor),
+                indicator.widthAnchor.constraint(equalToConstant: 0)
+            ])
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard window != nil, bounds.height > 0 else { return }
+            let frame = keyboardLayoutGuide.layoutFrame.intersection(bounds)
+            let covered = !frame.isNull && frame.maxY >= bounds.maxY - 64
+                ? max(0, bounds.maxY - frame.minY) : 0
+            let value = max(safeAreaInsets.bottom, covered)
+            guard value != last else { return }
+            last = value
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil, self.last == value else { return }
+                self.report?(value)
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe { Probe(frame: .zero) }
+
+    func updateUIView(_ view: Probe, context: Context) {
+        view.report = { inset = $0 }
+    }
+}

@@ -603,6 +603,13 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                     }
                 }
             }
+            if let name = doc.textPageStyle?.coverFilename {
+                let mapped = resolvedSharedName(for: name)
+                if mapped != name {
+                    doc.textPageStyle?.coverFilename = mapped
+                    didChange = true
+                }
+            }
             if var cover = doc.coverSpec, let coverName = cover.customImageFilename, !coverName.isEmpty {
                 let mapped = resolvedSharedName(for: coverName)
                 if mapped != coverName {

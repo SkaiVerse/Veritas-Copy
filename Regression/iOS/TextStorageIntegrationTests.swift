@@ -25,7 +25,16 @@ final class TextStorageIntegrationTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("source"))
         let board = VeritasDocument(title: "Private sketch", layoutMode: .whiteboard)
-        let note = try fixture(board.id)
+        var note = try fixture(board.id)
+        var style = TextPageStyle()
+        style.face = .serif
+        style.wide = true
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 8)).pngData { ctx in
+            UIColor.green.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 12, height: 8))
+        }
+        style.coverFilename = try store.importDeduplicatedAssetDataOrThrow(photo, fileExtension: "png")
+        note.textPageStyle = style
         try store.saveDocument(board)
         try store.saveDocument(note)
         var stale = NoteCardSummary(from: note)
@@ -54,6 +63,9 @@ final class TextStorageIntegrationTests: XCTestCase {
             XCTAssertEqual(restored.textBlocks, note.textBlocks)
             XCTAssertEqual(restored.richBodyRTFData, note.richBodyRTFData)
             XCTAssertEqual(restored.dailyDate, note.dailyDate)
+            XCTAssertEqual(restored.textPageStyle, style)
+            let name = try XCTUnwrap(restored.textPageStyle?.coverFilename)
+            XCTAssertEqual(try Data(contentsOf: target.globalAssetURL(for: name)), photo)
             XCTAssertEqual(try target.loadDocument(id: board.id).title, board.title)
             XCTAssertTrue(DailyNoteIndex(target.loadManifestOrBootstrap().summaries).accepts(restored, creating: false))
             XCTAssertEqual(TextTaskRow.rows(in: restored).compactMap(TextBlockReminder.init),

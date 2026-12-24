@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 8B — [Docs shell and Page Style](craft-text-tables-review.md#phase-8b-docs-shell-and-page-style). TextDocumentEditorView owns the new default header, context bar, Aa and existing Classic toolbars. DocsPageStyle.swift handles preview, cover, text defaults and pane keyboard overlap. TextPageStyle.swift stores optional note settings. No 8C changes.
+
 Phase 8A adds the [Docs design specification](docs-8a.md), [offline review screens](docs-8a.html) and [optional table research](docs-8a-research.md). The live editor remains at 7E.4. Open the local HTML file in a browser to compare screens and themes.
 
 Phase 7E.4 Performance and regression review — Large notes now reuse the byte estimate of each immutable text undo snapshot. Trimming finishes before history is exported. The editor looks up anchored objects by ID and applies changed positions together, rejecting retired layouts. Task and outline scans avoid copying irrelevant lines. Source export appends styled spans in document order.

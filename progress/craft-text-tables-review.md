@@ -1,5 +1,15 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 8B Docs shell and Page Style
+
+In a Text Note use the sidebar button for the heading outline and the title for Pages & Blocks. The header keeps navigation and adds history, Find, Page Style and Export when room permits. On narrow panes use More. View retains layouts, zoom, Daily Notes, Focus, backlinks and the outline. More → Classic toolbars restores the previous two strips across Docs. The same TextKit view, split handlers and history remain mounted.
+
+The bottom bar follows the writing area. Choose Insert for the complete menu, Aa for type, lists, alignment, quick colors, highlight and clear formatting. Select text to expose inline shortcuts. Tap the body to leave a selected photo or table. Object controls, slash commands and the Pages & Blocks sheet keep their previous behavior. No new drag, fold, nested-page, formula or Collection editor behavior in this phase.
+
+Open the brush or More → Page Style. Try a cover, vertical crop, description, paper, title visibility, wide pageless layout, typeface and line spacing in the draft. Cancel leaves the note unchanged. Apply records one document edit. Body defaults apply to fresh body typing, Body style and returns from headings. To adjust existing default runs, opt into Update matching body text. Custom font runs, links and attachments are protected. The note name remains available in navigation when the page title is hidden. Use the separate existing Paper Background & Theme entry for other settings.
+
+The optional textPageStyle field stores presentation independently of Library coverSpec. Editor width does not change paper dimensions in PDF. PDF includes a resolved cover and respects title visibility. RTF and Markdown honor hidden titles and omit the decorative photo. Editable archives retain the image and settings. Test using [DS device procedures](../Regression/README.md#phase-8b-docs-shell-and-page-style) before acceptance. Keep the [mockups](docs-8a.html) as design references for later phases.
+
 ## Phase 8A Docs interface proposal
 
 See the [design and evidence](docs-8a.md), [mockups](docs-8a.html) and [six extension studies](docs-8a-research.md). The original visual constraint is superseded for Docs design only. Historical implementation notes below remain the shipping baseline for this branch.

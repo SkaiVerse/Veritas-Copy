@@ -528,6 +528,7 @@ public enum PDFAndExportManager {
             add(embed.thumbnailFilename)
         }
         for track in document.audioTracks { add(track.filename) }
+        add(document.textPageStyle?.coverFilename)
         add(document.coverSpec?.customImageFilename)
         return names
     }
@@ -639,6 +640,7 @@ public enum PDFAndExportManager {
                 document.audioTracks[idx].filename = new
             }
         }
+        document.remapTextCover(remap)
         if var cover = document.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {
             cover.customImageFilename = newCover
             document.coverSpec = cover
@@ -1710,7 +1712,7 @@ public enum PDFAndExportManager {
             ? "Untitled Note"
             : document.title
         let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 24, weight: .bold),
+            .font: DocsPageLayout.font(document.textPageStyle?.face ?? .system, size: 24, bold: true),
             .foregroundColor: fgColor
         ]
         let measuredTitle = (titleString as NSString).boundingRect(
@@ -1720,7 +1722,11 @@ public enum PDFAndExportManager {
             context: nil
         )
         let titleHeight = max(30.0, ceil(measuredTitle.height))
-        let page1BodyTopY = margin + titleHeight + 16.0
+        let style = document.textPageStyle
+        let cover = DocsPageLayout.cover(style?.coverFilename, directory: assetDirectory)
+        let coverBounds = CGRect(x: margin, y: margin, width: contentWidth, height: contentWidth / 4.6)
+        let titleY = cover == nil ? margin : coverBounds.maxY + 16
+        let page1BodyTopY = titleY + (style?.showTitle == false ? 0 : titleHeight + 16)
 
         // Prepare attributed rich body with divider replacement & dark/light text normalization
         let mutableBody: NSMutableAttributedString
@@ -1950,15 +1956,22 @@ public enum PDFAndExportManager {
                         cg.setFillColor(paperBG.cgColor)
                         cg.fill(pageBounds)
 
-                        if pageIndex == 0 {
+                        if pageIndex == 0, let cover {
+                            cg.saveGState()
+                            cg.clip(to: coverBounds)
+                            cover.draw(in: DocsPageLayout.crop(cover.size, in: coverBounds,
+                                                               position: style?.coverPosition ?? 0.5))
+                            cg.restoreGState()
+                        }
+                        if pageIndex == 0 && style?.showTitle != false {
                             (titleString as NSString).draw(
-                                in: CGRect(x: margin, y: margin, width: contentWidth, height: titleHeight + 4.0),
+                                in: CGRect(x: margin, y: titleY, width: contentWidth, height: titleHeight + 4.0),
                                 withAttributes: titleAttrs
                             )
                             cg.saveGState()
                             cg.setStrokeColor(secondaryColor.withAlphaComponent(0.28).cgColor)
                             cg.setLineWidth(0.75)
-                            let divY = margin + titleHeight + 6.0
+                            let divY = titleY + titleHeight + 6.0
                             cg.move(to: CGPoint(x: margin, y: divY))
                             cg.addLine(to: CGPoint(x: margin + contentWidth, y: divY))
                             cg.strokePath()
@@ -2445,11 +2458,11 @@ public enum PDFAndExportManager {
         let titleAttr = NSAttributedString(
             string: (document.title.isEmpty ? "Untitled Note" : document.title) + "\n\n",
             attributes: [
-                .font: UIFont.systemFont(ofSize: 24, weight: .bold),
+                .font: DocsPageLayout.font(document.textPageStyle?.face ?? .system, size: 24, bold: true),
                 .foregroundColor: UIColor.black
             ]
         )
-        out.append(titleAttr)
+        if document.textPageStyle?.showTitle != false { out.append(titleAttr) }
 
         let body = document.richBodyRTFData.flatMap { data in
             try? NSMutableAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
@@ -2487,6 +2500,7 @@ public enum PDFAndExportManager {
     /// Exports a pure rich-text document (`CanvasLayoutMode.textDocument`) as GitHub-flavored Markdown (`.md`).
     public static func exportTextDocumentMarkdown(document: VeritasDocument) -> Data? {
         var md = "# \(document.title.isEmpty ? "Untitled Note" : document.title)\n\n"
+        if document.textPageStyle?.showTitle == false { md = "" }
         md += richBodyMarkdown(document)
         if !document.tables.isEmpty {
             md += "\n\n"

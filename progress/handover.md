@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8B over 4ae86d564bc9973acfb3b0aa0f05f17afce1e7b2 | DS-01 through DS-08
+
+Implementation. Seven portable checks passed on clean Windows baseline with 396 cases. Apply the [8A parity plan](docs-8a.md#implementation-boundary-and-verification-plan) for the shell and page style only. Preserve the existing TextKit mount, rich text, saved layouts, global zoom, view modes, recording, pane-local commands, selected objects, shared tables and document history. Retain original controls through a presentation switch. Protect composition, first-keystroke history, stale callbacks and abandoned redo. The previous 7E keyboard compilation failure was corrected. No previous 8B fix. Cover restore, legacy decoding, exports and compact UI are risks. Check KA-01–07, WD-01–10, BL-01–12, ST-01–07, IT-01–06, UN, BK, TB, CL, EL, FL, AR, NV and PF including PF-13. Roll back chrome via the toolbar switch, or retain a full backup before reverting this milestone. Stop before 8C.
+
+Implemented the [Docs shell and page settings](craft-text-tables-review.md#phase-8b-docs-shell-and-page-style) with a contextual bottom bar, Aa, a keyboard guide per pane, optional page metadata, bounded photo cover, PDF header and asset reference handling. [Regression procedures](../Regression/README.md#phase-8b-docs-shell-and-page-style) include eight new cases. Classic toolbars uses the same editor and shared menu commands. The previous 396-case review remains historical. Stop before 8C.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | PF-13, DS-01 through DS-08 | \`& D:/Softwares/Python/python.exe -B Regression/check.py\`, repeat with \`--ci\`, \`git diff --cached --check\`, tree-sitter-swift 0.7.4 and local Markdown path validation | Passed | Seven portable checks, 404 registered cases. All eleven changed Swift files parsed. |
+| Windows local Apple and Swift suites | DS-04, DS-05, DS-06, DS-07, IT-01, KA-01 | \`Get-Command swift,swiftc,xcodebuild,xcodegen\` | Unverified | No Swift, Xcode, XcodeGen or WSL. Verify the authorized push with CircleCI on macOS. |
+| Device | DS-01 through DS-08 and related groups | Follow the linked iPad procedure | Unverified | No iPad or LiveContainer on host. Verify composition, accessibility, layout and real backup providers. Keep original notes before any downgrade. |
+
 ### codex/craft-tables Phase 8A design review over e137b6600b0161759c839f85ea6590e49a1b782b | PF-13, TB-07, TB-17, BL-07, KA-01
 
 Review the [Docs specification](docs-8a.md), [27 linked screens](docs-8a.html) and [optional extension research](docs-8a-research.md). No editor, build, data, asset or catalogue behavior changed. Scope is Text Notes only. No 8B implementation. The baseline remains the Phase 7E build below. The earlier restriction on changing appearance is superseded for this design review. Consult the specification for parity, input precedence, rollback and dependencies before implementing.

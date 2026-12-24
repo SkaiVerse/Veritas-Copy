@@ -2514,6 +2514,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     public var pins: [VeritasPinObject]
     public var richBodyRTFData: Data?
     public var richBodyPlainText: String
+    public var textPageStyle: TextPageStyle? = nil
     /// Paragraph identities in live TextKit order. RTF remains authoritative.
     public var textBlocks: [TextBlock]? = nil
     public var isContentTemplate: Bool? = nil
@@ -2620,6 +2621,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         case defaultFontFamily, defaultFontSize, handwritingLanguage
         case isHighlighterBehindText, narrowMargins
         case pages, strokes, shapes, tapes, textBoxes, images, stickers, mediaEmbeds, audioTracks
+        case textPageStyle
         case tables, mindMaps, pins, richBodyRTFData, richBodyPlainText, textBlocks, isContentTemplate, dailyDate
         case storedCollectionReferences = "collectionReferences"
         case coverSpec, inkZOrder, lastViewportX, lastViewportY, lastViewportZoom
@@ -2660,6 +2662,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         richBodyPlainText = try c.decodeIfPresent(String.self, forKey: .richBodyPlainText) ?? ""
         dailyDate = try? c.decode(TextNoteDay.self, forKey: .dailyDate)
         isContentTemplate = try c.decodeIfPresent(Bool.self, forKey: .isContentTemplate)
+        textPageStyle = try c.decodeIfPresent(TextPageStyle.self, forKey: .textPageStyle)
         if let saved = try? c.decode([TextBlock].self, forKey: .textBlocks), TextBlockIndex.valid(saved) {
             textBlocks = saved
         }
