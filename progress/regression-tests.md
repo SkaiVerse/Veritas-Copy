@@ -527,7 +527,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 
 ## Incident history
 
-KA-01, KA-02 — [Job 250](https://app.circleci.com/workflow/298613ed-c657-4e32-933d-121d10d232f8/job/f71573c2-6635-4740-830d-34edd8af8b80) on 14019c8 passed package and focused suites. Hosted tests did not run because UIKeyCommand.action is optional. TextKeyboardHistoryTests lines 18, 27 and 41 now require a selector with XCTUnwrap before dispatch. Retain the receiving-pane, stale command, slash and Escape assertions.
+KA-01, KA-02 — [Job 250](https://app.circleci.com/workflow/298613ed-c657-4e32-933d-121d10d232f8/job/f71573c2-6635-4740-830d-34edd8af8b80) on 14019c8 passed package and focused suites. Hosted tests did not run because UIKeyCommand.action is optional. TextKeyboardHistoryTests lines 18, 27 and 41 now require a selector with XCTUnwrap before dispatch. The [cumulative 7E build](handover.md) passed all four keyboard and history tests with the original assertions. Check real keyboards and assistive input on iPad.
 
 AC-06 — Job 243 on 5f3257b passed the package and focused suites. The hosted simulator build stopped before tests because Swift could not type-check the TextDocumentEditorView sheet chain at line 698. Split stage, table hosts, content sheets, export sheets and lifecycle into smaller view expressions while retaining all presentations and their existing state.
 

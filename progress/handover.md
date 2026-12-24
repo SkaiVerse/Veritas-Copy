@@ -2,6 +2,24 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7E verification | IT-01 through IT-06, KA-01 through KA-07, ST-01 through ST-07
+
+All planned 7E implementation is complete through `e0635a89662da1735c7eca0e709f8fcbc6d31182`. Stop at 7E. This entry records verification only. The [regression review](../Regression/README.md#regression-review-for-phase-7e) covers every [catalogue group](regression-tests.md) and separates automated evidence from physical acceptance. See the [feature guide](craft-text-tables-review.md) for the shortcuts and task date filter.
+
+Each implementation commit was published immediately with `git push origin HEAD:refs/heads/codex/craft-tables`. After every push `git rev-parse HEAD` matched `git ls-remote origin refs/heads/codex/craft-tables` exactly.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | PF-13, IT-01, KA-01, ST-07 | `& D:/Softwares/Python/python.exe Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, `git diff --check 77fd4af HEAD` and local documentation path validation | Passed | Seven portable tests. 396 cases registered, including 20 new cases. Swift, Apple and symlink limitations below. |
+| [249](https://app.circleci.com/workflow/e2d90bc1-86a3-4d95-82f0-3ba8c581bfe3/job/f691dc40-d725-4311-9072-83fc0cb83b61) on `18a9518de7b8b1243939b0c6d32450bbeb96e439` | IT-01 through IT-06 | macOS Xcode 26.6.0, commands below | Passed | 227 package and 127 focused tests per configuration, 77 simulator tests and unsigned IPA upload. |
+| [250](https://app.circleci.com/workflow/298613ed-c657-4e32-933d-121d10d232f8/job/f71573c2-6635-4740-830d-34edd8af8b80) on `14019c84e4185b588aa750623379c526e548ab1a` | KA-01 through KA-07 | Same commands through simulator compilation | Failed | Package and focused suites passed. Optional keyboard selectors blocked hosted test compilation. Fixed in 7E.4 without removing any assertions. |
+| [251](https://app.circleci.com/workflow/dae6a6be-e4f0-40c3-8e9c-add2f8ac7764/job/245c08a3-f16e-4df5-93e4-f6e44968e924) on `e0635a89662da1735c7eca0e709f8fcbc6d31182` | Cumulative 7E including IX-01 through IX-07, IT-01 through IT-06, KA-01 through KA-07 and ST-01 through ST-07 | Same commands through Release upload | Passed | 229 package and 129 focused tests per configuration, 84 hosted tests, zero failures. Confirmed four keyboard and history cases, three native backup formats, scoped exports, dense tasks, anchors, undo and attributed text. Release build, packaging and artifact upload succeeded. |
+| Physical iPad and LiveContainer | All relevant device rows including ST-06 | Use a disposable library with both panes, both orientations, VoiceOver, Pencil, hardware keyboard, Files providers and Instruments | Unverified | Owner plans whole-app testing. Check mixed history, notification delivery, real provider restore, print layout, input responsiveness and peak memory. No release sign-off. |
+
+CI ran `python3 Regression/check.py --ci`, `swift test --package-path Packages/VeritasKit`, `python3 Regression/table_tests.py -c debug` and both Swift suites with `-c release -Xswiftc -enable-testing`. The suites overlap. Then `xcodegen generate`, `python3 Regression/simulator.py` and the [Release commands](../.circleci/config.yml) ran on successful jobs.
+
+Back up the complete library. If rollback is necessary revert the 7E.2 through 7E.4 work in reverse order to `77fd4af2820e28f919a0a0e1ffff6efd21e1b60a`. Keep the 6E.2 WIP checkpoint independent. Existing device and supplemental Linux findings stay open.
+
 ### codex/craft-tables Phase 7E.4 over 14019c84e4185b588aa750623379c526e548ab1a | ST-01 through ST-07
 
 Review the entire catalogue. Current hot paths repeatedly scan snapshots, build strings for every task candidate, look up every anchor against all objects and insert source in the middle of long attributed strings. Preserve text formatting, chronological history, anchors, task identity, cancellation and search coverage. Include WD-01 through WD-10, IX-01 through IX-07, IT-01 through IT-06 and KA-01 through KA-07. Preserve the TK-01 composed character guard, AC-06 smaller SwiftUI expressions, block identity, independent board ownership and stale edit checks. No editor or storage replacement. Check NV-12, UN-01 through UN-12, EL-01 through EL-12, BK-01 through BK-12, PF-04 through PF-07, PF-09, PF-13, PF-16, TB-01 through TB-21, CL-62 through CL-95, BL-01 through BL-12, TK-01 through TK-18 and AC-01 through AC-12. Existing device and supplemental Linux issues remain open. Back up the whole library first. If needed revert this phase in reverse order to 14019c84e4185b588aa750623379c526e548ab1a and keep the backup. Older writers may discard optional metadata.

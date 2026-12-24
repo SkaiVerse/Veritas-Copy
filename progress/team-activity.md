@@ -1,12 +1,12 @@
 # Veritas team activity
 
-Phase 7E.4 Performance and regression review — Work on codex/craft-tables. ST-01 through ST-07 cover this milestone. Verify all cumulative CI jobs. Stop after 7E and retain open hardware checks.
+Phase 7E.4 Performance and regression review — Work on codex/craft-tables. ST-01 through ST-07 cover this milestone. Implementation through e0635a8 passed the [cumulative job](handover.md). Stop after 7E. Keep device acceptance open.
 
-Phase 7E.3 Keyboard, accessibility and pane history — Work on codex/craft-tables. KA-01 through KA-07 cover this milestone. Continue 7E.4 with performance, stress and full regression review.
+Phase 7E.3 Keyboard, accessibility and pane history — Work on codex/craft-tables. KA-01 through KA-07 cover this milestone. Selector compilation in the keyboard tests was corrected in 7E.4.
 
-Phase 7E.2 Tasks, restore and export — Work on codex/craft-tables. IT-01 through IT-06 cover this milestone. Continue 7E.3 with accessibility, keyboard navigation and split undo, then 7E.4 with performance, stress and regression review.
+Phase 7E.2 Tasks, restore and export — Work on codex/craft-tables. IT-01 through IT-06 cover this milestone. Job 249 passed, including all three backup routes.
 
-Phase 7E.1 Text Note discovery — Work on codex/craft-tables. IX-01 through IX-07 cover this milestone. [CircleCI 247](handover.md) passed on 2d67c65. Continue 7E with task workflows, backup, restore, exports and legacy coverage, then accessibility, keyboard, performance, split history, stress and full regression review.
+Phase 7E.1 Text Note discovery — Work on codex/craft-tables. IX-01 through IX-07 cover this milestone. [CircleCI 247](handover.md) passed on 2d67c65. Follow-up work is recorded above.
 
 Phase 7D Writing and Daily Notes — Work on codex/craft-tables. WD-01 through WD-10 cover this milestone. Verified 04bd0e2 in [CircleCI 246](handover.md) before beginning 7E.1. Hardware checks remain open.
 
