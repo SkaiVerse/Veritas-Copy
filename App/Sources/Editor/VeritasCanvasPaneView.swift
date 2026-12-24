@@ -779,6 +779,8 @@ struct VeritasCanvasPaneView: View {
                             ocrIndexer.syncTypedContentImmediately(document: document)
                         }
                     )
+                    .modifier(TableCollectionHost(document: $document, store: store, palette: palette,
+                                                  prepare: focusPane, replace: replaceWithCollection))
                 }
 
                 IsolatedEditorNode {
@@ -7314,6 +7316,18 @@ struct VeritasCanvasPaneView: View {
         focusPane()
         let placement = CollectionPlacement.at(point ?? tableInsertionCenter, in: document)
         collectionRequest = .init(noteID: document.id, anchor: placement.anchor, action: action)
+    }
+
+    private func replaceWithCollection(_ source: TableCollectionSource, item: VeritasCollection) throws {
+        let updated = try source.replacingTable(in: document, with: item)
+        focusPane()
+        pushUndoSnapshot()
+        document = updated
+        selectedTableID = nil
+        editingTableCell = nil
+        lassoSelectedTableIDs.removeAll { $0 == source.table.id }
+        onSaveDocument(document)
+        ocrIndexer.syncTypedContentImmediately(document: document)
     }
 
     private func commitCollection(_ change: CollectionPlacementChange) throws {

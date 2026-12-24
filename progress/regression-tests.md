@@ -381,6 +381,12 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-69 | Delete a view, trash, damage, restore and replace the underlying target. | Distinct broken states. Reload, choose another view, relink and remove remain available without silent retargeting. |
 | CL-70 | Duplicate, delete and restore notes sharing a Collection. Share a note and inspect payloads. | Fresh placement IDs retain geometry and targets. Notes and their exports contain no private record payloads. |
 | CL-71 | Check viewport culling, repeated links, rapid writes, low zoom, VoiceOver, keyboard, dark mode and large text. | Bounded previews, no per-cell file reads, management controls reachable without dragging. Stale async work discarded. |
+| CL-72 | Convert a whole ordinary table from a cell or range in each editor. Toggle headers, including blank, duplicate and missing labels. | One field per column in order. Unique editable labels, consistent preview, stable data row order and blanks retained. |
+| CL-73 | Preview mixed values, leading zeros, long identifiers, leap days, checkboxes, URLs and numeric formats. Override types and names. Map single and multiple choices, repeated labels, empty options and separators. | Conservative suggestions, stable choice IDs and membership order. Invalid edits identify their column or cell. No lossy fallback or accidental formula activation. |
+| CL-74 | Convert local, erroneous and imported formulas, unsupported cached results and literal equals text. | Snapshot values stay inert. Preserve the original formula table, cache and spreadsheet metadata. Report errors visibly. |
+| CL-75 | Keep or replace the original, cancel, undo and redo. Check placement identity, text anchor, reordered pages and distant canvas locations. | Keeping leaves note history untouched. Replacement requires confirmation and one note undo. The new Collection survives undo. |
+| CL-76 | Lock, group, edit, move or remove the source, switch notes or panes, or interrupt storage during conversion. | Stale input cannot overwrite a note. Failed creation leaves the original untouched. Completed library data remains reachable. |
+| CL-77 | Reopen, duplicate, trash, recover and share converted data. Check large and sparse tables, both panes, keyboard, dark mode and VoiceOver. | Independent IDs, existing backup and privacy rules, bounded samples, responsive interaction and accessible recovery. |
 
 ## Incident history
 

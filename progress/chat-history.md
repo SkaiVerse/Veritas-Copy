@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner supplied the original plan and authorized all five 6F milestones on codex/craft-tables. Complete checks and records, push each commit and verify the exact remote SHA. Stop before Phase 7. Full physical app testing remains deferred.
+
 The user asked to finish Phase 6E.2 from the PC checkpoint and confirmed publication to codex/craft-tables while preserving codex/craft-tables-6e2-wip unchanged. Push each completed commit immediately, verify the full remote SHA and stop before 6F.
 
 The user approved Phase 6E with regression and documentation updates, immediate push after each commit, exact SHAs and verification gaps. Stop before 6F.

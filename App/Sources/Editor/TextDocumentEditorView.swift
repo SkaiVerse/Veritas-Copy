@@ -642,6 +642,11 @@ public struct TextDocumentEditorView: View {
             editingTableCell = nil
             modifyTable(id: id) { $0.updateCell(updated) }
         })
+        .modifier(TableCollectionHost(document: $document, store: store, palette: palette,
+                                      readOnly: docViewMode.isReadOnly, prepare: {
+            textFlushBox.flush?()
+            textFlushBox.endEditGroup?()
+        }, replace: replaceWithCollection))
         .sheet(item: $collectionRequest) { request in
             CollectionPlacementSheet(request: request, note: $document, store: store,
                                      palette: palette, commit: commitCollection)
@@ -1118,6 +1123,20 @@ public struct TextDocumentEditorView: View {
         }
         collectionRequest = .init(noteID: document.id, anchor: .text(activeCaretLocation), action: route)
         textFlushBox.endEditGroup?()
+    }
+
+    private func replaceWithCollection(_ source: TableCollectionSource, item: VeritasCollection) throws {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { throw CollectionPlacementError.stale }
+        textFlushBox.flush?()
+        let updated = try source.replacingTable(in: document, with: item)
+        pushDocUndo()
+        document = updated
+        selectedTableID = nil
+        editingTableCell = nil
+        selectedTableRange = nil
+        isMultiSelectCellMode = false
+        onSaveDocument(document)
+        ocrIndexer.syncTypedContentImmediately(document: document)
     }
 
     private func commitCollection(_ change: CollectionPlacementChange) throws {

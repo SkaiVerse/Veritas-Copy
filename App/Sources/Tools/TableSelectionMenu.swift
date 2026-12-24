@@ -8,6 +8,7 @@ struct TableSelectionMenu: View {
     let range: VeritasTableCellRange
     let startFormula: (VeritasTableCell) -> Void
     let commit: (VeritasTableObject) -> Void
+    @Environment(\.convertTable) private var convertTable
     @State private var appearanceGrid: VeritasTableObject?
     @State private var formattingGrid: VeritasTableObject?
     @State private var summary: TableSelectionSummary?
@@ -55,6 +56,11 @@ struct TableSelectionMenu: View {
                 }
             }
             if !table.isLocked && range.cellCount > 0 {
+                if let convertTable {
+                    Button { convertTable(table) } label: {
+                        Label("Convert Table to Collection…", systemImage: "rectangle.stack.badge.plus")
+                    }
+                }
                 Button {
                     formattingGrid = table
                 } label: {

@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 6F.1 table conversion over 894f11d | CL-72 through CL-77
+
+Clean local and origin 894f11d755fca252f75fad1d2477164a569c3ab8. Baseline 293 cases, 7 portable tests. The 6E.2 code passed CircleCI at 56ba06d. The documentation-only follow-up reported an error without a description. Its logs require a new CircleCI session. Existing tables and Collections are independent. The Craft review proposes previewing field types and keeping source formulas. No existing conversion route. Preserve ordinary calculation and XLSX behavior, ID-only note placements, independent undo, revision checks, offline backups and single-note privacy. Dependencies TB-01 through TB-21, CL-01 through CL-71, UN-01 through UN-12, BK-01 through BK-12, EL-08, EL-10, EL-11, NV-09, NV-12, PF-04 through PF-07, PF-09, PF-10, PF-13, PF-17 and PF-23. Preserve earlier Files, table transform, page and Linux verification gaps. Keep full backups and revert only 6F for rollback. User defers physical iPad testing until all phases are complete. Finish the draft with explicit choice mapping and conservative header suggestions. Keep existing controls, previews and stale guards. Follow with search, export, backup verification and stabilization. Stop before Phase 7.
+
+Use Convert Table to Collection from a selected cell or range in either editor. TableCollectionSheet previews the whole grid using TableCollectionConversion. A stored header wins. Otherwise distinct text labels above typed data suggest a header. Override it before mapping fields. Rename columns and choose text, number, date, checkbox, URL, single choice or multiple choice. Commas split multiple choices. Labels ignore surrounding spaces and case, keeping the first spelling. Empty cells stay blank. Keeping the original is the default. Formulas copy as inert results and errors as text, excluding unsupported caches. Formulas, grouped or connected tables and floating Text Note tables cannot be replaced. Confirmed replacement removes styling and rotation, creates an ID-only placement and uses one note undo. The independent Collection survives undo or a stale replacement.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, CL-72 through CL-77 | \`& D:/Softwares/Python/python.exe Regression/check.py\`, \`git diff --cached --check\` | Passed | Seven portable tests, 299 registered cases (inventory). Reviewed scope, Swift syntax with tree-sitter-swift 0.7.4 and local document paths. |
+| Model, app and hosted checks | CL-72 through CL-77, earlier dependencies | \`& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug\` and \`swift test --package-path Packages/VeritasKit -c debug\`, both again with \`-c release\`, then \`& D:/Softwares/Python/python.exe Regression/check.py --full\` | Unverified | WinError 1314 on focused symlinks. No local Swift, Xcode or simulator. Check CircleCI for this SHA. |
+| Physical iPad | CL-72 through CL-77 | [Device procedures](../Regression/README.md) | Unverified | Deferred by owner. Try mixed and sparse grids, invalid options, XLSX caches, cancellation and storage failure in every layout and both panes. Verify undo and reopen, VoiceOver and keyboard controls. |
+
+Next — Implement Collection search.
+
 ### codex/craft-tables Phase 6E.2 note placements over 953c4fc | CL-62 through CL-71
 
 User confirmed publishing to codex/craft-tables and preserving the WIP branch. Both working trees were clean when checked. `git ls-remote origin refs/heads/codex/craft-tables refs/heads/codex/craft-tables-6e2-wip` matched 953c4fc43bd68fe1dfc0ad1a1f461aec60dc79a2 and 690420e8fb95bfaf80c137e0afc66d424ecaa7aa respectively. Restored only the 16 changed paths from the checkpoint onto its parent. `git diff --cached --exit-code 690420e --stat` was empty before continuing. No second patch application or merge. The checkpoint's 93/93 focused and 189/191 adapted Linux results below predate these changes.

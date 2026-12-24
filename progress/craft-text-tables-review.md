@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 6F.1 Table conversion
+
+Use Convert Table to Collection from a selected cell or range in either editor. TableCollectionSheet previews the whole grid using TableCollectionConversion. A stored header wins. Otherwise distinct text labels above typed data suggest a header. Override it before mapping fields. Rename columns and choose text, number, date, checkbox, URL, single choice or multiple choice. Commas split multiple choices. Labels ignore surrounding spaces and case, keeping the first spelling. Empty cells stay blank.
+
+Keeping the original is the default. Formulas copy as inert results and errors as text, excluding unsupported caches. Formulas, grouped or connected tables and floating Text Note tables cannot be replaced. Confirmed replacement removes styling and rotation, creates an ID-only placement and uses one note undo. The independent Collection survives undo or a stale replacement.
+
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
 ## Phase 6E.2 Collections in notes

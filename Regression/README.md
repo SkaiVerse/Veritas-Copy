@@ -89,6 +89,10 @@ Run [CL-62 through CL-71](../progress/regression-tests.md#cl-library-collections
 4. Change only one instance, cancel the chooser, remove, undo and redo. Switch notes during presentation. Delete a referenced view, trash a Collection, damage a disposable copy, restore and retry. Duplicate and delete notes. Inspect editable archives, static exports and full backup restores for privacy, ID retention and recovery.
 5. Profile the dense fixture with repeated targets, several views and rapid writes. Check cancelled work, visible keys, reads per Collection, memory and frame times. Exercise VoiceOver, large text, dark mode, keyboard shortcuts, split focus, backgrounding, both build configurations and the earlier ink, navigation and backup procedures.
 
+### Phase 6F.1 Table conversion
+
+Run CL-72 through CL-77 with earlier Collection and table checks. Exercise TableCollectionConversionTests and both editor routes. Try mixed and sparse grids, invalid options, XLSX caches, cancellation and storage failure in every layout and both panes. Verify undo and reopen, VoiceOver and keyboard controls.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.
