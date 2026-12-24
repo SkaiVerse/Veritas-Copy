@@ -330,6 +330,24 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-18 | Add, edit and delete records, including empty, zero, false, date, URL and multiple choices. Try malformed input and cancellation. | Validation preserves the draft. Explicit saves round-trip, literal equals text stays inert and existing links survive. |
 | CL-19 | Alternate record and schema edits, undo and redo, branch history, change the file behind a draft and attempt save. | Ordered independent history, bounded storage, stale writes rejected and recoverable. Note undo unaffected. |
 | CL-20 | Navigate a large Table with VoiceOver, hardware keyboard, Dynamic Type, dark mode, narrow panes and rotation. | Readable field labels, rows and values. All actions available without dragging. Stable identity and responsive scrolling. |
+| CL-21 | Decode unconfigured schema 1, save default and configured views, try future and malformed payloads. | No eager upgrade. Default shows all in stored order. Preserve IDs. Reject unrecognized or invalid data before replacement. |
+| CL-22 | Create, switch, rename and duplicate Table views, cancel drafts and reopen. | Independent settings, shared rows, fresh copy ID, no history on switch or cancel. |
+| CL-23 | Delete selected and referenced views, try deleting the last, undo and resolve links. | Confirm, retain a usable view, show missing target without retargeting notes, undo reconnects. |
+| CL-24 | Alternate two configurations, edit the same record and relaunch. | Last library selection and distinct settings survive. Changes appear in both as applicable. |
+| CL-25 | Match text and URLs with case variation, equality, negation, substring and prefix/suffix. | Literal matching, no network, no formula inference and explicit blank handling. |
+| CL-26 | Compare negative and fractional numbers, inclusive ranges, leap days and checkboxes. | Raw typed comparisons, stable calendar dates, zero and false remain present. |
+| CL-27 | Filter by one, any, all and excluded choices, then rename options. | Membership follows IDs independently of selection order. |
+| CL-28 | Switch All/Any, clear criteria, test missing keys, empty text and empty selections. | No conditions shows all. Blank is distinct from empty text and negative comparisons exclude blanks. |
+| CL-29 | Reprioritize mixed sorts, change direction, introduce ties and clear. | Typed keys, blanks last either way, ties follow source order, stored records unchanged. |
+| CL-30 | Group by each supported kind, reverse group order, collapse and expand all. | Typed headings, counts and unassigned section. Collapse changes no revision. |
+| CL-31 | Group by multiple choices, edit one membership and undo. | One row per membership, one underlying record, unique overall count and accurate group counts. |
+| CL-32 | Hide and move fields in separate views, add fields, try hiding the last, reset. | Visible order follows view, new fields appear, record editor retains hidden data. |
+| CL-33 | Rename and delete dependent fields and options, cancel, confirm and undo. | Explain affected views, protect used options, no dangling rules, exact undo. |
+| CL-34 | Duplicate a configured Collection and change both copies. | New owned IDs in every rule and presentation, matching evaluation, unrelated relations preserved. |
+| CL-35 | Mix view and data edits with undo, redo, branching, limits, second writer and restore. | One bounded inverse per commit, stale changes rejected, note history unchanged. |
+| CL-36 | Restore configured active and trashed views via folder, ZIP and legacy backups under each conflict policy. Interrupt publication and share one note. | Settings and identities survive, prior payload protected, single note includes references only. |
+| CL-37 | Use keyboard and VoiceOver through view controls, groups and rows, rotate at large text size and change theme. | Operable without drag, reachable controls, clear counts, labels, focus and filtered-out feedback. |
+| CL-38 | Profile 5k, 10k and 50k rows, rapidly change views, cancel and reload. | No stale results or per-cell reads, stable IDs and bounded cached results. Record time, memory and device scrolling evidence separately. |
 
 ## Incident history
 

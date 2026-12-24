@@ -62,7 +62,7 @@ public enum CollectionValue: Codable, Hashable, Sendable {
     case multipleChoice([UUID])
     case relation([CollectionRelation])
 
-    fileprivate func matches(_ kind: CollectionField.Kind, choices: Set<UUID>) -> Bool {
+    func matches(_ kind: CollectionField.Kind, choices: Set<UUID>) -> Bool {
         switch (kind, self) {
         case (.text, .text), (.checkbox, .checkbox):
             return true
@@ -139,10 +139,19 @@ public struct CollectionSavedView: Identifiable, Codable, Hashable, Sendable {
     public var name: String
     public var layout: Layout
 
-    public init(id: UUID = UUID(), name: String = "Table", layout: Layout = .table) {
+    // Omit default settings so an untouched schema 1 file stays compatible.
+    private var settings: CollectionViewConfiguration?
+    public var configuration: CollectionViewConfiguration {
+        get { settings ?? .init() }
+        set { settings = newValue == .init() ? nil : newValue }
+    }
+
+    public init(id: UUID = UUID(), name: String = "Table", layout: Layout = .table,
+                configuration: CollectionViewConfiguration = .init()) {
         self.id = id
         self.name = name
         self.layout = layout
+        self.configuration = configuration
     }
 }
 
@@ -156,8 +165,8 @@ public enum CollectionValidationError: Error, Equatable, Sendable {
 }
 
 public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 1
-    public let schemaVersion: Int
+    public static let currentSchemaVersion = 2
+    public private(set) var schemaVersion: Int
     public let id: UUID
     public internal(set) var revision: UUID
     public let createdAt: Date
@@ -166,11 +175,17 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
     public var name: String
     public var fields: [CollectionField]
     public var records: [CollectionRecord]
-    public var views: [CollectionSavedView]
+    public var views: [CollectionSavedView] {
+        didSet { schemaVersion = Self.version(for: views) }
+    }
+
+    private static func version(for views: [CollectionSavedView]) -> Int {
+        views.contains { $0.configuration != .init() } ? currentSchemaVersion : 1
+    }
 
     public init(id: UUID = UUID(), name: String, fields: [CollectionField] = [],
                 records: [CollectionRecord] = [], views: [CollectionSavedView] = [CollectionSavedView()]) {
-        schemaVersion = Self.currentSchemaVersion
+        schemaVersion = Self.version(for: views)
         self.id = id
         revision = UUID()
         createdAt = Date()
@@ -184,7 +199,7 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
-        guard schemaVersion == Self.currentSchemaVersion else {
+        guard schemaVersion == 1 || schemaVersion == Self.currentSchemaVersion else {
             throw CollectionValidationError.unsupportedSchema(schemaVersion)
         }
         id = try c.decode(UUID.self, forKey: .id)
@@ -200,6 +215,7 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
     }
 
     public func validate() throws {
+        guard schemaVersion == Self.version(for: views) else { throw CollectionValidationError.invalidMetadata }
         guard !views.isEmpty else { throw CollectionValidationError.missingView }
         guard createdAt <= modifiedAt, deletedAt.map({ $0 >= createdAt && $0 <= modifiedAt }) ?? true else {
             throw CollectionValidationError.invalidMetadata
@@ -218,6 +234,7 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
             for choice in field.choices { try register(choice.id) }
             schema[field.id] = (field.kind, Set(field.choices.map(\.id)))
         }
+        for view in views { try view.configuration.validate(fields: fields) }
         for record in records {
             try register(record.id)
             for (key, value) in record.values {
@@ -240,7 +257,9 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
             return new
         }
         let ownedRecords = Set(records.map(\.id))
-        copy.views = views.map { CollectionSavedView(name: $0.name, layout: $0.layout) }
+        copy.views = views.map {
+            CollectionSavedView(name: $0.name, layout: $0.layout, configuration: $0.configuration.remapped(freshID))
+        }
         copy.fields = fields.map { field in
             CollectionField(id: freshID(field.id), name: field.name, kind: field.kind,
                             choices: field.choices.map { CollectionChoice(id: freshID($0.id), name: $0.name) })

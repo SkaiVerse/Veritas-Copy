@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6C on codex/craft-tables over 80dfac4. Approved two local milestones and a push to this branch only. Coordinate DocumentModel, Collection UI and regression changes. Stop before 6D.
+
 Phase 6B on codex/craft-tables starts from local 3632133, with origin still at d9c537f before publication. The user approved library creation, typed record and field editing and the shared Table view, with backup and restore first. Coordinate changes to DocumentModel, the Files manager, Settings, Library and regression fixtures. The user authorized pushing both local milestones on this branch after coding. Leave Phase 6C untouched. See the [handover](handover.md) before Apple and iPad verification.
 
 Phase 6A on codex/craft-tables over d9c537f. Local only. Scope includes DocumentModel, three note copy/import call sites, the portable Swift harness, package tests and documentation. Coordinate future backup work with FilesFolderBackupManager before enabling Collection creation. No permissions to push or start Phase 6B. Apple and iPad checks remain open. See the [handover](handover.md).

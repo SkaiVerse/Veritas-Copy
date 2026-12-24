@@ -2,6 +2,15 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Phase 6C.1 view model
+
+The [Craft labels](#collections-are-a-different-feature) support the broad feature set. The rules here are Veritas decisions.
+
+- Keep configurations on each saved Table. Unconfigured files retain schema 1 and have no settings key. Nondefault configurations require schema 2. A configuration stores All or Any, typed filter operands, ordered field/direction pairs, an optional grouping pair and ordered and hidden field IDs. No record payloads enter a view or note. Folder and legacy backup containers keep their existing versions.
+- Match text and URL strings in lowercase. Blank means a missing key. Empty text, zero and unchecked remain values. Negative comparisons require a present value. An empty list of rules accepts every record in either mode. Compare Gregorian days, raw finite numbers and checkbox values directly. Single and multiple choices use IDs. Relation links support presence checks only.
+- Equal keys retain stored order. Missing keys sort last either way. Choice keys use the field’s option order, with multi-choice ranks sorted lexicographically. Groups use exact typed identities. Missing values and empty choice lists go to Unassigned. Multi-choice records participate once per selected choice. The total is unique. All newly added fields appear after explicitly ordered fields.
+- Removing a field prunes affected view rules and keeps one visible field when possible. Undo restores every setting. Removing a choice still used in a view is blocked. Copying a Collection remaps field and option IDs in configurations. View duplication within the Collection retains those targets.
+
 ## Veritas Phase 6B on codex/craft-tables
 
 Open **Collections** in the Library sidebar, choose **New Collection** and enter a name. The new Table starts with a text field named Title. Use the Collection menu to rename or reload. The library row menu duplicates a Collection or moves it to Trash. Restore from the Trash section to reconnect its original identities. There is no automatic purge.

@@ -11,7 +11,17 @@ final class CollectionBackupIntegrationTests: XCTestCase {
         let manager = FilesFolderBackupManager()
         let library = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("Source"))
         try library.saveManifest(.init())
-        let item = try await library.collections.create(VeritasCollection(name: "Private record set"))
+        // CL-36. Restore advanced settings through every native backup route.
+        let field = CollectionField(name: "Status", kind: .checkbox)
+        var config = CollectionViewConfiguration()
+        config.filters = [.init(field.id, .equals, .checkbox(false))]
+        config.sorts = [.init(field.id, ascending: false)]
+        config.grouping = .init(field.id)
+        config.presentation.order = [field.id]
+        let item = try await library.collections.create(VeritasCollection(
+            name: "Private record set", fields: [field],
+            views: [CollectionSavedView(), CollectionSavedView(name: "Open", configuration: config)]
+        ))
         let other = try await library.collections.create(VeritasCollection(name: "Trash"))
         let trash = try await library.collections.trash(id: other.id, revision: other.revision)
 

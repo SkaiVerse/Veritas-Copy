@@ -8,6 +8,9 @@ public enum CollectionEdit: Sendable {
     case addRecord(CollectionRecord)
     case changeRecord(CollectionRecord)
     case deleteRecord(UUID)
+    case addView(CollectionSavedView)
+    case changeView(CollectionSavedView)
+    case deleteView(UUID)
     case undo, redo
 }
 
@@ -109,6 +112,7 @@ public struct CollectionEditingSession: Sendable {
         item.name = snapshot.name
         item.fields = snapshot.fields
         item.records = snapshot.records
+        item.views = snapshot.views
         // The revision and timestamps belong to the latest committed file.
     }
 
@@ -127,6 +131,9 @@ public struct CollectionEditingSession: Sendable {
             let field = try Self.checked(draft)
             let removed = Set(original.choices.map(\.id)).subtracting(field.choices.map(\.id))
             if !removed.isEmpty {
+                guard !item.views.contains(where: { view in
+                    view.configuration.filters.contains { !removed.isDisjoint(with: $0.choiceIDs) }
+                }) else { throw CollectionViewError.choiceInUse }
                 for record in item.records {
                     switch record.values[draft.id] {
                     case .singleChoice(let id) where removed.contains(id): throw CollectionEditError.optionInUse
@@ -139,6 +146,9 @@ public struct CollectionEditingSession: Sendable {
         case .deleteField(let id):
             guard let index = item.fields.firstIndex(where: { $0.id == id }) else { throw CollectionEditError.missing }
             item.fields.remove(at: index)
+            var views = item.views
+            for i in views.indices { views[i].configuration.removeField(id, remaining: item.fields) }
+            item.views = views
             for row in item.records.indices { item.records[row].values.removeValue(forKey: id) }
         case .addRecord(let record):
             item.records.append(record)
@@ -150,9 +160,29 @@ public struct CollectionEditingSession: Sendable {
         case .deleteRecord(let id):
             guard let index = item.records.firstIndex(where: { $0.id == id }) else { throw CollectionEditError.missing }
             item.records.remove(at: index)
+        case .addView(var view):
+            view.name = try checkedViewName(view.name)
+            item.views.append(view)
+        case .changeView(var view):
+            guard let index = item.views.firstIndex(where: { $0.id == view.id }) else { throw CollectionEditError.missing }
+            if view.name != item.views[index].name {
+                view.name = try checkedViewName(view.name, except: view.id)
+            }
+            item.views[index] = view
+        case .deleteView(let id):
+            guard item.views.count > 1 else { throw CollectionViewError.lastView }
+            guard let index = item.views.firstIndex(where: { $0.id == id }) else { throw CollectionEditError.missing }
+            item.views.remove(at: index)
         case .undo, .redo:
             throw CollectionEditError.missing
         }
+    }
+
+    private func checkedViewName(_ name: String, except id: UUID? = nil) throws -> String {
+        let clean = try Self.clean(name)
+        guard !item.views.contains(where: { $0.id != id && $0.name.caseInsensitiveCompare(clean) == .orderedSame })
+        else { throw CollectionViewError.duplicateName }
+        return clean
     }
 
     private static func clean(_ name: String) throws -> String {

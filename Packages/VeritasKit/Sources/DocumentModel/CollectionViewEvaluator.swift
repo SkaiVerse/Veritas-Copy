@@ -1,0 +1,179 @@
+import Foundation
+
+/// Indices are meaningful only in the immutable revision supplied to evaluate.
+/// A multi-choice row can occur in several groups with the same record identity.
+public struct CollectionViewResult: Sendable {
+    public struct Row: Identifiable, Sendable {
+        public let id: UUID
+        public let index: Int
+    }
+
+    public struct Group: Identifiable, Sendable {
+        public let id: CollectionValue?
+        public let rows: [Row]
+    }
+
+    public let fields: [CollectionField]
+    public let groups: [Group]
+    public let count: Int
+}
+
+public enum CollectionViewEvaluator {
+    private typealias Row = CollectionViewResult.Row
+    private typealias Group = CollectionViewResult.Group
+
+    /// Evaluate a validated Collection snapshot. Do not load relations or change source order.
+    public static func evaluate(_ item: VeritasCollection, configuration: CollectionViewConfiguration) throws
+        -> CollectionViewResult {
+        try Task.checkCancellation()
+        try configuration.validate(fields: item.fields)
+        let fields = configuration.presentation.ordered(item.fields).filter {
+            !configuration.presentation.hidden.contains($0.id)
+        }
+        var ranks = [UUID: Int]()
+        for field in item.fields {
+            for (index, option) in field.choices.enumerated() { ranks[option.id] = index }
+        }
+        let predicates = configuration.filters.map(predicate)
+        var rows = [Row]()
+        for (index, record) in item.records.enumerated() {
+            if index.isMultiple(of: 256) { try Task.checkCancellation() }
+            let matches = predicates.isEmpty || (configuration.mode == .all
+                ? predicates.allSatisfy { $0(record) } : predicates.contains { $0(record) })
+            if matches { rows.append(Row(id: record.id, index: index)) }
+        }
+
+        // Precompute comparison keys only for the filtered records and requested sorts.
+        if !configuration.sorts.isEmpty {
+            let keys = try rows.map { row in
+                try Task.checkCancellation()
+                return configuration.sorts.map { sort in
+                    key(item.records[row.index].values[sort.fieldID], ranks: ranks)
+                }
+            }
+            let order = try rows.indices.sorted { a, b in
+                try Task.checkCancellation()
+                for (i, sort) in configuration.sorts.enumerated() {
+                    if let result = before(keys[a][i], keys[b][i], ascending: sort.ascending) { return result }
+                }
+                return rows[a].index < rows[b].index
+            }
+            rows = order.map { rows[$0] }
+        }
+
+        guard let grouping = configuration.grouping else {
+            return CollectionViewResult(fields: fields, groups: [Group(id: nil, rows: rows)], count: rows.count)
+        }
+        var buckets = [CollectionValue?: [Row]]()
+        var groups = [CollectionValue?]()
+        func append(_ row: Row, to value: CollectionValue?) {
+            if buckets[value] == nil { groups.append(value) }
+            buckets[value, default: []].append(row)
+        }
+        for row in rows {
+            try Task.checkCancellation()
+            let value = item.records[row.index].values[grouping.fieldID]
+            if case .multipleChoice(let choices) = value {
+                if choices.isEmpty { append(row, to: nil) }
+                for choice in choices { append(row, to: .singleChoice(choice)) }
+            } else {
+                append(row, to: value)
+            }
+        }
+        let keys = groups.map { key($0, ranks: ranks) }
+        let ordered = try groups.indices.sorted { a, b in
+            try Task.checkCancellation()
+            return before(keys[a], keys[b], ascending: grouping.ascending) ?? (a < b)
+        }
+        let sections = ordered.map { Group(id: groups[$0], rows: buckets[groups[$0]] ?? []) }
+        return CollectionViewResult(fields: fields, groups: sections, count: rows.count)
+    }
+
+    private static func predicate(_ rule: CollectionFilter) -> (CollectionRecord) -> Bool {
+        let selected = Set(rule.choiceIDs)
+        return { record in
+            let raw = record.values[rule.fieldID]
+            switch rule.operation {
+            case .isBlank: return raw == nil
+            case .isPresent: return raw != nil
+            default: break
+            }
+            // Even negative comparisons require a value. An empty string is a value.
+            guard let value = raw, let operand = rule.operand else { return false }
+            switch value {
+            case .text(let text), .url(let text):
+                guard case .text(let needle) = operand else { return false }
+                let source = text.lowercased(), part = needle.lowercased()
+                switch rule.operation {
+                case .equals: return source == part
+                case .differs: return source != part
+                case .contains: return source.contains(part)
+                case .excludes: return !source.contains(part)
+                case .startsWith: return source.hasPrefix(part)
+                case .endsWith: return source.hasSuffix(part)
+                default: return false
+                }
+            case .singleChoice(let id):
+                let found = selected.contains(id)
+                return rule.operation == .noneOf || rule.operation == .differs ? !found : found
+            case .multipleChoice(let ids):
+                switch rule.operation {
+                case .allOf: return selected.isSubset(of: ids)
+                case .noneOf: return selected.isDisjoint(with: ids)
+                default: return !selected.isDisjoint(with: ids)
+                }
+            case .date, .number, .checkbox:
+                let result = compare(value, operand)
+                switch rule.operation {
+                case .equals: return result == .orderedSame
+                case .differs: return result != .orderedSame
+                case .greater: return result == .orderedDescending
+                case .greaterOrEqual: return result != .orderedAscending
+                case .less: return result == .orderedAscending
+                case .lessOrEqual: return result != .orderedDescending
+                case .between:
+                    guard let upper = rule.upper else { return false }
+                    return result != .orderedAscending && compare(value, upper) != .orderedDescending
+                default: return false
+                }
+            case .relation: return false
+            }
+        }
+    }
+
+    private enum Key: Equatable {
+        case text(String), number(Double), choices([Int])
+    }
+
+    private static func key(_ value: CollectionValue?, ranks: [UUID: Int]) -> Key? {
+        switch value {
+        case .none, .relation: return nil
+        case .text(let string), .url(let string): return .text(string.lowercased())
+        case .number(let number): return .number(number)
+        case .date(let y, let m, let d): return .number(Double(y * 10000 + m * 100 + d))
+        case .checkbox(let checked): return .number(checked ? 1 : 0)
+        case .singleChoice(let id): return .choices([ranks[id] ?? 0])
+        case .multipleChoice(let ids): return .choices(ids.compactMap { ranks[$0] }.sorted())
+        }
+    }
+
+    /// nil means a tie. Blanks stay last in either direction.
+    private static func before(_ a: Key?, _ b: Key?, ascending: Bool) -> Bool? {
+        if a == b { return nil }
+        guard let a, let b else { return b == nil }
+        let less: Bool
+        switch (a, b) {
+        case let (.text(x), .text(y)): less = x < y
+        case let (.number(x), .number(y)): less = x < y
+        case let (.choices(x), .choices(y)): less = x.lexicographicallyPrecedes(y)
+        default: return nil
+        }
+        return ascending ? less : !less
+    }
+
+    // For validated scalar operands only. Calendar days never pass through a time zone.
+    static func compare(_ a: CollectionValue, _ b: CollectionValue) -> ComparisonResult {
+        guard let less = before(key(a, ranks: [:]), key(b, ranks: [:]), ascending: true) else { return .orderedSame }
+        return less ? .orderedAscending : .orderedDescending
+    }
+}

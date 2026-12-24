@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For CL-21 through CL-38 run [CollectionViewTests](../Packages/VeritasKit/Tests/VeritasKitTests/CollectionViewTests.swift) via the focused runner in both configurations. LibraryCollectionBackupTests adds configured folder recovery. CollectionBackupIntegrationTests uses a configured view for native folder, ZIP and legacy restore. Compare the complete [catalogue](../progress/regression-tests.md#cl-library-collections) on disposable libraries. For performance, generate 5,000, 10,000 and 50,000 rows with text, a numeric value and two of twelve choices. Time a text and number filter, descending numeric and ascending text sort and multi-choice grouping together. Measure peak memory and test rapid view switches separately from loading and saving.
+
 Begin with [AGENTS.md](../AGENTS.md), the [permanent cases](../progress/regression-tests.md) and [handover](../progress/handover.md). Record the base SHA, changed modules and affected case IDs before coding. Use a temporary library with synthetic content. Keep the device offline from production backups. Never restore into or export real user notes for testing.
 
 ## Level 1 — every code change

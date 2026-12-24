@@ -2,6 +2,32 @@ import XCTest
 import DocumentModel
 
 final class LibraryCollectionBackupTests: XCTestCase {
+    // CL-36
+    func testConfiguredFolderRestoresActiveAndTrashedViews() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = VeritasLibraryStore(rootDirectory: root)
+        let field = CollectionField(name: "Pages", kind: .number)
+        var config = CollectionViewConfiguration()
+        config.filters = [.init(field.id, .greater, .number(20))]
+        config.grouping = .init(field.id)
+        let view = CollectionSavedView(name: "Long", configuration: config)
+        let active = try await source.collections.create(.init(name: "Books", fields: [field], views: [view]))
+        let other = try await source.collections.duplicate(id: active.id, revision: active.revision, named: "Other")
+        let trash = try await source.collections.trash(id: other.id, revision: other.revision)
+        var files = [String: Data]()
+        let folder = try LibraryCollectionBackup.stage(from: source.collections) { files[$0] = $1 }
+        for policy in [BackupRestoreConflictPolicy.keepLocal, .keepNewer, .overwriteLocal] {
+            let target = VeritasLibraryStore(rootDirectory: root.appendingPathComponent(UUID().uuidString))
+            XCTAssertEqual(folder.restore(into: target.collections, policy: policy) { try XCTUnwrap(files[$0]) }.restored, 2)
+            for original in [active, trash] {
+                let restored = try await target.collections.load(id: original.id)
+                XCTAssertEqual(restored.views, original.views)
+                XCTAssertEqual(restored.deletedAt, original.deletedAt)
+            }
+        }
+    }
+
     // CL-11, CL-14, CL-15. Real folder payloads with an injectable Files transport.
     func testFolderSnapshotAndInterruptedPublish() async throws {
         let fm = FileManager.default
