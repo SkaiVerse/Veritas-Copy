@@ -24,6 +24,18 @@ final class TextBlockTests: XCTestCase {
         XCTAssertEqual(index.location(of: address.blockID), 4)
     }
 
+    func testWholeLineAndEqualLengthEdits() {
+        var index = TextBlockIndex("○ Item\nNext")
+        let blocks = index.blocks
+        index.replace(index.range(0), with: "☑ Item\n")
+        XCTAssertEqual(index.blocks, blocks)
+        index.replace(NSRange(location: 1, length: 1), with: "\n")
+        XCTAssertEqual(index.starts, [0, 2, 7])
+        XCTAssertEqual(index.blocks.last, blocks.last)
+        index.replace(NSRange(location: 1, length: 1), with: " ")
+        XCTAssertEqual(index.blocks, blocks)
+    }
+
     private func render(_ plan: TextBlockPlan, _ text: String) throws -> NSAttributedString {
         try plan.render(NSAttributedString(string: text)) { string, _ in NSAttributedString(string: string) }
     }

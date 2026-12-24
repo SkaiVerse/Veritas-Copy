@@ -1,0 +1,221 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+
+public struct TextBlockJump: Identifiable {
+    public let id = UUID()
+    let address: TextBlockAddress
+}
+
+/// One immutable presentation of the live TextKit content, scoped to the owning note.
+struct TextBlockSnapshot: Identifiable {
+    let id = UUID()
+    let noteID: UUID
+    let index: TextBlockIndex
+    let rich: NSAttributedString
+    let caret: Int
+    let titles: [String]
+    let levels: [Int?]
+
+    init(noteID: UUID, index: TextBlockIndex, rich: NSAttributedString, caret: Int) {
+        self.noteID = noteID
+        self.index = index
+        self.rich = NSAttributedString(attributedString: rich)
+        self.caret = index.index(at: caret)
+        let string = rich.string as NSString
+        let lines = index.blocks.indices.map {
+            string.substring(with: index.range($0)).trimmingCharacters(in: .newlines)
+                .replacingOccurrences(of: "\u{FFFC}", with: "———")
+        }
+        titles = lines
+        levels = index.starts.enumerated().map { i, start in
+            guard start < rich.length, !lines[i].isEmpty,
+                  let font = rich.attribute(.font, at: start, effectiveRange: nil) as? UIFont
+            else { return nil }
+            return Self.headingLevel(font)
+        }
+    }
+
+    static func headingLevel(_ font: UIFont) -> Int? {
+        if font.pointSize >= 26 { return 1 }
+        if font.pointSize >= 21.5 { return 2 }
+        if font.pointSize >= 18 { return 3 }
+        if font.pointSize >= 16 && font.fontDescriptor.symbolicTraits.contains(.traitBold) { return 4 }
+        return nil
+    }
+
+    func rows(page: Int?, folded: Set<UUID>) -> [Int] {
+        var result = [Int]()
+        let end = page.map { index.end(of: $0) } ?? index.blocks.count
+        var i = page.map { $0 + 1 } ?? 0
+        while i < end {
+            let block = index.blocks[i]
+            result.append(i)
+            if block.kind == .page || (block.kind == .section && folded.contains(block.id)) {
+                i = index.end(of: i)
+            } else if folded.contains(block.id), let level = levels[i] {
+                i += 1
+                while i < end {
+                    let next = index.blocks[i]
+                    if next.depth < block.depth || (next.depth == block.depth &&
+                        (next.kind != .paragraph || (levels[i] ?? Int.max) <= level)) { break }
+                    i += 1
+                }
+            } else {
+                i += 1
+            }
+        }
+        return result
+    }
+}
+
+struct TextBlockBrowser: View {
+    let snapshot: TextBlockSnapshot
+    let readOnly: Bool
+    let canCopy: Bool
+    let jump: (UUID) -> Void
+    let copyLink: (UUID) throws -> Void
+    let apply: (TextBlockPlan) throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var path: [Int] = []
+    @State private var visited: [Int: Int] = [:]
+    @State private var folded: Set<UUID> = []
+    @State private var start: Int?
+    @State private var showingPrompt = false
+    @State private var prompt = TextBlock.Kind.section
+    @State private var newChild = false
+    @State private var target = 0
+    @State private var title = ""
+    @State private var errorMessage: String?
+    @State private var copied: UUID?
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            contents(nil)
+                .navigationDestination(for: Int.self) { page in contents(page) }
+        }
+        .onChange(of: path) { _, _ in start = nil }
+        .alert(newChild ? "New Child Page" : (prompt == .page ? "Group as Page" : "Group as Section"),
+               isPresented: $showingPrompt) {
+            TextField("Title", text: $title)
+            Button("Create") {
+                perform(target, newChild ? .childPage(title) : .wrap(prompt, title))
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Pages & Blocks", isPresented: Binding(get: { errorMessage != nil },
+                                                     set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    private func contents(_ page: Int?) -> some View {
+        let rows = snapshot.rows(page: page, folded: folded)
+        let base = page.map { snapshot.index.blocks[$0].depth + 1 } ?? 0
+        return ScrollViewReader { proxy in
+            List {
+                if let page {
+                    Button("Go to page title") { jump(snapshot.index.blocks[page].id) }
+                }
+                ForEach(rows, id: \.self) { i in
+                    row(i, base: base)
+                }
+            }
+            .onAppear {
+                if let current = visited[page ?? -1] ?? rows.last(where: { $0 <= snapshot.caret }) {
+                    proxy.scrollTo(current, anchor: .center)
+                }
+            }
+        }
+        .navigationTitle(page.map { snapshot.titles[$0].isEmpty ? "Page" : snapshot.titles[$0] } ?? "Pages & Blocks")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let start {
+                Button("From paragraph \(start + 1) through the next action’s row · Cancel") { self.start = nil }
+                    .font(.footnote).padding().frame(maxWidth: .infinity).background(.bar)
+            }
+        }
+    }
+
+    private func row(_ i: Int, base: Int) -> some View {
+        let block = snapshot.index.blocks[i]
+        let heading = block.kind != .paragraph || snapshot.levels[i] != nil
+        let label = snapshot.titles[i].isEmpty ? "Empty paragraph" : snapshot.titles[i]
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if block.kind == .page {
+                Image(systemName: "doc.text").foregroundStyle(.tint)
+            } else if heading {
+                Button {
+                    if !folded.insert(block.id).inserted { folded.remove(block.id) }
+                } label: {
+                    Image(systemName: folded.contains(block.id) ? "chevron.right" : "chevron.down")
+                        .frame(width: 26, height: 32)
+                }
+                .accessibilityLabel(folded.contains(block.id) ? "Expand" : "Collapse")
+            }
+            Button {
+                if block.kind == .page {
+                    visited[path.last ?? -1] = i
+                    path.append(i)
+                } else { jump(block.id) }
+            } label: {
+                Text(label).font(heading ? .headline : .body).foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            Menu {
+                Button("Go to Text", systemImage: "arrow.up.right") { jump(block.id) }
+                if canCopy {
+                    Button("Copy Block Link", systemImage: "link") {
+                        do { try copyLink(block.id); copied = block.id }
+                        catch { errorMessage = error.localizedDescription }
+                    }
+                }
+                if !readOnly { actions(i, block) }
+            } label: {
+                Image(systemName: copied == block.id ? "checkmark" : "ellipsis.circle")
+                    .frame(width: 36, height: 40)
+            }
+            .accessibilityLabel("Paragraph \(i + 1) actions")
+        }
+        .padding(.leading, CGFloat(min(block.depth - base, 6)) * 14)
+        .buttonStyle(.borderless)
+        .listRowBackground(start == i ? Color.accentColor.opacity(0.16) : Color.clear)
+    }
+
+    @ViewBuilder private func actions(_ i: Int, _ block: TextBlock) -> some View {
+        Divider()
+        Button("Select From Here", systemImage: "selection.pin.in.out") { start = i }
+        Button("Move Up", systemImage: "arrow.up") { perform(i, .up) }
+        Button("Move Down", systemImage: "arrow.down") { perform(i, .down) }
+        Button("Duplicate", systemImage: "plus.square.on.square") { perform(i, .duplicate) }
+        Button("Group as Section") { ask(i, .section) }
+        Button("Group as Page") { ask(i, .page) }
+        Button("Move Into Previous Page or Section") { perform(i, .indent) }
+        if block.depth > 0 { Button("Move Out to Parent") { perform(i, .lift) } }
+        if start == nil {
+            Button(block.kind == .paragraph ? "New Page After" : "New Child Page") { ask(i, .page, child: true) }
+            if block.kind != .paragraph { Button("Ungroup") { perform(i, .ungroup) } }
+        }
+    }
+
+    private func ask(_ i: Int, _ kind: TextBlock.Kind, child: Bool = false) {
+        target = i
+        title = ""
+        newChild = child
+        prompt = kind
+        showingPrompt = true
+    }
+
+    private func perform(_ i: Int, _ action: TextBlockPlan.Action) {
+        let index = snapshot.index
+        do {
+            try apply(TextBlockPlan(index, first: index.blocks[start ?? i].id, through: index.blocks[i].id, action: action))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}

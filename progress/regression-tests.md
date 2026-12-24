@@ -416,6 +416,12 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | BL-04 | Move and duplicate sibling ranges including nested pages and identical paragraphs. | Moves retain stable IDs, copies get fresh IDs. Boundary actions and stale selections leave source unchanged. |
 | BL-05 | Move and duplicate anchored images, tables with formulas and Collection placements. | UTF-16 offsets follow their owners. Copies have fresh object and cell IDs, the same assets and shared Collection targets. Floating objects stay independent. |
 | BL-06 | Round-trip structure and links in document JSON, editable archive, backup and duplicate note. | IDs are note-scoped. Older notes decode, invalid structure cannot corrupt text or create cycles. |
+| BL-07 | Navigate nested pages, return, fold a section and H1–H4 headings in Pages & Blocks. | Fold stops before the next peer. Back returns to the page row. Closing preserves full text, Outline, search and exports. |
+| BL-08 | Copy a link before typing in a legacy note. Add Link in another Text Note, move the target and reopen. | Exact paragraph resolves including repeated text. A removed, invalid or trashed target reports unavailable. |
+| BL-09 | Follow block links within and across panes, then to a closed note from each side. | Focus goes to the target. Only the requesting pane switches. Pending text is saved. |
+| BL-10 | Mix typing, table changes, grouping, lifting, moves, undo and redo. | Each structure action takes one step, including metadata-only edits. No late callback changes the restored note. |
+| BL-11 | Combine links, emoji, styled text and dividers with anchored content. Move, duplicate, reload, undo and replace all. | RTF runs, targets and anchor ownership survive. Boundaries and stale snapshots do not mutate content. |
+| BL-12 | Read and navigate pages on light and dark paper, in print layout and Reading. | No edit actions in Reading. Selection, zoom, heading and page navigation work in both orientations. |
 
 ## Incident history
 

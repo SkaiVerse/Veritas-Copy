@@ -165,6 +165,11 @@ public struct TextDocumentEditorView: View {
     public let onSwapSplit: (() -> Void)?
     public let onCloseSplit: (() -> Void)?
     public let commandBus: SplitPaneCommandBus?
+    @Binding private var blockJump: TextBlockJump?
+    private let openBlock: ((TextBlockAddress) -> Void)?
+    @State private var blockBrowser: TextBlockSnapshot?
+    @State private var blockScrollY: CGFloat = 0
+    @State private var blockScrollToken = UUID()
     public var onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil
     public var onSendLinkedExcerptToOtherPane: ((VeritasEditorClipboard.LinkedExcerptPayload) -> Void)? = nil
 
@@ -344,7 +349,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func setViewMode(_ mode: TextDocViewMode) {
-        if mode.isReadOnly, !document.collectionReferences.isEmpty {
+        if mode.isReadOnly {
             textFlushBox.flush?()
             collectionRequest = nil
         }
@@ -379,6 +384,8 @@ public struct TextDocumentEditorView: View {
         onSwapSplit: (() -> Void)? = nil,
         onCloseSplit: (() -> Void)? = nil,
         commandBus: SplitPaneCommandBus? = nil,
+        blockJump: Binding<TextBlockJump?> = .constant(nil),
+        openBlock: ((TextBlockAddress) -> Void)? = nil,
         onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil,
         onSendLinkedExcerptToOtherPane: ((VeritasEditorClipboard.LinkedExcerptPayload) -> Void)? = nil
     ) {
@@ -405,6 +412,8 @@ public struct TextDocumentEditorView: View {
         self.onSwapSplit = onSwapSplit
         self.onCloseSplit = onCloseSplit
         self.commandBus = commandBus
+        self._blockJump = blockJump
+        self.openBlock = openBlock
         self.onOpenDeepLink = onOpenDeepLink
         self.onSendLinkedExcerptToOtherPane = onSendLinkedExcerptToOtherPane
     }
@@ -647,6 +656,19 @@ public struct TextDocumentEditorView: View {
             textFlushBox.flush?()
             textFlushBox.endEditGroup?()
         }, replace: replaceWithCollection))
+        .sheet(item: $blockBrowser) { snapshot in
+            TextBlockBrowser(snapshot: snapshot, readOnly: docViewMode.isReadOnly,
+                             canCopy: !docViewMode.isReadOnly || document.textBlocks == snapshot.index.blocks,
+                             jump: { id in
+                blockBrowser = nil
+                blockJump = TextBlockJump(address: .init(noteID: snapshot.noteID, blockID: id))
+            }, copyLink: { id in
+                try copyBlockLink(id, from: snapshot)
+            }, apply: { plan in
+                try applyBlockPlan(plan, from: snapshot)
+            })
+            .tint(palette.accentBlue)
+        }
         .sheet(item: $collectionRequest) { request in
             CollectionPlacementSheet(request: request, note: $document, store: store,
                                      palette: palette, matchTheme: settings.contentMatchesTheme, commit: commitCollection)
@@ -836,7 +858,21 @@ public struct TextDocumentEditorView: View {
                     .id(h.id)
             }
 
+            Color.clear.frame(width: 1, height: 1).allowsHitTesting(false)
+                .position(x: 1, y: max(1, blockScrollY)).id("TextDocBlockAnchor")
+
             TextDocRichTextView(
+                noteID: document.id,
+                isCurrent: { id, version in document.id == id && externalDocumentUndoNonce == version },
+                textBlocks: $document.textBlocks,
+                jump: blockJump,
+                didJump: { token, y in
+                    guard blockJump?.id == token else { return }
+                    blockJump = nil
+                    guard let y else { showToast("This paragraph is no longer available"); return }
+                    blockScrollY = y
+                    blockScrollToken = token
+                },
                 rtfData: $document.richBodyRTFData,
                 plainText: $document.richBodyPlainText,
                 isPaperDark: isPaperDark,
@@ -1014,6 +1050,9 @@ public struct TextDocumentEditorView: View {
         .onChange(of: slashMenuState == nil) { _, isNil in
             if isNil { slashHighlightedIndex = 0 }
         }
+        .onChange(of: blockScrollToken) { _, _ in
+            scrollProxy.scrollTo("TextDocBlockAnchor", anchor: .center)
+        }
         .onChange(of: searchActiveY) { _, _ in
             withAnimation(.easeInOut(duration: 0.16)) {
                 scrollProxy.scrollTo("TextDocSearchMatchAnchor", anchor: .center)
@@ -1097,15 +1136,84 @@ public struct TextDocumentEditorView: View {
         .id(document.id)
     }
 
+    private func presentBlocks() {
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard document.id == textDocSessionID, let snapshot = textFlushBox.snapshot?(),
+              snapshot.noteID == document.id else {
+            showToast("Finish typing before opening Pages & Blocks")
+            return
+        }
+        blockBrowser = snapshot
+    }
+
+    private func checkSnapshot(_ snapshot: TextBlockSnapshot) throws {
+        textFlushBox.flush?()
+        guard snapshot.id == blockBrowser?.id, snapshot.noteID == document.id, document.id == textDocSessionID,
+              let live = textFlushBox.snapshot?(), live.noteID == snapshot.noteID,
+              live.index.blocks == snapshot.index.blocks, live.rich.isEqual(to: snapshot.rich) else {
+            throw TextBlockError.stale
+        }
+    }
+
+    private func copyBlockLink(_ id: UUID, from snapshot: TextBlockSnapshot) throws {
+        try checkSnapshot(snapshot)
+        if document.textBlocks != snapshot.index.blocks {
+            guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+            var saved = document
+            saved.textBlocks = snapshot.index.blocks
+            saved.modifiedAt = Date()
+            try store.saveDocument(saved)
+            document = saved
+            onSaveDocument(saved)
+        }
+        store.flushPendingSaves(for: document.id)
+        UIPasteboard.general.string = TextBlockAddress(noteID: document.id, blockID: id).url.absoluteString
+    }
+
+    private func applyBlockPlan(_ plan: TextBlockPlan, from snapshot: TextBlockSnapshot) throws {
+        guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+        try checkSnapshot(snapshot)
+        var before = document
+        if before.textBlocks?.count != snapshot.index.blocks.count { before.textBlocks = snapshot.index.blocks }
+        let color = isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
+        let updated = try TextBlockRTF.applying(plan, rich: snapshot.rich, to: before, foreground: color)
+        textFlushBox.endEditGroup?()
+        pushDocUndo()
+        selectedImageID = nil
+        selectedTableID = nil
+        selectedTableRange = nil
+        editingTableCell = nil
+        activeTappedLinkURL = nil
+        document = updated
+        reloadStructuredText()
+        onSaveDocument(updated)
+        ocrIndexer.syncImagesImmediately(document: updated)
+        blockBrowser = nil
+        blockJump = TextBlockJump(address: .init(noteID: updated.id, blockID: plan.destinationID))
+    }
+
+    // All three object types use live UTF-16 offsets and share the same edit and undo path.
     private var collectionOffsets: [UUID: Int] {
-        Dictionary(uniqueKeysWithValues: document.collectionReferences.map {
+        var offsets = Dictionary(uniqueKeysWithValues: document.collectionReferences.map {
             ($0.id, $0.position(in: document).textIndex)
         })
+        for image in document.images where image.isAnchored { offsets[image.id] = image.anchorCharIndex }
+        for table in document.tables where table.isAnchored { offsets[table.id] = table.anchorCharIndex }
+        return offsets
     }
 
     private func saveCollectionOffsets(_ offsets: [UUID: Int]) {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
-        document.updateCollectionTextOffsets(offsets)
+        var updated = document
+        updated.updateCollectionTextOffsets(offsets)
+        for (i, image) in document.images.enumerated() where image.isAnchored {
+            if let offset = offsets[image.id] { updated.images[i].anchorCharIndex = offset }
+        }
+        for (i, table) in document.tables.enumerated() where table.isAnchored {
+            if let offset = offsets[table.id] { updated.tables[i].anchorCharIndex = offset }
+        }
+        document = updated
     }
 
     private func presentCollection(_ action: CollectionPlacementRequest.Action) {
@@ -1414,6 +1522,18 @@ public struct TextDocumentEditorView: View {
 
                     Divider()
 
+                    Button("Pages & Blocks", systemImage: "rectangle.3.group") { presentBlocks() }
+                    if !docViewMode.isReadOnly {
+                        Button("Paste Block Link", systemImage: "link") {
+                            guard let raw = UIPasteboard.general.string, let url = URL(string: raw),
+                                  let address = TextBlockAddress(url: url) else {
+                                showToast("Copy a link from Pages & Blocks first")
+                                return
+                            }
+                            let label = selectedTextForLink.isEmpty ? "Linked paragraph" : selectedTextForLink
+                            dispatchCommand(.insertLink(text: label, url: address.url))
+                        }
+                    }
                     Toggle(isOn: $showOutlinePanel) {
                         Label("Outline", systemImage: "list.bullet.indent")
                     }
@@ -3257,7 +3377,15 @@ public struct TextDocumentEditorView: View {
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                 Button("Open Link") {
-                    UIApplication.shared.open(url)
+                    if let address = TextBlockAddress(url: url) {
+                        textFlushBox.flush?()
+                        textFlushBox.endEditGroup?()
+                        openBlock?(address)
+                    } else if url.scheme == "veritas" {
+                        showToast("Invalid block link")
+                    } else {
+                        UIApplication.shared.open(url)
+                    }
                     activeTappedLinkURL = nil
                     activeTappedLinkCharIndex = nil
                 }
@@ -3269,6 +3397,7 @@ public struct TextDocumentEditorView: View {
                     activeTappedLinkCharIndex = nil
                 }
                 .font(.caption.weight(.bold))
+                .disabled(docViewMode.isReadOnly)
                 Button {
                     activeTappedLinkURL = nil
                     activeTappedLinkCharIndex = nil
@@ -3365,9 +3494,17 @@ public struct TextDocumentEditorView: View {
         )
     }
 
+    // A link copied after the first object edit must also resolve after
+    // undoing that edit in a legacy document.
+    private func documentUndoSnapshot() -> VeritasDocument {
+        var snapshot = document
+        if snapshot.textBlocks == nil { snapshot.textBlocks = textFlushBox.blocks?() }
+        return snapshot
+    }
+
     private func pushDocUndo() {
         textFlushBox.flush?()
-        docUndoStack.append(document)
+        docUndoStack.append(documentUndoSnapshot())
         trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
         docUndoTimeline.append(.document)
         if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
@@ -3383,7 +3520,7 @@ public struct TextDocumentEditorView: View {
     /// `isCommittingLocalChange` guard, `updateUIView` therefore never resets the caret while typing.
     private func pushDocUndoDeferringRender() {
         textFlushBox.flush?()
-        let snapshot = document
+        let snapshot = documentUndoSnapshot()
         DispatchQueue.main.async {
             self.docUndoStack.append(snapshot)
             trimUndoHistory(&self.docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
@@ -3393,6 +3530,16 @@ public struct TextDocumentEditorView: View {
             self.docRedoTimeline.removeAll()
             self.persistSessionUndoToCommandBus(for: self.textDocSessionID ?? self.document.id)
         }
+    }
+
+    private func textChanged(in other: VeritasDocument) -> Bool {
+        other.richBodyRTFData != document.richBodyRTFData || other.richBodyPlainText != document.richBodyPlainText ||
+            other.textBlocks != document.textBlocks
+    }
+
+    private func reloadStructuredText() {
+        externalDocumentUndoNonce &+= 1
+        ocrIndexer.syncTypedContentImmediately(document: document)
     }
 
     private func performUndo() {
@@ -3405,12 +3552,12 @@ public struct TextDocumentEditorView: View {
                     continue
                 }
                 docUndoTimeline.removeLast()
-                let rtfChanged = (prev.richBodyRTFData != document.richBodyRTFData)
+                let rtfChanged = textChanged(in: prev)
                 docRedoStack.append(document)
                 trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
                 docRedoTimeline.append(.document)
                 document = prev
-                if rtfChanged { externalDocumentUndoNonce &+= 1 }
+                if rtfChanged { reloadStructuredText() }
                 onSaveDocument(document)
                 ocrIndexer.syncImagesImmediately(document: document)
                 persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
@@ -3431,12 +3578,12 @@ public struct TextDocumentEditorView: View {
 
         // Fallback if stacks got out of sync
         if let prev = docUndoStack.popLast() {
-            let rtfChanged = (prev.richBodyRTFData != document.richBodyRTFData)
+            let rtfChanged = textChanged(in: prev)
             docRedoStack.append(document)
             trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
             docRedoTimeline.append(.document)
             document = prev
-            if rtfChanged { externalDocumentUndoNonce &+= 1 }
+            if rtfChanged { reloadStructuredText() }
             onSaveDocument(document)
             ocrIndexer.syncImagesImmediately(document: document)
             persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
@@ -3457,12 +3604,12 @@ public struct TextDocumentEditorView: View {
                     continue
                 }
                 docRedoTimeline.removeLast()
-                let rtfChanged = (next.richBodyRTFData != document.richBodyRTFData)
+                let rtfChanged = textChanged(in: next)
                 docUndoStack.append(document)
                 trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
                 docUndoTimeline.append(.document)
                 document = next
-                if rtfChanged { externalDocumentUndoNonce &+= 1 }
+                if rtfChanged { reloadStructuredText() }
                 onSaveDocument(document)
                 ocrIndexer.syncImagesImmediately(document: document)
                 persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
@@ -3482,12 +3629,12 @@ public struct TextDocumentEditorView: View {
         }
 
         if let next = docRedoStack.popLast() {
-            let rtfChanged = (next.richBodyRTFData != document.richBodyRTFData)
+            let rtfChanged = textChanged(in: next)
             docUndoStack.append(document)
             trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
             docUndoTimeline.append(.document)
             document = next
-            if rtfChanged { externalDocumentUndoNonce &+= 1 }
+            if rtfChanged { reloadStructuredText() }
             onSaveDocument(document)
             ocrIndexer.syncImagesImmediately(document: document)
             persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
@@ -4005,7 +4152,7 @@ public enum TextDocFormatCommand {
 }
 
 /// Non-editable atomic horizontal separator attachment for rich text documents.
-private final class VeritasDividerAttachment: NSTextAttachment {
+final class VeritasDividerAttachment: NSTextAttachment {
     static let tokenString = "[[VERITAS_DIVIDER]]"
     var isDarkPaper: Bool
     var lineWidth: CGFloat
@@ -4404,7 +4551,48 @@ private final class TextDocSearchHighlightOverlay: UIView {
     }
 }
 
+@MainActor
+enum TextBlockRTF {
+    static func prepare(_ attr: NSAttributedString) -> (NSMutableAttributedString, String) {
+        let rtfCopy = NSMutableAttributedString(attributedString: attr)
+        var dividerRanges: [NSRange] = []
+        rtfCopy.enumerateAttribute(.attachment, in: NSRange(location: 0, length: rtfCopy.length), options: []) { val, rng, _ in
+            if val is VeritasDividerAttachment {
+                dividerRanges.append(rng)
+            }
+        }
+        for rng in dividerRanges.reversed() {
+            rtfCopy.replaceCharacters(
+                in: rng,
+                with: NSAttributedString(
+                    string: VeritasDividerAttachment.tokenString,
+                    attributes: [.font: UIFont.systemFont(ofSize: 12), .foregroundColor: UIColor.tertiaryLabel]
+                )
+            )
+        }
+        let plain = rtfCopy.string.replacingOccurrences(of: VeritasDividerAttachment.tokenString, with: "---")
+        return (rtfCopy, plain)
+    }
+
+    static func applying(_ plan: TextBlockPlan, rich: NSAttributedString, to note: VeritasDocument,
+                         foreground: UIColor) throws -> VeritasDocument {
+        let rendered = try plan.render(rich) { string, kind in
+            let font = kind == .paragraph ? UIFont.systemFont(ofSize: 15.5) : UIFont.boldSystemFont(ofSize: 22)
+            return NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: foreground])
+        }
+        var updated = try plan.applying(to: note, rendered: rendered.string)
+        let (body, plain) = prepare(rendered)
+        updated.richBodyRTFData = try body.data(from: NSRange(location: 0, length: body.length),
+                                              documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        updated.richBodyPlainText = plain
+        updated.modifiedAt = Date()
+        return updated
+    }
+}
+
 private final class TextDocCoordinatorFlushBox {
+    var blocks: (() -> [TextBlock]?)?
+    var snapshot: (() -> TextBlockSnapshot?)?
     var flush: (() -> Void)?
     var endEditGroup: (() -> Void)?
     var initialTextUndoStack: [TextDocUndoSnapshot] = []
@@ -4414,6 +4602,11 @@ private final class TextDocCoordinatorFlushBox {
 }
 
 private struct TextDocRichTextView: UIViewRepresentable {
+    let noteID: UUID
+    let isCurrent: (UUID, Int) -> Bool
+    @Binding var textBlocks: [TextBlock]?
+    let jump: TextBlockJump?
+    let didJump: (UUID, CGFloat?) -> Void
     @Binding var rtfData: Data?
     @Binding var plainText: String
     let isPaperDark: Bool
@@ -4525,6 +4718,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
+        flushBox.blocks = { [weak coordinatorRef] in coordinatorRef?.blockIndex.blocks }
+        flushBox.snapshot = { [weak coordinatorRef, weak tv] in
+            guard let coordinatorRef, let tv, tv.markedTextRange == nil else { return nil }
+            coordinatorRef.reconcileBlocks(tv.textStorage.string)
+            return TextBlockSnapshot(noteID: coordinatorRef.parent.noteID, index: coordinatorRef.blockIndex,
+                                     rich: tv.textStorage, caret: tv.selectedRange.location)
+        }
         flushBox.endEditGroup = { [weak coordinatorRef] in coordinatorRef?.endEditGroup() }
         flushBox.flush = { [weak coordinatorRef, weak tv] in
             guard let coordinatorRef, let tv else { return }
@@ -4605,11 +4805,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
         if !executedCommandThisPass,
            (externalUndoChanged || (!context.coordinator.isLocallyEditing && !context.coordinator.hasPendingAsyncRTFCommit)),
-           let rtfData,
-           (externalUndoChanged || rtfData != context.coordinator.lastSavedRTFData) {
+           (externalUndoChanged || (rtfData != nil && rtfData != context.coordinator.lastSavedRTFData)) {
             context.coordinator.cancelPendingDebouncedWork()
             loadInitialAttributedText(into: tv, coordinator: context.coordinator)
             context.coordinator.recomputeHeightAndHeadings(for: tv)
+        }
+
+        if let jump, jump.address.noteID == noteID, context.coordinator.lastJump != jump.id {
+            context.coordinator.lastJump = jump.id
+            DispatchQueue.main.async { [weak tv, weak coordinator = context.coordinator] in
+                guard let tv, let coordinator, coordinator.parent.jump?.id == jump.id else { return }
+                coordinator.parent.didJump(jump.id, coordinator.jump(to: jump.address.blockID, in: tv))
+            }
         }
 
         if context.coordinator.lastSearchQuery != searchQuery {
@@ -4639,7 +4846,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
     private func loadInitialAttributedText(into tv: UITextView, coordinator: Coordinator) {
         coordinator.pendingOffsets = nil
         coordinator.loadingText = true
-        defer { coordinator.loadingText = false }
+        defer {
+            coordinator.blockIndex = TextBlockIndex(tv.textStorage.string, saved: textBlocks)
+            coordinator.lastSavedRTFData = rtfData
+            coordinator.loadingText = false
+        }
         if let data = rtfData,
            let attr = try? NSAttributedString(
                data: data,
@@ -4680,17 +4891,39 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var lastAnchoredObjects: [TextDocAnchoredObject] = []
         var loadingText = false
         var pendingOffsets: [UUID: Int]?
+        var blockIndex = TextBlockIndex("")
+        var lastJump: UUID?
+        private var saveGeneration = 0
+
+        func reconcileBlocks(_ text: String) {
+            blockIndex = TextBlockIndex(text, saved: blockIndex.blocks)
+        }
+
+        func jump(to id: UUID, in tv: UITextView) -> CGFloat? {
+            guard let offset = blockIndex.location(of: id), offset <= tv.textStorage.length else { return nil }
+            endEditGroup()
+            tv.selectedRange = NSRange(location: offset, length: 0)
+            captureSelection(from: tv)
+            tv.layoutManager.ensureLayout(for: tv.textContainer)
+            if let position = tv.position(from: tv.beginningOfDocument, offset: offset) {
+                return tv.caretRect(for: position).midY
+            }
+            return anchorTopOffset(charIndex: offset, in: tv)
+        }
 
         // Follow actual storage changes, including paste, dictation and
         // autocorrection. Publish with the existing RTF save, never per key.
         @objc func trackTextEdit(_ notification: Notification) {
-            guard !loadingText, !parent.collectionOffsets.isEmpty,
-                  let storage = notification.object as? NSTextStorage,
-                  storage.editedMask.contains(.editedCharacters),
-                  storage.changeInLength != 0 else { return }
+            guard !loadingText, let storage = notification.object as? NSTextStorage,
+                  storage.editedMask.contains(.editedCharacters) else { return }
             let edited = storage.editedRange
+            guard edited.location != NSNotFound, NSMaxRange(edited) <= storage.length else { return }
             let original = NSRange(location: edited.location, length: edited.length - storage.changeInLength)
-            shiftOffsets(replacing: original, length: edited.length)
+            let replacement = (storage.string as NSString).substring(with: edited)
+            blockIndex.replace(original, with: replacement)
+            if storage.changeInLength != 0, !parent.collectionOffsets.isEmpty {
+                shiftOffsets(replacing: original, length: edited.length)
+            }
         }
 
         private func shiftOffsets(replacing range: NSRange, length: Int) {
@@ -4700,6 +4933,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func commitOffsets() {
+            if let tv = attachedTextView { reconcileBlocks(tv.textStorage.string) }
+            if parent.textBlocks != blockIndex.blocks { parent.textBlocks = blockIndex.blocks }
             guard let offsets = pendingOffsets else { return }
             pendingOffsets = nil
             parent.saveCollectionOffsets(offsets)
@@ -4760,7 +4995,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             isLocallyEditing = false
             activeEditGroup = .none
             lastEditEndLocation = nil
-            flushPendingCommitIfNeeded(from: textView, forceSave: true)
+            if !parent.isReadOnly { flushPendingCommitIfNeeded(from: textView, forceSave: true) }
             syncUndoRedoState(from: textView)
         }
 
@@ -5113,6 +5348,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         }
                     }
 
+                    guard !parent.isReadOnly else { return }
                     // Toggle checklist if tapped near checkbox symbol
                     let line = ns.substring(with: tappedLineRange)
                     if (line.hasPrefix("○ ") || line.hasPrefix("☑ ")) && charIdx <= tappedLineRange.location + 1 && pt.x <= 34 {
@@ -5584,7 +5820,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         // MARK: - Word-by-Word Undo / Redo & Link / Heading Helpers
 
         private static func estimatedBytes(for snapshot: TextDocUndoSnapshot) -> Int {
-            2_048 + snapshot.attributedText.length * 32 + snapshot.collectionOffsets.count * 64
+            let structure = (snapshot.textBlocks?.count ?? 0) * MemoryLayout<TextBlock>.stride
+            return 2_048 + structure + snapshot.attributedText.length * 32 + snapshot.collectionOffsets.count * 64
         }
 
         func exportedUndoStacks() -> ([TextDocUndoSnapshot], [TextDocUndoSnapshot]) {
@@ -5643,6 +5880,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 attributedText: NSAttributedString(attributedString: tv.attributedText ?? NSAttributedString(string: "")),
                 selectedRange: tv.selectedRange,
                 typingAttributes: attrs,
+                textBlocks: blockIndex.blocks,
                 collectionOffsets: pendingOffsets ?? parent.collectionOffsets
             )
         }
@@ -5654,6 +5892,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             pendingStripLinkFormatting = false
             loadingText = true
             tv.attributedText = snap.attributedText
+            blockIndex = TextBlockIndex(snap.attributedText.string, saved: snap.textBlocks)
             loadingText = false
             pendingOffsets = snap.collectionOffsets.isEmpty ? nil : snap.collectionOffsets
             let safeLoc = max(0, min(snap.selectedRange.location, snap.attributedText.length))
@@ -5748,6 +5987,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 attributedText: previous,
                 selectedRange: tv.selectedRange,
                 typingAttributes: attrs,
+                textBlocks: blockIndex.blocks,
                 collectionOffsets: pendingOffsets ?? parent.collectionOffsets
             )
             undoStack.append(snap)
@@ -5999,7 +6239,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
             normalizeForegroundIfNeeded(mutable, isDark: isDark)
             let sel = tv.selectedRange
+            loadingText = true
             tv.attributedText = mutable
+            loadingText = false
             tv.selectedRange = sel
             tv.typingAttributes[.foregroundColor] = parent.defaultForeground
         }
@@ -6133,6 +6375,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     replacement: updated
                 )
                 loadingText = false
+                for range in ranges.reversed() { blockIndex.replace(range, with: replacement) }
                 if !parent.collectionOffsets.isEmpty {
                     for range in ranges.reversed() {
                         shiftOffsets(replacing: range, length: replacement.utf16.count)
@@ -6311,6 +6554,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func cancelPendingDebouncedWork() {
+            saveGeneration &+= 1
             pendingSaveWorkItem?.cancel()
             pendingSaveWorkItem = nil
             pendingHeadingSearchWorkItem?.cancel()
@@ -6339,6 +6583,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func scheduleDebouncedSaveAttributedText(from tv: UITextView) {
+            saveGeneration &+= 1
             pendingSaveWorkItem?.cancel()
             hasPendingAsyncRTFCommit = true
             let item = DispatchWorkItem { [weak self, weak tv] in
@@ -6362,26 +6607,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func saveAttributedText(from tv: UITextView, synchronous: Bool = false) {
+            guard parent.isCurrent(parent.noteID, parent.externalDocumentUndoNonce) else { return }
             pendingSaveWorkItem?.cancel()
             pendingSaveWorkItem = nil
             let attr = tv.attributedText ?? NSAttributedString(string: "")
-            let rtfCopy = NSMutableAttributedString(attributedString: attr)
-            var dividerRanges: [NSRange] = []
-            rtfCopy.enumerateAttribute(.attachment, in: NSRange(location: 0, length: rtfCopy.length), options: []) { val, rng, _ in
-                if val is VeritasDividerAttachment {
-                    dividerRanges.append(rng)
-                }
-            }
-            for rng in dividerRanges.reversed() {
-                rtfCopy.replaceCharacters(
-                    in: rng,
-                    with: NSAttributedString(
-                        string: VeritasDividerAttachment.tokenString,
-                        attributes: [.font: UIFont.systemFont(ofSize: 12), .foregroundColor: UIColor.tertiaryLabel]
-                    )
-                )
-            }
-            let plain = rtfCopy.string.replacingOccurrences(of: VeritasDividerAttachment.tokenString, with: "---")
+            saveGeneration &+= 1
+            let generation = saveGeneration
+            let (rtfCopy, plain) = TextBlockRTF.prepare(attr)
             do {
                 let data = try rtfCopy.data(
                     from: NSRange(location: 0, length: rtfCopy.length),
@@ -6397,6 +6629,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 } else {
                     hasPendingAsyncRTFCommit = true
                     DispatchQueue.main.async {
+                        guard self.saveGeneration == generation, self.parent.isCurrent(self.parent.noteID, self.parent.externalDocumentUndoNonce) else { return }
                         self.parent.plainText = plain
                         self.parent.rtfData = data
                         self.hasPendingAsyncRTFCommit = false
@@ -6413,6 +6646,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     self.parent.onCommitEdit()
                 } else {
                     DispatchQueue.main.async {
+                        guard self.saveGeneration == generation, self.parent.isCurrent(self.parent.noteID, self.parent.externalDocumentUndoNonce) else { return }
                         self.parent.plainText = plain
                         self.hasPendingAsyncRTFCommit = false
                         self.commitOffsets()
@@ -6451,14 +6685,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let rawLine = ns.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !rawLine.isEmpty && lineRange.location < tv.textStorage.length {
                     if let f = tv.textStorage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont {
-                        let bold = f.fontDescriptor.symbolicTraits.contains(.traitBold)
-                        let lvl: Int?
-                        if f.pointSize >= 26 { lvl = 1 }
-                        else if f.pointSize >= 21.5 { lvl = 2 }
-                        else if f.pointSize >= 18 { lvl = 3 }
-                        else if f.pointSize >= 16 && bold { lvl = 4 }
-                        else { lvl = nil }
-                        if let lvl {
+                        if let lvl = TextBlockSnapshot.headingLevel(f) {
                             let glyphRng = lm.glyphRange(forCharacterRange: lineRange, actualCharacterRange: nil)
                             let lineRect = lm.boundingRect(forGlyphRange: glyphRng, in: tc)
                             let yPos = max(1, lineRect.minY + tv.textContainerInset.top)

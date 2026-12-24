@@ -346,17 +346,20 @@ public struct TextDocUndoSnapshot {
     public let attributedText: NSAttributedString
     public let selectedRange: NSRange
     public let typingAttributes: [NSAttributedString.Key: Any]
+    public let textBlocks: [TextBlock]?
     public let collectionOffsets: [UUID: Int]
 
     public init(
         attributedText: NSAttributedString,
         selectedRange: NSRange,
         typingAttributes: [NSAttributedString.Key: Any],
+        textBlocks: [TextBlock]? = nil,
         collectionOffsets: [UUID: Int] = [:]
     ) {
         self.attributedText = attributedText
         self.selectedRange = selectedRange
         self.typingAttributes = typingAttributes
+        self.textBlocks = textBlocks
         self.collectionOffsets = collectionOffsets
     }
 }
@@ -400,6 +403,7 @@ func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
     // behind each element (each stroke's `segments` buffer, image/text data) is shared with the
     // live document and other snapshots, so it must not be charged per snapshot or the budget
     // would trim a 250-step stack down to ~25 entries on stroke-heavy notes.
+    let blockBytes = (document.textBlocks?.count ?? 0) * MemoryLayout<TextBlock>.stride
     let fixedBytes = 8_192
     let strokeBytes = document.strokes.count * MemoryLayout<InkStroke>.stride
     let pageBytes = document.pages.count * MemoryLayout<VeritasPage>.stride
@@ -428,6 +432,7 @@ func veritasEstimatedUndoBytes(_ document: VeritasDocument) -> Int {
         + mindMapBytes
         + pinBytes
         + tapeBytes
+        + blockBytes
         + (document.richBodyRTFData?.count ?? 0)
 }
 

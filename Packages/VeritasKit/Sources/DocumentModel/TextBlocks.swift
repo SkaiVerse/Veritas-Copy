@@ -113,7 +113,11 @@ public struct TextBlockIndex: Sendable {
                 changed.insert(before, at: 0)
                 if end != begin && !inserted.isEmpty { changed[changed.count - 1] = after }
             }
-            blocks.replaceSubrange(begin...end, with: changed)
+            // TextKit can replace a complete list item, including its terminator,
+            // when toggling a checkbox. A one-for-one edit is not a delete + split.
+            if inserted.count != end - begin {
+                blocks.replaceSubrange(begin...end, with: changed)
+            }
             starts.replaceSubrange((begin + 1)..<(end + 1), with: inserted)
             // Orphaned descendants become siblings when a title is deleted.
             var limit = begin == 0 ? 0 : blocks[begin - 1].depth + (blocks[begin - 1].kind == .paragraph ? 0 : 1)

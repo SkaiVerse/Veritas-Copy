@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 7A.2 Pages and Blocks — Work on codex/craft-tables. BL-07 through BL-12 cover this milestone. Check the final branch job. Physical acceptance remains open. Stop before Phase 7B.
+
 Phase 7A.1 Text block model — Work on codex/craft-tables. BL-01 through BL-06 cover this milestone. Connect the model to the editor, navigation and chronological history in 7A.2.
 
 Phase 6F is implemented through ca49dbd on codex/craft-tables. The cumulative CircleCI job passed. The 6E.2 checkpoint is independent. Stop before Phase 7. See [verification](handover.md) for remaining device work.

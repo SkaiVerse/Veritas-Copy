@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7A.2 editor over e97425b | BL-07 through BL-12
+
+Start clean on e97425ba798a78acdcf1d7b02aa82c542fa7e3f2 after the model conformance correction. Preserve the existing TextKit editor, RTF, Outline, search, selection, layouts, exports and pane ownership. Add navigation and structure commands with the existing mixed undo timeline, avoiding stale saves and caret resets. No editor replacement. Check BL-01 through BL-06, UN-01 through UN-12, BK-01 through BK-12, NV-01 through NV-13, EL-01 through EL-12, TB-01 through TB-21, CL-62 through CL-95, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Retain the earlier device and Linux gaps. Back up the library before rollback. Revert editor integration first and both model commits together if required. Older writers lose metadata.
+
+In a Text Note open View → Pages & Blocks. Tap a paragraph to jump, a page to enter, Back to return or a chevron to fold a heading or section. Use the row menu for a single block or choose Select From Here and use the last sibling’s menu. Group as Page or Section adds a title. Move up or down, move into the preceding group, lift out, duplicate, add a child page or ungroup while keeping title text. Use Copy Block Link, then View → Paste Block Link or paste the URL into Add Link. Open Link resolves the target in the existing pane or switches the requesting pane after saving.
+
+TextBlockBrowser is a structured reading and command view of the single rich body. Folds are local to the sheet. Continuous editing, search and export retain the full contents. Pages are note-local and in-app URLs use veritas://block/<note UUID>/<block UUID>. No external URL handler. The first copy in editing mode saves legacy identities. Reading permits copying existing IDs only. TextKit changes and undo track block order, image, table and Collection offsets together. Structural commands validate the snapshot and serialize the transformed runs before a single document undo step. Whole-line checklist replacements keep identities.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, BL-07 through BL-12 | \`& D:/Softwares/Python/python.exe Regression/check.py\`, \`git diff --cached --check\` | Passed | Seven portable checks, 329 cases registered (inventory). Swift syntax parsed with tree-sitter-swift 0.7.4. Reviewed scope and local documentation links. |
+| Swift and app | BL-07 through BL-12 and dependencies | \`& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug\`, \`swift test --package-path Packages/VeritasKit -c debug\` and repeat both with \`-c release\`, then \`& D:/Softwares/Python/python.exe Regression/check.py --full\` | Unverified locally | WinError 1314 on focused suite symlinks. Swift, Xcode and iPad simulator unavailable locally. Check the branch macOS job. |
+| Physical iPad | BL-07 through BL-12 | [Device procedures](../Regression/README.md) | Unverified | On iPad use repeated text, trailing blanks, links, dividers and anchored objects. Fold nested headings and sections, drill down and return, then verify range operations, link routing from both panes, deletion, restore and mixed undo across reopen. Check Reading, appearance changes, tablet keyboard focus and long notes. Compare exported content to the unfolded body. |
+
+TextBlockEditorTests exercises page and heading visibility, linked RTF with a divider and session history. TextBlockTests adds whole-line input and equal-length separator edits. The initial model job failed. The Hashable correction is in e97425b. Check the final branch job. Physical acceptance remains open. Stop before Phase 7B.
+
 ### codex/craft-tables Phase 7A model conformance over 1a1dd2e | BL-06
 
 CircleCI reported failure on 1a1dd2e988f6363ab443ac92c30c84ae143b9028. Private step output unavailable. Static review found VeritasDocument cannot synthesize Hashable with an Equatable-only TextBlock array. Restore this existing contract for BL-01 through BL-06, PF-13 and BK-01 through BK-12. Check the decoded value as a Set member. Keep the same representation and rollback as 7A.1. Do not revert this fix alone.

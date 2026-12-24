@@ -92,6 +92,7 @@ public struct NoteEditorView: View {
     @State private var activeWebArticleEmbed: MediaEmbedObject?
     @State private var activeVideoEmbedTarget: ActiveVideoEmbedTarget?
     @State private var showBacklinksPopover = false
+    @State private var blockJump: TextBlockJump?
     @State private var splitHighlightJump: (nonce: UUID, noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
     @State private var pendingDeepLinkJump: (noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
     @State private var sharePDFURL: URL?
@@ -765,6 +766,8 @@ public struct NoteEditorView: View {
                 onSwapSplit: role == .secondary ? { swapPrimaryAndSecondaryDocuments() } : nil,
                 onCloseSplit: role == .secondary ? { closeSecondaryDocument() } : nil,
                 commandBus: commandBus,
+                blockJump: $blockJump,
+                openBlock: { address in navigateToBlock(address, from: role) },
                 onOpenDeepLink: { link in navigateToDeepLink(link) },
                 onSendLinkedExcerptToOtherPane: secondaryDocument == nil ? nil : { payload in
                     _ = sendLinkedExcerptPayload(payload, from: role, dropCanvasPoint: nil)
@@ -2210,6 +2213,41 @@ public struct NoteEditorView: View {
             normRect: nil,
             fallbackCanvasRect: ref.citingRect
         )
+    }
+
+    private func navigateToBlock(_ address: TextBlockAddress, from role: SplitPaneRole) {
+        if document.id == address.noteID, document.layoutMode == .textDocument, document.deletedAt == nil {
+            focusedPane = .primary
+        } else if let other = secondaryDocument, other.id == address.noteID,
+                  other.layoutMode == .textDocument, other.deletedAt == nil {
+            focusedPane = .secondary
+        } else {
+            store.flushPendingSaves(for: address.noteID)
+            guard let loaded = try? store.loadDocument(id: address.noteID), loaded.id == address.noteID,
+                  loaded.deletedAt == nil, loaded.layoutMode == .textDocument,
+                  loaded.textBlocks?.contains(where: { $0.id == address.blockID }) == true else {
+                showToast("Linked note or paragraph unavailable")
+                return
+            }
+            let source = role == .primary ? document : secondaryDocument
+            guard let source else { return }
+            do {
+                try store.saveDocument(source)
+            } catch {
+                showToast("Could not save this note before switching")
+                return
+            }
+            if role == .primary {
+                onSaveDocument(source)
+                document = loaded
+                onSaveDocument(loaded)
+            } else {
+                secondaryDocument = loaded
+            }
+            focusedPane = role
+            ocrIndexer.indexEntireDocument(loaded)
+        }
+        blockJump = TextBlockJump(address: address)
     }
 
     private func navigateToTargetNote(

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 7A.2 Pages and Blocks — TextBlockBrowser is a structured reading and command view of the single rich body. Folds are local to the sheet. Continuous editing, search and export retain the full contents. Pages are note-local and in-app URLs use veritas://block/<note UUID>/<block UUID>. No external URL handler. The first copy in editing mode saves legacy identities. Reading permits copying existing IDs only. TextKit changes and undo track block order, image, table and Collection offsets together. Structural commands validate the snapshot and serialize the transformed runs before a single document undo step. Whole-line checklist replacements keep identities.
+
 Phase 7A.1 Text block model — The first paragraph of a page or section is its title. Depth determines the parent in document order. No secondary file or independent child note is created. Retain links by note and paragraph ID. Preserve shared targets when copying objects. Ignore malformed hierarchy without discarding the body.
 
 Phase 6F.5 — Large accessibility sizes use a single flexible Gallery column and expanding search and conversion samples. Board headers announce counts and preview controls name the placement. Keep Collection history separate from note history. No changes to document schema, ink, gesture routing or backup formats.
