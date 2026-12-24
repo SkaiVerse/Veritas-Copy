@@ -2,8 +2,8 @@ import Foundation
 
 /// Identity belongs to a paragraph, never to the text or its current character offset.
 /// A pre-order array is sufficient because pages and sections own contiguous subtrees.
-public struct TextBlock: Identifiable, Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case paragraph, section, page }
+public struct TextBlock: Identifiable, Codable, Hashable, Sendable {
+    public enum Kind: String, Codable, Hashable, Sendable { case paragraph, section, page }
     public let id: UUID
     public internal(set) var kind: Kind
     public internal(set) var depth: Int

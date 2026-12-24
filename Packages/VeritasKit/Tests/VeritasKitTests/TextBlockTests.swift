@@ -116,6 +116,7 @@ final class TextBlockTests: XCTestCase {
         XCTAssertNil(try roundTrip().textBlocks)
         note.textBlocks = [block]
         var copy = try roundTrip()
+        XCTAssertTrue(Set([block]).contains(try XCTUnwrap(copy.textBlocks?.first)))
         copy.renewIdentityForCopy()
         XCTAssertNotEqual(copy.id, note.id)
         XCTAssertEqual(copy.textBlocks, [block])

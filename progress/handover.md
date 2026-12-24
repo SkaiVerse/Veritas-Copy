@@ -2,6 +2,12 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7A model conformance over 1a1dd2e | BL-06
+
+CircleCI reported failure on 1a1dd2e988f6363ab443ac92c30c84ae143b9028. Private step output unavailable. Static review found VeritasDocument cannot synthesize Hashable with an Equatable-only TextBlock array. Restore this existing contract for BL-01 through BL-06, PF-13 and BK-01 through BK-12. Check the decoded value as a Set member. Keep the same representation and rollback as 7A.1. Do not revert this fix alone.
+
+Windows portable and diff checks below use the same environment and commands as 7A.1. Seven portable tests passed with 323 registered cases. Swift and Xcode are unavailable, focused symlink creation fails with WinError 1314 and iPad verification remains open. Verify the new branch job and continue the editor integration.
+
 ### codex/craft-tables Phase 7A structure over 3515b66 | BL-01 through BL-06
 
 Clean local and tracking branch at 3515b66e1e48862136daa4f7b14ccb9091bb9d67. The owner authorized Phase 7A, regression work and publication only through 7A. Existing headings use transient offsets. Preserve the RTF body, plain fallback, divider attachments, selection, Outline, reading, print layout, zoom, clipboard, wrapping, pane routing and mixed text/document undo. Add optional note-local metadata and a structured view, retaining the current editor. No replacement or migration. Never use a row index as a durable link. Check UN-01 through UN-12, BK-01 through BK-12, NV-01 through NV-13, EL-01 through EL-12, TB-01 through TB-21, CL-62 through CL-95, PF-04 through PF-07, PF-09, PF-13, PF-17 and PF-23. Preserve previous stale text callback, table caret, Linux and device gaps. Roll back by backing up the whole library and reverting 7A in reverse order. Older writers can discard block metadata.
