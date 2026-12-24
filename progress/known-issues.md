@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 7B.1 Content Templates — Use repeated copies in both panes, emoji, empty notes, page titles, dividers, formula cells, wrapped photos, legacy assets and nested links. Change the source, undo and redo, restore an archive and compare the source and copies. Check missing assets, selection and rotation. Reading must prevent changes.
+
 BL-06 — The 7A.1 model build failed. After restoring Hashable on TextBlock, the corrected model and cumulative editor job passed. [Build evidence](handover.md) covers automated verification. Physical iPad rows below remain open.
 
 Phase 7A.2 Pages and Blocks — On iPad use repeated text, trailing blanks, links, dividers and anchored objects. Fold nested headings and sections, drill down and return, then verify range operations, link routing from both panes, deletion, restore and mixed undo across reopen. Check Reading, appearance changes, tablet keyboard focus and long notes. Compare exported content to the unfolded body.

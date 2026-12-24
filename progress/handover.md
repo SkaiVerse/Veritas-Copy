@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7B.1 over 900dc195cc4411855fcb4243927a95d1d8f16b06 | TK-01 through TK-06
+
+Clean branch at the verified 7A documentation commit. The gallery creates paper notes. Add a separate rich content picker and reuse Text Notes as editable template sources. Preserve the current selection and check the document and attributed body before inserting. Preserve the 7A TextKit engine, live UTF-16 anchor units, note-local IDs, divider encoding, rich links, chronological undo, existing paper templates and checklists. Check BL-01 through BL-12, UN-01 through UN-12, BK-01 through BK-12, NV-12, EL-01 through EL-12, TB-01 through TB-21, CL-62 through CL-71, PF-04 through PF-07, PF-09 and PF-13. Retain the stale callback guards and prior Apple and Linux verification gaps. No replacement. Back up the library, cancel any opted-in alerts and revert 7B in reverse order to 900dc19 for rollback. Older writers can drop new metadata. Stop before 7C.
+
+Use Insert → Content Templates in a Text Note. Insert Lab Report, Revision Schedule or Expense Tracker. Choose Use This Note as a Template to make an editable source available in other Text Notes. Unmark it to stop future reuse. Insertions use the start of the selection and preserve selected text. In the middle of a paragraph the rest continues after the inserted blocks.
+
+Template sources stay in the library with ordinary backup and trash rules. Copy rich paragraphs, sections, pages, dividers, internal links and anchored objects. Give objects, table cells and blocks fresh IDs. Keep the grid order and local formula references, asset contents and shared Collection targets. Anchor floating objects at the end. Leave audio, title and paper settings in the source. Read the last saved source when inserting from another pane. Use one document undo step.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, TK-01 through TK-06 | `& D:/Softwares/Python/python.exe Regression/check.py`, `git diff --cached --check` | Passed | Seven portable checks, 335 cases registered (inventory). Swift syntax parsed with tree-sitter-swift 0.7.4. Reviewed scope and local documentation links. |
+| Swift and app | TK-01 through TK-06 and dependencies | `& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug`, `swift test --package-path Packages/VeritasKit -c debug` and repeat both with `-c release`, then `& D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified locally | WinError 1314 on focused suite symlinks. Swift, Xcode and iPad simulator unavailable locally. Check the branch macOS job. |
+| Physical iPad | TK-01 through TK-06 | [Device procedures](../Regression/README.md) | Unverified | Use repeated copies in both panes, emoji, empty notes, page titles, dividers, formula cells, wrapped photos, legacy assets and nested links. Change the source, undo and redo, restore an archive and compare the source and copies. Check missing assets, selection and rotation. Reading must prevent changes. |
+
+TextBlockTemplateTests and TextTemplateEditorTests cover insertion boundaries, IDs, links, anchors, formula copies and preset RTF. Continue with 7B task management. Stop before Phase 7C.
+
 ### codex/craft-tables Phase 7A verification | BL-01 through BL-12
 
 Phase 7A implementation ends at `4326f87f25fc154835b08e5437ac7d5ad6b0a459`. This follow-up records evidence only. Stop before Phase 7B. Use the [Pages & Blocks guide](craft-text-tables-review.md) and [device procedures](../Regression/README.md). The separate 6E.2 checkpoint was not used for publication.

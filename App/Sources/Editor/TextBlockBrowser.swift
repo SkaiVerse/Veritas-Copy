@@ -14,6 +14,7 @@ struct TextBlockSnapshot: Identifiable {
     let index: TextBlockIndex
     let rich: NSAttributedString
     let caret: Int
+    let offset: Int
     let titles: [String]
     let levels: [Int?]
 
@@ -21,6 +22,7 @@ struct TextBlockSnapshot: Identifiable {
         self.noteID = noteID
         self.index = index
         self.rich = NSAttributedString(attributedString: rich)
+        offset = min(max(0, caret), rich.length)
         self.caret = index.index(at: caret)
         let string = rich.string as NSString
         let lines = index.blocks.indices.map {

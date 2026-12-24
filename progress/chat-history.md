@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner approved Phase 7B templates and offline tasks on codex/craft-tables. Run regression checks, update documentation, push and verify each completed commit. Stop before 7C.
+
 The owner authorized Phase 7A block structure and navigation. Run regression checks, maintain the project records, publish each completed commit to codex/craft-tables and verify its SHA. Stop before Phase 7B.
 
 The owner supplied the original plan and authorized all five 6F milestones on codex/craft-tables. Complete checks and records, push each commit and verify the exact remote SHA. Stop before Phase 7. Full physical app testing remains deferred.

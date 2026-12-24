@@ -119,6 +119,10 @@ BL-01 through BL-06. Check legacy and archived notes, emoji, CRLF, blank lines, 
 
 BL-07 through BL-12. On iPad use repeated text, trailing blanks, links, dividers and anchored objects. Fold nested headings and sections, drill down and return, then verify range operations, link routing from both panes, deletion, restore and mixed undo across reopen. Check Reading, appearance changes, tablet keyboard focus and long notes. Compare exported content to the unfolded body. Inspect both orientations, single and split panes, light and dark paper and the existing Text Notes undo, export and anchored-object cases.
 
+### Phase 7B.1 Content Templates
+
+TK-01 through TK-06. Use repeated copies in both panes, emoji, empty notes, page titles, dividers, formula cells, wrapped photos, legacy assets and nested links. Change the source, undo and redo, restore an archive and compare the source and copies. Check missing assets, selection and rotation. Reading must prevent changes. Inspect both orientations, single and split panes, light and dark paper and the existing Text Notes undo, export and anchored-object cases.
+
 ### Comparing screen recordings
 
 For deterministic repeated captures align frames by action and crop matching regions. Keep full-rate originals. Do not resample or drop transient frames. For moving elements use a matched per-frame expected trajectory or align each frame to document landmarks before comparing. Never align using the suspected drifting ink itself. Exclude tool chrome from ink-only crops. For a stationary patch compare to the approved stationary reference repeated for the same duration.

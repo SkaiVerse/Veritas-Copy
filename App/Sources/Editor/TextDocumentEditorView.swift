@@ -165,6 +165,8 @@ public struct TextDocumentEditorView: View {
     public let onSwapSplit: (() -> Void)?
     public let onCloseSplit: (() -> Void)?
     public let commandBus: SplitPaneCommandBus?
+    private let textSummaries: [NoteCardSummary]
+    @State private var templateTarget: TextBlockSnapshot?
     @Binding private var blockJump: TextBlockJump?
     private let openBlock: ((TextBlockAddress) -> Void)?
     @State private var blockBrowser: TextBlockSnapshot?
@@ -384,6 +386,7 @@ public struct TextDocumentEditorView: View {
         onSwapSplit: (() -> Void)? = nil,
         onCloseSplit: (() -> Void)? = nil,
         commandBus: SplitPaneCommandBus? = nil,
+        textSummaries: [NoteCardSummary] = [],
         blockJump: Binding<TextBlockJump?> = .constant(nil),
         openBlock: ((TextBlockAddress) -> Void)? = nil,
         onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil,
@@ -412,6 +415,7 @@ public struct TextDocumentEditorView: View {
         self.onSwapSplit = onSwapSplit
         self.onCloseSplit = onCloseSplit
         self.commandBus = commandBus
+        self.textSummaries = textSummaries
         self._blockJump = blockJump
         self.openBlock = openBlock
         self.onOpenDeepLink = onOpenDeepLink
@@ -656,6 +660,19 @@ public struct TextDocumentEditorView: View {
             textFlushBox.flush?()
             textFlushBox.endEditGroup?()
         }, replace: replaceWithCollection))
+        .sheet(item: $templateTarget) { target in
+            TextTemplateSheet(store: store, summaries: textSummaries, currentID: target.noteID,
+                              designated: document.isContentTemplate == true, toggle: {
+                try checkSnapshot(target)
+                guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+                pushDocUndo()
+                document.isContentTemplate = document.isContentTemplate == true ? nil : true
+                document.modifiedAt = Date()
+                onSaveDocument(document)
+                templateTarget = nil
+            }, insert: { source in try insertTemplate(source, at: target) })
+            .tint(palette.accentBlue)
+        }
         .sheet(item: $blockBrowser) { snapshot in
             TextBlockBrowser(snapshot: snapshot, readOnly: docViewMode.isReadOnly,
                              canCopy: !docViewMode.isReadOnly || document.textBlocks == snapshot.index.blocks,
@@ -1136,7 +1153,7 @@ public struct TextDocumentEditorView: View {
         .id(document.id)
     }
 
-    private func presentBlocks() {
+    private func presentBlocks(template: Bool = false) {
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         guard document.id == textDocSessionID, let snapshot = textFlushBox.snapshot?(),
@@ -1144,13 +1161,15 @@ public struct TextDocumentEditorView: View {
             showToast("Finish typing before opening Pages & Blocks")
             return
         }
-        blockBrowser = snapshot
+        if template { templateTarget = snapshot } else { blockBrowser = snapshot }
     }
 
     private func checkSnapshot(_ snapshot: TextBlockSnapshot) throws {
         textFlushBox.flush?()
-        guard snapshot.id == blockBrowser?.id, snapshot.noteID == document.id, document.id == textDocSessionID,
+        guard snapshot.id == blockBrowser?.id || snapshot.id == templateTarget?.id,
+              snapshot.noteID == document.id, document.id == textDocSessionID,
               let live = textFlushBox.snapshot?(), live.noteID == snapshot.noteID,
+              templateTarget == nil || live.offset == snapshot.offset,
               live.index.blocks == snapshot.index.blocks, live.rich.isEqual(to: snapshot.rich) else {
             throw TextBlockError.stale
         }
@@ -1178,6 +1197,18 @@ public struct TextDocumentEditorView: View {
         if before.textBlocks?.count != snapshot.index.blocks.count { before.textBlocks = snapshot.index.blocks }
         let color = isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
         let updated = try TextBlockRTF.applying(plan, rich: snapshot.rich, to: before, foreground: color)
+        commitStructuredEdit(updated, focus: plan.destinationID)
+    }
+
+    private func insertTemplate(_ source: VeritasDocument, at target: TextBlockSnapshot) throws {
+        guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+        try checkSnapshot(target)
+        let insertion = try TextBlockRTF.insert(source, at: target, into: document, dark: isPaperDark,
+                                                width: max(220, effectiveColumnWidth - 4))
+        commitStructuredEdit(insertion.note, focus: insertion.first)
+    }
+
+    private func commitStructuredEdit(_ updated: VeritasDocument, focus: UUID) {
         textFlushBox.endEditGroup?()
         pushDocUndo()
         selectedImageID = nil
@@ -1190,7 +1221,8 @@ public struct TextDocumentEditorView: View {
         onSaveDocument(updated)
         ocrIndexer.syncImagesImmediately(document: updated)
         blockBrowser = nil
-        blockJump = TextBlockJump(address: .init(noteID: updated.id, blockID: plan.destinationID))
+        templateTarget = nil
+        blockJump = TextBlockJump(address: .init(noteID: updated.id, blockID: focus))
     }
 
     // All three object types use live UTF-16 offsets and share the same edit and undo path.
@@ -1427,6 +1459,9 @@ public struct TextDocumentEditorView: View {
                     collectionCommands
                     Button { openAddLinkPrompt() } label: {
                         Label("Add Link", systemImage: "link")
+                    }
+                    if !docViewMode.isReadOnly {
+                        Button("Content Templates", systemImage: "doc.on.doc") { presentBlocks(template: true) }
                     }
                     Button { dispatchCommand(.toggleChecklist) } label: {
                         Label("Add Checklist", systemImage: "checklist")
@@ -4553,6 +4588,20 @@ private final class TextDocSearchHighlightOverlay: UIView {
 
 @MainActor
 enum TextBlockRTF {
+    static func restoreDividers(in mutable: NSMutableAttributedString, isDark: Bool, width: CGFloat) {
+        let markers = [VeritasDividerAttachment.tokenString, "────────────────────────"]
+        for marker in markers {
+            while true {
+                let ns = mutable.string as NSString
+                let found = ns.range(of: marker)
+                guard found.location != NSNotFound else { break }
+                let att = VeritasDividerAttachment(isDark: isDark, width: width)
+                let attStr = NSMutableAttributedString(attachment: att)
+                attStr.addAttributes([.font: UIFont.systemFont(ofSize: 15.5, weight: .regular)], range: NSRange(location: 0, length: attStr.length))
+                mutable.replaceCharacters(in: found, with: attStr)
+            }
+        }
+    }
     static func prepare(_ attr: NSAttributedString) -> (NSMutableAttributedString, String) {
         let rtfCopy = NSMutableAttributedString(attributedString: attr)
         var dividerRanges: [NSRange] = []
@@ -4580,7 +4629,35 @@ enum TextBlockRTF {
             let font = kind == .paragraph ? UIFont.systemFont(ofSize: 15.5) : UIFont.boldSystemFont(ofSize: 22)
             return NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: foreground])
         }
-        var updated = try plan.applying(to: note, rendered: rendered.string)
+        let updated = try plan.applying(to: note, rendered: rendered.string)
+        return try saving(rendered, into: updated)
+    }
+
+    static func insert(_ source: VeritasDocument, at target: TextBlockSnapshot, into destination: VeritasDocument,
+                       dark: Bool, width: CGFloat) throws -> (note: VeritasDocument, first: UUID) {
+        guard target.noteID == destination.id else { throw TextBlockError.stale }
+        let body: NSMutableAttributedString
+        let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5),
+            .foregroundColor: dark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)]
+        if let data = source.richBodyRTFData {
+            let rich = try NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                              documentAttributes: nil)
+            body = NSMutableAttributedString(attributedString: rich)
+            restoreDividers(in: body, isDark: dark, width: width)
+        } else {
+            body = NSMutableAttributedString(string: source.richBodyPlainText, attributes: attrs)
+            if source.textBlocks?.first?.kind == .section {
+                body.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 22), range: TextBlockIndex(body.string).range(0))
+            }
+        }
+        let copy = try TextBlockTemplate(source: source, body: body, destination: destination, rich: target.rich,
+                                         index: target.index, caret: target.offset,
+                                         separator: NSAttributedString(string: "\n", attributes: attrs), linkKey: .link)
+        return (try saving(copy.content, into: copy.note), copy.first)
+    }
+
+    static func saving(_ rendered: NSAttributedString, into note: VeritasDocument) throws -> VeritasDocument {
+        var updated = note
         let (body, plain) = prepare(rendered)
         updated.richBodyRTFData = try body.data(from: NSRange(location: 0, length: body.length),
                                               documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
@@ -4858,7 +4935,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                documentAttributes: nil
            ) {
             let mutable = NSMutableAttributedString(attributedString: attr)
-            coordinator.restoreDividers(in: mutable, isDark: isPaperDark, width: max(220, columnWidth - 4))
+            TextBlockRTF.restoreDividers(in: mutable, isDark: isPaperDark, width: max(220, columnWidth - 4))
             coordinator.normalizeForegroundIfNeeded(mutable, isDark: isPaperDark)
             tv.attributedText = mutable
             coordinator.lastSavedRTFData = data
@@ -6244,21 +6321,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
             loadingText = false
             tv.selectedRange = sel
             tv.typingAttributes[.foregroundColor] = parent.defaultForeground
-        }
-
-        func restoreDividers(in mutable: NSMutableAttributedString, isDark: Bool, width: CGFloat) {
-            let markers = [VeritasDividerAttachment.tokenString, "────────────────────────"]
-            for marker in markers {
-                while true {
-                    let ns = mutable.string as NSString
-                    let found = ns.range(of: marker)
-                    guard found.location != NSNotFound else { break }
-                    let att = VeritasDividerAttachment(isDark: isDark, width: width)
-                    let attStr = NSMutableAttributedString(attachment: att)
-                    attStr.addAttributes([.font: UIFont.systemFont(ofSize: 15.5, weight: .regular)], range: NSRange(location: 0, length: attStr.length))
-                    mutable.replaceCharacters(in: found, with: attStr)
-                }
-            }
         }
 
         func normalizeForegroundIfNeeded(_ attr: NSMutableAttributedString, isDark: Bool) {

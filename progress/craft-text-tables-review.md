@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 7B.1 Content Templates
+
+Use Insert → Content Templates in a Text Note. Insert Lab Report, Revision Schedule or Expense Tracker. Choose Use This Note as a Template to make an editable source available in other Text Notes. Unmark it to stop future reuse. Insertions use the start of the selection and preserve selected text. In the middle of a paragraph the rest continues after the inserted blocks.
+
+Template sources stay in the library with ordinary backup and trash rules. Copy rich paragraphs, sections, pages, dividers, internal links and anchored objects. Give objects, table cells and blocks fresh IDs. Keep the grid order and local formula references, asset contents and shared Collection targets. Anchor floating objects at the end. Leave audio, title and paper settings in the source. Read the last saved source when inserting from another pane. Use one document undo step.
+
 ## Phase 7A.2 Pages and Blocks
 
 In a Text Note open View → Pages & Blocks. Tap a paragraph to jump, a page to enter, Back to return or a chevron to fold a heading or section. Use the row menu for a single block or choose Select From Here and use the last sibling’s menu. Group as Page or Section adds a title. Move up or down, move into the preceding group, lift out, duplicate, add a child page or ungroup while keeping title text. Use Copy Block Link, then View → Paste Block Link or paste the URL into Add Link. Open Link resolves the target in the existing pane or switches the requesting pane after saving.

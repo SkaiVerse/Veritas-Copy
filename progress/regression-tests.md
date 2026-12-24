@@ -423,6 +423,17 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | BL-11 | Combine links, emoji, styled text and dividers with anchored content. Move, duplicate, reload, undo and replace all. | RTF runs, targets and anchor ownership survive. Boundaries and stale snapshots do not mutate content. |
 | BL-12 | Read and navigate pages on light and dark paper, in print layout and Reading. | No edit actions in Reading. Selection, zoom, heading and page navigation work in both orientations. |
 
+## TK Templates and tasks
+
+| ID | Action | Expected |
+|---|---|---|
+| TK-01 | Insert built-ins at the start, middle and end of a paragraph and into a blank note. | Text around the caret survives, including emoji, rich styles, repeated text and a trailing blank. |
+| TK-02 | Designate a Text Note as reusable, edit it, reopen it, insert twice and remove the designation. | Each insertion is independent. The source, templates gallery and existing paper settings survive. |
+| TK-03 | Insert a nested template with dividers and internal and external links. | Fresh IDs preserve hierarchy. Internal targets follow the copy. Other URLs stay intact. |
+| TK-04 | Insert formulas, images and shared Collection references around existing objects. | Fresh object, cell and placement IDs, preserved formula coordinates and shared targets. Existing anchors follow the text. |
+| TK-05 | Mix template insertion with typing and table edits, undo, redo and reopen. | One document step per insertion in the requesting pane. No stale saves or resurrected content. |
+| TK-06 | Cancel or try a deleted source, missing asset, malformed RTF, stale caret or Reading mode. | Explain failure without replacing existing content. No editing in Reading. |
+
 ## Incident history
 
 PF-17 simulator follow-up on 0234e43. At 15% zoom compare exact document displacement and screen placement separately using an independent UIKit scroll offset. The old expectation ignored display rounding. Keep the 0.01 pt checks and the physical drawer test.

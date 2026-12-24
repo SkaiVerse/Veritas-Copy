@@ -1,0 +1,70 @@
+import XCTest
+import DocumentModel
+
+final class TextBlockTemplateTests: XCTestCase {
+    private let key = NSAttributedString.Key("test.link")
+    private func insert(_ note: VeritasDocument, source: VeritasDocument, caret: Int,
+                        body: NSAttributedString? = nil) throws -> TextBlockTemplate {
+        try TextBlockTemplate(source: source, body: body ?? NSAttributedString(string: source.richBodyPlainText),
+                              destination: note, rich: NSAttributedString(string: note.richBodyPlainText),
+                              index: TextBlockIndex(note.richBodyPlainText, saved: note.textBlocks), caret: caret,
+                              separator: NSAttributedString(string: "\n"), linkKey: key)
+    }
+
+    func testInsertionEdgesAndInvalidCaret() throws {
+        let source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "One\nTwo")
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "😀B\nC")
+        note.textBlocks = TextBlockIndex(note.richBodyPlainText).blocks
+        let leading = try insert(note, source: source, caret: 0)
+        XCTAssertEqual(leading.content.string, "One\nTwo\n😀B\nC")
+        XCTAssertEqual(leading.note.textBlocks?[2].id, note.textBlocks?.first?.id)
+        XCTAssertEqual(try insert(note, source: source, caret: 2).content.string, "😀\nOne\nTwo\nB\nC")
+        XCTAssertEqual(try insert(note, source: source, caret: 3).content.string, "😀B\nOne\nTwo\nC")
+        XCTAssertEqual(try insert(note, source: source, caret: 5).content.string, "😀B\nC\nOne\nTwo")
+        XCTAssertThrowsError(try insert(note, source: source, caret: 1))
+        XCTAssertThrowsError(try insert(note, source: source, caret: 10))
+        XCTAssertThrowsError(try insert(note, source: note, caret: 0))
+        var deleted = source
+        deleted.deletedAt = Date()
+        XCTAssertThrowsError(try insert(note, source: deleted, caret: 0))
+    }
+
+    func testRichTemplateCopiesOwnIdentitiesAndAnchors() throws {
+        var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page\nLink")
+        source.isContentTemplate = true
+        source.textBlocks = [TextBlock(kind: .page), TextBlock(depth: 1)]
+        let block = try XCTUnwrap(source.textBlocks?.first)
+        let rich = NSMutableAttributedString(string: source.richBodyPlainText)
+        let link = TextBlockAddress(noteID: source.id, blockID: block.id)
+        rich.addAttribute(key, value: link.url, range: NSRange(location: 5, length: 4))
+        let rect = RectD(x: 0, y: 0, width: 200, height: 100)
+        var table = VeritasTableObject(rect: rect, placement: .anchored, anchorCharIndex: 5)
+        table.cells[3].text = "=A1"
+        table.cells[3].isFormula = true
+        source.tables = [table]
+        let shared = CollectionReference(collectionID: UUID(), viewID: UUID(), placement: .init(.text(5)))
+        try source.setCollectionReferences([shared])
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "AB")
+        note.images = [.init(assetFilename: "a.jpg", rect: rect, placement: .anchored, anchorCharIndex: 1)]
+        let decoded = try JSONDecoder().decode(VeritasDocument.self, from: JSONEncoder().encode(source))
+        XCTAssertEqual(decoded.isContentTemplate, true)
+        let inserted = try insert(note, source: decoded, caret: 1, body: rich)
+        let result = inserted.note
+        XCTAssertNil(result.isContentTemplate)
+        XCTAssertEqual(inserted.content.string, "A\nPage\nLink\nB")
+        XCTAssertEqual(result.textBlocks?.map(\.depth), [0, 0, 1, 0])
+        XCTAssertNotEqual(inserted.first, block.id)
+        XCTAssertNotEqual(try insert(note, source: source, caret: 1).first, inserted.first)
+        let target = try XCTUnwrap(inserted.content.attribute(key, at: 7, effectiveRange: nil) as? URL)
+        XCTAssertEqual(TextBlockAddress(url: target), TextBlockAddress(noteID: note.id, blockID: inserted.first))
+        XCTAssertEqual(result.images[0].anchorCharIndex, 12)
+        XCTAssertNotEqual(result.tables.first?.id, table.id)
+        XCTAssertEqual(result.tables.first?.anchorCharIndex, 7)
+        XCTAssertNotEqual(result.tables.first?.cells.last?.id, table.cells[3].id)
+        XCTAssertEqual(result.tables.first?.cells.last?.text, "=A1")
+        XCTAssertEqual(result.tables.first?.cells.last?.isFormula, true)
+        XCTAssertNotEqual(result.collectionReferences.first?.id, shared.id)
+        XCTAssertEqual(result.collectionReferences.first?.collectionID, shared.collectionID)
+        XCTAssertEqual(result.collectionReferences.first?.placement?.textIndex, 7)
+    }
+}

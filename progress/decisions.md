@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 7B.1 Content Templates — Template sources stay in the library with ordinary backup and trash rules. Copy rich paragraphs, sections, pages, dividers, internal links and anchored objects. Give objects, table cells and blocks fresh IDs. Keep the grid order and local formula references, asset contents and shared Collection targets. Anchor floating objects at the end. Leave audio, title and paper settings in the source. Read the last saved source when inserting from another pane. Use one document undo step.
+
 Phase 7A.2 Pages and Blocks — TextBlockBrowser is a structured reading and command view of the single rich body. Folds are local to the sheet. Continuous editing, search and export retain the full contents. Pages are note-local and in-app URLs use veritas://block/<note UUID>/<block UUID>. No external URL handler. The first copy in editing mode saves legacy identities. Reading permits copying existing IDs only. TextKit changes and undo track block order, image, table and Collection offsets together. Structural commands validate the snapshot and serialize the transformed runs before a single document undo step. Whole-line checklist replacements keep identities.
 
 Phase 7A.1 Text block model — The first paragraph of a page or section is its title. Depth determines the parent in document order. No secondary file or independent child note is created. Retain links by note and paragraph ID. Preserve shared targets when copying objects. Ignore malformed hierarchy without discarding the body.

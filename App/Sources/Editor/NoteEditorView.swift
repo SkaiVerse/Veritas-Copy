@@ -766,6 +766,7 @@ public struct NoteEditorView: View {
                 onSwapSplit: role == .secondary ? { swapPrimaryAndSecondaryDocuments() } : nil,
                 onCloseSplit: role == .secondary ? { closeSecondaryDocument() } : nil,
                 commandBus: commandBus,
+                textSummaries: allSummaries,
                 blockJump: $blockJump,
                 openBlock: { address in navigateToBlock(address, from: role) },
                 onOpenDeepLink: { link in navigateToDeepLink(link) },

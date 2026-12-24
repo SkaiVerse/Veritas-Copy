@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 7B.1 Content Templates — Work on codex/craft-tables. TK-01 through TK-06 cover this milestone. Continue with 7B task management. Stop before Phase 7C.
+
 Phase 7A.2 Pages and Blocks — Work on codex/craft-tables. BL-07 through BL-12 cover this milestone. The [cumulative job](handover.md) passed on 4326f87. Physical acceptance remains open. Stop before Phase 7B.
 
 Phase 7A.1 Text block model — Work on codex/craft-tables. BL-01 through BL-06 cover this milestone. Connect the model to the editor, navigation and chronological history in 7A.2.
