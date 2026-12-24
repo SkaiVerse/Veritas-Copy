@@ -2,6 +2,15 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8F visual follow-up | DA-02, DT-01, DT-04, DS-01, PF-30
+
+Job 267 at 7904f2b8870aba5a28cee77f6d7faeacbe7695cc passed the automated checks. Its synthetic Pages capture showed an off-center sheet with the left edge cut off. Both modes also captured the stale model position covering part of the next line before the live anchor arrived. Formula was still calculating. Check geometry after TextKit publishes the live position and capture the completed preview. Keep the column, zoom, exclusions, horizontal scrolling policy, overlay coordinates and stored values unchanged. Reserve both margins outside the scaled stage. Replace the misleading Move Table handle label only in Reading, retaining the editable gesture and locked behavior. Revert the visual follow-up to 7904f2b independently if needed. Verify narrow and wide views, zoom and touch on device. Keep PF-30 open.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DA-02, DT-01, DT-04 | `& D:/Softwares/Python/python.exe -B Regression/check.py` and with `--ci`, Swift syntax, `git diff --cached --check` | Passed | Nine portable tests. Check live frames in both configurations on CI. |
+| iPad | DS-01, PF-30 | Repeat zoom, table and launch cases | Unverified | No Apple tools or attached device here. |
+
 ### codex/craft-tables Phase 8F Docs acceptance review | DA-01 through DA-05, ST-07, PF-09, PF-13, PF-30
 
 Clean base fc0a3f80bcc6cd330daf3cb92e8eedd14995b29c matched origin. Seven portable checks and 431 inventory entries. Review the [8A acceptance plan](docs-8a.md#implementation-boundary-and-verification-plan) across DS-01 through DS-08, BM-01 through BM-08, DI-01 through DI-08 and DT-01 through DT-10. Include TB, CL, BL, TK, AC, WD, IX, IT, KA, ST, UN, BK, EL and adjacent canvas cases. Preserve the mounted editor, first-keystroke grouping, sparse selection, legacy RTF, IDs, single-commit drafts, live anchors, presentation-only preferences, shared target privacy and canvas behavior. The detached test in job 262 missed the writing surface. Use a scene window. Keep PF-30 open for optimized iPad confirmation. Stop before Phase 9.

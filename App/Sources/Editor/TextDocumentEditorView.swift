@@ -1289,6 +1289,9 @@ public struct TextDocumentEditorView: View {
             height: (stageHeight + pagesTopMargin) * resolvedZoom,
             alignment: .topLeading
         )
+        // The backdrop extends half a margin span on either side of the text.
+        // Reserve the whole sheet in the leading-aligned stack, outside stage coordinates.
+        .frame(width: effectiveColumnWidth * stageFootprintRatio * resolvedZoom, alignment: .top)
         .onChange(of: slashMenuState?.query) { _, _ in
             slashHighlightedIndex = 0
         }
@@ -3269,11 +3272,10 @@ public struct TextDocumentEditorView: View {
 
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
-                // Dedicated Drag Handle Strip at top of Table so dragging/repositioning is always effortless!
-                HStack(spacing: 6) {
-                    Image(systemName: "line.3.horizontal")
+                let header = HStack(spacing: 6) {
+                    Image(systemName: docViewMode.isReadOnly ? "tablecells" : "line.3.horizontal")
                         .font(.system(size: 11, weight: .bold))
-                    Text(table.isLocked ? "Locked Table" : "Move Table")
+                    Text(table.isLocked ? "Locked Table" : (docViewMode.isReadOnly ? "Table" : "Move Table"))
                         .font(.system(size: 10, weight: .semibold))
                     Spacer()
                     Text("\(table.rows)×\(table.columns)")
@@ -3284,12 +3286,17 @@ public struct TextDocumentEditorView: View {
                 .frame(height: 22)
                 .background(isSel ? palette.accentBlue : (isPaperDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)))
                 .contentShape(Rectangle())
-                .gesture(tableGesture(table, resize: false))
-                .simultaneousGesture(TapGesture().onEnded { selectWholeTable(table.id) })
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint("Select table for placement and lock controls")
-                .accessibilityAction { selectWholeTable(table.id) }
+                if docViewMode.isReadOnly {
+                    header.accessibilityElement(children: .combine)
+                } else {
+                    header
+                        .gesture(tableGesture(table, resize: false))
+                        .simultaneousGesture(TapGesture().onEnded { selectWholeTable(table.id) })
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Select table for placement and lock controls")
+                        .accessibilityAction { selectWholeTable(table.id) }
+                }
 
                 ForEach(0..<max(1, table.rows), id: \.self) { r in
                     HStack(spacing: 0) {

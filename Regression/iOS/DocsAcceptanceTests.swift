@@ -5,6 +5,16 @@ import PDFKit
 import DocumentModel
 @testable import Veritas
 
+private struct PreviewProgress: ProgressViewStyle {
+    let completed: XCTestExpectation
+
+    func makeBody(configuration: Configuration) -> some View {
+        ProgressView(configuration)
+            .progressViewStyle(.circular)
+            .onDisappear { completed.fulfill() }
+    }
+}
+
 final class DocsAcceptanceTests: XCTestCase {
     @MainActor
     private func mount<V: View>(_ content: V, size: CGSize,
@@ -56,8 +66,12 @@ final class DocsAcceptanceTests: XCTestCase {
     private func withMode(_ mode: TextDocViewMode, classic: Bool = false, run: () throws -> Void) rethrows {
         let defaults = UserDefaults.standard
         let modeKey = "veritas.textDocViewMode", toolbarKey = "veritas.docs.classicToolbars"
+        let zoomKey = "veritas.textDocZoom"
+        let savedZoom = defaults.object(forKey: zoomKey)
+        defaults.set(1.0, forKey: zoomKey)
         let savedMode = defaults.object(forKey: modeKey), savedToolbar = defaults.object(forKey: toolbarKey)
         defer {
+            defaults.set(savedZoom, forKey: zoomKey)
             defaults.set(savedMode, forKey: modeKey)
             defaults.set(savedToolbar, forKey: toolbarKey)
         }
@@ -67,9 +81,10 @@ final class DocsAcceptanceTests: XCTestCase {
     }
 
     @MainActor
-    private func editor(_ note: VeritasDocument, root: URL, secondary: Bool = false) -> TextDocumentEditorView {
+    private func editor(_ note: VeritasDocument, root: URL, secondary: Bool = false,
+                        binding: Binding<VeritasDocument>? = nil) -> TextDocumentEditorView {
         TextDocumentEditorView(
-            document: .constant(note), settings: .constant(VeritasSettings()),
+            document: binding ?? .constant(note), settings: .constant(VeritasSettings()),
             store: VeritasLibraryStore(rootDirectory: root), ocrIndexer: VisionOCRIndexer(),
             audioManager: AudioSyncManager(),
             palette: VeritasThemePalette.palette(for: secondary ? .coreDark : .coreLight),
@@ -111,12 +126,26 @@ final class DocsAcceptanceTests: XCTestCase {
         right.paperColor = .dark
         for mode in [TextDocViewMode.pages, .reading] {
             try withMode(mode) {
+                let flowed = expectation(description: "TextKit resolved the stored table position")
+                var resolved: RectD?
+                var current = left
+                let binding = Binding<VeritasDocument>(get: { current }, set: { updated in
+                    current = updated
+                    guard resolved == nil, let rect = updated.tables.first?.rect,
+                          rect.y != left.tables[0].rect.y else { return }
+                    resolved = rect
+                    flowed.fulfill()
+                })
                 let pair = HStack(spacing: 1) {
-                    editor(left, root: root.appendingPathComponent("left")).environment(\.colorScheme, .light)
+                    editor(left, root: root.appendingPathComponent("left"), binding: binding)
+                        .environment(\.colorScheme, .light)
                     editor(right, root: root.appendingPathComponent("right"), secondary: true)
                         .environment(\.colorScheme, .dark)
                 }.environment(\.dynamicTypeSize, .accessibility1)
                 try mount(pair, size: CGSize(width: 780, height: 740)) { view in
+                    wait(for: [flowed], timeout: 10)
+                    let table = try XCTUnwrap(resolved)
+                    view.layoutIfNeeded()
                     let bodies = surfaces(view)
                     XCTAssertEqual(bodies.count, 2)
                     let a = try XCTUnwrap(bodies.first { $0.text == left.richBodyPlainText })
@@ -130,6 +159,15 @@ final class DocsAcceptanceTests: XCTestCase {
                         XCTAssertEqual(titles.contains(TextNoteShortcut.insert.title), !mode.isReadOnly)
                         XCTAssertTrue(titles.contains(TextNoteShortcut.blocks.title))
                     }
+                    // Compare physical frames in the host, independent of text container insets.
+                    if mode == .pages {
+                        let pane = (view.bounds.width - 1) / 2
+                        XCTAssertEqual(a.convert(a.bounds, to: view).midX, pane / 2, accuracy: 1)
+                        XCTAssertEqual(b.convert(b.bounds, to: view).midX, view.bounds.width - pane / 2, accuracy: 1)
+                    }
+                    let nextLine = try XCTUnwrap(a.position(from: a.beginningOfDocument,
+                                                           offset: "Field trip\n".utf16.count))
+                    XCTAssertGreaterThanOrEqual(a.caretRect(for: nextLine).minY, CGFloat(table.y + table.height))
                     let prior = b.selectedRange
                     a.selectedRange = NSRange(location: 0, length: 5)
                     XCTAssertEqual(a.selectedRange.length, 5)
@@ -182,7 +220,12 @@ final class DocsAcceptanceTests: XCTestCase {
             XCTFail("Mounting the formula editor committed the draft")
             return false
         }
-        try mount(popup.environment(\.colorScheme, .dark), size: CGSize(width: 370, height: 590)) {
+        let calculated = expectation(description: "Formula preview replaced the progress indicator")
+        let rendered = popup.environment(\.colorScheme, .dark)
+            .progressViewStyle(PreviewProgress(completed: calculated))
+        try mount(rendered, size: CGSize(width: 370, height: 590)) {
+            wait(for: [calculated], timeout: 10)
+            $0.layoutIfNeeded()
             capture($0, "formula")
         }
         XCTAssertTrue(draft.matches(note))
