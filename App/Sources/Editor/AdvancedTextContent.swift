@@ -29,7 +29,7 @@ struct AdvancedTextPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(content.title).font(.caption.bold())
+                Label(content.title, systemImage: symbol).font(.caption.bold()).lineLimit(1)
                 Spacer()
                 Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
                     UIPasteboard.general.string = content.source
@@ -42,10 +42,16 @@ struct AdvancedTextPreview: View {
             .tint(dark ? .cyan : .blue)
             ContentSample(content: content, dark: dark)
         }
-        .padding(10)
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .foregroundStyle(dark ? Color.white : Color.black)
         .background(dark ? Color(white: 0.16) : Color(white: 0.95), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.2)).allowsHitTesting(false))
         .onChange(of: content) { _, _ in copied = false }
+    }
+
+    private var symbol: String {
+        if case .equation = content { return "function" }
+        return "chevron.left.forwardslash.chevron.right"
     }
 }
 

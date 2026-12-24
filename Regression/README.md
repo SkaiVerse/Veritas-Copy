@@ -228,3 +228,11 @@ On a disposable iPad library type commands beside emoji, a link, a divider and a
 ### Docs startup on device
 
 For PF-09 and PF-30 run DocsOpeningTests on the simulator, then install the Release build on iPad. Cold-open a synthetic two-page Doc. Repeat after a whiteboard and two Pages notes. Try both toolbar preferences and both split roles. Type, select, open and dismiss a sheet, undo, close and reopen. Repeat with the affected note privately. If opening still fails collect a matching symbolicated IPS and build number privately. The hosted mount alone cannot reproduce device stack limits.
+
+### Phase 8E Docs tables and cards
+
+Run DocsOpeningTests, DocsTableTests and TableEditorTests with the entire simulator suite. For DT-01 through DT-09 use a disposable two-page Doc in single and both split roles, compact and wide, with dark and light paper, Classic and the new shell. Check keyboard avoidance, VoiceOver order and the [8A reference screens](../progress/docs-8a.md#tables-in-docs) 07–15, 17 and 24–27. Use TB-01 through TB-21 for parity with canvas tables.
+
+Enter 140, 360 and 140 in D2 through D4. Select D5 and enter `=SUM(D2:D4)`. Verify formatted USD 640.00 in en_US and three dependency markers. Try invalid input, replacement after XLSX import, dragging, two taps, selection changes, outside dismissal, Escape, Return, rotation, undo and stale results. Exercise the Style tabs in one draft and test mixed cells, percent, headers, bands, width resets and currency search. Select A1 and C3, clear or delete with confirmation, then undo once. Sort with a fixed header and inspect the warning about totals. Compare sparse and dense grids, anchor shifts, duplication and locking.
+
+Repeat CL-62 through CL-77, AC-01 through AC-12, KA-01 through KA-07 and BK-05 with real saved views, missing assets, linked excerpts, board return, code, equation and page breaks. Compare clipboard, PDF, text formats, editable restore and Reading. Record device, build, screenshots and failures privately. Do not infer visual acceptance from a hosted layout.

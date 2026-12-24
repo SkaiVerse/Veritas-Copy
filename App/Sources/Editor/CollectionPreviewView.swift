@@ -69,6 +69,7 @@ struct CollectionPreviewCard: View {
     let readOnly: Bool
     let present: (CollectionPlacementRequest.Action) -> Void
     let retry: () -> Void
+    var docs = false
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -76,7 +77,7 @@ struct CollectionPreviewCard: View {
                 Button { present(.open(link)) } label: {
                     cardContent.contentShape(Rectangle())
                 }
-                .accessibilityLabel("Open \(sample.name), \(sample.viewName), \(sample.count) matching records")
+                .accessibilityLabel((docs ? "Shared. " : "") + "Open \(sample.name), \(sample.viewName), \(sample.count) matching records")
             } else {
                 cardContent
             }
@@ -98,7 +99,47 @@ struct CollectionPreviewCard: View {
         .allowsHitTesting(!readOnly)
     }
 
-    private var cardContent: some View {
+    @ViewBuilder private var cardContent: some View {
+        if docs { docsCard } else { standardCard }
+    }
+
+    private var docsCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Shared", systemImage: "link")
+                    .font(.caption.bold())
+                    .foregroundStyle(palette.accentBadgeForeground)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(palette.accentBadgeBackground, in: Capsule())
+                if case let .available(sample) = preview {
+                    Label("\(sample.count) records", systemImage: sample.layout.symbol)
+                        .foregroundStyle(palette.secondaryText)
+                }
+            }
+            .padding(.trailing, readOnly ? 0 : 36)
+            Text(preview?.title ?? "Loading Collection…")
+                .font(.subheadline.bold()).lineLimit(1)
+            Divider()
+            if case let .available(sample) = preview {
+                if sample.count == 0 {
+                    Text("No matching records").foregroundStyle(palette.secondaryText)
+                } else { sampleBody(sample) }
+            } else if let preview {
+                if preview == .trashed { Text("Restore in Library → Collections") }
+                if !readOnly {
+                    HStack {
+                        Button("Retry", action: retry)
+                        Button("Relink") { present(.manage(link)) }
+                    }.buttonStyle(.bordered).tint(palette.accentBlue)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+    }
+
+    private var standardCard: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(preview?.title ?? "Loading Collection...")
                 .font(.subheadline.bold())

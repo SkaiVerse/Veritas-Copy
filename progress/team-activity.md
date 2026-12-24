@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 8E on codex/craft-tables covers the Docs table bar, style and formula controls, card surfaces and hosted checks. The original canvas menus remain in use. See [handover](handover.md) for CI and outstanding device evidence. Stop before 8F.
+
 Phase 8E on codex/craft-tables starts with PF-30. Coordinate TextDocumentEditorView and hosted tests. Leave the WIP checkpoint intact.
 
 Phase 8D on codex/craft-tables through 056a408 passed both package configurations and 103 hosted tests for Docs Insert and slash commands. Job 260 also built Release and uploaded the unsigned IPA. Physical acceptance stays open. Check the [handover](handover.md) for evidence. Keep the WIP branch separate. Stop before 8E.

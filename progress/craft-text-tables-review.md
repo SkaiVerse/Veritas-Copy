@@ -1,5 +1,18 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 8E Docs tables and cards
+
+Tap a cell to type. Its address appears at the left of the table bar. The bar stays in your pane and scrolls horizontally. Use the checkmark to return to writing. Tap the move strip to select the whole table, or drag it to move. The bottom corner resizes and the small dividers redistribute neighboring column widths.
+
+- Tap a row number or column letter to select it. On tight grids use the address menu instead. Drag the selection handle, Shift-select or choose Select Cells to add or remove individual cells. The address menu also selects all cells. Separate addresses indicate custom membership. Paste needs a rectangle.
+- Choose **ƒx** on one cell or type `=` in an empty cell. The dashed outline marks the destination. Tap addresses, drag in Select Range, or use Start Range then choose both ends. Cancel Range abandons the pick. Formula references have labeled chips. Copy source before closing a stale draft. Replacing Excel source also replaces the cache.
+- **Calculate** shows a snapshot. Tap an available value to copy. From Here starts outside one cell. Sorting moves whole rows, including totals, and keeps a header row fixed.
+- **Style** opens Cell, Table and Format. Change text traits, alignment and colors, headers, bands, grid, column widths or numeric display. Switch tabs freely and Apply once. Cancel drops the draft. Clear Cell Formatting leaves the contents. Reset Table Appearance keeps direct styles, headers and widths. Clear Contents keeps styling.
+- **Table** offers follow text or float, wrapping, lock, duplicate, conversion and deletion. Unlock from the strip. A duplicate has independent cells. Row and column commands remove complete axes, including cells outside the selection.
+- Tap a shared card to open the saved Collection. Use the ellipsis for placement controls. Retry or relink a missing target, or restore it in the Library. The note contains a reference. Board cards open the original drawing. Code and equation cards keep editable source. A dashed rule marks page breaks. Select a photo for placement, alignment, wrap and linked excerpt actions.
+
+See [device checks](../Regression/README.md#phase-8e-docs-tables-and-cards) before relying on placement, keyboard focus or accessibility on an iPad.
+
 ## Phase 8D Docs Insert
 
 Tap **+** in a Text Note. Swipe the quick actions horizontally or tap **All** to search by name or alias. **Control-Command-I** opens the full list from the body. The Classic toolbar uses the same choices. On a new line type **/** and keep typing to filter. Arrow keys wrap through results, Return selects and Escape closes. Clear removes the filter. Dismissing a picker keeps the original slash text.

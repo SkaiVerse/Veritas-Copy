@@ -33,6 +33,7 @@ struct TableFormulaHost: ViewModifier {
     @Binding var draft: TableFormulaDraft?
     @Binding var calculations: [UUID: TableCalculation]
     let accent: Color
+    var docs = false
     var onCalculated: (() -> Void)? = nil
     let commit: (UUID, VeritasTableCell) -> Void
 
@@ -93,8 +94,8 @@ struct TableFormulaHost: ViewModifier {
                 }
             }
             .sheet(item: $draft) { item in
-                TableFormulaEditor(draft: item) { updated in
-                    guard item.matches(document) else { return false }
+                TableFormulaEditor(draft: item, docs: docs, document: $document) { updated in
+                    guard (!docs || draft?.id == item.id), item.matches(document) else { return false }
                     if updated != item.cell { commit(item.table.id, updated) }
                     return true
                 }
@@ -103,8 +104,28 @@ struct TableFormulaHost: ViewModifier {
     }
 }
 
-private struct TableFormulaEditor: View {
+private struct FormulaPreviewKey: Equatable {
+    let source: String
+    let locale: Locale
+    let draft: UUID
+}
+
+extension TableFormulaDraft {
+    var initialSource: String { cell.text.hasPrefix("=") ? cell.text : "=" + cell.text }
+    func needsImportWarning(for source: String) -> Bool {
+        cell.spreadsheetFormula != nil && source != cell.text
+    }
+}
+
+struct TableFormulaEditor: View {
     let draft: TableFormulaDraft
+    let docs: Bool
+    @Binding var document: VeritasDocument
+    @State private var confirmReplacement = false
+    @State private var discard = false
+    @State private var pickingStart = false
+    @State private var previewLocale: Locale?
+    @State private var references: [TableAddress] = []
     let commit: (VeritasTableCell) -> Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -119,11 +140,12 @@ private struct TableFormulaEditor: View {
     @State private var extent: TableAddress?
     @StateObject private var input = FormulaInput()
 
-    init(draft: TableFormulaDraft, commit: @escaping (VeritasTableCell) -> Bool) {
+    init(draft: TableFormulaDraft, docs: Bool, document: Binding<VeritasDocument>, commit: @escaping (VeritasTableCell) -> Bool) {
+        self.docs = docs
+        self._document = document
         self.draft = draft
         self.commit = commit
-        let existing = draft.cell.text
-        _source = State(initialValue: existing.hasPrefix("=") ? existing : "=" + existing)
+        _source = State(initialValue: draft.initialSource)
     }
 
     private static let functions = [
@@ -140,13 +162,47 @@ private struct TableFormulaEditor: View {
         return ("\(name)(\(hint))", name + "(")
     }
 
+    private var current: Bool { !conflict && (!docs || draft.matches(document)) }
+    private var latest: TableCalculation? {
+        if !docs { return preview }
+        guard previewSource == source, previewLocale == locale, !conflict else { return nil }
+        return preview
+    }
+
     private func save() {
+        guard !docs || input.field?.markedTextRange == nil else { return }
+        if docs && draft.needsImportWarning(for: source) {
+            confirmReplacement = true
+        } else { commitSource() }
+    }
+
+    private func commitSource() {
         guard !conflict, !submitted else { return }
         submitted = true
         if commit(draft.editedCell(source)) { dismiss() } else { conflict = true }
     }
 
     var body: some View {
+        Group {
+            if docs { docsPopup } else { standardEditor }
+        }
+        .task(id: FormulaPreviewKey(source: source, locale: locale, draft: draft.id)) {
+            var table = draft.table
+            let requested = source
+            table.updateCell(draft.editedCell(requested))
+            let snapshot = table, old = preview, displayLocale = locale
+            let next = await Task.detached(priority: .userInitiated) {
+                TableCalculation(snapshot, previous: old, locale: displayLocale)
+            }.value
+            guard !Task.isCancelled, source == requested else { return }
+            preview = next
+            previewLocale = displayLocale
+            previewSource = requested
+            if docs { references = next.references(at: draft.address).sorted { ($0.row, $0.col) < ($1.row, $1.col) } }
+        }
+    }
+
+    private var standardEditor: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
                 FormulaField(input: input, text: $source, submit: save)
@@ -204,17 +260,134 @@ private struct TableFormulaEditor: View {
                 }
             }
         }
-        .task(id: source) {
-            var table = draft.table
-            let requested = source
-            table.updateCell(draft.editedCell(requested))
-            let snapshot = table, old = preview, displayLocale = locale
-            let next = await Task.detached(priority: .userInitiated) {
-                TableCalculation(snapshot, previous: old, locale: displayLocale)
-            }.value
-            guard !Task.isCancelled, source == requested else { return }
-            preview = next
-            previewSource = requested
+    }
+
+    private func referenceColor(_ address: TableAddress) -> Color {
+        [Color.blue, .orange, .purple, .teal][(address.row + address.col) % 4]
+    }
+
+    private var docsPopup: some View {
+        NavigationStack {
+            VStack(spacing: 8) {
+                HStack {
+                    Text(draft.address.name).font(.headline.monospaced())
+                        .padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
+                    FormulaField(input: input, text: $source, submit: save).frame(height: 44)
+                    Button {
+                        UIPasteboard.general.string = source
+                        UIAccessibility.post(notification: .announcement, argument: "Formula copied")
+                    } label: { Image(systemName: "doc.on.doc").frame(width: 36, height: 44) }
+                    .accessibilityLabel("Copy formula source")
+                }
+                GeometryReader { area in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            resultPanel
+                            if let imported = draft.cell.spreadsheetFormula { importedDetails(imported) }
+                            tokens
+                            rangeActions
+                            if current {
+                                referenceGrid.frame(height: max(180, area.size.height - 200))
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal)
+            .navigationTitle("Formula")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: save).disabled(!current || submitted)
+                }
+            }
+        }
+        .background {
+            DocsDraftDismissal(dirty: source != draft.initialSource) { discard = true }
+        }
+        .confirmationDialog("Discard this formula draft?", isPresented: $discard, titleVisibility: .visible) {
+            Button("Discard", role: .destructive) { dismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        }
+        .alert("Replace Excel formula?", isPresented: $confirmReplacement) {
+            Button("Replace", role: .destructive, action: commitSource)
+            Button("Keep Editing", role: .cancel) {}
+        } message: { Text("This replaces the original expression and its cached result.") }
+    }
+
+    private var resultPanel: some View {
+        Group {
+            if !current {
+                Label("Table changed or locked. Copy your draft and reopen the cell.", systemImage: "lock")
+                    .foregroundStyle(.secondary)
+            } else if let latest {
+                if case .error(let error) = latest.value(at: draft.address) {
+                    Label(error.rawValue + "  " + error.explanation, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                } else {
+                    LabeledContent("Result", value: latest.display(at: draft.address))
+                        .font(.headline.monospacedDigit()).textSelection(.enabled)
+                }
+            } else {
+                ProgressView("Calculating…")
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var tokens: some View {
+        VStack(alignment: .leading) {
+            if latest != nil && current && !references.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack {
+                        ForEach(references, id: \.self) { a in
+                            Label(a.name, systemImage: "square").foregroundStyle(referenceColor(a))
+                                .font(.callout.monospaced()).padding(6)
+                                .background(referenceColor(a).opacity(0.1), in: Capsule())
+                                .accessibilityLabel("Reference " + a.name)
+                        }
+                    }
+                }.frame(height: 36)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(Self.functions, id: \.self) { name in
+                        let item = suggestion(name)
+                        Button(item.label) { input.insert(item.insertion, completing: name) }
+                            .font(.callout.monospaced()).buttonStyle(.bordered)
+                    }
+                }
+            }
+        }
+    }
+
+    private var rangeActions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                if let start = rangeStart {
+                    Text("End range from \(start.name)").font(.callout)
+                } else if pickingStart {
+                    Text("Choose start cell").font(.callout)
+                } else {
+                    Button(dragging ? "Scroll" : "Select Range") { dragging.toggle() }
+                    if !dragging { Button("Start Range") { pickingStart = true } }
+                }
+                if pickingStart || rangeStart != nil || dragging {
+                    Button("Cancel Range") {
+                        rangeStart = nil
+                        pickingStart = false
+                        anchor = nil
+                        extent = nil
+                        dragging = false
+                    }
+                } else {
+                    Text("Tap a cell to insert").font(.caption).foregroundStyle(.secondary)
+                }
+            }.buttonStyle(.bordered)
         }
     }
 
@@ -250,7 +423,7 @@ private struct TableFormulaEditor: View {
             return (min(start.row,end.row)...max(start.row,end.row)).contains(a.row)
                 && (min(start.col,end.col)...max(start.col,end.col)).contains(a.col)
         }
-        return preview?.references(at: draft.address).contains(a) == true
+        return latest?.references(at: draft.address).contains(a) == true
     }
 
     private var referenceGrid: some View {
@@ -261,7 +434,10 @@ private struct TableFormulaEditor: View {
                         ForEach(0..<draft.table.columns, id: \.self) { c in
                             let a = TableAddress(r,c)
                             Button {
-                                if let start = rangeStart {
+                                if pickingStart {
+                                    rangeStart = a
+                                    pickingStart = false
+                                } else if let start = rangeStart {
                                     input.insert(start.name + ":" + a.name)
                                     rangeStart = nil
                                 } else {
@@ -269,21 +445,29 @@ private struct TableFormulaEditor: View {
                                 }
                             } label: {
                                 VStack {
-                                    Text(a.name).font(.caption2.bold())
-                                    Text(preview?.display(at: a) ?? "…")
+                                    Text(docs && a == draft.address ? "ƒx " + a.name : a.name).font(.caption2.bold())
+                                    Text(latest?.display(at: a) ?? "…")
                                         .lineLimit(1).font(.caption)
                                 }
                                 .frame(width: width, height: height)
                                 .background(Color.accentColor.opacity(highlighted(a) ? 0.22 : (draft.table.isHeader(row: r, col: c) ? 0.10 : 0)))
-                                .overlay(Rectangle().stroke(a == draft.address ? Color.accentColor : Color.secondary.opacity(0.3)))
+                                .overlay {
+                                    if docs && (a == draft.address || highlighted(a) || a == rangeStart) {
+                                        Rectangle().inset(by: 2).stroke(a == draft.address ? Color.primary : referenceColor(a),
+                                            style: StrokeStyle(lineWidth: 2, dash: a == draft.address ? [4, 2] : []))
+                                    } else {
+                                        Rectangle().stroke(a == draft.address ? Color.accentColor : Color.secondary.opacity(0.3))
+                                    }
+                                }
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(a.name)
-                            .accessibilityValue(preview?.display(at: a) ?? "Calculating")
+                            .accessibilityLabel(docs && a == draft.address ? "Destination " + a.name : a.name)
+                            .accessibilityValue(latest?.display(at: a) ?? "Calculating")
                             .accessibilityHint(rangeStart == nil ? "Insert reference" : "End range here")
                             .accessibilityAddTraits(highlighted(a) ? .isSelected : [])
                             .accessibilityAction(named: "Start range here") {
                                 dragging = false
+                                pickingStart = false
                                 rangeStart = a
                             }
                         }

@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 8E — [DocsTableBar](../App/Sources/Editor/DocsTableBar.swift) routes scopes and commands to TextDocumentEditorView. [Cell traits](../App/Sources/Editor/DocsCellTraits.swift), the shared format and appearance forms and the Docs branch of TableFormulaEditor use local drafts. CollectionPreviewCard opts in from Docs. See the [table and card guide](craft-text-tables-review.md#phase-8e-docs-tables-and-cards).
+
 Phase 8D — [Docs Insert](../App/Sources/Editor/DocsInsert.swift) provides one option list and prefix validation. [The picker](../App/Sources/Editor/DocsInsertPicker.swift) uses the existing editors, grid and media providers. TextDocumentEditorView owns the receiving pane, TextKit commands, captured insertion, undo and final save. See the [walkthrough](craft-text-tables-review.md#phase-8d-docs-insert).
 
 Phase 8C — [Docs organizer](../App/Sources/Editor/DocsBlockOrganizer.swift) projects one immutable TextBlockSnapshot into pane-local pages, folds, selection and destinations. TextDocumentEditorView routes to the existing serializer and document history. TextBlockPlan also supports explicit destinations and removal. [Using blocks](craft-text-tables-review.md#phase-8c-docs-blocks).

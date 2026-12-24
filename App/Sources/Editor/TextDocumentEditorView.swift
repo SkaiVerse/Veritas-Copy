@@ -279,7 +279,6 @@ public struct TextDocumentEditorView: View {
     @GestureState private var tableTransformActive = false
     @State private var tablePreview: TableTransformDraft?
     @State private var tableStartY: Double?
-    @State private var showCellFillPopover = false
     @State private var showMultiCellFillPopover = false
     @State private var selectedImageID: UUID?
     @State private var toastMessage: String?
@@ -407,6 +406,10 @@ public struct TextDocumentEditorView: View {
     private func setViewMode(_ mode: TextDocViewMode) {
         if mode.isReadOnly {
             textFlushBox.flush?()
+            editingTableCell = nil
+            selectedTableID = nil
+            selectedTableRange = nil
+            formulaDraft = nil
             collectionRequest = nil
             pageDraft = nil
             showDocsFormatting = false
@@ -670,12 +673,18 @@ public struct TextDocumentEditorView: View {
                 .disabled(blockSession != nil)
                 .accessibilityHidden(blockSession != nil)
                 .overlay { blockOrganizer }
-                if !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
+                if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
+                   let id = selectedTableID, let table = document.tables.first(where: { $0.id == id }) {
+                    LazyTypeErasedNode { tableControls(table) }
+                } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
+                          let id = selectedImageID, let image = document.images.first(where: { $0.id == id }) {
+                    LazyTypeErasedNode { photoControls(image) }
+                } else if !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
                     selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
                     LazyTypeErasedNode { docsContextBar }
                 }
             }
-            .padding(.bottom, classicToolbars && blockSession == nil && !insertVisible ? 0 : docsKeyboardInset)
+            .padding(.bottom, classicToolbars && selectedTableID == nil && selectedImageID == nil && blockSession == nil && !insertVisible ? 0 : docsKeyboardInset)
             .background { DocsKeyboardGuide(inset: $docsKeyboardInset).allowsHitTesting(false) }
 
             if blockSession == nil && showCalculator && !insertVisible {
@@ -764,7 +773,7 @@ public struct TextDocumentEditorView: View {
         LazyTypeErasedNode { editorStage }
         .modifier(TableFormulaHost(document: $document, editing: $editingTableCell,
                                    draft: $formulaDraft, calculations: $formulaResults,
-                                   accent: palette.accentBlue, onCalculated: {
+                                   accent: palette.accentBlue, docs: true, onCalculated: {
             if !searchQuery.isEmpty { refreshSearchMatches() }
         }) { id, updated in
             editingTableCell = nil
@@ -1346,7 +1355,7 @@ public struct TextDocumentEditorView: View {
                         let size = link.position(in: document).size
                         CollectionPreviewCard(link: link, preview: previews[.init(link)], palette: palette,
                                               movable: false, readOnly: docViewMode.isReadOnly,
-                                              present: presentCollection, retry: { retry(link.collectionID) })
+                                              present: presentCollection, retry: { retry(link.collectionID) }, docs: true)
                             .frame(width: min(effectiveColumnWidth, CGFloat(size.width)), height: CGFloat(size.height))
                             .position(x: effectiveColumnWidth / 2, y: y + CGFloat(size.height) / 2)
                     }
@@ -2948,7 +2957,9 @@ public struct TextDocumentEditorView: View {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    Color.gray.opacity(0.2)
+                    Label("Image unavailable", systemImage: "photo.badge.exclamationmark")
+                        .font(.caption).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.thinMaterial)
                 }
             }
             .frame(width: w, height: h)
@@ -3018,10 +3029,6 @@ public struct TextDocumentEditorView: View {
             }
 
             if isSel {
-                // Floating Photo Controls (Wrap mode + Align + Delete)
-                photoActionPill(imgObj)
-                    .offset(y: -44)
-
                 // Bottom-right Resize Handle
                 Circle()
                     .fill(palette.accentBlue)
@@ -3063,8 +3070,22 @@ public struct TextDocumentEditorView: View {
         .zIndex(isSel ? 30 : 12)
     }
 
-    private func photoActionPill(_ imgObj: VeritasImageObject) -> some View {
-        HStack(spacing: 8) {
+    private func photoControls(_ imgObj: VeritasImageObject) -> some View {
+        HStack {
+            ScrollView(.horizontal, showsIndicators: false) {
+                photoActions(imgObj)
+            }
+            Button { selectedImageID = nil } label: {
+                Image(systemName: "checkmark").bold().frame(width: 44, height: 44)
+            }.accessibilityLabel("Finish image editing")
+        }
+        .padding(.horizontal, 8)
+        .background(.regularMaterial)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private func photoActions(_ imgObj: VeritasImageObject) -> some View {
+        HStack(spacing: 12) {
             Button {
                 setImagePlacement(id: imgObj.id, placement: imgObj.isAnchored ? .floating : .anchored)
             } label: {
@@ -3105,13 +3126,13 @@ public struct TextDocumentEditorView: View {
             Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
 
             Button { alignImage(id: imgObj.id, alignment: 0) } label: {
-                Image(systemName: "arrow.left.to.line")
+                Image(systemName: "arrow.left.to.line").frame(width: 44, height: 44).accessibilityLabel("Align left")
             }
             Button { alignImage(id: imgObj.id, alignment: 1) } label: {
-                Image(systemName: "arrow.left.and.right")
+                Image(systemName: "arrow.left.and.right").frame(width: 44, height: 44).accessibilityLabel("Center image")
             }
             Button { alignImage(id: imgObj.id, alignment: 2) } label: {
-                Image(systemName: "arrow.right.to.line")
+                Image(systemName: "arrow.right.to.line").frame(width: 44, height: 44).accessibilityLabel("Align right")
             }
 
             Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
@@ -3139,6 +3160,8 @@ public struct TextDocumentEditorView: View {
             Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
 
             Button(role: .destructive) {
+                guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+                      document.images.contains(where: { $0.id == imgObj.id }) else { return }
                 pushDocUndo()
                 document.images.removeAll { $0.id == imgObj.id }
                 selectedImageID = nil
@@ -3146,7 +3169,7 @@ public struct TextDocumentEditorView: View {
                 onSaveDocument(document)
                 ocrIndexer.syncImagesImmediately(document: document)
             } label: {
-                Image(systemName: "trash").foregroundStyle(.red)
+                Image(systemName: "trash").frame(width: 44, height: 44).accessibilityLabel("Delete image").foregroundStyle(.red)
             }
         }
         .buttonStyle(.plain)
@@ -3155,11 +3178,7 @@ public struct TextDocumentEditorView: View {
         .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
         .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
         .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
-        .veritasFloatingPillContainer(maxWidth: max(220, effectiveColumnWidth - 24))
-        .background(palette.pillBackground, in: Capsule())
-        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.20), radius: 8, y: 2)
-        .fixedSize()
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - Movable & Text-Wrapping Interactive Tables
@@ -3258,7 +3277,14 @@ public struct TextDocumentEditorView: View {
                 .background(isSel ? palette.accentBlue : (isPaperDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)))
                 .contentShape(Rectangle())
                 .gesture(tableGesture(table, resize: false))
-                .allowsHitTesting(!table.isLocked)
+                .simultaneousGesture(TapGesture().onEnded {
+                    selectedImageID = nil
+                    editingTableCell = nil
+                    selectedTableID = table.id
+                    selectedTableRange = nil
+                    isMultiSelectCellMode = false
+                })
+                .accessibilityHint("Select table for placement and lock controls")
 
                 ForEach(0..<max(1, table.rows), id: \.self) { r in
                     HStack(spacing: 0) {
@@ -3395,13 +3421,15 @@ public struct TextDocumentEditorView: View {
                     }
                 }
 
-                if let range = selectedTableRange, range.tableID == table.id, (range.isMultiCell || isMultiSelectCellMode) {
-                    textDocMultiCellActionPill(table: table, range: range)
-                        .offset(y: -48)
-                } else {
-                    tableActionPillBar(table)
-                        .offset(y: -48)
+                LazyTypeErasedNode {
+                    DocsTableGutters(table: table, width: w, height: gridH, tint: palette.accentBlue) { scope in
+                        editingTableCell = nil
+                        selectedTableID = table.id
+                        isMultiSelectCellMode = false
+                        selectedTableRange = scope
+                    }
                 }
+                .offset(y: gridTopY)
 
                 // Quick Notion-style "+" Column button on right edge
                 Button {
@@ -3461,363 +3489,69 @@ public struct TextDocumentEditorView: View {
         modifyTable(id: table.id) { $0.cells = updated.cells }
     }
 
-    private func selectionCommands(_ table: VeritasTableObject, range: VeritasTableCellRange) -> some View {
-        TableSelectionMenu(table: table, range: range, startFormula: { cell in
-            formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
-        }) { updated in
-            guard let current = document.tables.first(where: { $0.id == table.id }),
-                  !current.isLocked, current.hasSameGrid(as: table) else { return }
-            editingTableCell = nil
-            selectedTableRange = nil
-            isMultiSelectCellMode = false
-            modifyTable(id: table.id) { $0.applyGrid(from: updated) }
+    private func tableControls(_ table: VeritasTableObject) -> some View {
+        let owner = document.id
+        let scope = selectedTableRange.flatMap { $0.tableID == table.id ? $0 : nil }
+        let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool = { original, selection in
+            document.id == owner && textDocSessionID == owner && !docViewMode.isReadOnly &&
+                selectedTableID == original.id && selectedTableRange == selection &&
+                document.tables.first(where: { $0.id == original.id }) == original
         }
-    }
-
-    private func tableActionPillBar(_ table: VeritasTableObject) -> some View {
-        let edCell = (editingTableCell?.tableID == table.id) ? editingTableCell : nil
-        let targetRow = max(0, min(table.rows - 1, edCell?.row ?? 0))
-        let targetCol = max(0, min(table.columns - 1, edCell?.col ?? 0))
-
-        return HStack(spacing: 10) {
-            if let edCell {
-                selectionCommands(table, range: VeritasTableCellRange(
-                    tableID: table.id, anchorRow: edCell.row, anchorCol: edCell.col))
-            }
-
-            Menu {
-                Section(edCell != nil ? "Row \(targetRow + 1)" : "Rows") {
-                    Button {
-                        modifyTable(id: table.id) { $0.insertRow(at: targetRow) }
-                        if edCell != nil {
-                            editingTableCell = VeritasTableCellSelection(tableID: table.id, row: targetRow + 1, col: targetCol)
-                        }
-                    } label: {
-                        Label("Insert Row Above", systemImage: "arrow.up.to.line")
-                    }
-                    Button {
-                        let insertIdx = (edCell != nil) ? (targetRow + 1) : table.rows
-                        modifyTable(id: table.id) { $0.insertRow(at: insertIdx) }
-                    } label: {
-                        Label("Insert Row Below", systemImage: "arrow.down.to.line")
-                    }
-                    if table.rows > 1 {
-                        Button(role: .destructive) {
-                            let delIdx = (edCell != nil) ? targetRow : (table.rows - 1)
-                            modifyTable(id: table.id) { $0.removeRow(at: delIdx) }
-                            editingTableCell = nil
-                            selectedTableRange = nil
-                        } label: {
-                            Label(edCell != nil ? "Delete Row \(targetRow + 1)" : "Delete Bottom Row", systemImage: "minus.rectangle")
-                        }
-                    }
-                    if let range = selectedTableRange, range.tableID == table.id, range.isMultiCell,
-                       table.rows > range.rowRange.count {
-                        Button(role: .destructive) {
-                            modifyTable(id: table.id) { _ = VeritasTableRangeHelper.deleteSelectedRows(in: &$0, range: range) }
-                            editingTableCell = nil
-                            selectedTableRange = nil
-                        } label: {
-                            Label("Delete Selected Rows (\(range.rowRange.count))", systemImage: "minus.rectangle")
-                        }
-                    }
-                }
-            } label: {
-                Label("Row", systemImage: "rectangle.split.1x2")
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: VeritasFloatingPillMetrics.minTap)
-                    .background(Color.primary.opacity(0.08), in: Capsule())
-            }
-
-            Menu {
-                Section(edCell != nil ? "Column \(targetCol + 1)" : "Columns") {
-                    Button {
-                        modifyTable(id: table.id) {
-                            $0.insertColumn(at: targetCol)
-                            $0.rect.width = min(Double(effectiveColumnWidth) - $0.rect.x, $0.rect.width)
-                        }
-                        if edCell != nil {
-                            editingTableCell = VeritasTableCellSelection(tableID: table.id, row: targetRow, col: targetCol + 1)
-                        }
-                    } label: {
-                        Label("Insert Column Left", systemImage: "arrow.left.to.line")
-                    }
-                    Button {
-                        let insertIdx = (edCell != nil) ? (targetCol + 1) : table.columns
-                        modifyTable(id: table.id) {
-                            $0.insertColumn(at: insertIdx)
-                            $0.rect.width = min(Double(effectiveColumnWidth) - $0.rect.x, $0.rect.width)
-                        }
-                    } label: {
-                        Label("Insert Column Right", systemImage: "arrow.right.to.line")
-                    }
-                    if table.columns > 1 {
-                        Button(role: .destructive) {
-                            let delIdx = (edCell != nil) ? targetCol : (table.columns - 1)
-                            modifyTable(id: table.id) { $0.removeColumn(at: delIdx) }
-                            editingTableCell = nil
-                            selectedTableRange = nil
-                        } label: {
-                            Label(edCell != nil ? "Delete Column \(targetCol + 1)" : "Delete Rightmost Column", systemImage: "minus.rectangle.portrait")
-                        }
-                    }
-                    if let range = selectedTableRange, range.tableID == table.id, range.isMultiCell,
-                       table.columns > range.colRange.count {
-                        Button(role: .destructive) {
-                            modifyTable(id: table.id) { _ = VeritasTableRangeHelper.deleteSelectedColumns(in: &$0, range: range) }
-                            editingTableCell = nil
-                            selectedTableRange = nil
-                        } label: {
-                            Label("Delete Selected Columns (\(range.colRange.count))", systemImage: "minus.rectangle.portrait")
-                        }
-                    }
-                }
-            } label: {
-                Label("Column", systemImage: "rectangle.split.2x1")
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: VeritasFloatingPillMetrics.minTap)
-                    .background(Color.primary.opacity(0.08), in: Capsule())
-            }
-
-            if let ed = edCell {
-                Button {
-                    showCellFillPopover.toggle()
-                } label: {
-                    Image(systemName: "paintbrush.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(width: 38, height: 38)
-                }
-                .popover(isPresented: $showCellFillPopover) {
-                    tableCellFillPicker(tableID: table.id, row: ed.row, col: ed.col)
-                }
-            }
-
-            Button {
-                setTablePlacement(id: table.id, placement: table.isAnchored ? .floating : .anchored)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: table.isAnchored ? "text.alignleft" : "square.on.square")
-                    Text(table.isAnchored ? "Anchored" : "Floating")
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .frame(minHeight: VeritasFloatingPillMetrics.minTap)
-            }
-            .help(table.isAnchored ? "Switch to Floating (free position)" : "Follow Text (anchored)")
-
-            Menu {
-                Button {
-                    modifyTable(id: table.id) { $0.textWrapMode = .wrapSquare }
-                } label: {
-                    Label("Wrap Text", systemImage: table.textWrapMode == .wrapSquare ? "checkmark" : "text.alignleft")
-                }
-                Button {
-                    modifyTable(id: table.id) { $0.textWrapMode = .breakText }
-                } label: {
-                    Label("Break Text", systemImage: table.textWrapMode == .breakText ? "checkmark" : "rectangle.split.1x2")
-                }
-                Button {
-                    modifyTable(id: table.id) { $0.textWrapMode = .inFront }
-                } label: {
-                    Label("In Front", systemImage: table.textWrapMode == .inFront ? "checkmark" : "square.on.square")
-                }
-            } label: {
-                Text(wrapModeLabel(table.textWrapMode))
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 6)
-                    .frame(minHeight: VeritasFloatingPillMetrics.minTap)
-            }
-
-            Button(role: .destructive) {
-                pushDocUndo()
-                document.tables.removeAll { $0.id == table.id }
-                if selectedTableID == table.id { selectedTableID = nil }
-                if editingTableCell?.tableID == table.id { editingTableCell = nil }
-                if selectedTableRange?.tableID == table.id { selectedTableRange = nil }
+        return DocsTableBar(table: table, selection: scope, modifying: isMultiSelectCellMode,
+                            valid: valid) { action in
+            guard valid(table, scope) else { showToast("Table changed. Select it again."); return }
+            switch action {
+            case .close:
+                editingTableCell = nil
+                selectedTableID = nil
+                selectedTableRange = nil
                 isMultiSelectCellMode = false
+            case .select(let range, let modify):
+                editingTableCell = nil
+                isMultiSelectCellMode = modify
+                selectedTableRange = range
+            case .formula(let cell):
+                guard !table.isLocked else { return }
+                formulaDraft = TableFormulaDraft(documentID: owner, table: table, cell: cell)
+            case .placement:
+                setTablePlacement(id: table.id, placement: table.isAnchored ? .floating : .anchored)
+            case .update(var result, let keep):
+                guard !table.isLocked, result.id == table.id else { return }
+                if !keep {
+                    editingTableCell = nil
+                    selectedTableRange = nil
+                    isMultiSelectCellMode = false
+                }
+                if result.columns > table.columns {
+                    result.rect.width = max(1, min(Double(effectiveColumnWidth) - result.rect.x, result.rect.width))
+                }
+                modifyTable(id: table.id) { $0 = result }
+            case .lock, .duplicate, .remove:
+                guard let i = document.tables.firstIndex(where: { $0.id == table.id }) else { return }
+                if table.isLocked { guard case .lock = action else { return } }
+                editingTableCell = nil
+                selectedTableRange = nil
+                isMultiSelectCellMode = false
+                pushDocUndo()
+                switch action {
+                case .lock:
+                    document.tables[i].isLocked.toggle()
+                case .duplicate:
+                    let top = Double(anchoredYById[table.id] ?? CGFloat(table.rect.y))
+                    let copy = table.docsCopy(below: top + table.rect.height + 16)
+                    document.tables.append(copy)
+                    selectedTableID = copy.id
+                case .remove:
+                    document.tables.remove(at: i)
+                    selectedTableID = nil
+                default: return
+                }
                 document.modifiedAt = Date()
                 onSaveDocument(document)
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.red)
-                    .frame(width: 38, height: 38)
-            }
-
-            Button {
-                isMultiSelectCellMode = true
-                editingTableCell = nil
-                if selectedTableRange?.tableID != table.id {
-                    let r = edCell?.row ?? 0
-                    let c = edCell?.col ?? 0
-                    selectedTableRange = VeritasTableCellRange(
-                        tableID: table.id,
-                        anchorRow: r,
-                        anchorCol: c,
-                        customCells: [VeritasTableCellCoord(row: r, col: c)]
-                    )
-                }
-            } label: {
-                Image(systemName: "checklist")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
-            }
-            .help("Select multiple individual cells")
-        }
-        .buttonStyle(.plain)
-        .font(VeritasFloatingPillMetrics.labelFont)
-        .foregroundStyle(palette.primaryText)
-        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
-        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
-        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
-        .veritasFloatingPillContainer(maxWidth: max(220, effectiveColumnWidth - 24))
-        .background(palette.pillBackground, in: Capsule())
-        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.20), radius: 8, y: 2)
-        .fixedSize()
-    }
-
-    private func textDocMultiCellActionPill(table: VeritasTableObject, range rawRange: VeritasTableCellRange) -> some View {
-        let range = rawRange.clamped(rows: table.rows, columns: table.columns)
-        let tableID = table.id
-        let selectedRowCount = range.selectedRows.count
-        let selectedColCount = range.selectedColumns.count
-        return HStack(spacing: 9) {
-            selectionCommands(table, range: range)
-
-            Button {
-                isMultiSelectCellMode.toggle()
-            } label: {
-                Image(systemName: "checklist")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(isMultiSelectCellMode ? .white : palette.primaryText)
-                    .frame(width: 28, height: 28)
-                    .background(isMultiSelectCellMode ? palette.accentBlue : Color.clear, in: Circle())
-            }
-            .help("Tap unrelated individual cells to add or remove them")
-
-            Button {
-                showMultiCellFillPopover.toggle()
-            } label: {
-                Image(systemName: "paintbrush.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 36, height: 38)
-            }
-            .popover(isPresented: $showMultiCellFillPopover) {
-                let swatchHexes = ["#00000000", "#FEF08A", "#BAE6FD", "#BBF7D0", "#FBCFE8", "#DDD6FE", "#FED7AA", "#E2E8F0", "#334155"]
-                HStack(spacing: 8) {
-                    ForEach(swatchHexes, id: \.self) { hex in
-                        Button {
-                            let color: ColorRGBA? = (hex == "#00000000") ? nil : ColorRGBA(hex: hex)
-                            modifyTable(id: tableID) { VeritasTableRangeHelper.applyFill(color, to: &$0, range: range) }
-                            showMultiCellFillPopover = false
-                        } label: {
-                            if hex == "#00000000" {
-                                Image(systemName: "slash.circle")
-                                    .font(.title3)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                Circle()
-                                    .fill(Color(rgba: ColorRGBA(hex: hex)))
-                                    .frame(width: 24, height: 24)
-                                    .overlay(Circle().stroke(Color.primary.opacity(0.2), lineWidth: 1))
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(12)
-            }
-
-            Button {
-                modifyTable(id: tableID) { VeritasTableRangeHelper.toggleBold(in: &$0, range: range) }
-            } label: {
-                Image(systemName: "bold")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
-            }
-
-            Button {
-                modifyTable(id: tableID) { VeritasTableRangeHelper.cycleAlignment(in: &$0, range: range) }
-            } label: {
-                Image(systemName: "text.alignleft")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
-            }
-
-            Button {
-                _ = VeritasTableRangeHelper.copyTSV(from: table, range: range)
-            } label: {
-                Image(systemName: "doc.on.doc")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
-            }
-
-            Button {
-                pasteCells(table, range: range)
-            } label: {
-                Image(systemName: "doc.on.clipboard")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
-            }
-
-            Button {
-                modifyTable(id: tableID) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
-            } label: {
-                Image(systemName: "eraser")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: VeritasFloatingPillMetrics.minTap, height: VeritasFloatingPillMetrics.minTap)
-            }
-
-            Menu {
-                if table.rows > selectedRowCount {
-                    Button(role: .destructive) {
-                        modifyTable(id: tableID) { _ = VeritasTableRangeHelper.deleteSelectedRows(in: &$0, range: range) }
-                        selectedTableRange = nil
-                        isMultiSelectCellMode = false
-                    } label: {
-                        Label("Delete Selected Rows (\(selectedRowCount))", systemImage: "minus.rectangle")
-                    }
-                }
-                if table.columns > selectedColCount {
-                    Button(role: .destructive) {
-                        modifyTable(id: tableID) { _ = VeritasTableRangeHelper.deleteSelectedColumns(in: &$0, range: range) }
-                        selectedTableRange = nil
-                        isMultiSelectCellMode = false
-                    } label: {
-                        Label("Delete Selected Columns (\(selectedColCount))", systemImage: "minus.rectangle.portrait")
-                    }
-                }
-            } label: {
-                Image(systemName: "tablecells.badge.ellipsis")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 36, height: 38)
-            }
-            .disabled(table.rows <= selectedRowCount && table.columns <= selectedColCount)
-
-            Button {
-                selectedTableRange = nil
-                editingTableCell = nil
-                isMultiSelectCellMode = false
-            } label: {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(palette.accentBlue)
-                    .frame(width: 36, height: 38)
             }
         }
-        .buttonStyle(.plain)
-        .font(VeritasFloatingPillMetrics.labelFont)
-        .foregroundStyle(palette.primaryText)
-        .frame(minHeight: VeritasFloatingPillMetrics.minHeight)
-        .padding(.horizontal, VeritasFloatingPillMetrics.horizontalPadding)
-        .padding(.vertical, VeritasFloatingPillMetrics.verticalPadding)
-        .veritasFloatingPillContainer(maxWidth: max(220, effectiveColumnWidth - 24))
-        .background(palette.pillBackground, in: Capsule())
-        .overlay(Capsule().stroke(palette.pillBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.20), radius: 8, y: 2)
-        .fixedSize()
+        .id(table.id)
+        .tint(palette.accentBlue)
     }
 
     private func inlineTableCell(
@@ -3989,35 +3723,6 @@ public struct TextDocumentEditorView: View {
             }, reopenFormula: {
                 formulaDraft = TableFormulaDraft(documentID: documentID, table: table, cell: cell)
             }))
-    }
-
-    private func tableCellFillPicker(tableID: UUID, row: Int, col: Int) -> some View {
-        let swatchHexes = ["#00000000", "#FEF08A", "#BAE6FD", "#BBF7D0", "#FBCFE8", "#DDD6FE", "#FED7AA", "#E2E8F0", "#334155"]
-        return HStack(spacing: 8) {
-            ForEach(swatchHexes, id: \.self) { hex in
-                Button {
-                    modifyTable(id: tableID) { tbl in
-                        var cell = tbl.cell(row: row, col: col)
-                        cell.fillColor = (hex == "#00000000") ? nil : ColorRGBA(hex: hex)
-                        tbl.updateCell(cell)
-                    }
-                    showCellFillPopover = false
-                } label: {
-                    if hex == "#00000000" {
-                        Image(systemName: "slash.circle")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Circle()
-                            .fill(Color(rgba: ColorRGBA(hex: hex)))
-                            .frame(width: 24, height: 24)
-                            .overlay(Circle().stroke(Color.primary.opacity(0.2), lineWidth: 1))
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(12)
     }
 
     // MARK: - Link Sheet & Banner

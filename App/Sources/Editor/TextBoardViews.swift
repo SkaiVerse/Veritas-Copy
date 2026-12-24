@@ -69,14 +69,22 @@ struct TextBoardCard: View {
         VStack {
             HStack {
                 Label(summary?.title ?? "Unavailable whiteboard", systemImage: "scribble.variable")
-                    .lineLimit(1)
+                    .font(.subheadline.bold()).lineLimit(1)
                 Spacer()
-                if !readOnly { Button("Manage", action: manage) }
+                if !readOnly {
+                    Button(summary == nil ? "Relink" : "Manage", action: manage)
+                        .font(.caption.bold()).buttonStyle(.bordered)
+                }
             }
             if let summary {
                 Button(action: open) {
                     CachedNoteThumbnailView(card: summary, store: store, contentMatchesTheme: matchTheme)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .overlay(alignment: .bottomTrailing) {
+                            Label("Open board", systemImage: "arrow.up.right").font(.caption.bold())
+                                .padding(7).background(.regularMaterial, in: Capsule()).padding(6)
+                        }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Open whiteboard \(summary.title)")
@@ -93,11 +101,15 @@ struct TextBoardCard: View {
 struct TextBreakCard: View {
     let readOnly: Bool
     let remove: () -> Void
+    private var rule: some View {
+        Rectangle().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            .foregroundStyle(.secondary).frame(height: 1)
+    }
     var body: some View {
         HStack {
-            Divider().frame(height: 16)
-            Label("Page break", systemImage: "doc.on.doc").font(.caption)
-            Rectangle().frame(height: 1)
+            rule
+            Label("Page break", systemImage: "doc.on.doc").font(.caption.bold()).fixedSize()
+            rule
             if !readOnly {
                 Button("Remove", action: remove).font(.caption)
             }

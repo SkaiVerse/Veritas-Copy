@@ -2,6 +2,28 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8E Docs tables and cards | DT-01 through DT-09, PF-30
+
+Verified 2012fed36b1907b777ee1afa23e0629a539b2b25 against origin after push. Follow [8A](docs-8a.md#tables-in-docs) and the 8D insertion decision. Keep one TextKit surface, chronological first-keystroke undo, pane-local selection, drag cancellation, stable IDs, literal clipboard behavior, XLSX metadata and live placement. Keep canvas commands and Library editor unchanged. No optional extensions or Phase 8F. Roll back 8E UI changes to 2012fed with the startup mitigation intact. Back up a disposable library first.
+
+| Existing capability | Docs replacement and guard |
+|---|---|
+| Cell and range pills, Shift, custom cells, handles | Pane bar with exact members, gutters, append and existing gestures and keyboard navigation. No sparse bounding-box writes. |
+| Fill, bold, alignment, reset, number and table sheets | Quick actions and one scoped Cell, Table and Format draft. Keep header precedence, width resets, raw values and currency picker. |
+| Summary, directional calculations, sort, move, paste and clear | Snapshot copy, header-aware totals warning, explicit destructive counts and the same model operations. |
+| Formula host, reference grid and import provenance | Docs-only presentation with validated draft, result, range, copy and replacement safeguards. Retain inert paste and precise errors. |
+| Placement, wrap, resize, deletion and conversion | Whole-table actions, independent copy, explicit lock and original conversion checks. |
+| Linked views, code, math, board, images and breaks | Keep shared IDs, management, offline recovery, source, print and reading behavior. |
+
+Retest TB-01 through TB-21, CL-62 through CL-77, AC-01 through AC-12, DS, DI, KA, UN-07, UN-12, BK-05, EL-08, PF-09, PF-13, PF-30 and ST in both panes. Existing device risks include stale callbacks, narrow pills, IME, VoiceOver, appearance contrast, live providers, undo and exports.
+
+The correction 4d2f98cc7fd25f5c84e3efe6987e074addfeadef matched the remote SHA. [Job 263](https://app.circleci.com/workflow/5a3993c7-dcc8-4681-80ae-b82877e7a096/job/f2f61939-9ced-42be-aa62-6927f7613111) passed all 104 simulator tests including the original count and identity assertions. This fixes the test setup. Keep PF-30 open for device confirmation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DT-01 through DT-09, PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, tree-sitter-swift and local Markdown checks | Passed | Seven portable tests. 430 cases registered. Added six hosted tests for scope, sparse edits, duplicate identity, import, drafts and compact controls. |
+| Apple suites, physical iPad | DT-01 through DT-09, PF-30, TB-07, TB-17 | `Get-Command swift,xcodebuild,xcodegen`, [8E procedure](../Regression/README.md#phase-8e-docs-tables-and-cards) | Unverified locally | Windows lacks Apple tools and an attached iPad. Verify the exact commit on CI and leave physical acceptance open. |
+
 ### codex/craft-tables Docs opening test host | PF-30, PF-09, PF-13
 
 Implementation 2012fed36b1907b777ee1afa23e0629a539b2b25 matched origin. [Job 262](https://app.circleci.com/workflow/5a3993c7-dcc8-4681-80ae-b82877e7a096/job/f2f61939-9ced-42be-aa62-6927f7613111) passed portable, package and focused tests. Hosted run failed two assertions in the new test. The detached host had zero writing views on first layout. No signal 11 observed. Attach a scene window and wait for appearance before checking actual TextKit count and identity. No app change in this correction.

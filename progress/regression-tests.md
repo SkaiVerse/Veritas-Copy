@@ -632,3 +632,17 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | DI-06 | Insert page, toggle, break, template, source, task and board beside links, dividers and anchored objects. Undo then redo across text and table edits. | Stable original IDs and surviving runs. One document step per compound insertion. Reopen and export retain all content. |
 | DI-07 | Mix recording, calculator, linked excerpt, photo and multi-page scan. Reject permissions or cancel. | Only successful actions consume the prefix. Keep assets and the existing recording controls. |
 | DI-08 | Repeat with two panes, rotation, keyboard, large type, VoiceOver, dark paper, Reading and the organizer. | One pane owns the picker and insertion. No mutation in Reading, no stale or competing panel. |
+
+## DT Docs tables and cards
+
+| ID | Action | Expected |
+|---|---|---|
+| DT-01 | Use /3x4, tap and navigate a cell, drag a range, select a row or column, resize and append. | Address and count track the exact scope. Bar remains reachable above the keyboard. No move on tap. |
+| DT-02 | Select A1 and C3. Toggle membership, style, copy, clear or delete their rows and undo. | B2 is untouched. Show exact count before destructive edits. No rectangular paste into gaps. |
+| DT-03 | Calculate a range and From Here, copy results and sort with a header and total. | Nine summaries distinguish zero and unavailable. Clipboard feedback, no history. Warn before moving totals. |
+| DT-04 | Open a formula, complete at caret, pick single and range references by touch and accessible actions, rotate, cancel and save. | Distinct destination and references. Current formatted result or precise error, single commit. |
+| DT-05 | Edit an imported expression, cancel replacement, then change target revision, lock or undo. | Source and cache survive cancellation. Stale drafts are copyable without overwrite. |
+| DT-06 | Switch Cell, Table and Format on mixed styles. Change colors, headers, widths and currency, percent and grouping. Cancel, apply and undo. | One local draft, localized values and mixed states. Independent resets preserve source, headers and geometry. |
+| DT-07 | Select the grip. Switch placement and wrap, duplicate, lock, unlock, convert or remove. | Distinct table and cell IDs, correct anchor, confirmed removal, no locked writes or changes to unrelated objects. |
+| DT-08 | Place each Collection view, lose the target, retry and relink. Open a board, code, math, image and page break. | Bounded shared preview, explicit recovery, editable source, correct return and original export rules. |
+| DT-09 | Repeat in both panes, Reading, Classic, large type, dark mode and canvas. | Pane ownership, focus, accessibility, undo, anchored layout and canvas controls preserved. |

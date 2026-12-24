@@ -4,6 +4,10 @@ import DocumentModel
 
 /// Keep the whole selection and its table styling in one cancellable edit.
 struct TableAppearanceSheet: View {
+    private let docs: Bool
+    private let valid: (VeritasTableObject) -> Bool
+    @State private var tab: DocsStyleTab
+    @State private var stale = false
     let original: VeritasTableObject
     let range: VeritasTableCellRange
     let apply: (VeritasTableObject) -> Void
@@ -12,7 +16,12 @@ struct TableAppearanceSheet: View {
     @State private var draft: VeritasTableObject
     @State private var column: Int
 
-    init(table: VeritasTableObject, range: VeritasTableCellRange, apply: @escaping (VeritasTableObject) -> Void) {
+    init(table: VeritasTableObject, range: VeritasTableCellRange,
+         docsTab: DocsStyleTab? = nil, valid: @escaping (VeritasTableObject) -> Bool = { _ in true },
+         apply: @escaping (VeritasTableObject) -> Void) {
+        docs = docsTab != nil
+        self.valid = valid
+        _tab = State(initialValue: docsTab ?? .cell)
         self.original = table
         self.range = range
         self.apply = apply
@@ -23,17 +32,55 @@ struct TableAppearanceSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Preview") {
-                    TableStylePreview(table: draft, range: range, column: $column)
+                if docs {
+                    Section {
+                        Picker("Style", selection: $tab) {
+                            ForEach(DocsStyleTab.allCases) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented)
+                        if stale || !valid(original) {
+                            Label("Locked or changed. Reopen Style.", systemImage: "lock")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
-                if draft.columns > 1 { columnControls }
-                Section("Selected cells · \(range.displayBadge)") {
-                    cellColor("Text", key: \.textColor, fallback: .black)
-                    cellColor("Fill", key: \.fillColor, fallback: ColorRGBA(hex: "#FFCB66", alpha: 0.35))
+                if !docs || tab != .format {
+                    Section("Preview") {
+                        TableStylePreview(table: draft, range: range, column: $column)
+                    }
                 }
-                tableControls
+                if !docs || tab == .table {
+                    if docs {
+                        Section("Headers") {
+                            Toggle("Header Row", isOn: Binding(get: { draft.hasHeaderRow }, set: {
+                                draft.setHeaders(row: $0, column: draft.hasHeaderColumn)
+                            }))
+                            Toggle("Header Column", isOn: Binding(get: { draft.hasHeaderColumn }, set: {
+                                draft.setHeaders(row: draft.hasHeaderRow, column: $0)
+                            }))
+                        }
+                    }
+                    if draft.columns > 1 { columnControls }
+                }
+                if !docs || tab == .cell {
+                    Section(docs ? "Selected cells · \(range.cellCount)" : "Selected cells · \(range.displayBadge)") {
+                        if docs { DocsCellTraits(table: $draft, range: range) }
+                        cellColor("Text", key: \.textColor, fallback: .black)
+                        cellColor("Fill", key: \.fillColor, fallback: ColorRGBA(hex: "#FFCB66", alpha: 0.35))
+                        if docs {
+                            Button("Clear Cell Formatting · \(range.cellCount)") {
+                                draft.clearFormatting { range.contains(row: $0, col: $1) }
+                            }
+                        }
+                    }
+                }
+                if !docs || tab == .table { tableControls }
+                if docs && tab == .format {
+                    TableNumberFormatSheet(table: draft, range: range, inline: true) { format in
+                        draft.setNumberFormat(format) { range.contains(row: $0, col: $1) }
+                    }
+                }
             }
-            .navigationTitle("Table Appearance")
+            .navigationTitle(docs ? "Style · \(range.docsLabel)" : "Table Appearance")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -41,10 +88,11 @@ struct TableAppearanceSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {
+                        guard valid(original) else { stale = true; return }
                         apply(draft)
                         dismiss()
                     }
-                    .disabled(draft == original)
+                    .disabled(draft == original || stale || !valid(original))
                 }
             }
         }
@@ -110,6 +158,11 @@ struct TableAppearanceSheet: View {
         let current = colors.count == 1 ? colors.first ?? nil : nil
         let label = colors.count > 1 ? "\(title) · Mixed" : (current == nil ? "\(title) · Automatic" : title)
         return Group {
+            if docs {
+                DocsColorStrip(title: title, mixed: colors.count > 1, current: current) { color in
+                    VeritasTableRangeHelper.applyColor(color, key: key, to: &draft, range: range)
+                }
+            }
             colorPicker(label, current ?? fallback) { color in
                 VeritasTableRangeHelper.applyColor(color, key: key, to: &draft, range: range)
             }

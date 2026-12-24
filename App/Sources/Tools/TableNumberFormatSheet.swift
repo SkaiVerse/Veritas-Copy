@@ -3,6 +3,7 @@ import DocumentModel
 
 /// All controls edit local state. Applying to the range is one editor undo action.
 struct TableNumberFormatSheet: View {
+    private let inline: Bool
     let table: VeritasTableObject
     let range: VeritasTableCellRange
     let apply: (TableNumberFormat?) -> Void
@@ -16,7 +17,8 @@ struct TableNumberFormatSheet: View {
     @State private var sample: TableValue?
     private let mixed: Bool
 
-    init(table: VeritasTableObject, range: VeritasTableCellRange, apply: @escaping (TableNumberFormat?) -> Void) {
+    init(table: VeritasTableObject, range: VeritasTableCellRange, inline: Bool = false, apply: @escaping (TableNumberFormat?) -> Void) {
+        self.inline = inline
         self.table = table
         self.range = range
         self.apply = apply
@@ -39,55 +41,24 @@ struct TableNumberFormatSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    LabeledContent(sample == nil ? "Example" : "Preview") {
-                        Text(format?.display(example, locale: locale) ?? example.display)
-                            .monospacedDigit().textSelection(.enabled)
-                    }
-                } header: {
-                    Text(range.displayBadge)
-                } footer: {
-                    Text("Formatting changes how numbers appear. Calculations use the original values.")
-                }
-
-                Section {
-                    Picker("Format", selection: $kind) {
-                        Text("Automatic").tag(nil as TableNumberFormat.Kind?)
-                        Text("Number").tag(Optional(TableNumberFormat.Kind.number))
-                        Text("Currency").tag(Optional(TableNumberFormat.Kind.currency))
-                        Text("Percentage").tag(Optional(TableNumberFormat.Kind.percent))
-                    }
-                    if kind == .currency {
-                        NavigationLink {
-                            TableCurrencyList(code: $currencyCode)
-                        } label: {
-                            LabeledContent("Currency", value: currencyCode)
+        Group {
+            if inline {
+                fields.onChange(of: format) { _, updated in apply(updated) }
+            } else {
+                NavigationStack {
+                    Form { fields }
+                    .navigationTitle("Number Format")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                         }
-                    }
-                    if kind != nil {
-                        Stepper("\(places) decimal places", value: $places, in: TableNumberFormat.precisionRange)
-                        Toggle("Group digits", isOn: $grouping)
-                    }
-                } footer: {
-                    if mixed {
-                        Text("The selection has mixed formats. Apply sets one format for the entire selection.")
-                    }
-                    if kind == .percent { Text("A value of 1 represents 100%.") }
-                    if kind == .currency { Text("Changing currency does not convert amounts.") }
-                }
-            }
-            .navigationTitle("Number Format")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") {
-                        apply(format)
-                        dismiss()
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Apply") {
+                                apply(format)
+                                dismiss()
+                            }
+                        }
                     }
                 }
             }
@@ -103,6 +74,47 @@ struct TableNumberFormatSheet: View {
                 return nil
             }.value
             if !Task.isCancelled { sample = value }
+        }
+    }
+    @ViewBuilder private var fields: some View {
+        Section {
+            LabeledContent(sample == nil ? "Example" : "Preview") {
+                Text(format?.display(example, locale: locale) ?? example.display)
+                    .monospacedDigit().textSelection(.enabled)
+            }
+        } header: {
+            Text(inline ? range.docsLabel : range.displayBadge)
+        } footer: {
+            Text("Formatting changes how numbers appear. Calculations use the original values.")
+        }
+
+        Section {
+            if inline && mixed && kind == nil {
+                Button("Use Automatic for All Selected Cells") { apply(nil) }
+            }
+            Picker("Format", selection: $kind) {
+                Text("Automatic").tag(nil as TableNumberFormat.Kind?)
+                Text("Number").tag(Optional(TableNumberFormat.Kind.number))
+                Text("Currency").tag(Optional(TableNumberFormat.Kind.currency))
+                Text("Percentage").tag(Optional(TableNumberFormat.Kind.percent))
+            }
+            if kind == .currency {
+                NavigationLink {
+                    TableCurrencyList(code: $currencyCode)
+                } label: {
+                    LabeledContent("Currency", value: currencyCode)
+                }
+            }
+            if kind != nil {
+                Stepper("\(places) decimal places", value: $places, in: TableNumberFormat.precisionRange)
+                Toggle("Group digits", isOn: $grouping)
+            }
+        } footer: {
+            if mixed {
+                Text(inline ? "Mixed formats. Choose a format to replace them." : "The selection has mixed formats. Apply sets one format for the entire selection.")
+            }
+            if kind == .percent { Text("A value of 1 represents 100%.") }
+            if kind == .currency { Text("Changing currency does not convert amounts.") }
         }
     }
 }

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 8E — Use a scrollable bar in the receiving pane for tables and photos. Keep the address menu available when gutters cannot fit. Preserve exact custom membership and require a rectangle for paste. Keep existing shared model operations and canvas defaults. Style freezes the original selection and grid. Formula uses a dedicated reference grid with separate destination and dependency markers. Only the Docs host requests the new presentation. Keep fixed SwiftUI type boundaries around Docs subtrees for PF-30.
+
 Phase 8D — Use the same ordered catalogue for +, Classic and slash. Keep a clean draft for picker previews. The body retains the prefix until a choice succeeds. Recheck note, session, selection, text, revision and anchor offsets. Use one existing undo path for compound results. A typed size inserts on selection. Table opens the existing 3 by 3 picker with sizing and Excel options. Collection management is an action in +. Gallery and Kanban place existing matching saved views. Keep shared table controls and canvas behavior unchanged.
 
 Phase 8C — Render a structured organizer inside the requesting pane while keeping the writing view mounted. Folding is local to this organizer. Reuse the original sheet, full TextKit layout, history and export. Allow direct touch swipes on inactive text and keep native selection and composition first. Recheck the session, note, revision, attachment ownership and attributed snapshot on commit. Reject recursive moves and locked attachment deletion. Shared targets survive. No cross-document moves.

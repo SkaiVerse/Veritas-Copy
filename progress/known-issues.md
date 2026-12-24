@@ -1,5 +1,7 @@
 # Veritas known issues
 
+DT-01 through DT-09 — Physical iPad acceptance remains open. Verify dirty sheet dismissal, keyboard retention, focus after style and formula edits, VoiceOver, small gutters, custom colors on dark paper, dense grid performance, shared placement recovery, Classic, Reading, both panes and native restore. The hosted tests cannot establish device visuals or fix confirmation for PF-30.
+
 PF-09 and PF-30 — Build 261 crashed twice on opening a two-page Doc. Swift runtime recursion suggests stack pressure. No app call site is identified. Verify the new lazy boundaries in optimized builds on the affected iPad and collect a symbolicated IPS privately on recurrence. No evidence connects canvas redraw warnings to these crashes.
 
 DI-01 through DI-08 — Check actual keyboard and IME selection retention, compact keyboard fit, Focus, VoiceOver, Files and photo provider cancellation, multi-page scanner, microphone permission and stale picker completion during pane switches. Test automatic and manual asset cleanup after undo. The prior slash menu deleted the prefix before a picker returned. The new picker checks the source before committing.
