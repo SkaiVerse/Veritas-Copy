@@ -1,5 +1,23 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 8D Docs Insert
+
+Tap **+** in a Text Note. Swipe the quick actions horizontally or tap **All** to search by name or alias. **Control-Command-I** opens the full list from the body. The Classic toolbar uses the same choices. On a new line type **/** and keep typing to filter. Arrow keys wrap through results, Return selects and Escape closes. Clear removes the filter. Dismissing a picker keeps the original slash text.
+
+| Try | Result |
+|---|---|
+| `/h1` through `/h4`, `/text`, `/mono`, `/todo`, `/bullet`, `/number`, `/hr` | Body formatting, checklist, lists or divider |
+| `/code`, `/equation`, `/whiteboard`, `/pagebreak` | Editable source, embedded board or print boundary |
+| `/page`, `/toggle` | Named child page or collapsible section. Use the block organizer to enter or fold it. |
+| `/task`, `/template` | Task details or content template chooser |
+| `/table`, `/custom`, `/xlsx` | Start at 3 × 3. Use the grid, steppers or Import Excel Table to choose a worksheet. |
+| `/3x4` | Preview three rows and four columns. Select to insert once. Each dimension accepts 1 through 9. |
+| `/collection`, `/gallery`, `/kanban` | Choose a saved view. Gallery and Kanban filter by layout. Manage placements through + → All. |
+| `/image`, `/file`, `/scan`, `/excerpt` | Place media or a copied linked excerpt. Scan requires camera support. |
+| `/link`, `/audio`, `/calc` | Link editor, recording control or calculator |
+
+Insert works in the receiving Text Note. If the note, text, caret or anchors changed while a picker was open, retry at the intended position. Reading keeps insertion unavailable. Existing direct toolbar shortcuts and the [block organizer](#phase-8c-docs-blocks) remain available in editing mode.
+
 ## Phase 8C Docs blocks
 
 Use **More → Select Block**, the checkmark on a wide writing bar or Control-Command-O in the body. With the keyboard dismissed, swipe horizontally across an inactive paragraph in the new layout. A focused caret has a handle when the side margin is wide enough. In Reading use **Browse Blocks**. The existing Pages & Blocks sheet and Control-Command-B remain available.

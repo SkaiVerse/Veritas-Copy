@@ -2946,7 +2946,7 @@ private struct ActivityShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
-private struct PhotoLibraryPickerView: UIViewControllerRepresentable {
+struct PhotoLibraryPickerView: UIViewControllerRepresentable {
     let onSelect: ([UIImage]) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -3004,7 +3004,7 @@ private struct PhotoLibraryPickerView: UIViewControllerRepresentable {
     }
 }
 
-private struct ImageFileDocumentPicker: UIViewControllerRepresentable {
+struct ImageFileDocumentPicker: UIViewControllerRepresentable {
     let onPick: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
@@ -3029,7 +3029,7 @@ private struct ImageFileDocumentPicker: UIViewControllerRepresentable {
 }
 
 #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
-private struct DocumentCameraScannerView: UIViewControllerRepresentable {
+struct DocumentCameraScannerView: UIViewControllerRepresentable {
     let onScan: ([UIImage]) -> Void
     @Environment(\.dismiss) private var dismiss
 

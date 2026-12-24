@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 8D — [Docs Insert](../App/Sources/Editor/DocsInsert.swift) provides one option list and prefix validation. [The picker](../App/Sources/Editor/DocsInsertPicker.swift) uses the existing editors, grid and media providers. TextDocumentEditorView owns the receiving pane, TextKit commands, captured insertion, undo and final save. See the [walkthrough](craft-text-tables-review.md#phase-8d-docs-insert).
+
 Phase 8C — [Docs organizer](../App/Sources/Editor/DocsBlockOrganizer.swift) projects one immutable TextBlockSnapshot into pane-local pages, folds, selection and destinations. TextDocumentEditorView routes to the existing serializer and document history. TextBlockPlan also supports explicit destinations and removal. [Using blocks](craft-text-tables-review.md#phase-8c-docs-blocks).
 
 Phase 8B — [Docs shell and Page Style](craft-text-tables-review.md#phase-8b-docs-shell-and-page-style). TextDocumentEditorView owns the new default header, context bar, Aa and existing Classic toolbars. DocsPageStyle.swift handles preview, cover, text defaults and pane keyboard overlap. TextPageStyle.swift stores optional note settings. No 8C changes.

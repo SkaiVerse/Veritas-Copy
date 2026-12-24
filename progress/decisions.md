@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 8D — Use the same ordered catalogue for +, Classic and slash. Keep a clean draft for picker previews. The body retains the prefix until a choice succeeds. Recheck note, session, selection, text, revision and anchor offsets. Use one existing undo path for compound results. A typed size inserts on selection. Table opens the existing 3 by 3 picker with sizing and Excel options. Collection management is an action in +. Gallery and Kanban place existing matching saved views. Keep shared table controls and canvas behavior unchanged.
+
 Phase 8C — Render a structured organizer inside the requesting pane while keeping the writing view mounted. Folding is local to this organizer. Reuse the original sheet, full TextKit layout, history and export. Allow direct touch swipes on inactive text and keep native selection and composition first. Recheck the session, note, revision, attachment ownership and attributed snapshot on commit. Reject recursive moves and locked attachment deletion. Shared targets survive. No cross-document moves.
 
 Phase 8B — The owner approved Docs implementation through the shell and page style. Keep one mounted TextKit editor and a reversible Classic toolbars preference. Photo headers have their own deduplicated asset reference. Preserve existing Library covers, regular document history, explicit formatting and per-pane commands. Keep paper in the existing paperColor property. Require opt-in to update matching body runs. New references follow native export and backup remaps.

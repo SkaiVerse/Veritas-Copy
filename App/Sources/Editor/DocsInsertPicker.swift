@@ -1,0 +1,150 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+#if canImport(VisionKit) && !targetEnvironment(macCatalyst)
+import VisionKit
+#endif
+
+struct DocsInsertRequest: Identifiable {
+    let insertion: DocsInsertion
+    let option: TextDocSlashOption
+    let target: TextBlockSnapshot
+    var id: UUID { insertion.id }
+}
+
+enum DocsInsertResult {
+    case table(VeritasTableObject)
+    case collection(UUID, UUID)
+    case images([UIImage])
+    case source(VeritasDocument)
+    case task(TextTaskDraft, Bool)
+    case content(TextBlockContent)
+    case board(UUID?, String?)
+    case designation, excerpt, audio, calculator
+}
+
+struct DocsInsertPicker: View {
+    let request: DocsInsertRequest
+    let store: VeritasLibraryStore
+    let summaries: [NoteCardSummary]
+    let designated: Bool
+    let commit: (DocsInsertResult) throws -> Void
+    let report: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var error: String?
+    @State private var choosing = false
+
+    static var canScan: Bool {
+        #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
+        return VNDocumentCameraViewController.isSupported
+        #else
+        return false
+        #endif
+    }
+
+    private func submit(_ result: DocsInsertResult) {
+        do { try commit(result) }
+        catch { report(error.localizedDescription) }
+    }
+
+    @ViewBuilder var body: some View {
+        switch request.option.kind {
+        case .table, .customTable:
+            TableSizeSheet { submit(.table($0)) }
+        case .task:
+            TextTaskSheet(draft: TextTaskDraft(request.target)) { try commit(.task($0, $1)) }
+        case .template:
+            TextTemplateSheet(store: store, summaries: summaries, currentID: request.target.noteID,
+                              designated: designated, toggle: { try commit(.designation) },
+                              insert: { try commit(.source($0)) })
+        case .code, .equation:
+            let content: TextBlockContent = request.option.kind == .code ? .code(.swift, "") : .equation("")
+            AdvancedTextSheet(request: .init(snapshot: request.target, existing: nil, content: content),
+                              readOnly: false) { value in
+                if let value { try commit(.content(value)) }
+            }
+        case .whiteboard:
+            TextBoardPicker(summaries: summaries, store: store, existing: nil) { try commit(.board($0, $1)) }
+        case .collection, .gallery, .kanban:
+            CollectionChooser(store: store.collections, title: "Insert " + request.option.title) { item in
+                savedViews(item)
+            }
+        case .page, .toggle: groupForm
+        case .image:
+            PhotoLibraryPickerView { submit(.images($0)) }
+        case .file:
+            ImageFileDocumentPicker { url in
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer {
+                    if accessed { url.stopAccessingSecurityScopedResource() }
+                    PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
+                }
+                guard let image = PDFAndExportManager.downsampledImage(at: url, maxPixelEdge: 2048) else {
+                    report("Could not read the image")
+                    return
+                }
+                submit(.images([image]))
+            }
+        #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
+        case .scan:
+            DocumentCameraScannerView { submit(.images($0)) }
+        #endif
+        default: EmptyView()
+        }
+    }
+
+    private var groupForm: some View {
+        NavigationStack {
+            Form {
+                TextField("Title", text: $title)
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle("New " + request.option.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Insert") {
+                        do {
+                            let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !name.isEmpty, name.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.emptyTitle }
+                            var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: name + "\n")
+                            source.textBlocks = [TextBlock(kind: request.option.kind == .page ? .page : .section),
+                                                 TextBlock(depth: 1)]
+                            try commit(.source(source))
+                        } catch { self.error = error.localizedDescription }
+                    }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func savedViews(_ item: VeritasCollection) -> some View {
+        let views = item.views.filter { request.option.layout == nil || $0.layout == request.option.layout }
+        return List {
+            Section("Saved views") {
+                if views.isEmpty { Text("No matching saved views. Choose another Collection.") }
+                ForEach(views) { view in
+                    Button {
+                        guard !choosing else { return }
+                        choosing = true
+                        Task { @MainActor in
+                            defer { choosing = false }
+                            do {
+                                let current = try await store.collections.load(id: item.id)
+                                guard current.deletedAt == nil, current.views.contains(view) else {
+                                    throw CollectionPlacementError.stale
+                                }
+                                try commit(.collection(item.id, view.id))
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    } label: { Label(view.name, systemImage: view.layout.symbol) }
+                    .disabled(choosing)
+                }
+            }
+            Text("This note shares the selected view. Record edits appear in every note that uses this Collection.")
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+    }
+}

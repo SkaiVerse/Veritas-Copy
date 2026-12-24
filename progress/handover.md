@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8D Docs Insert over 17a632e0791bd2f04f71bb2328d280a784206079 | DI-01 through DI-08
+
+Clean Windows baseline, seven portable tests passed, 412 cases registered. [8A scope](docs-8a.md#direct-manipulation-and-insertion) includes the insertion side of screens 06 and 07. Preserve the original body H1–4, three list styles, divider, monospace, recording, calculator, links, photos, Files, scanning, linked excerpts, table dimensions and XLSX, template designation, tasks, content cards, Collection picker and management in both toolbar layouts. Reuse the existing editors and shortcuts. The old slash handler removes commands before picker completion. Guard ownership, attributed text, revision, selection, composed boundaries and marked input. Preserve mixed history, UTF-16 anchors, Focus and Reading. Include KA-01 through KA-07, TK-01 through TK-18, BL, BM, DS, AC, CL-62 through CL-71, TB, IT, WD, ST, UN, PF-13. Keep the earlier optional keyboard selector and composed-character fixes. No table editor or canvas changes. Roll back this milestone to the base after backup. Stop before 8E.
+
+Implemented the [Docs insertion catalogue](craft-text-tables-review.md#phase-8d-docs-insert), quick strip, All search, keyboard routing and delayed picker commits. Seven hosted tests cover option parity, keyboard actions, size queries, draft isolation, stale inputs and compact mounting. The shared media provider types now have module visibility. No shared table UI change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DI-01 through DI-08, PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, tree-sitter-swift, Markdown target and fragment checks | Passed | Seven tests, 420 registered entries. Five changed Swift files parsed. |
+| Apple suites and iPad | DI-01 through DI-08, KA-01, KA-02, TB-01, TK-01 | `Get-Command swift,xcodebuild,xcodegen`, [device procedures](../Regression/README.md#phase-8d-docs-insertion) | Unverified locally | No local Swift, Xcode or iPad. Verify CI against the exact pushed revision. Hardware, provider, microphone, IME and accessibility checks stay open. |
+
 ### codex/craft-tables Phase 8C verification | BM-01 through BM-08, PF-13
 
 Stop here before 8D. The [Docs organizer](craft-text-tables-review.md#phase-8c-docs-blocks) is limited to Text Notes. The optional 7A sheet is preserved. The writing surface keeps full content for search, keyboard traversal, wrapping and print. Both code commits matched origin/codex/craft-tables immediately after push using `git rev-parse HEAD` and `git ls-remote origin refs/heads/codex/craft-tables`. The model is 807f9a182bf6b229a9b82aade827ea6bb07ab5f2 and integrated code is 693f6b3e06e66f73f2bf39c35144f948d467616b.

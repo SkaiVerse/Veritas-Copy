@@ -1,5 +1,7 @@
 # Veritas known issues
 
+DI-01 through DI-08 — Check actual keyboard and IME selection retention, compact keyboard fit, Focus, VoiceOver, Files and photo provider cancellation, multi-page scanner, microphone permission and stale picker completion during pane switches. Test automatic and manual asset cleanup after undo. The prior slash menu deleted the prefix before a picker returned. The new picker checks the source before committing.
+
 BM-01 through BM-08 — Verify the horizontal gesture beside native selection and screen edges, row dragging and cancellation, sweep versus scroll, compact layouts, VoiceOver, hardware keys and split swaps on an iPad. Dragging targets visible rows. Use Move To for distant or collapsed destinations. TextKit editing and print retain the unfolded document. Moving between notes still requires recovery and incoming-link support.
 
 DS-01 through DS-08 — Verify the new Docs header, context bar, Aa presentation and nested font/color pickers on iPad. Check compact split panes, floating keyboard avoidance, marked text, VoiceOver, custom text contrast across paper changes, long notes, cover cropping, interrupted provider restore and history after cleanup. The 8A visuals were proposals. No live Craft or physical Veritas visual comparison yet. RTF has no swatch identity. An imported opaque fill within one RGB byte per channel of a built-in highlight can follow the ink when switching paper or exporting PDF. Check custom colors on device.

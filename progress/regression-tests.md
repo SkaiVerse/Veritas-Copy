@@ -618,3 +618,16 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | BM-06 | Fold headings and sections around a table, a page break and a child page. Enter a child, go Back, search and follow a block link. | Show hidden count, restore parent context and reveal targets. Full text, export, print, search and offsets are unchanged. |
 | BM-07 | Use group, child, lift, indent, duplicate, copy link, ungroup and delete. Mix typing, table changes, undo and redo. | One chronological history step per structure change. Reopen with rich text, metadata, references and placement ownership intact. |
 | BM-08 | Repeat in both split roles, orientations, light and dark, large text, Reading, recording, Classic and Pages. Swap notes mid-action. | Isolate pane state. Keep recording stop reachable. Preserve the prior browser and keyboard shortcuts. No late mutation or interference with native canvas. |
+
+## DI — Docs insertion
+
+| ID | Exercise | Expected result |
+|---|---|---|
+| DI-01 | Compare +, All, slash and Classic. Filter labels and aliases including code, mono, task, todo, page, toggle and page break. | Same ordered choices, correct first match and no lost legacy commands. |
+| DI-02 | Use arrows, Return, Escape, unknown commands, empty results and Clear. Repeat with marked input, emoji, pasted links, Focus and hardware shortcuts. | Wrap and reveal the highlight. Native composition wins. Dismissal leaves text intact. |
+| DI-03 | Cancel and retry link, image, Files, scan, task, template, equation, code and whiteboard. Change note, selection or revision before completion. | Only a current successful choice consumes the exact prefix. Keep caret, selection, UTF-16 anchors and undo on cancellation. |
+| DI-04 | Try /table, /3x4, 1×9, invalid sizes, grid, steppers, Cancel and XLSX. | Preview rows first and insert once at the captured caret. Preserve imported cells and formula safeguards. No canvas changes. |
+| DI-05 | Pick Collection, Gallery and Kanban. Try missing or incompatible views and retry. Open Manage from +. | Only compatible active views can be placed. Original saved-view and management paths remain available. |
+| DI-06 | Insert page, toggle, break, template, source, task and board beside links, dividers and anchored objects. Undo then redo across text and table edits. | Stable original IDs and surviving runs. One document step per compound insertion. Reopen and export retain all content. |
+| DI-07 | Mix recording, calculator, linked excerpt, photo and multi-page scan. Reject permissions or cancel. | Only successful actions consume the prefix. Keep assets and the existing recording controls. |
+| DI-08 | Repeat with two panes, rotation, keyboard, large type, VoiceOver, dark paper, Reading and the organizer. | One pane owns the picker and insertion. No mutation in Reading, no stale or competing panel. |

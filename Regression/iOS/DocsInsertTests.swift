@@ -1,0 +1,165 @@
+import XCTest
+import UIKit
+import SwiftUI
+import DocumentModel
+@testable import Veritas
+
+final class DocsInsertTests: XCTestCase {
+    func testCatalogueAndAliases() throws {
+        let all = TextDocSlashOption.allOptions
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count)
+        XCTAssertEqual(all.filter { $0.formatting != nil }.count, 10)
+        XCTAssertEqual(TextDocSlashOption.filtered(query: "").map(\.id), all.map(\.id))
+        let examples: [(String, TextDocSlashOption.Kind)] = [
+            ("body", .text), ("h1", .heading1), ("H2", .heading2), ("h3", .heading3), ("h4", .heading4),
+            ("checklist", .todoList), ("bullet", .bulletList), ("number", .numberedList), ("hr", .divider),
+            ("/mono", .monospaced), ("/code", .code), ("equation", .equation), ("photo", .image),
+            ("file", .file), ("scan", .scan), ("excerpt", .excerpt), ("link", .link), ("audio", .audio),
+            ("calc", .calculator), ("table", .table), ("custom", .customTable), ("/page", .page),
+            ("/toggle", .toggle), ("/task", .task), ("template", .template), ("whiteboard", .whiteboard),
+            ("pagebreak", .pageBreak), ("collection", .collection), ("gallery", .gallery), ("kanban", .kanban),
+            ("manage", .manage)
+        ]
+        XCTAssertEqual(examples.count, all.count)
+        for (query, kind) in examples {
+            XCTAssertEqual(TextDocSlashOption.filtered(query: query).first?.kind, kind, query)
+        }
+        let limited = TextDocSlashOption.filtered(query: "", scan: false, excerpt: false, manage: false, recording: true)
+        XCTAssertFalse(limited.contains { [.scan, .excerpt, .manage].contains($0.kind) })
+        XCTAssertEqual(limited.first { $0.kind == .audio }?.title, "Stop Recording")
+        XCTAssertEqual(all.first { $0.kind == .gallery }?.layout, .gallery)
+        XCTAssertEqual(all.first { $0.kind == .kanban }?.layout, .kanban)
+        XCTAssertNil(all.first { $0.kind == .collection }?.layout)
+    }
+
+    func testTableDimensionsAndKeyboardOrder() {
+        for query in ["/3x4", "1×9", "9X9"] {
+            let options = TextDocSlashOption.filtered(query: query)
+            XCTAssertEqual(options.count, 1)
+            XCTAssertEqual(options.first?.kind, .table)
+        }
+        XCTAssertEqual(TextDocSlashOption.filtered(query: "/3x4").first?.title, "3 × 4 table")
+        for query in ["/0x3", "/10x1", "/3x0", "unknown-option"] {
+            XCTAssertTrue(TextDocSlashOption.filtered(query: query).isEmpty)
+        }
+        XCTAssertEqual(TextDocSlashOption.moved(0, by: -1, count: 3), 2)
+        XCTAssertEqual(TextDocSlashOption.moved(2, by: 1, count: 3), 0)
+        XCTAssertEqual(TextDocSlashOption.moved(0, by: -1, count: 0), 0)
+    }
+
+    func testDetectionUsesLiveUTF16Boundaries() throws {
+        let text = "😀\r\n  /code" as NSString
+        let caret = NSRange(location: text.length, length: 0)
+        let slash = try XCTUnwrap(TextDocSlashState.detect(text, selection: caret))
+        XCTAssertEqual(slash.range, NSRange(location: 6, length: 5))
+        XCTAssertEqual(slash.query, "code")
+        XCTAssertNil(TextDocSlashState.detect(text, selection: caret, marked: true))
+        XCTAssertNil(TextDocSlashState.detect(text, selection: caret, readOnly: true))
+        XCTAssertNil(TextDocSlashState.detect(text, selection: slash.range))
+        XCTAssertNil(TextDocSlashState.detect("/😀", selection: NSRange(location: 2, length: 0)))
+        XCTAssertNil(TextDocSlashState.detect("/e\u{301}", selection: NSRange(location: 2, length: 0)))
+        for invalid in ["a/code", "https://example.org", "/two words", "//", "  /x\ty"] {
+            XCTAssertNil(TextDocSlashState.detect(invalid as NSString, selection: NSRange(location: invalid.utf16.count, length: 0)))
+        }
+    }
+
+    @MainActor
+    private func example() throws -> (VeritasDocument, DocsInsertion) {
+        let text = "😀\n/task\nAfter"
+        let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 16)])
+        rich.addAttribute(.link, value: "https://example.com", range: NSRange(location: 9, length: 5))
+        let index = TextBlockIndex(text)
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        note.textBlocks = index.blocks
+        let rect = RectD(x: 0, y: 0, width: 250, height: 100)
+        note.tables = [.init(rect: rect, placement: .anchored, anchorCharIndex: 8)]
+        note.images = [.init(assetFilename: "A.jpg", rect: rect, placement: .anchored, anchorCharIndex: 10),
+                       .init(assetFilename: "B.jpg", rect: rect)]
+        let reference = CollectionReference(collectionID: UUID(), viewID: UUID(), placement: .init(.text(9)))
+        try note.setCollectionReferences([reference])
+        let selection = NSRange(location: 8, length: 0)
+        let prefix = try XCTUnwrap(TextDocSlashState.detect(text as NSString, selection: selection))
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: rich, caret: 8)
+        let anchors = [note.tables[0].id: 8, note.images[0].id: 10, reference.id: 9]
+        return (note, DocsInsertion(source: snapshot, selection: selection, slash: prefix, revision: 2, y: 40, anchors: anchors))
+    }
+
+    @MainActor
+    func testPickerDraftIsIsolatedAndCommitKeepsAnchors() throws {
+        let (note, action) = try example()
+        let (clean, target) = try action.prepared(note)
+        XCTAssertEqual(note.richBodyPlainText, "😀\n/task\nAfter")
+        XCTAssertEqual(action.source.rich.string, note.richBodyPlainText)
+        XCTAssertEqual(action.source.offset, 8)
+        XCTAssertEqual(target.rich.string, "😀\n\nAfter")
+        XCTAssertEqual(target.offset, 3)
+        XCTAssertEqual(clean.textBlocks, note.textBlocks)
+        XCTAssertEqual(clean.tables.first?.anchorCharIndex, 3)
+        XCTAssertEqual(clean.images.first?.anchorCharIndex, 5)
+        XCTAssertEqual(clean.images[1], note.images[1])
+        XCTAssertEqual(clean.collectionReferences.first?.placement?.textIndex, 4)
+        XCTAssertNotNil(target.rich.attribute(.link, at: 4, effectiveRange: nil))
+        var draft = TextTaskDraft(target)
+        draft.newTitle = "Read"
+        let updated = try draft.applying(to: clean, snapshot: target)
+        XCTAssertEqual(updated.richBodyPlainText, "😀\n○ Read\nAfter")
+        XCTAssertEqual(updated.images.first?.anchorCharIndex, 11)
+        XCTAssertEqual(updated.collectionReferences.first?.placement?.textIndex, 10)
+        XCTAssertEqual(note.tables[0].anchorCharIndex, 8)
+    }
+
+    @MainActor
+    func testRejectStalePickerAndReading() throws {
+        let (note, action) = try example()
+        let source = action.source
+        func validate(_ snapshot: TextBlockSnapshot, revision: Int = 2, caret: Int = 8, reading: Bool = false) throws {
+            try action.check(live: snapshot, selection: .init(location: caret, length: 0), revision: revision,
+                             anchors: action.anchors, reading: reading)
+        }
+        try validate(source)
+        XCTAssertThrowsError(try validate(source, reading: true))
+        XCTAssertThrowsError(try validate(source, revision: 3))
+        XCTAssertThrowsError(try validate(source, caret: 7))
+        XCTAssertThrowsError(try action.check(live: source, selection: action.selection, revision: 2, anchors: [:], reading: false))
+        let other = TextBlockSnapshot(noteID: UUID(), index: source.index, rich: source.rich, caret: 8)
+        XCTAssertThrowsError(try validate(other))
+        let changed = NSMutableAttributedString(attributedString: source.rich)
+        changed.addAttribute(.underlineStyle, value: 1, range: .init(location: 0, length: 2))
+        XCTAssertThrowsError(try validate(TextBlockSnapshot(noteID: note.id, index: source.index, rich: changed, caret: 8)))
+        XCTAssertThrowsError(try action.prepared(VeritasDocument(layoutMode: .textDocument)))
+    }
+
+    @MainActor
+    func testReceivingTextViewOwnsNavigationAndEscape() throws {
+        let view = WordUndoTextView()
+        view.isSlashMenuOpen = true
+        var events = [Int]()
+        view.onSlashMoveSelection = { events.append($0) }
+        view.onSlashConfirm = { events.append(2) }
+        view.onSlashDismiss = { events.append(3) }
+        let keys = try XCTUnwrap(view.keyCommands)
+        for input in [UIKeyCommand.inputDownArrow, UIKeyCommand.inputUpArrow, "\r", UIKeyCommand.inputEscape] {
+            let key = try XCTUnwrap(keys.first { $0.input == input && $0.modifierFlags.isEmpty })
+            XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(key.action), to: view, from: key, for: nil))
+        }
+        XCTAssertEqual(events, [1, -1, 2, 3])
+        view.isReadOnly = true
+        let old = try XCTUnwrap(keys.first { $0.input == "\r" })
+        _ = UIApplication.shared.sendAction(try XCTUnwrap(old.action), to: view, from: old, for: nil)
+        XCTAssertEqual(events.count, 4)
+    }
+
+    @MainActor
+    func testCompactPanelMountIsInert() {
+        for slash in [true, false] {
+            let panel = DocsInsertPanel(options: TextDocSlashOption.allOptions, highlighted: 0, slash: slash,
+                                        availableHeight: 360, query: .constant(""), move: { _ in XCTFail() },
+                                        choose: { _ in XCTFail() }, clear: { XCTFail() }, close: { XCTFail() },
+                                        expanded: .constant(false))
+            let host = UIHostingController(rootView: panel)
+            host.view.frame = CGRect(x: 0, y: 0, width: 320, height: 360)
+            host.view.layoutIfNeeded()
+            XCTAssertGreaterThan(host.view.bounds.width, 0)
+        }
+    }
+}

@@ -292,6 +292,12 @@ public struct TextDocumentEditorView: View {
     @State private var showHeadingOutlineCard = false
     @State private var slashMenuState: TextDocSlashState?
     @State private var slashHighlightedIndex: Int = 0
+    @State private var insertMenu: DocsInsertion?
+    @State private var insertQuery = ""
+    @State private var insertExpanded = false
+    @State private var insertRequest: DocsInsertRequest?
+    @State private var showingInsertPicker = false
+    @State private var insertLinkTarget: DocsInsertion?
     @State private var activeCursorY: CGFloat = 120
 
     // Add Link & Document Export
@@ -405,7 +411,7 @@ public struct TextDocumentEditorView: View {
             pageDraft = nil
             showDocsFormatting = false
             showCalculator = false
-            slashMenuState = nil
+            resetInsert()
             focusRequested = false
         }
         if docViewMode != .reading {
@@ -609,6 +615,12 @@ public struct TextDocumentEditorView: View {
                                 .frame(maxWidth: .infinity, alignment: .center)
                             }
                             .coordinateSpace(name: "TextDocScrollSpace")
+                            .safeAreaInset(edge: .bottom, spacing: 0) {
+                                insertPanel(height: areaGeo.size.height)
+                            }
+                            .onChange(of: slashMenuState != nil) { _, active in
+                                if active { scrollProxy.scrollTo("TextDocCaret", anchor: .center) }
+                            }
                             .onAppear {
                                 documentAreaWidth = areaGeo.size.width
                                 VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(activeCursorY)
@@ -655,15 +667,15 @@ public struct TextDocumentEditorView: View {
                 .disabled(blockSession != nil)
                 .accessibilityHidden(blockSession != nil)
                 .overlay { blockOrganizer }
-                if blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
+                if !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
                     selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
                     docsContextBar
                 }
             }
-            .padding(.bottom, classicToolbars && blockSession == nil ? 0 : docsKeyboardInset)
+            .padding(.bottom, classicToolbars && blockSession == nil && !insertVisible ? 0 : docsKeyboardInset)
             .background { DocsKeyboardGuide(inset: $docsKeyboardInset).allowsHitTesting(false) }
 
-            if blockSession == nil && showCalculator && !writingFocus {
+            if blockSession == nil && showCalculator && !insertVisible {
                 FloatingCalculatorView(
                     isPresented: $showCalculator,
                     palette: palette,
@@ -860,7 +872,16 @@ public struct TextDocumentEditorView: View {
             }
             .tint(palette.accentBlue)
         }
-        .sheet(isPresented: $showAddLinkSheet) {
+        .sheet(isPresented: $showingInsertPicker, onDismiss: { insertRequest = nil }) {
+            if let request = insertRequest {
+                DocsInsertPicker(request: request, store: store, summaries: textSummaries,
+                                 designated: document.isContentTemplate == true,
+                                 commit: { try finishInsertion($0, request: request) },
+                                 report: showToast)
+                    .tint(palette.accentBlue)
+            }
+        }
+        .sheet(isPresented: $showAddLinkSheet, onDismiss: { insertLinkTarget = nil }) {
             addLinkSheetView
         }
         .sheet(item: Binding(
@@ -902,13 +923,17 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: document.id) { _, _ in
+            resetInsert()
             blockSession = nil
             foldedBlocks.removeAll()
         }
         .onChange(of: blockJump?.id) { _, token in
             if token != nil, blockJump?.address.noteID == document.id { blockSession = nil }
         }
-        .onChange(of: externalDocumentUndoNonce) { _, _ in blockSession = nil }
+        .onChange(of: externalDocumentUndoNonce) { _, _ in
+            blockSession = nil
+            resetInsert()
+        }
         .onChange(of: docViewMode) { _, _ in blockSession = nil }
         .onChange(of: document.textBlocks) { _, _ in TextTaskAlerts.shared.changed(document) }
         .onChange(of: document.richBodyPlainText) { _, _ in TextTaskAlerts.shared.changed(document) }
@@ -1111,7 +1136,8 @@ public struct TextDocumentEditorView: View {
                 selectedTextForLink: $selectedTextForLink,
                 twoFingerUndoEnabled: settings.twoFingerTapUndoEnabled,
                 threeFingerRedoEnabled: settings.threeFingerTapRedoEnabled,
-                isSlashMenuOpen: slashMenuState != nil,
+                isSlashMenuOpen: insertVisible,
+                slashEnabled: canInsert && insertMenu == nil && insertRequest == nil && !showAddLinkSheet,
                 writingFocus: writingFocus,
                 allowBlockSwipe: canSelectBlock && !classicToolbars && !docViewMode.isReadOnly,
                 bodyFocused: $bodyFocused,
@@ -1143,9 +1169,7 @@ public struct TextDocumentEditorView: View {
                 onSlashConfirmSelection: {
                     confirmSlashSelection()
                 },
-                onSlashDismiss: {
-                    slashMenuState = nil
-                },
+                onSlashDismiss: closeInsert,
                 onCopyTextExcerpt: { text in
                     let payload = makeTextExcerptPayload(snippet: text)
                     VeritasEditorClipboard.shared.linkedExcerptPayload = payload
@@ -1168,6 +1192,7 @@ public struct TextDocumentEditorView: View {
                     activeTappedLinkCharIndex = charIdx
                 },
                 onTapBackground: {
+                    if insertMenu != nil { closeInsert() }
                     selectedImageID = nil
                     selectedTableID = nil
                     editingTableCell = nil
@@ -1216,26 +1241,6 @@ public struct TextDocumentEditorView: View {
             }
 
             advancedPreviews
-
-            // Notion-style Slash Menu overlay near cursor
-            if let slash = slashMenuState {
-                TextDocSlashMenuCard(
-                    query: slash.query,
-                    highlightedIndex: slashHighlightedIndex,
-                    palette: palette,
-                    onSelectOption: { option in
-                        handleSlashOptionSelected(option, state: slash)
-                    },
-                    onClose: {
-                        slashMenuState = nil
-                    }
-                )
-                .position(
-                    x: min(max(150, slash.caretRect.minX + 145), max(150, effectiveColumnWidth - 150)),
-                    y: min(max(170, slash.caretRect.maxY + 175), max(170, stageHeight - 160))
-                )
-                .zIndex(50)
-            }
 
             // Scroll target used when stepping through Find & Replace matches.
             Color.clear
@@ -1443,6 +1448,7 @@ public struct TextDocumentEditorView: View {
         switch item {
         case .blocks: presentBlocks()
         case .organize: organizeBlocks()
+        case .insert: openInsert(expanded: true)
         case .task: presentBlocks(task: true)
         case .focus: focusRequested.toggle()
         case .dates:
@@ -1458,7 +1464,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private var canSelectBlock: Bool {
-        blockSession == nil && !writingFocus && !isTitleFocused && slashMenuState == nil &&
+        blockSession == nil && !writingFocus && !isTitleFocused && !insertVisible &&
             selectedTableID == nil && selectedImageID == nil && editingTableCell == nil &&
             !isTextDocRangeDragActive && !tableTransformActive && dragBaseRectByID.isEmpty &&
             anchorResolutionRequests.isEmpty && resolvedAnchorIndices.isEmpty
@@ -1722,62 +1728,6 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - Top Navigation & Menu Chrome
 
-    @ViewBuilder private var insertItems: some View {
-        Button { onInsertPhotoLibrary() } label: {
-            Label("Photo Library", systemImage: "photo.on.rectangle")
-        }
-        Button { onInsertImageFile() } label: {
-            Label("Choose Image File", systemImage: "folder")
-        }
-        if let onScanDocument {
-            Button { onScanDocument() } label: {
-                Label("Scan Document", systemImage: "doc.viewfinder")
-            }
-        }
-
-        Divider()
-
-        Button { insertTable(atY: activeCursorY + 24) } label: {
-            Label("Insert Table", systemImage: "tablecells")
-        }
-        customTableButton
-        collectionCommands
-        Button { openAddLinkPrompt() } label: {
-            Label("Add Link", systemImage: "link")
-        }
-        if !docViewMode.isReadOnly {
-            Button("Code Snippet", systemImage: "chevron.left.forwardslash.chevron.right") {
-                presentAdvancedContent(.code(.swift, ""))
-            }
-            Button("Equation", systemImage: "function") { presentAdvancedContent(.equation("")) }
-            Button("Whiteboard", systemImage: "scribble.variable") { presentAdvancedContent(.whiteboard(UUID())) }
-            Button("Page Break", systemImage: "doc.on.doc") { changePageBreak() }
-            Button("Create or Edit Task", systemImage: "checklist") { presentBlocks(task: true) }
-            Button("Content Templates", systemImage: "doc.on.doc") { presentBlocks(template: true) }
-        }
-        Button { dispatchCommand(.toggleChecklist) } label: {
-            Label("Add Checklist", systemImage: "checklist")
-        }
-        Button { dispatchCommand(.insertDivider) } label: {
-            Label("Insert Divider", systemImage: "minus")
-        }
-        if VeritasEditorClipboard.shared.linkedExcerptPayload != nil {
-            Divider()
-            Button {
-                pasteLinkedExcerptIntoTextDoc()
-            } label: {
-                Label("Paste Linked Excerpt", systemImage: "arrow.up.right.doc.on.clipboard")
-            }
-        }
-
-        Divider()
-
-        Button { toggleAudioRecording() } label: {
-            Label(audioManager.isRecording ? "Stop Recording" : "Record Audio", systemImage: "mic")
-        }
-
-    }
-
     @ViewBuilder private var exportItems: some View {
         Button { exportDocumentRTF() } label: {
             Label("Export as Document (.rtf)", systemImage: "doc.text")
@@ -2031,7 +1981,7 @@ public struct TextDocumentEditorView: View {
     private var docsContextBar: some View {
         let compact = documentAreaWidth < 500 || dynamicTypeSize.isAccessibilitySize
         return HStack(spacing: 0) {
-            Menu { insertItems } label: {
+            Button { openInsert() } label: {
                 HStack(spacing: 4) {
                     docsGlyph("plus")
                     if !compact { Text("Insert").font(.subheadline.weight(.semibold)).padding(.trailing, 12) }
@@ -2205,9 +2155,7 @@ public struct TextDocumentEditorView: View {
                 Divider().frame(height: 18)
 
                 // Insert menu (Photos, Files, Scans, Table, Link, Checklist, Audio)
-                Menu {
-                    insertItems
-                } label: {
+                Button { openInsert() } label: {
                     Image(systemName: "plus.circle")
                         .font(.system(size: 17, weight: .semibold))
                         .frame(width: 38, height: 38)
@@ -4084,7 +4032,7 @@ public struct TextDocumentEditorView: View {
                 if linkEditingExisting {
                     Section {
                         Button(role: .destructive) {
-                            dispatchCommand(.removeLink(charLocation: nil))
+                            applyLinkCommand(.removeLink(charLocation: nil))
                             activeTappedLinkURL = nil
                             activeTappedLinkCharIndex = nil
                             showAddLinkSheet = false
@@ -4289,8 +4237,9 @@ public struct TextDocumentEditorView: View {
             other.textBlocks != document.textBlocks
     }
 
-    private func reloadStructuredText() {
+    private func reloadStructuredText(at caret: Int? = nil) {
         externalDocumentUndoNonce &+= 1
+        textFlushBox.insertedCaret = caret.map { (document.id, externalDocumentUndoNonce, $0) }
         ocrIndexer.syncTypedContentImmediately(document: document)
     }
 
@@ -4404,51 +4353,245 @@ public struct TextDocumentEditorView: View {
         textCommandNonce &+= 1
     }
 
-    private func handleSlashOptionSelected(_ option: TextDocSlashOption, state: TextDocSlashState) {
+    // MARK: - Docs insertion
+
+    private var canInsert: Bool {
+        document.layoutMode == .textDocument && document.id == textDocSessionID && !docViewMode.isReadOnly &&
+            blockSession == nil && !isTitleFocused && editingTableCell == nil && !tableTransformActive &&
+            !isTextDocRangeDragActive && dragBaseRectByID.isEmpty && blockJump?.address.noteID != document.id
+    }
+
+    private var insertVisible: Bool { canInsert && (insertMenu != nil || slashMenuState != nil) }
+    private var currentInsertQuery: String { insertMenu != nil ? insertQuery : (slashMenuState?.query ?? "") }
+
+    private var insertOptions: [TextDocSlashOption] {
+        TextDocSlashOption.filtered(query: currentInsertQuery, scan: onScanDocument != nil && DocsInsertPicker.canScan,
+                                    excerpt: VeritasEditorClipboard.shared.linkedExcerptPayload != nil,
+                                    manage: insertMenu != nil && !document.collectionReferences.isEmpty,
+                                    recording: audioManager.isRecording)
+    }
+
+    @ViewBuilder private func insertPanel(height: CGFloat) -> some View {
+        if insertVisible {
+            DocsInsertPanel(options: insertOptions, highlighted: slashHighlightedIndex, slash: insertMenu == nil,
+                            availableHeight: height, query: Binding(get: { currentInsertQuery }, set: {
+                                insertQuery = $0
+                                slashHighlightedIndex = 0
+                            }), move: moveSlashSelection, choose: chooseInsert, clear: clearInsertQuery,
+                            close: closeInsert, expanded: $insertExpanded)
+                .tint(palette.accentBlue)
+                .environment(\.colorScheme, palette.isDark ? .dark : .light)
+        }
+    }
+
+    private func closeInsert() {
+        insertMenu = nil
+        insertQuery = ""
+        insertExpanded = false
         slashMenuState = nil
         slashHighlightedIndex = 0
-        switch option.kind {
-        case .table:
-            dispatchCommand(.removeSlashPrefix(location: state.slashLocation, length: state.matchLength))
-            let size = TableDimensions(query: state.query)
-            insertTable(atY: activeCursorY + 24, rows: size?.rows ?? 3, columns: size?.columns ?? 3)
-        case .image:
-            dispatchCommand(.removeSlashPrefix(location: state.slashLocation, length: state.matchLength))
-            onInsertPhotoLibrary()
-        case .link:
-            dispatchCommand(.removeSlashPrefix(location: state.slashLocation, length: state.matchLength))
-            DispatchQueue.main.async {
-                openAddLinkPrompt(clearPrefillForSlash: true)
-            }
-        case .audio:
-            dispatchCommand(.removeSlashPrefix(location: state.slashLocation, length: state.matchLength))
-            toggleAudioRecording()
-        case .calculator:
-            dispatchCommand(.removeSlashPrefix(location: state.slashLocation, length: state.matchLength))
-            withAnimation(.spring(response: 0.25)) { showCalculator = true }
-        case .text, .heading1, .heading2, .heading3, .heading4,
-             .todoList, .bulletList, .numberedList, .divider, .monospaced:
-            dispatchCommand(.applySlashAction(kind: option.kind, location: state.slashLocation, length: state.matchLength))
-        }
+    }
+
+    private func resetInsert() {
+        closeInsert()
+        if insertLinkTarget != nil { showAddLinkSheet = false }
+        insertLinkTarget = nil
+        showingInsertPicker = false
+        insertRequest = nil
+    }
+
+    private func captureInsertion(_ slash: TextDocSlashState?) throws -> DocsInsertion {
+        guard canInsert, insertRequest == nil, textFlushBox.currentSelection?() != nil else { throw TextBlockError.stale }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+              let selection = textFlushBox.currentSelection?() else { throw TextBlockError.stale }
+        return DocsInsertion(source: snapshot, selection: selection, slash: slash,
+                             revision: externalDocumentUndoNonce, y: Double(activeCursorY + 24), anchors: collectionOffsets)
+    }
+
+    private func validateInsertion(_ insertion: DocsInsertion) throws {
+        guard canInsert, insertion.source.noteID == document.id, let live = textFlushBox.snapshot?(),
+              let selection = textFlushBox.currentSelection?() else { throw TextBlockError.stale }
+        try insertion.check(live: live, selection: selection, revision: externalDocumentUndoNonce,
+                            anchors: collectionOffsets, reading: docViewMode.isReadOnly)
+    }
+
+    private func openInsert(expanded: Bool = false) {
+        if insertVisible { closeInsert(); return }
+        do {
+            let insertion = try captureInsertion(nil)
+            onOrganizeBlocks()
+            insertExpanded = expanded
+            insertMenu = insertion
+        } catch { showToast("Finish editing the body before inserting") }
+    }
+
+    private func clearInsertQuery() {
+        slashHighlightedIndex = 0
+        if insertMenu != nil { insertQuery = ""; return }
+        guard let slash = slashMenuState, slash.matchLength > 1 else { return }
+        do {
+            let insertion = try captureInsertion(slash)
+            try validateInsertion(insertion)
+            try textFlushBox.performInsert?(.insertText("/"), slash)
+        } catch { closeInsert(); showToast(error.localizedDescription) }
     }
 
     private func moveSlashSelection(delta: Int) {
-        guard let slash = slashMenuState else { return }
-        let options = TextDocSlashOption.filtered(query: slash.query)
-        guard !options.isEmpty else { return }
-        let count = options.count
-        slashHighlightedIndex = ((slashHighlightedIndex + delta) % count + count) % count
+        guard insertVisible else { return }
+        if insertMenu != nil { insertExpanded = true }
+        slashHighlightedIndex = TextDocSlashOption.moved(slashHighlightedIndex, by: delta, count: insertOptions.count)
     }
 
     private func confirmSlashSelection() {
-        guard let slash = slashMenuState else { return }
-        let options = TextDocSlashOption.filtered(query: slash.query)
-        guard !options.isEmpty else {
-            slashMenuState = nil
-            return
+        guard insertVisible else { return }
+        if insertMenu != nil && !insertExpanded { insertExpanded = true; return }
+        let options = insertOptions
+        guard options.indices.contains(slashHighlightedIndex) else { closeInsert(); return }
+        chooseInsert(options[slashHighlightedIndex])
+    }
+
+    private func chooseInsert(_ option: TextDocSlashOption) {
+        guard insertVisible, insertOptions.contains(where: { $0.id == option.id }) else { return }
+        do {
+            let insertion = try insertMenu ?? captureInsertion(slashMenuState)
+            try validateInsertion(insertion)
+            let query = currentInsertQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            let size = TableDimensions(query: query.hasPrefix("/") ? String(query.dropFirst()) : query)
+            closeInsert()
+            onOrganizeBlocks()
+            if let command = option.formatting {
+                try textFlushBox.performInsert?(command, insertion.slash)
+                return
+            }
+            if option.kind == .link {
+                insertLinkTarget = insertion
+                openAddLinkPrompt(clearPrefillForSlash: insertion.slash != nil)
+                return
+            }
+            if option.kind == .manage { presentCollection(.manage(nil)); return }
+            let (_, target) = try insertion.prepared(document)
+            let request = DocsInsertRequest(insertion: insertion, option: option, target: target)
+            insertRequest = request
+            switch option.kind {
+            case .table where size != nil:
+                guard let size else { throw TextBlockError.stale }
+                let table = VeritasTableObject(rect: size.canvasRect(center: .zero), rows: size.rows, columns: size.columns)
+                try finishInsertion(.table(table), request: request)
+            case .pageBreak: try finishInsertion(.content(.pageBreak), request: request)
+            case .audio: try finishInsertion(.audio, request: request)
+            case .calculator: try finishInsertion(.calculator, request: request)
+            case .excerpt: try finishInsertion(.excerpt, request: request)
+            default: showingInsertPicker = true
+            }
+        } catch {
+            resetInsert()
+            showToast(error.localizedDescription)
         }
-        let idx = max(0, min(slashHighlightedIndex, options.count - 1))
-        handleSlashOptionSelected(options[idx], state: slash)
+    }
+
+    private func finishInsertion(_ result: DocsInsertResult, request: DocsInsertRequest) throws {
+        guard insertRequest?.id == request.id else { throw TextBlockError.stale }
+        let insertion = request.insertion
+        try validateInsertion(insertion)
+        let (base, target) = try insertion.prepared(document)
+        var updated = base
+        let caret = target.offset
+        var focus: UUID?
+        var table: VeritasTableObject?
+        var boardToSave: VeritasDocument?
+        func addSource(_ source: VeritasDocument) throws {
+            let inserted = try TextBlockRTF.insert(source, at: target, into: updated, dark: isPaperDark,
+                                                   width: max(220, effectiveColumnWidth - 4))
+            updated = inserted.note
+            focus = inserted.first
+        }
+        func addCard(_ content: TextBlockContent) throws {
+            var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: content.title)
+            source.textBlocks = [TextBlock(content: content)]
+            try addSource(source)
+        }
+        switch result {
+        case .source(let source): try addSource(source)
+        case .content(let content): try addCard(content)
+        case .board(let id, let title):
+            if let title, publishBoard != nil {
+                let board = VeritasDocument(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                            subjectId: document.subjectId, layoutMode: .whiteboard, paperSize: .whiteboard)
+                try addCard(.whiteboard(board.id))
+                boardToSave = board
+            } else if let id, let board = try? store.loadDocument(id: id), board.id == id,
+                      board.deletedAt == nil, board.layoutMode == .whiteboard {
+                try addCard(.whiteboard(id))
+            } else { throw TextBlockError.stale }
+        case .task(let draft, let remove):
+            updated = try draft.applying(to: updated, snapshot: target, remove: remove)
+            focus = target.index.blocks[target.caret].id
+        default:
+            if insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
+            switch result {
+            case .designation: updated.isContentTemplate = updated.isContentTemplate == true ? nil : true
+            case .collection(let id, let view):
+                var links = updated.collectionReferences
+                links.append(.init(collectionID: id, viewID: view, placement: .init(.text(caret))))
+                try updated.setCollectionReferences(links)
+            case .table(let template):
+                let object = newTextTable(atY: insertion.y, rows: template.rows, columns: template.columns,
+                                          anchor: caret, cells: template.cells)
+                updated.tables.append(object)
+                table = object
+            case .images(let images):
+                guard !images.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+                for image in images {
+                    guard let asset = PDFAndExportManager.preparedImageAssetData(from: image) else { throw CocoaError(.fileReadCorruptFile) }
+                    let filename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+                    let width = min(280, Double(effectiveColumnWidth))
+                    let height = min(360, width * Double(image.size.height / max(1, image.size.width)))
+                    updated.images.append(.init(assetFilename: filename,
+                                                rect: RectD(x: 0, y: insertion.y, width: width, height: height),
+                                                pageIndex: 0, textWrapMode: .wrapSquare, placement: .anchored, anchorCharIndex: caret))
+                }
+            case .excerpt: try appendExcerpt(to: &updated, caret: caret)
+            case .audio:
+                if audioManager.isRecording {
+                    guard let track = audioManager.stopRecording() else { throw TextBlockError.cannotSave }
+                    updated.audioTracks.append(track)
+                } else {
+                    audioManager.startRecording(in: assetDirectory)
+                    guard audioManager.isRecording else {
+                        showToast("Recording could not start")
+                        insertRequest = nil
+                        return
+                    }
+                    if insertion.slash == nil { insertRequest = nil; return }
+                }
+            case .calculator:
+                showCalculator = true
+                if insertion.slash == nil { insertRequest = nil; return }
+            default: throw TextBlockError.stale
+            }
+        }
+
+        if let board = boardToSave {
+            try store.saveDocument(board)
+            publishBoard?(board)
+        }
+        insertRequest = nil
+        showingInsertPicker = false
+        updated.modifiedAt = Date()
+        if let focus {
+            commitStructuredEdit(updated, focus: focus)
+        } else {
+            pushDocUndo()
+            document = updated
+            if insertion.slash != nil { reloadStructuredText(at: caret) }
+            if let table { activateTable(table) }
+            onSaveDocument(updated)
+            if [.image, .file, .scan, .excerpt].contains(request.option.kind) {
+                ocrIndexer.syncImagesImmediately(document: updated)
+            }
+        }
     }
 
     private func makeTextExcerptPayload(snippet: String) -> VeritasEditorClipboard.LinkedExcerptPayload {
@@ -4497,9 +4640,8 @@ public struct TextDocumentEditorView: View {
         )
     }
 
-    private func pasteLinkedExcerptIntoTextDoc() {
-        guard let payload = VeritasEditorClipboard.shared.linkedExcerptPayload else { return }
-        pushDocUndo()
+    private func appendExcerpt(to updated: inout VeritasDocument, caret: Int) throws {
+        guard let payload = VeritasEditorClipboard.shared.linkedExcerptPayload else { throw TextBlockError.stale }
         if payload.kind == .extractedText, let text = payload.text, !text.isEmpty {
             let box = NoteTextBox(
                 rect: RectD(x: 24, y: Double(activeCursorY + 12), width: Double(effectiveColumnWidth - 48), height: 96),
@@ -4510,13 +4652,13 @@ public struct TextDocumentEditorView: View {
                 cornerRadius: 8,
                 deepLinkSource: payload.source
             )
-            document.textBoxes.append(box)
+            updated.textBoxes.append(box)
         } else if let imgBytes = payload.imageData ?? payload.imageAssetFilename.flatMap({
             let u = PDFAndExportManager.resolveAssetURL(filename: $0, assetDirectory: assetDirectory)
             return try? Data(contentsOf: u)
         }) {
             let ext = (payload.imageAssetFilename as NSString?)?.pathExtension ?? "jpg"
-            let saved = store.importDeduplicatedAssetData(imgBytes, fileExtension: ext.isEmpty ? "jpg" : ext)
+            let saved = try store.importDeduplicatedAssetDataOrThrow(imgBytes, fileExtension: ext.isEmpty ? "jpg" : ext)
             let w = max(140.0, min(Double(effectiveColumnWidth - 48), payload.preferredSize.x))
             let aspect = payload.preferredSize.y / max(payload.preferredSize.x, 1.0)
             let h = max(60.0, min(360.0, w * aspect))
@@ -4526,15 +4668,11 @@ public struct TextDocumentEditorView: View {
                 pageIndex: 0,
                 textWrapMode: .breakText,
                 placement: .anchored,
-                anchorCharIndex: activeCaretLocation,
+                anchorCharIndex: caret,
                 deepLinkSource: payload.source
             )
-            document.images.append(imgObj)
-        }
-        document.modifiedAt = Date()
-        onSaveDocument(document)
-        ocrIndexer.syncImagesImmediately(document: document)
-        showToast("Pasted linked excerpt")
+            updated.images.append(imgObj)
+        } else { throw CocoaError(.fileReadNoSuchFile) }
     }
 
     private func openAddLinkPrompt(clearPrefillForSlash: Bool = false) {
@@ -4543,6 +4681,15 @@ public struct TextDocumentEditorView: View {
         linkEditingExisting = !clearPrefillForSlash && activeStyleSnapshot.isLink
         linkURLInput = linkEditingExisting ? (activeStyleSnapshot.activeLinkURLString ?? "") : ""
         showAddLinkSheet = true
+    }
+
+    private func applyLinkCommand(_ command: TextDocFormatCommand) {
+        guard !docViewMode.isReadOnly else { return }
+        guard let target = insertLinkTarget else { dispatchCommand(command); return }
+        do {
+            try validateInsertion(target)
+            try textFlushBox.performInsert?(command, target.slash)
+        } catch { showToast(error.localizedDescription) }
     }
 
     private func commitInsertedLink() {
@@ -4557,7 +4704,7 @@ public struct TextDocumentEditorView: View {
             return
         }
         let label = linkTitleInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        dispatchCommand(.insertLink(text: label.isEmpty ? raw : label, url: url))
+        applyLinkCommand(.insertLink(text: label.isEmpty ? raw : label, url: url))
         linkClearSelectionForSlash = false
     }
 
@@ -4571,9 +4718,20 @@ public struct TextDocumentEditorView: View {
 
     private func insertTable(atY targetY: Double, rows: Int = 3, columns: Int = 3, anchor: Int? = nil,
                              cells: [VeritasTableCell]? = nil) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
         pushDocUndo()
+        let tbl = newTextTable(atY: targetY, rows: rows, columns: columns, anchor: anchor ?? activeCaretLocation, cells: cells)
+        document.tables.append(tbl)
+        activateTable(tbl)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        showToast("Inserted \(rows)×\(columns) table (follows text)")
+    }
+
+    private func newTextTable(atY targetY: Double, rows: Int, columns: Int, anchor: Int,
+                              cells: [VeritasTableCell]?) -> VeritasTableObject {
         let w = min(440.0, Double(effectiveColumnWidth))
-        let tbl = VeritasTableObject(
+        return VeritasTableObject(
             rect: RectD(x: 0, y: max(20, targetY), width: w, height: max(72, Double(rows) * 44)),
             rows: rows,
             columns: columns,
@@ -4581,15 +4739,14 @@ public struct TextDocumentEditorView: View {
             pageIndex: 0,
             textWrapMode: .breakText,
             placement: .anchored,
-            anchorCharIndex: anchor ?? activeCaretLocation
+            anchorCharIndex: anchor
         )
-        document.tables.append(tbl)
+    }
+
+    private func activateTable(_ tbl: VeritasTableObject) {
         selectedTableID = tbl.id
         selectedImageID = nil
         editingTableCell = tbl.cells.first?.isFormula == true ? nil : VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
-        document.modifiedAt = Date()
-        onSaveDocument(document)
-        showToast("Inserted \(rows)×\(columns) table (follows text)")
     }
 
     private func modifyTable(id: UUID, _ mutate: (inout VeritasTableObject) -> Void) {
@@ -4830,58 +4987,6 @@ public struct TextDocHeadingItem: Identifiable, Equatable {
     public let yOffset: CGFloat
 }
 
-public struct TextDocSlashState: Equatable {
-    public let slashLocation: Int
-    public let matchLength: Int
-    public let query: String
-    public let caretRect: CGRect
-}
-
-public struct TextDocSlashOption: Identifiable {
-    public enum Kind {
-        case text, heading1, heading2, heading3, heading4, todoList, bulletList, numberedList, divider, monospaced, table, image, link, audio, calculator
-    }
-    public let id: String
-    public let kind: Kind
-    public let title: String
-    public let subtitle: String
-    public let badge: String
-    public let section: String
-    public let keywords: String
-
-    static let allOptions: [TextDocSlashOption] = [
-        TextDocSlashOption(id: "text", kind: .text, title: "Text", subtitle: "Plain paragraph writing", badge: "T", section: "Basic blocks", keywords: "text body paragraph plain"),
-        TextDocSlashOption(id: "h1", kind: .heading1, title: "Heading 1", subtitle: "Big section heading", badge: "H1", section: "Basic blocks", keywords: "heading 1 h1 title header"),
-        TextDocSlashOption(id: "h2", kind: .heading2, title: "Heading 2", subtitle: "Medium section heading", badge: "H2", section: "Basic blocks", keywords: "heading 2 h2 section"),
-        TextDocSlashOption(id: "h3", kind: .heading3, title: "Heading 3", subtitle: "Small section heading", badge: "H3", section: "Basic blocks", keywords: "heading 3 h3 subheading"),
-        TextDocSlashOption(id: "h4", kind: .heading4, title: "Heading 4", subtitle: "Compact minor heading", badge: "H4", section: "Basic blocks", keywords: "heading 4 h4 small"),
-        TextDocSlashOption(id: "todo", kind: .todoList, title: "To-do list", subtitle: "Interactive checklist items", badge: "checklist", section: "Basic blocks", keywords: "todo checklist task checkbox"),
-        TextDocSlashOption(id: "bullet", kind: .bulletList, title: "Bulleted list", subtitle: "Simple bulleted list", badge: "list.bullet", section: "Basic blocks", keywords: "bullet list unordered"),
-        TextDocSlashOption(id: "number", kind: .numberedList, title: "Numbered list", subtitle: "Ordered numbered steps", badge: "list.number", section: "Basic blocks", keywords: "numbered list ordered"),
-        TextDocSlashOption(id: "divider", kind: .divider, title: "Divider", subtitle: "Visual horizontal separator", badge: "minus", section: "Basic blocks", keywords: "divider line hr separator"),
-        TextDocSlashOption(id: "mono", kind: .monospaced, title: "Code / Monospaced", subtitle: "Fixed-width monospace block", badge: "chevron.left.forwardslash.chevron.right", section: "Basic blocks", keywords: "code mono monospace snippet"),
-        TextDocSlashOption(id: "table", kind: .table, title: "Table", subtitle: "Movable editable rows & columns", badge: "tablecells", section: "Insert & Tools", keywords: "table grid cells"),
-        TextDocSlashOption(id: "image", kind: .image, title: "Image", subtitle: "Add movable & text-wrapping photo", badge: "photo", section: "Insert & Tools", keywords: "image photo picture wrap"),
-        TextDocSlashOption(id: "link", kind: .link, title: "Link", subtitle: "Insert clickable URL link", badge: "link", section: "Insert & Tools", keywords: "link url web hyperlink"),
-        TextDocSlashOption(id: "audio", kind: .audio, title: "Audio Recording", subtitle: "Record synced voice/lecture audio", badge: "mic", section: "Insert & Tools", keywords: "audio mic voice record"),
-        TextDocSlashOption(id: "calc", kind: .calculator, title: "Calculator", subtitle: "Open floating +/- calculator", badge: "plus.forwardslash.minus", section: "Insert & Tools", keywords: "calculator math")
-    ]
-
-    static func filtered(query: String) -> [TextDocSlashOption] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return allOptions }
-        if let size = TableDimensions(query: q) {
-            return [TextDocSlashOption(id: "table-\(q)", kind: .table,
-                title: "Insert \(size.rows)×\(size.columns) table",
-                subtitle: "Rows × columns", badge: "tablecells",
-                section: "Insert & Tools", keywords: q)]
-        }
-        return allOptions.filter {
-            $0.title.localizedCaseInsensitiveContains(q) || $0.keywords.localizedCaseInsensitiveContains(q)
-        }
-    }
-}
-
 public enum TextDocFormatCommand {
     case undo
     case redo
@@ -4903,8 +5008,6 @@ public enum TextDocFormatCommand {
     case insertText(String)
     case insertLink(text: String, url: URL)
     case removeLink(charLocation: Int?)
-    case removeSlashPrefix(location: Int, length: Int)
-    case applySlashAction(kind: TextDocSlashOption.Kind, location: Int, length: Int)
     case scrollToCharLocation(Int)
 }
 
@@ -4960,138 +5063,6 @@ final class VeritasDividerAttachment: NSTextAttachment {
     ) -> CGRect {
         let availW = max(180, (textContainer?.size.width ?? lineFrag.width) - 4)
         return CGRect(x: 0, y: -2, width: availW, height: 18)
-    }
-}
-
-private struct TextDocSlashMenuCard: View {
-    let query: String
-    let highlightedIndex: Int
-    let palette: VeritasThemePalette
-    let onSelectOption: (TextDocSlashOption) -> Void
-    let onClose: () -> Void
-
-    private var filtered: [TextDocSlashOption] {
-        TextDocSlashOption.filtered(query: query)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ScrollViewReader { scrollProxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        if filtered.isEmpty {
-                            Text("No matching blocks")
-                                .font(.caption)
-                                .foregroundStyle(palette.secondaryText)
-                                .padding(12)
-                        } else {
-                            let basic = filtered.filter { $0.section == "Basic blocks" }
-                            let tools = filtered.filter { $0.section == "Insert & Tools" }
-                            let indexByID = Dictionary(filtered.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
-                            if !basic.isEmpty {
-                                Text("Basic blocks")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(palette.secondaryText)
-                                    .padding(.horizontal, 12)
-                                    .padding(.top, 8)
-                                    .padding(.bottom, 3)
-                                ForEach(basic) { opt in
-                                    optionRow(opt, isHighlighted: indexByID[opt.id] == highlightedIndex)
-                                        .id(opt.id)
-                                }
-                            }
-                            if !tools.isEmpty {
-                                Text("Insert & Tools")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(palette.secondaryText)
-                                    .padding(.horizontal, 12)
-                                    .padding(.top, 8)
-                                    .padding(.bottom, 3)
-                                ForEach(tools) { opt in
-                                    optionRow(opt, isHighlighted: indexByID[opt.id] == highlightedIndex)
-                                        .id(opt.id)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.bottom, 6)
-                }
-                .frame(maxHeight: 280)
-                .onChange(of: highlightedIndex) { _, idx in
-                    if filtered.indices.contains(idx) {
-                        withAnimation(.easeOut(duration: 0.12)) {
-                            scrollProxy.scrollTo(filtered[idx].id, anchor: .center)
-                        }
-                    }
-                }
-            }
-
-            Divider()
-
-            Button(action: onClose) {
-                HStack {
-                    Text("Close menu")
-                        .font(.caption.weight(.medium))
-                    Spacer()
-                    Text("↑↓ · ↵ · esc")
-                        .font(.caption2)
-                        .foregroundStyle(palette.secondaryText)
-                }
-                .foregroundStyle(palette.primaryText)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(width: 280)
-        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(palette.cardBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
-    }
-
-    private func optionRow(_ opt: TextDocSlashOption, isHighlighted: Bool) -> some View {
-        Button {
-            onSelectOption(opt)
-        } label: {
-            HStack(spacing: 10) {
-                Group {
-                    if ["T", "H1", "H2", "H3", "H4"].contains(opt.badge) {
-                        Text(opt.badge)
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                    } else {
-                        Image(systemName: opt.badge)
-                            .font(.system(size: 13, weight: .semibold))
-                    }
-                }
-                .foregroundStyle(isHighlighted ? palette.accentBadgeForeground : palette.primaryText)
-                .frame(width: 28, height: 28)
-                .background(
-                    isHighlighted ? palette.accentBadgeBackground : palette.cardBorder.opacity(0.28),
-                    in: RoundedRectangle(cornerRadius: 6)
-                )
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(opt.title)
-                        .font(.subheadline.weight(isHighlighted ? .semibold : .medium))
-                        .foregroundStyle(palette.primaryText)
-                    Text(opt.subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(palette.secondaryText)
-                        .lineLimit(1)
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isHighlighted ? palette.accentBlue.opacity(0.16) : Color.clear)
-                    .padding(.horizontal, 6)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -5197,12 +5168,13 @@ private struct TextDocActivityShareSheet: UIViewControllerRepresentable {
 // MARK: - Rich UITextView Wrapper (Word-by-Word Undo/Redo + Mouse Double-Click + Line Tap Cursor + Exclusion Wrapping + Slash & Headings)
 
 enum TextNoteShortcut: String, CaseIterable {
-    case blocks = "b", organize = "o", dates = "d", backlinks = "k", task = "t", focus = "j"
+    case blocks = "b", organize = "o", insert = "i", dates = "d", backlinks = "k", task = "t", focus = "j"
 
     var title: String {
         switch self {
         case .blocks: return "Pages & Blocks"
         case .organize: return "Organize Blocks"
+        case .insert: return "Insert"
         case .dates: return "Daily Notes"
         case .backlinks: return "Block Backlinks"
         case .task: return "Create or Edit Task"
@@ -5211,7 +5183,7 @@ enum TextNoteShortcut: String, CaseIterable {
     }
 
     func allowed(readOnly: Bool) -> Bool {
-        !readOnly || (self != .task && self != .focus)
+        !readOnly || (self != .task && self != .focus && self != .insert)
     }
 }
 
@@ -5251,7 +5223,7 @@ final class WordUndoTextView: UITextView {
                 commands.append(exit)
             }
         }
-        if isSlashMenuOpen && !isReadOnly {
+        if isSlashMenuOpen && !isReadOnly && markedTextRange == nil {
             let downCmd = UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(handleSlashDown))
             downCmd.wantsPriorityOverSystemBehavior = true
             let upCmd = UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(handleSlashUp))
@@ -5290,18 +5262,22 @@ final class WordUndoTextView: UITextView {
     }
 
     @objc private func handleSlashDown() {
+        guard isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
         onSlashMoveSelection?(1)
     }
 
     @objc private func handleSlashUp() {
+        guard isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
         onSlashMoveSelection?(-1)
     }
 
     @objc private func handleSlashConfirm() {
+        guard isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
         onSlashConfirm?()
     }
 
     @objc private func handleSlashDismiss() {
+        guard isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
         onSlashDismiss?()
     }
 }
@@ -5437,6 +5413,9 @@ enum TextBlockRTF {
 private final class TextDocCoordinatorFlushBox {
     var hasCaret: (() -> Bool)?
     var endBodyEditing: (() -> Bool)?
+    var insertedCaret: (UUID, Int, Int)?
+    var currentSelection: (() -> NSRange?)?
+    var performInsert: ((TextDocFormatCommand, TextDocSlashState?) throws -> Void)?
     var blocks: (() -> [TextBlock]?)?
     var snapshot: (() -> TextBlockSnapshot?)?
     var flush: (() -> Void)?
@@ -5491,6 +5470,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let twoFingerUndoEnabled: Bool
     let threeFingerRedoEnabled: Bool
     let isSlashMenuOpen: Bool
+    let slashEnabled: Bool
     let writingFocus: Bool
     let allowBlockSwipe: Bool
     @Binding var bodyFocused: Bool
@@ -5584,6 +5564,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
         flushBox.discardTextRedo = { [weak coordinatorRef] in coordinatorRef?.discardRedo() }
+        flushBox.currentSelection = { [weak tv] in
+            guard let tv, tv.markedTextRange == nil else { return nil }
+            return tv.selectedRange
+        }
+        flushBox.performInsert = { [weak tv, weak coordinatorRef] command, prefix in
+            guard let tv, let coordinatorRef else { throw TextBlockError.stale }
+            try coordinatorRef.insert(command, prefix: prefix, in: tv)
+        }
         flushBox.endBodyEditing = { [weak tv] in
             guard let tv, tv.markedTextRange == nil else { return false }
             return !tv.isFirstResponder || tv.resignFirstResponder()
@@ -5689,6 +5677,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
            (externalUndoChanged || (rtfData != nil && rtfData != context.coordinator.lastSavedRTFData)) {
             context.coordinator.cancelPendingDebouncedWork()
             loadInitialAttributedText(into: tv, coordinator: context.coordinator)
+            if let (owner, version, caret) = flushBox.insertedCaret, noteID == owner,
+               externalDocumentUndoNonce == version {
+                flushBox.insertedCaret = nil
+                tv.selectedRange = NSRange(location: min(caret, tv.textStorage.length), length: 0)
+            }
             context.coordinator.recomputeHeightAndHeadings(for: tv)
         }
 
@@ -5915,6 +5908,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func textViewDidEndEditing(_ textView: UITextView) {
             isLocallyEditing = false
             parent.bodyFocused = false
+            parent.slashState = nil
             activeEditGroup = .none
             lastEditEndLocation = nil
             if !parent.isReadOnly { flushPendingCommitIfNeeded(from: textView, forceSave: true) }
@@ -6054,7 +6048,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             guard !isApplyingUndoRedo else { return true }
-            if parent.isSlashMenuOpen && (text == "\n" || text == "\r") {
+            if parent.isSlashMenuOpen && !parent.isReadOnly && textView.markedTextRange == nil && (text == "\n" || text == "\r") {
                 DispatchQueue.main.async {
                     self.parent.onSlashConfirmSelection()
                 }
@@ -6412,6 +6406,23 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
+        func insert(_ command: TextDocFormatCommand, prefix: TextDocSlashState?, in tv: UITextView) throws {
+            guard !parent.isReadOnly, tv.markedTextRange == nil, parent.isCurrent(parent.noteID, parent.externalDocumentUndoNonce)
+            else { throw TextBlockError.stale }
+            guard let prefix else { execute(command, on: tv); return }
+            guard TextDocSlashState.detect(tv.textStorage.string as NSString, selection: tv.selectedRange,
+                                           caret: prefix.caretRect) == prefix else { throw TextBlockError.stale }
+            endEditGroup()
+            pushUndoSnapshot(for: tv)
+            suppressNextUndoPush = true
+            defer { suppressNextUndoPush = false }
+            replaceWithUndo(in: tv, range: prefix.range, replacement: NSAttributedString(string: ""))
+            tv.selectedRange = NSRange(location: prefix.slashLocation, length: 0)
+            savedSelectionRange = tv.selectedRange
+            execute(command, on: tv)
+            updateCursorAndSlashMenu(in: tv)
+        }
+
         func execute(_ cmd: TextDocFormatCommand, on tv: UITextView) {
             let sel = tv.selectedRange
             let storage = tv.textStorage
@@ -6428,61 +6439,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
             case .scrollToCharLocation(let loc):
                 let safe = max(0, min(loc, storage.length))
                 tv.selectedRange = NSRange(location: safe, length: 0)
-                return
-
-            case .removeSlashPrefix(let slashLoc, let len):
-                activeEditGroup = .none
-                lastEditEndLocation = nil
-                let fullLen = storage.length
-                if slashLoc >= 0, slashLoc + len <= fullLen {
-                    let rng = NSRange(location: slashLoc, length: len)
-                    replaceWithUndo(in: tv, range: rng, replacement: NSAttributedString(string: "", attributes: tv.typingAttributes))
-                    tv.selectedRange = NSRange(location: slashLoc, length: 0)
-                }
-                return
-
-            case .applySlashAction(let kind, let slashLoc, let len):
-                activeEditGroup = .none
-                lastEditEndLocation = nil
-                pushUndoSnapshot(for: tv)
-                suppressNextUndoPush = true
-                defer { suppressNextUndoPush = false }
-                let fullLen = storage.length
-                var cursorAfterSlash = min(sel.location, fullLen)
-                if slashLoc >= 0, slashLoc + len <= fullLen {
-                    let rng = NSRange(location: slashLoc, length: len)
-                    replaceWithUndo(in: tv, range: rng, replacement: NSAttributedString(string: "", attributes: tv.typingAttributes))
-                    cursorAfterSlash = slashLoc
-                    tv.selectedRange = NSRange(location: cursorAfterSlash, length: 0)
-                    savedSelectionRange = tv.selectedRange
-                }
-                if !tv.isFirstResponder {
-                    tv.becomeFirstResponder()
-                }
-                switch kind {
-                case .text:
-                    execute(.applyBlockStyle(.body), on: tv)
-                case .heading1:
-                    execute(.applyBlockStyle(.heading1), on: tv)
-                case .heading2:
-                    execute(.applyBlockStyle(.heading2), on: tv)
-                case .heading3:
-                    execute(.applyBlockStyle(.heading3), on: tv)
-                case .heading4:
-                    execute(.applyBlockStyle(.heading4), on: tv)
-                case .todoList:
-                    execute(.toggleChecklist, on: tv)
-                case .bulletList:
-                    execute(.toggleBulletList, on: tv)
-                case .numberedList:
-                    execute(.toggleNumberedList, on: tv)
-                case .divider:
-                    execute(.insertDivider, on: tv)
-                case .monospaced:
-                    execute(.applyBlockStyle(.monospaced), on: tv)
-                case .table, .image, .link, .audio, .calculator:
-                    break
-                }
                 return
 
             case .applyBlockStyle(let block):
@@ -7407,42 +7363,22 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
             let ns = (tv.text ?? "") as NSString
             let loc = min(tv.selectedRange.location, ns.length)
-            var foundSlash: TextDocSlashState?
-            if loc > 0 {
-                let lineStart = ns.lineRange(for: NSRange(location: loc, length: 0)).location
-                let prefixLen = loc - lineStart
-                if prefixLen > 0 && prefixLen <= 32 {
-                    let sub = ns.substring(with: NSRange(location: lineStart, length: prefixLen))
-                    if let slashRange = sub.range(of: "/", options: .backwards) {
-                        let beforeIdx = slashRange.lowerBound
-                        let prefixBeforeSlash = String(sub[..<beforeIdx])
-                        let isStartOfCleanLine = prefixBeforeSlash.trimmingCharacters(in: .whitespaces).isEmpty
-                        if isStartOfCleanLine {
-                            let query = String(sub[sub.index(after: beforeIdx)...])
-                            if !query.contains(" ") && !query.contains("\n") {
-                                let utf16Offset = prefixBeforeSlash.utf16.count
-                                foundSlash = TextDocSlashState(
-                                    slashLocation: lineStart + utf16Offset,
-                                    matchLength: prefixLen - utf16Offset,
-                                    query: query,
-                                    caretRect: caretRect.isNull ? CGRect(x: 20, y: 120, width: 2, height: 22) : caretRect
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            DispatchQueue.main.async {
+            let owner = parent.noteID
+            let version = parent.externalDocumentUndoNonce
+            let selected = tv.selectedRange
+            let foundSlash = TextDocSlashState.detect(ns, selection: selected, caret: caretRect,
+                                                      marked: tv.markedTextRange != nil, readOnly: parent.isReadOnly)
+            DispatchQueue.main.async { [weak tv, weak self] in
+                guard let self, let tv, self.parent.isCurrent(owner, version), tv.selectedRange == selected else { return }
                 if abs(self.parent.cursorY - yVal) > 4 {
                     self.parent.cursorY = yVal
                 }
                 if self.parent.caretCharLocation != loc {
                     self.parent.caretCharLocation = loc
                 }
-                if self.parent.slashState != foundSlash {
-                    self.parent.slashState = foundSlash
-                }
+                let visible = self.parent.slashEnabled && tv.isFirstResponder && tv.markedTextRange == nil
+                let next = visible ? foundSlash : nil
+                if self.parent.slashState != next { self.parent.slashState = next }
             }
         }
 

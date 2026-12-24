@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 8D on codex/craft-tables covers Docs Insert, slash, the receiving text view and hosted tests. Check the [handover](handover.md) for evidence. Keep the WIP branch separate. Stop before 8E.
+
 Phase 8C on codex/craft-tables through 693f6b3 passed the package, focused and 96 hosted simulator tests for the Docs organizer. Device acceptance remains open. Check the [handover](handover.md) for tested revisions. Preserve the original sheet, separate WIP checkpoint and previous milestones. Stop before 8D.
 
 Phase 8B on codex/craft-tables covers Docs shell, page settings, export, backup references and regression only. Final code through 0dc7890 passed 91 hosted tests, including both highlight and spacing corrections. Physical iPad acceptance remains open. [Check the handover](handover.md) before continuing. Stop before 8C. Keep the WIP checkpoint separate.
