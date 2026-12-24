@@ -90,7 +90,8 @@ enum TextAndEbookImportManager {
         case "xlsx":
             let data = try readData(fileURL)
             let workbook = try XLSXParser.parse(data)
-            return try pageDocument(fromWorkbook: workbook, title: title, subjectId: subjectId)
+            return try SpreadsheetTableImporter.document(from: workbook, title: title, subjectId: subjectId,
+                                                         shouldCancel: shouldCancel)
 
         case "pptx":
             let data = try readData(fileURL)
@@ -382,79 +383,6 @@ enum TextAndEbookImportManager {
     }
 
     // MARK: - Page-based notes (spreadsheets & slides)
-
-    private static func pageDocument(fromWorkbook workbook: ParsedWorkbook,
-                                     title: String,
-                                     subjectId: UUID?) throws -> VeritasDocument {
-        let rowsPerPage = 28
-        var pages: [VeritasPage] = []
-        var tables: [VeritasTableObject] = []
-        var cumulativeY = 0.0
-
-        for sheet in workbook.sheets {
-            guard !sheet.rows.isEmpty else { continue }
-            let columnCount = max(1, sheet.rows.map(\.count).max() ?? 1)
-            let header = sheet.rows.first ?? []
-            let body = Array(sheet.rows.dropFirst())
-            let chunks: [[[String]]] = body.isEmpty ? [[]] : stride(from: 0, to: body.count, by: rowsPerPage).map {
-                Array(body[$0..<min($0 + rowsPerPage, body.count)])
-            }
-
-            for chunk in chunks {
-                let pageIndex = pages.count
-                let width = max(612.0, min(1_400.0, Double(columnCount) * 92.0 + 48.0))
-                let height = 792.0
-                let pageTopY = cumulativeY
-                cumulativeY += height + VeritasPageLayout.gap
-                pages.append(VeritasPage(index: pageIndex, width: width, height: height))
-
-                var grid: [[String]] = []
-                if !header.isEmpty { grid.append(header) }
-                grid.append(contentsOf: chunk)
-                if grid.isEmpty { continue }
-
-                let rowCount = grid.count
-                let cells: [VeritasTableCell] = grid.enumerated().flatMap { rowIndex, row -> [VeritasTableCell] in
-                    (0..<columnCount).map { columnIndex in
-                        VeritasTableCell(
-                            row: rowIndex,
-                            col: columnIndex,
-                            text: columnIndex < row.count ? row[columnIndex] : "",
-                            fontSize: columnCount > 10 ? 11 : 13,
-                            isBold: rowIndex == 0 && !header.isEmpty
-                        )
-                    }
-                }
-
-                tables.append(VeritasTableObject(
-                    rect: RectD(x: 24, y: pageTopY + 24, width: width - 48, height: height - 48),
-                    rows: rowCount,
-                    columns: columnCount,
-                    cells: cells,
-                    pageIndex: pageIndex,
-                    zOrder: 12,
-                    placement: .floating
-                ))
-            }
-        }
-
-        if pages.isEmpty {
-            throw FileParseError.missingContent("worksheet cells")
-        }
-
-        var document = VeritasDocument(
-            title: title,
-            subjectId: subjectId,
-            layoutMode: .seamless,
-            paperSize: .letter,
-            paperPattern: .blank,
-            paperColor: .white,
-            pages: pages,
-            tables: tables
-        )
-        document.modifiedAt = Date()
-        return document
-    }
 
     private static func pageDocument(fromPresentation presentation: ParsedPresentation,
                                      title: String,

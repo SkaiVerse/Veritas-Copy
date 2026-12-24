@@ -1843,7 +1843,10 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     public var col: Int
     public var text: String
     /// Only explicit formula edits enable evaluation. Old and pasted text stays inert.
-    public var isFormula: Bool?
+    public var isFormula: Bool? {
+        didSet { if isFormula != true { spreadsheetFormula = nil } }
+    }
+    public internal(set) var spreadsheetFormula: TableSpreadsheetFormula?
     public var numberFormat: TableNumberFormat?
     public var fillColor: ColorRGBA?
     public var textColor: ColorRGBA?
@@ -1883,7 +1886,7 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, row, col, text, isFormula, numberFormat, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
+        case id, row, col, text, isFormula, spreadsheetFormula, numberFormat, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
     }
 
     public init(from decoder: Decoder) throws {
@@ -1893,6 +1896,9 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
         col = try c.decodeIfPresent(Int.self, forKey: .col) ?? 0
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         isFormula = try c.decodeIfPresent(Bool.self, forKey: .isFormula)
+        if isFormula == true {
+            spreadsheetFormula = try c.decodeIfPresent(TableSpreadsheetFormula.self, forKey: .spreadsheetFormula)
+        }
         // A future display style must not prevent loading the underlying cell.
         numberFormat = try? c.decode(TableNumberFormat.self, forKey: .numberFormat)
         fillColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .fillColor)
@@ -2015,11 +2021,32 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     }
 
     public func cell(row: Int, col: Int) -> VeritasTableCell {
-        cells.first(where: { $0.row == row && $0.col == col }) ?? VeritasTableCell(row: row, col: col)
+        if let index = cellIndex(row: row, col: col) { return cells[index] }
+        return VeritasTableCell(row: row, col: col)
+    }
+
+    /// Reject callbacks from a departed field after a move, delete, lock or formula edit.
+    public func canEditCell(_ original: VeritasTableCell) -> Bool {
+        guard !isLocked, original.isFormula != true, (0..<rows).contains(original.row),
+              (0..<columns).contains(original.col) else { return false }
+        guard let i = cellIndex(row: original.row, col: original.col) else {
+            // A sparse, never-written coordinate is materialized on its first edit.
+            return original.text.isEmpty
+        }
+        return cells[i].id == original.id && cells[i].isFormula != true
+    }
+
+    private func cellIndex(row: Int, col: Int) -> Int? {
+        guard row >= 0, col >= 0, col < columns, row < rows else { return nil }
+        if row <= (Int.max - col) / columns {
+            let index = row * columns + col
+            if cells.indices.contains(index), cells[index].row == row, cells[index].col == col { return index }
+        }
+        return cells.firstIndex { $0.row == row && $0.col == col }
     }
 
     public mutating func updateCell(_ updated: VeritasTableCell) {
-        if let idx = cells.firstIndex(where: { $0.row == updated.row && $0.col == updated.col }) {
+        if let idx = cellIndex(row: updated.row, col: updated.col) {
             cells[idx] = updated
         } else {
             cells.append(updated)

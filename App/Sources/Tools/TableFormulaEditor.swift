@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
-private struct CalculationKey: Equatable {
+private struct CalculationKey: Equatable, Sendable {
     let documentID: UUID
     let tableID: UUID
     let rows: Int
@@ -27,6 +27,7 @@ private struct CalculationKey: Equatable {
 /// Owned by one pane. The task key deliberately excludes viewport and table geometry.
 struct TableFormulaHost: ViewModifier {
     @Environment(\.locale) private var locale
+    @State private var completedKeys: [UUID: CalculationKey] = [:]
     @Binding var document: VeritasDocument
     @Binding var editing: VeritasTableCellSelection?
     @Binding var draft: TableFormulaDraft?
@@ -38,24 +39,49 @@ struct TableFormulaHost: ViewModifier {
     func body(content: Content) -> some View {
         let tables = document.tables
         let keys = tables.map { CalculationKey(document.id, $0, locale) }
+        let validEditor = editing.map { selected in
+            tables.contains { table in
+                table.id == selected.tableID && !table.isLocked
+                    && (0..<table.rows).contains(selected.row) && (0..<table.columns).contains(selected.col)
+            }
+        } ?? true
         content
+            .onChange(of: validEditor, initial: true) { _, valid in
+                if !valid { editing = nil }
+            }
             .task(id: keys) {
-                let previous = calculations, displayLocale = locale
-                let next = await Task.detached(priority: .userInitiated) {
+                let previous = calculations, priorKeys = completedKeys, displayLocale = locale
+                let work = Task.detached(priority: .userInitiated) {
                     var output = [UUID: TableCalculation]()
-                    for table in tables where table.cells.contains(where: { $0.isFormula == true || $0.numberFormat != nil }) {
-                        output[table.id] = TableCalculation(table, previous: previous[table.id], locale: displayLocale)
+                    var completed = [UUID: CalculationKey]()
+                    for (table, key) in zip(tables, keys) {
+                        if Task.isCancelled { break }
+                        // Editing one imported page should not rebuild every other page's graph.
+                        if priorKeys[table.id] == key, let cached = previous[table.id] {
+                            output[table.id] = cached
+                        } else if table.cells.contains(where: { $0.isFormula == true || $0.numberFormat != nil }) {
+                            output[table.id] = TableCalculation(table, previous: previous[table.id], locale: displayLocale)
+                        } else {
+                            continue
+                        }
+                        completed[table.id] = key
                     }
-                    return output
-                }.value
+                    return (output, completed)
+                }
+                let (next, completed) = await withTaskCancellationHandler {
+                    await work.value
+                } onCancel: { work.cancel() }
                 guard !Task.isCancelled, keys == document.tables.map({ CalculationKey(document.id, $0, locale) }) else { return }
                 if !next.isEmpty || !calculations.isEmpty {
+                    completedKeys = completed
                     calculations = next
                     onCalculated?()
                 }
             }
             .onChange(of: document.id) { _, _ in
+                editing = nil
                 draft = nil
+                completedKeys = [:]
                 calculations = [:]
             }
             .onChange(of: editing) { _, selection in
@@ -88,6 +114,7 @@ private struct TableFormulaEditor: View {
     @State private var conflict = false
     @State private var submitted = false
     @State private var dragging = false
+    @State private var rangeStart: TableAddress?
     @State private var anchor: TableAddress?
     @State private var extent: TableAddress?
     @StateObject private var input = FormulaInput()
@@ -124,6 +151,9 @@ private struct TableFormulaEditor: View {
             VStack(alignment: .leading, spacing: 10) {
                 FormulaField(input: input, text: $source, submit: save)
                     .frame(height: 42)
+                if let imported = draft.cell.spreadsheetFormula {
+                    importedDetails(imported)
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(Self.functions, id: \.self) { name in
@@ -149,10 +179,16 @@ private struct TableFormulaEditor: View {
                     ProgressView()
                 }
                 HStack {
-                    Text(dragging ? "Drag across cells" : "Tap a cell to insert its address")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(dragging ? "Scroll" : "Select Range") { dragging.toggle() }
+                    if let start = rangeStart {
+                        Text("Choose end of range from \(start.name)").font(.caption)
+                        Spacer()
+                        Button("Cancel Range") { rangeStart = nil }
+                    } else {
+                        Text(dragging ? "Drag across cells" : "Tap a cell to insert its address")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(dragging ? "Scroll" : "Select Range") { dragging.toggle() }
+                    }
                 }
                 referenceGrid
             }
@@ -182,6 +218,26 @@ private struct TableFormulaEditor: View {
         }
     }
 
+    private func importedDetails(_ imported: TableSpreadsheetFormula) -> some View {
+        DisclosureGroup(imported.unsupportedReason == nil ? "Original Excel formula" : "Unsupported Excel formula") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(imported.worksheet) · \(imported.address)")
+                    Text(verbatim: imported.source).font(.caption.monospaced()).textSelection(.enabled)
+                    if let cached = imported.cachedValue {
+                        Text("Cached value · \(cached)").textSelection(.enabled)
+                    }
+                    if let reason = imported.unsupportedReason {
+                        Text(reason).foregroundStyle(.secondary)
+                    }
+                    Text("Changing the source replaces the imported formula and its cache.")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(maxHeight: 120)
+        }
+        .font(.caption)
+    }
+
     private let width: CGFloat = 104, height: CGFloat = 52
 
     private func address(_ point: CGPoint) -> TableAddress {
@@ -204,7 +260,14 @@ private struct TableFormulaEditor: View {
                     HStack(spacing: 0) {
                         ForEach(0..<draft.table.columns, id: \.self) { c in
                             let a = TableAddress(r,c)
-                            Button { input.insert(a.name) } label: {
+                            Button {
+                                if let start = rangeStart {
+                                    input.insert(start.name + ":" + a.name)
+                                    rangeStart = nil
+                                } else {
+                                    input.insert(a.name)
+                                }
+                            } label: {
                                 VStack {
                                     Text(a.name).font(.caption2.bold())
                                     Text(preview?.display(at: a) ?? "…")
@@ -215,6 +278,14 @@ private struct TableFormulaEditor: View {
                                 .overlay(Rectangle().stroke(a == draft.address ? Color.accentColor : Color.secondary.opacity(0.3)))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(a.name)
+                            .accessibilityValue(preview?.display(at: a) ?? "Calculating")
+                            .accessibilityHint(rangeStart == nil ? "Insert reference" : "End range here")
+                            .accessibilityAddTraits(highlighted(a) ? .isSelected : [])
+                            .accessibilityAction(named: "Start range here") {
+                                dragging = false
+                                rangeStart = a
+                            }
                         }
                     }
                 }
@@ -273,7 +344,8 @@ private struct FormulaField: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextField {
         let field = UITextField()
         field.borderStyle = .roundedRect
-        field.font = .monospacedSystemFont(ofSize: 16, weight: .regular)
+        field.font = UIFontMetrics.default.scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular))
+        field.adjustsFontForContentSizeCategory = true
         field.autocorrectionType = .no
         field.autocapitalizationType = .none
         field.smartQuotesType = .no

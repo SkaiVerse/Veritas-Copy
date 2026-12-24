@@ -1,6 +1,6 @@
 import Foundation
 
-/// SpreadsheetML (`.xlsx`) reader. Extracts a string grid per worksheet, which
+/// SpreadsheetML (`.xlsx`) reader. Keeps formula metadata alongside the grid, which
 /// the App layer renders as a native Veritas table.
 public enum XLSXParser {
 
@@ -28,7 +28,7 @@ public enum XLSXParser {
         let relationships = loadRelationships(archive: archive, part: "xl/_rels/workbook.xml.rels")
 
         var sheets: [ParsedSheet] = []
-        for sheet in workbook.descendants(named: "sheet") {
+        for (offset, sheet) in workbook.descendants(named: "sheet").enumerated() {
             let name = sheet.attribute("name") ?? "Sheet \(sheets.count + 1)"
             let relationshipID = sheet.namespacedAttribute("id")
             let target: String?
@@ -36,15 +36,14 @@ public enum XLSXParser {
                 target = resolve(target: resolved)
             } else {
                 // Fall back to the conventional part for this sheet index.
-                target = "xl/worksheets/sheet\(sheets.count + 1).xml"
+                target = "xl/worksheets/sheet\(offset + 1).xml"
             }
 
             guard let target,
                   let sheetData = archive.dataIfPresent(target),
                   let sheetRoot = try? OOXMLSupport.parsePart(sheetData) else { continue }
 
-            let rows = parseRows(sheetRoot, sharedStrings: sharedStrings)
-            sheets.append(ParsedSheet(name: name, rows: rows))
+            sheets.append(try parseSheet(sheetRoot, name: name, sharedStrings: sharedStrings))
         }
 
         if sheets.isEmpty {
@@ -52,10 +51,8 @@ public enum XLSXParser {
             for candidate in archive.entryNames(withSuffix: ".xml").filter({ $0.contains("worksheets/sheet") }).sorted() {
                 guard let data = archive.dataIfPresent(candidate),
                       let root = try? OOXMLSupport.parsePart(data) else { continue }
-                let rows = parseRows(root, sharedStrings: sharedStrings)
-                if !rows.isEmpty {
-                    sheets.append(ParsedSheet(name: "Sheet \(sheets.count + 1)", rows: rows))
-                }
+                let sheet = try parseSheet(root, name: "Sheet \(sheets.count + 1)", sharedStrings: sharedStrings)
+                if !sheet.rows.isEmpty { sheets.append(sheet) }
             }
         }
 
@@ -68,38 +65,52 @@ public enum XLSXParser {
 
     // MARK: - Rows
 
-    private static func parseRows(_ sheetRoot: XMLNode, sharedStrings: [String]) -> [[String]] {
-        guard let sheetData = sheetRoot.firstDescendant(named: "sheetData") else { return [] }
-
-        var grid: [[String]] = []
-        var maxColumnCount = 0
-
-        for rowNode in sheetData.children(named: "row") {
-            if grid.count >= maxRows { break }
-
-            var row = [String]()
-            for cell in rowNode.children(named: "c") {
-                let columnIndex = cell.attribute("r").flatMap { Self.columnIndex(fromReference: $0) } ?? row.count
-                guard columnIndex >= 0, columnIndex < maxColumns else { continue }
-
+    private static func parseSheet(_ root: XMLNode, name: String, sharedStrings: [String]) throws -> ParsedSheet {
+        var sheet = ParsedSheet(name: name, rows: [])
+        guard let data = root.firstDescendant(named: "sheetData") else { return sheet }
+        var nextRow = 0
+        var width = 0
+        for node in data.children(named: "row") {
+            let cells = node.children(named: "c")
+            let firstReference = cells.first?.attribute("r")
+            let number = node.attribute("r").flatMap(Int.init)
+                ?? firstReference.flatMap { Int($0.drop(while: { $0.isLetter })) }
+                ?? (nextRow + 1)
+            guard number > 0 else { throw FileParseError.corruptFile("Invalid worksheet row") }
+            nextRow = min(maxRows, number)
+            let row = number - 1
+            var nextColumn = 0
+            for cell in cells {
+                let col = cell.attribute("r").flatMap(columnIndex(fromReference:)) ?? nextColumn
+                nextColumn = col + 1
+                let formula = cell.firstChild(named: "f")
                 let value = cellValue(cell, sharedStrings: sharedStrings)
-                while row.count <= columnIndex { row.append("") }
-                row[columnIndex] = value
+                // Ignore formatting-only cells, but keep formulas even without a cached result.
+                guard formula != nil || !value.isEmpty else { continue }
+                guard row < maxRows, col < maxColumns else {
+                    throw FileParseError.fileTooLarge("XLSX worksheet exceeds \(maxRows) rows or \(maxColumns) columns")
+                }
+                while sheet.rows.count <= row { sheet.rows.append([]) }
+                while sheet.rows[row].count <= col { sheet.rows[row].append("") }
+                width = max(width, col + 1)
+                if let formula {
+                    let expression = formula.allText
+                    let cache = cell.firstChild(named: "v").map { _ in value }
+                    sheet.formulas[row, default: [:]][col] = ParsedCellFormula(
+                        expression: expression, cachedValue: cache, kind: formula.attribute("t") ?? "normal",
+                        sharedIndex: formula.attribute("si"))
+                    sheet.rows[row][col] = value.isEmpty ? "=" + expression : value
+                } else {
+                    sheet.formulas[row]?[col] = nil
+                    sheet.rows[row][col] = value
+                }
             }
-
-            while let last = row.last, last.isEmpty { row.removeLast() }
-            maxColumnCount = max(maxColumnCount, row.count)
-            grid.append(row)
         }
-
-        // Normalise to a rectangular grid so the table renders consistently.
-        let targetWidth = min(maxColumnCount, maxColumns)
-        return grid.map { row in
-            if row.count < targetWidth {
-                return row + Array(repeating: "", count: targetWidth - row.count)
-            }
-            return Array(row.prefix(targetWidth))
+        for i in sheet.rows.indices {
+            let missing = width - sheet.rows[i].count
+            if missing > 0 { sheet.rows[i].append(contentsOf: repeatElement("", count: missing)) }
         }
+        return sheet
     }
 
     private static func cellValue(_ cell: XMLNode, sharedStrings: [String]) -> String {
@@ -107,7 +118,7 @@ public enum XLSXParser {
 
         if type == "inlineStr" {
             if let inline = cell.firstChild(named: "is") {
-                return inline.allText.trimmingCharacters(in: .whitespacesAndNewlines)
+                return inline.allText
             }
             return ""
         }
@@ -121,12 +132,12 @@ public enum XLSXParser {
             }
             return ""
         case "b":
-            return raw.trimmingCharacters(in: .whitespacesAndNewlines) == "1" ? "TRUE" : "FALSE"
-        case "str", "e":
-            if let formula = cell.firstChild(named: "f")?.allText, !formula.isEmpty, raw.isEmpty {
-                return "=\(formula)"
+            switch raw.trimmingCharacters(in: .whitespacesAndNewlines) {
+            case "1", "true": return "TRUE"
+            case "0", "false": return "FALSE"
+            default: return raw
             }
-            return raw
+        case "str", "e": return raw
         default:
             return raw.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -137,6 +148,7 @@ public enum XLSXParser {
         var found = false
         for scalar in reference.uppercased().unicodeScalars {
             guard scalar.value >= 65, scalar.value <= 90 else { break }
+            if value > maxColumns { return maxColumns }
             value = value * 26 + Int(scalar.value - 64)
             found = true
         }

@@ -151,3 +151,46 @@ extension TableEditorTests {
         XCTAssertEqual(restored.document.tables, [table])
     }
 }
+
+extension TableEditorTests {
+    @MainActor
+    func testDepartedTableEditorRejectsTextFormulaAndUndoCallbacks() {
+        var text = "Current"
+        var edits = 0
+        let editor = TableCellTextEditorView(
+            text: Binding(get: { text }, set: { text = $0 }), fontSize: 15, isBold: false,
+            textColor: .label, textAlignment: .left, cellLabel: "B2", isCurrent: { false },
+            onStartFormula: { edits += 1 }, onBeginFirstEdit: { edits += 1 },
+            onCommit: { edits += 1 }, onNavigate: { _ in edits += 1 })
+        let coordinator = editor.makeCoordinator()
+        let field = TableCellUITextView(frame: .zero, textContainer: nil)
+        field.text = ""
+        XCTAssertFalse(coordinator.textView(field, shouldChangeTextIn: NSRange(location: 0, length: 0),
+                                            replacementText: "="))
+        field.text = "Old"
+        coordinator.textViewDidChange(field)
+        coordinator.textViewDidEndEditing(field)
+        XCTAssertEqual(text, "Current")
+        XCTAssertEqual(edits, 0)
+    }
+
+    @MainActor
+    func testExcelSourceAndCacheSurviveArchiveAndClearOnExternalPaste() throws {
+        var table = fixture()
+        table.cells[1].importSpreadsheetFormula("Sheet2!A1", worksheet: "Sheet1", worksheetRow: 0,
+            localRows: [0: 0], columns: 2, cachedValue: "93")
+        let document = VeritasDocument(layoutMode: .textDocument, tables: [table])
+        let assets = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let archive = try PDFAndExportManager.exportVeritasArchive(document: document, assetDirectory: assets)
+        let restored = try PDFAndExportManager.importVeritasArchive(from: archive)
+        XCTAssertEqual(restored.document.tables, [table])
+        let markdown = try XCTUnwrap(PDFAndExportManager.exportTextDocumentMarkdown(document: document))
+        let output = String(decoding: markdown, as: UTF8.self)
+        XCTAssertTrue(output.contains("#UNSUPPORTED! (cached: 93)"))
+        XCTAssertFalse(output.contains("Sheet2!A1"))
+        let range = VeritasTableCellRange(tableID: table.id, anchorRow: 0, anchorCol: 1)
+        XCTAssertTrue(VeritasTableRangeHelper.pasteTSV("=1+2", into: &table, startingAt: range))
+        XCTAssertNil(table.cells[1].spreadsheetFormula)
+        XCTAssertEqual(TableCalculation(table).display(table.cells[1]), "=1+2")
+    }
+}

@@ -1,0 +1,5 @@
+module Compression [system] {
+    header "Compression.h"
+    link "z"
+    export *
+}

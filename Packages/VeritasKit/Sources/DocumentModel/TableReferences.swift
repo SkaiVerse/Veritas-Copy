@@ -64,7 +64,7 @@ extension FormulaToken {
 
 extension VeritasTableObject {
   mutating func remapFormulas(rows rowAxis: Bool, edit: TableAxisEdit) {
-    for index in cells.indices where cells[index].isFormula == true {
+    for index in cells.indices where cells[index].isFormula == true && !cells[index].hasUnsupportedFormula {
       let source = cells[index].text
       cells[index].text = FormulaToken.rewrite(source) { a, end in
         let b = end ?? a
@@ -121,7 +121,7 @@ public struct TableCellCopy: Sendable {
       copy.id = original.id
       copy.row = target.row
       copy.col = target.col
-      if copy.isFormula == true {
+      if copy.isFormula == true && !copy.hasUnsupportedFormula {
         copy.text = FormulaToken.rewrite(source.text) { a, b in
           guard let first = shifted(a) else { return "#REF!" }
           guard let b else { return first.name }

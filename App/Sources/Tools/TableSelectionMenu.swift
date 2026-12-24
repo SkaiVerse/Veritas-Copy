@@ -117,6 +117,8 @@ struct TableSelectionMenu: View {
             .padding(.vertical, 4)
             .background(Color.primary.opacity(0.07), in: Capsule())
         }
+        .accessibilityLabel("Table actions, \(range.displayBadge)")
+        .accessibilityValue("\(range.cellCount) selected, \(table.rows) rows, \(table.columns) columns")
         .accessibilityHint("Calculate, format, resize columns, style tables, set headers, sort or move cells")
         .sheet(item: $appearanceGrid) { original in
             TableAppearanceSheet(table: original, range: range) { updated in

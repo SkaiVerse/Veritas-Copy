@@ -708,3 +708,24 @@ final class FileParsersTests: XCTestCase {
         [UInt8((value >> 24) & 0xFF), UInt8((value >> 16) & 0xFF), UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF)]
     }
 }
+
+extension FileParsersTests {
+    func testExcelSourceIsIndependentOfResultAndRowGaps() throws {
+        var zip = ZipFixtureBuilder()
+        zip.add("xl/workbook.xml", string: "<workbook><sheets><sheet name=\"Sheet\"/></sheets></workbook>")
+        zip.add("xl/worksheets/sheet1.xml", string: """
+            <worksheet><sheetData>
+              <row r="1"><c r="A1" t="inlineStr"><is><t>=1+2</t></is></c></row>
+              <row r="4"><c r="B4"><f>1+2</f><v>3</v></c><c r="C4"><f>B4*2</f></c></row>
+            </sheetData></worksheet>
+            """)
+        let sheet = try XCTUnwrap(XLSXParser.parse(zip.build()).sheets.first)
+        XCTAssertEqual(sheet.rows.count, 4)
+        XCTAssertNil(sheet.formulas[0])
+        XCTAssertEqual(sheet.rows[0][0], "=1+2")
+        XCTAssertEqual(sheet.formulas[3]?[1]?.expression, "1+2")
+        XCTAssertEqual(sheet.formulas[3]?[1]?.cachedValue, "3")
+        XCTAssertEqual(sheet.formulas[3]?[2]?.expression, "B4*2")
+        XCTAssertNil(sheet.formulas[3]?[2]?.cachedValue)
+    }
+}

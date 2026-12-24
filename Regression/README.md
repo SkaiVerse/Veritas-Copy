@@ -14,7 +14,7 @@ On macOS with Xcode 16+ selected, XcodeGen, and an installed iPad simulator for 
 
 In CI inspect Swift package counts and the simulator result bundle under build/artifacts. Open the .xcresult in Xcode. Save the attachments from CanvasRenderingTests. GitHub and CircleCI publish results from their build jobs. On failure inspect logs even if a bundle was never created. Record exact job and revision. A missing simulator or skipped suite is a blocker, never a successful verification.
 
-With Swift 5.9+ on Linux or macOS run `python3 Regression/table_tests.py` for a temporary SwiftPM target using the original Foundation table sources and table XTests. This supplements the complete Apple suite.
+With Swift 5.9+ on Linux or macOS run `python3 Regression/table_tests.py` and `python3 Regression/table_tests.py -c release`. A temporary Swift package links the original table sources, SpreadsheetML and ZIP readers, the Foundation-only app importer and [workbook tests](WorkbookTests.swift). It creates synthetic stored and deflated XLSX files, including a sparse, multi-sheet example. Linux requires zlib development headers for a [test-only raw DEFLATE adapter](Linux/Compression/Compression.h). Apple uses its system Compression framework. Run the complete Apple suite separately.
 
 ### What is actually exercised
 
@@ -23,8 +23,8 @@ With Swift 5.9+ on Linux or macOS run `python3 Regression/table_tests.py` for a 
 | Existing NativeInkTests and InkPhysicsTests | Ink controls, eraser matching, tilts, graph geometry, profiles, placement, masks, selection, viewport crops, legacy data and physics. |
 | CanvasRegressionTests | Real spatial index, geometry erase and hit tests, native exclusion, independent fragments, stored chain eligibility and history snapshots. Does not drive the editor undo stack. |
 | CanvasRenderingTests | Actual app brush bridge, eight grip constants, scale and rotation commits, per-frame preview pixel checks on 25 transformed frames with a deleted gap and stationary control. Model-layer renders do not sample live hardware compositing. |
-| TableOperationsTests, TableFormulaTests, TableFormattingTests and TableLayoutTests | Shared model coverage including graph invalidation, copying, structural edits, locale formatting, header toggles, sorting, column edges, divider bounds, resizing, visible bands, picker dimensions and document coding. |
-| TableEditorTests | Hosted checks for formula entry, inert external TSV, number formats, disjoint colors, Markdown, RTF, PDF result positions and editable archive. Run the device rows separately for gestures, both pane roles, real clipboard and backups. |
+| TableOperationsTests, TableFormulaTests, TableFormattingTests, TableLayoutTests and TableStabilityTests | Shared model coverage including graph invalidation, copying, structural edits, locale formatting, header toggles, sorting, column edges, divider bounds, resizing, visible bands, picker dimensions, spoken labels, transform and field identity guards, Excel metadata and document coding. |
+| TableEditorTests | Hosted checks for formula entry, stale callbacks, XLSX archive retention, inert external TSV, number formats, disjoint colors, Markdown, RTF, PDF result positions and editable archive. Run the device rows separately for gestures, both pane roles, real clipboard and backups. |
 | test_portable.py | Comparator catches one bad frame among moving controls, missing or corrupt inputs and unsuitable simulator selection. These are harness tests only. |
 
 ## Level 2 — targeted checks and reference documents

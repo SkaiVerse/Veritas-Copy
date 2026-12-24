@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 5 addresses the earlier XLSX source-loss observation for new imports. A lost expression in an older note cannot be reconstructed from a result. Keep the original workbook. Shared, array, external, absolute and off-page formulas remain marked unsupported. Earlier Veritas versions may discard the new metadata or interpret a stored expression differently. Verify TB-18 through TB-21 on Apple, including Files providers, VoiceOver action order, keyboard and Pencil interaction, cancellation and anchored text reflow. The Linux ZIP test adapter exercises zlib. Apple's Compression framework still needs the native suite.
+
 TB-14 through TB-17 still need Apple builds and iPad evidence. Check tap targets at low zoom, narrow Split View, rotation, cancelled drags, dark-paper contrast, keyboard focus after insertion, anchored wrap and undo. Compare exported PDF text positions and colors with the source. The appearance preview uses address labels on white. Markdown, RTF and plain clipboard text retain their existing text representations. Earlier apps can discard new optional width and tint fields on resave.
 
 TB-10 through TB-13 need Apple UI, PDF, clipboard, search, undo and iPad coverage. Check narrow sheets, currency names, dark-paper headers, trimming, wrapped text and both panes. Numeric source input retains the existing decimal-point syntax. Formatting localizes the display. Earlier versions can drop formatting and header metadata when resaving.

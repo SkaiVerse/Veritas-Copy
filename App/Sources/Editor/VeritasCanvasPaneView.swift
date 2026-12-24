@@ -931,10 +931,10 @@ struct VeritasCanvasPaneView: View {
         return attachPaneSyncAndBacklinkModifiers(to: attachPaneOverrideReconciliationModifiers(to: geoContent))
             .ignoresSafeArea(.keyboard, edges: .bottom)
             .sheet(item: $tableInsertion) { request in
-                TableSizeSheet { size in
+                TableSizeSheet { template in
                     guard document.id == request.id else { return }
                     focusPane()
-                    insertTableAtViewportCenter(at: request.point, size: size)
+                    insertTableAtViewportCenter(at: request.point, template: template)
                 }
                 .tint(palette.accentBlue)
             }
@@ -7291,21 +7291,24 @@ struct VeritasCanvasPaneView: View {
         tableInsertion = TableInsertionPoint(id: document.id, point: point ?? tableInsertionCenter)
     }
 
-    func insertTableAtViewportCenter(at optionalCanvasPoint: Vec2? = nil, size: TableDimensions? = nil) {
-        guard let dimensions = size ?? TableDimensions(rows: 3, columns: 3) else { return }
-        let rawRect = dimensions.canvasRect(center: optionalCanvasPoint ?? tableInsertionCenter)
+    func insertTableAtViewportCenter(at optionalCanvasPoint: Vec2? = nil, template: VeritasTableObject? = nil) {
+        let center = optionalCanvasPoint ?? tableInsertionCenter
+        let width = template?.rect.width ?? 320
+        let height = template?.rect.height ?? 120
+        let rawRect = RectD(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height)
         let clamped = clampedEmbedRect(rawRect)
         pushUndoSnapshot()
         hideNewNoteQuickBar = true
         let tbl = VeritasTableObject(
             rect: clamped.rect,
-            rows: dimensions.rows,
-            columns: dimensions.columns,
+            rows: template?.rows ?? 3,
+            columns: template?.columns ?? 3,
+            cells: template?.cells,
             pageIndex: clamped.pageIndex
         )
         document.tables.append(tbl)
         selectedTableID = tbl.id
-        editingTableCell = VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
+        editingTableCell = tbl.cells.first?.isFormula == true ? nil : VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
         document.modifiedAt = Date()
         onSaveDocument(document)
     }

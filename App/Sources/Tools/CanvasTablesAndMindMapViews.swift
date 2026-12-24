@@ -519,10 +519,9 @@ public struct VeritasTableOverlayLayer: View {
     public let onPushUndo: () -> Void
     public let onSave: () -> Void
 
-    @State private var dragStartRect: RectD?
     @State private var formulaDraft: TableFormulaDraft?
     @State private var formulaResults: [UUID: TableCalculation] = [:]
-    @State private var liveTableTransform: (id: UUID, rect: RectD, rotation: Double)?
+    @State private var liveTableTransform: TableTransformDraft?
     @State private var showCellFillPopover = false
     @State private var showMultiCellFillPopover = false
     @State private var showFormatMenu = false
@@ -530,7 +529,7 @@ public struct VeritasTableOverlayLayer: View {
     @State private var isMultiSelectCellMode = false
     @State private var rangeDragAnchorCell: (row: Int, col: Int)?
     @GestureState private var isCellRangeDragActive = false
-    @GestureState private var isTableResizeDragActive = false
+    @GestureState private var isTableTransformActive = false
 
     public init(
         document: Binding<VeritasDocument>,
@@ -607,14 +606,29 @@ public struct VeritasTableOverlayLayer: View {
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
             }
         }
-        .onChange(of: isTableResizeDragActive) { _, active in
-            if !active {
-                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
-            }
+        .onChange(of: isTableTransformActive) { _, active in
+            if !active { finishTableTransform() }
         }
         .onDisappear {
-            rangeDragAnchorCell = nil
+            if rangeDragAnchorCell != nil {
+                rangeDragAnchorCell = nil
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            }
+            finishTableTransform()
+        }
+    }
+
+    private func finishTableTransform(commit id: UUID? = nil) {
+        guard let draft = liveTableTransform else { return }
+        defer {
+            liveTableTransform = nil
             VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        }
+        guard id == draft.id, draft.canCommit(in: document) else { return }
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            mutateTable(tableID: draft.id, clampGeometry: false) { $0.rect = draft.rect }
         }
     }
 
@@ -677,39 +691,21 @@ public struct VeritasTableOverlayLayer: View {
             }
             .gesture(
                 DragGesture(minimumDistance: 5, coordinateSpace: .named(coordinateSpaceName))
+                    .updating($isTableTransformActive) { _, state, _ in state = true }
                     .onChanged { val in
                         guard isSel, !table.isLocked, editingCell == nil else { return }
-                        if dragStartRect == nil {
-                            onInteraction?()
-                            onPushUndo()
-                            dragStartRect = document.tables.first(where: { $0.id == table.id })?.rect ?? table.rect
-                        }
-                        if let base = dragStartRect {
-                            let cand = RectD(
-                                x: base.x + Double(val.translation.width / viewport.zoom),
-                                y: base.y + Double(val.translation.height / viewport.zoom),
-                                width: base.width,
-                                height: base.height
-                            )
-                            let rot = document.tables.first(where: { $0.id == table.id })?.rotation ?? table.rotation
-                            liveTableTransform = (table.id, clampTableRect(cand), rot)
-                        }
+                        if liveTableTransform == nil { onInteraction?() }
+                        var draft = liveTableTransform ?? TableTransformDraft(documentID: document.id, table: table)
+                        guard draft.id == table.id else { return }
+                        let base = draft.original.rect
+                        draft.rect = clampTableRect(RectD(
+                            x: base.x + Double(val.translation.width / viewport.zoom),
+                            y: base.y + Double(val.translation.height / viewport.zoom),
+                            width: base.width, height: base.height))
+                        liveTableTransform = draft
+                        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                     }
-                    .onEnded { _ in
-                        guard dragStartRect != nil else { return }
-                        var tx = Transaction()
-                        tx.disablesAnimations = true
-                        withTransaction(tx) {
-                            if let fin = liveTableTransform, fin.id == table.id,
-                               let idx = document.tables.firstIndex(where: { $0.id == table.id }) {
-                                document.tables[idx].rect = fin.rect
-                            }
-                            dragStartRect = nil
-                            liveTableTransform = nil
-                        }
-                        document.modifiedAt = Date()
-                        onSave()
-                    }
+                    .onEnded { _ in finishTableTransform(commit: table.id) }
             )
 
             // Selected Handles & Floating Action Bars
@@ -815,7 +811,7 @@ public struct VeritasTableOverlayLayer: View {
 
                 // Right "+" button to add Column
                 Button {
-                    guard let idx = document.tables.firstIndex(where: { $0.id == table.id }) else { return }
+                    guard let idx = document.tables.firstIndex(where: { $0.id == table.id && !$0.isLocked }) else { return }
                     onPushUndo()
                     document.tables[idx].addColumn()
                     document.tables[idx].rect = clampTableRect(document.tables[idx].rect)
@@ -830,11 +826,12 @@ public struct VeritasTableOverlayLayer: View {
                         .shadow(color: .black.opacity(0.22), radius: 3)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Add column")
                 .position(x: w + 18, y: h * 0.5)
 
                 // Bottom "+" button to add Row
                 Button {
-                    guard let idx = document.tables.firstIndex(where: { $0.id == table.id }) else { return }
+                    guard let idx = document.tables.firstIndex(where: { $0.id == table.id && !$0.isLocked }) else { return }
                     onPushUndo()
                     document.tables[idx].addRow()
                     document.tables[idx].rect = clampTableRect(document.tables[idx].rect)
@@ -849,6 +846,7 @@ public struct VeritasTableOverlayLayer: View {
                         .shadow(color: .black.opacity(0.22), radius: 3)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Add row")
                 .position(x: w * 0.5, y: h + 18)
 
                 // Bottom-right corner resize knob
@@ -863,52 +861,36 @@ public struct VeritasTableOverlayLayer: View {
                 .position(x: w, y: h)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .named(coordinateSpaceName))
-                        .updating($isTableResizeDragActive) { _, state, _ in
+                        .updating($isTableTransformActive) { _, state, _ in
                             state = true
                         }
                         .onChanged { val in
-                            onInteraction?()
+                            guard !table.isLocked else { return }
+                            if liveTableTransform == nil { onInteraction?() }
+                            var draft = liveTableTransform ?? TableTransformDraft(documentID: document.id, table: table)
+                            guard draft.id == table.id else { return }
+                            let currentTable = draft.original
+                            let base = currentTable.rect
+                            let worldDx = Double(val.translation.width / viewport.zoom)
+                            let worldDy = Double(val.translation.height / viewport.zoom)
+                            let rot = currentTable.rotation
+                            let dx = abs(rot) > 1e-4 ? (worldDx * cos(-rot) - worldDy * sin(-rot)) : worldDx
+                            let dy = abs(rot) > 1e-4 ? (worldDx * sin(-rot) + worldDy * cos(-rot)) : worldDy
+                            let nw = max(Double(currentTable.columns) * 56.0, base.width + dx)
+                            let nh = max(Double(currentTable.rows) * 30.0, base.height + dy)
+                            var cand = RectD(x: base.x, y: base.y, width: nw, height: nh)
+                            if abs(rot) > 1e-4 {
+                                let ldx = cand.midX - base.midX
+                                let ldy = cand.midY - base.midY
+                                let worldCx = base.midX + ldx * cos(rot) - ldy * sin(rot)
+                                let worldCy = base.midY + ldx * sin(rot) + ldy * cos(rot)
+                                cand = RectD(x: worldCx - nw * 0.5, y: worldCy - nh * 0.5, width: nw, height: nh)
+                            }
+                            draft.rect = clampTableRect(cand)
+                            liveTableTransform = draft
                             VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
-                            guard let currentTable = document.tables.first(where: { $0.id == table.id }) else { return }
-                            if dragStartRect == nil {
-                                onPushUndo()
-                                dragStartRect = currentTable.rect
-                            }
-                            if let base = dragStartRect {
-                                let worldDx = Double(val.translation.width / viewport.zoom)
-                                let worldDy = Double(val.translation.height / viewport.zoom)
-                                let rot = currentTable.rotation
-                                let dx = abs(rot) > 1e-4 ? (worldDx * cos(-rot) - worldDy * sin(-rot)) : worldDx
-                                let dy = abs(rot) > 1e-4 ? (worldDx * sin(-rot) + worldDy * cos(-rot)) : worldDy
-                                let nw = max(Double(currentTable.columns) * 56.0, base.width + dx)
-                                let nh = max(Double(currentTable.rows) * 30.0, base.height + dy)
-                                var cand = RectD(x: base.x, y: base.y, width: nw, height: nh)
-                                if abs(rot) > 1e-4 {
-                                    let ldx = cand.midX - base.midX
-                                    let ldy = cand.midY - base.midY
-                                    let worldCx = base.midX + ldx * cos(rot) - ldy * sin(rot)
-                                    let worldCy = base.midY + ldx * sin(rot) + ldy * cos(rot)
-                                    cand = RectD(x: worldCx - nw * 0.5, y: worldCy - nh * 0.5, width: nw, height: nh)
-                                }
-                                liveTableTransform = (table.id, clampTableRect(cand), rot)
-                            }
                         }
-                        .onEnded { _ in
-                            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
-                            guard dragStartRect != nil else { return }
-                            var tx = Transaction()
-                            tx.disablesAnimations = true
-                            withTransaction(tx) {
-                                if let fin = liveTableTransform, fin.id == table.id,
-                                   let idx = document.tables.firstIndex(where: { $0.id == table.id }) {
-                                    document.tables[idx].rect = fin.rect
-                                }
-                                dragStartRect = nil
-                                liveTableTransform = nil
-                            }
-                            document.modifiedAt = Date()
-                            onSave()
-                        }
+                        .onEnded { _ in finishTableTransform(commit: table.id) }
                 )
 
                 // Contextual Pill (Multi-cell range vs single-cell vs Table-level)
@@ -934,6 +916,7 @@ public struct VeritasTableOverlayLayer: View {
 
     @ViewBuilder
     private func tableCellView(table: VeritasTableObject, row: Int, col: Int, isSel: Bool) -> some View {
+        let documentID = document.id
         let cell = table.cell(row: row, col: col)
         let isHeader = table.isHeader(row: row, col: col)
         let displayed = cell.isFormula == true || cell.numberFormat != nil
@@ -988,6 +971,13 @@ public struct VeritasTableOverlayLayer: View {
                     textAlignment: nsAlign,
                     horizontalInset: 6 * viewport.zoom,
                     verticalInset: 4 * viewport.zoom,
+                    cellLabel: table.accessibleCellLabel(cell, calculation: formulaResults[table.id]),
+                    isCurrent: {
+                        guard document.id == documentID,
+                              editingCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
+                              let live = document.tables.first(where: { $0.id == table.id }) else { return false }
+                        return live.canEditCell(cell)
+                    },
                     onPasteFormula: {
                         pasteCells(table, range: VeritasTableCellRange(tableID: table.id, anchorRow: row, anchorCol: col))
                     },
@@ -1001,7 +991,7 @@ public struct VeritasTableOverlayLayer: View {
                         onSave()
                     },
                     onNavigate: { action in
-                        let liveTable = document.tables.first(where: { $0.id == table.id }) ?? table
+                        guard let liveTable = document.tables.first(where: { $0.id == table.id }), liveTable.canEditCell(cell) else { return }
                         VeritasTableNavigationHelper.navigate(
                             action: action,
                             tableID: table.id,
@@ -1044,6 +1034,7 @@ public struct VeritasTableOverlayLayer: View {
         .overlay {
             if !isEditingThisCell || cell.isFormula == true {
                 VeritasTableShiftTapOverlay { isShiftClick, isToggleCellClick in
+                    guard !table.isLocked else { return }
                     onInteraction?()
                     selectedTableID = table.id
                     if isToggleCellClick || (isMultiSelectCellMode && selectedTableID == table.id) {
@@ -1089,6 +1080,15 @@ public struct VeritasTableOverlayLayer: View {
                 }
             }
         }
+        .modifier(TableCellAccessibility(
+            table: table, cell: cell, displayed: displayed, calculation: formulaResults[table.id],
+            editing: $editingCell, selection: $selectedCellRange, multiSelect: $isMultiSelectCellMode,
+            focus: {
+                onInteraction?()
+                selectedTableID = table.id
+            }, reopenFormula: {
+                formulaDraft = TableFormulaDraft(documentID: documentID, table: table, cell: cell)
+            }))
     }
 
     private func tableActionPill(table: VeritasTableObject) -> some View {
@@ -1173,7 +1173,7 @@ public struct VeritasTableOverlayLayer: View {
             }
 
             Button {
-                guard let idx = document.tables.firstIndex(where: { $0.id == table.id }) else { return }
+                guard let idx = document.tables.firstIndex(where: { $0.id == table.id && !$0.isLocked }) else { return }
                 onPushUndo()
                 var copy = document.tables[idx]
                 copy.id = UUID()
@@ -1593,7 +1593,7 @@ public struct VeritasTableOverlayLayer: View {
     }
 
     private func mutateTable(tableID: UUID, clampGeometry: Bool = true, transform: (inout VeritasTableObject) -> Void) {
-        guard let idx = document.tables.firstIndex(where: { $0.id == tableID }) else { return }
+        guard let idx = document.tables.firstIndex(where: { $0.id == tableID && !$0.isLocked }) else { return }
         onPushUndo()
         transform(&document.tables[idx])
         if clampGeometry { document.tables[idx].rect = clampTableRect(document.tables[idx].rect) }
@@ -1602,7 +1602,8 @@ public struct VeritasTableOverlayLayer: View {
     }
 
     private func mutateCell(tableID: UUID, row: Int, col: Int, transform: (inout VeritasTableCell) -> Void) {
-        guard let idx = document.tables.firstIndex(where: { $0.id == tableID }) else { return }
+        guard let idx = document.tables.firstIndex(where: { $0.id == tableID && !$0.isLocked }) else { return }
+        guard (0..<document.tables[idx].rows).contains(row), (0..<document.tables[idx].columns).contains(col) else { return }
         onPushUndo()
         var cell = document.tables[idx].cell(row: row, col: col)
         transform(&cell)

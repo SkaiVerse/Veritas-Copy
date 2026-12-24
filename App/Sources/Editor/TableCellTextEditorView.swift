@@ -75,6 +75,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     public var textAlignment: NSTextAlignment
     public var horizontalInset: CGFloat = 6
     public var verticalInset: CGFloat = 4
+    public var cellLabel: String
+    public var isCurrent: () -> Bool
     public var onPasteFormula: (() -> Void)?
     public var onStartFormula: (() -> Void)?
     public var onBeginFirstEdit: (() -> Void)? = nil
@@ -92,6 +94,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         textAlignment: NSTextAlignment,
         horizontalInset: CGFloat = 6,
         verticalInset: CGFloat = 4,
+        cellLabel: String = "Table cell",
+        isCurrent: @escaping () -> Bool = { true },
         onPasteFormula: (() -> Void)? = nil,
         onStartFormula: (() -> Void)? = nil,
         onBeginFirstEdit: (() -> Void)? = nil,
@@ -108,6 +112,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         self.textAlignment = textAlignment
         self.horizontalInset = horizontalInset
         self.verticalInset = verticalInset
+        self.cellLabel = cellLabel
+        self.isCurrent = isCurrent
         self.onPasteFormula = onPasteFormula
         self.onStartFormula = onStartFormula
         self.onBeginFirstEdit = onBeginFirstEdit
@@ -122,6 +128,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     public func makeUIView(context: Context) -> TableCellUITextView {
         let tv = TableCellUITextView()
         tv.delegate = context.coordinator
+        tv.accessibilityLabel = cellLabel
+        tv.isCurrentEditor = isCurrent
         tv.onPasteFormula = onPasteFormula
         tv.backgroundColor = .clear
         tv.textContainer.lineFragmentPadding = 0
@@ -150,6 +158,8 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 
     public func updateUIView(_ uiView: TableCellUITextView, context: Context) {
         context.coordinator.parent = self
+        uiView.accessibilityLabel = cellLabel
+        uiView.isCurrentEditor = isCurrent
         uiView.onPasteFormula = onPasteFormula
         uiView.onNavCommand = { [weak coordinator = context.coordinator, weak uiView] action in
             guard let uiView else { return }
@@ -207,7 +217,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         if !context.coordinator.didRequestInitialFocus, uiView.window != nil, !uiView.isFirstResponder {
             context.coordinator.didRequestInitialFocus = true
             DispatchQueue.main.async {
-                guard uiView.window != nil, !uiView.isFirstResponder else { return }
+                guard uiView.isCurrentEditor(), uiView.window != nil, !uiView.isFirstResponder else { return }
                 uiView.becomeFirstResponder()
                 let end = uiView.endOfDocument
                 uiView.selectedTextRange = uiView.textRange(from: end, to: end)
@@ -339,6 +349,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         }
 
         public func textViewDidChange(_ textView: UITextView) {
+            guard parent.isCurrent() else { return }
             if isApplyingProgrammaticText {
                 // A programmatic `attributedText` rewrite must not clobber the value this editor
                 // last committed; `updateUIView` re-assigns `lastKnownText` after the rewrite.
@@ -363,6 +374,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
             shouldChangeTextIn range: NSRange,
             replacementText replacement: String
         ) -> Bool {
+            guard parent.isCurrent() else { return false }
             guard let tv = textView as? TableCellUITextView else { return true }
             if replacement == "=", !tv.isPastingText, tv.text.isEmpty,
                range.location == 0, range.length == 0, let start = parent.onStartFormula {
@@ -387,6 +399,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 
         public func textViewDidEndEditing(_ textView: UITextView) {
             isEditing = false
+            guard parent.isCurrent() else { return }
             let latest = textView.text ?? ""
             lastKnownText = latest
             if latest != parent.text {
@@ -401,7 +414,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         }
 
         func handleNavigation(_ action: VeritasTableNavAction, from textView: UITextView) {
-            guard !didTriggerNavigation else { return }
+            guard parent.isCurrent(), !didTriggerNavigation else { return }
             didTriggerNavigation = true
             DispatchQueue.main.async { [weak self] in self?.didTriggerNavigation = false }
             let latest = textView.text ?? ""
@@ -423,6 +436,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 }
 
 public final class TableCellUITextView: UITextView {
+    fileprivate var isCurrentEditor: () -> Bool = { true }
     var onNavCommand: ((VeritasTableNavAction) -> Void)?
     var activeKeyModifiers: UIKeyModifierFlags = []
     var isInsertingLiteralNewline = false
@@ -430,6 +444,7 @@ public final class TableCellUITextView: UITextView {
     fileprivate var onPasteFormula: (() -> Void)?
 
     public override func paste(_ sender: Any?) {
+        guard isCurrentEditor() else { return }
         if VeritasTableRangeHelper.hasFormulaCopy, let onPasteFormula {
             onPasteFormula()
             return
@@ -447,6 +462,11 @@ public final class TableCellUITextView: UITextView {
         let shiftRet = UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(handleLiteralNewlineKey))
         let optRet = UIKeyCommand(input: "\r", modifierFlags: .alternate, action: #selector(handleLiteralNewlineKey))
         let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(handleEscapeKey))
+        tab.discoverabilityTitle = "Next cell"
+        backtab.discoverabilityTitle = "Previous cell"
+        ret.discoverabilityTitle = "Next row"
+        shiftRet.discoverabilityTitle = "New line in cell"
+        esc.discoverabilityTitle = "Finish editing cell"
         let cmds = [tab, backtab, ret, shiftRet, optRet, esc]
         for cmd in cmds {
             cmd.wantsPriorityOverSystemBehavior = true
@@ -467,7 +487,7 @@ public final class TableCellUITextView: UITextView {
         let initialEnd = endOfDocument
         selectedTextRange = textRange(from: initialEnd, to: initialEnd)
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.window != nil, !self.isFirstResponder else { return }
+            guard let self, self.isCurrentEditor(), self.window != nil, !self.isFirstResponder else { return }
             self.becomeFirstResponder()
             let end = self.endOfDocument
             self.selectedTextRange = self.textRange(from: end, to: end)

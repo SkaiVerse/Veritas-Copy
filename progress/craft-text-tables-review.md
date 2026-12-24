@@ -2,6 +2,16 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Veritas Phase 5 on codex/craft-tables
+
+Import an XLSX through the library to create a paged workbook note. In Text Notes, Pages, Single Page or Infinite Canvas choose **Custom Table… → Import Excel Table… → Choose XLSX File…**. Choose one worksheet or section to insert at the original location. Each section repeats the first row and includes up to 28 more rows. Cancel leaves the existing note intact. The first row retains the existing bold treatment. Semantic header switches remain under user control.
+
+A worksheet formula such as B2*C2 is imported with its original source and any cached value. Veritas recalculates supported formulas using the local engine. In the second section A30 becomes A2. Open the formula editor to inspect the original sheet, address, source and cache. Editing the translated expression replaces the import metadata. Moving a supported formula keeps the original workbook reference for inspection. Copy Values and normal output use the display value. Editable archives preserve the metadata.
+
+Cross-page and cross-sheet references, absolute references, shared or array formulas, unsupported functions and invalid expressions remain marked **#UNSUPPORTED!**. A cache is labelled separately. Dependents receive an error. Veritas uses its own arithmetic and function semantics. Excel styling and full formula parity remain outside this change. Shared and inline text beginning with an equals sign stays literal. Oversized data beyond row 4,000 or column 128 produces a visible size error. Previously imported value-only notes require the original XLSX to recover formulas.
+
+VoiceOver announces addresses, dimensions, header context, formatted values, errors and lock state. Use the cell actions to select a row or column, toggle cells or extend a range. In the formula reference grid choose **Start range here** and activate the final cell. Column dividers have adjustable actions. Table moves and resizes now preview before one history commit. See [TB-18 through TB-21](regression-tests.md) and [the handover](handover.md) for verification boundaries.
+
 ## Veritas Phase 4 on codex/craft-tables
 
 **Custom Table…** opens a 1×1 through 9×9 picker in Text Notes, Pages, Single Page and Infinite Canvas. Tap or drag the grid, or use the row and column steppers. Insert uses the original pane and location. The canvas Table shortcut also has a context menu for custom insertion at the pressed point. **Insert Table** still creates 3×3. Text shortcuts such as /3x4 continue to work. Use the existing add controls to grow a table further.

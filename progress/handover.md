@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 5 over 5e9ce11 | TB-18 TB-19 TB-20 TB-21
+
+Baseline matches origin. XLSX currently drops uncached numeric formulas, stores cached results as literals and packs sparse rows. Keep ordinary CSV and TSV literal, the 28-body-row pagination and repeated first row, shared editing, TB-01 through TB-17, undo chronology, screen coordinates, reading, PencilKit, wrapped anchors and portable restores. Cover EL-08, UN-07, UN-08, UN-09, UN-12, BK-05, PF-17 and PF-23. Guard locked cells, stale callbacks, unsupported or off-page references and VoiceOver focus. No earlier Phase 5 fix to supersede. Revert this commit after saving editable backups for rollback. The user plans full-app iPad checks after all phases.
+
+Implemented [Phase 5](craft-text-tables-review.md) on a clean matching remote. The original parser returned 30 and blank for matching cached and uncached B2*C2 cells in a disposable XLSX and packed row 4 into row 3. The revised parser preserves the gap and separates expression and result. Library import and Custom Table share the same page conversion. Per-page translation checks entire ranges before activating references. The original worksheet, source and cache travel with cells. Unsupported expressions and their dependents surface errors. Limits now reject out-of-bounds content explicitly. Older value-only imports still need the original file.
+
+Both editors expose cell and range accessibility actions, header and error context, native field labels and keyboard command titles. Table transforms use one guarded history commit at lift. Cancel drops the preview. Text exclusions use the preview bounds. Field callbacks check identity and lock state. Normal row-major tables use direct lookup with a coordinate-checked fallback. Calculation tasks reuse unchanged table snapshots and stop between tables when cancelled. No changes to drawing, backup format, CSV formula intent or the original library import destination.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| codex/craft-tables over 5e9ce11, Linux Swift 6.1.2 | TB-01 through TB-21 | python3 Regression/check.py, git diff --check 5e9ce11, swiftc -frontend -parse $(git diff --name-only 5e9ce11 -- '*.swift') | Passed | 7 portable checks, 222 cases inventoried. Apple UI sources parsed only. |
+| Shared model, parser and actual Foundation-only workbook importer | TB-18 TB-19 TB-20 TB-21 | HOME=/workspace/scratch python3 Regression/table_tests.py and HOME=/workspace/scratch python3 Regression/table_tests.py -c release | Passed | 41 XTests in each build. Stored and deflated synthetic ZIPs, 3 sheets and 4 tables, missing caches, old and current values, cross-page and local references, size rejection, edit guards, descriptions and four-layout coding. Linux uses a test-only zlib adapter. |
+| Full package, Linux | TB-01 through TB-21 | HOME=/workspace/scratch swift test --scratch-path /workspace/package-build --package-path Packages/VeritasKit -j 2 | Failed | Missing CoreGraphics and CryptoKit in Apple-dependent targets. Rerun on macOS. |
+| Apple suite and device | TB-01 through TB-21 EL-08 UN-07 UN-08 UN-09 UN-12 BK-05 PF-17 PF-23 | python3 Regression/check.py --full and the [device procedures](../Regression/README.md) | Unverified | XcodeGen missing, no Xcode, simulator or iPad. Run native FileParsersTests and hosted TableEditorTests. At the planned full-app pass check Files access, VoiceOver, both panes and orientations, floating and anchored wrapping, rotated drags, cancel then pinch, chronological undo, large sheets, exports, backup restore and PencilKit continuity. |
+
+No unrelated edits. The requested push targets only codex/craft-tables. GitHub IPA push filters exclude this branch. No release sign-off. Keep the original workbooks and new notes backed up before rollback.
+
 ### codex/craft-tables Phase 4 over b8f318c | TB-14 TB-15 TB-16 TB-17
 
 Baseline matches origin. Extend the existing table editor, menus and canvas insertion. Keep equal widths for legacy tables, the 3×3 shortcut, Text Note slash sizes, anchors, wrapping, rotation, bounded pages and unbounded whiteboards. Preserve TB-01 through TB-13 including raw formulas, header protection and selection undo. Check EL-08 transforms, UN-07, UN-08, UN-09, UN-12 history, BK-05 restore and PF-17 and PF-23 ink, page order and bounds. Watch stale pane callbacks and cancelled gesture locks. No prior Phase 4 fix or subsystem replacement. Roll back by reverting this Phase 4 commit after preserving new documents.

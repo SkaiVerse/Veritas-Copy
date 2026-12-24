@@ -33,6 +33,8 @@ struct TableColumnHandles: View {
                     .contentShape(Rectangle())
                     .highPriorityGesture(drag(index))
                     .accessibilityLabel("Divider after column \(index)")
+                    .accessibilityValue("\(Int((layout.width(index - 1) / max(1, width) * 100).rounded())) percent of table width")
+                    .accessibilityHint("Adjust the width of the preceding column")
                     .accessibilityAdjustableAction { direction in
                         var next = table
                         next.resizeDivider(index, by: direction == .increment ? 8 : -8)

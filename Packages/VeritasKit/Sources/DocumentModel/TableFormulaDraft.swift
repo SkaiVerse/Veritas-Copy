@@ -16,6 +16,7 @@ public struct TableFormulaDraft: Identifiable, Sendable {
 
     public func editedCell(_ source: String) -> VeritasTableCell {
         var updated = cell
+        if source != cell.text { updated.spreadsheetFormula = nil }
         updated.text = source
         updated.isFormula = source.hasPrefix("=") ? true : nil
         return updated

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
 
 /// A lightweight, namespace-agnostic XML element tree. OOXML parts and FB2
 /// documents interleave prefixes (`w:`, `a:`, `r:`, `rss:`) depending on the

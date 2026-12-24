@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 
 // MARK: - Errors
 
@@ -143,13 +145,33 @@ public struct ParsedTextDocument {
 
 // MARK: - Spreadsheets
 
+/// Only an explicit worksheet formula element supplies formula intent.
+/// The cached value may be missing, empty, or older than the formula.
+public struct ParsedCellFormula: Equatable {
+    public let expression: String
+    public let cachedValue: String?
+    public let kind: String
+    public let sharedIndex: String?
+
+    public init(expression: String, cachedValue: String?, kind: String = "normal", sharedIndex: String? = nil) {
+        self.expression = expression
+        self.cachedValue = cachedValue
+        self.kind = kind
+        self.sharedIndex = sharedIndex
+    }
+}
+
 public struct ParsedSheet: Equatable {
     public var name: String
     public var rows: [[String]]
 
-    public init(name: String, rows: [[String]]) {
+    /// Zero-based worksheet row and column. CSV and literal strings leave this empty.
+    public var formulas: [Int: [Int: ParsedCellFormula]]
+
+    public init(name: String, rows: [[String]], formulas: [Int: [Int: ParsedCellFormula]] = [:]) {
         self.name = name
         self.rows = rows
+        self.formulas = formulas
     }
 }
 

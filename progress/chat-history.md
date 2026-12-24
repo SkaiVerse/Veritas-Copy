@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The user requested Phase 5 table stabilization, accessibility and XLSX improvements across applicable note types, with regression coverage, documentation, commit and push to codex/craft-tables. They will test the whole app after all phases. Keep device results unverified until then.
+
 The user requested Phase 4 individual column resizing, custom canvas table sizes and advanced appearance across applicable note types. Update regression coverage and project records, commit and push codex/craft-tables. Preserve earlier table features and Veritas interactions.
 
 The user approved Phase 3 number formatting, currency, percentages and persistent headers across applicable note types. They requested a local commit and push to codex/craft-tables for this task, superseding the previous local-only direction.

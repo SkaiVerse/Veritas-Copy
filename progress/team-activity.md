@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 5 on codex/craft-tables over 5e9ce11 includes shared input, geometry, accessibility, the XLSX parser and table importer, regression fixtures and briefs. The user authorized a branch push. Full-app device acceptance is planned after the remaining phases. Keep Apple checks open and preserve this branch for integration.
+
 Phase 4 on codex/craft-tables starts from b8f318c with a clean matching remote. Scope includes DocumentModel, shared table controls, the focused pane insertion command, both editors, PDF and regression coverage. Push authorized for this branch. Verify the candidate on Apple platforms before integration. No base branch change.
 
 Phase 3 on codex/craft-tables over bf1fd21 changes the shared model, editors, search, exports and tests. This task authorizes pushing this branch including the three preceding Phase 2 commits. No integration branch changes. Verify the resulting SHA on Apple platforms.

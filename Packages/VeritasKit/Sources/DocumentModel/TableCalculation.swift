@@ -5,6 +5,7 @@ public struct TableCalculation: Sendable {
   private struct Input: Equatable, Sendable {
     let text: String
     let formula: Bool
+    let unsupported: Bool
   }
   private let id: UUID
   private let rows: Int
@@ -42,7 +43,7 @@ public struct TableCalculation: Sendable {
     headerColumn = table.hasHeaderColumn
     for cell in table.cells {
       let address = TableAddress(cell.row, cell.col)
-      inputs[address] = Input(text: cell.text, formula: cell.isFormula == true)
+      inputs[address] = Input(text: cell.text, formula: cell.isFormula == true, unsupported: cell.hasUnsupportedFormula)
     }
     if let old = previous, !old.exhausted, old.id == id, old.rows == rows, old.columns == columns,
        old.headerRow == headerRow, old.headerColumn == headerColumn {
@@ -50,9 +51,12 @@ public struct TableCalculation: Sendable {
     }
     evaluate(table)
     for cell in table.cells {
-      guard let format = cell.numberFormat else { continue }
       let a = TableAddress(cell.row, cell.col)
-      formatted[a] = format.display(value(at: a), locale: locale)
+      if cell.hasUnsupportedFormula, let cached = cell.spreadsheetFormula?.cachedValue, !cached.isEmpty {
+        formatted[a] = TableFormulaError.unsupported.rawValue + " (cached: " + cached + ")"
+      } else if let format = cell.numberFormat {
+        formatted[a] = format.display(value(at: a), locale: locale)
+      }
     }
   }
 
@@ -61,6 +65,10 @@ public struct TableCalculation: Sendable {
     var budget = 250_000
     for cell in table.cells where cell.isFormula == true {
       let origin = TableAddress(cell.row, cell.col)
+      if cell.hasUnsupportedFormula {
+        results[origin] = .error(.unsupported)
+        continue
+      }
       // Charge cached programs too so a warm grid cannot exceed the cold export budget.
       if results[origin] != nil {
         budget -= costs[origin] ?? 0

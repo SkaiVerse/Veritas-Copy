@@ -8,7 +8,7 @@ struct TableInsertionPoint<Point>: Identifiable {
 }
 
 struct TableSizeSheet: View {
-    let insert: (TableDimensions) -> Void
+    let insert: (VeritasTableObject) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var rows = 3
     @State private var columns = 3
@@ -20,6 +20,14 @@ struct TableSizeSheet: View {
                     Text("\(rows) × \(columns)")
                         .font(.title.bold().monospacedDigit())
                         .accessibilityLabel("\(rows) rows, \(columns) columns")
+                    NavigationLink {
+                        SpreadsheetTablePicker { table in
+                            dismiss()
+                            insert(table)
+                        }
+                    } label: {
+                        Label("Import Excel Table…", systemImage: "square.and.arrow.down")
+                    }
                     grid
                     Stepper("Rows · \(rows)", value: $rows, in: 1...9)
                     Stepper("Columns · \(columns)", value: $columns, in: 1...9)
@@ -38,7 +46,8 @@ struct TableSizeSheet: View {
                     Button("Insert") {
                         guard let size = TableDimensions(rows: rows, columns: columns) else { return }
                         dismiss()
-                        insert(size)
+                        insert(VeritasTableObject(rect: size.canvasRect(center: .zero),
+                                                  rows: size.rows, columns: size.columns))
                     }
                     .keyboardShortcut(.defaultAction)
                 }

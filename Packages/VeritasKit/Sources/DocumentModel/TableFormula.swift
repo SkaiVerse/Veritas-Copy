@@ -33,6 +33,7 @@ public struct TableAddress: Hashable, Sendable {
 }
 
 public enum TableFormulaError: String, Error, Sendable {
+  case unsupported = "#UNSUPPORTED!"
   case syntax = "#SYNTAX!"
   case reference = "#REF!"
   case name = "#NAME?"
@@ -44,6 +45,7 @@ public enum TableFormulaError: String, Error, Sendable {
 
   public var explanation: String {
     switch self {
+    case .unsupported: return "Unsupported spreadsheet formula or dependency"
     case .syntax: return "Check parentheses, separators and arguments"
     case .reference: return "Missing or invalid cell"
     case .name: return "Unknown name"

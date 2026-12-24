@@ -205,6 +205,9 @@ public struct TextDocumentEditorView: View {
     @State private var isMultiSelectCellMode = false
     @State private var textDocRangeAnchorCell: (row: Int, col: Int)?
     @GestureState private var isTextDocRangeDragActive = false
+    @GestureState private var tableTransformActive = false
+    @State private var tablePreview: TableTransformDraft?
+    @State private var tableStartY: Double?
     @State private var showCellFillPopover = false
     @State private var showMultiCellFillPopover = false
     @State private var selectedImageID: UUID?
@@ -620,9 +623,10 @@ public struct TextDocumentEditorView: View {
             modifyTable(id: id) { $0.updateCell(updated) }
         })
         .sheet(item: $tableInsertion) { request in
-            TableSizeSheet { size in
+            TableSizeSheet { template in
                 guard document.id == request.id else { return }
-                insertTable(atY: request.point.y, rows: size.rows, columns: size.columns, anchor: request.point.caret)
+                insertTable(atY: request.point.y, rows: template.rows, columns: template.columns,
+                            anchor: request.point.caret, cells: template.cells)
             }
             .tint(palette.accentBlue)
         }
@@ -651,7 +655,8 @@ public struct TextDocumentEditorView: View {
             textFlushBox.flush?()
             let ownerDocID = textDocSessionID ?? document.id
             persistSessionUndoToCommandBus(for: ownerDocID)
-            textDocRangeAnchorCell = nil
+            endRangeDrag()
+            clearTablePreview()
             isMultiSelectCellMode = false
             if !settings.keepScreenAwake {
                 UIApplication.shared.isIdleTimerDisabled = false
@@ -673,9 +678,10 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: isTextDocRangeDragActive) { _, active in
-            if !active {
-                textDocRangeAnchorCell = nil
-            }
+            if !active { endRangeDrag() }
+        }
+        .onChange(of: tableTransformActive) { _, active in
+            if !active { clearTablePreview() }
         }
     }
 
@@ -1049,7 +1055,7 @@ public struct TextDocumentEditorView: View {
             specs.append(TextDocAnchoredObject(
                 id: tbl.id,
                 charIndex: tbl.anchorCharIndex ?? 0,
-                height: CGFloat(max(40, tbl.rect.height)),
+                height: CGFloat(max(40, displayedRect(tbl).height)),
                 gap: CGFloat(Self.tableTextGap)
             ))
         }
@@ -1079,11 +1085,12 @@ public struct TextDocumentEditorView: View {
         }
 
         for tbl in document.tables where !tbl.isAnchored {
+            let rect = displayedRect(tbl)
             switch tbl.textWrapMode {
             case .wrapSquare:
-                rects.append(CGRect(x: max(0, tbl.rect.x - 8), y: max(0, tbl.rect.y - 6), width: tbl.rect.width + 16, height: tbl.rect.height + 14))
+                rects.append(CGRect(x: max(0, rect.x - 8), y: max(0, rect.y - 6), width: rect.width + 16, height: rect.height + 14))
             case .breakText:
-                rects.append(CGRect(x: 0, y: max(0, tbl.rect.y - Self.tableTextGap), width: colW, height: tbl.rect.height + Self.tableTextGap * 2))
+                rects.append(CGRect(x: 0, y: max(0, rect.y - Self.tableTextGap), width: colW, height: rect.height + Self.tableTextGap * 2))
             case .inFront:
                 break
             }
@@ -2225,11 +2232,66 @@ public struct TextDocumentEditorView: View {
         Color(rgba: isPaperDark && settings.contentMatchesTheme ? color.invertedForDarkPaper() : color)
     }
 
+    private func displayedRect(_ table: VeritasTableObject) -> RectD {
+        if let preview = tablePreview, preview.id == table.id { return preview.rect }
+        return table.rect
+    }
+
+    private func endRangeDrag() {
+        if textDocRangeAnchorCell != nil {
+            textDocRangeAnchorCell = nil
+            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        }
+    }
+
+    private func clearTablePreview() {
+        guard tablePreview != nil else { return }
+        tablePreview = nil
+        tableStartY = nil
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+    }
+
+    private func tableGesture(_ table: VeritasTableObject, resize: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .named("TextDocStageSpace"))
+            .updating($tableTransformActive) { _, active, _ in active = true }
+            .onChanged { value in
+                guard !table.isLocked else { return }
+                var draft = tablePreview ?? TableTransformDraft(documentID: document.id, table: table)
+                guard draft.id == table.id else { return }
+                if tablePreview == nil {
+                    selectedTableID = table.id
+                    selectedImageID = nil
+                    tableStartY = Double(displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored))
+                }
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                let base = draft.original.rect
+                let dx = Double(value.translation.width)
+                let dy = Double(value.translation.height)
+                if resize {
+                    draft.rect.width = max(160, min(Double(effectiveColumnWidth) - base.x, base.width + dx))
+                    draft.rect.height = max(72, base.height + dy)
+                } else {
+                    draft.rect.x = max(0, min(Double(effectiveColumnWidth) - base.width, base.x + dx))
+                    draft.rect.y = max(4, (tableStartY ?? base.y) + dy)
+                }
+                tablePreview = draft
+            }
+            .onEnded { _ in
+                defer { clearTablePreview() }
+                guard let draft = tablePreview, draft.id == table.id, draft.canCommit(in: document) else { return }
+                modifyTable(id: draft.id) { $0.rect = draft.rect }
+                if !resize && draft.original.isAnchored {
+                    anchorResolutionRequests.append(TextDocAnchorRequest(objectID: draft.id, y: CGFloat(draft.rect.y)))
+                }
+            }
+    }
+
     @ViewBuilder
     private func movableTableObjectView(_ table: VeritasTableObject) -> some View {
         let isSel = (selectedTableID == table.id || editingTableCell?.tableID == table.id || selectedTableRange?.tableID == table.id)
-        let w = max(160, min(effectiveColumnWidth, CGFloat(table.rect.width)))
-        let h = max(72, CGFloat(table.rect.height))
+        let rect = displayedRect(table)
+        let w = max(160, min(effectiveColumnWidth, CGFloat(rect.width)))
+        let h = max(72, CGFloat(rect.height))
         let layout = table.columnLayout(width: w)
         let gridTopY: CGFloat = 22
         let gridH = max(50, h - gridTopY)
@@ -2238,8 +2300,9 @@ public struct TextDocumentEditorView: View {
             ? tableColor(table.borderColor)
             : (isPaperDark ? Color.white.opacity(0.35) : Color.black.opacity(0.28))
         let bgFill = isPaperDark ? Color(white: 0.14).opacity(0.95) : Color.white.opacity(0.96)
-        let cx = CGFloat(table.rect.x) + w * 0.5
-        let cy = displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored) + h * 0.5
+        let cx = CGFloat(rect.x) + w * 0.5
+        let moving = tablePreview?.id == table.id && rect.y != table.rect.y
+        let cy = displayTopY(id: table.id, modelY: rect.y, isAnchored: table.isAnchored && !moving) + h * 0.5
 
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
@@ -2247,7 +2310,7 @@ public struct TextDocumentEditorView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 11, weight: .bold))
-                    Text("Move Table")
+                    Text(table.isLocked ? "Locked Table" : "Move Table")
                         .font(.system(size: 10, weight: .semibold))
                     Spacer()
                     Text("\(table.rows)×\(table.columns)")
@@ -2258,37 +2321,8 @@ public struct TextDocumentEditorView: View {
                 .frame(height: 22)
                 .background(isSel ? palette.accentBlue : (isPaperDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)))
                 .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 2, coordinateSpace: .named("TextDocStageSpace"))
-                        .onChanged { val in
-                            selectedTableID = table.id
-                            selectedImageID = nil
-                            if dragBaseRectByID[table.id] == nil {
-                                pushDocUndo()
-                                dragBaseRectByID[table.id] = table.rect
-                            }
-                            if let base = dragBaseRectByID[table.id],
-                               let idx = document.tables.firstIndex(where: { $0.id == table.id }) {
-                                let nextX = max(0, min(Double(effectiveColumnWidth) - base.width, base.x + Double(val.translation.width)))
-                                let nextY = max(4, base.y + Double(val.translation.height))
-                                var tx = Transaction()
-                                tx.disablesAnimations = true
-                                withTransaction(tx) {
-                                    document.tables[idx].rect.x = nextX
-                                    document.tables[idx].rect.y = nextY
-                                }
-                            }
-                        }
-                        .onEnded { _ in
-                            dragBaseRectByID.removeValue(forKey: table.id)
-                            if let idx = document.tables.firstIndex(where: { $0.id == table.id }),
-                               document.tables[idx].isAnchored {
-                                anchorResolutionRequests.append(TextDocAnchorRequest(objectID: table.id, y: CGFloat(document.tables[idx].rect.y)))
-                            }
-                            document.modifiedAt = Date()
-                            onSaveDocument(document)
-                        }
-                )
+                .gesture(tableGesture(table, resize: false))
+                .allowsHitTesting(!table.isLocked)
 
                 ForEach(0..<max(1, table.rows), id: \.self) { r in
                     HStack(spacing: 0) {
@@ -2326,7 +2360,7 @@ public struct TextDocumentEditorView: View {
                     .allowsHitTesting(false)
             }
 
-            if isSel {
+            if isSel && !table.isLocked {
                 let activeRange: VeritasTableCellRange? = {
                     if let r = selectedTableRange, r.tableID == table.id {
                         return r.clamped(rows: table.rows, columns: table.columns)
@@ -2338,7 +2372,7 @@ public struct TextDocumentEditorView: View {
                     return nil
                 }()
 
-                if !table.isLocked && table.columns > 1 {
+                if table.columns > 1 {
                     TableColumnHandles(table: table, width: w, height: gridH, tint: palette.accentBlue,
                                        begin: {}) { original, updated in
                         guard document.tables.first(where: { $0.id == original.id }) == original else { return }
@@ -2399,6 +2433,7 @@ public struct TextDocumentEditorView: View {
                                     state = true
                                 }
                                 .onChanged { val in
+                                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                                     if textDocRangeAnchorCell == nil {
                                         textDocRangeAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
                                     }
@@ -2418,7 +2453,7 @@ public struct TextDocumentEditorView: View {
                                     }
                                 }
                                 .onEnded { _ in
-                                    textDocRangeAnchorCell = nil
+                                    endRangeDrag()
                                 }
                         )
                     }
@@ -2446,6 +2481,7 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Add column")
                 .position(x: w + 16, y: h * 0.5)
 
                 // Quick Notion-style "+" Row button on bottom edge
@@ -2459,6 +2495,7 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Add row")
                 .position(x: w * 0.5, y: h + 16)
 
                 // Bottom-right Resize Handle
@@ -2468,30 +2505,7 @@ public struct TextDocumentEditorView: View {
                     .overlay(Circle().stroke(.white, lineWidth: 2))
                     .shadow(radius: 3)
                     .position(x: w, y: h)
-                    .gesture(
-                        DragGesture(minimumDistance: 2, coordinateSpace: .named("TextDocStageSpace"))
-                            .onChanged { val in
-                                if dragBaseRectByID[table.id] == nil {
-                                    pushDocUndo()
-                                    dragBaseRectByID[table.id] = table.rect
-                                }
-                                if let base = dragBaseRectByID[table.id],
-                                   let idx = document.tables.firstIndex(where: { $0.id == table.id }) {
-                                    let maxW = Double(effectiveColumnWidth) - base.x
-                                    var tx = Transaction()
-                                    tx.disablesAnimations = true
-                                    withTransaction(tx) {
-                                        document.tables[idx].rect.width = max(160, min(maxW, base.width + Double(val.translation.width)))
-                                        document.tables[idx].rect.height = max(72, base.height + Double(val.translation.height))
-                                    }
-                                }
-                            }
-                            .onEnded { _ in
-                                dragBaseRectByID.removeValue(forKey: table.id)
-                                document.modifiedAt = Date()
-                                onSaveDocument(document)
-                            }
-                    )
+                    .gesture(tableGesture(table, resize: true))
             }
         }
         .frame(width: w, height: h)
@@ -2876,6 +2890,7 @@ public struct TextDocumentEditorView: View {
         col: Int,
         borderColor: Color
     ) -> some View {
+        let documentID = document.id
         let cell = table.cell(row: row, col: col)
         let isHeader = table.isHeader(row: row, col: col)
         let displayed = cell.isFormula == true || cell.numberFormat != nil
@@ -2920,6 +2935,13 @@ public struct TextDocumentEditorView: View {
                     textAlignment: nsAlign,
                     horizontalInset: 6,
                     verticalInset: 5,
+                    cellLabel: table.accessibleCellLabel(cell, calculation: formulaResults[table.id]),
+                    isCurrent: {
+                        guard document.id == documentID,
+                              editingTableCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
+                              let live = document.tables.first(where: { $0.id == table.id }) else { return false }
+                        return live.canEditCell(cell)
+                    },
                     onPasteFormula: {
                         pasteCells(table, range: VeritasTableCellRange(tableID: table.id, anchorRow: row, anchorCol: col))
                     },
@@ -2934,7 +2956,7 @@ public struct TextDocumentEditorView: View {
                         onSaveDocument(document)
                     },
                     onNavigate: { action in
-                        let liveTable = document.tables.first(where: { $0.id == table.id }) ?? table
+                        guard let liveTable = document.tables.first(where: { $0.id == table.id }), liveTable.canEditCell(cell) else { return }
                         VeritasTableNavigationHelper.navigate(
                             action: action,
                             tableID: table.id,
@@ -2977,6 +2999,7 @@ public struct TextDocumentEditorView: View {
                     .contentShape(Rectangle())
                     .overlay {
                         VeritasTableShiftTapOverlay { isShiftClick, isToggleCellClick in
+                            guard !table.isLocked else { return }
                             selectedImageID = nil
                             selectedTableID = table.id
                             if isToggleCellClick || (isMultiSelectCellMode && selectedTableID == table.id) {
@@ -3021,6 +3044,15 @@ public struct TextDocumentEditorView: View {
                     }
             }
         }
+        .modifier(TableCellAccessibility(
+            table: table, cell: cell, displayed: displayed, calculation: formulaResults[table.id],
+            editing: $editingTableCell, selection: $selectedTableRange, multiSelect: $isMultiSelectCellMode,
+            focus: {
+                selectedImageID = nil
+                selectedTableID = table.id
+            }, reopenFormula: {
+                formulaDraft = TableFormulaDraft(documentID: documentID, table: table, cell: cell)
+            }))
     }
 
     private func tableCellFillPicker(tableID: UUID, row: Int, col: Int) -> some View {
@@ -3516,13 +3548,15 @@ public struct TextDocumentEditorView: View {
         }
     }
 
-    private func insertTable(atY targetY: Double, rows: Int = 3, columns: Int = 3, anchor: Int? = nil) {
+    private func insertTable(atY targetY: Double, rows: Int = 3, columns: Int = 3, anchor: Int? = nil,
+                             cells: [VeritasTableCell]? = nil) {
         pushDocUndo()
         let w = min(440.0, Double(effectiveColumnWidth))
         let tbl = VeritasTableObject(
             rect: RectD(x: 0, y: max(20, targetY), width: w, height: max(72, Double(rows) * 44)),
             rows: rows,
             columns: columns,
+            cells: cells,
             pageIndex: 0,
             textWrapMode: .breakText,
             placement: .anchored,
@@ -3531,14 +3565,14 @@ public struct TextDocumentEditorView: View {
         document.tables.append(tbl)
         selectedTableID = tbl.id
         selectedImageID = nil
-        editingTableCell = VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
+        editingTableCell = tbl.cells.first?.isFormula == true ? nil : VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
         document.modifiedAt = Date()
         onSaveDocument(document)
         showToast("Inserted \(rows)×\(columns) table (follows text)")
     }
 
     private func modifyTable(id: UUID, _ mutate: (inout VeritasTableObject) -> Void) {
-        guard let idx = document.tables.firstIndex(where: { $0.id == id }) else { return }
+        guard let idx = document.tables.firstIndex(where: { $0.id == id && !$0.isLocked }) else { return }
         pushDocUndo()
         mutate(&document.tables[idx])
         document.modifiedAt = Date()
@@ -3577,7 +3611,7 @@ public struct TextDocumentEditorView: View {
 
     /// Switches a table between floating (free) and text-anchored (follows text) placement.
     private func setTablePlacement(id: UUID, placement: TextObjectPlacement) {
-        guard let idx = document.tables.firstIndex(where: { $0.id == id }) else { return }
+        guard let idx = document.tables.firstIndex(where: { $0.id == id && !$0.isLocked }) else { return }
         pushDocUndo()
         if placement == .anchored {
             document.tables[idx].placement = .anchored
