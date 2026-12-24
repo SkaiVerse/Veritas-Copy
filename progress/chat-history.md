@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner authorized all remaining Phase 7E integration and stabilization work from 7E.2, with regression, documentation, immediate pushes and exact remote SHA verification. Stop at the end of 7E.
+
 The owner requested 7D Focus and Daily Notes, regression, documentation and immediate SHA-verified pushes. After automated tests pass, summarize progress and begin 7E integration and stabilization. Physical testing is planned for the whole app later.
 
 The owner approved continuing the plan after 7B. Complete 7C advanced content blocks, regression, documentation and verified pushes on codex/craft-tables. Stop before 7D.

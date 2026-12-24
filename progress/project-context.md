@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 7E.2 Tasks, restore and export — In Library → Tasks choose On Date. Open tasks from the selected Daily Note appear alongside tasks due, scheduled or set to remind you that day. The original Today filter and reminder eligibility stay unchanged. Restore rebuilds calendar and layout flags from the accepted document.
+
 Phase 7E.1 Text Note discovery — Use the typed filter in Library search for code, equation source or a Daily Note date. Matching a saved source or literal paragraph opens its first current block. In a Text Note, View → Block Backlinks finds referencing paragraphs in other active Text Notes. Select one to return to its source. Missing destination paragraphs are labeled.
 
 Phase 7D Writing and Daily Notes — In a Text Note choose View → Focus Mode to hide toolbars, outline and inactive audio controls. Exit Focus restores the previous layout. Undo, redo and active audio controls stay accessible. Open Daily Notes from the Library sidebar or the Text Note View menu. Pick a date, use Today or jump between existing dates. Open a match or create a blank note or a copy of a content template. Reading only opens existing days.

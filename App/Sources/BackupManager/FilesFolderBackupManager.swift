@@ -440,6 +440,7 @@ public final class FilesFolderBackupManager: ObservableObject {
                 }
             }
 
+            let archivedCards = NoteCardSummary.latestByID(backup.manifest.summaries)
             for restoredDoc in backup.documents {
                 var doc = restoredDoc
                 let localNoteURL = store.notesDirectory.appendingPathComponent("\(doc.id.uuidString).veritas.json")
@@ -465,7 +466,12 @@ public final class FilesFolderBackupManager: ObservableObject {
                 }
                 try store.saveDocument(doc)
                 invalidateRestoredNoteCaches(doc.id, store: store)
-                let summary = backup.manifest.summaries.first(where: { $0.id == doc.id }) ?? NoteCardSummary(from: doc)
+                // A legacy manifest may predate the document's layout and calendar keys.
+                var summary = archivedCards[doc.id] ?? NoteCardSummary(from: doc)
+                summary.isTextDocument = doc.layoutMode == .textDocument
+                summary.isWhiteboard = doc.layoutMode == .whiteboard
+                summary.dailyDate = summary.isTextDocument ? doc.dailyDate : nil
+                summary.deletedAt = doc.deletedAt
                 existingSummariesByID[doc.id] = summary
                 restoredCount += 1
             }

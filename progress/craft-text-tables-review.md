@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 7E.2 Tasks, restore and export
+
+In Library → Tasks choose On Date. Open tasks from the selected Daily Note appear alongside tasks due, scheduled or set to remind you that day. The original Today filter and reminder eligibility stay unchanged. Restore rebuilds calendar and layout flags from the accepted document.
+
+Keep notification settings local. Do not infer a deadline from a Daily Note. Resolve legacy tasks only on an unchanged note. In explicit Collection preview exports, work in live TextKit coordinates and shift block metadata and anchored objects in the temporary export copy. Keep standard exports private.
+
 ## Phase 7E.1 Text Note discovery
 
 Use the typed filter in Library search for code, equation source or a Daily Note date. Matching a saved source or literal paragraph opens its first current block. In a Text Note, View → Block Backlinks finds referencing paragraphs in other active Text Notes. Select one to return to its source. Missing destination paragraphs are labeled.

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 7E.2 Tasks, restore and export — Test renamed Daily Notes, midnight, alerts, trash and restore conflicts. Compare old and new archives in a disposable Files provider, including scoped previews beside dividers, emoji, anchored tables and breaks.
+
 Phase 7E.1 Text Note discovery — Check cold upgrades, restored and deleted notes, open split panes, stale results, dynamic type, keyboard focus and large libraries on iPad. Backlinks reflect saved links, so check pending edits in the opposite pane.
 
 Phase 7D Writing and Daily Notes — Verify keyboard, selection, active audio, Focus exit and undo in both panes, narrow layouts, date changes, duplicate restores, backup, cancellation, current-subject creation and template assets on iPad.

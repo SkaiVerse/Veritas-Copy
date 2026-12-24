@@ -490,6 +490,17 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IX-06 | Remove a link or its target, trash or lose a source, then scan again. | Report unavailable targets or sources and keep intact results. Ignore external URLs. |
 | IX-07 | Follow a backlink across panes with unsaved text, also in Reading. | Keep source edits and pane histories. Focus an already open destination without creating another writer. |
 
+## IT Task and storage integration
+
+| ID | Action | Required result |
+|---|---|---|
+| IT-01 | Select a day in Tasks and rename its Daily Note. Include matching deadlines, schedules and reminders. | Each open match appears once. Use the civil date for Daily Notes and local instants for explicit task dates. |
+| IT-02 | Complete, undo, trash, restore or designate a source as a template. | Tasks, dates and eligible alerts follow current content. The Today filter retains its prior semantics. |
+| IT-03 | Restore folder, ZIP and single-file backups containing a structured daily note. | Reopen blocks, tasks, board references, dates, source and breaks. Preserve archived content and active summaries. |
+| IT-04 | Open an old checklist with no identities and import an undated copy. | Read task text, resolve an unchanged legacy row safely and never create extra daily entries. |
+| IT-05 | Export Collection previews beside emoji, dividers, code, equations, page breaks and anchors. | Markdown and RTF keep source. PDF preserves sheet boundaries. Preview does not modify the original. |
+| IT-06 | Share standard exports and compare with the explicit preview option. | Private board content and unrequested Collection records stay out of exports. Check original owners and links after restore. |
+
 ## Incident history
 
 AC-06 — Job 243 on 5f3257b passed the package and focused suites. The hosted simulator build stopped before tests because Swift could not type-check the TextDocumentEditorView sheet chain at line 698. Split stage, table hosts, content sheets, export sheets and lifecycle into smaller view expressions while retaining all presentations and their existing state.

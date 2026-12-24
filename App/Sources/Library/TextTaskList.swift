@@ -10,6 +10,7 @@ struct TextTaskList: View {
     @State private var rows: [TextTaskRow] = []
     @State private var loading = true
     @State private var skipped = 0
+    @State private var selectedDate = Date()
     @State private var filter = TextTaskRow.Filter.open
     @State private var order = TextTaskRow.Order.due
     @State private var query = ""
@@ -19,13 +20,18 @@ struct TextTaskList: View {
     var body: some View {
         NavigationStack {
             TimelineView(.everyMinute) { time in
-                let matches = TextTaskRow.select(rows, filter: filter, order: order, query: query, now: time.date)
+                let matches = TextTaskRow.select(rows, filter: filter, order: order, query: query, now: time.date, selectedDate: selectedDate)
                 List {
                     Section {
                         Picker("Show", selection: $filter) {
                             ForEach(TextTaskRow.Filter.allCases, id: \.rawValue) { option in
                                 Text(option.rawValue).tag(option)
                             }
+                        }
+                        if filter == .onDate {
+                            DatePicker("Task date", selection: $selectedDate, displayedComponents: .date)
+                            Text("Open tasks in this Daily Note or scheduled, due or set to remind you on this day.")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
                         Picker("Sort by", selection: $order) {
                             ForEach(TextTaskRow.Order.allCases, id: \.rawValue) { option in
@@ -85,6 +91,7 @@ struct TextTaskList: View {
                             .font(.headline).strikethrough(row.completed).foregroundStyle(.primary)
                         Text(row.noteTitle + " · " + row.details.priority.rawValue.capitalized + " priority")
                             .font(.subheadline).foregroundStyle(.secondary)
+                        if let day = row.dailyDate { Text("Daily Note · \(day.key)") }
                         if let start = row.details.scheduled { Text("Scheduled \(start.formatted())") }
                         if let due = row.details.due {
                             Text("Due \(due.formatted())").foregroundStyle(!row.completed && due < now ? Color.red : Color.secondary)

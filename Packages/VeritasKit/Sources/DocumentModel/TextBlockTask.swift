@@ -26,6 +26,7 @@ public struct TextBlockTask: Codable, Hashable, Sendable {
 public struct TextTaskRow: Identifiable, Sendable, Equatable {
     public let noteID: UUID
     public let noteTitle: String
+    public let dailyDate: TextNoteDay?
     public let blockID: UUID?
     public let ordinal: Int
     public let title: String
@@ -43,7 +44,7 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
             let end = i + 1 < offsets.count ? offsets[i + 1] : text.length
             let line = text.substring(with: NSRange(location: offsets[i], length: end - offsets[i]))
             guard let completed = TextBlockTask.completion(line) else { return nil }
-            return Self(noteID: note.id, noteTitle: note.title, blockID: saved?[i].id, ordinal: i,
+            return Self(noteID: note.id, noteTitle: note.title, dailyDate: note.dailyDate, blockID: saved?[i].id, ordinal: i,
                         title: String(line.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines),
                         completed: completed, details: saved?[i].task ?? .init(), modified: note.modifiedAt)
         }
@@ -64,7 +65,7 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
     }
 
     public enum Filter: String, CaseIterable, Sendable {
-        case open = "Open", today = "Today", overdue = "Overdue", scheduled = "Scheduled"
+        case open = "Open", today = "Today", onDate = "On Date", overdue = "Overdue", scheduled = "Scheduled"
         case reminders = "Reminders", completed = "Completed", all = "All"
     }
     public enum Order: String, CaseIterable, Sendable {
@@ -72,7 +73,9 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
     }
 
     public static func select(_ rows: [Self], filter: Filter, order: Order, query: String = "",
-                              now: Date = Date(), calendar: Calendar = .current) -> [Self] {
+                              now: Date = Date(), calendar: Calendar = .current, selectedDate: Date? = nil) -> [Self] {
+        let day = selectedDate ?? now
+        let key = filter == .onDate ? TextNoteDay(day, zone: calendar.timeZone) : nil
         let matching = rows.filter { row in
             guard query.isEmpty || row.title.localizedCaseInsensitiveContains(query) ||
                   row.noteTitle.localizedCaseInsensitiveContains(query) else { return false }
@@ -80,9 +83,10 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
             if filter == .completed { return row.completed }
             guard !row.completed else { return false }
             switch filter {
-            case .today:
+            case .today, .onDate:
+                if let key, row.dailyDate == key { return true }
                 return [row.details.scheduled, row.details.due, row.details.reminder].compactMap { $0 }
-                    .contains { calendar.isDate($0, inSameDayAs: now) }
+                    .contains { calendar.isDate($0, inSameDayAs: filter == .today ? now : day) }
             case .overdue: return row.details.due.map { $0 < now } ?? false
             case .scheduled: return row.details.scheduled != nil
             case .reminders: return row.details.reminder != nil

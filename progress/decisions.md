@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 7E.2 Tasks, restore and export — Keep notification settings local. Do not infer a deadline from a Daily Note. Resolve legacy tasks only on an unchanged note. In explicit Collection preview exports, work in live TextKit coordinates and shift block metadata and anchored objects in the temporary export copy. Keep standard exports private.
+
 Phase 7E.1 Text Note discovery — Continue using the local typed FTS index and page signatures. Upgrade existing structured notes during background reconciliation. Identical source terms share a row. Legacy, fuzzy or unresolved results can open without a paragraph jump. A deleted result cannot restore a document. Backlinks scan saved RTF on demand and recheck the source on selection. Require stable paragraph IDs, ignore external links and keep excerpt backlinks separate.
 
 Phase 7D Writing and Daily Notes — Focus is temporary and pane-local. Keep TextKit mounted. An optional Gregorian calendar date on a regular Text Note and its summary supports offline navigation without scanning bodies. Creation inherits the current subject or the normal Library destination. Renames preserve the date. Copies are undated, trash is excluded and restored conflicts remain selectable. Creation checks active dates again before saving. Reuse 7B templates and their existing copy and asset rules.

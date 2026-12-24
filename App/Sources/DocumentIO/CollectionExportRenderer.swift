@@ -98,20 +98,7 @@ enum CollectionExportRenderer {
             }
         }
         if !insertions.isEmpty {
-            let body: NSMutableAttributedString
-            if let data = source.richBodyRTFData {
-                body = try NSMutableAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
-                                                     documentAttributes: nil)
-            } else {
-                body = NSMutableAttributedString(string: source.richBodyPlainText)
-            }
-            for (index, text) in insertions.reversed().sorted(by: { $0.0 > $1.0 }) {
-                let offset = min(max(0, index), body.length)
-                let position = offset == body.length ? offset : (body.string as NSString).rangeOfComposedCharacterSequence(at: offset).location
-                body.insert(NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 12)]), at: position)
-            }
-            copy.richBodyPlainText = body.string
-            copy.richBodyRTFData = try rtf(body)
+            copy = try await insertingPreviews(insertions, into: copy)
         }
         try Task.checkCancellation()
         let rendered: Data?
@@ -128,5 +115,43 @@ enum CollectionExportRenderer {
         try Task.checkCancellation()
         guard let rendered, !rendered.isEmpty else { throw CollectionExportError.rendering }
         return rendered
+    }
+
+    /// Work in live TextKit coordinates before serializing the export copy.
+    @MainActor
+    static func insertingPreviews(_ insertions: [(Int, String)], into source: VeritasDocument) throws -> VeritasDocument {
+        let body: NSMutableAttributedString
+        if let data = source.richBodyRTFData {
+            body = try NSMutableAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                                 documentAttributes: nil)
+            TextBlockRTF.restoreDividers(in: body, isDark: source.paperColor.isDarkPaper, width: 516)
+        } else {
+            body = NSMutableAttributedString(string: source.richBodyPlainText)
+        }
+        var copy = source
+        var structure = source.textBlocks.map { TextBlockIndex(body.string, saved: $0) }
+        guard structure?.blocks == source.textBlocks else { throw CollectionExportError.rendering }
+        for (index, text) in insertions.reversed().sorted(by: { $0.0 > $1.0 }) {
+            try Task.checkCancellation()
+            let offset = min(max(0, index), body.length)
+            let position = offset == body.length ? offset : (body.string as NSString).rangeOfComposedCharacterSequence(at: offset).location
+            let range = NSRange(location: position, length: 0)
+            structure?.replace(range, with: text)
+            func shift(_ offset: Int) -> Int {
+                CollectionPlacement.shiftedTextIndex(offset, replacing: range, withLength: text.utf16.count)
+            }
+            for i in copy.images.indices where copy.images[i].isAnchored {
+                copy.images[i].anchorCharIndex = copy.images[i].anchorCharIndex.map(shift)
+            }
+            for i in copy.tables.indices where copy.tables[i].isAnchored {
+                copy.tables[i].anchorCharIndex = copy.tables[i].anchorCharIndex.map(shift)
+            }
+            body.insert(NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 12)]), at: position)
+        }
+        copy.textBlocks = structure?.blocks
+        let (encoded, plain) = TextBlockRTF.prepare(body)
+        copy.richBodyPlainText = plain
+        copy.richBodyRTFData = try rtf(encoded)
+        return copy
     }
 }
