@@ -365,6 +365,15 @@ public struct TextDocUndoSnapshot {
 }
 
 public struct TextDocSessionUndoHistory {
+    // Text and object edits share a single future, including the fallback
+    // stacks used after trimming. Branching must invalidate every source.
+    static func discardRedo(documents: inout [VeritasDocument], timeline: inout [TextDocUndoSource],
+                            clearText: () -> Void) {
+        documents.removeAll()
+        timeline.removeAll()
+        clearText()
+    }
+
     public var docUndoStack: [VeritasDocument]
     public var docRedoStack: [VeritasDocument]
     public var docUndoTimeline: [TextDocUndoSource]

@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7E.3 over 18a9518de7b8b1243939b0c6d32450bbeb96e439 | KA-01 through KA-07
+
+Text and document edits currently clear the opposite redo timeline without clearing its snapshots. Fallback redo can replay an abandoned branch. Reading still exposes history and replacement commands. Use the existing per-pane text responder and keep slash navigation, IME, hardware undo and active recording controls. Include WD-01 through WD-10, IX-01 through IX-07 and IT-01 through IT-06. Preserve the TK-01 composed character guard, AC-06 smaller SwiftUI expressions, block identity, independent board ownership and stale edit checks. No editor or storage replacement. Check NV-12, UN-01 through UN-12, EL-01 through EL-12, BK-01 through BK-12, PF-04 through PF-07, PF-09, PF-13, PF-16, TB-01 through TB-21, CL-62 through CL-95, BL-01 through BL-12, TK-01 through TK-18 and AC-01 through AC-12. Existing device and supplemental Linux issues remain open. Back up the whole library first. If needed revert this phase in reverse order to 18a9518de7b8b1243939b0c6d32450bbeb96e439 and keep the backup. Older writers may discard optional metadata.
+
+With the Text Note body active, hold Control and Command and press B for Pages & Blocks, D for Daily Notes, K for Block Backlinks, T for task details or J for Focus. Escape exits Focus after the slash menu and text composition have finished. The existing menus remain available. Reading keeps Find and navigation and blocks insert, replace and undo actions.
+
+Route shortcuts through the receiving UITextView. Give the toolbar and block controls accessible labels. Explain break and content cards even when their title is empty. New edits clear text and document redo together. Check note ownership before a deferred table history append. Keep the first-keystroke table snapshot and chronological hardware undo.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, KA-01 through KA-07 | `& D:/Softwares/Python/python.exe Regression/check.py`, `git diff --cached --check` | Passed | Seven portable checks, 389 cases registered (inventory). Swift syntax parsed with tree-sitter-swift 0.7.4. Reviewed scope and local documentation links. |
+| Swift and app | KA-01 through KA-07 and dependencies | `& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug`, `swift test --package-path Packages/VeritasKit -c debug` and repeat both with `-c release`, then `& D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified locally | WinError 1314 on focused suite symlinks. Swift, Xcode and iPad simulator unavailable locally. Check the branch macOS job. |
+| Physical iPad | KA-01 through KA-07 | [Device procedures](../Regression/README.md) | Unverified | Check both panes with a hardware keyboard, marked text, slash navigation, VoiceOver, large text, Reading, Focus and rotation. Mix task, typing and table undo, switch notes and retry redo after a new edit. |
+
+TextKeyboardHistoryTests exercises responder actions, Escape priority, block labels and isolated history branches. Continue 7E.4 with performance, stress and full regression review.
+
 ### codex/craft-tables Phase 7E.2 over 77fd4af2820e28f919a0a0e1ffff6efd21e1b60a | IT-01 through IT-06
 
 Build 248 passed. Keep Today and existing reminders unchanged. Add date navigation to Tasks. Legacy archive summaries can lag the restored document. Preview export inserts extra paragraphs without updating block metadata, so preserve structure and UTF-16 placements in the temporary copy. Verify WD-01 through WD-10 and IX-01 through IX-07. Preserve the TK-01 composed character guard, AC-06 smaller SwiftUI expressions, block identity, independent board ownership and stale edit checks. No editor or storage replacement. Check NV-12, UN-01 through UN-12, EL-01 through EL-12, BK-01 through BK-12, PF-04 through PF-07, PF-09, PF-13, PF-16, TB-01 through TB-21, CL-62 through CL-95, BL-01 through BL-12, TK-01 through TK-18 and AC-01 through AC-12. Existing device and supplemental Linux issues remain open. Back up the whole library first. If needed revert this phase in reverse order to 77fd4af2820e28f919a0a0e1ffff6efd21e1b60a and keep the backup. Older writers may discard optional metadata.

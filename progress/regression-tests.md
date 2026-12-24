@@ -501,6 +501,18 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IT-05 | Export Collection previews beside emoji, dividers, code, equations, page breaks and anchors. | Markdown and RTF keep source. PDF preserves sheet boundaries. Preview does not modify the original. |
 | IT-06 | Share standard exports and compare with the explicit preview option. | Private board content and unrequested Collection records stay out of exports. Check original owners and links after restore. |
 
+## KA Keyboard, accessibility and split history
+
+| ID | Action | Required result |
+|---|---|---|
+| KA-01 | Focus the body in each pane and use Control-Command shortcuts for blocks, dates, backlinks, task details and Focus. | Only the first responder acts. Use the existing sheet and document checks. |
+| KA-02 | Press Escape during slash selection, composition and in Focus mode. | Give the slash menu and text input priority. Exit Focus when safe. |
+| KA-03 | Use Reading with hardware undo, gesture redo, Replace and Insert. | Keep navigation, selection, Find and Copy. Do not mutate the note. |
+| KA-04 | Use VoiceOver and accessibility text sizes in Pages and Blocks and the toolbar. | Identify break, code and equation cards, paragraph actions, view controls and history by name. |
+| KA-05 | Undo typing, insert a block or edit a table, and retry redo. Repeat in reverse order. | Discard both abandoned redo stacks. A new branch never brings old block or text snapshots back. |
+| KA-06 | Switch, swap or close split documents during edits. Return and undo. | Document histories follow note IDs. Ignore late edits from a replaced pane. |
+| KA-07 | Interleave text, task, table and advanced block history around a switch. | Preserve identities, live UTF-16 offsets and chronological undo, redo and trimming. |
+
 ## Incident history
 
 AC-06 — Job 243 on 5f3257b passed the package and focused suites. The hosted simulator build stopped before tests because Swift could not type-check the TextDocumentEditorView sheet chain at line 698. Split stage, table hosts, content sheets, export sheets and lifecycle into smaller view expressions while retaining all presentations and their existing state.

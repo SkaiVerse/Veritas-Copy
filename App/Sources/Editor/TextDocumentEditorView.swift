@@ -372,6 +372,9 @@ public struct TextDocumentEditorView: View {
         if mode.isReadOnly {
             textFlushBox.flush?()
             collectionRequest = nil
+            showCalculator = false
+            slashMenuState = nil
+            focusRequested = false
         }
         if docViewMode != .reading {
             lastEditingViewMode = docViewMode
@@ -1041,13 +1044,15 @@ public struct TextDocumentEditorView: View {
                 twoFingerUndoEnabled: settings.twoFingerTapUndoEnabled,
                 threeFingerRedoEnabled: settings.threeFingerTapRedoEnabled,
                 isSlashMenuOpen: slashMenuState != nil,
+                writingFocus: writingFocus,
+                onShortcut: handleShortcut,
                 hasOppositeSplitPane: onSendLinkedExcerptToOtherPane != nil,
                 onTextUndoPushed: {
                     canTextUndo = true
                     canTextRedo = false
                     docUndoTimeline.append(.text)
                     if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
-                    docRedoTimeline.removeAll()
+                    discardAbandonedRedo()
                     persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
                 },
                 onTextUndoTrimmed: { droppedCount in
@@ -1362,6 +1367,25 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    private func handleShortcut(_ item: TextNoteShortcut) {
+        guard document.id == textDocSessionID, item.allowed(readOnly: docViewMode.isReadOnly),
+              slashMenuState == nil else { return }
+        switch item {
+        case .blocks: presentBlocks()
+        case .task: presentBlocks(task: true)
+        case .focus: focusRequested.toggle()
+        case .dates:
+            guard openDaily != nil else { return }
+            textFlushBox.flush?()
+            textFlushBox.endEditGroup?()
+            showDailyNotes = true
+        case .backlinks:
+            guard openBlock != nil else { return }
+            textFlushBox.flush?()
+            showBlockBacklinks = true
+        }
+    }
+
     private func presentBlocks(template: Bool = false, task: Bool = false) {
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
@@ -1580,8 +1604,8 @@ public struct TextDocumentEditorView: View {
     // MARK: - Top Navigation & Menu Chrome
 
     private var topChromeBar: some View {
-        let undoAvailable = canTextUndo || !docUndoStack.isEmpty
-        let redoAvailable = canTextRedo || !docRedoStack.isEmpty
+        let undoAvailable = !docViewMode.isReadOnly && (canTextUndo || !docUndoStack.isEmpty)
+        let redoAvailable = !docViewMode.isReadOnly && (canTextRedo || !docRedoStack.isEmpty)
 
         return HStack(spacing: 8) {
             HStack(spacing: 4) {
@@ -1643,6 +1667,7 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Undo")
                 .disabled(!undoAvailable)
                 .opacity(undoAvailable ? 1 : 0.35)
 
@@ -1652,6 +1677,7 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Redo")
                 .disabled(!redoAvailable)
                 .opacity(redoAvailable ? 1 : 0.35)
 
@@ -1718,6 +1744,9 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
 
+                .accessibilityLabel("Insert")
+                .disabled(docViewMode.isReadOnly)
+
                 // Mic button for quick lecture/voice recording
                 Button {
                     toggleAudioRecording()
@@ -1728,6 +1757,8 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(audioManager.isRecording ? "Stop recording" : "Record audio")
+                .disabled(docViewMode.isReadOnly && !audioManager.isRecording)
 
                 Menu {
                     Button { exportDocumentRTF() } label: {
@@ -1749,19 +1780,15 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
 
+                .accessibilityLabel("Export")
+
                 // View menu: Pageless / Pages / Reading, zoom, and the docked Outline.
                 Menu {
                     if !docViewMode.isReadOnly {
-                        Button("Focus Mode", systemImage: "arrow.up.left.and.arrow.down.right") {
-                            focusRequested = true
-                        }
+                        Button("Focus Mode", systemImage: "arrow.up.left.and.arrow.down.right") { handleShortcut(.focus) }
                     }
                     if openDaily != nil {
-                        Button("Daily Notes", systemImage: "calendar") {
-                            textFlushBox.flush?()
-                            textFlushBox.endEditGroup?()
-                            showDailyNotes = true
-                        }
+                        Button("Daily Notes", systemImage: "calendar") { handleShortcut(.dates) }
                     }
                     Picker("View Mode", selection: Binding(
                         get: { docViewMode },
@@ -1799,10 +1826,7 @@ public struct TextDocumentEditorView: View {
 
                     Button("Pages & Blocks", systemImage: "rectangle.3.group") { presentBlocks() }
                     if openBlock != nil {
-                        Button("Block Backlinks", systemImage: "link") {
-                            textFlushBox.flush?()
-                            showBlockBacklinks = true
-                        }
+                        Button("Block Backlinks", systemImage: "link") { handleShortcut(.backlinks) }
                     }
                     if !docViewMode.isReadOnly {
                         Button("Paste Block Link", systemImage: "link") {
@@ -1824,28 +1848,32 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
 
+                .accessibilityLabel("View")
+
                 // Hamburger "..." menu (Calculator +/-, Table, Link, Heading Outline, Search, Templates, Audio Sync, Settings)
                 Menu {
-                    Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                            showCalculator.toggle()
+                    if !docViewMode.isReadOnly {
+                        Button {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                showCalculator.toggle()
+                            }
+                        } label: {
+                            Label(showCalculator ? "Hide Calculator" : "Calculator", systemImage: "plus.forwardslash.minus")
                         }
-                    } label: {
-                        Label(showCalculator ? "Hide Calculator" : "Calculator", systemImage: "plus.forwardslash.minus")
-                    }
 
-                    Button {
-                        insertTable(atY: activeCursorY + 24)
-                    } label: {
-                        Label("Insert Table", systemImage: "tablecells")
-                    }
-                    customTableButton
-                    collectionCommands
+                        Button {
+                            insertTable(atY: activeCursorY + 24)
+                        } label: {
+                            Label("Insert Table", systemImage: "tablecells")
+                        }
+                        customTableButton
+                        collectionCommands
 
-                    Button {
-                        openAddLinkPrompt()
-                    } label: {
-                        Label("Add Link", systemImage: "link")
+                        Button {
+                            openAddLinkPrompt()
+                        } label: {
+                            Label("Add Link", systemImage: "link")
+                        }
                     }
 
                     if !detectedHeadings.isEmpty {
@@ -1875,6 +1903,7 @@ public struct TextDocumentEditorView: View {
                     } label: {
                         Label("Paper Background & Theme", systemImage: "doc.text.image")
                     }
+                    .disabled(docViewMode.isReadOnly)
 
                     Button {
                         onOpenAudioSheet()
@@ -1894,6 +1923,7 @@ public struct TextDocumentEditorView: View {
                         .frame(width: 38, height: 38)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel("More options")
             }
             .foregroundStyle(palette.primaryText)
             .padding(.horizontal, 6)
@@ -1981,6 +2011,7 @@ public struct TextDocumentEditorView: View {
                 .foregroundStyle(palette.accentBlue)
                 .disabled(searchMatchCount == 0)
             }
+            .disabled(docViewMode.isReadOnly)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -3783,14 +3814,21 @@ public struct TextDocumentEditorView: View {
         return snapshot
     }
 
+    private func discardAbandonedRedo() {
+        TextDocSessionUndoHistory.discardRedo(documents: &docRedoStack, timeline: &docRedoTimeline) {
+            textFlushBox.initialTextRedoStack.removeAll()
+            textFlushBox.discardTextRedo?()
+        }
+        canTextRedo = false
+    }
+
     private func pushDocUndo() {
         textFlushBox.flush?()
         docUndoStack.append(documentUndoSnapshot())
         trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
         docUndoTimeline.append(.document)
         if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
-        docRedoStack.removeAll()
-        docRedoTimeline.removeAll()
+        discardAbandonedRedo()
         persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
     }
 
@@ -3803,12 +3841,12 @@ public struct TextDocumentEditorView: View {
         textFlushBox.flush?()
         let snapshot = documentUndoSnapshot()
         DispatchQueue.main.async {
+            guard self.textDocSessionID == snapshot.id, self.document.id == snapshot.id else { return }
             self.docUndoStack.append(snapshot)
             trimUndoHistory(&self.docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
             self.docUndoTimeline.append(.document)
             if self.docUndoTimeline.count > veritasUndoHistoryLimit * 2 { self.docUndoTimeline.removeFirst() }
-            self.docRedoStack.removeAll()
-            self.docRedoTimeline.removeAll()
+            self.discardAbandonedRedo()
             self.persistSessionUndoToCommandBus(for: self.textDocSessionID ?? self.document.id)
         }
     }
@@ -3824,6 +3862,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func performUndo() {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
         textFlushBox.flush?()
         while let lastKind = docUndoTimeline.last {
             switch lastKind {
@@ -3876,6 +3915,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func performRedo() {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
         textFlushBox.flush?()
         while let lastKind = docRedoTimeline.last {
             switch lastKind {
@@ -4720,7 +4760,27 @@ private struct TextDocActivityShareSheet: UIViewControllerRepresentable {
 
 // MARK: - Rich UITextView Wrapper (Word-by-Word Undo/Redo + Mouse Double-Click + Line Tap Cursor + Exclusion Wrapping + Slash & Headings)
 
-private final class WordUndoTextView: UITextView {
+enum TextNoteShortcut: String, CaseIterable {
+    case blocks = "b", dates = "d", backlinks = "k", task = "t", focus = "j"
+
+    var title: String {
+        switch self {
+        case .blocks: return "Pages & Blocks"
+        case .dates: return "Daily Notes"
+        case .backlinks: return "Block Backlinks"
+        case .task: return "Create or Edit Task"
+        case .focus: return "Toggle Focus Mode"
+        }
+    }
+
+    func allowed(readOnly: Bool) -> Bool {
+        !readOnly || (self != .task && self != .focus)
+    }
+}
+
+final class WordUndoTextView: UITextView {
+    var onShortcut: ((TextNoteShortcut) -> Void)?
+    var writingFocus = false
     var onHardwareUndo: (() -> Void)?
     var onHardwareRedo: (() -> Void)?
     var isReadOnly: Bool = false
@@ -4741,6 +4801,19 @@ private final class WordUndoTextView: UITextView {
         let redoCmdY = UIKeyCommand(input: "y", modifierFlags: .command, action: #selector(handleHardwareRedo))
         redoCmdY.wantsPriorityOverSystemBehavior = true
         var commands: [UIKeyCommand] = []
+        if !isSlashMenuOpen && markedTextRange == nil {
+            for item in TextNoteShortcut.allCases where item.allowed(readOnly: isReadOnly) {
+                let key = UIKeyCommand(input: item.rawValue, modifierFlags: [.control, .command],
+                                       action: #selector(handleShortcut(_:)))
+                key.discoverabilityTitle = item.title
+                commands.append(key)
+            }
+            if writingFocus && !isReadOnly {
+                let exit = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(exitFocus))
+                exit.discoverabilityTitle = "Exit Focus"
+                commands.append(exit)
+            }
+        }
         if isSlashMenuOpen && !isReadOnly {
             let downCmd = UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(handleSlashDown))
             downCmd.wantsPriorityOverSystemBehavior = true
@@ -4756,6 +4829,17 @@ private final class WordUndoTextView: UITextView {
             commands.append(contentsOf: [undoCmd, redoCmd, redoCmdY])
         }
         return commands + (super.keyCommands ?? [])
+    }
+
+    @objc private func handleShortcut(_ key: UIKeyCommand) {
+        guard markedTextRange == nil, !isSlashMenuOpen, let input = key.input,
+              let item = TextNoteShortcut(rawValue: input), item.allowed(readOnly: isReadOnly) else { return }
+        onShortcut?(item)
+    }
+
+    @objc private func exitFocus() {
+        guard writingFocus, !isReadOnly, !isSlashMenuOpen, markedTextRange == nil else { return }
+        onShortcut?(.focus)
     }
 
     @objc private func handleHardwareUndo() {
@@ -4918,6 +5002,7 @@ private final class TextDocCoordinatorFlushBox {
     var snapshot: (() -> TextBlockSnapshot?)?
     var flush: (() -> Void)?
     var endEditGroup: (() -> Void)?
+    var discardTextRedo: (() -> Void)?
     var initialTextUndoStack: [TextDocUndoSnapshot] = []
     var initialTextRedoStack: [TextDocUndoSnapshot] = []
     var exportTextUndoStacks: (() -> ([TextDocUndoSnapshot], [TextDocUndoSnapshot]))?
@@ -4966,6 +5051,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let twoFingerUndoEnabled: Bool
     let threeFingerRedoEnabled: Bool
     let isSlashMenuOpen: Bool
+    let writingFocus: Bool
+    let onShortcut: (TextNoteShortcut) -> Void
     let hasOppositeSplitPane: Bool
     let onTextUndoPushed: () -> Void
     let onTextUndoTrimmed: (Int) -> Void
@@ -4996,6 +5083,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tv.isEditable = !isReadOnly
         tv.isReadOnly = isReadOnly
         tv.isSelectable = true
+        tv.accessibilityLabel = "Text Note body"
         tv.backgroundColor = .clear
         tv.textContainerInset = UIEdgeInsets(top: 6, left: 0, bottom: 160, right: 0)
         tv.textContainer.lineFragmentPadding = 0
@@ -5007,6 +5095,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tv.writingFocus = writingFocus
+        tv.onShortcut = { [weak coordinator = context.coordinator] command in
+            coordinator?.parent.onShortcut(command)
+        }
         tv.onHardwareUndo = { [weak coordinator = context.coordinator] in
             coordinator?.parent.onTriggerTwoFingerUndo()
         }
@@ -5041,6 +5133,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
+        flushBox.discardTextRedo = { [weak coordinatorRef] in coordinatorRef?.discardRedo() }
         flushBox.blocks = { [weak coordinatorRef] in coordinatorRef?.blockIndex.blocks }
         flushBox.snapshot = { [weak coordinatorRef, weak tv] in
             guard let coordinatorRef, let tv, tv.markedTextRange == nil else { return nil }
@@ -5099,6 +5192,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         if let wtv = tv as? WordUndoTextView {
             wtv.isSlashMenuOpen = isSlashMenuOpen
             wtv.isReadOnly = isReadOnly
+            wtv.writingFocus = writingFocus
         }
 
         if context.coordinator.lastPaperDark != isPaperDark {
@@ -5298,12 +5392,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         @objc func handleTwoFingerUndo() {
-            guard parent.twoFingerUndoEnabled else { return }
+            guard !parent.isReadOnly, parent.twoFingerUndoEnabled else { return }
             parent.onTriggerTwoFingerUndo()
         }
 
         @objc func handleThreeFingerRedo() {
-            guard parent.threeFingerRedoEnabled else { return }
+            guard !parent.isReadOnly, parent.threeFingerRedoEnabled else { return }
             parent.onTriggerThreeFingerRedo()
         }
 
@@ -6171,6 +6265,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             return 2_048 + structure + snapshot.attributedText.length * 32 + snapshot.collectionOffsets.count * 64
         }
 
+        func discardRedo() { redoStack.removeAll() }
+
         func exportedUndoStacks() -> ([TextDocUndoSnapshot], [TextDocUndoSnapshot]) {
             (undoStack, redoStack)
         }
@@ -6764,8 +6860,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let r = !redoStack.isEmpty
             if deferToNextRunloop {
                 DispatchQueue.main.async {
-                    if self.parent.canUndo != u { self.parent.canUndo = u }
-                    if self.parent.canRedo != r { self.parent.canRedo = r }
+                    guard self.attachedTextView === tv else { return }
+                    self.syncUndoRedoState(from: tv)
                 }
             } else {
                 if self.parent.canUndo != u { self.parent.canUndo = u }

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 7E.3 Keyboard, accessibility and pane history — Check both panes with a hardware keyboard, marked text, slash navigation, VoiceOver, large text, Reading, Focus and rotation. Mix task, typing and table undo, switch notes and retry redo after a new edit.
+
 Phase 7E.2 Tasks, restore and export — Test renamed Daily Notes, midnight, alerts, trash and restore conflicts. Compare old and new archives in a disposable Files provider, including scoped previews beside dividers, emoji, anchored tables and breaks.
 
 Phase 7E.1 Text Note discovery — Check cold upgrades, restored and deleted notes, open split panes, stale results, dynamic type, keyboard focus and large libraries on iPad. Backlinks reflect saved links, so check pending edits in the opposite pane.

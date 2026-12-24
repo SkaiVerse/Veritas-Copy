@@ -47,6 +47,13 @@ struct TextBlockSnapshot: Identifiable {
         return nil
     }
 
+    func label(at i: Int) -> String {
+        let title = titles[i]
+        guard let content = index.blocks[i].content else { return title.isEmpty ? "Empty paragraph" : title }
+        let kind = content == .pageBreak ? "Page break" : content.title
+        return title.isEmpty || title == kind ? kind : "\(title) · \(kind)"
+    }
+
     func rows(page: Int?, folded: Set<UUID>) -> [Int] {
         var result = [Int]()
         let end = page.map { index.end(of: $0) } ?? index.blocks.count
@@ -146,18 +153,18 @@ struct TextBlockBrowser: View {
     private func row(_ i: Int, base: Int) -> some View {
         let block = snapshot.index.blocks[i]
         let heading = block.kind != .paragraph || snapshot.levels[i] != nil
-        let label = snapshot.titles[i].isEmpty ? "Empty paragraph" : snapshot.titles[i]
+        let label = snapshot.label(at: i)
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             if block.kind == .page {
-                Image(systemName: "doc.text").foregroundStyle(.tint)
+                Image(systemName: "doc.text").foregroundStyle(.tint).accessibilityHidden(true)
             } else if heading {
                 Button {
                     if !folded.insert(block.id).inserted { folded.remove(block.id) }
                 } label: {
                     Image(systemName: folded.contains(block.id) ? "chevron.right" : "chevron.down")
-                        .frame(width: 26, height: 32)
+                        .frame(width: 44, height: 44)
                 }
-                .accessibilityLabel(folded.contains(block.id) ? "Expand" : "Collapse")
+                .accessibilityLabel(folded.contains(block.id) ? "Expand \(label)" : "Collapse \(label)")
             }
             Button {
                 if block.kind == .page {
@@ -169,6 +176,7 @@ struct TextBlockBrowser: View {
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }
+            .accessibilityHint(block.kind == .page ? "Open child page" : "Go to paragraph")
             Menu {
                 Button("Go to Text", systemImage: "arrow.up.right") { jump(block.id) }
                 if canCopy {
@@ -180,7 +188,7 @@ struct TextBlockBrowser: View {
                 if !readOnly { actions(i, block) }
             } label: {
                 Image(systemName: copied == block.id ? "checkmark" : "ellipsis.circle")
-                    .frame(width: 36, height: 40)
+                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel("Paragraph \(i + 1) actions")
         }

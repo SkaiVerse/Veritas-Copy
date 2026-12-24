@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 7E.3 Keyboard, accessibility and pane history — Route shortcuts through the receiving UITextView. Give the toolbar and block controls accessible labels. Explain break and content cards even when their title is empty. New edits clear text and document redo together. Check note ownership before a deferred table history append. Keep the first-keystroke table snapshot and chronological hardware undo.
+
 Phase 7E.2 Tasks, restore and export — Keep notification settings local. Do not infer a deadline from a Daily Note. Resolve legacy tasks only on an unchanged note. In explicit Collection preview exports, work in live TextKit coordinates and shift block metadata and anchored objects in the temporary export copy. Keep standard exports private.
 
 Phase 7E.1 Text Note discovery — Continue using the local typed FTS index and page signatures. Upgrade existing structured notes during background reconciliation. Identical source terms share a row. Legacy, fuzzy or unresolved results can open without a paragraph jump. A deleted result cannot restore a document. Backlinks scan saved RTF on demand and recheck the source on selection. Require stable paragraph IDs, ignore external links and keep excerpt backlinks separate.

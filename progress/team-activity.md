@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 7E.3 Keyboard, accessibility and pane history — Work on codex/craft-tables. KA-01 through KA-07 cover this milestone. Continue 7E.4 with performance, stress and full regression review.
+
 Phase 7E.2 Tasks, restore and export — Work on codex/craft-tables. IT-01 through IT-06 cover this milestone. Continue 7E.3 with accessibility, keyboard navigation and split undo, then 7E.4 with performance, stress and regression review.
 
 Phase 7E.1 Text Note discovery — Work on codex/craft-tables. IX-01 through IX-07 cover this milestone. [CircleCI 247](handover.md) passed on 2d67c65. Continue 7E with task workflows, backup, restore, exports and legacy coverage, then accessibility, keyboard, performance, split history, stress and full regression review.
