@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8D verification | DI-01 through DI-08, PF-13
+
+Stop before 8E. Implementation 056a40823b06cb07926798d40ed342e544195eee matched `git rev-parse HEAD` and `git ls-remote origin refs/heads/codex/craft-tables` immediately after push. The [Docs walkthrough](craft-text-tables-review.md#phase-8d-docs-insert) includes +, Classic, slash and Control-Command-I. The editor keeps the existing Pages & Blocks browser, organizer, grid sizing and table editors. The three media picker types are visible inside the app module so Docs can validate its own results. The native canvas calls are unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| [CircleCI 260](https://app.circleci.com/workflow/ece3ed43-a957-4548-8efb-268627e028a5/job/530b7d15-8b6d-4e4d-8ea6-58e6dd2393c9), macOS Xcode 26.6 build 17F113 | PF-13, TB-01, TK-01, CL-63 and related models | `python3 Regression/check.py --ci`, `swift test --package-path Packages/VeritasKit` then with `-c release -Xswiftc -enable-testing`, `python3 Regression/table_tests.py -c debug` then `-c release -Xswiftc -enable-testing` | Passed | Seven portable checks. 236 package and 136 overlapping focused tests passed in each configuration. |
+| Hosted iPadOS 26.5 build 23F77 | DI-01 through DI-08 automated coverage, KA-01 through KA-07 | `xcodegen generate`, `python3 Regression/simulator.py` | Passed | 103 tests, zero failures, including all seven DocsInsertTests and the previous keyboard and history tests. Panel mounting and draft checks do not establish live UI or provider results. |
+| Job 260 unsigned Release | PF-13, DI-01 through DI-08 build coverage | [Configured build and packaging](../.circleci/config.yml), `xcodebuild` with `-configuration Release` | Passed | The Release app built, the unsigned IPA was packaged and artifacts uploaded. No device installation. |
+| Windows Python 3.11.9, documentation | PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py` with and without `--ci`, `git diff --cached --check`, local Markdown path and heading checks | Passed | Seven checks. 420 registered catalogue entries. |
+| Physical iPad, LiveContainer | DI-01 through DI-08, DS-02, KA-01, KA-02, TB-16 | [Device procedures](../Regression/README.md#phase-8d-docs-insertion) | Unverified | No connected iPad. Verify marked input, keyboard avoidance, real media permissions and cancellation, Files, recording, VoiceOver, split ownership and first-cell focus. |
+
+No new persisted fields. Keep a library backup before downgrading. Revert the 8D changes to 17a632e0791bd2f04f71bb2328d280a784206079 for the previous menus, including the prior early prefix removal. Do not alter the separate WIP checkpoint.
+
 ### codex/craft-tables Phase 8D Docs Insert over 17a632e0791bd2f04f71bb2328d280a784206079 | DI-01 through DI-08
 
 Clean Windows baseline, seven portable tests passed, 412 cases registered. [8A scope](docs-8a.md#direct-manipulation-and-insertion) includes the insertion side of screens 06 and 07. Preserve the original body H1–4, three list styles, divider, monospace, recording, calculator, links, photos, Files, scanning, linked excerpts, table dimensions and XLSX, template designation, tasks, content cards, Collection picker and management in both toolbar layouts. Reuse the existing editors and shortcuts. The old slash handler removes commands before picker completion. Guard ownership, attributed text, revision, selection, composed boundaries and marked input. Preserve mixed history, UTF-16 anchors, Focus and Reading. Include KA-01 through KA-07, TK-01 through TK-18, BL, BM, DS, AC, CL-62 through CL-71, TB, IT, WD, ST, UN, PF-13. Keep the earlier optional keyboard selector and composed-character fixes. No table editor or canvas changes. Roll back this milestone to the base after backup. Stop before 8E.
