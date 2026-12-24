@@ -81,7 +81,7 @@ struct TextDocAnchoredObject: Equatable {
 /// Presentation modes for the rich-text document editor, mirroring the
 /// Pageless ↔ Pages (print layout) ↔ Reading choices in Word / Google Docs.
 /// Presentation-only: nothing here is persisted on the document or in `.veritasbackup`.
-private enum TextDocViewMode: String, CaseIterable, Identifiable {
+enum TextDocViewMode: String, CaseIterable, Identifiable {
     case pageless
     case pages
     case reading
@@ -106,6 +106,8 @@ private enum TextDocViewMode: String, CaseIterable, Identifiable {
 
     /// Reading hides the caret, keyboard and formatting bars but keeps text selection.
     var isReadOnly: Bool { self == .reading }
+
+    func showsFocus(_ requested: Bool) -> Bool { requested && !isReadOnly }
 
     static var persisted: TextDocViewMode {
         guard let raw = UserDefaults.standard.string(forKey: "veritas.textDocViewMode"),
@@ -174,6 +176,10 @@ public struct TextDocumentEditorView: View {
     public let commandBus: SplitPaneCommandBus?
     private let openBoard: ((UUID, TextBlockAddress) -> Void)?
     private let publishBoard: ((VeritasDocument) -> Void)?
+    private let openDaily: ((VeritasDocument, Bool) throws -> Void)?
+    @State private var showDailyNotes = false
+    @State private var focusRequested = false
+    private var writingFocus: Bool { docViewMode.showsFocus(focusRequested) }
     private let textSummaries: [NoteCardSummary]
     @State private var advancedTarget: AdvancedTextRequest?
     @State private var taskTarget: TextBlockSnapshot?
@@ -399,6 +405,7 @@ public struct TextDocumentEditorView: View {
         commandBus: SplitPaneCommandBus? = nil,
         openBoard: ((UUID, TextBlockAddress) -> Void)? = nil,
         publishBoard: ((VeritasDocument) -> Void)? = nil,
+        openDaily: ((VeritasDocument, Bool) throws -> Void)? = nil,
         textSummaries: [NoteCardSummary] = [],
         blockJump: Binding<TextBlockJump?> = .constant(nil),
         openBlock: ((TextBlockAddress) -> Void)? = nil,
@@ -430,11 +437,29 @@ public struct TextDocumentEditorView: View {
         self.commandBus = commandBus
         self.openBoard = openBoard
         self.publishBoard = publishBoard
+        self.openDaily = openDaily
         self.textSummaries = textSummaries
         self._blockJump = blockJump
         self.openBlock = openBlock
         self.onOpenDeepLink = onOpenDeepLink
         self.onSendLinkedExcerptToOtherPane = onSendLinkedExcerptToOtherPane
+    }
+
+    private var focusBar: some View {
+        HStack {
+            Button("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left") { focusRequested = false }
+            Spacer()
+            Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
+                .labelStyle(.iconOnly)
+                .disabled(!canTextUndo && docUndoStack.isEmpty)
+                .frame(width: 44, height: 44)
+            Button("Redo", systemImage: "arrow.uturn.forward", action: performRedo)
+                .labelStyle(.iconOnly)
+                .disabled(!canTextRedo && docRedoStack.isEmpty)
+                .frame(width: 44, height: 44)
+        }
+        .padding(.horizontal, 12)
+        .tint(palette.accentBlue)
     }
 
     private var editorStage: some View {
@@ -443,18 +468,21 @@ public struct TextDocumentEditorView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                topChromeBar
-                    .zIndex(42)
+                if writingFocus {
+                    focusBar
+                } else {
+                    topChromeBar.zIndex(42)
+                }
 
-                if showSearchBar {
+                if showSearchBar && !writingFocus {
                     inNoteSearchStrip
                 }
 
-                if audioManager.isRecording || !document.audioTracks.isEmpty {
+                if audioManager.isRecording || (!document.audioTracks.isEmpty && (!writingFocus || audioManager.isPlaying)) {
                     audioSyncBanner
                 }
 
-                if !docViewMode.isReadOnly {
+                if !docViewMode.isReadOnly && !writingFocus {
                     formattingToolbarStrip
                 }
 
@@ -553,13 +581,13 @@ public struct TextDocumentEditorView: View {
                                 VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(newY)
                             }
                             .overlay(alignment: .topLeading) {
-                                if showOutlinePanel {
+                                if showOutlinePanel && !writingFocus {
                                     outlineDockPanel(scrollProxy: scrollProxy)
                                         .padding(.top, 8)
                                 }
                             }
                             .overlay(alignment: .trailing) {
-                                if !detectedHeadings.isEmpty {
+                                if !detectedHeadings.isEmpty && !writingFocus {
                                     TextDocHeadingOutlineOverlay(
                                         headings: detectedHeadings,
                                         isExpanded: $showHeadingOutlineCard,
@@ -582,7 +610,7 @@ public struct TextDocumentEditorView: View {
                 }
             }
 
-            if showCalculator {
+            if showCalculator && !writingFocus {
                 FloatingCalculatorView(
                     isPresented: $showCalculator,
                     palette: palette,
@@ -733,8 +761,24 @@ public struct TextDocumentEditorView: View {
         }
     }
 
-    private var presentedEditor: some View {
+    private var editorWithCalendar: some View {
         editorWithBlocks
+            .sheet(isPresented: $showDailyNotes) {
+                DailyNoteSheet(store: store, summaries: textSummaries, subject: document.subjectId,
+                               paper: document.paperColor, narrow: settings.narrowMargins,
+                               current: document.dailyDate, canCreate: !docViewMode.isReadOnly) { note, creating in
+                    guard let openDaily, showDailyNotes, document.id == textDocSessionID,
+                          !creating || !docViewMode.isReadOnly else { throw TextBlockError.stale }
+                    textFlushBox.flush?()
+                    textFlushBox.endEditGroup?()
+                    try openDaily(note, creating)
+                }
+                .tint(palette.accentBlue)
+            }
+    }
+
+    private var presentedEditor: some View {
+        editorWithCalendar
         .sheet(item: $collectionRequest) { request in
             CollectionPlacementSheet(request: request, note: $document, store: store,
                                      palette: palette, matchTheme: settings.contentMatchesTheme, commit: commitCollection)
@@ -1696,6 +1740,18 @@ public struct TextDocumentEditorView: View {
 
                 // View menu: Pageless / Pages / Reading, zoom, and the docked Outline.
                 Menu {
+                    if !docViewMode.isReadOnly {
+                        Button("Focus Mode", systemImage: "arrow.up.left.and.arrow.down.right") {
+                            focusRequested = true
+                        }
+                    }
+                    if openDaily != nil {
+                        Button("Daily Notes", systemImage: "calendar") {
+                            textFlushBox.flush?()
+                            textFlushBox.endEditGroup?()
+                            showDailyNotes = true
+                        }
+                    }
                     Picker("View Mode", selection: Binding(
                         get: { docViewMode },
                         set: { setViewMode($0) }

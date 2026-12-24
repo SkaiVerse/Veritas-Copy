@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 7D Writing and Daily Notes — In a Text Note choose View → Focus Mode to hide toolbars, outline and inactive audio controls. Exit Focus restores the previous layout. Undo, redo and active audio controls stay accessible. Open Daily Notes from the Library sidebar or the Text Note View menu. Pick a date, use Today or jump between existing dates. Open a match or create a blank note or a copy of a content template. Reading only opens existing days.
+
 Phase 7C.2 Whiteboards and explicit page breaks — Insert → Whiteboard embeds a new or existing Library drawing. Open the preview and use Return to Text on the native canvas to revisit the paragraph. Manage changes the reference. Insert → Page Break reserves the next sheet in Pages and shows a removable marker in continuous layouts. Each break starts a new PDF section. Markdown and RTF keep explicit markers.
 
 Phase 7C.1 Code and equations — In a Text Note use Insert → Code Snippet or Equation. A new title paragraph owns the content. Edit the source in its card, copy it or remove the content while retaining the paragraph. Reading allows inspection and copying. Use Pages & Blocks for movement or duplication. Reuse the note as a template for independent copies.

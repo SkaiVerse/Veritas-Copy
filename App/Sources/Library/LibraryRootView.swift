@@ -116,6 +116,7 @@ public struct LibraryRootView: View {
     @State private var showTagManager = false
     @Binding private var pendingTaskJump: TextBlockJump?
     @State private var showTasks = false
+    @State private var showDailyNotes = false
     @State private var showCollections = false
 
     @State private var renameTargetID: UUID?
@@ -345,6 +346,12 @@ public struct LibraryRootView: View {
         }
         .onReceive(TextTaskAlerts.shared.$tapped) { id in
             if id != nil { showTasks = true }
+        }
+        .sheet(isPresented: $showDailyNotes) {
+            DailyNoteSheet(store: store, summaries: manifest.summaries, subject: nil,
+                           paper: palette.isDark ? .dark : .white, narrow: manifest.settings.narrowMargins,
+                           current: nil, canCreate: true, open: openDailyNote)
+                .tint(palette.accentBlue)
         }
         .sheet(isPresented: $showTasks) {
             TextTaskList(store: store, summaries: manifest.summaries) { note, jump in
@@ -700,6 +707,7 @@ public struct LibraryRootView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     sidebarNavRow(title: "Home", icon: "house", count: nil, dest: .home)
                     sidebarNavRow(title: "Notes", icon: "doc.text", count: activeNotes.count, dest: .allNotes)
+                    sidebarButton(title: "Daily Notes", icon: "calendar") { showDailyNotes = true }
                     sidebarButton(title: "Tasks", icon: "checklist") { showTasks = true }
                     sidebarButton(title: "Collections", icon: "tablecells") { showCollections = true }
                     sidebarNavRow(title: "Templates", icon: "square.grid.2x2", count: nil, dest: .templates)
@@ -2266,6 +2274,23 @@ public struct LibraryRootView: View {
         manifest.subjects.append(welcome)
         persistManifest()
         return welcome.id
+    }
+
+    private func openDailyNote(_ selected: VeritasDocument, creating: Bool) throws {
+        guard DailyNoteIndex(manifest.summaries).accepts(selected, creating: creating) else {
+            throw TextBlockError.stale
+        }
+        var note = selected
+        if creating {
+            note.subjectId = resolvedTargetSubjectID()
+            try store.saveDocument(note)
+            manifest.summaries.insert(NoteCardSummary(from: note), at: 0)
+            persistManifest()
+            ocrIndexer.indexEntireDocument(note)
+        }
+        pendingSearchJump = nil
+        pendingTaskJump = nil
+        activeDocument = note
     }
 
     private func createAndOpenNote(

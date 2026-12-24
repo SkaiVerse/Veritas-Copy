@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7D over 683370e8c7dc63595d9d73da3acbaf2090360be6 | WD-01 through WD-10
+
+Pageless and Pages are editable. Reading is read-only. Add temporary per-pane Focus without changing modes or replacing TextKit. Reuse the Library, content template copy path and existing pane switch for calendar navigation. The prior build 245 passed. Preserve the TK-01 composed character guard, AC-06 smaller SwiftUI expressions, block identity, independent board ownership and stale edit checks. No editor or storage replacement. Check NV-12, UN-01 through UN-12, EL-01 through EL-12, BK-01 through BK-12, PF-04 through PF-07, PF-09, PF-13, PF-16, TB-01 through TB-21, CL-62 through CL-95, BL-01 through BL-12, TK-01 through TK-18 and AC-01 through AC-12. Existing device and supplemental Linux issues remain open. Back up the whole library first. If needed revert this phase in reverse order to 683370e8c7dc63595d9d73da3acbaf2090360be6 and keep the backup. Older writers may discard optional metadata.
+
+In a Text Note choose View → Focus Mode to hide toolbars, outline and inactive audio controls. Exit Focus restores the previous layout. Undo, redo and active audio controls stay accessible. Open Daily Notes from the Library sidebar or the Text Note View menu. Pick a date, use Today or jump between existing dates. Open a match or create a blank note or a copy of a content template. Reading only opens existing days.
+
+Focus is temporary and pane-local. Keep TextKit mounted. An optional Gregorian calendar date on a regular Text Note and its summary supports offline navigation without scanning bodies. Creation inherits the current subject or the normal Library destination. Renames preserve the date. Copies are undated, trash is excluded and restored conflicts remain selectable. Creation checks active dates again before saving. Reuse 7B templates and their existing copy and asset rules.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11.9 | PF-13, WD-01 through WD-10 | `& D:/Softwares/Python/python.exe Regression/check.py`, `git diff --cached --check` | Passed | Seven portable checks, 369 cases registered (inventory). Swift syntax parsed with tree-sitter-swift 0.7.4. Reviewed scope and local documentation links. |
+| Swift and app | WD-01 through WD-10 and dependencies | `& D:/Softwares/Python/python.exe Regression/table_tests.py -c debug`, `swift test --package-path Packages/VeritasKit -c debug` and repeat both with `-c release`, then `& D:/Softwares/Python/python.exe Regression/check.py --full` | Unverified locally | WinError 1314 on focused suite symlinks. Swift, Xcode and iPad simulator unavailable locally. Check the branch macOS job. |
+| Physical iPad | WD-01 through WD-10 | [Device procedures](../Regression/README.md) | Unverified | Verify keyboard, selection, active audio, Focus exit and undo in both panes, narrow layouts, date changes, duplicate restores, backup, cancellation, current-subject creation and template assets on iPad. |
+
+TextBlockDayTests covers dates, invalid and absent keys, conflicts, trash and navigation. DailyNoteTests covers the Focus policy, templates, loading and stale dates. Gate the 7E integration pass on the cumulative automated job.
+
 ### codex/craft-tables Phase 7C verification | AC-01 through AC-12
 
 Implementation ends at `ebe64ff7e2c8446edd60290f940b3a60d205d0f9`. This follow-up records verification only. Stop before 7D. See the [feature guide](craft-text-tables-review.md) and [device procedures](../Regression/README.md).

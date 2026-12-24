@@ -2517,6 +2517,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     /// Paragraph identities in live TextKit order. RTF remains authoritative.
     public var textBlocks: [TextBlock]? = nil
     public var isContentTemplate: Bool? = nil
+    public var dailyDate: TextNoteDay? = nil
     public var coverSpec: VeritasCoverSpec?
     public var inkZOrder: Double
     public var lastViewportX: Double?
@@ -2619,7 +2620,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         case defaultFontFamily, defaultFontSize, handwritingLanguage
         case isHighlighterBehindText, narrowMargins
         case pages, strokes, shapes, tapes, textBoxes, images, stickers, mediaEmbeds, audioTracks
-        case tables, mindMaps, pins, richBodyRTFData, richBodyPlainText, textBlocks, isContentTemplate
+        case tables, mindMaps, pins, richBodyRTFData, richBodyPlainText, textBlocks, isContentTemplate, dailyDate
         case storedCollectionReferences = "collectionReferences"
         case coverSpec, inkZOrder, lastViewportX, lastViewportY, lastViewportZoom
         case pageLayoutVersion
@@ -2657,6 +2658,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         pins = try c.decodeIfPresent([VeritasPinObject].self, forKey: .pins) ?? []
         richBodyRTFData = try c.decodeIfPresent(Data.self, forKey: .richBodyRTFData)
         richBodyPlainText = try c.decodeIfPresent(String.self, forKey: .richBodyPlainText) ?? ""
+        dailyDate = try? c.decode(TextNoteDay.self, forKey: .dailyDate)
         isContentTemplate = try c.decodeIfPresent(Bool.self, forKey: .isContentTemplate)
         if let saved = try? c.decode([TextBlock].self, forKey: .textBlocks), TextBlockIndex.valid(saved) {
             textBlocks = saved
@@ -2675,6 +2677,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
 
     /// Import as a copy or duplicate in this library. Shared targets retain their identities.
     public mutating func renewIdentityForCopy() {
+        dailyDate = nil
         id = UUID()
         storedCollectionReferences = storedCollectionReferences?.map {
             CollectionReference(collectionID: $0.collectionID, viewID: $0.viewID, placement: $0.placement)
@@ -2882,6 +2885,7 @@ public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {
     public var isFavorite: Bool
     public var isWhiteboard: Bool
     public var isTextDocument: Bool
+    public var dailyDate: TextNoteDay?
     public var pageCount: Int
     public var strokeCount: Int
     public var createdAt: Date
@@ -2897,6 +2901,7 @@ public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {
         self.isFavorite = doc.isFavorite
         self.isWhiteboard = doc.layoutMode == .whiteboard
         self.isTextDocument = doc.layoutMode == .textDocument
+        self.dailyDate = doc.layoutMode == .textDocument ? doc.dailyDate : nil
         self.pageCount = doc.pages.count
         self.strokeCount = doc.strokes.count
         self.createdAt = doc.createdAt
@@ -2907,7 +2912,7 @@ public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, subjectId, isFavorite, isWhiteboard, isTextDocument, pageCount, strokeCount, createdAt, modifiedAt, deletedAt, paperColor, coverSpec
+        case id, title, subjectId, isFavorite, isWhiteboard, isTextDocument, dailyDate, pageCount, strokeCount, createdAt, modifiedAt, deletedAt, paperColor, coverSpec
     }
 
     public init(from decoder: Decoder) throws {
@@ -2917,6 +2922,7 @@ public struct NoteCardSummary: Identifiable, Codable, Hashable, Sendable {
         subjectId = try c.decodeIfPresent(UUID.self, forKey: .subjectId)
         isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         isWhiteboard = try c.decodeIfPresent(Bool.self, forKey: .isWhiteboard) ?? false
+        dailyDate = try? c.decode(TextNoteDay.self, forKey: .dailyDate)
         isTextDocument = try c.decodeIfPresent(Bool.self, forKey: .isTextDocument) ?? false
         pageCount = try c.decodeIfPresent(Int.self, forKey: .pageCount) ?? 1
         strokeCount = try c.decodeIfPresent(Int.self, forKey: .strokeCount) ?? 0

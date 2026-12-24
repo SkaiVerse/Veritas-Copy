@@ -463,6 +463,21 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | AC-11 | Export multiple breaks, formatted code, equations and anchored tables to PDF, Markdown and RTF. | PDF starts a new sheet at each boundary. Text formats preserve explicit break markers and source. |
 | AC-12 | Mix block insertions with typing and history, save and restore, compare prior notes. | No new break for plain marker-like text. IDs, undo order and relative anchor positions survive. |
 
+## WD Writing and Daily Notes
+
+| ID | Action | Required result |
+|---|---|---|
+| WD-01 | Toggle Focus in Pages and Pageless with a selection and outline open. | Keep the rich editor, selection, layout and zoom. Restore controls on exit. No new undo step. |
+| WD-02 | Enter Reading and use Daily Notes. Return to editing. | Reading stays read-only. Focus is available in editable modes. |
+| WD-03 | Use Focus in one split pane. Type, undo and redo, play or record audio, rotate and exit. | History and chrome are pane-local. Keep active audio controls and an accessible exit. |
+| WD-04 | Create a blank day from the Library and open it again from View. | One ordinary Text Note per chosen day. No automatic creation while browsing. |
+| WD-05 | Navigate Today, previous and next existing dates across DST, time zones and leap day. | Local civil date survives renames and travel. Skip gaps without creating notes. |
+| WD-06 | Duplicate, trash, recover and restore conflicting dates. | Copies are undated. Hide trash, show all active matches and keep unrelated notes intact. |
+| WD-07 | Create a day using built-in and custom content templates. | Independent blocks, formulas, source and shared links survive. Do not schedule source alerts. |
+| WD-08 | Cancel loading or use a missing template or stale target. | Do not navigate to another date, overwrite or create an empty replacement. |
+| WD-09 | Switch dates in both panes including a day already open. | Flush edits, avoid duplicate writers, preserve each history and restore focus. |
+| WD-10 | Reopen a dated note from disk and backup and read older manifests. | Calendar identity survives. Legacy documents stay undated. Verify export and task visibility. |
+
 ## Incident history
 
 AC-06 — Job 243 on 5f3257b passed the package and focused suites. The hosted simulator build stopped before tests because Swift could not type-check the TextDocumentEditorView sheet chain at line 698. Split stage, table hosts, content sheets, export sheets and lifecycle into smaller view expressions while retaining all presentations and their existing state.

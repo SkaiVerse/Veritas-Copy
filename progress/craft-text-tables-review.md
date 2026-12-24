@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 7D Writing and Daily Notes
+
+In a Text Note choose View → Focus Mode to hide toolbars, outline and inactive audio controls. Exit Focus restores the previous layout. Undo, redo and active audio controls stay accessible. Open Daily Notes from the Library sidebar or the Text Note View menu. Pick a date, use Today or jump between existing dates. Open a match or create a blank note or a copy of a content template. Reading only opens existing days.
+
+Focus is temporary and pane-local. Keep TextKit mounted. An optional Gregorian calendar date on a regular Text Note and its summary supports offline navigation without scanning bodies. Creation inherits the current subject or the normal Library destination. Renames preserve the date. Copies are undated, trash is excluded and restored conflicts remain selectable. Creation checks active dates again before saving. Reuse 7B templates and their existing copy and asset rules.
+
 ## Phase 7C.2 Whiteboards and explicit page breaks
 
 Insert → Whiteboard embeds a new or existing Library drawing. Open the preview and use Return to Text on the native canvas to revisit the paragraph. Manage changes the reference. Insert → Page Break reserves the next sheet in Pages and shows a removable marker in continuous layouts. Each break starts a new PDF section. Markdown and RTF keep explicit markers.

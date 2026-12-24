@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 7D Writing and Daily Notes — Verify keyboard, selection, active audio, Focus exit and undo in both panes, narrow layouts, date changes, duplicate restores, backup, cancellation, current-subject creation and template assets on iPad.
+
 AC-06 — The editor sheet chain exceeded the Swift type-checking budget on 5f3257b. Job 244 passed the hosted suite and Release build on ebe64ff after splitting the view expressions. Check presentation, dismissal and pane focus on hardware. See [7C evidence](handover.md).
 
 Phase 7C.2 Whiteboards and explicit page breaks — On iPad verify preview refresh, draw and return in each pane, missing boards, mixed undo, selection, copy, keyboard deletion, break positions around images and tables, long or consecutive sections, and printed output.

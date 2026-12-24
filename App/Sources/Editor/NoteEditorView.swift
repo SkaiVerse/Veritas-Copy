@@ -782,6 +782,9 @@ public struct NoteEditorView: View {
                 commandBus: commandBus,
                 openBoard: { board, source in openEmbeddedBoard(board, source: source, role: role) },
                 publishBoard: onSaveDocument,
+                openDaily: { note, creating in
+                    try navigateDaily(note, creating: creating, from: doc.id, role: role)
+                },
                 textSummaries: allSummaries,
                 blockJump: $blockJump,
                 openBlock: { address in navigateToBlock(address, from: role) },
@@ -2230,6 +2233,26 @@ public struct NoteEditorView: View {
             normRect: nil,
             fallbackCanvasRect: ref.citingRect
         )
+    }
+
+    private func navigateDaily(_ target: VeritasDocument, creating: Bool, from sourceID: UUID,
+                               role: SplitPaneRole) throws {
+        let current = role == .primary ? document : secondaryDocument
+        guard let current, current.id == sourceID, current.layoutMode == .textDocument,
+              DailyNoteIndex(allSummaries).accepts(target, creating: creating) else { throw TextBlockError.stale }
+        if document.id == target.id || secondaryDocument?.id == target.id {
+            focusedPane = document.id == target.id ? .primary : .secondary
+            return
+        }
+        try store.saveDocument(current)
+        onSaveDocument(current)
+        if creating {
+            try store.saveDocument(target)
+            onSaveDocument(target)
+        }
+        if role == .primary { document = target } else { secondaryDocument = target }
+        focusedPane = role
+        ocrIndexer.indexEntireDocument(target)
     }
 
     private func openEmbeddedBoard(_ id: UUID, source: TextBlockAddress, role: SplitPaneRole) {
