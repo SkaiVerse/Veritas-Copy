@@ -147,6 +147,7 @@ public struct NoteEditorView: View {
         onSaveDocument: @escaping (VeritasDocument) -> Void,
         onDismissWithDocument: @escaping (VeritasDocument) -> Void,
         onOpenSettings: @escaping () -> Void,
+        initialTaskJump: TextBlockJump? = nil,
         initialSearchJump: (pageIndex: Int, normRect: RectD)? = nil
     ) {
         self._document = document
@@ -163,6 +164,7 @@ public struct NoteEditorView: View {
         self.onSaveDocument = onSaveDocument
         self.onDismissWithDocument = onDismissWithDocument
         self.onOpenSettings = onOpenSettings
+        self._blockJump = State(initialValue: initialTaskJump)
         self.initialSearchJump = initialSearchJump
     }
 

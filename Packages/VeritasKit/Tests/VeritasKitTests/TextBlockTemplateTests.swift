@@ -24,6 +24,9 @@ final class TextBlockTemplateTests: XCTestCase {
         XCTAssertThrowsError(try insert(note, source: source, caret: 1))
         XCTAssertThrowsError(try insert(note, source: source, caret: 10))
         XCTAssertThrowsError(try insert(note, source: note, caret: 0))
+        let combined = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "e\u{301}X")
+        XCTAssertThrowsError(try insert(combined, source: source, caret: 1))
+        XCTAssertEqual(try insert(combined, source: source, caret: 2).content.string, "e\u{301}\nOne\nTwo\nX")
         var deleted = source
         deleted.deletedAt = Date()
         XCTAssertThrowsError(try insert(note, source: deleted, caret: 0))

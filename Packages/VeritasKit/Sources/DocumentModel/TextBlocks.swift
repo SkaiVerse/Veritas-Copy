@@ -5,6 +5,7 @@ import Foundation
 public struct TextBlock: Identifiable, Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Hashable, Sendable { case paragraph, section, page }
     public let id: UUID
+    public var task: TextBlockTask? = nil
     public internal(set) var kind: Kind
     public internal(set) var depth: Int
 
@@ -129,6 +130,15 @@ public struct TextBlockIndex: Sendable {
         if delta != 0 {
             for i in (begin + inserted.count + 1)..<starts.count { starts[i] += delta }
             length += delta
+        }
+    }
+
+    public mutating func removeDetachedTasks(in text: String) {
+        let string = text as NSString
+        guard string.length == length else { return }
+        for i in blocks.indices where blocks[i].task != nil {
+            let prefix = NSRange(location: starts[i], length: min(2, range(i).length))
+            if TextBlockTask.completion(string.substring(with: prefix)) == nil { blocks[i].task = nil }
         }
     }
 

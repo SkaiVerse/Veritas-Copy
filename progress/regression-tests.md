@@ -433,8 +433,17 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | TK-04 | Insert formulas, images and shared Collection references around existing objects. | Fresh object, cell and placement IDs, preserved formula coordinates and shared targets. Existing anchors follow the text. |
 | TK-05 | Mix template insertion with typing and table edits, undo, redo and reopen. | One document step per insertion in the requesting pane. No stale saves or resurrected content. |
 | TK-06 | Cancel or try a deleted source, missing asset, malformed RTF, stale caret or Reading mode. | Explain failure without replacing existing content. No editing in Reading. |
+| TK-07 | Turn a paragraph into a task, add a schedule, priority, due date and reminder. | The paragraph keeps its ID, text formatting and links. Dates are independent and survive an offline reopen. |
+| TK-08 | Complete and reopen by checkbox or Details. Remove task status and undo. | The glyph, strike, active list and metadata agree. Undo restores one coherent change. |
+| TK-09 | Move, duplicate and group tasks. Remove a marker while typing or paste a checklist. | Dates follow the original. Copies have independent IDs without stale alerts. Removed markers drop scheduling. |
+| TK-10 | Open Tasks with old, new, template, trashed, missing and duplicate-title notes. | Active checklist rows appear once. Exclude templates and trash. Report unavailable notes without discarding valid results. |
+| TK-11 | Search and filter by completion, schedule, reminder, today and overdue. Change sort and cross midnight. | Calendar boundaries and completed states match the filter and the original note. |
+| TK-12 | Open identical task names across notes and nested pages. Edit, undo and redo in the source. | Resolve by note and block ID. Reject stale legacy rows and keep Reading read-only. |
 
 ## Incident history
+
+TK-01 — On 72e8a0f, CircleCI job 239, TextBlockTemplateTests.swift line 24 accepted UTF-16 offset 1 inside an emoji. Converting an empty NSRange to a Swift Range was insufficient on macOS. Check the composed character sequence boundary before inserting, retain the surrogate assertion and also test a combining mark. Verify with an iPad keyboard and pasted mixed-script content.
+
 
 PF-17 simulator follow-up on 0234e43. At 15% zoom compare exact document displacement and screen placement separately using an independent UIKit scroll offset. The old expectation ignored display rounding. Keep the 0.01 pt checks and the physical drawer test.
 

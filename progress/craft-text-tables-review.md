@@ -1,5 +1,11 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 7B.2 Offline Tasks
+
+Place the caret in a paragraph and choose Insert → Create or Edit Task. Add a priority, schedule, deadline and reminder independently. Toggle the existing checkbox or use Completed. Convert to Text removes the marker and task details. In Library → Tasks, search across active Text Notes, choose a status or date filter and sort. Tap the row to edit in the source or its arrow to jump. Reading allows navigation only.
+
+The rich checklist glyph owns completion. TextBlock stores optional dates and priority. Document undo restores formatting, details and anchors together. The task list projects saved notes off the main thread, with no separate persistent copy. Legacy checklist results require unchanged content before assigning IDs. A copied block retains its visible checklist and starts without scheduling details. Template sources and trash are excluded. Today includes schedules, deadlines or reminders on the local day. Overdue means an open task past its deadline.
+
 ## Phase 7B.1 Content Templates
 
 Use Insert → Content Templates in a Text Note. Insert Lab Report, Revision Schedule or Expense Tracker. Choose Use This Note as a Template to make an editable source available in other Text Notes. Unmark it to stop future reuse. Insertions use the start of the selection and preserve selected text. In the middle of a paragraph the rest continues after the inserted blocks.

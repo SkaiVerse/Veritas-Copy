@@ -12,7 +12,8 @@ public struct TextBlockTemplate {
                 separator: NSAttributedString, linkKey: NSAttributedString.Key) throws {
         guard source.layoutMode == .textDocument, destination.layoutMode == .textDocument,
               source.deletedAt == nil, source.id != destination.id, separator.string == "\n",
-              caret >= 0, caret <= rich.length, Range(NSRange(location: caret, length: 0), in: rich.string) != nil,
+              caret >= 0, caret <= rich.length,
+              caret == rich.length || (rich.string as NSString).rangeOfComposedCharacterSequence(at: caret).location == caret,
               TextBlockIndex.offsets(rich.string) == index.starts, rich.length == index.length,
               destination.textBlocks == nil || destination.textBlocks == index.blocks else { throw TextBlockError.stale }
         let template = TextBlockIndex(body.string, saved: source.textBlocks)

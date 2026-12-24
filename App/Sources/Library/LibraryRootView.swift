@@ -114,6 +114,8 @@ public struct LibraryRootView: View {
     @State private var colorPickerSubjectID: UUID?
     @State private var collapsedSubjectIDs: Set<UUID> = []
     @State private var showTagManager = false
+    @Binding private var pendingTaskJump: TextBlockJump?
+    @State private var showTasks = false
     @State private var showCollections = false
 
     @State private var renameTargetID: UUID?
@@ -150,6 +152,7 @@ public struct LibraryRootView: View {
         audioManager: AudioSyncManager,
         backupManager: FilesFolderBackupManager,
         activeDocument: Binding<VeritasDocument?>,
+        pendingTaskJump: Binding<TextBlockJump?> = .constant(nil),
         pendingSearchJump: Binding<(pageIndex: Int, normRect: RectD)?>,
         globalSearchQuery: Binding<String>,
         globalSearchHits: Binding<[HandwritingSearchHit]>,
@@ -165,6 +168,7 @@ public struct LibraryRootView: View {
         self.audioManager = audioManager
         self.backupManager = backupManager
         self._activeDocument = activeDocument
+        self._pendingTaskJump = pendingTaskJump
         self._pendingSearchJump = pendingSearchJump
         self._globalSearchQuery = globalSearchQuery
         self._globalSearchHits = globalSearchHits
@@ -338,6 +342,15 @@ public struct LibraryRootView: View {
                 }
             )
             .frame(minWidth: 700, minHeight: 520)
+        }
+        .sheet(isPresented: $showTasks) {
+            TextTaskList(store: store, summaries: manifest.summaries) { note, jump in
+                showTasks = false
+                pendingSearchJump = nil
+                pendingTaskJump = jump
+                activeDocument = note
+            }
+            .tint(palette.accentBlue)
         }
         .sheet(isPresented: $showCollections) {
             CollectionLibraryView(store: store.collections, palette: palette) {
@@ -684,6 +697,7 @@ public struct LibraryRootView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     sidebarNavRow(title: "Home", icon: "house", count: nil, dest: .home)
                     sidebarNavRow(title: "Notes", icon: "doc.text", count: activeNotes.count, dest: .allNotes)
+                    sidebarButton(title: "Tasks", icon: "checklist") { showTasks = true }
                     sidebarButton(title: "Collections", icon: "tablecells") { showCollections = true }
                     sidebarNavRow(title: "Templates", icon: "square.grid.2x2", count: nil, dest: .templates)
 

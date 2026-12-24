@@ -1,0 +1,123 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+
+struct TextTaskDraft {
+    let existing: Bool
+    let title: String
+    var newTitle = ""
+    var completed: Bool
+    var details: TextBlockTask
+
+    init(_ snapshot: TextBlockSnapshot) {
+        let line = snapshot.titles[snapshot.caret]
+        let checked = TextBlockTask.completion(line)
+        existing = checked != nil
+        title = checked == nil ? line : String(line.dropFirst(2))
+        completed = checked ?? false
+        details = snapshot.index.blocks[snapshot.caret].task ?? .init()
+    }
+
+    @MainActor
+    func applying(to note: VeritasDocument, snapshot: TextBlockSnapshot, remove: Bool = false) throws -> VeritasDocument {
+        let i = snapshot.caret
+        let index = snapshot.index
+        guard snapshot.noteID == note.id, note.deletedAt == nil, note.layoutMode == .textDocument,
+              note.textBlocks == nil || note.textBlocks == index.blocks,
+              !remove || existing else { throw TextBlockError.stale }
+        var updated = note
+        var blocks = index.blocks
+        blocks[i].task = remove || details == TextBlockTask() ? nil : details
+        updated.textBlocks = blocks
+        let rich = NSMutableAttributedString(attributedString: snapshot.rich)
+        let location = index.starts[i]
+        let replaced = NSRange(location: location, length: existing ? 2 : 0)
+        let marker = remove ? "" : (completed ? "☑ " : "○ ")
+        let appended = title.isEmpty && !remove ? newTitle.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        guard appended.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.invalidSelection }
+        var attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5)]
+        if location < rich.length {
+            let source = rich.attributes(at: location, effectiveRange: nil)
+            for key in [NSAttributedString.Key.font, .foregroundColor, .paragraphStyle] { attrs[key] = source[key] }
+        }
+        let insertion = NSAttributedString(string: marker + appended, attributes: attrs)
+        rich.replaceCharacters(in: replaced, with: insertion)
+        let line = (snapshot.rich.string as NSString).substring(with: index.range(i)).trimmingCharacters(in: .newlines)
+        let count = line.utf16.count - replaced.length + appended.utf16.count
+        let text = NSRange(location: location + marker.utf16.count, length: count)
+        if !remove && completed {
+            rich.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: text)
+        } else if TextBlockTask.completion(snapshot.titles[i]) == true {
+            rich.removeAttribute(.strikethroughStyle, range: text)
+        }
+        guard TextBlockIndex(rich.string, saved: blocks).blocks == blocks else { throw TextBlockError.cannotSave }
+        if replaced.length != insertion.length {
+            func shift(_ n: Int) -> Int {
+                CollectionPlacement.shiftedTextIndex(n, replacing: replaced, withLength: insertion.length)
+            }
+            for (j, image) in note.images.enumerated() where image.isAnchored {
+                updated.images[j].anchorCharIndex = image.anchorCharIndex.map(shift)
+            }
+            for (j, table) in note.tables.enumerated() where table.isAnchored {
+                updated.tables[j].anchorCharIndex = table.anchorCharIndex.map(shift)
+            }
+            updated.updateCollectionTextOffsets(Dictionary(uniqueKeysWithValues: note.collectionReferences.map {
+                ($0.id, shift($0.position(in: note).textIndex))
+            }))
+        }
+        return try TextBlockRTF.saving(rich, into: updated)
+    }
+}
+
+struct TextTaskSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var draft: TextTaskDraft
+    let commit: (TextTaskDraft, Bool) throws -> Void
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if draft.title.isEmpty { TextField("Task", text: $draft.newTitle) }
+                    else { Text(draft.title) }
+                    Toggle("Completed", isOn: $draft.completed)
+                    Picker("Priority", selection: $draft.details.priority) {
+                        ForEach(TextBlockTask.Priority.allCases, id: \.rawValue) { p in
+                            Text(p.rawValue.capitalized).tag(p)
+                        }
+                    }
+                } footer: { Text("Edit the paragraph in your note to change its wording.") }
+                Section {
+                    dateControl("Scheduled", value: $draft.details.scheduled)
+                    dateControl("Due", value: $draft.details.due)
+                    dateControl("Remind Me", value: $draft.details.reminder)
+                } footer: { Text("Review reminder times in Library → Tasks. Completing a task keeps its dates.") }
+                if draft.existing {
+                    Button("Convert to Text", role: .destructive) { save(remove: true) }
+                }
+                if let failure { Text(failure).foregroundStyle(.red) }
+            }
+            .navigationTitle(draft.existing ? "Task Details" : "Create Task")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save(remove: false) } }
+            }
+        }
+    }
+
+    @ViewBuilder private func dateControl(_ label: String, value: Binding<Date?>) -> some View {
+        Toggle(label, isOn: Binding(get: { value.wrappedValue != nil },
+                                    set: { value.wrappedValue = $0 ? Date().addingTimeInterval(3600) : nil }))
+        if let date = value.wrappedValue {
+            DatePicker(label, selection: Binding(get: { value.wrappedValue ?? date }, set: { value.wrappedValue = $0 }))
+                .labelsHidden().accessibilityLabel(label)
+        }
+    }
+
+    private func save(remove: Bool) {
+        do { try commit(draft, remove) }
+        catch { failure = error.localizedDescription }
+    }
+}

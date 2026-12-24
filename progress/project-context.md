@@ -1,5 +1,7 @@
 # Veritas project context
 
+Phase 7B.2 Offline Tasks — Place the caret in a paragraph and choose Insert → Create or Edit Task. Add a priority, schedule, deadline and reminder independently. Toggle the existing checkbox or use Completed. Convert to Text removes the marker and task details. In Library → Tasks, search across active Text Notes, choose a status or date filter and sort. Tap the row to edit in the source or its arrow to jump. Reading allows navigation only.
+
 Phase 7B.1 Content Templates — Use Insert → Content Templates in a Text Note. Insert Lab Report, Revision Schedule or Expense Tracker. Choose Use This Note as a Template to make an editable source available in other Text Notes. Unmark it to stop future reuse. Insertions use the start of the selection and preserve selected text. In the middle of a paragraph the rest continues after the inserted blocks.
 
 Phase 7A.2 Pages and Blocks — In a Text Note open View → Pages & Blocks. Tap a paragraph to jump, a page to enter, Back to return or a chevron to fold a heading or section. Use the row menu for a single block or choose Select From Here and use the last sibling’s menu. Group as Page or Section adds a title. Move up or down, move into the preceding group, lift out, duplicate, add a child page or ungroup while keeping title text. Use Copy Block Link, then View → Paste Block Link or paste the URL into Add Link. Open Link resolves the target in the existing pane or switches the requesting pane after saving.

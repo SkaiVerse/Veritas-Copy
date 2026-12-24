@@ -1,0 +1,112 @@
+import Foundation
+
+/// Only explicit details are stored. Checklist text is still the single source
+/// for the task title and completion, including for pre-block notes.
+public struct TextBlockTask: Codable, Hashable, Sendable {
+    public enum Priority: String, Codable, CaseIterable, Sendable { case normal, low, high }
+    public var priority: Priority
+    public var scheduled: Date?
+    public var due: Date?
+    public var reminder: Date?
+
+    public init(priority: Priority = .normal, scheduled: Date? = nil, due: Date? = nil, reminder: Date? = nil) {
+        self.priority = priority
+        self.scheduled = scheduled
+        self.due = due
+        self.reminder = reminder
+    }
+
+    public static func completion(_ line: String) -> Bool? {
+        if line.hasPrefix("○ ") { return false }
+        if line.hasPrefix("☑ ") { return true }
+        return nil
+    }
+}
+
+public struct TextTaskRow: Identifiable, Sendable, Equatable {
+    public let noteID: UUID
+    public let noteTitle: String
+    public let blockID: UUID?
+    public let ordinal: Int
+    public let title: String
+    public let completed: Bool
+    public let details: TextBlockTask
+    public let modified: Date
+    public var id: String { noteID.uuidString + "/" + (blockID?.uuidString ?? String(ordinal)) }
+
+    public static func rows(in note: VeritasDocument) -> [Self] {
+        guard note.layoutMode == .textDocument, note.deletedAt == nil, note.isContentTemplate != true else { return [] }
+        let text = note.richBodyPlainText as NSString
+        let offsets = TextBlockIndex.offsets(note.richBodyPlainText)
+        let saved = note.textBlocks?.count == offsets.count ? note.textBlocks : nil
+        return offsets.indices.compactMap { i -> Self? in
+            let end = i + 1 < offsets.count ? offsets[i + 1] : text.length
+            let line = text.substring(with: NSRange(location: offsets[i], length: end - offsets[i]))
+            guard let completed = TextBlockTask.completion(line) else { return nil }
+            return Self(noteID: note.id, noteTitle: note.title, blockID: saved?[i].id, ordinal: i,
+                        title: String(line.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines),
+                        completed: completed, details: saved?[i].task ?? .init(), modified: note.modifiedAt)
+        }
+    }
+
+    /// Legacy identities are assigned only when opening an unchanged result.
+    public func resolve(in note: inout VeritasDocument) throws -> TextBlockAddress {
+        guard note.id == noteID else { throw TextBlockError.stale }
+        let current = Self.rows(in: note)
+        if let blockID {
+            guard current.contains(where: { $0.blockID == blockID }) else { throw TextBlockError.stale }
+            return TextBlockAddress(noteID: note.id, blockID: blockID)
+        }
+        guard note.textBlocks == nil, current.contains(self) else { throw TextBlockError.stale }
+        let index = TextBlockIndex(note.richBodyPlainText)
+        note.textBlocks = index.blocks
+        return TextBlockAddress(noteID: note.id, blockID: index.blocks[ordinal].id)
+    }
+
+    public enum Filter: String, CaseIterable, Sendable {
+        case open = "Open", today = "Today", overdue = "Overdue", scheduled = "Scheduled"
+        case reminders = "Reminders", completed = "Completed", all = "All"
+    }
+    public enum Order: String, CaseIterable, Sendable {
+        case due = "Due date", scheduled = "Schedule", priority = "Priority", note = "Note", reminder = "Reminder"
+    }
+
+    public static func select(_ rows: [Self], filter: Filter, order: Order, query: String = "",
+                              now: Date = Date(), calendar: Calendar = .current) -> [Self] {
+        let matching = rows.filter { row in
+            guard query.isEmpty || row.title.localizedCaseInsensitiveContains(query) ||
+                  row.noteTitle.localizedCaseInsensitiveContains(query) else { return false }
+            if filter == .all { return true }
+            if filter == .completed { return row.completed }
+            guard !row.completed else { return false }
+            switch filter {
+            case .today:
+                return [row.details.scheduled, row.details.due, row.details.reminder].compactMap { $0 }
+                    .contains { calendar.isDate($0, inSameDayAs: now) }
+            case .overdue: return row.details.due.map { $0 < now } ?? false
+            case .scheduled: return row.details.scheduled != nil
+            case .reminders: return row.details.reminder != nil
+            default: return true
+            }
+        }
+        func date(_ row: Self) -> Date {
+            switch order {
+            case .due: return row.details.due ?? .distantFuture
+            case .scheduled: return row.details.scheduled ?? .distantFuture
+            case .reminder: return row.details.reminder ?? .distantFuture
+            default: return .distantFuture
+            }
+        }
+        func rank(_ row: Self) -> Int {
+            switch row.details.priority { case .high: return 0; case .normal: return 1; case .low: return 2 }
+        }
+        return matching.sorted { lhs, rhs in
+            if order == .priority, rank(lhs) != rank(rhs) { return rank(lhs) < rank(rhs) }
+            if date(lhs) != date(rhs) { return date(lhs) < date(rhs) }
+            let comparison = lhs.noteTitle.localizedStandardCompare(rhs.noteTitle)
+            if comparison != .orderedSame { return comparison == .orderedAscending }
+            if lhs.noteID != rhs.noteID { return lhs.noteID.uuidString < rhs.noteID.uuidString }
+            return lhs.ordinal < rhs.ordinal
+        }
+    }
+}

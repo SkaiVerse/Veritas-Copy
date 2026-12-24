@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 7B.2 Offline Tasks — Check old and new checklists, merged and split paragraphs, rich links, typing, completion by tap, schedule edits, move, duplicate, both undo paths and restore. Filter at midnight, change time zone, check offline and open same-name tasks from both sides. Verify selection and focus. Check TK-01 with emoji and combining marks.
+
 Phase 7B.1 Content Templates — Use repeated copies in both panes, emoji, empty notes, page titles, dividers, formula cells, wrapped photos, legacy assets and nested links. Change the source, undo and redo, restore an archive and compare the source and copies. Check missing assets, selection and rotation. Reading must prevent changes.
 
 BL-06 — The 7A.1 model build failed. After restoring Hashable on TextBlock, the corrected model and cumulative editor job passed. [Build evidence](handover.md) covers automated verification. Physical iPad rows below remain open.

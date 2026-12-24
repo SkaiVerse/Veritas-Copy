@@ -166,6 +166,7 @@ public struct TextDocumentEditorView: View {
     public let onCloseSplit: (() -> Void)?
     public let commandBus: SplitPaneCommandBus?
     private let textSummaries: [NoteCardSummary]
+    @State private var taskTarget: TextBlockSnapshot?
     @State private var templateTarget: TextBlockSnapshot?
     @Binding private var blockJump: TextBlockJump?
     private let openBlock: ((TextBlockAddress) -> Void)?
@@ -660,6 +661,15 @@ public struct TextDocumentEditorView: View {
             textFlushBox.flush?()
             textFlushBox.endEditGroup?()
         }, replace: replaceWithCollection))
+        .sheet(item: $taskTarget) { snapshot in
+            TextTaskSheet(draft: TextTaskDraft(snapshot)) { draft, remove in
+                guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+                try checkSnapshot(snapshot)
+                let updated = try draft.applying(to: document, snapshot: snapshot, remove: remove)
+                commitStructuredEdit(updated, focus: snapshot.index.blocks[snapshot.caret].id)
+            }
+            .tint(palette.accentBlue)
+        }
         .sheet(item: $templateTarget) { target in
             TextTemplateSheet(store: store, summaries: textSummaries, currentID: target.noteID,
                               designated: document.isContentTemplate == true, toggle: {
@@ -885,10 +895,12 @@ public struct TextDocumentEditorView: View {
                 jump: blockJump,
                 didJump: { token, y in
                     guard blockJump?.id == token else { return }
+                    let edit = blockJump?.editTask == true
                     blockJump = nil
                     guard let y else { showToast("This paragraph is no longer available"); return }
                     blockScrollY = y
                     blockScrollToken = token
+                    if edit && !docViewMode.isReadOnly { presentBlocks(task: true) }
                 },
                 rtfData: $document.richBodyRTFData,
                 plainText: $document.richBodyPlainText,
@@ -1153,7 +1165,7 @@ public struct TextDocumentEditorView: View {
         .id(document.id)
     }
 
-    private func presentBlocks(template: Bool = false) {
+    private func presentBlocks(template: Bool = false, task: Bool = false) {
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         guard document.id == textDocSessionID, let snapshot = textFlushBox.snapshot?(),
@@ -1161,12 +1173,14 @@ public struct TextDocumentEditorView: View {
             showToast("Finish typing before opening Pages & Blocks")
             return
         }
-        if template { templateTarget = snapshot } else { blockBrowser = snapshot }
+        if task { taskTarget = snapshot }
+        else if template { templateTarget = snapshot }
+        else { blockBrowser = snapshot }
     }
 
     private func checkSnapshot(_ snapshot: TextBlockSnapshot) throws {
         textFlushBox.flush?()
-        guard snapshot.id == blockBrowser?.id || snapshot.id == templateTarget?.id,
+        guard snapshot.id == blockBrowser?.id || snapshot.id == templateTarget?.id || snapshot.id == taskTarget?.id,
               snapshot.noteID == document.id, document.id == textDocSessionID,
               let live = textFlushBox.snapshot?(), live.noteID == snapshot.noteID,
               templateTarget == nil || live.offset == snapshot.offset,
@@ -1221,6 +1235,7 @@ public struct TextDocumentEditorView: View {
         onSaveDocument(updated)
         ocrIndexer.syncImagesImmediately(document: updated)
         blockBrowser = nil
+        taskTarget = nil
         templateTarget = nil
         blockJump = TextBlockJump(address: .init(noteID: updated.id, blockID: focus))
     }
@@ -1461,6 +1476,7 @@ public struct TextDocumentEditorView: View {
                         Label("Add Link", systemImage: "link")
                     }
                     if !docViewMode.isReadOnly {
+                        Button("Create or Edit Task", systemImage: "checklist") { presentBlocks(task: true) }
                         Button("Content Templates", systemImage: "doc.on.doc") { presentBlocks(template: true) }
                     }
                     Button { dispatchCommand(.toggleChecklist) } label: {
@@ -4974,6 +4990,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func reconcileBlocks(_ text: String) {
             blockIndex = TextBlockIndex(text, saved: blockIndex.blocks)
+            blockIndex.removeDetachedTasks(in: text)
         }
 
         func jump(to id: UUID, in tv: UITextView) -> CGFloat? {

@@ -13,6 +13,7 @@ public struct VeritasApp: App {
     @State private var calibrationPreset: InkCalibrationPreset
     @State private var editorDocument: VeritasDocument = VeritasDocument()
     @State private var isEditingNote: Bool = false
+    @State private var pendingTaskJump: TextBlockJump?
     @State private var pendingSearchJump: (pageIndex: Int, normRect: RectD)?
     @State private var globalSearchQuery: String = ""
     @State private var globalSearchHits: [HandwritingSearchHit] = []
@@ -69,11 +70,13 @@ public struct VeritasApp: App {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 isEditingNote = false
                                 pendingSearchJump = nil
+                                pendingTaskJump = nil
                             }
                         },
                         onOpenSettings: {
                             showEditorSettingsSheet = true
                         },
+                        initialTaskJump: pendingTaskJump,
                         initialSearchJump: pendingSearchJump
                     )
                     .environmentObject(backupManager)
@@ -102,6 +105,7 @@ public struct VeritasApp: App {
                                 }
                             }
                         ),
+                        pendingTaskJump: $pendingTaskJump,
                         pendingSearchJump: $pendingSearchJump,
                         globalSearchQuery: $globalSearchQuery,
                         globalSearchHits: $globalSearchHits,

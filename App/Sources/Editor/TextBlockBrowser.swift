@@ -5,6 +5,7 @@ import DocumentModel
 public struct TextBlockJump: Identifiable {
     public let id = UUID()
     let address: TextBlockAddress
+    var editTask = false
 }
 
 /// One immutable presentation of the live TextKit content, scoped to the owning note.
