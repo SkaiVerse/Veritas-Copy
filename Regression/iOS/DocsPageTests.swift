@@ -27,6 +27,41 @@ final class DocsPageTests: XCTestCase {
     }
 
     @MainActor
+    func testCoverOnlyChangePreservesLegacySpacing() throws {
+        let note = VeritasDocument(layoutMode: .textDocument)
+        var draft = DocsPageDraft(note)
+        XCTAssertEqual(draft.style, draft.initialStyle)
+        draft.style.coverFilename = "header.jpg"
+        XCTAssertFalse(draft.typographyChanged)
+        let old = DocsPageLayout.body(nil, color: .black)
+        let updated = DocsPageLayout.body(draft.style, color: .black)
+        let before = try XCTUnwrap(old[.paragraphStyle] as? NSParagraphStyle)
+        let after = try XCTUnwrap(updated[.paragraphStyle] as? NSParagraphStyle)
+        XCTAssertEqual(before.lineSpacing, after.lineSpacing)
+        draft.style.spacing = .regular
+        XCTAssertTrue(draft.typographyChanged)
+    }
+
+    @MainActor
+    func testHighlightsFollowInkAcrossPaperChanges() {
+        let text = NSMutableAttributedString(string: "ABC!", attributes: [.foregroundColor: UIColor.white])
+        let all = NSRange(location: 0, length: text.length)
+        for (index, shade) in DocsHighlight.allCases.enumerated() {
+            text.addAttribute(.backgroundColor, value: shade.color(dark: false), range: NSRange(location: index, length: 1))
+        }
+        text.addAttribute(.backgroundColor, value: UIColor.purple, range: NSRange(location: 3, length: 1))
+        for dark in [true, false] {
+            text.addAttribute(.foregroundColor, value: dark ? UIColor.white : UIColor.black, range: all)
+            DocsPageLayout.adaptHighlights(in: text, darkPaper: dark)
+            for (index, shade) in DocsHighlight.allCases.enumerated() {
+                XCTAssertEqual(text.attribute(.backgroundColor, at: index, effectiveRange: nil) as? UIColor,
+                               shade.color(dark: dark))
+            }
+            XCTAssertEqual(text.attribute(.backgroundColor, at: 3, effectiveRange: nil) as? UIColor, UIColor.purple)
+        }
+    }
+
+    @MainActor
     func testPageGeometryAndCrop() {
         XCTAssertEqual(DocsPageLayout.columnWidth(pane: 320, wide: false), 288)
         XCTAssertEqual(DocsPageLayout.columnWidth(pane: 1200, wide: false), 760)

@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8B styling verification over 097bd73e6c12de043c0e2583562e6cf5136cc1a8 | DS-04, DS-05, DS-07, DS-08
+
+Static review found that the first cover or width change could replace legacy zero line spacing with regular spacing. Built-in highlight fills stayed fixed when default foreground changed on a paper switch. Preserve original typography in a new draft and match swatches to foreground in the editor and PDF. Preserve other fills, attributed runs, new style defaults, undo and backup. Check all DS-01 through DS-08, WD, IT, KA and PF-13. No prior correction attempted. Retain the backup and revert the styling correction separately if needed. Stop before 8C.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| [Job 254](https://app.circleci.com/workflow/1c86d5d6-9fd1-4f96-811b-86ba98194fad/job/e1644b09-ad48-4682-a62e-1a2e793c7481), Xcode 26.6 build 17F113 on macOS, 097bd73 | DS-01 through DS-08 automated coverage, PF-13, IT-01, KA-01 | `python3 Regression/check.py --ci`, `swift test --package-path Packages/VeritasKit` in Debug and with `-c release -Xswiftc -enable-testing`, `python3 Regression/table_tests.py -c debug` and `-c release -Xswiftc -enable-testing`, `xcodegen generate`, `python3 Regression/simulator.py` | Passed | 231 package and 131 overlapping focused tests per configuration. 89 hosted tests passed, including five DocsPageTests and the storage suite. The [Release build, unsigned IPA packaging and artifact upload](../.circleci/config.yml) succeeded. |
+| Windows Python 3.11.9, styling correction | DS-04, DS-05, DS-07, DS-08, PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, tree-sitter-swift and Markdown target validation | Passed | Seven checks. Four Swift files parsed. 404 registered cases. Verify the two additional hosted tests on macOS. |
+| Physical iPad | DS-01 through DS-08 | [Device procedures](../Regression/README.md#phase-8b-docs-shell-and-page-style) | Unverified | No device available. Check custom fill contrast, including RTF colors matching a swatch, plus the existing device gaps below. |
+
 ### codex/craft-tables Phase 8B over 4ae86d564bc9973acfb3b0aa0f05f17afce1e7b2 | DS-01 through DS-08
 
 Implementation. Seven portable checks passed on clean Windows baseline with 396 cases. Apply the [8A parity plan](docs-8a.md#implementation-boundary-and-verification-plan) for the shell and page style only. Preserve the existing TextKit mount, rich text, saved layouts, global zoom, view modes, recording, pane-local commands, selected objects, shared tables and document history. Retain original controls through a presentation switch. Protect composition, first-keystroke history, stale callbacks and abandoned redo. The previous 7E keyboard compilation failure was corrected. No previous 8B fix. Cover restore, legacy decoding, exports and compact UI are risks. Check KA-01–07, WD-01–10, BL-01–12, ST-01–07, IT-01–06, UN, BK, TB, CL, EL, FL, AR, NV and PF including PF-13. Roll back chrome via the toolbar switch, or retain a full backup before reverting this milestone. Stop before 8C.

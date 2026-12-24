@@ -1764,6 +1764,7 @@ public enum PDFAndExportManager {
             }
         }
 
+        DocsPageLayout.adaptHighlights(in: mutableBody, darkPaper: darkPaper)
         let sections = TextContentRenderer.pdfSections(mutableBody, document: document, dark: darkPaper, width: contentWidth)
         let rule = NSAttributedString(string: "\n────────────────────────\n", attributes: [
             .font: UIFont.systemFont(ofSize: 12), .foregroundColor: secondaryColor

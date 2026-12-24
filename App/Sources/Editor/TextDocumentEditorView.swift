@@ -2007,7 +2007,7 @@ public struct TextDocumentEditorView: View {
         guard draft.accepts(document, reading: docViewMode.isReadOnly), textDocSessionID == draft.id else {
             throw TextBlockError.stale
         }
-        guard draft.paper != document.paperColor || draft.style != (draft.original ?? TextPageStyle()) || photo != nil else { return }
+        guard draft.paper != document.paperColor || draft.style != draft.initialStyle || photo != nil else { return }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         var updated = document
@@ -7089,6 +7089,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     attr.addAttribute(.foregroundColor, value: targetDefault, range: range)
                 }
             }
+            DocsPageLayout.adaptHighlights(in: attr, darkPaper: isDark)
         }
 
         // MARK: - Find & Replace (temporary, non-persistent highlights)

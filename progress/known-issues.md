@@ -1,6 +1,6 @@
 # Veritas known issues
 
-DS-01 through DS-08 — Verify the new Docs header, context bar, Aa presentation and nested font/color pickers on iPad. Check compact split panes, floating keyboard avoidance, marked text, VoiceOver, custom text contrast across paper changes, long notes, cover cropping, interrupted provider restore and history after cleanup. The 8A visuals were proposals. No live Craft or physical Veritas visual comparison yet.
+DS-01 through DS-08 — Verify the new Docs header, context bar, Aa presentation and nested font/color pickers on iPad. Check compact split panes, floating keyboard avoidance, marked text, VoiceOver, custom text contrast across paper changes, long notes, cover cropping, interrupted provider restore and history after cleanup. The 8A visuals were proposals. No live Craft or physical Veritas visual comparison yet. RTF has no swatch identity. An imported opaque fill within one RGB byte per channel of a built-in highlight can follow the ink when switching paper or exporting PDF. Check custom colors on device.
 
 Phase 8A evidence gap — The [Docs review](docs-8a.md) combines published Craft guidance and package metadata. Native Craft visuals, actual iPad gestures, keyboard avoidance, VoiceOver, pane behavior and rendering remain unverified. Mockups do not close any device cases.
 

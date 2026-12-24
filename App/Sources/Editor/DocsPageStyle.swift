@@ -3,7 +3,7 @@ import UIKit
 import PhotosUI
 import DocumentModel
 
-public enum DocsHighlight {
+public enum DocsHighlight: CaseIterable {
     case yellow, mint, blue
 
     func color(dark: Bool) -> UIColor {
@@ -27,6 +27,35 @@ enum DocsPageLayout {
         if attributes[.link] == nil {
             attributes.removeValue(forKey: .underlineStyle)
             attributes[.foregroundColor] = defaults[.foregroundColor]
+        }
+    }
+
+    /// RTF stores RGB components as bytes. Limit remapping to the three Docs swatches.
+    static func adaptHighlights(in text: NSMutableAttributedString, darkPaper: Bool) {
+        func rgb(_ value: Any?) -> (CGFloat, CGFloat, CGFloat)? {
+            guard let color = value as? UIColor else { return nil }
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            guard color.getRed(&r, green: &g, blue: &b, alpha: &a), a == 1 else { return nil }
+            return (r, g, b)
+        }
+        let range = NSRange(location: 0, length: text.length)
+        text.enumerateAttributes(in: range) { attributes, run, _ in
+            guard let fill = rgb(attributes[.backgroundColor]), attributes[.attachment] == nil else { return }
+            let dark: Bool
+            if let ink = rgb(attributes[.foregroundColor]) {
+                dark = 0.299 * ink.0 + 0.587 * ink.1 + 0.114 * ink.2 > 0.6
+            } else {
+                dark = darkPaper
+            }
+            for shade in DocsHighlight.allCases {
+                guard let opposite = rgb(shade.color(dark: !dark)) else { continue }
+                let tolerance: CGFloat = 1.0 / 255.0
+                if abs(fill.0 - opposite.0) <= tolerance, abs(fill.1 - opposite.1) <= tolerance,
+                   abs(fill.2 - opposite.2) <= tolerance {
+                    text.addAttribute(.backgroundColor, value: shade.color(dark: dark), range: run)
+                    break
+                }
+            }
         }
     }
 
@@ -109,12 +138,20 @@ struct DocsPageDraft: Identifiable {
         original = document.textPageStyle
         originalPaper = document.paperColor
         paper = originalPaper
-        style = original ?? TextPageStyle()
+        initialStyle = document.textPageStyle ?? Self.legacy
+        style = initialStyle
+    }
+
+    let initialStyle: TextPageStyle
+
+    private static var legacy: TextPageStyle {
+        var value = TextPageStyle()
+        value.spacing = .tight // Legacy body paragraphs have zero extra leading.
+        return value
     }
 
     var typographyChanged: Bool {
-        let base = original ?? TextPageStyle()
-        return base.face != style.face || base.spacing != style.spacing
+        initialStyle.face != style.face || initialStyle.spacing != style.spacing
     }
 
     func accepts(_ document: VeritasDocument, reading: Bool) -> Bool {
