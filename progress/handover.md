@@ -2,6 +2,27 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 7B verification | TK-01 through TK-18
+
+Phase 7B is implemented through `c064bba228791baa930d8a76d7263d0f5c7f4d71`. This follow-up records evidence only. Stop before Phase 7C. Use the [workflow guide](craft-text-tables-review.md) and [device checklist](../Regression/README.md). The 6E.2 checkpoint remains independent.
+
+Every code commit below was immediately published using `git push origin HEAD:refs/heads/codex/craft-tables`. For each push, `git rev-parse HEAD` matched the full SHA from `git ls-remote origin refs/heads/codex/craft-tables`.
+
+| Commit | Scope | CircleCI result |
+|---|---|---|
+| `72e8a0f7be2610314ad2c75f77c8928d27ede8ff` | TK-01 through TK-06 templates | [239 failed](https://app.circleci.com/workflow/4151b4aa-1a7f-4847-a461-1ba2f830625e/job/952a48fe-2037-4a0c-8464-d371c9ff1614) on the new TK-01 emoji assertion. |
+| `b0ed5d0f09d51fe5a71f615890f0272e6749c6a8` | TK-01 composed-character fix and TK-07 through TK-12 tasks | [240 passed](https://app.circleci.com/workflow/0208eb03-b126-4145-83e8-0493eee22fa6/job/4db65a84-3265-4821-9cd1-e0700d1c4703) with the original failing assertion and combining-mark coverage. |
+| `c064bba228791baa930d8a76d7263d0f5c7f4d71` | TK-13 through TK-18 alerts and cumulative verification | [241 passed](https://app.circleci.com/workflow/aab9e505-afa7-46eb-bfbb-c17a052591e5/job/c4a5387f-bde6-4831-81ce-4d829e991290) through unsigned IPA packaging. |
+
+| Build and scope | IDs | Commands or procedure | Status | Evidence and follow-up |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | PF-13, TK-01 through TK-18 | `& D:/Softwares/Python/python.exe Regression/check.py`, repeat with `--ci`, `git diff --cached --check`, `git diff --check 900dc19 HEAD` and local Markdown path validation | Passed | Seven portable tests and 347 registered cases. Local Swift, symlink and Apple limitations are recorded below. |
+| CircleCI 241, macOS Xcode 26.6.0 | TK-01 through TK-18 and automated dependencies | `swift test --package-path Packages/VeritasKit` and `python3 Regression/table_tests.py -c debug`, repeat in Release with `-c release -Xswiftc -enable-testing` | Passed | Logs report 216 package tests and 118 focused tests per configuration, zero failures. The focused suite overlaps package coverage. |
+| Same job | Hosted tests and packaging | `xcodegen generate`, `python3 Regression/simulator.py`, [Release build and packaging commands](../.circleci/config.yml) | Passed | 64 simulator tests, zero failures. Notification tests construct requests without a permission prompt or live delivery. |
+| Physical iPad and LiveContainer | TK-01 through TK-18 and dependencies below | Use a disposable library in both orientations and pane roles. Test rich insertions, selection, history, backups, accessibility, authorization, alert delivery and taps. | Unverified | Owner plans whole-app testing later. No release or physical sign-off. |
+
+Keep a full library backup. Disable task alerts to clear the queue and revert 7B commits in reverse order to `900dc195cc4411855fcb4243927a95d1d8f16b06` if rollback is necessary. Older builds can drop task details and template designations on save.
+
 ### codex/craft-tables Phase 7B.3 over b0ed5d0f09d51fe5a71f615890f0272e6749c6a8 | TK-13 through TK-18
 
 The app has no notification subsystem. Apple recommends asking for permission in context. LiveContainer documents possible guest permission failures and no remote push. Use optional local reminders only. Preserve other notification requests, current editing sessions and offline task data. Verify TK-01 through TK-12 alongside these additions. Preserve the 7A TextKit engine, live UTF-16 anchor units, note-local IDs, divider encoding, rich links, chronological undo, existing paper templates and checklists. Check BL-01 through BL-12, UN-01 through UN-12, BK-01 through BK-12, NV-12, EL-01 through EL-12, TB-01 through TB-21, CL-62 through CL-71, PF-04 through PF-07, PF-09 and PF-13. Retain the stale callback guards and prior Apple and Linux verification gaps. No replacement. Back up the library, cancel any opted-in alerts and revert 7B in reverse order to 900dc19 for rollback. Older writers can drop new metadata. Stop before 7C.

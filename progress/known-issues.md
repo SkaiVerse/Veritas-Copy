@@ -1,5 +1,7 @@
 # Veritas known issues
 
+TK-01 — Empty range conversion accepted a caret inside an emoji on macOS in job 239. The composed-character check passed jobs 240 and 241 with the original assertion and a new combining-mark case. Verify keyboard placement and paste on iPad. See [7B evidence](handover.md).
+
 Phase 7B.3 Local reminders — Use a disposable iPad library. Verify disabled and denied states, a foreground and background alert, launch by tap, returning from another open note, stale and completed reminders, undo, restore, time zone change, a queue over 48, unrelated requests and the LiveContainer setting. Inspect keyboard focus, VoiceOver, split layouts and lock-screen privacy. No physical delivery claim.
 
 Phase 7B.2 Offline Tasks — Check old and new checklists, merged and split paragraphs, rich links, typing, completion by tap, schedule edits, move, duplicate, both undo paths and restore. Filter at midnight, change time zone, check offline and open same-name tasks from both sides. Verify selection and focus. Check TK-01 with emoji and combining marks.
