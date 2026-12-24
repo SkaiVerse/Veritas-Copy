@@ -370,6 +370,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     public struct LibraryStorageBreakdown: Sendable {
         public let noteCount: Int
         public let notesBytes: Int64
+        public let collectionCount: Int
+        public let collectionBytes: Int64
         public let sharedAssetCount: Int
         public let sharedAssetsBytes: Int64
         public let legacyFolderCount: Int
@@ -379,12 +381,14 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         public let subjectsMirrorsBytes: Int64
 
         public var totalLocalBytes: Int64 {
-            notesBytes + sharedAssetsBytes + legacyPerNoteBytes
+            notesBytes + collectionBytes + sharedAssetsBytes + legacyPerNoteBytes
         }
 
         public init(
             noteCount: Int = 0,
             notesBytes: Int64 = 0,
+            collectionCount: Int = 0,
+            collectionBytes: Int64 = 0,
             sharedAssetCount: Int = 0,
             sharedAssetsBytes: Int64 = 0,
             legacyFolderCount: Int = 0,
@@ -395,6 +399,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         ) {
             self.noteCount = noteCount
             self.notesBytes = notesBytes
+            self.collectionCount = collectionCount
+            self.collectionBytes = collectionBytes
             self.sharedAssetCount = sharedAssetCount
             self.sharedAssetsBytes = sharedAssetsBytes
             self.legacyFolderCount = legacyFolderCount
@@ -712,6 +718,11 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             notesBytes += fileSize(file)
         }
 
+        let collectionFiles = (try? fm.contentsOfDirectory(
+            at: rootDirectory.appendingPathComponent("Collections"), includingPropertiesForKeys: [.fileSizeKey],
+            options: .skipsHiddenFiles
+        ))?.filter { $0.lastPathComponent.hasSuffix(".collection.json") } ?? []
+
         let assetEntries = (try? fm.contentsOfDirectory(at: assetsDirectory, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey])) ?? []
         var sharedCount = 0
         var sharedBytes: Int64 = 0
@@ -756,6 +767,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return LibraryStorageBreakdown(
             noteCount: noteCount,
             notesBytes: notesBytes,
+            collectionCount: collectionFiles.count,
+            collectionBytes: collectionFiles.reduce(0) { $0 + fileSize($1) },
             sharedAssetCount: sharedCount,
             sharedAssetsBytes: sharedBytes,
             legacyFolderCount: legacyFolderCount,

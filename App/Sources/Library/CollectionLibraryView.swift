@@ -1,0 +1,302 @@
+import SwiftUI
+import DocumentModel
+
+/// Opened from the library on demand. No records are loaded by the normal note grid.
+struct CollectionLibraryView: View {
+    let store: CollectionStore
+    let palette: VeritasThemePalette
+    let didSave: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var entries = [CollectionListing]()
+    @State private var path = [UUID]()
+    @State private var busy = false
+    @State private var creating = false
+    @State private var name = ""
+    @State private var trash: Target?
+    @State private var failure: String?
+
+    private struct Target {
+        let id: UUID
+        let name: String
+        let revision: UUID
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                Section {
+                    Button {
+                        name = ""
+                        creating = true
+                    } label: {
+                        Label("New Collection", systemImage: "plus.circle.fill")
+                    }
+                } footer: {
+                    Text("Collections belong to this library. Full backups include active and trashed Collections.")
+                }
+                Section("Collections") { rows(trashed: false) }
+                if entries.contains(where: { entry in
+                    if case .collection(_, _, _, _, .some, _) = entry { return true }
+                    return false
+                }) {
+                    Section("Trash") { rows(trashed: true) }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(palette.libraryBackground)
+            .navigationTitle("Collections")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+            }
+            .overlay { if busy { ProgressView() } }
+            .disabled(busy)
+            .navigationDestination(for: UUID.self) { id in
+                CollectionEditor(id: id, store: store, palette: palette, didSave: didSave)
+            }
+            .task { await refresh() }
+            .alert("New Collection", isPresented: $creating) {
+                TextField("Name", text: $name)
+                Button("Cancel", role: .cancel) {}
+                Button("Create") {
+                    let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    run {
+                        let item = try await store.create(VeritasCollection(
+                            name: title, fields: [CollectionField(name: "Title", kind: .text)]
+                        ))
+                        return item.id
+                    }
+                }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .alert("Move to Trash?", isPresented: Binding(get: { trash != nil }, set: { if !$0 { trash = nil } }),
+                   presenting: trash) { target in
+                Button("Move to Trash", role: .destructive) {
+                    run {
+                        _ = try await store.trash(id: target.id, revision: target.revision)
+                        return nil
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { target in
+                Text("“\(target.name)” will be unavailable until you restore it. Its records will be kept.")
+            }
+            .collectionError($failure)
+        }
+        .tint(palette.accentBlue)
+        .preferredColorScheme(palette.isDark ? .dark : .light)
+        .interactiveDismissDisabled(busy)
+    }
+
+    @ViewBuilder
+    private func rows(trashed: Bool) -> some View {
+        ForEach(entries.indices, id: \.self) { index in
+            switch entries[index] {
+            case .unavailable(let filename, _):
+                if !trashed {
+                    Label("Unavailable • \(filename)", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(palette.secondaryText)
+                }
+            case .collection(let id, let title, let revision, _, let deleted, let count):
+                if (deleted != nil) == trashed {
+                    HStack {
+                        if trashed {
+                            Text(title)
+                            Spacer()
+                            Button("Restore") {
+                                run {
+                                    _ = try await store.restore(id: id, revision: revision)
+                                    return nil
+                                }
+                            }.buttonStyle(.borderless)
+                        } else {
+                            Button { path.append(id) } label: {
+                                HStack {
+                                    Image(systemName: "tablecells").foregroundStyle(palette.accentBlue)
+                                    Text(title).foregroundStyle(palette.primaryText)
+                                    Spacer()
+                                    Text("\(count) records").font(.caption).foregroundStyle(palette.secondaryText)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            Menu {
+                                Button("Duplicate", systemImage: "plus.square.on.square") {
+                                    run {
+                                        let copy = try await store.duplicate(id: id, revision: revision, named: title + " Copy")
+                                        return copy.id
+                                    }
+                                }
+                                Button(role: .destructive) {
+                                    trash = Target(id: id, name: title, revision: revision)
+                                } label: {
+                                    Label("Move to Trash", systemImage: "trash")
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                            }.accessibilityLabel("Actions for \(title)")
+                        }
+                    }.listRowBackground(palette.cardBackground)
+                }
+            }
+        }
+    }
+
+    @MainActor private func refresh() async {
+        do { entries = try await store.list() }
+        catch { failure = collectionErrorMessage(error) }
+    }
+
+    private func run(_ operation: @escaping @MainActor () async throws -> UUID?) {
+        guard !busy else { return }
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                let destination = try await operation()
+                didSave()
+                await refresh()
+                if let destination { path.append(destination) }
+            } catch {
+                failure = collectionErrorMessage(error)
+                await refresh()
+            }
+        }
+    }
+}
+
+private struct CollectionEditor: View {
+    let id: UUID
+    let store: CollectionStore
+    let palette: VeritasThemePalette
+    let didSave: () -> Void
+
+    @State private var session: CollectionEditingSession?
+    @State private var loading = false
+    @State private var saving = false
+    @State private var failure: String?
+    @State private var editor: CollectionDraft?
+
+    var body: some View {
+        Group {
+            if let current = session {
+                CollectionTableView(item: current.item, palette: palette,
+                                    editField: { editor = .field($0, isNew: false) },
+                                    editRecord: { editor = .record($0, isNew: false) })
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        ViewThatFits(in: .horizontal) {
+                            actions(current)
+                            actions(current).labelStyle(.iconOnly)
+                        }
+                        .background(palette.cardBackground)
+                    }
+                    .navigationTitle(current.item.name)
+                    .toolbar {
+                        ToolbarItem(placement: .primaryAction) {
+                            Menu {
+                                Button("Rename", systemImage: "pencil") { editor = .rename }
+                                Button("Add Field", systemImage: "plus") { addField() }
+                                Button("Reload", systemImage: "arrow.clockwise") { Task { await load() } }
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                            }.accessibilityLabel("Collection actions")
+                        }
+                    }
+                    .sheet(item: $editor) { draft in
+                        CollectionDraftView(draft: draft, item: current.item) { edit in
+                            guard session?.item.revision == current.item.revision else {
+                                throw CollectionStoreError.staleRevision(id)
+                            }
+                            try await commit(edit)
+                        }
+                    }
+            } else if loading {
+                ProgressView()
+            } else {
+                ContentUnavailableView("Collection unavailable", systemImage: "tablecells")
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .background(palette.libraryBackground)
+        .disabled(loading || saving)
+        .interactiveDismissDisabled(saving)
+        .task(id: id) { await load() }
+        .collectionError($failure)
+    }
+
+    private func addField() {
+        editor = .field(CollectionField(name: "", kind: .text), isNew: true)
+    }
+
+    private func actions(_ current: CollectionEditingSession) -> some View {
+        HStack(spacing: 12) {
+            Button { history(.undo) } label: { Label("Undo", systemImage: "arrow.uturn.backward").frame(minWidth: 44, minHeight: 44) }
+                .labelStyle(.iconOnly).keyboardShortcut("z").disabled(!current.canUndo)
+            Button { history(.redo) } label: { Label("Redo", systemImage: "arrow.uturn.forward").frame(minWidth: 44, minHeight: 44) }
+                .labelStyle(.iconOnly).keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!current.canRedo)
+            Spacer()
+            Button { addField() } label: { Label("Field", systemImage: "plus.rectangle") }
+                .accessibilityLabel("Add field")
+            Button { editor = .record(CollectionRecord(), isNew: true) } label: {
+                Label("Record", systemImage: "plus")
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityLabel("Add record")
+            .keyboardShortcut("n")
+            .disabled(current.item.fields.isEmpty)
+        }
+        .padding(.horizontal).padding(.vertical, 10)
+    }
+
+    @MainActor private func load() async {
+        guard !loading, !saving else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let item = try await store.load(id: id)
+            guard item.deletedAt == nil else { throw CollectionStoreError.invalidTrashTransition(id) }
+            if session?.item.revision == item.revision { return }
+            session = CollectionEditingSession(item, limit: veritasUndoHistoryLimit, budget: veritasUndoMemoryBudgetBytes)
+        } catch {
+            session = nil
+            failure = collectionErrorMessage(error)
+        }
+    }
+
+    private func history(_ edit: CollectionEdit) {
+        Task { @MainActor in
+            do { try await commit(edit) }
+            catch { failure = collectionErrorMessage(error) }
+        }
+    }
+
+    @MainActor private func commit(_ edit: CollectionEdit) async throws {
+        guard let current = session, !saving, !loading else { throw CollectionEditError.missing }
+        saving = true
+        defer { saving = false }
+        let updated = try await current.committing(edit, to: store)
+        session = updated
+        if updated.item.revision != current.item.revision { didSave() }
+    }
+}
+
+func collectionErrorMessage(_ error: Error) -> String {
+    switch error {
+    case CollectionStoreError.staleRevision:
+        return "This Collection changed elsewhere. Your edit was not saved. Copy any draft text, then cancel and reload the Collection."
+    case CollectionStoreError.invalidTrashTransition, CollectionStoreError.missing:
+        return "This Collection is missing or in Trash. Reopen Collections to check its status."
+    case CollectionValidationError.invalidValue:
+        return "Check the field values, including dates, web addresses and choices."
+    case is CollectionValidationError, is DecodingError:
+        return "The Collection data is invalid or needs a newer version of Veritas."
+    default: return error.localizedDescription
+    }
+}
+
+extension View {
+    func collectionError(_ message: Binding<String?>) -> some View {
+        alert("Collections", isPresented: Binding(get: { message.wrappedValue != nil },
+                                                 set: { if !$0 { message.wrappedValue = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(message.wrappedValue ?? "") }
+    }
+}

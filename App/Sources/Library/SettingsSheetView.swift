@@ -280,8 +280,8 @@ public struct SettingsSheetView: View {
             return
         }
         let root = docs.appendingPathComponent(relativePath, isDirectory: true)
-        guard FileManager.default.fileExists(atPath: root.appendingPathComponent("Notes").path) else {
-            showBackupToastMessage("No Notes folder found in Veritas Documents/\(relativePath).")
+        guard FileManager.default.fileExists(atPath: root.path) else {
+            showBackupToastMessage("No backup folder found in Veritas Documents/\(relativePath).")
             return
         }
         restoreFolder(root, policy: .keepNewer)
@@ -298,7 +298,7 @@ public struct SettingsSheetView: View {
         } header: {
             Text("Restore a local backup")
         } footer: {
-            Text("Restore a copy stored in Veritas Documents (keeps newer notes and leaves your sync destination unchanged). You can also compress the folder in Files and restore the ZIP as a portable backup.")
+            Text("Restore a copy stored in Veritas Documents. Keep newer notes and Collections and leave your sync destination unchanged. You can also compress the folder in Files and restore the ZIP as a portable backup.")
         }
         .disabled(backupManager.isBusy)
     }
@@ -389,7 +389,7 @@ public struct SettingsSheetView: View {
                 }
 
                 if backupManager.destinationName != nil {
-                    Text("Check VeritasBackup/Notes inside the connected folder in Files. One-tap backups are in Veritas Documents under Backups/VeritasBackup.")
+                    Text("Check VeritasBackup inside the connected folder in Files. One-tap backups are in Veritas Documents under Backups/VeritasBackup.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button {
@@ -430,7 +430,7 @@ public struct SettingsSheetView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Auto-export readable PDFs to Subjects/ during backup")
                             .font(.subheadline)
-                        Text("Off by default. Backups store lean Notes/ + deduplicated Assets/ + manifest.json.")
+                        Text("Off by default. Backups store Notes/ + Collections/ + deduplicated Assets/ + manifest.json.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -479,13 +479,13 @@ public struct SettingsSheetView: View {
                         }
                     }
                 } label: {
-                    Label("Export Backup Folder (Notes + Assets) to Files...", systemImage: "folder.badge.gearshape")
+                    Label("Export Library Backup Folder to Files...", systemImage: "folder.badge.gearshape")
                 }
                 .disabled(backupManager.isBusy)
             } header: {
                 Text("Portable Single-File Backup")
             } footer: {
-                Text("Exports Notes/, deduplicated Assets/, and manifest.json into a standard .zip archive you can upload to Google Drive, Mega, Proton Drive, USB, or PC.")
+                Text("Exports notes, Collections including trash, deduplicated assets and the manifest into a standard .zip archive you can upload to Google Drive, Mega, Proton Drive, USB, or PC.")
             }
 
             Section {
@@ -493,6 +493,13 @@ public struct SettingsSheetView: View {
                     Text("\(breakdown.noteCount) notes • \(Self.formatBytes(breakdown.notesBytes))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
+                }
+                if breakdown.collectionCount > 0 {
+                    LabeledContent("Collections/ JSON") {
+                        Text("\(breakdown.collectionCount) files • \(Self.formatBytes(breakdown.collectionBytes))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 LabeledContent("Shared Assets/") {
                     Text("\(breakdown.sharedAssetCount) unique files • \(Self.formatBytes(breakdown.sharedAssetsBytes))")
@@ -596,28 +603,33 @@ public struct SettingsSheetView: View {
             await backupManager.refreshStorageBreakdown(store: store)
         }
         .confirmationDialog("Restore from Files", isPresented: $showRestoreFolderConflictDialog, titleVisibility: .visible) {
-            Button("Keep Newer Notes (Recommended)") {
+            Button("Keep Newer (Recommended)") {
                 pickFolder(forRestore: .keepNewer)
             }
-            Button("Overwrite Local Notes") {
+            Button("Keep Local • Add Missing Only") { pickFolder(forRestore: .keepLocal) }
+            Button("Overwrite Local Notes and Collections", role: .destructive) {
                 pickFolder(forRestore: .overwriteLocal)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Select the VeritasBackup folder containing Notes and Assets. If Open does nothing, cancel and drag the folder into Settings.")
+            Text("Select the VeritasBackup folder containing notes or Collections. If Open does nothing, cancel and drag the folder into Settings.")
         }
         .confirmationDialog("Restore from Portable Backup", isPresented: $showArchiveConflictDialog, titleVisibility: .visible) {
-            Button("Keep Newer Notes (Recommended)") {
+            Button("Keep Newer (Recommended)") {
                 pendingRestoreConflictPolicy = .keepNewer
                 showRestoreBackupFileSheet = true
             }
-            Button("Overwrite Local Notes") {
+            Button("Keep Local • Add Missing Only") {
+                pendingRestoreConflictPolicy = .keepLocal
+                showRestoreBackupFileSheet = true
+            }
+            Button("Overwrite Local Notes and Collections", role: .destructive) {
                 pendingRestoreConflictPolicy = .overwriteLocal
                 showRestoreBackupFileSheet = true
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Choose conflict behavior before selecting your .zip or .veritasbackup archive.")
+            Text("Apply this choice to notes and Collections in the .zip or .veritasbackup archive.")
         }
         .confirmationDialog("Delete Unused Assets & Subjects/ Mirrors?", isPresented: $showSubjectsCleanupConfirm, titleVisibility: .visible) {
             Button("Delete Unused Assets & Subjects/ Mirrors", role: .destructive) {

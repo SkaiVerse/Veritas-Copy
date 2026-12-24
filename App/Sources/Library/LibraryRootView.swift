@@ -112,6 +112,7 @@ public struct LibraryRootView: View {
     @State private var colorPickerSubjectID: UUID?
     @State private var collapsedSubjectIDs: Set<UUID> = []
     @State private var showTagManager = false
+    @State private var showCollections = false
 
     @State private var renameTargetID: UUID?
     @State private var renameTitleDraft = ""
@@ -335,6 +336,12 @@ public struct LibraryRootView: View {
                 }
             )
             .frame(minWidth: 700, minHeight: 520)
+        }
+        .sheet(isPresented: $showCollections) {
+            CollectionLibraryView(store: store.collections, palette: palette) {
+                backupManager.scheduleAutoSync(store: store)
+            }
+            .presentationDetents([.large])
         }
         .sheet(isPresented: $showTagManager) {
             LibraryTagManagerView(
@@ -675,6 +682,7 @@ public struct LibraryRootView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     sidebarNavRow(title: "Home", icon: "house", count: nil, dest: .home)
                     sidebarNavRow(title: "Notes", icon: "doc.text", count: activeNotes.count, dest: .allNotes)
+                    sidebarButton(title: "Collections", icon: "tablecells") { showCollections = true }
                     sidebarNavRow(title: "Templates", icon: "square.grid.2x2", count: nil, dest: .templates)
 
                     // Page Tags & Virtual Study Feeds
@@ -860,11 +868,16 @@ public struct LibraryRootView: View {
 
     private func sidebarNavRow(title: String, icon: String, count: Int?, dest: LibrarySidebarDestination) -> some View {
         let selected = (sidebarDestination == dest) && globalSearchQuery.isEmpty
-        return Button {
+        return sidebarButton(title: title, icon: icon, count: count, selected: selected) {
             globalSearchQuery = ""
             globalSearchHits = []
             sidebarDestination = dest
-        } label: {
+        }
+    }
+
+    private func sidebarButton(title: String, icon: String, count: Int? = nil,
+                               selected: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 15, weight: .medium))

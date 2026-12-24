@@ -1,0 +1,180 @@
+import Foundation
+
+public enum CollectionEdit: Sendable {
+    case rename(String)
+    case addField(CollectionField)
+    case changeField(CollectionField)
+    case deleteField(UUID)
+    case addRecord(CollectionRecord)
+    case changeRecord(CollectionRecord)
+    case deleteRecord(UUID)
+    case undo, redo
+}
+
+public enum CollectionEditError: LocalizedError {
+    case missing
+    case emptyName
+    case invalidOptions
+    case changedType
+    case optionInUse
+    case invalidNumber
+    case historyLimit
+
+    public var errorDescription: String? {
+        switch self {
+        case .missing: return "That item is no longer available. Reopen this Collection."
+        case .emptyName: return "Enter a name."
+        case .invalidOptions: return "Provide at least one choice. Give each choice a distinct, nonempty name."
+        case .changedType: return "Create a new field to use a different type."
+        case .optionInUse: return "This choice is used by a record. Clear the selection there before removing it."
+        case .invalidNumber: return "Enter a finite number without grouping separators."
+        case .historyLimit: return "This edit exceeds the undo memory limit. No changes were saved."
+        }
+    }
+}
+
+public extension CollectionValue {
+    static func numberInput(_ input: String, locale: Locale = .current) throws -> CollectionValue? {
+        let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        let normalized = raw.replacingOccurrences(of: locale.decimalSeparator ?? ".", with: ".")
+        guard normalized.range(of: #"^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"#,
+                               options: .regularExpression) != nil,
+              let value = Double(normalized), value.isFinite else { throw CollectionEditError.invalidNumber }
+        return .number(value)
+    }
+}
+
+/// A library editor owns its history. Neither a note's undo stack nor another editor
+/// can write these snapshots back. Only a successful revision-checked commit advances it.
+public struct CollectionEditingSession: Sendable {
+    public private(set) var item: VeritasCollection
+    private var past = [Data]()
+    private var future = [Data]()
+    private let limit: Int
+    private let budget: Int
+
+    public init(_ item: VeritasCollection, limit: Int = 250, budget: Int = 128 * 1024 * 1024) {
+        self.item = item
+        self.limit = max(1, limit)
+        self.budget = max(1, budget)
+    }
+
+    public var canUndo: Bool { !past.isEmpty }
+    public var canRedo: Bool { !future.isEmpty }
+
+    public func committing(_ edit: CollectionEdit, to store: CollectionStore) async throws -> Self {
+        var next = self
+        let previous = try JSONEncoder().encode(item)
+        let movingBack: Bool
+        switch edit {
+        case .undo:
+            movingBack = true
+            let snapshot = next.past.popLast()
+            try next.replay(snapshot)
+            next.future.append(previous)
+        case .redo:
+            movingBack = false
+            let snapshot = next.future.popLast()
+            try next.replay(snapshot)
+            next.past.append(previous)
+        default:
+            movingBack = false
+            try next.apply(edit)
+            if next.item != item {
+                next.future.removeAll()
+                next.past.append(previous)
+            }
+        }
+        guard previous.count <= budget, try JSONEncoder().encode(next.item).count <= budget else {
+            throw CollectionEditError.historyLimit
+        }
+        var bytes = next.past.reduce(0) { $0 + $1.count } + next.future.reduce(0) { $0 + $1.count }
+        while next.past.count + next.future.count > limit || bytes > budget {
+            // Keep the just-created inverse action. Discard the far end of either timeline.
+            if movingBack ? !next.past.isEmpty : next.future.isEmpty {
+                bytes -= next.past.removeFirst().count
+            } else {
+                bytes -= next.future.removeFirst().count
+            }
+        }
+        next.item = try await store.save(next.item)
+        return next
+    }
+
+    private mutating func replay(_ data: Data?) throws {
+        guard let data else { throw CollectionEditError.missing }
+        let snapshot = try JSONDecoder().decode(VeritasCollection.self, from: data)
+        guard snapshot.id == item.id else { throw CollectionEditError.missing }
+        item.name = snapshot.name
+        item.fields = snapshot.fields
+        item.records = snapshot.records
+        // The revision and timestamps belong to the latest committed file.
+    }
+
+    private mutating func apply(_ edit: CollectionEdit) throws {
+        switch edit {
+        case .rename(let name):
+            item.name = try Self.clean(name)
+        case .addField(let field):
+            item.fields.append(try Self.checked(field))
+        case .changeField(let draft):
+            guard let index = item.fields.firstIndex(where: { $0.id == draft.id }) else {
+                throw CollectionEditError.missing
+            }
+            let original = item.fields[index]
+            guard original.kind == draft.kind else { throw CollectionEditError.changedType }
+            let field = try Self.checked(draft)
+            let removed = Set(original.choices.map(\.id)).subtracting(field.choices.map(\.id))
+            if !removed.isEmpty {
+                for record in item.records {
+                    switch record.values[draft.id] {
+                    case .singleChoice(let id) where removed.contains(id): throw CollectionEditError.optionInUse
+                    case .multipleChoice(let ids) where !removed.isDisjoint(with: ids): throw CollectionEditError.optionInUse
+                    default: break
+                    }
+                }
+            }
+            item.fields[index] = field
+        case .deleteField(let id):
+            guard let index = item.fields.firstIndex(where: { $0.id == id }) else { throw CollectionEditError.missing }
+            item.fields.remove(at: index)
+            for row in item.records.indices { item.records[row].values.removeValue(forKey: id) }
+        case .addRecord(let record):
+            item.records.append(record)
+        case .changeRecord(let record):
+            guard let index = item.records.firstIndex(where: { $0.id == record.id }) else {
+                throw CollectionEditError.missing
+            }
+            item.records[index] = record
+        case .deleteRecord(let id):
+            guard let index = item.records.firstIndex(where: { $0.id == id }) else { throw CollectionEditError.missing }
+            item.records.remove(at: index)
+        case .undo, .redo:
+            throw CollectionEditError.missing
+        }
+    }
+
+    private static func clean(_ name: String) throws -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw CollectionEditError.emptyName }
+        return trimmed
+    }
+
+    private static func checked(_ draft: CollectionField) throws -> CollectionField {
+        var field = draft
+        field.name = try clean(field.name)
+        if field.kind == .singleChoice || field.kind == .multipleChoice {
+            var names = Set<String>()
+            guard !field.choices.isEmpty else { throw CollectionEditError.invalidOptions }
+            for i in field.choices.indices {
+                let name = field.choices[i].name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty, names.insert(name.lowercased()).inserted else {
+                    throw CollectionEditError.invalidOptions
+                }
+                field.choices[i].name = name
+            }
+        }
+        return field
+    }
+}

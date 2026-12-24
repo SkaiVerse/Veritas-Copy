@@ -2,6 +2,18 @@
 
 Feature research only · Pencil-Kit-switch · Historical review at eb358b1 · Documentation first tracked on this branch in f76014e · Source rechecked at 28e530e
 
+## Veritas Phase 6B on codex/craft-tables
+
+Open **Collections** in the Library sidebar, choose **New Collection** and enter a name. The new Table starts with a text field named Title. Use the Collection menu to rename or reload. The library row menu duplicates a Collection or moves it to Trash. Restore from the Trash section to reconnect its original identities. There is no automatic purge.
+
+- Choose **Field** to add text, number, date, checkbox, URL, single choice or multiple choice. Tap a header to rename it, manage options or confirm deletion of the field and its values. A used option can be renamed. Clear it from records before removing it. Add a new field to change types.
+- Choose **Record** or press Command-N. Tap a cell to edit the whole row. Clear a value to leave it blank. Zero, false and empty text are distinct values. Numbers accept decimal input without grouping separators. Text starting with an equals sign stays literal. Existing relations show their count and survive unrelated edits.
+- Save with Command-S or cancel with Escape. Undo and redo committed changes using the arrows, Command-Z and Shift-Command-Z while the Collection is open. If another writer wins, copy any needed input before cancelling and reloading. Reloading a different revision starts a new history.
+- Use a full library backup to transfer records. Files and ZIP store a version 3 manifest with a map from library filenames to SHA-256 payloads under `Collections/`. The legacy archive stores the original bytes by filename. Both include trash. A backup without Collections keeps the version 2 format. Sharing a single note transfers its references only.
+- Restore **Keep Newer** compares Collection modification times, including trash. Equal timestamps keep the local file. **Keep Local** only adds missing IDs. **Overwrite Local** can replace readable Collections. An invalid payload or unreadable local copy produces a failure count. Keep the original files and try recovery in a separate library. An older backup cannot remove existing Collections.
+
+These are Veritas workflows. Ordinary tables and their formulas remain independent. Phase 6B ends at a single Table presentation. Saved-view controls, filtering, sorting, grouping, Gallery, Kanban, record pages, relation selection, embedding, summaries, table conversion, Collection search and readable exports remain outside this milestone. See [CL-11 through CL-20](regression-tests.md#cl-library-collections) and the [handover](handover.md).
+
 ## Veritas Phase 6A on codex/craft-tables
 
 The [Collections research](#collections-are-a-different-feature) informed this foundation. The following storage and lifecycle rules are Veritas decisions. Phase 6A has no new UI, automatic table conversion, production backup integration or cross-note editor.

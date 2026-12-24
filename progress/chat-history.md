@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The user approved Phase 6B and required backup and restore integration before enabling Collection creation. Run all available checks, maintain the regression catalogue and project briefs, and commit locally on codex/craft-tables. The user subsequently authorized pushing the completed code to that branch, including its local Phase 6A parent. Stop before Phase 6C.
+
 The user approved Phase 6A only after reviewing the Collections architecture. Implement library-local data, persistence, lifecycle protection and optional note references with regression coverage. Commit locally on codex/craft-tables. No push, Phase 6B or Phase 7. The eventual full-app iPad run is separate from development checks.
 
 The user requested Phase 5 table stabilization, accessibility and XLSX improvements across applicable note types, with regression coverage, documentation, commit and push to codex/craft-tables. They will test the whole app after all phases. Keep device results unverified until then.

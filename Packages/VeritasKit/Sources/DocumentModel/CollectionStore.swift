@@ -135,13 +135,54 @@ public struct CollectionStore: Sendable {
     /// Stream a consistent snapshot to a staging sink, one file at a time, including trash
     /// and unknown schemas. A failed read or sink aborts the snapshot. No note filtering.
     public func forEachBackupFile(_ consume: @escaping @Sendable (String, Data) throws -> Void) async throws {
-        try await perform {
-            for file in try files() {
-                guard let data = try bytes(at: file) else {
-                    throw CollectionStoreError.unexpectedFile(file.lastPathComponent)
-                }
-                try consume(file.lastPathComponent, data)
+        try await perform { try snapshot(consume) }
+    }
+
+    // The Files provider drop callback must finish reading before its temporary URL expires.
+    // Keep provider I/O outside this queue by staging locally first.
+    func snapshotForBackup(_ consume: (String, Data) throws -> Void) throws {
+        try Self.queue.sync { try snapshot(consume) }
+    }
+
+    private func snapshot(_ consume: (String, Data) throws -> Void) throws {
+        for file in try files() {
+            guard let data = try bytes(at: file) else {
+                throw CollectionStoreError.unexpectedFile(file.lastPathComponent)
             }
+            try consume(file.lastPathComponent, data)
+        }
+    }
+
+    func decodeBackupFile(named name: String, data: Data) throws -> VeritasCollection {
+        let incoming = try JSONDecoder().decode(VeritasCollection.self, from: data)
+        guard name == filename(incoming.id) else { throw CollectionStoreError.mismatchedIdentity(incoming.id) }
+        return incoming
+    }
+
+    /// Preflight outside the queue, then re-read and compare the actual local version under
+    /// the same serialization as edits. Never replace an unreadable local file, even on overwrite.
+    func mergeBackupFile(named name: String, data: Data, policy: BackupRestoreConflictPolicy) throws -> Bool {
+        let incoming = try decodeBackupFile(named: name, data: data)
+        return try Self.queue.sync {
+            let local: VeritasCollection?
+            do {
+                local = try read(incoming.id)
+            } catch CollectionStoreError.missing {
+                local = nil
+            }
+            if let local {
+                switch policy {
+                case .keepLocal: return false
+                case .keepNewer where incoming.modifiedAt <= local.modifiedAt: return false
+                default: break
+                }
+            } else if try !hasDirectory() {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+            // Retain the backup's time for Keep Newer. A new revision invalidates every
+            // outstanding draft, even when restoring a previously seen revision.
+            _ = try persist(incoming, modifiedAt: incoming.modifiedAt)
+            return true
         }
     }
 
