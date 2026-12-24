@@ -400,6 +400,11 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-88 | Restore a mixed folder, ZIP and legacy library with linked records, notes in different layouts and a trashed target. | Both notes resolve the same view. Restoring the target reconnects its relation. Private records stay out of note payloads. |
 | CL-89 | Interrupt publication, truncate or omit one payload and retry each conflict policy. | The published snapshot remains usable. Bad blobs cannot replace local data. A subsequent overwrite invalidates open revisions. |
 | CL-90 | Restore an older archive and repeat a current restore after local edits and search. | Legacy gaps leave local Collections intact. Keep Local, Keep Newer and Overwrite preserve their respective semantics and search follows the resulting data. |
+| CL-91 | Navigate Library search, record pages, preview cards and export sheets with VoiceOver, keyboard and large text. | Controls provide descriptive labels, cancellation and non-drag alternatives. Protect drafts on search navigation. |
+| CL-92 | Use large text on narrow Split View and rotate between orientations in light and dark modes. | Gallery and board columns remain reachable, action labels fit and preview controls stay distinct. |
+| CL-93 | Search dense mixed data with a small index budget, cancel and switch queries, inspect memory and repeat after undo. | Bound retained index data and result pages. Cancelled work never supersedes the active query. |
+| CL-94 | Keep one Collection open while another editor writes, trashes, restores or removes a saved view. | Offer explicit recovery. Retain unsaved edits until the user dismisses them, then reload current data without stale writes. |
+| CL-95 | Run the complete Phase 6 sequence from conversion to scoped sharing and recovery with both note and Collection history. | Typed data, privacy, backups, editor focus and independent undo survive. Record all host and device gaps before release. |
 
 ## Incident history
 

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Phase 6F.5 — Large accessibility sizes use a single flexible Gallery column and expanding search and conversion samples. Board headers announce counts and preview controls name the placement. Keep Collection history separate from note history. No changes to document schema, ink, gesture routing or backup formats.
+
 Phase 6F.4 — Retain the existing backup formats. Verify Keep Local, Keep Newer and Overwrite against edited data, old archives without Collections, interrupted staging, hash and missing-file failures, revision invalidation, search refresh and recovery of linked identities.
 
 Phase 6F.3 — Use Export Note with Previews from Manage Collections for a PDF or, in Text Notes, Markdown or RTF. An individual placement menu includes only that placement. The full manager includes all placements. Temporary copies render bounded excerpts as canvas tables or insert them at UTF-16 offsets. Standard exports and backups keep prior privacy behavior. Missing pages block this export.

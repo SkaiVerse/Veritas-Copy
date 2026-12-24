@@ -50,6 +50,16 @@ jobs:
             } 2>&1 | tee -a "$LOG_FILE"
 
       - run:
+          name: Verify Craft tables and Collections in Debug and Release
+          command: |
+            set -eo pipefail
+            if [ "$CIRCLE_BRANCH" = "codex/craft-tables" ]; then
+              swift test --package-path Packages/VeritasKit -c release -Xswiftc -enable-testing 2>&1 | tee -a "$LOG_FILE"
+              python3 Regression/table_tests.py -c debug 2>&1 | tee -a "$LOG_FILE"
+              python3 Regression/table_tests.py -c release -Xswiftc -enable-testing 2>&1 | tee -a "$LOG_FILE"
+            fi
+
+      - run:
           name: Install XcodeGen & Generate Xcode Project
           command: |
             set -o pipefail

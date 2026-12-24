@@ -4,6 +4,23 @@ import XCTest
 
 /// Runs both in the hosted app and against the same Foundation-only presentation code on Linux.
 final class CollectionPresentationTests: XCTestCase {
+    // CL-91 and CL-94. A search hit can open outside the saved filter.
+    func testSearchRecordNavigationAndDraftProtection() throws {
+        let row = CollectionRecord(pageText: "One")
+        let other = CollectionRecord(pageText: "Two")
+        var item = VeritasCollection(name: "Search", records: [other, row])
+        let page = try XCTUnwrap(CollectionRecordPage(item: item, searchID: row.id))
+        XCTAssertFalse(page.isNew)
+        XCTAssertEqual(page.record(at: 0), row)
+        XCTAssertNil(page.record(at: 1))
+        var edit = row
+        edit.pageText = "Draft"
+        XCTAssertTrue(page.hasEdits(edit, at: 0, numberText: [:]))
+        item.records.removeLast()
+        XCTAssertNil(CollectionRecordPage(item: item, searchID: row.id))
+        XCTAssertEqual(page.record(at: 0), row)
+    }
+
     // CL-22, CL-23, CL-24
     func testSelectionAndDraftIdentity() throws {
         var item = VeritasCollection(name: "Books")

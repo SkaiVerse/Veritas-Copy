@@ -15,6 +15,7 @@ struct CollectionTableView: View {
     let editRecord: (CollectionRecord, CollectionTablePresentation) -> Void
     let newCard: (CollectionRecord) -> Void
     let moveCard: (CollectionCardSource, UUID?, Bool) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 224
     @ScaledMetric(relativeTo: .body) private var cellWidth: CGFloat = 176.0
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 54.0
@@ -126,7 +127,7 @@ struct CollectionTableView: View {
         let showActions = !options.filters.isEmpty || !options.sorts.isEmpty ||
             options.grouping != nil || options.presentation != .init()
         return VStack(alignment: .leading, spacing: 4) {
-            Text("\(result.count) of \(item.records.count) records")
+            Text("\(result.count) of \(item.records.count) records").accessibilityAddTraits(.isHeader)
                 .font(.subheadline.weight(.semibold))
             if showActions {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -189,7 +190,7 @@ struct CollectionTableView: View {
                 ForEach(result.groups) { group in
                     if let grouping { groupHeader(group, field: grouping) }
                     if view.configuration.grouping == nil || !collapsed.contains(group.id) {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cardWidth), spacing: 12, alignment: .top)],
+                        LazyVGrid(columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: min(260, cardWidth)), spacing: 12, alignment: .top)],
                                   spacing: 12) {
                             ForEach(group.rows) { row in
                                 let record = item.records[row.index]

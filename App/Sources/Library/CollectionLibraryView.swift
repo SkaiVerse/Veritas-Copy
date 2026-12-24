@@ -181,6 +181,7 @@ struct CollectionEditor: View {
     @State private var selection = CollectionTableSelection()
     @State private var savedRecord: UUID?
     @State private var exporting = false
+    @State private var changedRevision: UUID?
 
     private var preferenceKey: String { "collection.lastView." + id.uuidString }
 
@@ -212,6 +213,17 @@ struct CollectionEditor: View {
                         history(.moveCard(source, to: destination, confirmClear: confirmed), revision: source.revision)
                     }
                 )
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if let changedRevision, changedRevision != current.item.revision, !saving {
+                            HStack {
+                                Text("This Collection changed elsewhere. Reload to see the latest version.")
+                                    .font(.footnote)
+                                Button("Reload") { Task { await load() } }
+                                    .frame(minHeight: 44).keyboardShortcut("r")
+                            }
+                            .padding(.horizontal).background(palette.cardBackground)
+                        }
+                    }
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         ViewThatFits(in: .horizontal) {
                             actions(current)
@@ -231,6 +243,7 @@ struct CollectionEditor: View {
                                     }
                                 }.disabled(current.item.fields.isEmpty)
                                 Button("Export Collection…", systemImage: "square.and.arrow.up") { exporting = true }
+                                    .keyboardShortcut("e", modifiers: [.command, .shift])
                                 Button("Reload", systemImage: "arrow.clockwise") { Task { await load() } }
                             } label: {
                                 Image(systemName: "ellipsis.circle")
@@ -270,13 +283,24 @@ struct CollectionEditor: View {
             } else if loading {
                 ProgressView()
             } else {
-                ContentUnavailableView("Collection unavailable", systemImage: "tablecells")
+                ContentUnavailableView {
+                    Label("Collection unavailable", systemImage: "tablecells")
+                } description: {
+                    Text("Restore it in Library or change the placement to another saved view.")
+                } actions: {
+                    Button("Retry") { Task { await load() } }.keyboardShortcut("r")
+                }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
         .background(palette.libraryBackground)
         .disabled(loading || saving)
         .interactiveDismissDisabled(saving)
+        .onReceive(NotificationCenter.default.publisher(for: CollectionStore.didChange)) { event in
+            if event.object as? UUID == id {
+                changedRevision = event.userInfo?[CollectionStore.revisionKey] as? UUID
+            }
+        }
         .task(id: id) { await load() }
         .collectionError($failure)
     }
@@ -305,16 +329,18 @@ struct CollectionEditor: View {
     }
 
     @MainActor private func load() async {
-        guard !loading, !saving else { return }
+        guard !loading, !saving, editor == nil, page == nil, viewDraft == nil, !exporting else { return }
         loading = true
         defer { loading = false }
         do {
             let item = try await store.load(id: id)
             guard item.deletedAt == nil else { throw CollectionStoreError.invalidTrashTransition(id) }
-            if session == nil, let initialViewID, !item.views.contains(where: { $0.id == initialViewID }) {
+            if let initialViewID, !item.views.contains(where: { $0.id == initialViewID }) {
+                session = nil
                 failure = "This saved view was deleted. Choose another view from the placement menu."
                 return
             }
+            changedRevision = nil
             if session?.item.revision == item.revision { return }
             let stored = UserDefaults.standard.string(forKey: preferenceKey).flatMap(UUID.init(uuidString:))
             select(selection.selectedID ?? initialViewID ?? stored, in: item)

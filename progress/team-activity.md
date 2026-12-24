@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Phase 6F.5 — On codex/craft-tables, CL-91 through CL-95 cover Stabilization and review. Coordinate changes to CollectionSearchTests, CollectionPlacementTests and CollectionPresentationTests. See [handover](handover.md).
+
 Phase 6F.4 — On codex/craft-tables, CL-87 through CL-90 cover Backup compatibility. Coordinate changes to LibraryCollectionBackupMatrixTests, LibraryCollectionBackupTests and CollectionBackupIntegrationTests. See [handover](handover.md).
 
 Phase 6F.3 — On codex/craft-tables, CL-82 through CL-86 cover Scoped exports. Coordinate changes to CollectionExportTests, CollectionExportIntegrationTests, CollectionExportSheet and CollectionExportRenderer. See [handover](handover.md).

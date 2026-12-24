@@ -142,7 +142,10 @@ final class CollectionPlacementTests: XCTestCase {
         let published = expectation(description: "Published creation and backup restore")
         published.expectedFulfillmentCount = 2
         let token = NotificationCenter.default.addObserver(forName: CollectionStore.didChange, object: nil, queue: nil) { event in
-            if event.object as? UUID == key { published.fulfill() }
+            if event.object as? UUID == key {
+                XCTAssertNotNil(event.userInfo?[CollectionStore.revisionKey] as? UUID)
+                published.fulfill()
+            }
         }
         defer { NotificationCenter.default.removeObserver(token) }
         let item = try await store.create(.init(id: key, name: "Shared"))

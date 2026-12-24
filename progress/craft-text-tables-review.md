@@ -1,5 +1,20 @@
 # Craft 3.7.3 and Veritas text notes
 
+## Phase 6 architecture review
+
+The Library owns one file per Collection. Serialized compare-and-replace protects the writer, and each successful write invalidates affected previews. Saved views hold presentation and typed calculations. Records own plain page text and directed links. Search and export derive their results from those identities. A copied note keeps shared targets, while duplicating the Collection remaps internal identities. The shared editor remains the only writer for record edits from search and placements.
+
+- **Conversion and history.** Validate the whole grid before creating the independent Collection. Recheck the pane and table before replacing it. Failure after creation leaves a recoverable Library item. Undo of the note restores the table. Undo of the Collection affects its records independently. The history limits remain 250 steps and 128 MiB.
+- **Search and performance.** CL-93 covers a 2,000-record cold and warm search with zero, small and sufficient budgets. The estimated payload budget excludes source decoding, temporary work and displayed results. Search may decode one complete file at a time. Gallery and Table use lazy rows. Text Notes still evaluate every represented view. Large exports build the complete output in memory. Real device memory and frame timing remain open.
+- **Sharing and recovery.** A saved-view export omits page bodies, hidden fields and all-record summaries. Complete JSON carries one editable Collection. Related records require their original library or full backup. The hosted recovery fixture covers shared Text Note and Infinite Canvas placements. CL-87 through CL-90 complement BK-01 through BK-12 and earlier provider corruption tests.
+- **Regression boundary.** Run the [device procedures](../Regression/README.md) across all note types, split roles, PencilKit, export and reading. Keep the old MOBI and stationary-grid Linux compatibility results separate from native evidence. Historical prompts below describe earlier milestones. Stop before Phase 7.
+
+## Phase 6F.5 Stabilization and review
+
+Search builds and checks entries together, discards projections above budget and stops at the first match beyond the page. CollectionStore publishes the new revision. The shared editor offers Reload on external changes and Retry on a failed load. Close a draft before reloading. Use Command-R for recovery and Shift-Command-E for export.
+
+Large accessibility sizes use a single flexible Gallery column and expanding search and conversion samples. Board headers announce counts and preview controls name the placement. Keep Collection history separate from note history. No changes to document schema, ink, gesture routing or backup formats.
+
 ## Phase 6F.4 Backup compatibility
 
 LibraryCollectionBackupMatrixTests exercise converted choices, hidden and ordered fields, all three layouts, scoped summaries and page text across folder and legacy recovery. CollectionBackupIntegrationTests now restore two notes sharing a view plus a trashed relation target through Files, ZIP and legacy containers.

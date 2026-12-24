@@ -24,6 +24,7 @@ public enum CollectionListing: Sendable {
 public struct CollectionStore: Sendable {
     /// Published only after durable replacement, including restore. Listeners
     /// reload from their own library. Never hold the store queue while notifying.
+    public static let revisionKey = "collectionRevision"
     public static let didChange = Notification.Name("com.veritas.library.collectionDidChange")
     private static let queue = DispatchQueue(label: "com.veritas.library.collections", qos: .utility)
     private static let suffix = ".collection.json"
@@ -339,8 +340,11 @@ public struct CollectionStore: Sendable {
         try item.validate()
         let data = try JSONEncoder().encode(item)
         try writeAtomically(data, directory.appendingPathComponent(filename(item.id)))
-        let changedID = item.id
-        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.didChange, object: changedID) }
+        let changedID = item.id, revision = item.revision
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: Self.didChange, object: changedID,
+                                            userInfo: [Self.revisionKey: revision])
+        }
         return item
     }
 }

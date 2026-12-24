@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Phase 6F.5 — Test VoiceOver, keyboard, narrow panes, both rotations, dark mode, undo with competing writers and the full CL-01 through CL-95 sequence. Profile large views, repeated placements and exports with Instruments. Device verification remains open.
+
 Phase 6F.4 — Repeat with a disposable Files provider, interrupt sync before manifest publication, disconnect storage, restore mixed archives with every policy and confirm both pane previews refresh. Device verification remains open.
 
 Phase 6F.3 — Compare collapsed and hidden fields with complete output and re-decode JSON. Inspect PDF pagination and clipping, multiline text, permission failures, duplicate links and missing placements on iPad. Device verification remains open.

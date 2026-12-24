@@ -12,6 +12,7 @@ struct CollectionSearchSection: View {
         let limit: Int
         let generation: Int
     }
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var index: CollectionSearchIndex?
     @State private var generation = 0
     @State private var limit = 50
@@ -21,7 +22,7 @@ struct CollectionSearchSection: View {
     private var request: Request { Request(query: query, limit: limit, generation: generation) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        LazyVStack(alignment: .leading, spacing: 10) {
             Text("Collections").font(.headline).accessibilityAddTraits(.isHeader)
             if completed != request {
                 ProgressView("Searching Collections…")
@@ -36,14 +37,15 @@ struct CollectionSearchSection: View {
                             Image(systemName: hit.recordID == nil ? "tablecells" : "doc.text")
                             VStack(alignment: .leading) {
                                 if hit.recordID != nil { Text(hit.collection).font(.caption) }
-                                Text(hit.title).font(.body.bold()).lineLimit(2)
-                                Text(hit.snippet).foregroundStyle(palette.secondaryText).lineLimit(2)
+                                Text(hit.title).font(.body.bold()).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                Text(hit.snippet).foregroundStyle(palette.secondaryText).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
                         }
                         .padding(12).background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 12))
                     }.buttonStyle(.plain)
+                    .accessibilityHint(hit.recordID == nil ? "Open Collection" : "Open record page")
                 }
                 if result.hasMore { Button("Show more Collection matches") { limit += 50 } }
             } else {

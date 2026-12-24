@@ -222,6 +222,7 @@ private struct TableCollectionSheet: View {
 
 private struct TableCollectionColumnView: View {
     @Binding var column: TableCollectionConversion.Column
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let types: [CollectionField.Kind] = [.text, .number, .date, .checkbox, .url, .singleChoice, .multipleChoice]
 
     var body: some View {
@@ -241,7 +242,9 @@ private struct TableCollectionColumnView: View {
             }
             if !column.examples.isEmpty {
                 Text(column.examples.map { $0.isEmpty ? "—" : $0 }.joined(separator: "  ·  "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+                    .accessibilityLabel("Sample values")
+                    .accessibilityValue(column.examples.map { $0.isEmpty ? "Blank" : $0 }.joined(separator: ", "))
             }
         }
     }

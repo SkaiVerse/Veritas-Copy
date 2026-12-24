@@ -68,14 +68,38 @@ public actor CollectionSearchIndex {
         self.budget = max(0, budget)
     }
 
-    private func build(_ item: VeritasCollection) throws -> Projection {
-        var projection = Projection(name: item.name)
-        guard item.deletedAt == nil else { return projection }
-        let choices = Dictionary(uniqueKeysWithValues: item.fields.flatMap(\.choices).map { ($0.id, $0.name) })
+    private(set) var retainedCost = 0
+
+    private static func match(_ entry: Entry, query: String, id: UUID, name: String,
+                              limit: Int, result: inout CollectionSearchResult) {
+        guard let range = entry.text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) else { return }
+        guard result.hits.count < limit else {
+            result.hasMore = true
+            return
+        }
+        let start = entry.text.index(range.lowerBound, offsetBy: -24, limitedBy: entry.text.startIndex) ?? entry.text.startIndex
+        let snippet = String(entry.text[start...].prefix(128)).replacingOccurrences(of: "\n", with: " · ")
+        result.add(CollectionSearchHit(collectionID: id, recordID: entry.id, collection: name,
+                                       title: entry.title, snippet: snippet))
+    }
+
+    /// Search as we build. Large files that cannot fit never retain a second
+    /// full projection. Stop after the first result beyond the requested page.
+    private func scan(_ item: VeritasCollection, query: String, limit: Int, space: Int,
+                      result: inout CollectionSearchResult) throws -> Projection? {
+        guard item.deletedAt == nil else { return Projection(name: "", cost: 128) }
+        var projection: Projection? = space > 0 ? Projection(name: item.name) : nil
+        func visit(_ entry: Entry) {
+            Self.match(entry, query: query, id: item.id, name: item.name, limit: limit, result: &result)
+            projection?.append(entry)
+            if let size = projection?.cost, size > space { projection = nil }
+        }
         let names = [item.name] + item.fields.map(\.name)
-        projection.append(Entry(id: nil, title: item.name, text: names.joined(separator: "\n")))
+        visit(Entry(id: nil, title: item.name, text: names.joined(separator: "\n")))
+        let choices = Dictionary(uniqueKeysWithValues: item.fields.flatMap(\.choices).map { ($0.id, $0.name) })
         for record in item.records {
             try Task.checkCancellation()
+            if result.hasMore { return nil }
             var parts = [String]()
             for field in item.fields {
                 guard let value = record.values[field.id] else { continue }
@@ -86,8 +110,7 @@ public actor CollectionSearchIndex {
                 }
             }
             if let body = record.pageText { parts.append(body) }
-            projection.append(Entry(id: record.id, title: record.relationTitle(in: item.fields),
-                                    text: parts.joined(separator: "\n")))
+            visit(Entry(id: record.id, title: record.relationTitle(in: item.fields), text: parts.joined(separator: "\n")))
         }
         return projection
     }
@@ -101,40 +124,33 @@ public actor CollectionSearchIndex {
         result.unavailable = failures
         let live = Set(files)
         cache = cache.filter { live.contains($0.key) }
-        var cost = cache.values.reduce(0) { $0 + $1.cost }
+        retainedCost = cache.values.reduce(0) { $0 + $1.cost }
         for file in files {
             try Task.checkCancellation()
-            let projection: Projection
             if let existing = cache[file] {
-                projection = existing
+                for entry in existing.entries {
+                    try Task.checkCancellation()
+                    Self.match(entry, query: query, id: file.id, name: existing.name, limit: limit, result: &result)
+                    if result.hasMore { break }
+                }
             } else {
                 do {
                     let item = try await store.load(id: file.id)
                     try Task.checkCancellation()
-                    projection = try build(item)
-                    if cost + projection.cost <= budget {
-                        cache[file] = projection
-                        cost += projection.cost
+                    // Another caller may have populated this actor during the read.
+                    let space = budget - retainedCost
+                    if let snapshot = try scan(item, query: query, limit: limit, space: space, result: &result),
+                       snapshot.cost <= space {
+                        retainedCost -= cache.updateValue(snapshot, forKey: file)?.cost ?? 0
+                        retainedCost += snapshot.cost
                     }
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
                     result.unavailable += 1
-                    continue
                 }
             }
-            for entry in projection.entries {
-                try Task.checkCancellation()
-                guard let range = entry.text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) else { continue }
-                if result.hits.count == limit {
-                    result.hasMore = true
-                    return result
-                }
-                let start = entry.text.index(range.lowerBound, offsetBy: -24, limitedBy: entry.text.startIndex) ?? entry.text.startIndex
-                let snippet = String(entry.text[start...].prefix(128)).replacingOccurrences(of: "\n", with: " · ")
-                result.add(CollectionSearchHit(collectionID: file.id, recordID: entry.id, collection: projection.name,
-                                               title: entry.title, snippet: snippet))
-            }
+            if result.hasMore { break }
         }
         return result
     }

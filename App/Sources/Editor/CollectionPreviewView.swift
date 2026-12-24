@@ -84,7 +84,8 @@ struct CollectionPreviewCard: View {
                 Button { present(.manage(link)) } label: {
                     Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
                 }
-                .accessibilityLabel("Manage this placement")
+                .accessibilityLabel("Manage placement, \(preview?.title ?? "Loading Collection")")
+                .accessibilityHint("Change the view, size or position, export a preview or remove this link.")
             }
         }
         .buttonStyle(.plain)
@@ -111,6 +112,7 @@ struct CollectionPreviewCard: View {
                 sampleBody(sample)
             } else if preview != nil && !readOnly {
                 Button("Retry", action: retry).foregroundStyle(palette.accentBlue)
+                    .frame(minHeight: 44).accessibilityLabel("Retry loading this Collection")
             }
         }
         .padding(.horizontal, 10)

@@ -102,8 +102,10 @@ struct CollectionBoardView: View {
         let name = field.display(group.id) ?? "Unassigned"
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(name).font(.headline).foregroundStyle(palette.primaryText).accessibilityAddTraits(.isHeader)
-                Text("\(group.rows.count)").font(.subheadline.monospacedDigit())
+                Text(name).font(.headline).foregroundStyle(palette.primaryText).lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityLabel("\(name), \(group.rows.count) records")
+                Text("\(group.rows.count)").font(.subheadline.monospacedDigit()).accessibilityHidden(true)
                     .foregroundStyle(palette.secondaryText)
                 Spacer(minLength: 0)
                 Button {
