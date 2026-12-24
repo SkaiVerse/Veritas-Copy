@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8C verification | BM-01 through BM-08, PF-13
+
+Stop here before 8D. The [Docs organizer](craft-text-tables-review.md#phase-8c-docs-blocks) is limited to Text Notes. The optional 7A sheet is preserved. The writing surface keeps full content for search, keyboard traversal, wrapping and print. Both code commits matched origin/codex/craft-tables immediately after push using `git rev-parse HEAD` and `git ls-remote origin refs/heads/codex/craft-tables`. The model is 807f9a182bf6b229a9b82aade827ea6bb07ab5f2 and integrated code is 693f6b3e06e66f73f2bf39c35144f948d467616b.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| [CircleCI 258](https://app.circleci.com/workflow/6286adb7-6876-4ae2-9e21-bb664e0857db/job/a499e100-7b97-414c-9516-c313415ddf4c), macOS Xcode 26.6 build 17F113 | BM-01, BM-02, BL-01 through BL-06, PF-13 | `python3 Regression/check.py --ci`, `swift test --package-path Packages/VeritasKit` then with `-c release -Xswiftc -enable-testing`, `python3 Regression/table_tests.py -c debug` then `-c release -Xswiftc -enable-testing` | Passed | Seven portable tests. Both configurations passed 236 package and 136 overlapping focused tests. Five TextBlockMoveTests passed in all four runs. |
+| Hosted iPadOS 26.5 build 23F77 | BM-01 through BM-08 automated coverage, BL-07 through BL-12, KA-01 through KA-07, DS-01 through DS-08 | `xcodegen generate`, `python3 Regression/simulator.py` | Passed | 96 tests with zero failures. Five DocsBlockOrganizerTests cover input eligibility, folded rows and search, note and revision checks, destinations, RTF and JSON round trip, removal and initial hosting. No live gesture or visual claim. |
+| Jobs 257 and 258, unsigned iPadOS Release | PF-13, BM-01 through BM-08 build coverage | [Configured build and packaging](../.circleci/config.yml), `xcodebuild` with `-configuration Release` | Passed | Both apps built and unsigned IPAs were packaged and uploaded. No installation performed. |
+| Windows Python 3.11.9, documentation | PF-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py` and `--ci`, local Markdown path check and `git diff --cached --check` | Passed | Seven checks. 412 catalogue entries, including eight new procedures. |
+| Physical iPad and LiveContainer | BM-01 through BM-08 and dependencies below | [Device procedure](../Regression/README.md#phase-8c-docs-block-manipulation) | Unverified | No iPad connected. Validate gesture conflicts, scroll and drag cancellation, pane swaps, keyboard and VoiceOver, layout and backup on hardware. |
+
+No new persisted fields. Keep an editable backup. To roll back, revert the organizer and then the model to restore fe02f8999770bd25b5e903cc83588d607164f7d2. Block edits are normal document changes. Use undo or a backup to reverse saved edits.
+
 ### codex/craft-tables Phase 8C Docs interaction over 807f9a182bf6b229a9b82aade827ea6bb07ab5f2 | BM-03 through BM-08
 
 The model push matched origin. Use the [block test plan](regression-tests.md#bm--docs-block-manipulation) and dependencies in the entry below. Preserve TextKit identity, caret and wrapping in the writing view. Use a temporary in-pane organizer for selection, folds and page navigation. Leave the 7A sheet, Classic controls, search, print layout, insert menu and table tools intact. Roll back interaction before model. Stop before 8D.
