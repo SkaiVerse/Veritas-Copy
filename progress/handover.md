@@ -2,6 +2,14 @@
 
 ## Resume here
 
+### codex/craft-tables publication rule over 53e55ad | PF-13
+
+Phase 6C.2 local and remote both confirmed at 53e55ad534cf70b88faf14bb876ac2754f97629e. Clean tree. The user approved 6D and requested a standing repository rule to push after every commit. Updated AGENTS.md and team guidance. Push to the assigned working branch only and verify the remote SHA each time. Rollback for this docs-only change is an isolated revert if the user changes that direction.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Publication guidance on Linux | PF-13 | `python3 Regression/check.py`, `python3 ../scratch/links.py`, `git diff --check` | Passed | 7 checks, 260 registered cases, local links resolved. No application change. Native checks remain open from 6C. |
+
 ### codex/craft-tables Phase 6C.2 over 8bcd454 | CL-21 through CL-38
 
 6C.2 began at clean 8bcd454082ee4e389c939eb485defc820efed812 on codex/craft-tables, origin at 80dfac4. Same dependencies, baseline failures and rollback as 6C.1. Model tests 69/69 focused and 170/172 adapted in each build. CL-21 through CL-38 registered. Before this milestone the Table enumerates all rows and fields and cannot switch views. Preserve drafts and shortcuts. Guard against stale row indices and writes, duplicates in groups, hidden field loss, filtered-out saves, navigation races and large eager layouts. No earlier Table view configuration UI attempt. Revert this UI commit alone to keep the 6C.1 reader. Save complete libraries and backups separately before reverting both.

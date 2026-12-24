@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The user approved Phase 6D after the verified 6C push and changed the repository rule to push after each commit. This supersedes earlier local-only defaults. Continue on codex/craft-tables and stop before 6E.
+
 Both approved Phase 6C milestones have been implemented. The next decision is separate approval for 6D. Keep Apple and physical-device validation open for the complete app pass.
 
 The user approved the Phase 6C.1 model and 6C.2 Table controls with verification, documentation, separate local commits and a push to codex/craft-tables. Phase 6D requires new approval.

@@ -56,7 +56,7 @@ Use this page for coordination across local and cloud sessions. Read the [agent 
 1. Before starting, check the current branch, recent commits, relevant open reviews and this table. Identify the feature, dependencies, tests and files that may overlap another task.
 2. For shared work, record the agreed owner or session, branch, base SHA, case IDs and next action. Use separate task branches for concurrent changes when authorized. Do not assume a table entry reserves a file or that an unpushed update is visible to others.
 3. At handoff, replace the active row with its current state and record build evidence, risks and rollback in [handover](handover.md). Keep unrelated rows. When merging concurrent documentation changes, preserve both reports.
-4. Always commit completed changes locally and report the SHA and outstanding checks. Do not push unless explicitly requested for the current task. Authorization to push one task does not carry over to future tasks.
+4. Follow the [branching rule](../AGENTS.md). Push and verify each completed commit on the assigned working branch unless the user directs otherwise. Report the SHA and outstanding checks.
 
 Suggested entry format
 
