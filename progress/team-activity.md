@@ -1,5 +1,7 @@
 # Veritas team activity
 
+8I.3 follows 93618c3 on codex/craft-tables. Owner checks both CircleCI revisions. No WIP branch, library UI, handwriting or canvas changes. Keep J1 separate. [Current verification](docs-8i3.md).
+
 8I.2 on codex/craft-tables starts at 07bdcf4. The owner supplied build 275 and monitors CircleCI. No SHA in that log. Keep the WIP checkpoint intact and leave 8I.3 separate. [Verification and device scope](docs-8i2.md).
 
 8I.1 follows 2a13642 on codex/craft-tables while the owner monitors the 8H.2 rerun. Compare each result with its own revision. No other mode or WIP checkpoint changes. [8I.1 verification](docs-8i1.md).

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+8I.3 DS-09 through DS-12 await Apple execution and a recorded keyboard comparison. Verify native RTF, typed Return, paste representations, applied ranges and nested dismissal. Focus lines are editor decoration. Formula inserts editable source and Mention targets this Doc. Older builds may show the new divider markers. [Device scope](docs-8i3.md).
+
 Build 275 Debug showed both Page history journeys passing and one DI-09 failure for the Page card title. [Search repair and 8I.2 device matrix](docs-8i2.md) await Apple verification. BM-09 through BM-11 remain open for physical handles, double taps, protected replacements, focus, layout and interrupted drags. Check rich paste and input that bypasses delegate preflight.
 
 DI-09 through DI-11 track 8I.1 menu placement, block entry and command effects. Verify the [device matrix](docs-8i1.md) and pending 8H.2 Page history run. Keyboard occlusion, real provider outcomes and complete visual and per-command parity remain open.

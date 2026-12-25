@@ -1,5 +1,7 @@
 # Veritas project context
 
+Docs 8I.3 connects the editing strip, Style panel, block actions, list markers, clipboard representations and divider rendering. [Implementation and persistence map](docs-8i3.md). Only the optional focusRule flag extends the saved paragraph model.
+
 Docs 8I.2 adds [visible gap checks, selection safeguards and photo drafts](docs-8i2.md) to the pane-local TextKit coordinator. TextBlockPlan.emptyBefore preserves the right neighbor’s depth. The prior emptySibling route keeps its subtree behavior.
 
 Docs 8I.1 connects the catalogue, caret-relative panel, picker, organizer and table shortcuts. TextBlockPlan reserves an empty sibling and TextBlockTemplate can fill that explicit ID. [Entry points and ownership](docs-8i1.md).

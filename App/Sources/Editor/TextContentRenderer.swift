@@ -7,11 +7,21 @@ enum TextContentRenderer {
     static func replaceDividers(in body: NSMutableAttributedString, with rule: NSAttributedString) {
         var remaining = NSRange(location: 0, length: body.length)
         while remaining.length > 0 {
-            let range = (body.string as NSString).range(of: "[[VERITAS_DIVIDER]]", options: .backwards, range: remaining)
+            let text = body.string as NSString
+            guard let range = DocsRule.allCases.map({ text.range(of: $0.token, options: .backwards, range: remaining) })
+                .filter({ $0.location != NSNotFound }).max(by: { $0.location < $1.location }) else { break }
             guard range.location != NSNotFound else { break }
             remaining.length = range.location
             if body.attribute(literalSource, at: range.location, effectiveRange: nil) == nil {
-                body.replaceCharacters(in: range, with: rule)
+                let token = text.substring(with: range)
+                if let style = DocsRule.allCases.first(where: { $0.token == token }), style != .regular {
+                    let attributes = rule.length > 0 ? rule.attributes(at: 0, effectiveRange: nil) : [:]
+                    let count = style == .pattern ? 1 : 4
+                    let value = "\n" + String(repeating: style.preview, count: count) + "\n"
+                    body.replaceCharacters(in: range, with: NSAttributedString(string: value, attributes: attributes))
+                } else {
+                    body.replaceCharacters(in: range, with: rule)
+                }
             }
         }
     }
@@ -146,7 +156,7 @@ enum TextContentRenderer {
         for i in blocks.indices {
             let range = index.range(i)
             let line = string.substring(with: range)
-            live += line.replacingOccurrences(of: "[[VERITAS_DIVIDER]]", with: "\u{FFFC}")
+            live += DocsRule.allCases.reduce(line) { $0.replacingOccurrences(of: $1.token, with: "\u{FFFC}") }
                 .replacingOccurrences(of: "────────────────────────", with: "\u{FFFC}").utf16.count
             let title = line.trimmingCharacters(in: .newlines)
             if blocks[i].content == .pageBreak {

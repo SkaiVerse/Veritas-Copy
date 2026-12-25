@@ -2534,8 +2534,7 @@ public enum PDFAndExportManager {
 
     /// Applies the shared plain-text Markdown normalizations (divider, checkboxes, bullets).
     private static func plainBodyMarkdown(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "[[VERITAS_DIVIDER]]", with: "---")
+        DocsRule.plain(text)
             .replacingOccurrences(of: "○ ", with: "- [ ] ")
             .replacingOccurrences(of: "☑ ", with: "- [x] ")
             .replacingOccurrences(of: "• ", with: "- ")

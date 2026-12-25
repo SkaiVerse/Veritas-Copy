@@ -127,6 +127,7 @@ struct DocsBlockOrganizer: View {
     let copy: (UUID) throws -> Void
     let apply: (TextBlockPlan) throws -> Void
     let commands: (TextBlockSelection, Bool) throws -> Void
+    var edit: ((TextBlockSelection, Bool) throws -> Void)? = nil
 
     private enum Prompt { case section, page, child }
     private struct Trace: Equatable {
@@ -145,6 +146,7 @@ struct DocsBlockOrganizer: View {
     @State private var searching = false
     @State private var choosingMove = false
     @State private var confirmDelete = false
+    @State private var cutting = false
     @State private var prompt: Prompt?
     @State private var name = ""
     @State private var message: String?
@@ -257,9 +259,14 @@ struct DocsBlockOrganizer: View {
             Button("Create") { perform(kind == .child ? .childPage(name) : .wrap(kind == .page ? .page : .section, name)) }
             Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog("Delete \(selection?.range.count ?? 0) blocks including descendants?",
+        .confirmationDialog("\(cutting ? "Cut" : "Delete") \(selection?.range.count ?? 0) blocks including descendants?",
                             isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete Blocks", role: .destructive) { perform(.delete) }
+            Button(cutting ? "Cut Blocks" : "Delete Blocks", role: .destructive) {
+                if cutting {
+                    guard let selection, copySelection(selection, as: .rtf) else { return }
+                }
+                perform(.delete)
+            }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Attached tables, photos and placements will also be removed. Shared Collections and whiteboards stay in your library.")
@@ -290,8 +297,13 @@ struct DocsBlockOrganizer: View {
                     Image(systemName: searching ? "xmark.circle" : "magnifyingglass").frame(width: 44, height: 44)
                 }.accessibilityLabel(searching ? "Close search" : "Find a block in all pages")
             }
-            Button("Done", action: close).fontWeight(.semibold).frame(minHeight: 44)
-                .accessibilityAction(.escape) { close() }
+            Button(action: close) {
+                Image(systemName: "checkmark").font(.title3.weight(.semibold))
+                    .foregroundStyle(.white).frame(width: 44, height: 44)
+                    .background(Color(red: 0.1, green: 0.73, blue: 0.94), in: Circle())
+            }
+            .accessibilityLabel("Done")
+            .accessibilityAction(.escape) { close() }
         }.padding(.horizontal, 12).padding(.vertical, 4)
     }
 
@@ -472,63 +484,116 @@ struct DocsBlockOrganizer: View {
     }
 
     private func rowBackground(_ active: Bool, page: Bool) -> Color {
-        if active { return Color.accentColor.opacity(0.14) }
+        if active { return Color(red: 0.1, green: 0.73, blue: 0.94).opacity(0.19) }
         return page ? Color(uiColor: .secondarySystemBackground) : .clear
+    }
+
+    @discardableResult
+    private func copySelection(_ selected: TextBlockSelection, as mode: DocsCopy) -> Bool {
+        let range = DocsLists.contentRange(selected, in: snapshot)
+        do {
+            let rich = snapshot.rich.attributedSubstring(from: range)
+            UIPasteboard.general.items = [try mode.payload(rich)]
+            copied = true
+            return true
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
+    private func tool(_ title: String, _ icon: String, color: Color = .primary) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 19, weight: .medium)).frame(height: 24)
+            Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(color)
+        .frame(minWidth: 58, minHeight: 62)
+        .contentShape(Rectangle())
     }
 
     private func actions(_ selected: TextBlockSelection) -> some View {
         let first = blocks[selected.first]
         let one = selected.count == 1
-        return HStack(spacing: 4) {
-            Button { select(nil) } label: {
-                ViewThatFits(in: .horizontal) {
-                    Label("\(selected.count) selected", systemImage: "xmark.circle.fill")
-                    Label("\(selected.count)", systemImage: "xmark.circle.fill")
+        return HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button {
+                        do { try edit?(selected, false) } catch { message = error.localizedDescription }
+                    } label: { tool("Style", "textformat", color: .purple) }
+                    Button {
+                        do { try commands(selected, true) } catch { message = error.localizedDescription }
+                    } label: { tool("New Cell Block", "plus.square", color: .accentColor) }
+                    .accessibilityLabel("New Cell Block")
+                    Menu {
+                        Button("Copy", systemImage: "doc.on.doc") { copySelection(selected, as: .rtf) }
+                        Button("Cut", systemImage: "scissors") { cutting = true; confirmDelete = true }
+                            .disabled(selected.range.contains { session.attachments[$0] != nil || blocks[$0].content != nil || blocks[$0].task != nil || blocks[$0].kind != .paragraph })
+                        Button("Duplicate", systemImage: "plus.square.on.square") { perform(.duplicate) }
+                        Divider()
+                        Menu("Copy As", systemImage: "square.and.arrow.up") {
+                            ForEach(DocsCopy.allCases, id: \.self) { mode in
+                                Button(mode.rawValue) { copySelection(selected, as: mode) }
+                            }
+                        }
+                        Button("Block Commands", systemImage: "command") {
+                            do { try commands(selected, false) } catch { message = error.localizedDescription }
+                        }.disabled(!one)
+                        Button("Go to Text", systemImage: "arrow.up.right") { go(selected.first) }
+                        Button("Copy Block Link", systemImage: "link") {
+                            do { try copy(first.id); copied = true } catch { message = error.localizedDescription }
+                        }.disabled(!one || !canCopy)
+                    } label: { tool(copied ? "Copied" : "Actions", "square.and.arrow.up") }
+                    .accessibilityLabel("Block actions")
+                    Button { select(nil) } label: {
+                        ViewThatFits(in: .horizontal) {
+                            Label("\(selected.count) selected", systemImage: "xmark.circle.fill")
+                            Label("\(selected.count)", systemImage: "xmark.circle.fill")
+                        }
+                        .font(.headline).frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Clear selection of \(selected.count) blocks")
+                    Menu {
+                        Button("Move To…", systemImage: "arrow.right.square") { choosingMove = true }
+                        Button("Move Up", systemImage: "arrow.up") { perform(.up) }
+                        Button("Move Down", systemImage: "arrow.down") { perform(.down) }
+                        Button("Indent into Previous Group", systemImage: "increase.indent") { perform(.indent) }
+                        Button("Lift to Parent", systemImage: "decrease.indent") { perform(.lift) }.disabled(first.depth == 0)
+                    } label: { tool("Move", "arrow.up.arrow.down") }
+                    .accessibilityLabel("Move")
+                    Menu {
+                        if !one { Text("Select one block for a child page, ungrouping or a link.") }
+                        Button("Group as Section") { request(.section) }
+                        Button("Group as Page") { request(.page) }
+                        Button(first.kind == .paragraph ? "New Page After" : "New Child Page") { request(.child) }.disabled(!one)
+                        Button("Ungroup") { perform(.ungroup) }.disabled(!one || first.kind == .paragraph)
+                    } label: {
+                        tool("Group", "rectangle.3.group")
+                    }
+                    .accessibilityLabel("Group")
+                    if one && first.kind == .paragraph && first.content == nil && session.attachments[selected.first] == nil {
+                        Button {
+                            do { try edit?(selected, true) } catch { message = error.localizedDescription }
+                        } label: { tool("Reminder", "bell") }
+                    }
                 }
-                .font(.headline).frame(minWidth: 44, minHeight: 44)
-            }.accessibilityLabel("Clear selection of \(selected.count) blocks")
-            Spacer(minLength: 0)
-            Button {
-                do { try commands(selected, true) } catch { message = error.localizedDescription }
-            } label: {
-                Image(systemName: "plus.square").frame(width: 44, height: 44)
-            }.accessibilityLabel("New Cell Block").help("New Cell Block")
-            Menu {
-                Button("Move To…", systemImage: "arrow.right.square") { choosingMove = true }
-                Button("Move Up", systemImage: "arrow.up") { perform(.up) }
-                Button("Move Down", systemImage: "arrow.down") { perform(.down) }
-                Button("Indent into Previous Group", systemImage: "increase.indent") { perform(.indent) }
-                Button("Lift to Parent", systemImage: "decrease.indent") { perform(.lift) }.disabled(first.depth == 0)
-            } label: { Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44) }
-            .accessibilityLabel("Move")
-            Menu {
-                if !one { Text("Select one block for a child page, ungrouping or a link.") }
-                Button("Group as Section") { request(.section) }
-                Button("Group as Page") { request(.page) }
-                Button(first.kind == .paragraph ? "New Page After" : "New Child Page") { request(.child) }.disabled(!one)
-                Button("Ungroup") { perform(.ungroup) }.disabled(!one || first.kind == .paragraph)
-            } label: {
-                ViewThatFits(in: .horizontal) {
-                    Label("Group", systemImage: "rectangle.3.group")
-                    Image(systemName: "rectangle.3.group")
-                }.frame(minWidth: 44, minHeight: 44)
+                .padding(.horizontal, 10)
             }
-            .accessibilityLabel("Group")
-            Menu {
-                Button("Block Commands", systemImage: "command") {
-                    do { try commands(selected, false) } catch { message = error.localizedDescription }
-                }.disabled(!one)
-                Button("Go to Text", systemImage: "arrow.up.right") { go(selected.first) }
-                Button("Duplicate", systemImage: "plus.square.on.square") { perform(.duplicate) }
-                Button(copied ? "Copied" : "Copy Block Link", systemImage: "link") {
-                    do { try copy(first.id); copied = true } catch { message = error.localizedDescription }
-                }.disabled(!one || !canCopy)
-                Divider()
-                Button("Delete Blocks…", systemImage: "trash", role: .destructive) { confirmDelete = true }
-            } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
-            .accessibilityLabel("Block actions")
+            .fixedSize(horizontal: false, vertical: true)
+            Divider().frame(height: 54)
+            Button(role: .destructive) {
+                cutting = false
+                confirmDelete = true
+            } label: {
+                tool("Delete", "trash", color: .red)
+                    .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
+            }
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(.bar)
+        .buttonStyle(.plain)
+        .frame(maxWidth: 540)
+        .padding(.vertical, 6)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 17))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(.primary.opacity(0.12)))
+        .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
+        .padding(10)
     }
 }

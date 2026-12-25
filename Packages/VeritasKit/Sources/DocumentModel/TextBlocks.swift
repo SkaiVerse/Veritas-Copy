@@ -5,6 +5,8 @@ import Foundation
 public struct TextBlock: Identifiable, Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Hashable, Sendable { case paragraph, section, page }
     public let id: UUID
+    /// A margin rule belongs to the paragraph, independent of its text and ink.
+    public var focusRule: Bool? = nil
     public var task: TextBlockTask? = nil
     public var content: TextBlockContent? = nil
     public internal(set) var kind: Kind
@@ -149,6 +151,11 @@ public struct TextBlockIndex: Sendable {
             let prefix = NSRange(location: starts[i], length: min(2, range(i).length))
             if TextBlockTask.completion(string.substring(with: prefix)) == nil { blocks[i].task = nil }
         }
+    }
+
+    public mutating func setFocusRule(_ visible: Bool, rows: ClosedRange<Int>) {
+        guard blocks.indices.contains(rows.lowerBound), blocks.indices.contains(rows.upperBound) else { return }
+        for i in rows { blocks[i].focusRule = visible ? true : nil }
     }
 
     public func parent(of i: Int) -> Int? {

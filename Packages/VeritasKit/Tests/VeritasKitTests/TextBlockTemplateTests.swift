@@ -11,6 +11,31 @@ final class TextBlockTemplateTests: XCTestCase {
                               separator: NSAttributedString(string: "\n"), linkKey: key)
     }
 
+    func testFocusRuleLegacyConversionAndDuplicate() throws {
+        let old = TextBlock()
+        let legacy = try JSONEncoder().encode(old)
+        XCTAssertFalse(String(decoding: legacy, as: UTF8.self).contains("focusRule"))
+        XCTAssertNil(try JSONDecoder().decode(TextBlock.self, from: legacy).focusRule)
+        var index = TextBlockIndex("Title\nAfter")
+        index.setFocusRule(true, rows: 0...0)
+        let first = index.blocks[0]
+        XCTAssertEqual(try JSONDecoder().decode(TextBlock.self, from: JSONEncoder().encode(first)), first)
+        for kind in [TextBlock.Kind.section, .page] {
+            let plan = try TextBlockPlan(index, first: first.id, action: .convert(kind))
+            XCTAssertEqual(plan.parts.map(\.block.depth), [0, 1, 0])
+            XCTAssertEqual(plan.parts[0].block.kind, kind)
+            XCTAssertEqual(plan.parts[0].block.id, first.id)
+            XCTAssertEqual(plan.parts[0].block.focusRule, true)
+            XCTAssertEqual(plan.parts[1].block.id, plan.destinationID)
+            XCTAssertEqual(plan.parts[2].block, index.blocks[1])
+            let rich = try plan.render(NSAttributedString(string: "Title\nAfter")) { value, _ in NSAttributedString(string: value) }
+            XCTAssertEqual(rich.string, "Title\n\nAfter")
+        }
+        let copy = try TextBlockPlan(index, first: first.id, action: .duplicate)
+        XCTAssertNotEqual(first.id, copy.parts[1].block.id)
+        XCTAssertEqual(copy.parts[1].block.focusRule, true)
+    }
+
     func testInsertionEdgesAndInvalidCaret() throws {
         let source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "One\nTwo")
         var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "😀B\nC")

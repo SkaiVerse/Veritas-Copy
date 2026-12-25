@@ -24,7 +24,11 @@ public struct TextBlockTemplate {
         let atEnd = caret == rich.length || [10, 13, 0x2029].contains(Int((rich.string as NSString).character(at: caret)))
         let split = !start && !atEnd
         let depth = owner.depth + (start || owner.kind == .paragraph ? 0 : 1)
-        var copies = template.blocks.map { TextBlock(kind: $0.kind, depth: depth + $0.depth, content: $0.content) }
+        var copies = template.blocks.map { original -> TextBlock in
+            var block = TextBlock(kind: original.kind, depth: depth + original.depth, content: original.content)
+            block.focusRule = original.focusRule
+            return block
+        }
         if let replacingBlank {
             // Only the explicit chooser may fill its freshly reserved paragraph.
             guard owner.id == replacingBlank, start, atEnd, owner.kind == .paragraph,
@@ -32,6 +36,7 @@ public struct TextBlockTemplate {
             var slot = owner
             slot.kind = copies[0].kind
             slot.content = copies[0].content
+            slot.focusRule = copies[0].focusRule ?? owner.focusRule
             copies[0] = slot
         }
         let ids = Dictionary(uniqueKeysWithValues: zip(template.blocks.map(\.id), copies.map(\.id)))

@@ -1,0 +1,241 @@
+import UIKit
+import UniformTypeIdentifiers
+import DocumentModel
+
+enum DocsList: String, CaseIterable {
+    case task = "Todo List", bullet = "Bullet List", number = "Numbered List", plain = "No List"
+}
+
+struct DocsMarker {
+    let kind: DocsList
+    let text: String
+    let number: Int
+
+    init(_ line: String) {
+        number = Int(line.prefix(while: { $0.isASCII && $0.isNumber }).prefix(8)) ?? 0
+        if line.hasPrefix("○ ") || line.hasPrefix("☑ ") {
+            kind = .task
+            text = String(line.prefix(2))
+        } else if line.hasPrefix("• ") || line.hasPrefix("- ") {
+            kind = .bullet
+            text = String(line.prefix(2))
+        } else if number > 0 && line.hasPrefix("\(number). ") {
+            kind = .number
+            text = "\(number). "
+        } else {
+            kind = .plain
+            text = ""
+        }
+    }
+
+    var next: String {
+        switch kind {
+        case .plain: return ""
+        case .task: return "○ "
+        case .bullet: return text
+        case .number: return "\(number + 1). "
+        }
+    }
+}
+
+/// Apply prefixes separately so TextKit reports each offset change to the
+/// existing block and object trackers. Number only the adjoining list run.
+enum DocsLists {
+    static let step: CGFloat = 24
+
+    static func contentRange(_ selected: TextBlockSelection, in snapshot: TextBlockSnapshot) -> NSRange {
+        let first = snapshot.index.starts[selected.first]
+        var end = NSMaxRange(snapshot.index.range(selected.range.upperBound - 1))
+        let text = snapshot.rich.string as NSString
+        let lastStart = snapshot.index.starts[selected.range.upperBound - 1]
+        while end > lastStart && [10, 13, 0x2029].contains(Int(text.character(at: end - 1))) {
+            end -= 1
+        }
+        return NSRange(location: first, length: end - first)
+    }
+
+    static func rows(_ index: TextBlockIndex, _ range: NSRange) -> ClosedRange<Int> {
+        index.index(at: range.location)...index.index(at: range.location + max(0, range.length - 1))
+    }
+
+    static func depth(_ paragraph: NSParagraphStyle?) -> Int {
+        let indent = paragraph?.firstLineHeadIndent ?? 0
+        return Int(max(0, min(8, (indent / step).rounded())))
+    }
+
+    static func set(_ depth: Int, on style: NSMutableParagraphStyle) {
+        style.firstLineHeadIndent = CGFloat(min(8, max(0, depth))) * step
+        style.headIndent = style.firstLineHeadIndent
+    }
+
+    static func apply(_ storage: NSMutableAttributedString, index: TextBlockIndex, selection: NSRange,
+                      kind: DocsList? = nil, indent: Int = 0, toggle: Bool = true,
+                      typing: inout [NSAttributedString.Key: Any]) -> NSRange {
+        let selected = rows(index, selection)
+        let ns = storage.string as NSString
+        func marker(_ i: Int) -> DocsMarker {
+            let range = index.range(i)
+            return DocsMarker(ns.substring(with: NSRange(location: range.location, length: min(12, range.length))))
+        }
+        let remove = toggle && kind != nil && selected.allSatisfy { marker($0).kind == kind }
+        var first = selected.lowerBound, last = selected.upperBound
+        while first > 0 && marker(first - 1).kind != .plain { first -= 1 }
+        while last + 1 < index.blocks.count && marker(last + 1).kind != .plain { last += 1 }
+        var counts = [Int: Int]()
+        var delta = 0
+        var start = selection.location, end = NSMaxRange(selection)
+        for i in first...last {
+            let original = index.range(i)
+            let loc = original.location + delta
+            let attrs = loc < storage.length ? storage.attributes(at: loc, effectiveRange: nil) : typing
+            let old = DocsMarker((storage.string as NSString).substring(with: NSRange(location: loc, length: min(12, original.length))))
+            let active = selected.contains(i) && attrs[.attachment] == nil && index.blocks[i].content == nil
+            let next: DocsList = active ? (remove ? .plain : kind ?? old.kind) : old.kind
+            let para = (attrs[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+            if active && indent != 0 {
+                set(depth(para) + indent, on: para)
+                if original.length > 0 { storage.addAttribute(.paragraphStyle, value: para, range: NSRange(location: loc, length: original.length)) }
+                if i == selected.lowerBound { typing[.paragraphStyle] = para }
+            }
+            let level = depth(para)
+            counts = counts.filter { $0.key <= level }
+            let markerText: String
+            switch next {
+            case .number:
+                let keepStart = i == first && old.kind == .number && !(active && indent != 0)
+                let value = keepStart ? old.number : (counts[level] ?? 0) + 1
+                counts[level] = value
+                markerText = "\(value). "
+            case .task: markerText = old.kind == .task ? old.text : "○ "
+            case .bullet: markerText = old.kind == .bullet ? old.text : "• "
+            case .plain: markerText = ""
+            }
+            if next != .number { counts[level] = nil }
+            guard i >= selected.lowerBound, markerText != old.text, active || old.kind == .number else { continue }
+            let oldLength = old.text.utf16.count, newLength = markerText.utf16.count
+            if old.text == "☑ " {
+                storage.removeAttribute(.strikethroughStyle, range: NSRange(location: loc, length: original.length))
+            }
+            var clean = attrs
+            for key in [NSAttributedString.Key.link, .underlineStyle, .strikethroughStyle, .attachment] { clean[key] = nil }
+            clean[.paragraphStyle] = para
+            storage.replaceCharacters(in: NSRange(location: loc, length: oldLength),
+                                      with: NSAttributedString(string: markerText, attributes: clean))
+            func move(_ p: Int) -> Int {
+                if p < loc { return p }
+                return max(loc + newLength, p + newLength - oldLength)
+            }
+            if i <= selected.upperBound {
+                start = move(start)
+                end = move(end)
+            }
+            delta += newLength - oldLength
+        }
+        return NSRange(location: start, length: end - start)
+    }
+}
+
+/// Only portable visual properties. Never copy link targets, tasks, text,
+/// paragraph identity, attachments or a source note's list number.
+struct DocsFormat {
+    static let keys: [NSAttributedString.Key] = [.font, .foregroundColor, .backgroundColor, .underlineStyle, .strikethroughStyle]
+    let attributes: [NSAttributedString.Key: Any]
+    let list: DocsList
+    let alignment: NSTextAlignment
+    let focus: Bool
+
+    init(_ source: [NSAttributedString.Key: Any], line: String, focus: Bool) {
+        var style = source.filter { Self.keys.contains($0.key) }
+        if source[.link] != nil {
+            style[.underlineStyle] = nil
+            style[.foregroundColor] = nil
+        }
+        let marker = DocsMarker(line)
+        if marker.text == "☑ " { style[.strikethroughStyle] = nil }
+        attributes = style
+        list = marker.kind
+        alignment = (source[.paragraphStyle] as? NSParagraphStyle)?.alignment ?? .natural
+        self.focus = focus
+    }
+
+    func paste(into rich: NSMutableAttributedString, range: NSRange) {
+        rich.enumerateAttributes(in: range, options: .reverse) { run, part, _ in
+            guard run[.attachment] == nil else { return }
+            for key in Self.keys {
+                if run[.link] != nil && (key == .foregroundColor || key == .underlineStyle) { continue }
+                if let value = attributes[key] { rich.addAttribute(key, value: value, range: part) }
+                else { rich.removeAttribute(key, range: part) }
+            }
+        }
+    }
+}
+
+enum DocsCopy: String, CaseIterable {
+    case plain = "Plain Text", markdown = "Markdown", html = "HTML", rtf = "RTF"
+
+    @MainActor func payload(_ source: NSAttributedString) throws -> [String: Any] {
+        let rich = NSMutableAttributedString(attributedString: source)
+        rich.enumerateAttribute(.attachment, in: NSRange(location: 0, length: rich.length), options: .reverse) { item, span, _ in
+            if item is VeritasDividerAttachment { rich.replaceCharacters(in: span, with: "---") }
+        }
+        let span = NSRange(location: 0, length: rich.length)
+        switch self {
+        case .plain: return [UTType.utf8PlainText.identifier: rich.string]
+        case .rtf, .html:
+            let type: NSAttributedString.DocumentType = self == .html ? .html : .rtf
+            let data = try rich.data(from: span, documentAttributes: [.documentType: type])
+            return [(self == .html ? UTType.html : UTType.rtf).identifier: data]
+        case .markdown:
+            var output = ""
+            rich.enumerateAttributes(in: span) { attrs, part, _ in
+                let text = (rich.string as NSString).substring(with: part)
+                let traits = (attrs[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
+                output += text.components(separatedBy: "\n").map { value -> String in
+                    guard !value.isEmpty else { return "" }
+                    var run = value
+                    if traits.contains(.traitMonoSpace) { run = "\u{60}" + run + "\u{60}" }
+                    if traits.contains(.traitBold) { run = "**" + run + "**" }
+                    if traits.contains(.traitItalic) { run = "*" + run + "*" }
+                    if (attrs[.strikethroughStyle] as? Int ?? 0) != 0 { run = "~~" + run + "~~" }
+                    if let url = attrs[.link] { run = "[\(run)](\(url))" }
+                    return run
+                }.joined(separator: "\n")
+            }
+            return [UTType.utf8PlainText.identifier: output, "net.daringfireball.markdown": Data(output.utf8)]
+        }
+    }
+}
+
+public enum DocsRule: String, CaseIterable {
+    case dotted = "Dotted", regular = "Regular", strong = "Strong", dashed = "Dashed", pattern = "Pattern"
+    var token: String {
+        self == .regular ? "[[VERITAS_DIVIDER]]" : "[[VERITAS_DIVIDER_\(rawValue.uppercased())]]"
+    }
+    var preview: String {
+        switch self {
+        case .dotted: return "· · · · ·"
+        case .regular: return "────"
+        case .strong: return "━━━━"
+        case .dashed: return "– – – –"
+        case .pattern: return "◆ ◆ ◆"
+        }
+    }
+    static func plain(_ text: String) -> String {
+        allCases.reduce(text) { $0.replacingOccurrences(of: $1.token, with: "---") }
+    }
+}
+
+extension DocsFormat {
+    static func contrast(_ a: UIColor, _ b: UIColor) -> Double {
+        func luminance(_ color: UIColor) -> Double {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, alpha: CGFloat = 0
+            color.getRed(&r, green: &g, blue: &b, alpha: &alpha)
+            func linear(_ value: Double) -> Double {
+                value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(Double(r)) + 0.7152 * linear(Double(g)) + 0.0722 * linear(Double(b))
+        }
+        let x = luminance(a), y = luminance(b)
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+}

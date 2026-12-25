@@ -1,5 +1,7 @@
 # Veritas decisions
 
+8I.3 follows the owner's direction to copy the Craft Docs UI in the supplied recordings. Keep native selection, Veritas additions and one live body. List depth uses RTF indentation, structural Toggle and Page use child blocks. Copy Format cannot transfer a source URL, task or attachment. [Details](docs-8i3.md).
+
 8I.2 keeps a single native body and uses layout-only spacing for the modern Pageless editor. A verified gap inserts before the right neighbor. Insert Below and New Cell Block follow a subtree. Preserve Page card as a multiword command while keeping it out of single-word Page results. [Parity and rollback](docs-8i2.md).
 
 8I.1 uses one action catalogue and the existing pane-local 8H.2 insertion lifecycle. New Cell Block first commits an editable blank after the selected subtree. Filling it must preserve its identity. Body search accepts only recognized multiword title prefixes. Existing saved Collection views remain separate from L1 creation.

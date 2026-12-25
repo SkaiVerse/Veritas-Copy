@@ -28,7 +28,7 @@ public enum TextBlockDestination: Equatable, Sendable {
 /// the runs, paragraph identities, embedded objects and shared placements.
 public struct TextBlockPlan: Sendable {
     public enum Action: Sendable {
-        case up, down, duplicate, wrap(TextBlock.Kind, String), childPage(String)
+        case up, down, duplicate, wrap(TextBlock.Kind, String), childPage(String), convert(TextBlock.Kind)
         case ungroup, indent, lift, move(TextBlockDestination), delete, emptySibling, emptyBefore
     }
 
@@ -108,7 +108,9 @@ public struct TextBlockPlan: Sendable {
             order.insert(contentsOf: next, at: i)
         case .duplicate:
             let copies = order[range].map { part in
-                Part(TextBlock(kind: part.block.kind, depth: part.block.depth, content: part.block.content), source: part.source, copy: true)
+                var copy = TextBlock(kind: part.block.kind, depth: part.block.depth, content: part.block.content)
+                copy.focusRule = part.block.focusRule
+                return Part(copy, source: part.source, copy: true)
             }
             target = copies[0].block.id
             order.insert(contentsOf: copies, at: end)
@@ -118,6 +120,15 @@ public struct TextBlockPlan: Sendable {
             target = header.block.id
             for k in range { order[k].block.depth += 1 }
             order.insert(header, at: i)
+        case .convert(let kind):
+            guard i == j, kind != .paragraph, blocks[i].content == nil, blocks[i].kind != kind
+            else { throw TextBlockError.invalidSelection }
+            order[i].block.kind = kind
+            if end == i + 1 {
+                let child = Part(TextBlock(depth: depth + 1), inserted: "")
+                order.insert(child, at: end)
+                target = child.block.id
+            }
         case .emptyBefore:
             // The right neighbor owns the depth, even at the first child
             // of a page or just outside the last descendant of a section.

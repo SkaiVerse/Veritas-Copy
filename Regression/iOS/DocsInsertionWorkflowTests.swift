@@ -442,6 +442,92 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testListStyleAndFocusUndoInTheSecondaryBody() async throws {
+        let initial = try seed()
+        try await mounted(initial, secondary: true) { run, body in
+            let apply = try XCTUnwrap(body.onStyle)
+            let selection = NSRange(location: 0, length: prefix.utf16.count - 1)
+            body.selectedRange = selection
+            let start = run.events.count
+            apply(.toggleNumberedList, nil)
+            try await run.waitFor(["saved"], since: start)
+            let numbered = "1. Heading\n2. Repeat \u{1F30A}\n" + suffix
+            XCTAssertEqual(body.textStorage.string, numbered)
+            XCTAssertEqual(try decoded(run.reopen()), numbered)
+            let range = body.selectedRange
+            XCTAssertEqual(range.location, 3)
+            let focus = run.events.count
+            apply(.focusRule, nil)
+            try await run.waitFor(["saved"], since: focus)
+            XCTAssertEqual(body.selectedRange, range)
+            let saved = try run.reopen()
+            XCTAssertEqual(saved.textBlocks?.map(\.id), initial.textBlocks?.map(\.id))
+            XCTAssertEqual(saved.textBlocks?.filter { $0.focusRule == true }.count, 2)
+            let first = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: first)
+            XCTAssertEqual(try run.reopen().textBlocks, initial.textBlocks)
+            XCTAssertEqual(body.textStorage.string, numbered)
+            let second = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: second)
+            XCTAssertEqual(try decoded(run.reopen()), initial.richBodyPlainText)
+            XCTAssertEqual(body.selectedRange, selection)
+        }
+    }
+
+    @MainActor
+    func testHeadingReturnAndFormatOnlyPasteOnDifferentWords() async throws {
+        try await mounted(try seed()) { run, body in
+            let apply = try XCTUnwrap(body.onStyle)
+            let selection = NSRange(location: 8, length: 6)
+            body.selectedRange = selection
+            let format = DocsFormat(body.textStorage.attributes(at: 0, effectiveRange: nil), line: "Heading", focus: false)
+            let start = run.events.count
+            apply(.pasteFormat, format)
+            try await run.waitFor(["saved"], since: start)
+            XCTAssertEqual(body.selectedRange, selection)
+            XCTAssertEqual(body.textStorage.attributedSubstring(from: selection).string, "Repeat")
+            let font = try XCTUnwrap(body.textStorage.attribute(.font, at: 8, effectiveRange: nil) as? UIFont)
+            XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+            let end = NSRange(location: 7, length: 0)
+            body.selectedRange = end
+            let enter = run.events.count
+            XCTAssertEqual(body.delegate?.textView?(body, shouldChangeTextIn: end, replacementText: "\n"), false)
+            try await run.waitFor(["saved"], since: enter)
+            XCTAssertTrue(try decoded(run.reopen()).hasPrefix("Heading\n\nRepeat"))
+            let typing = try XCTUnwrap(body.typingAttributes[.font] as? UIFont)
+            XCTAssertFalse(typing.fontDescriptor.symbolicTraits.contains(.traitBold))
+        }
+    }
+
+    @MainActor
+    func testListReturnExitsOneLevelAndRestoresFollowingText() async throws {
+        var initial = VeritasDocument(layoutMode: .textDocument)
+        let content = "1. First\nTail"
+        initial.textBlocks = TextBlockIndex(content).blocks
+        initial = try TextBlockRTF.saving(NSAttributedString(string: content, attributes: [.font: UIFont.systemFont(ofSize: 16)]),
+                                          into: initial)
+        try await mounted(initial) { run, body in
+            body.selectedRange = NSRange(location: 8, length: 0)
+            @MainActor func enter() {
+                XCTAssertEqual(body.delegate?.textView?(body, shouldChangeTextIn: body.selectedRange, replacementText: "\n"), false)
+            }
+            enter()
+            XCTAssertEqual(body.textStorage.string, "1. First\n2. \nTail")
+            try key("]", in: body, modifiers: .command)
+            XCTAssertEqual(body.textStorage.string, "1. First\n1. \nTail")
+            enter()
+            XCTAssertEqual(body.textStorage.string, "1. First\n2. \nTail")
+            let finish = run.events.count
+            enter()
+            try await run.waitFor(["saved"], since: finish)
+            XCTAssertEqual(try decoded(run.reopen()), "1. First\n\nTail")
+            XCTAssertEqual(run.note.textBlocks?.last?.id, initial.textBlocks?.last?.id)
+        }
+    }
+
+    @MainActor
     func testPageTwiceWithChildTypingAndReopen() async throws {
         var source = try seed()
         for attempt in 1...2 {

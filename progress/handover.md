@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8I.3 Docs editing bars and lists | DS-02, DS-05, DS-08, DS-09, DS-10, DS-11, DS-12, BM-07, BM-08, BM-09, BL-11, BL-12, TK-07, TK-08, TK-09, DI-09, DI-10, DI-11, DA-05
+
+Base `93618c32eaa59cbd56fbf7637b7e5ee5cba0121d`. [UI references, code paths, parity, tests and rollback](docs-8i3.md). Replaced the modern contextual strip, added Style and clipboard controls, retained the advanced tools, changed list edits to preserve rich runs and added five divider choices. Optional TextBlock.focusRule carries the margin rule. Owner monitors CircleCI, including the previous SHA.
+
+| Build and scope | IDs | Command or procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DS-09 through DS-12, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, Swift syntax parse and local links | Passed | 10 portable tests. Inventory lists 446 permanent cases and 151 hosted methods. Parsed 18 Swift files, including every changed Swift file. Syntax alone does not verify the Apple build or UI. |
+| Apple toolchain | DS-02, DS-05, DS-08 through DS-12, DI-09 through DI-11, TK-07 through TK-09 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Blocked | Swift, XcodeGen, xcrun and Xcode unavailable here. Run package, Debug and Release hosted tests and Release build. |
+| Physical iPad | DS-09 through DS-12, BM-07 through BM-09, BL-11, BL-12, DA-05 | Record the transitions in both keyboard modes using the 8I.3 guide | Open | No attached device. Verify toolbar layout, symbols, custom colors, undo, clipboard, export and reopen. |
+
+No result assumed for build 275’s DI-09 rerun. Keep the first failing ID open. Stop before J1. Revert this unit if required, preserving 8I.2 and native backups containing new divider styles.
+
 ### codex/craft-tables 8I.2 Docs gaps and build 275 | DI-01, DI-09, DI-10, DS-01, DS-02, DS-03, BM-03, BM-04, BM-05, BM-09, BM-10, BM-11, BL-01, BL-02, BL-05, BL-10, DA-05, KA-07
 
 Base `07bdcf4b7cb314cb0db0745ec3314dba066fae6f`. [Implementation, parity, test map and rollback](docs-8i2.md). Preserved the category assertion and multiword alias. Added pane-local gap recognition, protected replacement review, accessible block actions, chooser focus coverage and cancellable photo drafts. No CI or other mode changes.

@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner authorized Docs-only Phase 8I.3 with regression, documentation, a phase push and verified SHA while 93618c3 was running. The owner clarified that Craft’s visible Docs UI should be copied. Use the actual references as the visual target. Keep the existing Veritas-specific additions.
+
 The owner requested the build 275 repair together with Phase 8I.2, limited to Docs, with regression, documentation and a verified branch push. The owner handles CircleCI. Keep the initial device check short.
 
 The owner requested starting Phase 8I.1 while the previous build was running. Keep Docs-only scope, regression, documentation and verified phase pushes. Leave CircleCI to the owner.

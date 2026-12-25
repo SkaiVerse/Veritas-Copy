@@ -262,6 +262,9 @@ public struct TextDocumentEditorView: View {
     @State private var floatingKeyboard: CGRect?
     @Namespace private var docsPaneSpace
     @State private var showDocsFormatting = false
+    @State private var styleTarget: DocsInsertion?
+    @State private var copiedFormat: DocsFormat?
+    @State private var inlineRequest: DocsInlineRequest?
     @State private var showFontPicker = false
     // View mode / zoom / outline. Presentation-only and persisted app-globally (UserDefaults),
     // never written onto the document, so `.veritas` notes and backups are unaffected.
@@ -822,6 +825,26 @@ public struct TextDocumentEditorView: View {
                 .tint(palette.accentBlue)
             }
         }
+        .sheet(item: $inlineRequest) { request in
+            DocsInlineSheet(request: request, dark: isPaperDark) { command in
+                guard inlineRequest?.id == request.id, let body = textFlushBox.activeView as? WordUndoTextView,
+                      let apply = body.onStyle else { throw TextBlockError.stale }
+                try validateInsertion(request.target)
+                let range = request.target.selection
+                if request.mode == .formula {
+                    let boundaries = DocsTextBoundaries(request.target.source.index)
+                    guard boundaries.impact(range, in: request.target.source.rich, anchors: request.target.anchors,
+                                            folded: foldedBlocks) == nil else { throw TextBlockError.invalidSelection }
+                    let rows = DocsLists.rows(request.target.source.index, range)
+                    guard rows.lowerBound == rows.upperBound,
+                          request.target.source.index.blocks[rows.lowerBound].content == nil,
+                          !request.text.contains("\u{FFFC}"), DocsTextBoundaries.complete(range, in: body.textStorage.string as NSString)
+                    else { throw TextBlockError.invalidSelection }
+                }
+                apply(command, nil)
+                if request.mode == .mention { body.selectedRange = range }
+            }
+        }
         .sheet(item: $taskTarget) { snapshot in
             TextTaskSheet(draft: TextTaskDraft(snapshot)) { draft, remove in
                 guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
@@ -979,6 +1002,9 @@ public struct TextDocumentEditorView: View {
         }
         .onChange(of: document.id) { _, _ in
             editWarning = nil
+            styleTarget = nil
+            showDocsFormatting = false
+            inlineRequest = nil
             clearImagePreview()
             clearTablePreview()
             resetInsert()
@@ -991,6 +1017,9 @@ public struct TextDocumentEditorView: View {
         }
         .onChange(of: externalDocumentUndoNonce) { _, _ in
             editWarning = nil
+            styleTarget = nil
+            showDocsFormatting = false
+            inlineRequest = nil
             clearImagePreview()
             clearTablePreview()
             blockSession = nil
@@ -998,6 +1027,9 @@ public struct TextDocumentEditorView: View {
         }
         .onChange(of: docViewMode) { _, mode in
             editWarning = nil
+            styleTarget = nil
+            showDocsFormatting = false
+            inlineRequest = nil
             clearImagePreview()
             clearTablePreview()
             blockSession = nil
@@ -1291,6 +1323,7 @@ public struct TextDocumentEditorView: View {
                     activeTappedLinkCharIndex = charIdx
                 },
                 onTapBackground: {
+                    styleTarget = nil
                     if let original = insertMenu, original.reservedBlock != nil {
                         // A background tap dismisses this chooser. Native focus may
                         // already have moved, so verify the slot before restoring it.
@@ -1599,6 +1632,7 @@ public struct TextDocumentEditorView: View {
         textFlushBox.endEditGroup?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
         onOrganizeBlocks()
+        styleTarget = nil
         blockSession = DocsBlockSession(snapshot, note: document, revision: externalDocumentUndoNonce, offset: offset)
     }
 
@@ -1637,6 +1671,17 @@ public struct TextDocumentEditorView: View {
                     blockMenuTarget = (first, false)
                     blockJump = TextBlockJump(address: .init(noteID: document.id, blockID: first))
                 }
+            }, edit: { selection, reminder in
+                try validateOrganizer(session)
+                try checkSnapshot(session.snapshot)
+                guard let body = textFlushBox.activeView, body.isEditable, body.markedTextRange == nil else {
+                    throw TextBlockError.stale
+                }
+                let range = DocsLists.contentRange(selection, in: session.snapshot)
+                blockSession = nil
+                body.selectedRange = range
+                if reminder { presentBlocks(task: true) }
+                else { openStyle() }
             })
             .id(session.id)
             .tint(palette.accentBlue)
@@ -2159,69 +2204,193 @@ public struct TextDocumentEditorView: View {
         .background(palette.cardBackground)
     }
 
-    private var docsContextBar: some View {
-        let compact = documentAreaWidth < 500 || dynamicTypeSize.isAccessibilitySize
-        return HStack(spacing: 0) {
-            Button { openInsert() } label: {
-                HStack(spacing: 4) {
-                    docsGlyph("plus")
-                    if !compact { Text("Insert").font(.subheadline.weight(.semibold)).padding(.trailing, 12) }
+    @ViewBuilder private var docsContextBar: some View {
+        if styleTarget != nil {
+            DocsStylePanel(state: activeStyleSnapshot, dark: isPaperDark, copied: copiedFormat != nil,
+                           command: styleCommand, convert: convertParagraph, copy: copyFormat,
+                           more: { showDocsFormatting = true }, close: { styleTarget = nil })
+                .popover(isPresented: $showDocsFormatting) {
+                    docsFormatting.presentationCompactAdaptation(.sheet)
+                }
+        } else {
+            HStack(spacing: 0) {
+                ViewThatFits(in: .horizontal) {
+                    editingStrip.fixedSize(horizontal: true, vertical: false)
+                    ScrollView(.horizontal, showsIndicators: false) { editingStrip }
+                }
+                Divider().frame(height: 26)
+                docsButton(bodyFocused ? "Hide Keyboard" : "Show Keyboard",
+                           bodyFocused ? "keyboard.chevron.compact.down" : "keyboard") {
+                    guard let body = textFlushBox.activeView, body.markedTextRange == nil else { return }
+                    if body.isFirstResponder { body.resignFirstResponder() }
+                    else { onOrganizeBlocks(); body.becomeFirstResponder() }
                 }
             }
-            .accessibilityLabel("Insert")
-            .tint(palette.accentBlue)
-            Divider().frame(height: 22)
-            Button { showDocsFormatting = true } label: {
-                Text("Aa").font(.headline).frame(width: 48, height: 44)
-            }
-            .accessibilityLabel("Text style")
-            .popover(isPresented: $showDocsFormatting) {
-                docsFormatting
-                    .presentationCompactAdaptation(.sheet)
-            }
-            if !compact && documentAreaWidth >= 580 && selectedTextForLink.isEmpty {
-                docsButton("Select Block", "checkmark.circle") { organizeBlocks() }
-                    .disabled(!canSelectBlock)
-            }
-            if !selectedTextForLink.isEmpty {
-                if compact {
-                    Menu {
-                        Button("Bold") { dispatchCommand(.toggleBold) }
-                        Button("Italic") { dispatchCommand(.toggleItalic) }
-                        Button("Underline") { dispatchCommand(.toggleUnderline) }
-                    } label: { docsGlyph("bold.italic.underline") }
-                    .accessibilityLabel("Format selection")
-                } else {
-                    formatToggle(icon: "bold", active: activeStyleSnapshot.isBold) { dispatchCommand(.toggleBold) }
-                    formatToggle(icon: "italic", active: activeStyleSnapshot.isItalic) { dispatchCommand(.toggleItalic) }
-                    formatToggle(icon: "underline", active: activeStyleSnapshot.isUnderline) { dispatchCommand(.toggleUnderline) }
+            .frame(maxWidth: 760)
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.primaryText)
+            .tint(palette.primaryText)
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .frame(maxWidth: .infinity)
+            .background(palette.cardBackground)
+            .overlay(alignment: .top) { Divider() }
+        }
+    }
+
+    @ViewBuilder private var editingStrip: some View {
+        if activeStyleSnapshot.hasSelection {
+            HStack(spacing: documentAreaWidth > 720 ? 28 : 8) {
+                DocsHighlightButton(state: activeStyleSnapshot, dark: isPaperDark,
+                                    capture: { try? captureInsertion(nil) }, apply: { target, command in
+                    guard (try? validateInsertion(target)) != nil else { showToast("Selection changed"); return }
+                    styleCommand(command)
+                })
+                inlineKey("Bold", "bold", activeStyleSnapshot.isBold, .toggleBold)
+                inlineKey("Italic", "italic", activeStyleSnapshot.isItalic, .toggleItalic)
+                inlineKey("Strikethrough", "strikethrough", activeStyleSnapshot.isStrikethrough, .toggleStrikethrough)
+                inlineKey("Code", "chevron.left.forwardslash.chevron.right", false, .setFontFamily("Mono"))
+                docsButton("Add or edit link", "link") {
+                    guard let target = try? captureInsertion(nil) else { return }
+                    insertLinkTarget = target
+                    openAddLinkPrompt()
                 }
-                docsButton("Add or edit link", "link", { openAddLinkPrompt() })
-            } else {
-                docsButton("Create or edit task", "checklist") { presentBlocks(task: true) }
-                docsButton("Insert table", "tablecells") { runTableCommand() }
-                if !compact {
-                    docsButton("Photo Library", "photo", onInsertPhotoLibrary)
-                    docsButton("Add link", "link") { openAddLinkPrompt() }
-                }
+                Button { openInline(.formula) } label: {
+                    Text("√x").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
+                }.accessibilityLabel("Formula")
+                docsButton("Mention block", "at") { openInline(.mention) }
+                Menu {
+                    Button("Style", action: openStyle)
+                    Button("Underline") { styleCommand(.toggleUnderline) }
+                    Button("Select Block") { organizeBlocks() }
+                    Button("Insert") { openInsert() }
+                    copyMenu
+                    Button("Copy Format", action: copyFormat)
+                    Button("Paste Format") { styleCommand(.pasteFormat) }.disabled(copiedFormat == nil)
+                } label: { docsGlyph("ellipsis.circle") }.accessibilityLabel("Selection actions")
+                if audioManager.isRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
             }
-            docsButton(audioManager.isRecording ? "Stop recording" : "Record audio",
-                       audioManager.isRecording ? "stop.circle.fill" : "mic", toggleAudioRecording)
-                .foregroundStyle(audioManager.isRecording ? Color.red : palette.primaryText)
-            if !compact {
-                Menu { viewItems } label: { docsGlyph("ellipsis") }
-                    .accessibilityLabel("View")
+        } else {
+            HStack(spacing: 7) {
+                Menu {
+                    Button("Todo List", systemImage: "checkmark.square") { styleCommand(.toggleChecklist) }
+                    Button("Toggle List", systemImage: "play.fill") { convertParagraph(.section) }
+                    Button("Bullet List", systemImage: "list.bullet") { styleCommand(.toggleBulletList) }
+                    Button("Numbered List", systemImage: "list.number") { styleCommand(.toggleNumberedList) }
+                    Button("No List", systemImage: "text.alignleft") { styleCommand(.noList) }
+                    Divider()
+                    Button("Outdent", systemImage: "decrease.indent") { styleCommand(.indent(-1)) }
+                        .disabled(activeStyleSnapshot.depth == 0)
+                    Button("Indent", systemImage: "increase.indent") { styleCommand(.indent(1)) }
+                } label: { docsGlyph("list.bullet.indent") }.accessibilityLabel("Lists")
+                Button(action: openStyle) { Text("Aa").font(.headline).frame(width: 44, height: 44) }
+                    .accessibilityLabel("Text style")
+                Menu {
+                    Button("Select Block", systemImage: "checkmark.circle") { organizeBlocks() }.disabled(!canSelectBlock)
+                    Button("Create or edit task", systemImage: "checklist") { presentBlocks(task: true) }
+                    Button("Insert table", systemImage: "tablecells") { runTableCommand() }
+                    Button("Photo Library", systemImage: "photo", action: onInsertPhotoLibrary)
+                    Button("Add Link", systemImage: "link") { openAddLinkPrompt() }
+                    Button(audioManager.isRecording ? "Stop recording" : "Record audio", action: toggleAudioRecording)
+                    Menu("View") { viewItems }
+                } label: { docsGlyph("ellipsis").rotationEffect(.degrees(90)) }.accessibilityLabel("More")
+                let room = max(0, min(166, (documentAreaWidth - 435) / 2))
+                Spacer().frame(width: room)
+                Menu {
+                    ForEach(DocsRule.allCases, id: \.self) { rule in
+                        Button(rule.preview + "  " + rule.rawValue) { styleCommand(.separator(rule)) }
+                    }
+                    Divider()
+                    Button("Page Break", systemImage: "doc.badge.plus") { changePageBreak() }
+                } label: {
+                    Capsule().frame(width: 56, height: 1).frame(width: 76, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Separator")
+                Spacer().frame(width: room)
+                docsButton("Insert", "plus") { openInsert() }
+                Menu {
+                    Button("Paste") { textFlushBox.activeView?.paste(nil) }
+                    Button("Copy Format", action: copyFormat)
+                    Button("Paste Format") { styleCommand(.pasteFormat) }.disabled(copiedFormat == nil)
+                } label: { docsGlyph("doc.on.clipboard") }.accessibilityLabel("Clipboard")
+                if audioManager.isRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
             }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(palette.primaryText)
-        .tint(palette.primaryText)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.cardBorder))
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
-        .padding(.vertical, 10)
+    }
+
+    private func inlineKey(_ title: String, _ symbol: String, _ active: Bool, _ command: TextDocFormatCommand) -> some View {
+        docsButton(title, symbol) { styleCommand(command) }
+            .background(active && !activeStyleSnapshot.mixed ? palette.accentBlue.opacity(0.18) : .clear,
+                        in: RoundedRectangle(cornerRadius: 9))
+            .accessibilityAddTraits(active && !activeStyleSnapshot.mixed ? .isSelected : [])
+    }
+
+    private var copyMenu: some View {
+        Menu("Copy As") {
+            ForEach(DocsCopy.allCases, id: \.self) { mode in
+                Button(mode.rawValue) {
+                    guard let body = textFlushBox.activeView, body.markedTextRange == nil,
+                          body.selectedRange.length > 0 else { return }
+                    do {
+                        let rich = body.textStorage.attributedSubstring(from: body.selectedRange)
+                        UIPasteboard.general.items = [try mode.payload(rich)]
+                        showToast("Copied as " + mode.rawValue)
+                    } catch { showToast(error.localizedDescription) }
+                }
+            }
+        }
+    }
+
+    private func openStyle() {
+        do { styleTarget = try captureInsertion(nil) }
+        catch { showToast("Finish editing before changing Style") }
+    }
+
+    private func styleCommand(_ command: TextDocFormatCommand) {
+        guard canInsert, let body = textFlushBox.activeView as? WordUndoTextView, let apply = body.onStyle,
+              body.window != nil, body.markedTextRange == nil, body.isEditable,
+              DocsTextBoundaries.complete(body.selectedRange, in: body.textStorage.string as NSString) else { return }
+        do {
+            if let target = styleTarget { try validateInsertion(target) }
+            onOrganizeBlocks()
+            apply(command, copiedFormat)
+            if styleTarget != nil { styleTarget = try captureInsertion(nil) }
+            if case .pasteFormat = command { showToast("Format pasted") }
+        } catch {
+            styleTarget = nil
+            showToast("Selection changed. Choose Style again.")
+        }
+    }
+
+    private func copyFormat() {
+        guard let body = textFlushBox.activeView, let snapshot = textFlushBox.snapshot?(),
+              snapshot.noteID == document.id else { return }
+        if let target = styleTarget, (try? validateInsertion(target)) == nil { styleTarget = nil; return }
+        let attributes = snapshot.offset < snapshot.rich.length
+            ? snapshot.rich.attributes(at: snapshot.offset, effectiveRange: nil) : body.typingAttributes
+        copiedFormat = DocsFormat(attributes, line: snapshot.titles[snapshot.caret],
+                                  focus: snapshot.index.blocks[snapshot.caret].focusRule == true)
+        styleTarget = nil
+        showToast("Format copied")
+    }
+
+    private func convertParagraph(_ kind: TextBlock.Kind) {
+        do {
+            if let target = styleTarget { try validateInsertion(target) }
+            let target = try captureInsertion(nil)
+            let index = target.source.index
+            let rows = DocsLists.rows(index, target.selection)
+            guard rows.lowerBound == rows.upperBound else { throw TextBlockError.invalidSelection }
+            let row = rows.lowerBound
+            let block = index.blocks[row]
+            let action: TextBlockPlan.Action = block.kind == kind ? .ungroup : .convert(kind)
+            let plan = try TextBlockPlan(index, first: block.id, action: action)
+            styleTarget = nil
+            try applyBlockPlan(plan, from: target.source, immediate: true)
+        } catch { showToast("Choose a single text block to change its type") }
+    }
+
+    private func openInline(_ mode: DocsInlineRequest.Mode) {
+        guard let target = try? captureInsertion(nil), target.selection.length > 0 else { return }
+        inlineRequest = DocsInlineRequest(target: target, mode: mode)
     }
 
     private func openPageStyle() {
@@ -2928,6 +3097,8 @@ public struct TextDocumentEditorView: View {
 
     private func startFormattingLink() {
         showDocsFormatting = false
+        insertLinkTarget = styleTarget
+        styleTarget = nil
         openAddLinkPrompt()
     }
 
@@ -4161,6 +4332,8 @@ public struct TextDocumentEditorView: View {
 
     private func performUndo() {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        styleTarget = nil
+        showDocsFormatting = false
         cellUndoGroup &+= 1
         textFlushBox.flush?()
         while let lastKind = docUndoTimeline.last {
@@ -4216,6 +4389,8 @@ public struct TextDocumentEditorView: View {
 
     private func performRedo() {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        styleTarget = nil
+        showDocsFormatting = false
         cellUndoGroup &+= 1
         textFlushBox.flush?()
         while let lastKind = docRedoTimeline.last {
@@ -4269,6 +4444,10 @@ public struct TextDocumentEditorView: View {
     }
 
     private func dispatchCommand(_ cmd: TextDocFormatCommand) {
+        if styleTarget != nil && showDocsFormatting {
+            styleCommand(cmd)
+            return
+        }
         commandRevision = externalDocumentUndoNonce
         commandOwner = document.id
         pendingTextCommand = cmd
@@ -4415,6 +4594,7 @@ public struct TextDocumentEditorView: View {
 
     private func openInsert(expanded: Bool = false, reservedBlock: UUID? = nil, selectedBlock: UUID? = nil) {
         if insertVisible { cancelInsert(); return }
+        styleTarget = nil
         do {
             var insertion = try captureInsertion(nil)
             insertion.reservedBlock = reservedBlock
@@ -5034,6 +5214,7 @@ public enum TextDocBlockStyle: String, CaseIterable {
     case heading2 = "Heading 2"
     case heading3 = "Heading 3"
     case heading4 = "Heading 4"
+    case caption = "Caption"
     case body = "Body"
     case monospaced = "Mono"
 
@@ -5045,6 +5226,7 @@ public enum TextDocBlockStyle: String, CaseIterable {
         case .heading4: return 16.5
         case .body: return 15.5
         case .monospaced: return 14
+        case .caption: return 12
         }
     }
 
@@ -5059,6 +5241,13 @@ public enum TextDocBlockStyle: String, CaseIterable {
 public struct TextDocStyleSnapshot: Equatable {
     public var blockStyle: TextDocBlockStyle = .body
     public var mixed = false
+    var list: DocsList = .plain
+    var rule = false
+    var shaded = false
+    var depth = 0
+    var hasSelection = false
+    var ink: UIColor?
+    var fill: UIColor?
     public var isBold: Bool = false
     public var isItalic: Bool = false
     public var isUnderline: Bool = false
@@ -5091,6 +5280,8 @@ public enum TextDocFormatCommand {
     case toggleBulletList
     case toggleNumberedList
     case insertDivider
+    case separator(DocsRule)
+    case indent(Int), noList, focusRule, pasteFormat, customFill(UIColor?)
     case setAlignment(Int)
     case adjustFontSize(CGFloat)
     case setFontFamily(String)
@@ -5105,11 +5296,13 @@ public enum TextDocFormatCommand {
 
 /// Non-editable atomic horizontal separator attachment for rich text documents.
 final class VeritasDividerAttachment: NSTextAttachment {
-    static let tokenString = "[[VERITAS_DIVIDER]]"
+    static let tokenString = DocsRule.regular.token
+    private(set) var rule: DocsRule = .regular
     var isDarkPaper: Bool
     var lineWidth: CGFloat
 
-    init(isDark: Bool, width: CGFloat) {
+    init(isDark: Bool, width: CGFloat, rule: DocsRule = .regular) {
+        self.rule = rule
         self.isDarkPaper = isDark
         self.lineWidth = max(180, width)
         super.init(data: nil, ofType: nil)
@@ -5140,7 +5333,25 @@ final class VeritasDividerAttachment: NSTextAttachment {
         self.image = renderer.image { ctx in
             let cg = ctx.cgContext
             cg.setStrokeColor(strokeColor.cgColor)
-            cg.setLineWidth(1.5)
+            switch rule {
+            case .regular: cg.setLineWidth(1.5)
+            case .strong: cg.setLineWidth(4)
+            case .dotted:
+                cg.setLineCap(.round)
+                cg.setLineWidth(3)
+                cg.setLineDash(phase: 0, lengths: [0, 8])
+            case .dashed: cg.setLineDash(phase: 0, lengths: [12, 6])
+            case .pattern:
+                cg.setFillColor(strokeColor.cgColor)
+                for x in [size.width / 2 - 22, size.width / 2, size.width / 2 + 22] {
+                    cg.move(to: CGPoint(x: x, y: 4))
+                    cg.addLine(to: CGPoint(x: x + 5, y: 9))
+                    cg.addLine(to: CGPoint(x: x, y: 14))
+                    cg.addLine(to: CGPoint(x: x - 5, y: 9))
+                    cg.fillPath()
+                }
+                return
+            }
             cg.move(to: CGPoint(x: 0, y: h * 0.5))
             cg.addLine(to: CGPoint(x: size.width, y: h * 0.5))
             cg.strokePath()
@@ -5281,6 +5492,8 @@ enum TextNoteShortcut: String, CaseIterable {
 
 final class WordUndoTextView: UITextView {
     var onBodyAction: ((DocsBodyAction) -> Bool)?
+    var onStyle: ((TextDocFormatCommand, DocsFormat?) -> Void)?
+    let focusLines = CAShapeLayer()
     var onShortcut: ((TextNoteShortcut) -> Void)?
     var writingFocus = false
     var onHardwareUndo: (() -> Void)?
@@ -5310,6 +5523,13 @@ final class WordUndoTextView: UITextView {
                 key.discoverabilityTitle = item.title
                 commands.append(key)
             }
+            if !isReadOnly {
+                for input in ["[", "]"] {
+                    let key = UIKeyCommand(input: input, modifierFlags: .command, action: #selector(indentText(_:)))
+                    key.discoverabilityTitle = input == "[" ? "Outdent" : "Indent"
+                    commands.append(key)
+                }
+            }
             if writingFocus && !isReadOnly {
                 let exit = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(exitFocus))
                 exit.discoverabilityTitle = "Exit Focus"
@@ -5331,6 +5551,11 @@ final class WordUndoTextView: UITextView {
             commands.append(contentsOf: [undoCmd, redoCmd, redoCmdY])
         }
         return commands + (super.keyCommands ?? [])
+    }
+
+    @objc private func indentText(_ key: UIKeyCommand) {
+        guard !isReadOnly, !isSlashMenuOpen, markedTextRange == nil, isFirstResponder else { return }
+        onStyle?(.indent(key.input == "[" ? -1 : 1), nil)
     }
 
     @objc private func handleShortcut(_ key: UIKeyCommand) {
@@ -5425,13 +5650,13 @@ private final class TextDocSearchHighlightOverlay: UIView {
 @MainActor
 enum TextBlockRTF {
     static func restoreDividers(in mutable: NSMutableAttributedString, isDark: Bool, width: CGFloat) {
-        let markers = [VeritasDividerAttachment.tokenString, "────────────────────────"]
-        for marker in markers {
+        let markers = DocsRule.allCases.map { ($0.token, $0) } + [("────────────────────────", DocsRule.regular)]
+        for (marker, rule) in markers {
             while true {
                 let ns = mutable.string as NSString
                 let found = ns.range(of: marker)
                 guard found.location != NSNotFound else { break }
-                let att = VeritasDividerAttachment(isDark: isDark, width: width)
+                let att = VeritasDividerAttachment(isDark: isDark, width: width, rule: rule)
                 let attStr = NSMutableAttributedString(attachment: att)
                 attStr.addAttributes([.font: UIFont.systemFont(ofSize: 15.5, weight: .regular)], range: NSRange(location: 0, length: attStr.length))
                 mutable.replaceCharacters(in: found, with: attStr)
@@ -5440,22 +5665,22 @@ enum TextBlockRTF {
     }
     static func prepare(_ attr: NSAttributedString) -> (NSMutableAttributedString, String) {
         let rtfCopy = NSMutableAttributedString(attributedString: attr)
-        var dividerRanges: [NSRange] = []
+        var dividerRanges: [(NSRange, DocsRule)] = []
         rtfCopy.enumerateAttribute(.attachment, in: NSRange(location: 0, length: rtfCopy.length), options: []) { val, rng, _ in
-            if val is VeritasDividerAttachment {
-                dividerRanges.append(rng)
+            if let item = val as? VeritasDividerAttachment {
+                dividerRanges.append((rng, item.rule))
             }
         }
-        for rng in dividerRanges.reversed() {
+        for (rng, rule) in dividerRanges.reversed() {
             rtfCopy.replaceCharacters(
                 in: rng,
                 with: NSAttributedString(
-                    string: VeritasDividerAttachment.tokenString,
+                    string: rule.token,
                     attributes: [.font: UIFont.systemFont(ofSize: 12), .foregroundColor: UIColor.tertiaryLabel]
                 )
             )
         }
-        let plain = rtfCopy.string.replacingOccurrences(of: VeritasDividerAttachment.tokenString, with: "---")
+        let plain = DocsRule.plain(rtfCopy.string)
         return (rtfCopy, plain)
     }
 
@@ -5516,7 +5741,7 @@ struct DocsInsertionBody {
         guard let data = note.richBodyRTFData, let blocks = note.textBlocks,
               let decoded = try? NSMutableAttributedString(data: data,
                   options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil),
-              decoded.string.replacingOccurrences(of: VeritasDividerAttachment.tokenString, with: "---") == note.richBodyPlainText
+              DocsRule.plain(decoded.string) == note.richBodyPlainText
         else { throw TextBlockError.cannotSave }
         TextBlockRTF.restoreDividers(in: decoded, isDark: dark, width: width)
         let index = TextBlockIndex(decoded.string, saved: blocks)
@@ -5635,6 +5860,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tv.delegate = context.coordinator
         tv.layoutManager.delegate = context.coordinator
         tv.onBodyAction = { [weak coordinator = context.coordinator] in coordinator?.bodyAction($0) ?? false }
+        tv.layer.addSublayer(tv.focusLines)
+        tv.onStyle = { [weak tv, weak coordinator = context.coordinator] command, copied in
+            guard let tv, let coordinator, tv.markedTextRange == nil, tv.isEditable,
+                  !coordinator.parent.isReadOnly,
+                  coordinator.owns(tv, coordinator.parent.noteID, coordinator.parent.externalDocumentUndoNonce) else { return }
+            coordinator.execute(command, on: tv, copied: copied)
+        }
         context.coordinator.installBodyActions(on: tv)
         tv.isScrollEnabled = false
         tv.isEditable = !isReadOnly
@@ -6448,48 +6680,45 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
             }
 
-            if text == "\n" {
+            if (text == "\n" || text == "\r") && textView.markedTextRange == nil {
                 let safeLoc = min(range.location, ns.length)
                 let lineRange = ns.lineRange(for: NSRange(location: safeLoc, length: 0))
                 let line = ns.substring(with: lineRange)
                 let trimmed = line.replacingOccurrences(of: "\n", with: "")
-                if trimmed == "○ " || trimmed == "☑ " || trimmed == "• " || trimmed == "- " {
-                    activeEditGroup = .none
-                    lastEditEndLocation = nil
-                    replaceWithUndo(in: textView, range: lineRange, replacement: NSAttributedString(string: "", attributes: textView.typingAttributes))
-                    return false
-                }
-                if line.hasPrefix("○ ") || line.hasPrefix("☑ ") {
-                    activeEditGroup = .none
-                    lastEditEndLocation = nil
-                    let ins = NSAttributedString(string: "\n○ ", attributes: textView.typingAttributes)
-                    replaceWithUndo(in: textView, range: range, replacement: ins)
-                    textView.selectedRange = NSRange(location: range.location + 3, length: 0)
-                    return false
-                }
-                if line.hasPrefix("• ") {
-                    activeEditGroup = .none
-                    lastEditEndLocation = nil
-                    let ins = NSAttributedString(string: "\n• ", attributes: textView.typingAttributes)
-                    replaceWithUndo(in: textView, range: range, replacement: ins)
-                    textView.selectedRange = NSRange(location: range.location + 3, length: 0)
-                    return false
-                }
-                if let numRegex = try? NSRegularExpression(pattern: "^(\\d+)\\.\\s(.*)$"),
-                   let m = numRegex.firstMatch(in: trimmed, range: NSRange(location: 0, length: (trimmed as NSString).length)) {
-                    let numStr = (trimmed as NSString).substring(with: m.range(at: 1))
-                    let restStr = (trimmed as NSString).substring(with: m.range(at: 2))
-                    activeEditGroup = .none
-                    lastEditEndLocation = nil
-                    if restStr.trimmingCharacters(in: .whitespaces).isEmpty {
-                        replaceWithUndo(in: textView, range: lineRange, replacement: NSAttributedString(string: "", attributes: textView.typingAttributes))
+                let marker = DocsMarker(line)
+                if range.length == 0, textView.markedTextRange == nil, marker.kind != .plain,
+                   safeLoc >= lineRange.location + marker.text.utf16.count {
+                    let paragraph = textView.textStorage.attribute(.paragraphStyle, at: lineRange.location,
+                                                                    effectiveRange: nil) as? NSParagraphStyle
+                    if line.trimmingCharacters(in: .newlines) == marker.text {
+                        if DocsLists.depth(paragraph) > 0 {
+                            execute(.indent(-1), on: textView)
+                        } else {
+                            execute(.noList, on: textView)
+                            textView.typingAttributes = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
+                        }
                         return false
                     }
-                    let nextNum = (Int(numStr) ?? 1) + 1
-                    let prefix = "\n\(nextNum). "
-                    let ins = NSAttributedString(string: prefix, attributes: textView.typingAttributes)
-                    replaceWithUndo(in: textView, range: range, replacement: ins)
-                    textView.selectedRange = NSRange(location: range.location + (prefix as NSString).length, length: 0)
+                    var typing = textView.typingAttributes
+                    stripLinkFormatting(from: &typing)
+                    typing[.paragraphStyle] = paragraph
+                    if marker.kind == .task { typing[.strikethroughStyle] = nil }
+                    let insertion = NSAttributedString(string: "\n" + marker.next, attributes: typing)
+                    endEditGroup()
+                    pushUndoSnapshot(for: textView)
+                    isApplyingUndoRedo = true
+                    textView.textStorage.replaceCharacters(in: range, with: insertion)
+                    let caret = NSRange(location: safeLoc + insertion.length, length: 0)
+                    let next = DocsLists.apply(textView.textStorage, index: blockIndex, selection: caret, typing: &typing)
+                    textView.selectedRange = next
+                    textView.typingAttributes = typing
+                    savedSelectionRange = next
+                    isApplyingUndoRedo = false
+                    saveAttributedText(from: textView)
+                    recomputeHeightAndHeadings(for: textView)
+                    syncStyleSnapshot(from: textView)
+                    updateCursorAndSlashMenu(in: textView)
+                    syncUndoRedoState(from: textView)
                     return false
                 }
 
@@ -6608,7 +6837,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     guard !parent.isReadOnly else { return }
                     // Toggle checklist if tapped near checkbox symbol
                     let line = ns.substring(with: tappedLineRange)
-                    if (line.hasPrefix("○ ") || line.hasPrefix("☑ ")) && charIdx <= tappedLineRange.location + 1 && pt.x <= 34 {
+                    if tv.selectedRange.length == 0, (line.hasPrefix("○ ") || line.hasPrefix("☑ ")),
+                       charIdx <= tappedLineRange.location + 1,
+                       let marker = tv.position(from: tv.beginningOfDocument, offset: tappedLineRange.location),
+                       abs(pt.x - tv.caretRect(for: marker).minX) <= 34 {
                         let checked = line.hasPrefix("☑ ")
                         let updatedLine = NSMutableAttributedString(attributedString: tv.attributedText.attributedSubstring(from: tappedLineRange))
                         updatedLine.replaceCharacters(in: NSRange(location: 0, length: 1), with: checked ? "○" : "☑")
@@ -6752,7 +6984,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     tv.selectedRange = selection
                 }
                 switch command {
-                case .insertText, .insertDivider:
+                case .insertText, .insertDivider, .separator:
                     if selection.length > 0 {
                         tv.selectedRange = NSRange(location: NSMaxRange(selection), length: 0)
                     }
@@ -6774,10 +7006,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             updateCursorAndSlashMenu(in: tv)
         }
 
-        func execute(_ cmd: TextDocFormatCommand, on tv: UITextView) {
+        func execute(_ cmd: TextDocFormatCommand, on tv: UITextView, copied: DocsFormat? = nil) {
             let sel = tv.selectedRange
             let storage = tv.textStorage
-
             switch cmd {
             case .undo:
                 performUndo(on: tv)
@@ -6793,6 +7024,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return
 
             case .callout:
+                endEditGroup()
                 let line = lineScopeRange(in: tv)
                 if line.length > 0 {
                     registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: storage))
@@ -6805,12 +7037,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 lastEditEndLocation = nil
                 if !tv.isFirstResponder {
                     tv.becomeFirstResponder()
+                    tv.selectedRange = sel
                 }
                 let targetRange = lineScopeRange(in: tv)
-                let shade = DocsHighlight.blue.color(dark: parent.isPaperDark)
-                if block == .body, (tv.typingAttributes[.backgroundColor] as? UIColor) == shade {
-                    tv.typingAttributes.removeValue(forKey: .backgroundColor)
-                }
+
                 let baseFamily = cleanBodyFontFamily(from: tv.typingAttributes[.font] as? UIFont)
                 let family = (block == .monospaced) ? "Menlo" : baseFamily
                 let newFont: UIFont
@@ -6826,14 +7056,19 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 if targetRange.length > 0 {
                     registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: tv.attributedText))
                     storage.beginEditing()
-                    storage.addAttribute(.font, value: newFont, range: targetRange)
-                    if block == .body {
-                        storage.enumerateAttribute(.backgroundColor, in: targetRange) { value, range, _ in
-                            if (value as? UIColor) == shade { storage.removeAttribute(.backgroundColor, range: range) }
+                    storage.enumerateAttributes(in: targetRange, options: .reverse) { attrs, run, _ in
+                        guard attrs[.attachment] == nil else { return }
+                        let current = attrs[.font] as? UIFont ?? newFont
+                        var traits = current.fontDescriptor.symbolicTraits
+                        if block.isDefaultBold { traits.insert(.traitBold) } else { traits.remove(.traitBold) }
+                        let descriptor = current.fontDescriptor.withSymbolicTraits(traits) ?? current.fontDescriptor
+                        let roleFont = block == .monospaced ? newFont : UIFont(descriptor: descriptor, size: block.defaultFontSize)
+                        storage.addAttribute(.font, value: roleFont, range: run)
+                        if block == .body, let page = parent.pageStyle {
+                            let style = (attrs[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+                            style.lineSpacing = DocsPageLayout.spacing(page.spacing)
+                            storage.addAttribute(.paragraphStyle, value: style, range: run)
                         }
-                    }
-                    if block == .body, parent.pageStyle != nil, let paragraph = tv.typingAttributes[.paragraphStyle] {
-                        storage.addAttribute(.paragraphStyle, value: paragraph, range: targetRange)
                     }
                     storage.endEditing()
                 }
@@ -6879,64 +7114,76 @@ private struct TextDocRichTextView: UIViewRepresentable {
             case .toggleStrikethrough:
                 toggleBoolAttribute(.strikethroughStyle, on: tv, range: sel)
 
-            case .toggleChecklist:
-                toggleLinePrefix("○ ", altPrefixes: ["☑ ", "• "], on: tv)
-
-            case .toggleBulletList:
-                toggleLinePrefix("• ", altPrefixes: ["○ ", "☑ "], on: tv)
-
-            case .toggleNumberedList:
-                activeEditGroup = .none
-                lastEditEndLocation = nil
-                if !tv.isFirstResponder {
-                    tv.becomeFirstResponder()
+            case .toggleChecklist, .toggleBulletList, .toggleNumberedList, .noList, .indent, .pasteFormat:
+                var kind: DocsList?
+                var indent = 0
+                var format: DocsFormat?
+                switch cmd {
+                case .toggleChecklist: kind = .task
+                case .toggleBulletList: kind = .bullet
+                case .toggleNumberedList: kind = .number
+                case .noList: kind = .plain
+                case .indent(let amount): indent = amount
+                case .pasteFormat:
+                    guard let copied else { return }
+                    format = copied
+                    // A format transfer cannot detach a scheduled task.
+                    let rows = DocsLists.rows(blockIndex, sel)
+                    if !rows.contains(where: { blockIndex.blocks[$0].task != nil }) { kind = copied.list }
+                default: break
                 }
-                let ns = (tv.text ?? "") as NSString
-                let fullLineRange = lineScopeRange(in: tv)
-                var contentRange = fullLineRange
-                if contentRange.length > 0,
-                   ns.substring(with: contentRange).hasSuffix("\n") {
-                    contentRange.length -= 1
-                }
-                let textBlock = ns.substring(with: contentRange)
-                let lines = textBlock.components(separatedBy: "\n")
-
-                if lines.count <= 1 {
-                    let single = lines.first ?? ""
-                    if let regex = try? NSRegularExpression(pattern: "^\\d+\\.\\s+"),
-                       let match = regex.firstMatch(in: single, range: NSRange(location: 0, length: (single as NSString).length)) {
-                        let marker = NSRange(location: contentRange.location, length: match.range.length)
-                        replaceWithUndo(in: tv, range: marker, replacement: NSAttributedString(string: ""))
-                        tv.selectedRange = NSRange(location: NSMaxRange(contentRange) - marker.length, length: 0)
-                    } else {
-                        let old = ["○ ", "☑ ", "• "].first { single.hasPrefix($0) } ?? ""
-                        let marker = NSRange(location: contentRange.location, length: old.utf16.count)
-                        let prefix = NSAttributedString(string: "1. ", attributes: tv.typingAttributes)
-                        replaceWithUndo(in: tv, range: marker, replacement: prefix)
-                        tv.selectedRange = NSRange(location: NSMaxRange(contentRange) - marker.length + prefix.length, length: 0)
-                    }
-                } else {
-                    var step = 1
-                    let numbered = lines.map { line -> String in
-                        if line.trimmingCharacters(in: .whitespaces).isEmpty {
-                            return ""
+                endEditGroup()
+                pushUndoSnapshot(for: tv)
+                var typing = tv.typingAttributes
+                isApplyingUndoRedo = true
+                let next = DocsLists.apply(storage, index: blockIndex, selection: sel, kind: kind,
+                                           indent: indent, toggle: format == nil, typing: &typing)
+                tv.selectedRange = next
+                if let format {
+                    let line = lineScopeRange(in: tv)
+                    format.paste(into: storage, range: next.length > 0 ? next : line)
+                    let rows = DocsLists.rows(blockIndex, next)
+                    blockIndex.setFocusRule(format.focus, rows: rows)
+                    for i in rows {
+                        let range = blockIndex.range(i)
+                        let text = (storage.string as NSString).substring(with: range).trimmingCharacters(in: .newlines)
+                        if TextBlockTask.completion(text) == true, text.utf16.count > 2 {
+                            storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue,
+                                                 range: NSRange(location: range.location + 2, length: text.utf16.count - 2))
                         }
-                        let cleaned = (line.hasPrefix("○ ") || line.hasPrefix("☑ ") || line.hasPrefix("• ")) ? String(line.dropFirst(2)) : line
-                        let out = "\(step). \(cleaned)"
-                        step += 1
-                        return out
-                    }.joined(separator: "\n")
-                    replaceWithUndo(in: tv, range: contentRange, replacement: NSAttributedString(string: numbered, attributes: tv.typingAttributes))
-                    tv.selectedRange = NSRange(location: contentRange.location + (numbered as NSString).length, length: 0)
+                    }
+                    applyAlignment(format.alignment, to: line, in: storage, typing: &typing)
+                    for key in DocsFormat.keys { typing[key] = format.attributes[key] }
                 }
-                savedSelectionRange = tv.selectedRange
-                syncStyleSnapshot(from: tv)
+                tv.selectedRange = next
+                if next.length == 0 { tv.typingAttributes = typing }
+                savedSelectionRange = next
+                isApplyingUndoRedo = false
                 updateCursorAndSlashMenu(in: tv)
 
-            case .insertDivider:
+            case .focusRule:
+                endEditGroup()
+                let rows = DocsLists.rows(blockIndex, sel)
+                pushUndoSnapshot(for: tv)
+                blockIndex.setFocusRule(blockIndex.blocks[rows.lowerBound].focusRule != true, rows: rows)
+
+            case .customFill(let color):
+                endEditGroup()
+                let range = sel.length > 0 ? sel : lineScopeRange(in: tv)
+                if range.length > 0 {
+                    pushUndoSnapshot(for: tv)
+                    if let color { storage.addAttribute(.backgroundColor, value: color, range: range) }
+                    else { storage.removeAttribute(.backgroundColor, range: range) }
+                }
+                tv.typingAttributes[.backgroundColor] = color
+
+            case .insertDivider, .separator:
+                let rule: DocsRule
+                if case .separator(let choice) = cmd { rule = choice } else { rule = .regular }
                 let ns = (tv.text ?? "") as NSString
-                let rawLoc = (tv.isFirstResponder || sel.location > 0) ? min(sel.location, storage.length) : min(savedSelectionRange.location, storage.length)
-                let len = (sel.location == rawLoc) ? min(sel.length, storage.length - rawLoc) : 0
+                guard sel.length == 0, tv.markedTextRange == nil else { return }
+                let rawLoc = sel.location
+                let len = 0
                 let lineStart = ns.lineRange(for: NSRange(location: rawLoc, length: 0)).location
                 let needLeadingNewline = rawLoc > lineStart
                 let out = NSMutableAttributedString()
@@ -6944,7 +7191,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 if needLeadingNewline {
                     out.append(NSAttributedString(string: "\n", attributes: cleanBodyAttrs))
                 }
-                let att = VeritasDividerAttachment(isDark: parent.isPaperDark, width: max(220, parent.columnWidth - 4))
+                let att = VeritasDividerAttachment(isDark: parent.isPaperDark, width: max(220, parent.columnWidth - 4), rule: rule)
                 let attStr = NSMutableAttributedString(attachment: att)
                 attStr.addAttributes([.font: UIFont.systemFont(ofSize: 15.5, weight: .regular)], range: NSRange(location: 0, length: attStr.length))
                 out.append(attStr)
@@ -6956,16 +7203,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 tv.typingAttributes = cleanBodyAttrs
 
             case .setAlignment(let raw):
+                endEditGroup()
                 let range = lineScopeRange(in: tv)
-                let para = (tv.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
-                para.alignment = (raw == 1) ? .center : ((raw == 2) ? .right : .left)
-                if range.length > 0 {
-                    registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: tv.attributedText))
-                    storage.beginEditing()
-                    storage.addAttribute(.paragraphStyle, value: para, range: range)
-                    storage.endEditing()
-                }
-                tv.typingAttributes[.paragraphStyle] = para
+                let options: [NSTextAlignment] = [.left, .center, .right, .justified]
+                let alignment = options[min(3, max(0, raw))]
+                if range.length > 0 { pushUndoSnapshot(for: tv) }
+                var typing = tv.typingAttributes
+                applyAlignment(alignment, to: range, in: storage, typing: &typing)
+                tv.typingAttributes = typing
 
             case .adjustFontSize(let delta):
                 let range = sel.length > 0 ? sel : NSRange(location: 0, length: 0)
@@ -7111,6 +7356,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return
             }
 
+            switch cmd {
+            case .toggleChecklist, .toggleBulletList, .toggleNumberedList, .noList, .indent, .pasteFormat,
+                 .insertText, .insertDivider, .separator, .insertLink: break
+            default:
+                if sel.length > 0 && NSMaxRange(sel) <= storage.length {
+                    tv.selectedRange = sel
+                    savedSelectionRange = sel
+                }
+            }
             saveAttributedText(from: tv)
             syncStyleSnapshot(from: tv)
             recomputeHeightAndHeadings(for: tv)
@@ -7488,28 +7742,17 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
-        private func toggleLinePrefix(_ prefix: String, altPrefixes: [String], on tv: UITextView) {
-            let range = lineScopeRange(in: tv)
-            let ns = (tv.text ?? "") as NSString
-            let line = ns.substring(with: range)
-            if line.hasPrefix(prefix) {
-                replaceWithUndo(in: tv, range: NSRange(location: range.location, length: prefix.utf16.count), replacement: NSAttributedString(string: ""))
-                tv.selectedRange = NSRange(location: max(range.location, tv.selectedRange.location), length: 0)
-            } else {
-                var replaced = false
-                for alt in altPrefixes where line.hasPrefix(alt) {
-                    replaceWithUndo(in: tv, range: NSRange(location: range.location, length: alt.utf16.count), replacement: NSAttributedString(string: prefix, attributes: tv.typingAttributes))
-                    tv.selectedRange = NSRange(location: range.location + prefix.utf16.count, length: 0)
-                    replaced = true
-                    break
-                }
-                if !replaced {
-                    let attrPrefix = NSAttributedString(string: prefix, attributes: tv.typingAttributes)
-                    replaceWithUndo(in: tv, range: NSRange(location: range.location, length: 0), replacement: attrPrefix)
-                    tv.selectedRange = NSRange(location: range.location + prefix.utf16.count, length: 0)
-                }
+        private func applyAlignment(_ alignment: NSTextAlignment, to range: NSRange, in storage: NSTextStorage,
+                                    typing: inout [NSAttributedString.Key: Any]) {
+            func aligned(_ source: Any?) -> NSParagraphStyle {
+                let style = (source as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+                style.alignment = alignment
+                return style
             }
-            savedSelectionRange = tv.selectedRange
+            storage.enumerateAttribute(.paragraphStyle, in: range, options: .reverse) { value, part, _ in
+                storage.addAttribute(.paragraphStyle, value: aligned(value), range: part)
+            }
+            typing[.paragraphStyle] = aligned(typing[.paragraphStyle])
         }
 
         private func lineScopeRange(in tv: UITextView) -> NSRange {
@@ -7692,7 +7935,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         private func resolveUIFont(family: String, size: CGFloat, bold: Bool, italic: Bool) -> UIFont {
             var base: UIFont
-            if family == "System" || family == "Inter" {
+            if family == "Round" || family == "Serif" || family == "Mono" {
+                let design: UIFontDescriptor.SystemDesign = family == "Round" ? .rounded : (family == "Serif" ? .serif : .monospaced)
+                let font = UIFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+                base = font.fontDescriptor.withDesign(design).map { UIFont(descriptor: $0, size: size) } ?? font
+            } else if family == "System" || family == "Inter" {
                 base = UIFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
             } else if let custom = UIFont(name: family, size: size) {
                 base = custom
@@ -7767,11 +8014,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
             switch para?.alignment ?? .left {
             case .center: alignRaw = 1
             case .right: alignRaw = 2
+            case .justified: alignRaw = 3
             default: alignRaw = 0
             }
             var block: TextDocBlockStyle = .body
             if font.fontName.lowercased().contains("menlo") {
                 block = .monospaced
+            } else if font.pointSize <= 12.5 {
+                block = .caption
             } else if font.pointSize >= 26 {
                 block = .heading1
             } else if font.pointSize >= 21.5 {
@@ -7797,6 +8047,17 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }()
             var mixed = false
             if tv.selectedRange.length > 1, NSMaxRange(tv.selectedRange) <= tv.textStorage.length {
+                if blockIndex.length == tv.textStorage.length {
+                    let rows = DocsLists.rows(blockIndex, tv.selectedRange)
+                    let first = blockIndex.blocks[rows.lowerBound]
+                    let kind = DocsMarker(curLine).kind
+                    mixed = rows.contains { row in
+                        let block = blockIndex.blocks[row]
+                        let range = blockIndex.range(row)
+                        let head = ns.substring(with: NSRange(location: range.location, length: min(12, range.length)))
+                        return block.kind != first.kind || block.focusRule != first.focusRule || DocsMarker(head).kind != kind
+                    }
+                }
                 tv.textStorage.enumerateAttributes(in: tv.selectedRange) { run, _, stop in
                     if !(attrs as NSDictionary).isEqual(run as NSDictionary) {
                         mixed = true
@@ -7807,6 +8068,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let snap = TextDocStyleSnapshot(
                 blockStyle: block,
                 mixed: mixed,
+                list: DocsMarker(curLine).kind,
+                rule: blockIndex.blocks[blockIndex.index(at: selLoc)].focusRule == true,
+                shaded: attrs[.backgroundColor] != nil,
+                depth: DocsLists.depth(para),
+                hasSelection: tv.selectedRange.length > 0,
+                ink: attrs[.foregroundColor] as? UIColor,
+                fill: attrs[.backgroundColor] as? UIColor,
                 isBold: traits.contains(.traitBold),
                 isItalic: traits.contains(.traitItalic),
                 isUnderline: ((attrs[.underlineStyle] as? Int) ?? 0) != 0,
@@ -7817,7 +8085,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 fontFamily: font.familyName.isEmpty ? "System" : font.familyName,
                 fontSize: font.pointSize
             )
-            DispatchQueue.main.async {
+            let owner = parent.noteID, revision = parent.externalDocumentUndoNonce, range = tv.selectedRange
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv, self.owns(tv, owner, revision), tv.selectedRange == range else { return }
                 if self.parent.styleSnapshot != snap {
                     self.parent.styleSnapshot = snap
                 }
@@ -7936,6 +8206,26 @@ private struct TextDocRichTextView: UIViewRepresentable {
             syncAnchoredObjects(parent.anchoredObjects, floatingRects: parent.exclusionRects, in: tv)
             tc.size = CGSize(width: max(260, parent.columnWidth), height: .greatestFiniteMagnitude)
             lm.ensureLayout(for: tc)
+            if let body = tv as? WordUndoTextView {
+                let lines = UIBezierPath()
+                for (i, block) in blockIndex.blocks.enumerated() where block.focusRule == true {
+                    let range = blockIndex.range(i)
+                    guard range.length > 0, NSMaxRange(range) <= tv.textStorage.length else { continue }
+                    let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                    let box = lm.boundingRect(forGlyphRange: glyphs, in: tc)
+                    guard !box.isNull else { continue }
+                    let x = max(1.5, box.minX - 6) + tv.textContainerInset.left
+                    lines.move(to: CGPoint(x: x, y: box.minY + tv.textContainerInset.top))
+                    lines.addLine(to: CGPoint(x: x, y: box.maxY + tv.textContainerInset.top))
+                }
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                body.focusLines.path = lines.cgPath
+                body.focusLines.strokeColor = tv.tintColor.cgColor
+                body.focusLines.lineWidth = 2.5
+                body.focusLines.lineCap = .round
+                CATransaction.commit()
+            }
             let used = lm.usedRect(for: tc)
             let extraMaxY = lm.extraLineFragmentRect.isEmpty ? 0 : lm.extraLineFragmentRect.maxY
             let contentH = max(used.maxY, extraMaxY) + tv.textContainerInset.top + tv.textContainerInset.bottom
