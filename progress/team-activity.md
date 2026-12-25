@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables · [8M.2 Document sidebar, search and links](docs-8m2.md)** Implemented over verified build 294 `084e6c5` (`IX-08`, `BL-16`). Owner checks CircleCI. Stop before `8M.3`.
+
 **codex/craft-tables · [8M.1 Page style, layout and Focus](docs-8m1.md)** Implemented over verified 8L.3 `7646f35` (`DS-13`, `DS-14`). Owner checks CircleCI. Stop before `8M.2`.
 
 **codex/craft-tables · [8L.3 Docs inline Collection views and summaries](docs-8l3.md)** Implemented over verified build 290 `d45f52b` (`CL-102–105`). Owner checks CircleCI. Stop before `8M.1`.

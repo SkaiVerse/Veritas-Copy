@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8M.2 Docs document sidebar, search and links | IX-08, BL-16, IX-01, IX-05, IX-07, BL-07, BL-08, BL-12, DS-03, DS-05
+
+Base `084e6c5f47e981d659f76cee42ae5dfe8f85e037`. [Implementation, V08/V09/V11/V14/V33/V35 video evidence, tests and rollback](docs-8m2.md). Modern Docs (`!classicToolbars`) now hosts Craft's 4-tab Document Inspector Sidebar (`DocsInspectorSidebar`: `Table of Contents`, `Tasks`, `Attachments`, `Find`), docked at wide widths (`>= 780 pt`) with leading content inset and floating dismissible overlay when narrow so `UITextView` never remounts. Added verified local `DocsPageInfoSheet` (no paywall or fake backups) and in-memory `DocsRecentMentionCache` (`Recently Used` targets with ancestor breadcrumbs in `@` mentions). Classic toolbars keep `outlineDockPanel` and `inNoteSearchStrip` unchanged. Zero schema or data changes. Stop before 8M.3.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | IX-08, BL-16, DS-03, DS-05 | `python3 Regression/check.py`, static Swift/frame/init audit, link check, `git diff --check` | Passed | 10 portable tests passed. Inventory counted 479 catalogue entries (`IX=8`, `BL=16`) and 209 hosted methods across 34 files (4 new in `DocsInspectorTests.swift`). 424 Markdown links checked, 0 broken. All 5 Swift files passed delimiter, mixed-`.frame()`, `.obsidian` and initializer checks. `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple package & simulator | IX-01–08, BL-07–16, DS-03, DS-05 | `python3 Regression/check.py --full`, `swift test --package-path Packages/VeritasKit` (Debug/Release) | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI. Run new `DocsInspectorTests`. |
+| Physical iPad | IX-08, BL-16, DS-03, DS-05, PF-30 | V08, V09, V11, V14, V33, V35 walkthrough across wide/narrow panes, portrait/landscape, light/dark, keyboard, VoiceOver, Reduce Motion | Unverified | No attached device. Verify docked/overlay transition without losing caret, empty-task exclusion, Find match jumping, `@` recents and Page Info stats. |
+
+Rollback by reverting the 8M.2 commit. Zero schema or storage changes. Next planned milestone is 8M.3 (not started).
+
 ### codex/craft-tables build 294 DocsPageStyleDock frame | DS-13, DS-14
 
 Local base `9084f834eba0172a5e7acdeb6837d43b5d9ababd`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m1.md#build-294-repair). Replaced all 3 invalid mixed `.frame(maxWidth:height:)` calls in `DocsPageStyleDock.swift:148,211,245` with `.frame(maxWidth:minHeight:maxHeight:)`. Scanned all `8L.3` and `8M.1` Docs editor files; zero remaining mixed `.frame()` calls. No model or data change.

@@ -1,0 +1,87 @@
+import XCTest
+import UIKit
+import DocumentModel
+@testable import Veritas
+
+@MainActor
+final class DocsInspectorTests: XCTestCase {
+    private func makeSnapshot(text: String, blocks: [TextBlock], noteID: UUID = UUID()) -> TextBlockSnapshot {
+        let rich = NSAttributedString(string: text, attributes: [
+            .font: UIFont.systemFont(ofSize: 15.5)
+        ])
+        let index = TextBlockIndex(rich.string, saved: blocks)
+        return TextBlockSnapshot(noteID: noteID, index: index, rich: rich, caret: 0)
+    }
+
+    func testTaskProjectionExcludesEmptyLinesAndPreservesAncestors() {
+        let page = TextBlock(kind: .page, depth: 0)
+        let activeTask = TextBlock(kind: .paragraph, depth: 1)
+        let doneTask = TextBlock(kind: .paragraph, depth: 1)
+        let blankTask = TextBlock(kind: .paragraph, depth: 1)
+        let plain = "Project Plan\n☐ Write specs\n☑ Review diff\n☐   "
+        let doc = VeritasDocument(title: "Plan", layoutMode: .textDocument, richBodyPlainText: plain)
+        let snap = makeSnapshot(text: plain, blocks: [page, activeTask, doneTask, blankTask], noteID: doc.id)
+
+        let tasks = DocsInspectorProjection.tasks(document: doc, snapshot: snap)
+        XCTAssertEqual(tasks.count, 2)
+        XCTAssertEqual(tasks[0].title, "Write specs")
+        XCTAssertFalse(tasks[0].isCompleted)
+        XCTAssertEqual(tasks[0].ancestorLabel, "Project Plan")
+        XCTAssertEqual(tasks[1].title, "Review diff")
+        XCTAssertTrue(tasks[1].isCompleted)
+    }
+
+    func testAttachmentsAndFindCoverTextTablesCollectionsAndAudio() {
+        var doc = VeritasDocument(title: "Spec", layoutMode: .textDocument, richBodyPlainText: "Alpha beta\nFormula x+y")
+        let img = VeritasImageObject(assetFilename: "diagram-alpha.png", rect: RectD(x: 0, y: 0, width: 100, height: 80),
+                                     pageIndex: 0, zOrder: 1, placement: .anchored, anchorCharIndex: 0)
+        let tbl = VeritasTableObject(rect: RectD(x: 0, y: 100, width: 300, height: 120), rows: 3, columns: 4)
+        let track = VeritasAudioTrack(filename: "memo.m4a", durationSeconds: 95)
+        doc.images = [img]
+        doc.tables = [tbl]
+        doc.audioTracks = [track]
+        let snap = makeSnapshot(text: doc.richBodyPlainText,
+                                blocks: [TextBlock(kind: .paragraph, depth: 0),
+                                         TextBlock(kind: .paragraph, depth: 0)],
+                                noteID: doc.id)
+
+        let atts = DocsInspectorProjection.attachments(document: doc, snapshot: snap)
+        XCTAssertEqual(atts.filter { $0.kind == .image }.count, 1)
+        XCTAssertEqual(atts.filter { $0.kind == .table }.first?.subtitle, "3×4")
+        XCTAssertEqual(atts.filter { $0.kind == .audio }.first?.subtitle, "1:35")
+
+        let hits = DocsInspectorProjection.find(query: "alpha", document: doc, snapshot: snap, attachments: atts)
+        XCTAssertEqual(hits.count, 2) // text line + diagram-alpha.png attachment
+    }
+
+    func testStatsComputeExactCountsAndReadingTime() {
+        let doc = VeritasDocument(title: "Memo", layoutMode: .textDocument,
+                                  richBodyPlainText: "One two three four\n☐ Ship build\n☑ Verify SHA")
+        let blocks = [TextBlock(kind: .paragraph, depth: 0),
+                      TextBlock(kind: .paragraph, depth: 0),
+                      TextBlock(kind: .paragraph, depth: 0)]
+        let snap = makeSnapshot(text: doc.richBodyPlainText, blocks: blocks, noteID: doc.id)
+        let tasks = DocsInspectorProjection.tasks(document: doc, snapshot: snap)
+        let atts = DocsInspectorProjection.attachments(document: doc, snapshot: snap)
+        let stats = DocsInspectorProjection.stats(document: doc, snapshot: snap, tasks: tasks, attachments: atts)
+
+        XCTAssertGreaterThanOrEqual(stats.words, 8)
+        XCTAssertEqual(stats.blocks, 3)
+        XCTAssertEqual(stats.tasksTotal, 2)
+        XCTAssertEqual(stats.tasksCompleted, 1)
+        XCTAssertEqual(stats.readingMinutes, 1)
+    }
+
+    func testRecentMentionCacheDeduplicatesAndCapsAtSix() {
+        let noteID = UUID()
+        let ids = (0..<8).map { _ in UUID() }
+        for id in ids {
+            DocsRecentMentionCache.shared.record(noteID: noteID, blockID: id)
+        }
+        DocsRecentMentionCache.shared.record(noteID: noteID, blockID: ids[4])
+        let recent = DocsRecentMentionCache.shared.recentIDs(for: noteID)
+        XCTAssertEqual(recent.count, 6)
+        XCTAssertEqual(recent.first, ids[4])
+        XCTAssertEqual(Set(recent).count, 6)
+    }
+}

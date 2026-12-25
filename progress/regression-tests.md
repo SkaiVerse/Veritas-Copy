@@ -436,6 +436,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | BL-13 | Use /page through three nested levels, repeated titles, Return, Back, breadcrumb, outline, link, undo and reopen. Cancel a blank draft, retry a failed save and remove an ancestor. | No invalid node. Preserve one insertion step, child focus, parent scroll and stable IDs. Reveal surviving targets and explain unavailable ones. |
 | BL-14 | Insert and convert a Page card. Swipe previews, change size, image and background, cancel, apply, reset, duplicate and restore. | Same Page ID on style changes. Copies remap links within the copied subtree only. Previews track current content. Older notes load safely. |
 | BL-15 | Fold nested toggles with hidden photos, tables and placements. Move a group inside, select, undo and follow a child link. | Hide descendants and their reserved space together. Preserve RTF and offsets. Avoid hidden edits or drops. Support accessible disclosure, split isolation and Reduce Motion. |
+| BL-16 | Open `@` mention twice in a Doc, verify `Recently Used` with page/paragraph icons and ancestor breadcrumb (`→ Parent`). Follow `@Links to This Page` backlink without discarding edits. | Recents deduplicate and cap at 6 per note with zero schema mutation. Backlinks retain ancestor path and reject stale/deleted targets. |
 
 ## TK Templates and tasks
 
@@ -503,6 +504,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IX-05 | Paste links to another note across several paragraphs and format them. | Incoming block links lead to each referencing paragraph. No duplicates from styling. |
 | IX-06 | Remove a link or its target, trash or lose a source, then scan again. | Report unavailable targets or sources and keep intact results. Ignore external URLs. |
 | IX-07 | Follow a backlink across panes with unsaved text, also in Reading. | Keep source edits and pane histories. Focus an already open destination without creating another writer. |
+| IX-08 | Open modern Docs 4-tab Inspector Sidebar (Table of Contents, Tasks, Attachments, Find) at wide and narrow widths, toggle disclosure on pages/toggles, check empty task exclusion, search text + attachment names, and open Page Info & Stats. | Docked >= 780 pt, floating dismissible < 780 pt without recreating TextKit. Blank task stubs excluded. Stats match local counts with no paywall. Classic toolbars retain `outlineDockPanel` and `inNoteSearchStrip`. |
 
 ## IT Task and storage integration
 

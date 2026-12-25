@@ -246,6 +246,8 @@ Reference clips [V07](docs-8g-recordings.md#v07) [V08](docs-8g-recordings.md#v08
 
 ## M2 · Document sidebar, search and links
 
+[8M.2 implementation, V08/V09/V11/V14/V33/V35 evidence, tests and rollback](docs-8m2.md) · IX-08, BL-16. Apple execution and device comparison remain open.
+
 Reference clips [V08](docs-8g-recordings.md#v08) [V09](docs-8g-recordings.md#v09) [V10](docs-8g-recordings.md#v10) [V11](docs-8g-recordings.md#v11) [V14](docs-8g-recordings.md#v14) [V33](docs-8g-recordings.md#v33) [V35](docs-8g-recordings.md#v35)
 
 **After J2.** DS-03, DS-05, IX-01–07, BL-07–12 and ST-01–03. Inspect TextBlockBrowser, TextBlockBacklinks and TextBlockSearch. [In-document search](https://support.craft.do/en/organize-and-find/search/in-document) and [link navigation](https://support.craft.do/en/organize-and-find/linking).

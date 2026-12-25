@@ -186,6 +186,26 @@ struct DocsInlineRequest: Identifiable {
     var text: String { target.source.rich.attributedSubstring(from: target.selection).string }
 }
 
+/// In-memory session cache of recently mentioned block targets per note (V33 0:04).
+/// Never mutates document schema or disk files.
+final class DocsRecentMentionCache {
+    static let shared = DocsRecentMentionCache()
+    private var recentByNote: [UUID: [UUID]] = [:]
+    private init() {}
+
+    func record(noteID: UUID, blockID: UUID) {
+        var list = recentByNote[noteID] ?? []
+        list.removeAll { $0 == blockID }
+        list.insert(blockID, at: 0)
+        if list.count > 6 { list = Array(list.prefix(6)) }
+        recentByNote[noteID] = list
+    }
+
+    func recentIDs(for noteID: UUID) -> [UUID] {
+        recentByNote[noteID] ?? []
+    }
+}
+
 struct DocsInlineSheet: View {
     let request: DocsInlineRequest
     let dark: Bool
@@ -193,6 +213,38 @@ struct DocsInlineSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var input = ""
     @State private var error: String?
+
+    private func mentionRow(index i: Int, snapshot: TextBlockSnapshot) -> some View {
+        let block = snapshot.index.blocks[i]
+        let address = TextBlockAddress(noteID: snapshot.noteID, blockID: block.id)
+        let title = snapshot.label(at: i)
+        let ancestors = DocsPageRoute.ancestors(of: i, in: snapshot.index).compactMap { row -> String? in
+            let t = snapshot.titles[row].trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? nil : t
+        }
+        return Button {
+            DocsRecentMentionCache.shared.record(noteID: snapshot.noteID, blockID: block.id)
+            submit(.insertLink(text: request.text, url: address.url))
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: block.kind == .page ? "doc.text" : "text.alignleft")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if !ancestors.isEmpty {
+                        Text("→ " + ancestors.joined(separator: " › "))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -208,13 +260,23 @@ struct DocsInlineSheet: View {
                         Text("Insert editable TeX between dollar signs.").font(.footnote)
                     }
                 } else {
+                    let snapshot = request.target.source
+                    let recent = DocsRecentMentionCache.shared.recentIDs(for: snapshot.noteID)
+                    let recentIndices = recent.compactMap { id in snapshot.index.blocks.firstIndex(where: { $0.id == id }) }
                     List {
-                        ForEach(request.target.source.index.blocks.indices, id: \.self) { i in
-                            let snapshot = request.target.source
-                            let address = TextBlockAddress(noteID: snapshot.noteID, blockID: snapshot.index.blocks[i].id)
-                            let title = snapshot.label(at: i)
-                            if input.isEmpty || title.localizedCaseInsensitiveContains(input) {
-                                Button(title) { submit(.insertLink(text: request.text, url: address.url)) }
+                        if input.isEmpty && !recentIndices.isEmpty {
+                            Section("Recently Used") {
+                                ForEach(recentIndices, id: \.self) { i in
+                                    mentionRow(index: i, snapshot: snapshot)
+                                }
+                            }
+                        }
+                        Section(input.isEmpty && !recentIndices.isEmpty ? "All Blocks" : "Blocks in This Doc") {
+                            ForEach(snapshot.index.blocks.indices, id: \.self) { i in
+                                let title = snapshot.label(at: i)
+                                if input.isEmpty || title.localizedCaseInsensitiveContains(input) {
+                                    mentionRow(index: i, snapshot: snapshot)
+                                }
                             }
                         }
                     }.searchable(text: $input, prompt: "Find a block in this Doc")

@@ -307,6 +307,8 @@ public struct TextDocumentEditorView: View {
     }()
     @State private var docZoom: CGFloat = TextDocZoom.persisted
     @State private var showOutlinePanel = false
+    @State private var inspectorTab: DocsInspectorTab = .contents
+    @State private var showPageInfo = false
     @State private var fontSearchQuery = ""
     @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
     @State private var editingQuickSwatchIndex: Int?
@@ -641,7 +643,7 @@ public struct TextDocumentEditorView: View {
                     else { LazyTypeErasedNode { docsHeader }.disabled(docsFormula != nil).zIndex(42) }
                 }
 
-                if blockSession == nil && showSearchBar && !writingFocus {
+                if blockSession == nil && showSearchBar && !writingFocus && classicToolbars {
                     LazyTypeErasedNode { inNoteSearchStrip }
                 }
 
@@ -777,10 +779,15 @@ public struct TextDocumentEditorView: View {
                             .onChange(of: activeCursorY) { _, newY in
                                 VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(newY)
                             }
+                            .padding(.leading, !classicToolbars && showOutlinePanel && !writingFocus && !insertVisible && areaGeo.size.width >= 780 ? 276 : 0)
                             .overlay(alignment: .topLeading) {
                                 if showOutlinePanel && !writingFocus && !insertVisible {
-                                    outlineDockPanel(scrollProxy: scrollProxy)
-                                        .padding(.top, 8)
+                                    if classicToolbars {
+                                        outlineDockPanel(scrollProxy: scrollProxy)
+                                            .padding(.top, 8)
+                                    } else {
+                                        modernInspectorOverlay(areaWidth: areaGeo.size.width, scrollProxy: scrollProxy)
+                                    }
                                 }
                             }
                             .overlay(alignment: .trailing) {
@@ -1110,6 +1117,15 @@ public struct TextDocumentEditorView: View {
                 }
                 .tint(palette.accentBlue)
             }
+            .sheet(isPresented: $showPageInfo) {
+                let snap = textFlushBox.snapshot?()
+                let tItems = DocsInspectorProjection.tasks(document: document, snapshot: snap)
+                let aItems = DocsInspectorProjection.attachments(document: document, snapshot: snap)
+                let stats = DocsInspectorProjection.stats(document: document, snapshot: snap, tasks: tItems, attachments: aItems)
+                DocsPageInfoSheet(title: document.title, stats: stats,
+                                  openBacklinks: openBlock == nil ? nil : { handleShortcut(.backlinks) })
+                    .tint(palette.accentBlue)
+            }
             .sheet(isPresented: $showDailyNotes) {
                 DailyNoteSheet(store: store, summaries: textSummaries, subject: document.subjectId,
                                paper: document.paperColor, narrow: settings.narrowMargins,
@@ -1361,6 +1377,81 @@ public struct TextDocumentEditorView: View {
     }
 
     // MARK: - View Modes (Pageless / Pages / Reading), Zoom & Outline
+
+    private func modernInspectorOverlay(areaWidth: CGFloat, scrollProxy: ScrollViewProxy) -> some View {
+        let docked = areaWidth >= 780
+        let cellList: [DocsCellPages.Entry] = cellPages?.entries ?? []
+        let panel = DocsInspectorSidebar(
+            document: document,
+            snapshot: textFlushBox.snapshot?(),
+            headings: detectedHeadings,
+            cellPages: cellList,
+            palette: palette,
+            readOnly: docViewMode.isReadOnly,
+            activeTab: $inspectorTab,
+            searchQuery: $searchQuery,
+            replaceQuery: $replaceQuery,
+            activeSearchMatch: $activeSearchMatch,
+            searchMatchCount: searchMatchCount,
+            searchStep: searchStep,
+            replaceCurrent: searchReplaceCurrent,
+            replaceAll: searchReplaceAll,
+            jumpToHeading: { item in
+                if !docked {
+                    withAnimation(selectionMotion) { showOutlinePanel = false }
+                }
+                if item.isPage {
+                    enterPage(item.id)
+                } else {
+                    dispatchCommand(.scrollToCharLocation(item.charLocation))
+                    revealBlock(item.id)
+                }
+            },
+            jumpToBlock: { id, editTask in
+                if !docked {
+                    withAnimation(selectionMotion) { showOutlinePanel = false }
+                }
+                revealBlock(id)
+                if editTask && !docViewMode.isReadOnly {
+                    presentBlocks(task: true)
+                }
+            },
+            openLink: { url in
+                if !docked {
+                    withAnimation(selectionMotion) { showOutlinePanel = false }
+                }
+                if let address = TextBlockAddress(url: url) {
+                    if address.noteID == document.id { revealBlock(address.blockID) }
+                    else { openBlock?(address) }
+                } else {
+                    activeTappedLinkURL = url
+                }
+            },
+            enableFocus: {
+                withAnimation(selectionMotion) { focusRequested = true }
+            },
+            openPageInfo: { showPageInfo = true },
+            close: {
+                withAnimation(selectionMotion) { showOutlinePanel = false }
+            }
+        )
+        .frame(width: min(276, max(240, areaWidth * 0.72)))
+        .frame(maxHeight: .infinity)
+        .shadow(color: .black.opacity(docked ? 0.0 : 0.24), radius: 18, x: 4)
+
+        return ZStack(alignment: .leading) {
+            if !docked {
+                Color.black.opacity(0.28)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        withAnimation(selectionMotion) { showOutlinePanel = false }
+                    }
+            }
+            panel
+        }
+        .transition(reduceSelectionMotion ? .identity : .move(edge: .leading).combined(with: .opacity))
+        .zIndex(52)
+    }
 
     /// Docked heading outline (Google-Docs style) built from the same heading data the
     /// right-edge tick minimap uses, kept open instead of expanding on hover.
@@ -2920,12 +3011,25 @@ public struct TextDocumentEditorView: View {
     }
 
     private func toggleFind() {
-        showSearchBar.toggle()
-        if !showSearchBar {
-            searchQuery = ""
-            replaceQuery = ""
-            searchMatchCount = 0
-            activeSearchMatch = 0
+        if classicToolbars {
+            showSearchBar.toggle()
+            if !showSearchBar {
+                searchQuery = ""
+                replaceQuery = ""
+                searchMatchCount = 0
+                activeSearchMatch = 0
+            }
+        } else {
+            if showOutlinePanel && inspectorTab == .find {
+                withAnimation(selectionMotion) { showOutlinePanel = false }
+                searchQuery = ""
+                replaceQuery = ""
+                searchMatchCount = 0
+                activeSearchMatch = 0
+            } else {
+                inspectorTab = .find
+                withAnimation(selectionMotion) { showOutlinePanel = true }
+            }
         }
     }
 
@@ -3010,7 +3114,19 @@ public struct TextDocumentEditorView: View {
             Toggle(isOn: $showOutlinePanel) {
                 Label("Table of Contents", systemImage: "list.bullet.indent")
             }
-            Menu("View", systemImage: "rectangle.grid.1x2") { viewItems }
+            Menu("View", systemImage: "rectangle.grid.1x2") {
+                Button("Page Info & Stats", systemImage: "info.circle") { showPageInfo = true }
+                Button("Tasks", systemImage: "checkmark.circle") {
+                    inspectorTab = .tasks
+                    withAnimation(selectionMotion) { showOutlinePanel = true }
+                }
+                Button("Attachments", systemImage: "paperclip") {
+                    inspectorTab = .attachments
+                    withAnimation(selectionMotion) { showOutlinePanel = true }
+                }
+                Divider()
+                viewItems
+            }
             Divider()
             moreItems
         } label: { docsGlyph("ellipsis") }

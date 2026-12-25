@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**IX-08, BL-16, DS-03, DS-05** · [8M.2 Document sidebar, search and links](docs-8m2.md) await Apple compilation, Debug/Release hosted tests (`DocsInspectorTests`), and physical iPad verification against V08, V09, V11, V14, V33 and V35 (docked vs floating width switch, disclosure folding, empty-task exclusion, Find match jumping, `@` recents, Page Info stats).
+
 **DS-13, DS-14 · [Build 294](docs-8m1.md#build-294-repair)** passed `EmitSwiftModule` (confirming the build 293 `.dark` fix) and failed in `SwiftCompile` on mixed `.frame(maxWidth:height:)` at `DocsPageStyleDock.swift:148` (plus lines `211` and `245`). All 3 replaced with `minHeight:/maxHeight:`; awaiting CircleCI rerun.
 
 **DS-13, DS-14 · [Build 293](docs-8m1.md#build-293-repair)** failed during Debug `EmitSwiftModule` on `PaperThemeColor.obsidian` in `DocsStyleGallery.swift:27,67,75` (plus 2 additional sites found in `DocsPageStyleDock.swift`). All 5 replaced with `.dark`; awaiting CircleCI rerun and Apple/device verification.
