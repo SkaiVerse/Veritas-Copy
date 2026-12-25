@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables build 296 DocsInspectorFindHit Hashable | IX-08, BL-16
+
+Local base `e55e67b2c328140069c91e880aab72d95ff41f2b`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m2.md#build-296-repair). Added missing `: Hashable` conformance on `DocsInspectorFindHit.Source` in `App/Sources/Editor/DocsInspectorModel.swift:93`. Audited all other 8M.2 structs/enums; clean. No schema or data change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 296 step 107, Xcode 26.6 | IX-08, BL-16 | Debug simulator `xcodebuild test` (`EmitSwiftModule`) | Failed | Exit 65 before tests. `DocsInspectorFindHit` did not conform to `Hashable`/`Equatable` at `DocsInspectorModel.swift:92`. |
+| Windows Python 3.15 | IX-08, BL-16 | `python3 Regression/check.py`, `verify_8m2.py`, `git diff --check` | Passed | 10 portable tests passed (`0.242s`). 479 catalogue entries and 209 hosted methods verified. 425 Markdown links checked, 0 broken. All 5 Swift files passed static checks. `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple package, simulator & device | IX-08, BL-16, DS-03, DS-05 | `python3 Regression/check.py --full`, CircleCI Debug/Release + iPad walkthrough | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI rerun. |
+
+Revert only this repair commit to restore the conformance error. Keep `8M.3` separate.
+
 ### codex/craft-tables 8M.2 Docs document sidebar, search and links | IX-08, BL-16, IX-01, IX-05, IX-07, BL-07, BL-08, BL-12, DS-03, DS-05
 
 Base `084e6c5f47e981d659f76cee42ae5dfe8f85e037`. [Implementation, V08/V09/V11/V14/V33/V35 video evidence, tests and rollback](docs-8m2.md). Modern Docs (`!classicToolbars`) now hosts Craft's 4-tab Document Inspector Sidebar (`DocsInspectorSidebar`: `Table of Contents`, `Tasks`, `Attachments`, `Find`), docked at wide widths (`>= 780 pt`) with leading content inset and floating dismissible overlay when narrow so `UITextView` never remounts. Added verified local `DocsPageInfoSheet` (no paywall or fake backups) and in-memory `DocsRecentMentionCache` (`Recently Used` targets with ancestor breadcrumbs in `@` mentions). Classic toolbars keep `outlineDockPanel` and `inNoteSearchStrip` unchanged. Zero schema or data changes. Stop before 8M.3.

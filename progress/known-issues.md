@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**IX-08, BL-16 · [Build 296](docs-8m2.md#build-296-repair)** failed in Debug `EmitSwiftModule` because `DocsInspectorFindHit.Source` omitted `Hashable`. Added conformance; awaiting CircleCI rerun.
+
 **IX-08, BL-16, DS-03, DS-05** · [8M.2 Document sidebar, search and links](docs-8m2.md) await Apple compilation, Debug/Release hosted tests (`DocsInspectorTests`), and physical iPad verification against V08, V09, V11, V14, V33 and V35 (docked vs floating width switch, disclosure folding, empty-task exclusion, Find match jumping, `@` recents, Page Info stats).
 
 **DS-13, DS-14 · [Build 294](docs-8m1.md#build-294-repair)** passed `EmitSwiftModule` (confirming the build 293 `.dark` fix) and failed in `SwiftCompile` on mixed `.frame(maxWidth:height:)` at `DocsPageStyleDock.swift:148` (plus lines `211` and `245`). All 3 replaced with `minHeight:/maxHeight:`; awaiting CircleCI rerun.

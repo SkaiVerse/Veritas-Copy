@@ -90,7 +90,7 @@ struct DocsInspectorAttachmentItem: Identifiable, Hashable, Sendable {
 }
 
 struct DocsInspectorFindHit: Identifiable, Hashable, Sendable {
-    enum Source: Sendable {
+    enum Source: Hashable, Sendable {
         case text(charLocation: Int, matchLength: Int)
         case attachment(DocsInspectorAttachmentItem.Kind, objectID: UUID?)
     }

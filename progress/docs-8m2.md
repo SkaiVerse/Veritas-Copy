@@ -30,6 +30,16 @@ Keyframes extracted outside Git from Craft references:
 - [TextDocumentEditorView.swift](../App/Sources/Editor/TextDocumentEditorView.swift): Wired `modernInspectorOverlay` (docked `>= 780 pt` / floating `< 780 pt`), `toggleFind()` opening `.find` tab in modern Docs, `Page Info & Stats` / `Tasks` / `Attachments` entries in `docsMore` `View >` submenu, and `DocsPageInfoSheet` presentation. Classic toolbars retain `outlineDockPanel` and `inNoteSearchStrip`.
 - Tests: [DocsInspectorTests.swift](../Regression/iOS/DocsInspectorTests.swift) (4 hosted methods covering empty-task exclusion, attachment/find projection, stats calculation, and recent mention cache deduplication/capping).
 
+## Build 296 repair
+
+Supplied CircleCI step 107 log (`Debug-iphonesimulator`, Xcode `26.6`, base `e55e67b2c328140069c91e880aab72d95ff41f2b`) failed in `EmitSwiftModule` with exit 65 on one missing conformance:
+
+- `App/Sources/Editor/DocsInspectorModel.swift:92`: `DocsInspectorFindHit` declared `Hashable` while its associated-value enum `Source` declared only `Sendable`.
+
+Added `Hashable` conformance to `DocsInspectorFindHit.Source` (and verified all other nested enums in 8M.2 files). No model, schema, or data changes.
+
+Rollback by reverting this repair commit.
+
 ## Known gaps and next steps
 
 1. **Apple & device verification open:** Windows lacks `swift`, `xcodegen`, `xcodebuild`, Apple simulator, and physical iPad. Run `python3 Regression/check.py --full` and physical iPad walkthrough for `IX-08`, `BL-16`, `DS-03`, `DS-05`, `IX-01`–`07`, `BL-07`–`12`.
