@@ -1742,7 +1742,10 @@ public struct TextDocumentEditorView: View {
         let picker = DocsInsertPicker(request: request, store: store, summaries: textSummaries,
                                       designated: document.isContentTemplate == true,
                                       commit: { try finishInsertion($0, request: request) }, report: showToast, cancel: {
-            if insertRequest?.id == request.id { insertRequest = nil }
+            guard insertRequest?.id == request.id else { return }
+            request.titleFocus.releaseField()
+            insertRequest = nil
+            restoreCancelledSlash(request.insertion)
         })
         let width = max(1, min(effectiveColumnWidth * resolvedZoom, pane.width - 16))
         return picker.frame(width: width)
@@ -1753,9 +1756,6 @@ public struct TextDocumentEditorView: View {
                 guard presentedInsertionID == request.id else { return }
                 presentedInsertionID = nil
                 insertionObserver?.dismissed()
-                if insertionJumpID == nil && document.id == request.target.noteID {
-                    restoreCancelledSlash(request.insertion)
-                }
             }
     }
 
@@ -5362,6 +5362,7 @@ public struct TextDocumentEditorView: View {
         }
         if case .calculator = result { showCalculator = true }
         if let board = boardToSave { publishBoard?(board) }
+        request.titleFocus.releaseField()
         insertRequest = nil
         showingInsertPicker = false
         if let focus {
@@ -6009,6 +6010,14 @@ enum TextNoteShortcut: String, CaseIterable {
 
 final class WordUndoTextView: UITextView {
     var flowStorage: NSTextStorage?
+    var reservesParagraphGaps = false
+
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        let native = super.caretRect(for: position)
+        guard reservesParagraphGaps else { return native }
+        return DocsTextBoundaries.caret(native, at: offset(from: beginningOfDocument, to: position), in: self)
+    }
+
     var onBodyAction: ((DocsBodyAction) -> Bool)?
     var onStyle: ((TextDocFormatCommand, DocsFormat?) -> Void)?
     let focusLines = CAShapeLayer()
@@ -6387,6 +6396,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         manager.addTextContainer(container)
         let tv = WordUndoTextView(frame: .zero, textContainer: container)
         tv.flowStorage = storage
+        tv.reservesParagraphGaps = spaceParagraphs
         flushBox.activeView = tv
         tv.delegate = context.coordinator
         tv.layoutManager.delegate = context.coordinator
@@ -6548,6 +6558,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let coordinatorRef = context.coordinator
         if actionsChanged { coordinatorRef.installBodyActions(on: tv) }
         if spacingChanged {
+            (tv as? WordUndoTextView)?.reservesParagraphGaps = spaceParagraphs
             tv.layoutManager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: tv.textStorage.length),
                                               actualCharacterRange: nil)
         }
@@ -6864,14 +6875,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 rect.pointee.size.width -= dx
                 changed = dx > 0
             }
-            if parent.spaceParagraphs {
-                let last = manager.characterIndexForGlyph(at: NSMaxRange(glyphs) - 1)
-                if last < storage.length, [10, 13, 0x2029].contains(Int((storage.string as NSString).character(at: last))) {
-                    // Reserve real leading below the final line. Keep the used
-                    // rect and baseline tied to the ink for caret hit testing.
-                    rect.pointee.size.height = max(rect.pointee.height, used.pointee.height + DocsTextBoundaries.spacing)
-                    changed = true
-                }
+            if parent.spaceParagraphs && DocsTextBoundaries.endsParagraph(glyphs, in: manager) {
+                // Preserve the entire proposed line, including any tall runs.
+                // The caret and hit test both exclude this trailing padding.
+                rect.pointee.size.height = max(rect.pointee.height, used.pointee.height) + DocsTextBoundaries.spacing
+                changed = true
             }
             return changed
         }

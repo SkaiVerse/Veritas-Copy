@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner supplied the [build 279 follow-up](docs-8j2.md#build-279-follow-up) log after 8J.2. Scope stays with the two failed Docs workflows. No next-phase feature work.
+
 [8J.2](docs-8j2.md) covers the supplied build 278 failures and Craft reference behavior for pages, cards and toggles in Docs only. The owner requested regression testing, documentation, push and exact remote SHA verification and handles CircleCI. Keep visual and motion review open through N1.
 
 The owner authorized Docs-only 8J.1, regression tests, documentation and a verified phase push. Copy Craft’s UI, interactions and animations from the recordings going forward. At the end revisit earlier Docs features and implement missing UI and motion. Leave CircleCI to the owner.

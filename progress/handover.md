@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Docs build 279 follow-up | BM-10, BM-09, DI-03, DI-06, DI-09, BL-13, DI-02, DI-10, BL-14, KA-07
+
+Base `7b4393054984421db80c7cb7e245fea768874c76`. [Prior fixes, evidence, files, retest and rollback](docs-8j2.md#build-279-follow-up). Release inline title focus on explicit cancellation and restore the validated slash request. Share terminal padding geometry between layout and caret. Preserve pane ownership, Classic, native selection, undo and RTF. No CI or non-Docs changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 279 Debug Xcode 26.6 | BM-10, DI-03, DI-06, DI-09, BL-13 | DocsInsertionWorkflowTests cancellation and gap workflows | Failed | Four failures in two of 160 hosted tests. Missing menu after dismissal, teardown transition error, two-point caret overlap and no gap hit. Rerun with new focus and fragment assertions. |
+| Supplied 279 Debug | BM-09, BL-13, BL-14 | Three-paragraph range, nested creation, card archive | Passed | Individual methods only. The log does not establish the tested SHA or Release outcome. |
+| Windows Python 3.11.9 | BM-10, DI-03, DI-06, DI-09, BL-13 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed links and Swift syntax | Passed | 10 portable passes before and after. Initial gate required this handover. Inventory counted 452 permanent cases and 162 hosted tests. Staged whitespace, 13 changed links and five changed Swift files passed local checks. The ast-grep Swift parse checks syntax only. |
+| Apple tooling | BM-09, BM-10, BL-13, DI-02, DI-03, DI-06, DI-09, DI-10, KA-07 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | Full run stopped at missing Swift after the portable passes. Xcode, XcodeGen and xcrun unavailable. Owner checks CircleCI for package tests, simulator Debug and Release and app build. |
+| Physical iPad | BM-10, DI-03, DI-09, BL-13 | Cancel /page, double-tap a gap, type and undo twice | Unverified | No attached iPad. Include both Split panes and a tall heading. |
+
+Keep K1 separate. Roll back the entire follow-up to the 8J.2 base if necessary and preserve open tests. No migration.
+
 ### codex/craft-tables 8J.2 Docs pages and build 278 | BM-09, BM-10, BL-13, BL-14, BL-15, BL-03, BL-04, BL-05, BL-06, BL-07, BL-08, BL-09, BL-10, BL-11, BL-12, BM-06, BM-07, BM-08, BM-12, BM-13, BM-14, DI-06, KA-07, PF-30
 
 Base `a3ffe681171b05c7ef4bf9b4e0b57a713502de1e`. [Reference moments, parity, code and tests](docs-8j2.md). Inline Page, Page card and Toggle drafts, child focus, per-pane paths, fold layout, parent selection, live previews, scoped links, card styling and copy/backup behavior. Optional Docs metadata. No WIP branch, pipeline or canvas changes.

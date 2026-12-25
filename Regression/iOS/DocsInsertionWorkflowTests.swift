@@ -227,6 +227,8 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             InsertionPane(run: secondary ? run : control)
         })
         defer {
+            // End the active test input session while its host is still mounted.
+            window.endEditing(true)
             host.dismiss(animated: false)
             window.isHidden = true
             window.rootViewController = nil
@@ -351,11 +353,22 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let next = try XCTUnwrap(body.position(from: body.beginningOfDocument, offset: index.starts[1]))
             let second = body.caretRect(for: next)
             XCTAssertTrue(body.layoutManager is DocsFlowManager)
-            XCTAssertGreaterThan(second.minY, header.maxY, "Pageless paragraphs need real layout space")
+            let manager = body.layoutManager
+            let upper = manager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
+            let ink = manager.lineFragmentUsedRect(forGlyphAt: 0, effectiveRange: nil)
+            let lower = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: index.starts[1]),
+                                                 effectiveRange: nil)
+            let detail = "upper=\(upper) ink=\(ink) lower=\(lower) carets=\(header),\(second)"
+            // UIKit may include paragraph leading in the used rectangle.
+            // Compare the real distance between fragments to the installed font.
+            let font = try XCTUnwrap(body.textStorage.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+            XCTAssertGreaterThanOrEqual(lower.minY - upper.minY, floor(font.lineHeight) + DocsTextBoundaries.spacing, detail)
+            XCTAssertGreaterThan(header.height, 0, detail)
+            XCTAssertGreaterThan(second.minY, header.maxY, "Pageless paragraphs need real layout space. " + detail)
             XCTAssertNil(resolve(CGPoint(x: 12, y: header.midY)))
             XCTAssertNil(resolve(CGPoint(x: 12, y: second.midY)))
             let points = stride(from: header.maxY, to: second.minY, by: 1).map { CGPoint(x: 12, y: $0) }
-            let point = try XCTUnwrap(points.first(where: { resolve($0) != nil }))
+            let point = try XCTUnwrap(points.first(where: { resolve($0) != nil }), detail)
             XCTAssertEqual(try XCTUnwrap(resolve(point)).gap.right, index.blocks[1].id)
             body.selectedRange = NSRange(location: 2, length: 3)
             XCTAssertNil(resolve(point))
@@ -946,14 +959,65 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     func testCancelPreservesQueryAndRejectsDismissedPicker() async throws {
         try await mounted(try seed()) { run, body in
             let picker = try await open("/page", run: run, body: body)
+            let title = try XCTUnwrap(picker.request.titleFocus.field)
+            XCTAssertTrue(title.isFirstResponder)
             let before = run.events.count
             picker.cancel()
+            XCTAssertFalse(title.isFirstResponder)
             try await run.waitFor(["dismiss"], since: before)
             try await run.waitFor(["menu"], since: before)
+            XCTAssertTrue(body.isFirstResponder)
+            XCTAssertTrue(body.isSlashMenuOpen)
             XCTAssertThrowsError(try picker.insertGroup(named: "Late"))
             XCTAssertEqual(body.selectedRange, picker.request.insertion.selection)
             XCTAssertEqual(body.textStorage.string, prefix + "/page" + suffix)
             XCTAssertEqual(try decoded(run.reopen()), body.textStorage.string)
+            XCTAssertFalse(run.events.contains("published"))
+        }
+    }
+
+    @MainActor
+    func testInlineCardReturnCommitsTitleAndReleasesField() async throws {
+        try await mounted(try seed()) { run, body in
+            let picker = try await open("/card", run: run, body: body)
+            let title = try XCTUnwrap(picker.request.titleFocus.field)
+            XCTAssertTrue(title.isFirstResponder)
+            title.text = "Trip"
+            title.sendActions(for: .editingChanged)
+            let start = run.events.count
+            XCTAssertEqual(title.delegate?.textFieldShouldReturn?(title), false)
+            let saved = try await verify(run, body, since: start, expected: prefix + "Trip\n\n" + suffix)
+            XCTAssertNotNil(saved.textBlocks?.first(where: { $0.id == run.target })?.card)
+            XCTAssertFalse(title.isFirstResponder)
+            XCTAssertTrue(body.isFirstResponder)
+        }
+    }
+
+    @MainActor
+    func testInlineEscapeRestoresToggleAndCancelRespectsOtherPane() async throws {
+        try await mounted(try seed(), secondary: true) { run, body in
+            let picker = try await open("/toggle", run: run, body: body)
+            let title = try XCTUnwrap(picker.request.titleFocus.field)
+            let escape = try XCTUnwrap(title.keyCommands?.first { $0.input == UIKeyCommand.inputEscape })
+            let start = run.events.count
+            XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(escape.action), to: title, from: escape, for: nil))
+            try await run.waitFor(["dismiss"], since: start)
+            try await run.waitFor(["menu"], since: start)
+            XCTAssertTrue(body.isFirstResponder)
+            XCTAssertEqual(body.selectedRange, picker.request.insertion.selection)
+            let retry = run.events.count
+            try key("\r", in: body)
+            try await run.waitFor(["picker"], since: retry)
+            let current = try XCTUnwrap(run.picker)
+            let host = try XCTUnwrap(body.window?.rootViewController?.view)
+            let other = try XCTUnwrap(descendants(WordUndoTextView.self, in: host).first { $0 !== body })
+            XCTAssertTrue(other.becomeFirstResponder())
+            let cancel = run.events.count
+            current.cancel()
+            try await run.waitFor(["dismiss"], since: cancel)
+            XCTAssertTrue(other.isFirstResponder)
+            XCTAssertFalse(body.isSlashMenuOpen)
+            XCTAssertEqual(try run.reopen().richBodyPlainText, prefix + "/toggle" + suffix)
             XCTAssertFalse(run.events.contains("published"))
         }
     }

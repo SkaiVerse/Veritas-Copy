@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Build 279](docs-8j2.md#build-279-follow-up) · Release only the active request’s title field on explicit Cancel or successful save. Validate the original slash selection and respect other responders. Keep reserved Pageless leading outside the insertion caret without editing RTF.
+
 [8J.2](docs-8j2.md) keeps one Docs body, full UTF-16 coordinates, local page routes and folds. Page and Card share one identity. Duplicate remaps only internal targets. Stage local backgrounds until Apply. Use the installed RTF text for native selection tests. Verify visual and motion parity separately on iPad.
 
 For 8J.1 modern Docs, swipe and Select Block enter inline selection. Keep Organize Blocks for precise movement, folding and accessible navigation. Honor the owner's requirement to copy the recorded UI and animations for each subsequent Docs unit and implement missing earlier states during [final review](docs-8g-work.md#n1). [Scope and rollback](docs-8j1.md).

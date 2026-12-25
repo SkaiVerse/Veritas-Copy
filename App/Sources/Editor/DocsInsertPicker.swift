@@ -29,6 +29,7 @@ struct DocsInsertRequest: Identifiable {
     let option: TextDocSlashOption
     let target: TextBlockSnapshot
     var inlineTitle = false
+    let titleFocus = DocsInsertPanel.TitleFocus()
     var id: UUID { insertion.id }
 }
 
@@ -52,7 +53,6 @@ struct DocsInsertPicker: View {
     let commit: (DocsInsertResult) throws -> Void
     let report: (String) -> Void
     let cancel: () -> Void
-    @FocusState private var focusTitle: Bool
     @State private var title = ""
     @State private var error: String?
     @State private var choosing = false
@@ -156,19 +156,19 @@ struct DocsInsertPicker: View {
             Image(systemName: toggle ? "chevron.down" : "doc.text.fill")
                 .font(.title2).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
-                TextField(toggle ? "Toggle Title" : "Page Title", text: $title)
-                    .accessibilityIdentifier("DocsInlineTitle")
-                    .focused($focusTitle).font(.body.weight(.medium))
-                    .submitLabel(.next).onSubmit(confirmTitle)
+                DocsInsertPanel.InputField(query: $title, accept: confirmTitle, close: cancel,
+                                           titleFocus: request.titleFocus,
+                                           placeholder: toggle ? "Toggle Title" : "Page Title")
+                    .fixedSize(horizontal: false, vertical: true)
                 if let error { Text(error).font(.caption).foregroundStyle(.red) }
                 else if !toggle {
                     Text("Preview of the page will be displayed here. Tap to add content.")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        .onTapGesture { focusTitle = true }
+                        .onTapGesture { request.titleFocus.field?.becomeFirstResponder() }
                 }
             }
             Button(action: cancel) { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                .accessibilityLabel("Cancel").keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Cancel")
             Button(action: confirmTitle) { Image(systemName: "checkmark.circle.fill").font(.title).frame(width: 44, height: 44) }
                 .accessibilityLabel("Insert").foregroundStyle(.cyan)
                 .disabled(choosing || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -176,7 +176,6 @@ struct DocsInsertPicker: View {
         .buttonStyle(.plain).padding(.horizontal, 10).padding(.vertical, 6)
         .background(.background, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.cyan.opacity(0.35)))
-        .onAppear { focusTitle = true }
     }
 
     private var groupForm: some View {

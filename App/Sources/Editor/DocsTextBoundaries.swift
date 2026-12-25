@@ -6,6 +6,31 @@ import DocumentModel
 /// or folded outline) must never turn two distant rows into neighbors.
 struct DocsTextBoundaries {
     static let spacing: CGFloat = 12
+
+    @MainActor static func endsParagraph(_ glyphs: NSRange, in manager: NSLayoutManager) -> Bool {
+        guard glyphs.length > 0, glyphs.location != NSNotFound, let storage = manager.textStorage else { return false }
+        let last = manager.characterIndexForGlyph(at: NSMaxRange(glyphs) - 1)
+        guard last < storage.length else { return false }
+        let unit = (storage.string as NSString).character(at: last)
+        return unit == 10 || unit == 13 || unit == 0x2029
+    }
+
+    /// A TextKit caret can span the whole line fragment, including the space
+    /// reserved below its baseline. The cursor belongs above that gap.
+    @MainActor static func caret(_ native: CGRect, at character: Int, in view: UITextView) -> CGRect {
+        guard character >= 0, character < view.textStorage.length, native.height > 0,
+              let manager = view.layoutManager as? DocsFlowManager,
+              !manager.suppressed.contains(character) else { return native }
+        let glyph = manager.glyphIndexForCharacter(at: character)
+        var line = NSRange()
+        let box = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &line, withoutAdditionalLayout: true)
+        guard box.height > spacing, endsParagraph(line, in: manager) else { return native }
+        let bottom = view.textContainerInset.top + box.maxY - spacing
+        guard bottom > native.minY, bottom < native.maxY else { return native }
+        var result = native
+        result.size.height = bottom - native.minY
+        return result
+    }
     let index: TextBlockIndex
     private let visible: Set<Int>?
 
@@ -56,10 +81,8 @@ struct DocsTextBoundaries {
             let upper = fragment(pair.offset - 1)
             let lower = fragment(pair.offset)
             guard upper.height > 0, lower.height > 0, local.y < lower.minY else { continue }
-            // Some typesetters include the spacing in the upper fragment.
-            // Bound the usable band by both the caret and the reserved space.
-            // The newline caret can inherit the next paragraph's font and
-            // baseline. Measure the last drawn run on the upper line instead.
+            // The newline can inherit the next paragraph's font. Use the
+            // first caret of the upper line and cap the band to its padding.
             var line = NSRange()
             let glyph = layout.glyphIndexForCharacter(at: pair.offset - 1)
             _ = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: &line)

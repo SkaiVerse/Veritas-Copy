@@ -43,3 +43,22 @@ Visual measurements and easing are implementation estimates. Compare the title r
 - Run [the regression guide](../Regression/README.md). Start with TextBlockTemplateTests, DocsBlockOrganizerTests and DocsInsertionWorkflowTests. The new fixtures cover copied internal and external links, older notes, archive asset bytes after cleanup, three same-named pages, missing ancestors, selection after a child grows, folded anchors, drop targets and scoped backlinks. Follow with the complete package and hosted suites. See [handover](handover.md) for status.
 - **iPad journey 1** · In Pageless Docs, double-tap a gap, try Cancel then create three nested pages named Same. Type into the deepest page, add a photo and a table, follow a link back, rename a page and use Back and the outline. Check the parent selection and scroll, affected preview, three-paragraph text selection, undo and reopen.
 - **iPad journey 2** · Group two siblings, use Style → Card, swipe to wide, try a photo stack, cancel then apply a background. Duplicate, edit the copy, toggle a containing section, move a child and undo. Reopen and restore a native archive. Check that only the copy changed, anchors reappear once and the other Split pane stayed put. Repeat key transitions with Reduce Motion and confirm Reading has no editing actions.
+
+## Build 279 follow-up
+
+Work plan on `7b4393054984421db80c7cb7e245fea768874c76`. The supplied log has no confirmed checkout SHA. It shows BM-09 passing, along with nested creation and card archive coverage. Reopen BM-10, DI-03, DI-06, DI-09 and BL-13. Preserve DI-02 and DI-10, native selection, the existing one-step insertion, body revision and pane guards. No K1 changes.
+
+| Baseline and evidence | Preservation and repair |
+|---|---|
+| The inline title disappears but the slash menu does not return. The test times out and reports a container transition failure during cleanup. | Keep the title draft, Return, Escape, validation, placeholder and retry. Reuse the pane-local Insert input so Cancel can release just this request's responder. Preserve the other pane's focus. |
+| Paragraph spacing alone failed in 278. A terminal line reservation in 279 still left the upper caret ending at 47.5 and the next starting at 45.5. | Keep 12 points of actual space. Exclude that space from terminal caret geometry in modern Pageless Docs only. Keep the native caret elsewhere, block IDs, content, RTF and all existing gap assertions. |
+
+Rollback this follow-up together to the 8J.2 base. No storage migration. Retain the open cancellation and gap cases if rolled back.
+
+The 160-test Debug run had four failures across two tests. The log records the symptoms, without a responder trace or used-rectangle measurement. The repair addresses both mechanisms and leaves the cases open for Apple verification.
+
+- [DocsInsert](../App/Sources/Editor/DocsInsert.swift) shares the UIKit search input with [inline titles](../App/Sources/Editor/DocsInsertPicker.swift). Each request has a weak reference to its own field. Explicit cancellation releases that field and attempts validated restoration before disappearance. A successful save releases the field before the child jump. Other responders keep focus. Search keeps arrows and composition handling.
+- [DocsTextBoundaries](../App/Sources/Editor/DocsTextBoundaries.swift) and [WordUndoTextView](../App/Sources/Editor/TextDocumentEditorView.swift) share a terminal-line check. Add trailing space after the taller of the proposed and used line heights. Clamp only a caret reaching into the reserved band. Preserve existing projection and exclusion checks. No document writes or saved paragraph formatting changes.
+- [DocsInsertionWorkflowTests](../Regression/iOS/DocsInsertionWorkflowTests.swift) now records both caret and fragment rectangles on gap assertion failures. Check the distance against the actual installed font and verify both line centers remain ineligible. Test the receiving title and body responders, Escape, retry, other-pane focus and Return through the real input delegate. End editing before detaching the test host. Repeat the full suite per the [guide](../Regression/README.md).
+
+After a green build, one short device check is enough for this follow-up. In a disposable Pageless Doc type /page and cancel. Check that the same menu and caret return. Dismiss the menu and double-tap the gap below a heading. Type in the new blank and undo twice. Confirm the original paragraphs and caret.

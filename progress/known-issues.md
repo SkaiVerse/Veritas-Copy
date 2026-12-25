@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Build 279](docs-8j2.md#build-279-follow-up) · Debug passed BM-09, nested creation and card archive tests. BM-10 failed again with overlapping adjacent carets. DI-03, DI-06, DI-09 and BL-13 remain open after missing menu restoration on Cancel and a transition error in teardown. Both repairs await Apple reruns and a physical check.
+
 [Build 278 and 8J.2](docs-8j2.md) · BM-09 and BM-10 remain open after three Debug assertions in two tests. Live UTF-16 offsets and terminal line spacing changes await Apple execution. BL-13 through BL-15 need real navigation, keyboard, fold, image, archive, backlink and motion checks. Remote backdrop browsing and interactive card appearance in flat exports are outside this implementation.
 
 BM-03 through BM-05 and BM-12 through BM-14 await Apple builds and physical iPad verification. Check press arbitration, native text, edges, zoom, rotation, long notes, pane changes and one-step undo. The complete mixed PDF drop depends on M4 file cards. [Device checks](docs-8j1.md).

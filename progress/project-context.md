@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Build 279 follow-up](docs-8j2.md#build-279-follow-up) connects DocsInsertPanel.InputField to inline titles and search. DocsTextBoundaries and WordUndoTextView now share Pageless terminal geometry.
+
 [Docs 8J.2](docs-8j2.md) uses DocsPageFlow and DocsFlowManager for pane-local routing, disclosure and TextKit layout. DocsPageCard renders descendant previews and configures optional TextBlock.card. See TextBlockPlan for copy link remapping and TextPageStyle for native asset remapping.
 
 Docs 8J.1 adds a pane-local selection and drag surface over the live text stage and a disjoint selection initializer for TextBlockPlan. [Ownership, sources and tests](docs-8j1.md). No storage schema changes.

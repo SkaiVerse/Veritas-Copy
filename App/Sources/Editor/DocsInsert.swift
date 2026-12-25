@@ -396,7 +396,7 @@ struct DocsInsertPanel: View {
                         Text("/" + query).lineLimit(1).truncationMode(.head).font(.body.monospaced())
                         Spacer(minLength: 2)
                     } else {
-                        SearchField(query: $query, move: move, accept: accept, close: {
+                        InputField(query: $query, move: move, accept: accept, close: {
                             if navigation.category != nil { navigation.back() } else { close() }
                         })
                         .frame(height: 44)
@@ -520,15 +520,26 @@ struct DocsInsertPanel: View {
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    /// Each inline title request owns only its field, even with two Docs open.
+    final class TitleFocus {
+        weak var field: UITextField?
+
+        @MainActor func releaseField() {
+            if let field, field.isFirstResponder { field.resignFirstResponder() }
+        }
+    }
+
     /// The receiving field owns navigation. While composing, defer to the IME.
-    private struct SearchField: UIViewRepresentable {
+    struct InputField: UIViewRepresentable {
         @Binding var query: String
-        let move: (Int) -> Void
+        var move: ((Int) -> Void)? = nil
         let accept: () -> Void
         let close: () -> Void
+        var titleFocus: TitleFocus? = nil
+        var placeholder = "Search or type /3x4"
 
         final class Field: UITextField, UITextFieldDelegate {
-            var owner: SearchField?
+            var owner: InputField?
             override func didMoveToWindow() {
                 super.didMoveToWindow()
                 if window != nil { becomeFirstResponder() }
@@ -538,7 +549,9 @@ struct DocsInsertPanel: View {
             }
             override var keyCommands: [UIKeyCommand]? {
                 guard markedTextRange == nil else { return super.keyCommands }
-                return [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow, UIKeyCommand.inputEscape].map {
+                let inputs = owner?.move == nil ? [UIKeyCommand.inputEscape] :
+                    [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow, UIKeyCommand.inputEscape]
+                return inputs.map {
                     let key = UIKeyCommand(input: $0, modifierFlags: [], action: #selector(route(_:)))
                     key.wantsPriorityOverSystemBehavior = true
                     return key
@@ -547,7 +560,7 @@ struct DocsInsertPanel: View {
             @objc func route(_ sender: UIKeyCommand) {
                 guard markedTextRange == nil else { return }
                 if sender.input == UIKeyCommand.inputEscape { owner?.close() }
-                else { owner?.move(sender.input == UIKeyCommand.inputUpArrow ? -1 : 1) }
+                else { owner?.move?(sender.input == UIKeyCommand.inputUpArrow ? -1 : 1) }
             }
             func textFieldShouldReturn(_ textField: UITextField) -> Bool {
                 guard markedTextRange == nil else { return true }
@@ -558,10 +571,20 @@ struct DocsInsertPanel: View {
 
         func makeUIView(context: Context) -> Field {
             let field = Field()
-            field.placeholder = "Search or type /3x4"
-            field.accessibilityLabel = "Search insert commands"
-            field.autocapitalizationType = .none
-            field.autocorrectionType = .no
+            field.placeholder = placeholder
+            if let titleFocus {
+                titleFocus.field = field
+                field.accessibilityIdentifier = "DocsInlineTitle"
+                field.accessibilityLabel = placeholder
+                field.returnKeyType = .next
+                let size = UIFont.preferredFont(forTextStyle: .body).pointSize
+                field.font = .systemFont(ofSize: size, weight: .medium)
+                field.adjustsFontForContentSizeCategory = true
+            } else {
+                field.accessibilityLabel = "Search insert commands"
+                field.autocapitalizationType = .none
+                field.autocorrectionType = .no
+            }
             field.delegate = field
             field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             field.addTarget(field, action: #selector(Field.changed), for: .editingChanged)
