@@ -1,5 +1,7 @@
 # Veritas project context
 
+**Docs 8M.1** · [Page style, layout and Focus](docs-8m1.md) add optional `TextPageStyle` fields (`Face.rounded`, text/document hex colors, backdrop kind/colors/asset/blur/effect, 8 vector `SeparatorStyle`s, `presetID`), `DocsStyleGallerySheet` (16 original searchable presets), `DocsPageStyleDock` (Craft V07 floating Bento Dock for modern Docs), `DocsBackdropView`, Craft V35 minimal Focus chrome (`modernFocusBar` + transient banner), and V51 overflow menu ordering. Classic toolbars retain `DocsPageInspector` and `focusBar`.
+
 **Docs 8L.3** · [Inline Collection views and summaries](docs-8l3.md) replace the truncated modern Docs `CollectionPreview.Sample` with `DocsCollectionInlineProjection`, `DocsCollectionInlineCache`, `DocsCollectionMenus`, `DocsCollectionTable`, `DocsCollectionGallery` and `DocsCollectionBoard`. Schema 5 gains optional Docs view metadata (`docsFavorite`, card/preview/column/lane options) and `CollectionPlacement` gains note-owned `DocsPlacementStyle`. Classic, canvas previews and exports stay bounded.
 
 **Docs 8L.2** · [Record pages](docs-8l2.md) use DocsRecordDraft, DocsRecordPage, DocsRecordProperty, DocsFieldEditor and DocsCoverImage from DocsCollectionCard and the opt-in expanded editor. CollectionModel owns optional presentation metadata. CollectionEditingSession commits one page with its field changes.

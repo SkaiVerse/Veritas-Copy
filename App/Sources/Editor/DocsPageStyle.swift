@@ -15,8 +15,61 @@ public enum DocsHighlight: CaseIterable {
     }
 }
 
-/// Shared measurements for the local style preview, document header and PDF.
+/// Shared measurements for the local style preview, document header, backdrop, and PDF.
 enum DocsPageLayout {
+    static func uiColor(hex: String?) -> UIColor? {
+        guard let normalized = TextPageStyle.normalizedHex(hex) else { return nil }
+        let raw = String(normalized.dropFirst())
+        guard let value = UInt64(raw, radix: 16) else { return nil }
+        let r = CGFloat((value >> 16) & 0xFF) / 255.0
+        let g = CGFloat((value >> 8) & 0xFF) / 255.0
+        let b = CGFloat(value & 0xFF) / 255.0
+        return UIColor(red: r, green: g, blue: b, alpha: 1)
+    }
+
+    static func color(hex: String?) -> Color? {
+        uiColor(hex: hex).map { Color(uiColor: $0) }
+    }
+
+    static func hexString(from color: Color) -> String? {
+        hexString(from: UIColor(color))
+    }
+
+    static func hexString(from uiColor: UIColor) -> String? {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard uiColor.getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
+        let ri = Int((min(1, max(0, r)) * 255).rounded())
+        let gi = Int((min(1, max(0, g)) * 255).rounded())
+        let bi = Int((min(1, max(0, b)) * 255).rounded())
+        return String(format: "#%02X%02X%02X", ri, gi, bi)
+    }
+
+    static func isDarkColor(_ color: UIColor) -> Bool {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard color.getRed(&r, green: &g, blue: &b, alpha: &a) else { return false }
+        return 0.299 * r + 0.587 * g + 0.114 * b < 0.48
+    }
+
+    static func contrastRatio(_ a: UIColor, _ b: UIColor) -> Double {
+        DocsFormat.contrast(a, b)
+    }
+
+    static func hasBackdrop(_ style: TextPageStyle?) -> Bool {
+        guard let style, let kind = style.backdropKind else { return false }
+        return kind != .none
+    }
+
+    static func effectivePaperUIColor(paper: PaperThemeColor, style: TextPageStyle?) -> UIColor {
+        if let custom = style?.documentColorHex.flatMap({ uiColor(hex: $0) }) { return custom }
+        return UIColor(rgba: paper.lightColor)
+    }
+
+    static func effectiveTextUIColor(paper: PaperThemeColor, style: TextPageStyle?) -> UIColor {
+        if let custom = style?.textColorHex.flatMap({ uiColor(hex: $0) }) { return custom }
+        let dark = isDarkColor(effectivePaperUIColor(paper: paper, style: style))
+        return dark ? UIColor(white: 0.94, alpha: 1) : UIColor(red: 0.10, green: 0.11, blue: 0.14, alpha: 1)
+    }
+
     static func format(_ attributes: inout [NSAttributedString.Key: Any], clearing: Bool,
                        highlight: UIColor?, defaults: [NSAttributedString.Key: Any]) {
         guard attributes[.attachment] == nil else { return }
@@ -85,6 +138,9 @@ enum DocsPageLayout {
         case .serif:
             guard let desc = base.fontDescriptor.withDesign(.serif) else { return base }
             return UIFont(descriptor: desc, size: size)
+        case .rounded:
+            guard let desc = base.fontDescriptor.withDesign(.rounded) else { return base }
+            return UIFont(descriptor: desc, size: size)
         }
     }
 
@@ -125,13 +181,84 @@ enum DocsPageLayout {
     }
 }
 
+/// Live Backdrop renderer behind modern Docs paper sheets (8M.1, V07 0:45).
+struct DocsBackdropView: View {
+    let style: TextPageStyle
+    let paperColor: Color
+    let directory: URL
+    var previewImage: UIImage? = nil
+    @State private var loaded: UIImage?
+    @State private var loadedName: String?
+
+    var body: some View {
+        let kind = style.backdropKind ?? .none
+        let blurRadius: CGFloat = style.backdropBlur == true ? 22 : 0
+        let faded = style.backdropEffect == .faded
+
+        ZStack {
+            paperColor
+            switch kind {
+            case .none:
+                EmptyView()
+            case .solid:
+                (style.backdropPrimaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? paperColor)
+            case .gradient:
+                let c1 = style.backdropPrimaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? paperColor
+                let c2 = style.backdropSecondaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? c1.opacity(0.6)
+                LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .blur(radius: blurRadius)
+            case .image:
+                if let img = previewImage ?? (loadedName == style.backdropFilename ? loaded : nil) {
+                    GeometryReader { geo in
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                            .blur(radius: blurRadius)
+                    }
+                } else {
+                    let c1 = style.backdropPrimaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? Color.secondary.opacity(0.18)
+                    let c2 = style.backdropSecondaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? Color.secondary.opacity(0.06)
+                    LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
+            if faded && kind != .none {
+                LinearGradient(colors: [paperColor.opacity(0.0), paperColor.opacity(0.88), paperColor],
+                               startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .clipped()
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .task(id: style.backdropFilename) {
+            guard style.backdropKind == .image, let name = style.backdropFilename else {
+                loaded = nil
+                loadedName = nil
+                return
+            }
+            let dir = directory
+            let image = await Task.detached(priority: .userInitiated) {
+                DocsPageLayout.cover(name, directory: dir)
+            }.value
+            guard !Task.isCancelled else { return }
+            loaded = image
+            loadedName = name
+        }
+    }
+}
+
 struct DocsPageDraft: Identifiable {
     let id: UUID
     let original: TextPageStyle?
     let originalPaper: PaperThemeColor
+    let initialStyle: TextPageStyle
     var style: TextPageStyle
     var paper: PaperThemeColor
     var updateBody = false
+    var coverPhoto: UIImage?
+    var backdropPhoto: UIImage?
+    var removeBackdrop = false
 
     init(_ document: VeritasDocument) {
         id = document.id
@@ -142,8 +269,6 @@ struct DocsPageDraft: Identifiable {
         style = initialStyle
     }
 
-    let initialStyle: TextPageStyle
-
     private static var legacy: TextPageStyle {
         var value = TextPageStyle()
         value.spacing = .tight // Legacy body paragraphs have zero extra leading.
@@ -152,6 +277,19 @@ struct DocsPageDraft: Identifiable {
 
     var typographyChanged: Bool {
         initialStyle.face != style.face || initialStyle.spacing != style.spacing
+    }
+
+    var hasChanges: Bool {
+        paper != originalPaper || style != initialStyle || coverPhoto != nil || backdropPhoto != nil
+    }
+
+    mutating func resetToOriginal() {
+        style = TextPageStyle()
+        paper = originalPaper
+        coverPhoto = nil
+        backdropPhoto = nil
+        removeBackdrop = true
+        updateBody = false
     }
 
     func accepts(_ document: VeritasDocument, reading: Bool) -> Bool {
@@ -198,6 +336,7 @@ struct DocsCover: View {
     }
 }
 
+/// Classic toolbars Page Style sheet (kept unchanged for Classic fallback).
 struct DocsPageInspector: View {
     @State var draft: DocsPageDraft
     let title: String
@@ -284,7 +423,7 @@ struct DocsPageInspector: View {
             }
             Text("Typeface").font(.headline)
             Picker("Typeface", selection: $draft.style.face) {
-                ForEach(TextPageStyle.Face.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                ForEach(TextPageStyle.Face.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }.pickerStyle(.segmented)
             Text("Line spacing").font(.headline)
             Picker("Line spacing", selection: $draft.style.spacing) {

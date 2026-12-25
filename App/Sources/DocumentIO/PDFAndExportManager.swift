@@ -529,6 +529,7 @@ public enum PDFAndExportManager {
         }
         for track in document.audioTracks { add(track.filename) }
         add(document.textPageStyle?.coverFilename)
+        add(document.textPageStyle?.backdropFilename)
         if document.layoutMode == .textDocument {
             for block in document.textBlocks ?? [] { add(block.card?.imageName) }
         }
@@ -1707,17 +1708,21 @@ public enum PDFAndExportManager {
         let pageBottomY: CGFloat = pageBounds.height - margin
         let maxBodyHeight: CGFloat = pageBottomY - pageTopY
 
-        let darkPaper = document.paperColor.isDarkPaper
-        let paperBG = UIColor(rgba: document.paperColor.lightColor)
-        let fgColor = darkPaper ? UIColor(white: 0.94, alpha: 1.0) : UIColor(white: 0.10, alpha: 1.0)
+        let customPaperBG = document.textPageStyle?.documentColorHex.flatMap { DocsPageLayout.uiColor(hex: $0) }
+        let paperBG = customPaperBG ?? UIColor(rgba: document.paperColor.lightColor)
+        let darkPaper = customPaperBG.map { DocsPageLayout.isDarkColor($0) } ?? document.paperColor.isDarkPaper
+        let customTextFG = document.textPageStyle?.textColorHex.flatMap { DocsPageLayout.uiColor(hex: $0) }
+        let fgColor = customTextFG ?? (darkPaper ? UIColor(white: 0.94, alpha: 1.0) : UIColor(white: 0.10, alpha: 1.0))
         let secondaryColor = darkPaper ? UIColor(white: 0.65, alpha: 1.0) : UIColor(white: 0.45, alpha: 1.0)
 
         let titleString = document.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Untitled Note"
             : document.title
+        let style = document.textPageStyle
+        let effectiveFg = fgColor
         let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: DocsPageLayout.font(document.textPageStyle?.face ?? .system, size: 24, bold: true),
-            .foregroundColor: fgColor
+            .font: DocsPageLayout.font(style?.face ?? .system, size: 24, bold: true),
+            .foregroundColor: effectiveFg
         ]
         let measuredTitle = (titleString as NSString).boundingRect(
             with: CGSize(width: contentWidth, height: 140),
@@ -1726,7 +1731,6 @@ public enum PDFAndExportManager {
             context: nil
         )
         let titleHeight = max(30.0, ceil(measuredTitle.height))
-        let style = document.textPageStyle
         let cover = DocsPageLayout.cover(style?.coverFilename, directory: assetDirectory)
         let coverBounds = CGRect(x: margin, y: margin, width: contentWidth, height: contentWidth / 4.6)
         let titleY = cover == nil ? margin : coverBounds.maxY + 16

@@ -610,6 +610,13 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                     didChange = true
                 }
             }
+            if let name = doc.textPageStyle?.backdropFilename {
+                let mapped = resolvedSharedName(for: name)
+                if mapped != name {
+                    doc.textPageStyle?.backdropFilename = mapped
+                    didChange = true
+                }
+            }
             if var cover = doc.coverSpec, let coverName = cover.customImageFilename, !coverName.isEmpty {
                 let mapped = resolvedSharedName(for: coverName)
                 if mapped != coverName {

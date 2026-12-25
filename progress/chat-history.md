@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+**8M.1** · Owner confirmed proceeding to Phase 8M.1 after 8L.3 (`7646f35`), shared the `docs-8g` planning files, noted Ghidra is already on this machine (`C:\rea-work\tools\ghidra_12.2_PUBLIC`, verified healthy with JDK 27 and REA 6.10.1), and directed: complete all Phase 8 milestones first, then run a retrospective 1:1 Craft parity check across every Docs feature to fill any remaining gaps. Keep Whiteboard and Pages Notes untouched. Owner checks CircleCI. Stop before 8M.2.
+
 **8L.3** · Completed full Phase 1–8L.2 onboarding report, inspected keyframes from V21, V23, V25, V26, V27 and V35, and implemented all four Docs-only inline Collection milestones (8L.3a–d). Preserved gated `Move Out`, Classic/Canvas boundaries, and independent placement styling. Owner checks CircleCI. Stop before 8M.1.
 
 **8L.2** · Use V22, V25, V26 and V42 for Docs record pages and fields. The owner delegated storage judgment while explicitly protecting Whiteboard and Pages Notes. Verify the push and leave CircleCI with the owner.

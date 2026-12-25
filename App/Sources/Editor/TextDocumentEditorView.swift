@@ -202,7 +202,21 @@ public struct TextDocumentEditorView: View {
     @State private var showDailyNotes = false
     @State private var showBlockBacklinks = false
     @State private var focusRequested = false
+    @State private var showFocusBanner = false
     private var writingFocus: Bool { docViewMode.showsFocus(focusRequested) }
+    /// Live visual preview style when the modern Docs Bento Dock is open; never mutates document until Apply.
+    private var activePageStyle: TextPageStyle? {
+        (!classicToolbars ? pageDraft?.style : nil) ?? document.textPageStyle
+    }
+    private var activePaperColor: PaperThemeColor {
+        (!classicToolbars ? pageDraft?.paper : nil) ?? document.paperColor
+    }
+    private var activeBackdropImage: UIImage? {
+        !classicToolbars ? pageDraft?.backdropPhoto : nil
+    }
+    private var activeCoverImage: UIImage? {
+        !classicToolbars ? pageDraft?.coverPhoto : nil
+    }
     private let textSummaries: [NoteCardSummary]
     @State private var advancedTarget: AdvancedTextRequest?
     @State private var taskTarget: TextBlockSnapshot?
@@ -360,15 +374,24 @@ public struct TextDocumentEditorView: View {
     @FocusState private var isTitleFocused: Bool
 
     private var isPaperDark: Bool {
-        document.paperColor.isDarkPaper
+        if !classicToolbars, let customPaper = activePageStyle?.documentColorHex.flatMap({ DocsPageLayout.uiColor(hex: $0) }) {
+            return DocsPageLayout.isDarkColor(customPaper)
+        }
+        return activePaperColor.isDarkPaper
     }
 
     private var paperBackgroundColor: Color {
-        Color(rgba: document.paperColor.lightColor)
+        if !classicToolbars, let customPaper = activePageStyle?.documentColorHex.flatMap({ DocsPageLayout.color(hex: $0) }) {
+            return customPaper
+        }
+        return Color(rgba: activePaperColor.lightColor)
     }
 
     private var paperForegroundColor: Color {
-        isPaperDark ? Color(white: 0.94) : Color(red: 0.10, green: 0.11, blue: 0.14)
+        if !classicToolbars, let customText = activePageStyle?.textColorHex.flatMap({ DocsPageLayout.color(hex: $0) }) {
+            return customText
+        }
+        return isPaperDark ? Color(white: 0.94) : Color(red: 0.10, green: 0.11, blue: 0.14)
     }
 
     private var paperSecondaryText: Color {
@@ -380,7 +403,7 @@ public struct TextDocumentEditorView: View {
     private var effectiveColumnWidth: CGFloat {
         switch docViewMode {
         case .pageless:
-            return DocsPageLayout.columnWidth(pane: documentAreaWidth, wide: document.textPageStyle?.wide == true)
+            return DocsPageLayout.columnWidth(pane: documentAreaWidth, wide: activePageStyle?.wide == true)
         case .pages:
             // Print layout: the text block is ~82% of the page width (54 pt side margins on a
             // 612 pt page), so size the column to keep the whole page sheet inside the pane.
@@ -551,19 +574,69 @@ public struct TextDocumentEditorView: View {
         .tint(palette.accentBlue)
     }
 
+    private var modernFocusBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                withAnimation(selectionMotion) { focusRequested = false }
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(paperForegroundColor)
+                    .frame(width: 36, height: 36)
+                    .background(.regularMaterial, in: Circle())
+                    .overlay(Circle().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.14), radius: 8, y: 2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Exit Focus")
+            .help("Exit Focus")
+
+            Spacer()
+
+            HStack(spacing: 2) {
+                Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
+                    .labelStyle(.iconOnly)
+                    .disabled(!canTextUndo && docUndoStack.isEmpty)
+                    .frame(width: 36, height: 36)
+                Button("Redo", systemImage: "arrow.uturn.forward", action: performRedo)
+                    .labelStyle(.iconOnly)
+                    .disabled(!canTextRedo && docRedoStack.isEmpty)
+                    .frame(width: 36, height: 36)
+            }
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(paperForegroundColor)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+    }
+
+    private var hasLiveBackdrop: Bool {
+        !classicToolbars && docViewMode == .pageless && DocsPageLayout.hasBackdrop(activePageStyle)
+    }
+
     // PF-30: computed "some View" properties still compose one nested generic type.
     // Keep fixed boundaries between independently changing subtrees and sheet groups.
     // Never key these nodes by selection or revision. TextKit must stay mounted.
     private var editorStage: some View {
         ZStack {
-            paperBackgroundColor
-                .ignoresSafeArea()
+            if hasLiveBackdrop, let style = activePageStyle {
+                DocsBackdropView(style: style, paperColor: paperBackgroundColor,
+                                 directory: assetDirectory, previewImage: activeBackdropImage)
+            } else {
+                paperBackgroundColor
+                    .ignoresSafeArea()
+            }
 
             VStack(spacing: 0) {
                 if directLayout != nil && !directLift {
                     LazyTypeErasedNode { directHeader }
                 } else if blockSession == nil {
-                    if writingFocus { focusBar }
+                    if writingFocus {
+                        if classicToolbars { focusBar } else { modernFocusBar }
+                    }
                     else if classicToolbars { LazyTypeErasedNode { topChromeBar }.zIndex(42) }
                     else { LazyTypeErasedNode { docsHeader }.disabled(docsFormula != nil).zIndex(42) }
                 }
@@ -674,7 +747,16 @@ public struct TextDocumentEditorView: View {
                                     Spacer(minLength: 180)
                                 }
                                 .frame(width: scrollContentWidth(areaWidth: areaGeo.size.width), alignment: .leading)
-                                .padding(.horizontal, scrollContentPadding)
+                                .padding(.horizontal, hasLiveBackdrop ? 26 : scrollContentPadding)
+                                .padding(.vertical, hasLiveBackdrop ? 20 : 0)
+                                .background {
+                                    if hasLiveBackdrop {
+                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                            .fill(paperBackgroundColor)
+                                            .shadow(color: .black.opacity(isPaperDark ? 0.42 : 0.14), radius: 20, y: 6)
+                                    }
+                                }
+                                .padding(.horizontal, hasLiveBackdrop ? 14 : 0)
                                 .padding(.top, 18)
                                 .frame(maxWidth: .infinity, alignment: .center)
                             }
@@ -760,6 +842,24 @@ public struct TextDocumentEditorView: View {
                 } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
                           let id = selectedImageID, let image = document.images.first(where: { $0.id == id }) {
                     LazyTypeErasedNode { photoControls(image) }
+                } else if !classicToolbars, pageDraft != nil, !docViewMode.isReadOnly, blockSession == nil, !insertVisible {
+                    LazyTypeErasedNode {
+                        DocsPageStyleDock(
+                            draft: Binding(
+                                get: { pageDraft ?? DocsPageDraft(document) },
+                                set: { pageDraft = $0 }
+                            ),
+                            directory: assetDirectory,
+                            apply: { draft, coverPhoto, backdropPhoto in
+                                try applyPageStyle(draft, photo: coverPhoto, backdropPhoto: backdropPhoto)
+                            },
+                            cancel: {
+                                withAnimation(selectionMotion) { pageDraft = nil }
+                            }
+                        )
+                    }
+                    .transition(reduceSelectionMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(62)
                 } else if directLayout == nil && !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
                     selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
                     LazyTypeErasedNode { docsContextBar }
@@ -785,6 +885,24 @@ public struct TextDocumentEditorView: View {
             if blockSession == nil, let linkURL = activeTappedLinkURL {
                 tappedLinkBanner(linkURL)
                     .zIndex(66)
+            }
+
+            if writingFocus && showFocusBanner && !classicToolbars {
+                VStack {
+                    Text("Focus Mode On")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(paperForegroundColor)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
+                        .padding(.top, 14)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+                .transition(reduceSelectionMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+                .zIndex(70)
             }
 
             if docViewMode == .reading && blockSession == nil {
@@ -1008,8 +1126,13 @@ public struct TextDocumentEditorView: View {
 
     private var presentedEditor: some View {
         LazyTypeErasedNode { editorWithCalendar }
-        .popover(item: $pageDraft, attachmentAnchor: .point(.topTrailing)) { draft in
-            DocsPageInspector(draft: draft, title: document.title, directory: assetDirectory, apply: applyPageStyle)
+        .popover(item: Binding(
+            get: { classicToolbars ? pageDraft : nil },
+            set: { if classicToolbars { pageDraft = $0 } }
+        ), attachmentAnchor: .point(.topTrailing)) { draft in
+            DocsPageInspector(draft: draft, title: document.title, directory: assetDirectory, apply: { d, img in
+                try applyPageStyle(d, photo: img)
+            })
                 .frame(idealWidth: 366, idealHeight: 630)
                 .preferredColorScheme(palette.isDark ? .dark : .light)
                 .presentationCompactAdaptation(.sheet)
@@ -1080,10 +1203,24 @@ public struct TextDocumentEditorView: View {
                   secondaryButton: .cancel())
         }
         .onChange(of: resolvedZoom) { _, _ in closeDirect() }
-        .onChange(of: writingFocus) { _, _ in closeDirect() }
+        .onChange(of: writingFocus) { _, active in
+            closeDirect()
+            if active && !classicToolbars {
+                withAnimation(selectionMotion) { showFocusBanner = true }
+            } else {
+                showFocusBanner = false
+            }
+        }
+        .task(id: writingFocus && showFocusBanner) {
+            guard writingFocus && showFocusBanner else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(selectionMotion) { showFocusBanner = false }
+        }
         .onChange(of: classicToolbars) { _, _ in
             closeFormula()
             closeDirect()
+            pageDraft = nil
             route = DocsPageRoute()
             setGridMode(.normal)
         }
@@ -1415,7 +1552,7 @@ public struct TextDocumentEditorView: View {
                 rtfData: document.richBodyRTFData,
                 plainText: document.richBodyPlainText,
                 isPaperDark: isPaperDark,
-                pageStyle: document.textPageStyle,
+                pageStyle: activePageStyle,
                 searchQuery: searchQuery,
                 columnWidth: effectiveColumnWidth,
                 isReadOnly: docViewMode.isReadOnly,
@@ -2803,6 +2940,19 @@ public struct TextDocumentEditorView: View {
             }
             docsButton("Outline", "sidebar.left") { showOutlinePanel.toggle() }
                 .foregroundStyle(showOutlinePanel ? palette.accentBlue : palette.primaryText)
+                .contextMenu {
+                    if !docViewMode.isReadOnly {
+                        Button(writingFocus ? "Exit Focus Mode" : "Enable Focus Mode",
+                               systemImage: writingFocus ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                            handleShortcut(.focus)
+                        }
+                    }
+                    Divider()
+                    Button(showOutlinePanel ? "Hide Outline" : "Show Outline", systemImage: "list.bullet.indent") {
+                        showOutlinePanel.toggle()
+                    }
+                    Button("Pages & Blocks", systemImage: "rectangle.3.group") { presentBlocks() }
+                }
             if documentAreaWidth >= 740 {
                 Button("Pages & Blocks") { presentBlocks() }
                     .buttonStyle(.plain)
@@ -2835,8 +2985,32 @@ public struct TextDocumentEditorView: View {
                 }
                 Menu("Export", systemImage: "square.and.arrow.up") { exportItems }
             }
-            if !docViewMode.isReadOnly { Button("Page Style", systemImage: "paintbrush", action: openPageStyle) }
-            Menu("View", systemImage: "textformat.size") { viewItems }
+            if !docViewMode.isReadOnly {
+                Button("Page Style", systemImage: "paintbrush", action: openPageStyle)
+                Menu("Text Size", systemImage: "textformat.size") {
+                    Button("Zoom Out", systemImage: "minus.magnifyingglass") { adjustZoom(by: -TextDocZoom.step) }
+                        .disabled(resolvedZoom <= TextDocZoom.minZoom + 0.001)
+                    Button("Actual Size — \(Int((resolvedZoom * 100).rounded()))%", systemImage: "1.magnifyingglass", action: resetZoom)
+                    Button("Zoom In", systemImage: "plus.magnifyingglass") { adjustZoom(by: TextDocZoom.step) }
+                        .disabled(resolvedZoom >= maxFittingZoom - 0.001)
+                }
+                Toggle(isOn: Binding(
+                    get: { document.textPageStyle?.wide == true },
+                    set: { newWide in
+                        var draft = DocsPageDraft(document)
+                        draft.style.wide = newWide
+                        try? applyPageStyle(draft, photo: nil)
+                    }
+                )) {
+                    Label("Wide Page", systemImage: "rectangle.arrowtriangle.2.outward")
+                }
+            }
+            Divider()
+            Button("Find in Page", systemImage: "magnifyingglass", action: toggleFind)
+            Toggle(isOn: $showOutlinePanel) {
+                Label("Table of Contents", systemImage: "list.bullet.indent")
+            }
+            Menu("View", systemImage: "rectangle.grid.1x2") { viewItems }
             Divider()
             moreItems
         } label: { docsGlyph("ellipsis") }
@@ -3099,11 +3273,12 @@ public struct TextDocumentEditorView: View {
         pageDraft = DocsPageDraft(document)
     }
 
-    private func applyPageStyle(_ draft: DocsPageDraft, photo: UIImage?) throws {
+    private func applyPageStyle(_ draft: DocsPageDraft, photo: UIImage?, backdropPhoto: UIImage? = nil) throws {
         guard draft.accepts(document, reading: docViewMode.isReadOnly), textDocSessionID == draft.id else {
             throw TextBlockError.stale
         }
-        guard draft.paper != document.paperColor || draft.style != draft.initialStyle || photo != nil else { return }
+        guard draft.paper != document.paperColor || draft.style != draft.initialStyle ||
+                photo != nil || backdropPhoto != nil || draft.removeBackdrop else { return }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         var updated = document
@@ -3119,6 +3294,13 @@ public struct TextDocumentEditorView: View {
         if let photo {
             guard let asset = PDFAndExportManager.preparedImageAssetData(from: photo) else { throw CocoaError(.fileWriteUnknown) }
             style.coverFilename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+        }
+        if let backdropPhoto {
+            guard let asset = PDFAndExportManager.preparedImageAssetData(from: backdropPhoto) else { throw CocoaError(.fileWriteUnknown) }
+            style.backdropFilename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+            style.backdropKind = .image
+        } else if draft.removeBackdrop && style.backdropKind != .image {
+            style.backdropFilename = nil
         }
         updated.textPageStyle = style
         updated.paperColor = draft.paper
@@ -3947,11 +4129,11 @@ public struct TextDocumentEditorView: View {
 
     private var titleHeadingSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let style = document.textPageStyle, style.coverFilename != nil {
-                DocsCover(style: style, directory: assetDirectory)
+            if let style = activePageStyle, (style.coverFilename != nil || activeCoverImage != nil) {
+                DocsCover(style: style, directory: assetDirectory, preview: activeCoverImage)
                     .padding(.bottom, 12)
             }
-            if document.textPageStyle?.showTitle != false {
+            if activePageStyle?.showTitle != false {
                 titleField
             }
             titleMetadata
@@ -3972,7 +4154,7 @@ public struct TextDocumentEditorView: View {
             axis: .vertical
         )
         .focused($isTitleFocused)
-        .font(Font(DocsPageLayout.font(document.textPageStyle?.face ?? .system,
+        .font(Font(DocsPageLayout.font(activePageStyle?.face ?? .system,
                                        size: documentAreaWidth < 560 ? 32 : 40, bold: true)))
         .foregroundStyle(paperForegroundColor)
         .lineLimit(1...4)
@@ -6414,11 +6596,13 @@ public enum TextDocFormatCommand {
 final class VeritasDividerAttachment: NSTextAttachment {
     static let tokenString = DocsRule.regular.token
     private(set) var rule: DocsRule = .regular
+    private(set) var separatorOverride: TextPageStyle.SeparatorStyle?
     var isDarkPaper: Bool
     var lineWidth: CGFloat
 
-    init(isDark: Bool, width: CGFloat, rule: DocsRule = .regular) {
+    init(isDark: Bool, width: CGFloat, rule: DocsRule = .regular, separatorOverride: TextPageStyle.SeparatorStyle? = nil) {
         self.rule = rule
+        self.separatorOverride = separatorOverride
         self.isDarkPaper = isDark
         self.lineWidth = max(180, width)
         super.init(data: nil, ofType: nil)
@@ -6432,45 +6616,113 @@ final class VeritasDividerAttachment: NSTextAttachment {
         rebuildImage()
     }
 
-    func updateStyle(isDark: Bool, width: CGFloat) {
+    func updateStyle(isDark: Bool, width: CGFloat, separatorOverride: TextPageStyle.SeparatorStyle? = nil) {
         let clampedW = max(180, width)
-        if self.isDarkPaper != isDark || abs(self.lineWidth - clampedW) > 4 || self.image == nil {
+        if self.isDarkPaper != isDark || abs(self.lineWidth - clampedW) > 4 ||
+            self.separatorOverride != separatorOverride || self.image == nil {
             self.isDarkPaper = isDark
             self.lineWidth = clampedW
+            self.separatorOverride = separatorOverride
             rebuildImage()
+        }
+    }
+
+    private func effectiveSeparator() -> TextPageStyle.SeparatorStyle {
+        if let separatorOverride { return separatorOverride }
+        switch rule {
+        case .regular: return .regular
+        case .strong: return .strong
+        case .dotted: return .dotted
+        case .dashed: return .dashed
+        case .pattern: return .diamond
         }
     }
 
     private func rebuildImage() {
         let h: CGFloat = 18
         let size = CGSize(width: lineWidth, height: h)
-        let strokeColor = isDarkPaper ? UIColor.white.withAlphaComponent(0.24) : UIColor.black.withAlphaComponent(0.18)
+        let strokeColor = isDarkPaper ? UIColor.white.withAlphaComponent(0.28) : UIColor.black.withAlphaComponent(0.22)
         let renderer = UIGraphicsImageRenderer(size: size)
+        let sep = effectiveSeparator()
         self.image = renderer.image { ctx in
             let cg = ctx.cgContext
             cg.setStrokeColor(strokeColor.cgColor)
-            switch rule {
-            case .regular: cg.setLineWidth(1.5)
-            case .strong: cg.setLineWidth(4)
+            cg.setFillColor(strokeColor.cgColor)
+            let midY = h * 0.5
+            switch sep {
+            case .regular:
+                cg.setLineWidth(1.5)
+                cg.move(to: CGPoint(x: 0, y: midY))
+                cg.addLine(to: CGPoint(x: size.width, y: midY))
+                cg.strokePath()
+            case .strong:
+                cg.setLineWidth(4)
+                cg.move(to: CGPoint(x: 0, y: midY))
+                cg.addLine(to: CGPoint(x: size.width, y: midY))
+                cg.strokePath()
             case .dotted:
                 cg.setLineCap(.round)
                 cg.setLineWidth(3)
                 cg.setLineDash(phase: 0, lengths: [0, 8])
-            case .dashed: cg.setLineDash(phase: 0, lengths: [12, 6])
-            case .pattern:
-                cg.setFillColor(strokeColor.cgColor)
-                for x in [size.width / 2 - 22, size.width / 2, size.width / 2 + 22] {
-                    cg.move(to: CGPoint(x: x, y: 4))
-                    cg.addLine(to: CGPoint(x: x + 5, y: 9))
-                    cg.addLine(to: CGPoint(x: x, y: 14))
-                    cg.addLine(to: CGPoint(x: x - 5, y: 9))
+                cg.move(to: CGPoint(x: 2, y: midY))
+                cg.addLine(to: CGPoint(x: size.width - 2, y: midY))
+                cg.strokePath()
+            case .dashed:
+                cg.setLineWidth(1.6)
+                cg.setLineDash(phase: 0, lengths: [12, 6])
+                cg.move(to: CGPoint(x: 0, y: midY))
+                cg.addLine(to: CGPoint(x: size.width, y: midY))
+                cg.strokePath()
+            case .doubleLine:
+                cg.setLineWidth(1.2)
+                cg.move(to: CGPoint(x: 0, y: midY - 2.5))
+                cg.addLine(to: CGPoint(x: size.width, y: midY - 2.5))
+                cg.move(to: CGPoint(x: 0, y: midY + 2.5))
+                cg.addLine(to: CGPoint(x: size.width, y: midY + 2.5))
+                cg.strokePath()
+            case .wavy:
+                cg.setLineWidth(1.4)
+                cg.setLineCap(.round)
+                let waveLen: CGFloat = 20
+                let amp: CGFloat = 4.2
+                cg.move(to: CGPoint(x: 0, y: midY))
+                var x: CGFloat = 0
+                while x < size.width {
+                    let next = min(size.width, x + waveLen)
+                    let mid = (x + next) * 0.5
+                    cg.addQuadCurve(to: CGPoint(x: mid, y: midY), control: CGPoint(x: (x + mid) * 0.5, y: midY - amp))
+                    cg.addQuadCurve(to: CGPoint(x: next, y: midY), control: CGPoint(x: (mid + next) * 0.5, y: midY + amp))
+                    x = next
+                }
+                cg.strokePath()
+            case .loop:
+                cg.setLineWidth(1.4)
+                cg.setLineCap(.round)
+                let cx = size.width * 0.5
+                cg.move(to: CGPoint(x: 0, y: midY + 1))
+                cg.addCurve(to: CGPoint(x: cx + 10, y: midY + 1),
+                            control1: CGPoint(x: cx - 34, y: midY + 1),
+                            control2: CGPoint(x: cx + 18, y: midY - 9))
+                cg.addCurve(to: CGPoint(x: size.width, y: midY + 1),
+                            control1: CGPoint(x: cx - 4, y: midY + 11),
+                            control2: CGPoint(x: cx + 32, y: midY + 1))
+                cg.strokePath()
+            case .diamond:
+                let cx = size.width * 0.5
+                cg.setLineWidth(1.2)
+                cg.move(to: CGPoint(x: 0, y: midY))
+                cg.addLine(to: CGPoint(x: max(0, cx - 32), y: midY))
+                cg.move(to: CGPoint(x: min(size.width, cx + 32), y: midY))
+                cg.addLine(to: CGPoint(x: size.width, y: midY))
+                cg.strokePath()
+                for x in [cx - 20, cx, cx + 20] {
+                    cg.move(to: CGPoint(x: x, y: midY - 4.5))
+                    cg.addLine(to: CGPoint(x: x + 4.5, y: midY))
+                    cg.addLine(to: CGPoint(x: x, y: midY + 4.5))
+                    cg.addLine(to: CGPoint(x: x - 4.5, y: midY))
                     cg.fillPath()
                 }
-                return
             }
-            cg.move(to: CGPoint(x: 0, y: h * 0.5))
-            cg.addLine(to: CGPoint(x: size.width, y: h * 0.5))
-            cg.strokePath()
         }
     }
 
@@ -6992,7 +7244,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let onCommitEdit: (String, Data?, [TextBlock], [UUID: Int]?) -> Void
 
     private var defaultForeground: UIColor {
-        isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
+        if let custom = pageStyle?.textColorHex.flatMap({ DocsPageLayout.uiColor(hex: $0) }) {
+            return custom
+        }
+        return isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -7164,7 +7419,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let spacingChanged = context.coordinator.parent.spaceParagraphs != spaceParagraphs || projectionChanged
         let actionsChanged = context.coordinator.parent.allowBlockSwipe != allowBlockSwipe
         let widthChanged = context.coordinator.parent.columnWidth != columnWidth
-        let styleChanged = context.coordinator.parent.pageStyle != pageStyle
+        let prevPageStyle = context.coordinator.parent.pageStyle
+        let styleChanged = prevPageStyle != pageStyle
         context.coordinator.parent = self
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
@@ -7208,6 +7464,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         if context.coordinator.lastPaperDark != isPaperDark {
             context.coordinator.lastPaperDark = isPaperDark
+            context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark)
+        } else if styleChanged && tv.markedTextRange == nil &&
+                    (prevPageStyle?.textColorHex != pageStyle?.textColorHex ||
+                     prevPageStyle?.separatorStyle != pageStyle?.separatorStyle) {
             context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark)
         }
 
@@ -8480,7 +8740,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 if needLeadingNewline {
                     out.append(NSAttributedString(string: "\n", attributes: cleanBodyAttrs))
                 }
-                let att = VeritasDividerAttachment(isDark: parent.isPaperDark, width: max(220, parent.columnWidth - 4), rule: rule)
+                let att = VeritasDividerAttachment(isDark: parent.isPaperDark, width: max(220, parent.columnWidth - 4), rule: rule,
+                                                   separatorOverride: rule == .regular ? parent.pageStyle?.separatorStyle : nil)
                 let attStr = NSMutableAttributedString(attachment: att)
                 attStr.addAttributes([.font: UIFont.systemFont(ofSize: 15.5, weight: .regular)], range: NSRange(location: 0, length: attStr.length))
                 out.append(attStr)
@@ -9061,7 +9322,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let mutable = NSMutableAttributedString(attributedString: storage)
             mutable.enumerateAttribute(.attachment, in: NSRange(location: 0, length: mutable.length), options: []) { val, _, _ in
                 if let div = val as? VeritasDividerAttachment {
-                    div.updateStyle(isDark: isDark, width: max(220, parent.columnWidth - 4))
+                    div.updateStyle(isDark: isDark, width: max(220, parent.columnWidth - 4),
+                                    separatorOverride: parent.pageStyle?.separatorStyle)
                 }
             }
             normalizeForegroundIfNeeded(mutable, isDark: isDark)
@@ -9074,7 +9336,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func normalizeForegroundIfNeeded(_ attr: NSMutableAttributedString, isDark: Bool) {
-            let targetDefault = isDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
+            let targetDefault = parent.defaultForeground
+            let hasCustomInk = parent.pageStyle?.textColorHex != nil
             attr.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: attr.length)) { val, range, _ in
                 if attr.attribute(.link, at: range.location, effectiveRange: nil) != nil {
                     return
@@ -9083,6 +9346,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     attr.addAttribute(.foregroundColor, value: targetDefault, range: range)
                     return
                 }
+                if hasCustomInk { return }
                 var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
                 col.getRed(&r, green: &g, blue: &b, alpha: &a)
                 let lum = 0.299 * r + 0.587 * g + 0.114 * b

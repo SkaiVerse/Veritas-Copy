@@ -233,6 +233,8 @@ Run the scale fixtures in CL-38, CL-50, CL-61 and CL-71. Preserve selection thro
 
 ## M1 · Page style, layout and Focus
 
+[8M.1 implementation, V07/V08/V31/V35/V36/V51 evidence, IPA default.css check, tests and rollback](docs-8m1.md) · DS-13, DS-14. Apple execution and device comparison remain open.
+
 Reference clips [V07](docs-8g-recordings.md#v07) [V08](docs-8g-recordings.md#v08) [V31](docs-8g-recordings.md#v31) [V35](docs-8g-recordings.md#v35) [V36](docs-8g-recordings.md#v36) [V51](docs-8g-recordings.md#v51)
 
 **After I3.** DS-01–08, WD-01–03, AC-10–11. Use DocsPageStyle, TextPageStyle and the existing View menu. See [styling](https://support.craft.do/en/write-and-edit/styling), [backdrops and separators](https://support.craft.do/en/write-and-edit/styling/quick-guide) and [covers](https://support.craft.do/en/write-and-edit/styling/cover-images).

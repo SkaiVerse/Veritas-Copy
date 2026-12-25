@@ -1,0 +1,81 @@
+import XCTest
+import UIKit
+import DocumentModel
+@testable import Veritas
+
+@MainActor
+final class DocsPageStyleFocusTests: XCTestCase {
+    func testDraftCancelIsInertAndDetectsNewBentoChanges() {
+        var doc = VeritasDocument(title: "Note", layoutMode: .textDocument, richBodyPlainText: "Body")
+        var draft = DocsPageDraft(doc)
+        XCTAssertFalse(draft.hasChanges)
+        XCTAssertTrue(draft.accepts(doc, reading: false))
+        XCTAssertFalse(draft.accepts(doc, reading: true))
+
+        draft.style.documentColorHex = "#EEF6FF"
+        XCTAssertTrue(draft.hasChanges)
+        XCTAssertNil(doc.textPageStyle) // Draft never mutates source document before Apply
+
+        // Stale document check rejects changed paper or style
+        doc.paperColor = .cream
+        XCTAssertFalse(draft.accepts(doc, reading: false))
+    }
+
+    func testPresetsAreUniqueSearchableAndApplyCleanly() {
+        let ids = Set(DocsPagePreset.all.map(\.id))
+        XCTAssertEqual(ids.count, DocsPagePreset.all.count)
+        XCTAssertGreaterThanOrEqual(DocsPagePreset.all.count, 12)
+
+        let matches = DocsPagePreset.matching("midnight")
+        XCTAssertEqual(matches.map(\.id), ["midnight"])
+        XCTAssertEqual(DocsPagePreset.matching("").count, DocsPagePreset.all.count)
+
+        let doc = VeritasDocument(title: "Daily", layoutMode: .textDocument, richBodyPlainText: "Tasks")
+        var draft = DocsPageDraft(doc)
+        guard let meadow = DocsPagePreset.all.first(where: { $0.id == "meadow" }) else {
+            return XCTFail("Missing meadow preset")
+        }
+        meadow.apply(to: &draft)
+        XCTAssertEqual(draft.style.presetID, "meadow")
+        XCTAssertEqual(draft.style.face, .rounded)
+        XCTAssertEqual(draft.style.separatorStyle, .wavy)
+        XCTAssertTrue(DocsPageLayout.hasBackdrop(draft.style))
+        XCTAssertTrue(draft.removeBackdrop)
+    }
+
+    func testHexColorContrastAndDarkDetection() {
+        let dark = DocsPageLayout.uiColor(hex: "#191B20")
+        let light = DocsPageLayout.uiColor(hex: "#F1F3F7")
+        XCTAssertNotNil(dark)
+        XCTAssertNotNil(light)
+        XCTAssertTrue(DocsPageLayout.isDarkColor(dark!))
+        XCTAssertFalse(DocsPageLayout.isDarkColor(light!))
+        XCTAssertGreaterThan(DocsPageLayout.contrastRatio(light!, dark!), 10.0)
+        XCTAssertLessThan(DocsPageLayout.contrastRatio(light!, light!), 1.1)
+        XCTAssertEqual(DocsPageLayout.hexString(from: dark!), "#191B20")
+        XCTAssertNil(DocsPageLayout.uiColor(hex: "invalid"))
+    }
+
+    func testRestyleSupportsRoundedAndPreservesLinks() {
+        let text = NSMutableAttributedString(string: "Body Link", attributes: [
+            .font: DocsPageLayout.font(.system, size: 15.5)
+        ])
+        text.addAttribute(.link, value: URL(string: "https://example.com")!, range: NSRange(location: 5, length: 4))
+        var next = TextPageStyle()
+        next.face = .rounded
+        let restyled = DocsPageLayout.restyle(text, from: nil, to: next)
+
+        let bodyFont = restyled.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
+        let linkFont = restyled.attribute(.font, at: 5, effectiveRange: nil) as? UIFont
+        let expectedRounded = DocsPageLayout.font(.rounded, size: 15.5)
+        XCTAssertEqual(bodyFont?.fontName, expectedRounded.fontName)
+        XCTAssertEqual(linkFont?.fontName, DocsPageLayout.font(.system, size: 15.5).fontName)
+    }
+
+    func testFocusModeDisabledInReadingAndAvailableInEditingModes() {
+        XCTAssertTrue(TextDocViewMode.pageless.showsFocus(true))
+        XCTAssertTrue(TextDocViewMode.pages.showsFocus(true))
+        XCTAssertFalse(TextDocViewMode.reading.showsFocus(true))
+        XCTAssertFalse(TextDocViewMode.pageless.showsFocus(false))
+    }
+}

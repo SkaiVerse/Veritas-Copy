@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**DS-13, DS-14, DS-03–08, WD-01–03** · [8M.1 Page style, layout and Focus](docs-8m1.md) await Apple compilation, Debug/Release package & hosted tests (`TextPageStyleTests`, `DocsPageStyleFocusTests`), and physical iPad verification against V07, V08, V31, V35, V36 and V51 (backdrop blur perf, live preview cancellation, contrast warnings, Focus exit/audio controls, PDF export with custom paper/ink). Ghidra 12.2 + JDK 27 + REA 6.10.1 are now verified healthy locally at `C:\rea-work\tools\ghidra_12.2_PUBLIC`.
+
 **CL-102 through CL-105** · [8L.3 inline Collection views and summaries](docs-8l3.md) await Apple compilation, Debug/Release package & hosted test execution (including 5k/10k/50k scale fixtures), and iPad visual/gesture verification against V21, V23, V25, V26, V27 and V35. `Move Out` remains gated pending owner decision. Left `#`/`1..N`/`+` table gutter currently scrolls inside the shared horizontal `ScrollView` to guarantee zero vertical row-number drift; pinned gutter and per-card drag insertion markers are tracked for `8N.1`.
 
 **DI-02, DI-09 · [Build 290](docs-8i1.md#build-290)** Release missed the Insert search responder. The test now checks readiness before sending keys. Confirm on Apple. Both configurations passed DocsRecordPageTests including the CL-100 build 289 repair.
