@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8I.1 Docs command catalogue | DI-01, DI-02, DI-04, DI-06, DI-08, DI-09, DI-10, DI-11, DS-02, DA-05, TB-01
+
+Base `2a13642392aaf70ad31a956f4a7c856c99932415`. The owner started this slice while the prior Apple run was pending. [Catalogue, parity, verification and rollback](docs-8i1.md). Unified command selection and table shortcuts, added category navigation and pane-local caret placement, connected selected blocks and new siblings. Added three permanent cases. No canvas or format migration.
+
+| Build and scope | IDs | Command or procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11 | DI-01 through DI-11, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, local links, Swift syntax and catalogue inspection | Passed | 10 portable tests passed. Inventory includes 439 permanent cases and 137 hosted methods. All 11 changed Swift files parsed. Catalogue inspection found 52 unique IDs and a route for each kind. Syntax checks do not type-check Swift. |
+| Apple suites | DI-02, DI-06, DI-09 through DI-11, KA-07, AC-12, BM-07 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Blocked | Windows lacks Swift, Xcode, XcodeGen and xcrun. Run package tests and Debug and Release hosted journeys. |
+| Physical iPad | DI-01 through DI-11, DS-02, DA-05, TB-01 | Device matrix in 8I.1 guide | Open | No attached device. Check keyboard placement, selection, Undo and actual permission and provider results after successful build. |
+
+Keep the build 273 history issue open until the owner confirms the later revision. Review the first failing case before proceeding. I2 and later phases remain separate. Roll back 8I.1 as a unit if necessary, preserving 8H.2 history and original regression cases.
+
 ### codex/craft-tables 8H.2 build 273 follow-up | DI-06, DI-08, KA-05, KA-07, AC-12, BM-07
 
 Base `4ed6cac346701050be0459737d21e1bf4529b122`. [Failure, repair and repeat procedure](docs-8h2.md#build-273-follow-up). Preserved the original Page test. Added one secondary-pane case for a mutation without preflight. Scoped the recovery snapshot to the first edit after insertion and used live text stacks for chronological dispatch. No change to the store, keyboard routing, other modes or CI.

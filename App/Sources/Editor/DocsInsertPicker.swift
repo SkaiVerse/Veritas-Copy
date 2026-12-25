@@ -39,6 +39,7 @@ enum DocsInsertResult {
     case task(TextTaskDraft, Bool)
     case content(TextBlockContent)
     case board(UUID?, String?)
+    case date(Date)
     case designation, excerpt, audio, calculator
 }
 
@@ -53,6 +54,7 @@ struct DocsInsertPicker: View {
     @State private var title = ""
     @State private var error: String?
     @State private var choosing = false
+    @State private var date = Date()
 
     static var canScan: Bool {
         #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
@@ -89,7 +91,25 @@ struct DocsInsertPicker: View {
             CollectionChooser(store: store.collections, title: "Insert " + request.option.title) { item in
                 savedViews(item)
             }
-        case .page, .toggle: groupForm
+        case .page, .toggle, .card, .group: groupForm
+        case .date:
+            NavigationStack {
+                Form {
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                    if let error { Text(error).foregroundStyle(.red) }
+                }
+                .navigationTitle("Insert Date")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Insert") {
+                            do { try commit(.date(date)) }
+                            catch { self.error = error.localizedDescription }
+                        }
+                    }
+                }
+            }
         case .image:
             PhotoLibraryPickerView { submit(.images($0)) }
         case .file:
@@ -109,7 +129,14 @@ struct DocsInsertPicker: View {
         case .scan:
             DocumentCameraScannerView { submit(.images($0)) }
         #endif
-        default: EmptyView()
+        default:
+            ContentUnavailableView {
+                Label("Command unavailable", systemImage: "exclamationmark.circle")
+            } description: {
+                Text("Close Insert and choose another command.")
+            } actions: {
+                Button("Close", action: cancel)
+            }
         }
     }
 
@@ -143,7 +170,7 @@ struct DocsInsertPicker: View {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.emptyTitle }
         var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: name + "\n")
-        source.textBlocks = [TextBlock(kind: request.option.kind == .page ? .page : .section),
+        source.textBlocks = [TextBlock(kind: [.page, .card].contains(request.option.kind) ? .page : .section),
                              TextBlock(depth: 1)]
         try commit(.source(source))
     }

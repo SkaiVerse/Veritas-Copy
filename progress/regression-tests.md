@@ -632,6 +632,9 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | DI-06 | Insert page, toggle, break, template, source, task and board beside links, dividers and anchored objects. Undo then redo across text and table edits. | Stable original IDs and surviving runs. One document step per compound insertion. Reopen and export retain all content. |
 | DI-07 | Mix recording, calculator, linked excerpt, photo and multi-page scan. Reject permissions or cancel. | Only successful actions consume the prefix. Keep assets and the existing recording controls. |
 | DI-08 | Repeat with two panes, rotation, keyboard, large type, VoiceOver, dark paper, Reading and the organizer. | One pane owns the picker and insertion. No mutation in Reading, no stale or competing panel. |
+| DI-09 | Open slash near all edges, scroll, drill into a category, go Back, filter, use arrows and Escape. Repeat with docked and floating keyboards in narrow panes. | The menu stays in the receiving pane, avoids the keyboard when there is room and returns to the same query, row and scroll. Unknown input, paths, ordinary prose and IME text remain intact. |
+| DI-10 | Choose Block Commands, apply a style or group the selected block. Use New Cell Block after a folded subtree, cancel or choose a type. Undo and reopen. | The selected text survives. The empty sibling stays focused after cancellation. Filling it preserves its identity without an additional placeholder or changed neighbor IDs. |
+| DI-11 | Check every stable action ID, date cancellation and insertion, Today, Focus, Block and Callout, font, decoration and color. Repeat near emoji and links. | The expected route handles each leaf, disabled capabilities explain how to proceed, and committed edits preserve adjacent rich text and undo in order. |
 
 ### DI-03, DI-04, DI-05 and DI-06 · recurrence after 8F
 

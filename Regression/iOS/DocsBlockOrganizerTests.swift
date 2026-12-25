@@ -116,7 +116,7 @@ final class DocsBlockOrganizerTests: XCTestCase {
         for reading in [true, false] {
             let view = DocsBlockOrganizer(session: session, title: "Outline", readOnly: reading, canCopy: true,
                                           folded: .constant([]), close: {}, jump: { _ in XCTFail() },
-                                          copy: { _ in XCTFail() }, apply: { _ in XCTFail() })
+                                          copy: { _ in XCTFail() }, apply: { _ in XCTFail() }, commands: { _, _ in XCTFail() })
             let host = UIHostingController(rootView: view)
             host.view.frame = CGRect(x: 0, y: 0, width: 330, height: 580)
             host.view.layoutIfNeeded()

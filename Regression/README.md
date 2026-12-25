@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For DI-09 through DI-11 run the [Docs command catalogue checks](../progress/docs-8i1.md) with DocsInsertTests, DocsInsertionWorkflowTests, DocsBlockOrganizerTests and TextBlockTemplateTests. Verify pane placement, keyboard occlusion and services on device.
+
 For DI-02 through DI-06 and DA-03 see [Docs 8H.1 insertion workflows](../progress/docs-8h1.md). The hosted tests use disposable writable Docs panes. Compare each lifecycle attachment with the candidate, installed text and fresh store read. Complete the device procedures separately.
 
 For CL-21 through CL-38 run [CollectionViewTests](../Packages/VeritasKit/Tests/VeritasKitTests/CollectionViewTests.swift) via the focused runner in both configurations. LibraryCollectionBackupTests adds configured folder recovery. CollectionBackupIntegrationTests uses a configured view for native folder, ZIP and legacy restore. Compare the complete [catalogue](../progress/regression-tests.md#cl-library-collections) on disposable libraries. For performance, generate 5,000, 10,000 and 50,000 rows with text, a numeric value and two of twelve choices. Time a text and number filter, descending numeric and ascending text sort and multi-choice grouping together. Measure peak memory and test rapid view switches separately from loading and saving.

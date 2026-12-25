@@ -248,6 +248,7 @@ public struct TextDocumentEditorView: View {
     @State private var commandRevision: Int = 0
     @State private var commandOwner: UUID?
     @State private var insertionJumpID: UUID?
+    @State private var blockMenuTarget: (id: UUID, blank: Bool)?
     @State private var textDocSessionID: UUID? = nil
     @State private var pendingTextCommand: TextDocFormatCommand?
     @State private var activeStyleSnapshot = TextDocStyleSnapshot()
@@ -255,6 +256,8 @@ public struct TextDocumentEditorView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var pageDraft: DocsPageDraft?
     @State private var docsKeyboardInset: CGFloat = 0
+    @State private var floatingKeyboard: CGRect?
+    @Namespace private var docsPaneSpace
     @State private var showDocsFormatting = false
     @State private var showFontPicker = false
     // View mode / zoom / outline. Presentation-only and persisted app-globally (UserDefaults),
@@ -271,7 +274,6 @@ public struct TextDocumentEditorView: View {
     @State private var editingQuickSwatchIndex: Int?
     @State private var swatchDraftColor: Color = .blue
     @State private var collectionRequest: CollectionPlacementRequest?
-    @State private var tableInsertion: TableInsertionPoint<(y: Double, caret: Int)>?
     @State private var selectedTableID: UUID?
     @State private var formulaDraft: TableFormulaDraft?
     @State private var formulaResults: [UUID: TableCalculation] = [:]
@@ -295,7 +297,8 @@ public struct TextDocumentEditorView: View {
     @State private var detectedHeadings: [TextDocHeadingItem] = []
     @State private var showHeadingOutlineCard = false
     @State private var slashMenuState: TextDocSlashState?
-    @State private var slashHighlightedIndex: Int = 0
+    @State private var insertNavigation = DocsInsertNavigation()
+    @State private var menuCaret: CGRect = .zero
     @State private var insertMenu: DocsInsertion?
     @State private var insertQuery = ""
     @State private var insertExpanded = false
@@ -627,12 +630,6 @@ public struct TextDocumentEditorView: View {
                                 .frame(maxWidth: .infinity, alignment: .center)
                             }
                             .coordinateSpace(name: "TextDocScrollSpace")
-                            .safeAreaInset(edge: .bottom, spacing: 0) {
-                                insertPanel(height: areaGeo.size.height)
-                            }
-                            .onChange(of: slashMenuState != nil) { _, active in
-                                if active { scrollProxy.scrollTo("TextDocCaret", anchor: .center) }
-                            }
                             .onAppear {
                                 documentAreaWidth = areaGeo.size.width
                                 VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(activeCursorY)
@@ -649,13 +646,13 @@ public struct TextDocumentEditorView: View {
                                 VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(newY)
                             }
                             .overlay(alignment: .topLeading) {
-                                if showOutlinePanel && !writingFocus {
+                                if showOutlinePanel && !writingFocus && !insertVisible {
                                     outlineDockPanel(scrollProxy: scrollProxy)
                                         .padding(.top, 8)
                                 }
                             }
                             .overlay(alignment: .trailing) {
-                                if !detectedHeadings.isEmpty && !writingFocus {
+                                if !detectedHeadings.isEmpty && !writingFocus && !insertVisible {
                                     TextDocHeadingOutlineOverlay(
                                         headings: detectedHeadings,
                                         isExpanded: $showHeadingOutlineCard,
@@ -671,6 +668,19 @@ public struct TextDocumentEditorView: View {
                                     )
                                     .padding(.trailing, 8)
                                     .padding(.top, 24)
+                                }
+                            }
+                            .overlayPreferenceValue(DocsCaretAnchor.self) { anchor in
+                                if insertVisible, let anchor {
+                                    GeometryReader { pane in
+                                        let origin = pane.frame(in: .named(docsPaneSpace)).origin
+                                        let rect = pane[anchor]
+                                        let size = pane.size
+                                        LazyTypeErasedNode {
+                                            insertPanel(caret: rect, pane: size,
+                                                        keyboard: floatingKeyboard?.offsetBy(dx: -origin.x, dy: -origin.y))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -691,7 +701,8 @@ public struct TextDocumentEditorView: View {
                 }
             }
             .padding(.bottom, classicToolbars && selectedTableID == nil && selectedImageID == nil && blockSession == nil && !insertVisible ? 0 : docsKeyboardInset)
-            .background { DocsKeyboardGuide(inset: $docsKeyboardInset).allowsHitTesting(false) }
+            .background { DocsKeyboardGuide(inset: $docsKeyboardInset, floatingFrame: $floatingKeyboard).allowsHitTesting(false) }
+            .coordinateSpace(name: docsPaneSpace)
 
             if blockSession == nil && showCalculator && !insertVisible {
                 FloatingCalculatorView(
@@ -882,14 +893,6 @@ public struct TextDocumentEditorView: View {
             CollectionPlacementSheet(request: request, note: $document, store: store,
                                      palette: palette, matchTheme: settings.contentMatchesTheme, commit: commitCollection)
         }
-        .sheet(item: $tableInsertion) { request in
-            TableSizeSheet { template in
-                guard document.id == request.id else { return }
-                insertTable(atY: request.point.y, rows: template.rows, columns: template.columns,
-                            anchor: request.point.caret, cells: template.cells)
-            }
-            .tint(palette.accentBlue)
-        }
         .sheet(isPresented: $showingInsertPicker, onDismiss: {
             let dismissed = presentedInsertionID
             presentedInsertionID = nil
@@ -959,6 +962,7 @@ public struct TextDocumentEditorView: View {
         }
         .onChange(of: document.id) { _, _ in
             resetInsert()
+            blockMenuTarget = nil
             blockSession = nil
             foldedBlocks.removeAll()
         }
@@ -1124,8 +1128,11 @@ public struct TextDocumentEditorView: View {
             Color.clear.frame(width: 1, height: 1).allowsHitTesting(false)
                 .position(x: 1, y: max(1, blockScrollY)).id("TextDocBlockAnchor")
 
-            Color.clear.frame(width: 1, height: 1).allowsHitTesting(false)
-                .position(x: 1, y: max(1, activeCursorY)).id("TextDocCaret")
+            let caret = insertMenu == nil ? (slashMenuState?.caretRect ?? .zero) : menuCaret
+            Color.clear.frame(width: 1, height: max(1, caret.height)).allowsHitTesting(false)
+                .anchorPreference(key: DocsCaretAnchor.self, value: .bounds) { $0 }
+                .position(x: max(1, caret.minX), y: caret == .zero ? max(1, activeCursorY) : caret.midY)
+                .id("TextDocCaret")
 
             TextDocRichTextView(
                 noteID: document.id,
@@ -1137,6 +1144,9 @@ public struct TextDocumentEditorView: View {
                 didJump: { token, y in
                     guard blockJump?.id == token else { return }
                     let edit = blockJump?.editTask == true
+                    let menu = blockMenuTarget
+                    let target = blockJump?.address.blockID
+                    blockMenuTarget = nil
                     let inserted = token == insertionJumpID
                     insertionJumpID = nil
                     blockJump = nil
@@ -1149,6 +1159,9 @@ public struct TextDocumentEditorView: View {
                     }
                     blockScrollY = y
                     blockScrollToken = token
+                    if let menu, menu.id == target {
+                        openBlockCommands(id: menu.id, blank: menu.blank)
+                    }
                     if edit && !docViewMode.isReadOnly { presentBlocks(task: true) }
                 },
                 rtfData: document.richBodyRTFData,
@@ -1217,7 +1230,9 @@ public struct TextDocumentEditorView: View {
                 onSlashConfirmSelection: {
                     confirmSlashSelection()
                 },
-                onSlashDismiss: closeInsert,
+                onSlashDismiss: {
+                    if insertNavigation.category != nil { insertNavigation.back() } else { cancelInsert() }
+                },
                 onCopyTextExcerpt: { text in
                     let payload = makeTextExcerptPayload(snippet: text)
                     VeritasEditorClipboard.shared.linkedExcerptPayload = payload
@@ -1325,10 +1340,10 @@ public struct TextDocumentEditorView: View {
         // Reserve the whole sheet in the leading-aligned stack, outside stage coordinates.
         .frame(width: effectiveColumnWidth * stageFootprintRatio * resolvedZoom, alignment: .top)
         .onChange(of: slashMenuState?.query) { _, _ in
-            slashHighlightedIndex = 0
+            insertNavigation.queryChanged()
         }
         .onChange(of: slashMenuState == nil) { _, isNil in
-            if isNil { slashHighlightedIndex = 0 }
+            if isNil { insertNavigation = DocsInsertNavigation() }
         }
         .onChange(of: blockScrollToken) { _, _ in
             scrollProxy.scrollTo("TextDocBlockAnchor", anchor: .center)
@@ -1558,6 +1573,21 @@ public struct TextDocumentEditorView: View {
             }, apply: { plan in
                 try validateOrganizer(session)
                 try applyBlockPlan(plan, from: session.snapshot)
+            }, commands: { selection, blank in
+                try validateOrganizer(session)
+                try checkSnapshot(session.snapshot)
+                guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+                let index = session.snapshot.index
+                let first = index.blocks[selection.first].id
+                if blank {
+                    let plan = try TextBlockPlan(index, first: first, through: index.blocks[selection.last].id,
+                                                 action: .emptySibling)
+                    try applyBlockPlan(plan, from: session.snapshot, openChooser: true)
+                } else {
+                    blockSession = nil
+                    blockMenuTarget = (first, false)
+                    blockJump = TextBlockJump(address: .init(noteID: document.id, blockID: first))
+                }
             })
             .id(session.id)
             .tint(palette.accentBlue)
@@ -1604,14 +1634,22 @@ public struct TextDocumentEditorView: View {
         UIPasteboard.general.string = TextBlockAddress(noteID: document.id, blockID: id).url.absoluteString
     }
 
-    private func applyBlockPlan(_ plan: TextBlockPlan, from snapshot: TextBlockSnapshot) throws {
+    private func applyBlockPlan(_ plan: TextBlockPlan, from snapshot: TextBlockSnapshot, openChooser: Bool = false) throws {
         guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
         try checkSnapshot(snapshot)
         var before = document
         if before.textBlocks?.count != snapshot.index.blocks.count { before.textBlocks = snapshot.index.blocks }
         let color = isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
         let updated = try TextBlockRTF.applying(plan, rich: snapshot.rich, to: before, foreground: color)
-        commitStructuredEdit(updated, focus: plan.destinationID)
+        if openChooser {
+            let body = try DocsInsertionBody(updated, focus: plan.destinationID, caret: 0, dark: isPaperDark,
+                                             width: max(220, effectiveColumnWidth - 4))
+            try persistInsertion(updated)
+            commitStructuredEdit(updated, focus: plan.destinationID, prepared: body)
+            blockMenuTarget = (plan.destinationID, true)
+        } else {
+            commitStructuredEdit(updated, focus: plan.destinationID)
+        }
     }
 
     private func insertTemplate(_ source: VeritasDocument, at target: TextBlockSnapshot, immediate: Bool = false) throws {
@@ -1885,7 +1923,7 @@ public struct TextDocumentEditorView: View {
             }
 
             Button {
-                insertTable(atY: activeCursorY + 24)
+                runTableCommand()
             } label: {
                 Label("Insert Table", systemImage: "tablecells")
             }
@@ -2075,7 +2113,7 @@ public struct TextDocumentEditorView: View {
                 docsButton("Add or edit link", "link", { openAddLinkPrompt() })
             } else {
                 docsButton("Create or edit task", "checklist") { presentBlocks(task: true) }
-                docsButton("Insert table", "tablecells") { insertTable(atY: activeCursorY + 24) }
+                docsButton("Insert table", "tablecells") { runTableCommand() }
                 if !compact {
                     docsButton("Photo Library", "photo", onInsertPhotoLibrary)
                     docsButton("Add link", "link") { openAddLinkPrompt() }
@@ -4164,26 +4202,47 @@ public struct TextDocumentEditorView: View {
     private var insertVisible: Bool { canInsert && (insertMenu != nil || slashMenuState != nil) }
     private var currentInsertQuery: String { insertMenu != nil ? insertQuery : (slashMenuState?.query ?? "") }
 
-    private var insertOptions: [TextDocSlashOption] {
+    private var availableCommands: [TextDocSlashOption] {
         TextDocSlashOption.filtered(query: currentInsertQuery, scan: onScanDocument != nil && DocsInsertPicker.canScan,
                                     excerpt: VeritasEditorClipboard.shared.linkedExcerptPayload != nil,
                                     manage: insertMenu != nil && !document.collectionReferences.isEmpty,
                                     recording: audioManager.isRecording)
     }
 
-    @ViewBuilder private func insertPanel(height: CGFloat) -> some View {
-        if insertVisible {
-            DocsInsertPanel(options: insertOptions, highlighted: slashHighlightedIndex, slash: insertMenu == nil,
-                            availableHeight: height, query: Binding(get: { currentInsertQuery }, set: {
-                                insertQuery = $0
-                                slashHighlightedIndex = 0
-                            }), move: moveSlashSelection, accept: confirmSlashSelection, choose: chooseInsert, clear: clearInsertQuery,
-                            close: closeInsert, expanded: Binding(get: { insertExpanded }, set: { expanded in
-                                if !expanded || textFlushBox.endBodyEditing?() == true { insertExpanded = expanded }
-                            }))
-                .tint(palette.accentBlue)
-                .environment(\.colorScheme, palette.isDark ? .dark : .light)
+    private var insertOptions: [TextDocSlashOption] { insertNavigation.results(in: availableCommands) }
+
+    private var unavailableCommand: String? {
+        guard let kind = TextDocSlashOption.filtered(query: currentInsertQuery).first?.kind else { return nil }
+        switch kind {
+        case .scan: return "Scanning requires a supported camera and an enabled scanner."
+        case .excerpt: return "Copy a linked excerpt in Veritas first."
+        case .manage: return "Use + in a Doc with an existing Collection placement."
+        default: return nil
         }
+    }
+
+    @ViewBuilder private func insertPanel(caret: CGRect, pane: CGSize, keyboard: CGRect?) -> some View {
+        let all = availableCommands
+        let options = insertNavigation.results(in: all)
+        let compact = insertMenu != nil && !insertExpanded
+        let height = compact ? 74 : min(390, 124 + CGFloat(max(1, options.count)) * 68)
+        let frame = DocsInsertLayout.frame(caret: caret, pane: pane, height: height, compact: compact, keyboard: keyboard)
+        let categories = all.map(\.category).reduce(into: [String]()) { result, category in
+            if !result.contains(category) { result.append(category) }
+        }
+        DocsInsertPanel(options: options, navigation: $insertNavigation, categories: categories,
+                        unavailable: options.isEmpty ? unavailableCommand : nil, slash: insertMenu == nil,
+                        availableHeight: frame.height, query: Binding(get: { currentInsertQuery }, set: {
+                            insertQuery = $0
+                            insertNavigation.queryChanged()
+                        }), move: moveSlashSelection, accept: confirmSlashSelection, choose: chooseInsert, clear: clearInsertQuery,
+                        close: cancelInsert, expanded: Binding(get: { insertExpanded }, set: { expanded in
+                            if !expanded || textFlushBox.endBodyEditing?() == true { insertExpanded = expanded }
+                        }))
+            .tint(palette.accentBlue)
+            .environment(\.colorScheme, palette.isDark ? .dark : .light)
+            .frame(width: frame.width, height: frame.height)
+            .position(x: frame.midX, y: frame.midY)
     }
 
     private func closeInsert() {
@@ -4191,7 +4250,7 @@ public struct TextDocumentEditorView: View {
         insertQuery = ""
         insertExpanded = false
         slashMenuState = nil
-        slashHighlightedIndex = 0
+        insertNavigation = DocsInsertNavigation()
     }
 
     private func resetInsert() {
@@ -4225,9 +4284,9 @@ public struct TextDocumentEditorView: View {
     }
 
     private func restoreCancelledSlash(_ insertion: DocsInsertion) {
-        guard let slash = insertion.slash, let body = textFlushBox.activeView, body.window != nil,
+        guard let body = textFlushBox.activeView, body.window != nil,
               (try? validateInsertion(insertion)) != nil else { return }
-        if resumeBody(body, at: insertion.selection) { slashMenuState = slash }
+        if resumeBody(body, at: insertion.selection) { slashMenuState = insertion.slash }
     }
 
     private func resumeBody(_ body: UITextView, at selection: NSRange) -> Bool {
@@ -4246,10 +4305,39 @@ public struct TextDocumentEditorView: View {
         return true
     }
 
-    private func openInsert(expanded: Bool = false) {
-        if insertVisible { closeInsert(); return }
+    private func openBlockCommands(id: UUID, blank: Bool) {
+        guard canInsert, let body = textFlushBox.activeView, let snapshot = textFlushBox.snapshot?(),
+              let location = snapshot.index.location(of: id), location == snapshot.offset else { return }
+        let line = snapshot.index.range(snapshot.caret)
+        var length = line.length
+        let text = snapshot.rich.string as NSString
+        while length > 0 && [10, 13, 0x2029].contains(Int(text.character(at: location + length - 1))) {
+            length -= 1
+        }
+        guard !blank || length == 0 else { return }
+        body.selectedRange = NSRange(location: location, length: length)
+        openInsert(expanded: true, reservedBlock: blank ? id : nil, selectedBlock: blank ? nil : id)
+    }
+
+    private func cancelInsert() {
+        let original = insertMenu
+        closeInsert()
+        guard let original, let body = textFlushBox.activeView,
+              (try? validateInsertion(original)) != nil, body.window != nil else { return }
+        body.becomeFirstResponder()
+        body.selectedRange = original.selection
+    }
+
+    private func openInsert(expanded: Bool = false, reservedBlock: UUID? = nil, selectedBlock: UUID? = nil) {
+        if insertVisible { cancelInsert(); return }
         do {
-            let insertion = try captureInsertion(nil)
+            var insertion = try captureInsertion(nil)
+            insertion.reservedBlock = reservedBlock
+            insertion.selectedBlock = selectedBlock
+            if let body = textFlushBox.activeView, let selection = body.selectedTextRange {
+                let rect = body.caretRect(for: selection.start)
+                menuCaret = rect.isNull || rect.isInfinite ? .zero : rect
+            } else { menuCaret = .zero }
             // End body editing before mounting the search field so its responder
             // change cannot publish back into an in-progress SwiftUI update.
             if expanded && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
@@ -4260,7 +4348,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func clearInsertQuery() {
-        slashHighlightedIndex = 0
+        insertNavigation = DocsInsertNavigation()
         if insertMenu != nil { insertQuery = ""; return }
         guard let slash = slashMenuState, slash.matchLength > 1 else { return }
         do {
@@ -4276,7 +4364,10 @@ public struct TextDocumentEditorView: View {
             guard textFlushBox.endBodyEditing?() == true else { return }
             insertExpanded = true
         }
-        slashHighlightedIndex = TextDocSlashOption.moved(slashHighlightedIndex, by: delta, count: insertOptions.count)
+        let options = insertOptions
+        let next = TextDocSlashOption.moved(insertNavigation.highlight, by: delta, count: options.count)
+        insertNavigation.highlight = next
+        if options.indices.contains(next) { insertNavigation.scrollID = options[next].id }
     }
 
     private func confirmSlashSelection() {
@@ -4286,49 +4377,65 @@ public struct TextDocumentEditorView: View {
             return
         }
         let options = insertOptions
-        guard options.indices.contains(slashHighlightedIndex) else { closeInsert(); return }
-        chooseInsert(options[slashHighlightedIndex])
+        guard options.indices.contains(insertNavigation.highlight) else { cancelInsert(); return }
+        chooseInsert(options[insertNavigation.highlight])
+    }
+
+    private func performInline(_ command: TextDocFormatCommand, insertion: DocsInsertion) throws {
+        guard let perform = textFlushBox.performInsert else { throw TextBlockError.stale }
+        try perform(command, insertion.slash)
     }
 
     private func chooseInsert(_ option: TextDocSlashOption) {
         guard insertVisible, insertOptions.contains(where: { $0.id == option.id }) else { return }
+        runInsert(option)
+    }
+
+    private func runInsert(_ option: TextDocSlashOption) {
         do {
             let insertion = try insertMenu ?? captureInsertion(slashMenuState)
             try validateInsertion(insertion)
-            let query = currentInsertQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-            let size = TableDimensions(query: query.hasPrefix("/") ? String(query.dropFirst()) : query)
+            let route = option.route
             closeInsert()
             onOrganizeBlocks()
-            if let command = option.formatting {
-                try textFlushBox.performInsert?(command, insertion.slash)
-                return
-            }
-            if option.kind == .link {
+            switch route {
+            case .format(let command):
+                try performInline(command, insertion: insertion)
+            case .focus:
+                if insertion.slash != nil { try performInline(.insertText(""), insertion: insertion) }
+                focusRequested.toggle()
+            case .link:
                 insertLinkTarget = insertion
                 openAddLinkPrompt(clearPrefillForSlash: insertion.slash != nil)
-                return
-            }
-            if option.kind == .manage { presentCollection(.manage(nil)); return }
-            let (_, target) = try insertion.prepared(document)
-            let request = DocsInsertRequest(insertion: insertion, option: option, target: target)
-            insertionObserver?.prepared(request)
-            insertRequest = request
-            switch option.kind {
-            case .table where size != nil:
-                guard let size else { throw TextBlockError.stale }
-                let table = VeritasTableObject(rect: size.canvasRect(center: .zero), rows: size.rows, columns: size.columns)
-                try finishInsertion(.table(table), request: request)
-            case .pageBreak: try finishInsertion(.content(.pageBreak), request: request)
-            case .audio: try finishInsertion(.audio, request: request)
-            case .calculator: try finishInsertion(.calculator, request: request)
-            case .excerpt: try finishInsertion(.excerpt, request: request)
-            default:
-                presentedInsertionID = request.id
-                showingInsertPicker = true
+            case .manage:
+                presentCollection(.manage(nil))
+            case .picker, .insert:
+                let (_, target) = try insertion.prepared(document)
+                let request = DocsInsertRequest(insertion: insertion, option: option, target: target)
+                insertionObserver?.prepared(request)
+                insertRequest = request
+                if case .insert(let result) = route {
+                    try finishInsertion(result, request: request)
+                    if let size = option.dimensions {
+                        showToast("Inserted \(size.rows)×\(size.columns) table (follows text)")
+                    }
+                } else {
+                    presentedInsertionID = request.id
+                    showingInsertPicker = true
+                }
             }
         } catch {
             resetInsert()
             showToast(error.localizedDescription)
+        }
+    }
+
+    private func persistInsertion(_ updated: VeritasDocument) throws {
+        do { try store.saveDocument(updated) }
+        catch {
+            // The throwing writer cancels any queued save for the previous body.
+            store.scheduleSaveDocument(document)
+            throw TextBlockError.cannotSave
         }
     }
 
@@ -4340,6 +4447,12 @@ public struct TextDocumentEditorView: View {
         defer { textFlushBox.submitting = false }
         let insertion = request.insertion
         try validateInsertion(insertion)
+        if case .date(let date) = result {
+            try performInline(.insertText(date.formatted(date: .abbreviated, time: .omitted)), insertion: insertion)
+            insertRequest = nil
+            showingInsertPicker = false
+            return
+        }
         let (base, target) = try insertion.prepared(document)
         var updated = base
         let caret = target.offset
@@ -4349,7 +4462,8 @@ public struct TextDocumentEditorView: View {
         var stoppedTrack: VeritasAudioTrack?
         func addSource(_ source: VeritasDocument) throws {
             let inserted = try TextBlockRTF.insert(source, at: target, into: updated, dark: isPaperDark,
-                                                   width: max(220, effectiveColumnWidth - 4))
+                                                   width: max(220, effectiveColumnWidth - 4),
+                                                   replacingBlank: insertion.reservedBlock)
             updated = inserted.note
             focus = inserted.first
         }
@@ -4359,7 +4473,17 @@ public struct TextDocumentEditorView: View {
             try addSource(source)
         }
         switch result {
-        case .source(let source): try addSource(source)
+        case .source(let source):
+            if let selected = insertion.selectedBlock, [.group, .card].contains(request.option.kind) {
+                guard selected == target.index.blocks[target.caret].id else { throw TextBlockError.stale }
+                let kind: TextBlock.Kind = request.option.kind == .card ? .page : .section
+                let plan = try TextBlockPlan(target.index, first: selected, action: .wrap(kind, source.richBodyPlainText))
+                updated = try TextBlockRTF.applying(plan, rich: target.rich, to: updated,
+                                                     foreground: isPaperDark ? .white : .black)
+                focus = plan.destinationID
+            } else {
+                try addSource(source)
+            }
         case .content(let content): try addCard(content)
         case .board(let id, let title):
             if let title, publishBoard != nil {
@@ -4436,9 +4560,8 @@ public struct TextDocumentEditorView: View {
         // The debounced writer cannot report disk failures. Make this explicit
         // user action durable before consuming its request or recording history.
         do {
-            try store.saveDocument(updated)
+            try persistInsertion(updated)
         } catch {
-            // saveDocument cancels the prior queued body before attempting IO.
             if let stoppedTrack {
                 // Stopping the recorder is irreversible. Keep the track accessible
                 // even when the Doc cannot be written, without consuming the query.
@@ -4449,7 +4572,6 @@ public struct TextDocumentEditorView: View {
                 showToast("Recording kept in this Doc. Free space and save before closing.")
                 return
             }
-            store.scheduleSaveDocument(document)
             if let board = boardToSave {
                 publishBoard?(board)
                 insertRequest = nil
@@ -4600,22 +4722,16 @@ public struct TextDocumentEditorView: View {
 
     private var customTableButton: some View {
         Button {
-            tableInsertion = TableInsertionPoint(id: document.id, point: (y: Double(activeCursorY + 24), caret: activeCaretLocation))
+            runTableCommand(custom: true)
         } label: {
             Label("Custom Table…", systemImage: "tablecells.badge.ellipsis")
         }
     }
 
-    private func insertTable(atY targetY: Double, rows: Int = 3, columns: Int = 3, anchor: Int? = nil,
-                             cells: [VeritasTableCell]? = nil) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
-        pushDocUndo()
-        let tbl = newTextTable(atY: targetY, rows: rows, columns: columns, anchor: anchor ?? activeCaretLocation, cells: cells)
-        document.tables.append(tbl)
-        activateTable(tbl)
-        document.modifiedAt = Date()
-        onSaveDocument(document)
-        showToast("Inserted \(rows)×\(columns) table (follows text)")
+    private func runTableCommand(custom: Bool = false) {
+        let query = custom ? "customTable" : "3x3"
+        guard let option = TextDocSlashOption.filtered(query: query).first else { return }
+        runInsert(option)
     }
 
     private func newTextTable(atY targetY: Double, rows: Int, columns: Int, anchor: Int,
@@ -4881,6 +4997,7 @@ public enum TextDocFormatCommand {
     case undo
     case redo
     case applyBlockStyle(TextDocBlockStyle)
+    case callout
     case toggleBold
     case toggleItalic
     case toggleUnderline
@@ -5267,7 +5384,7 @@ enum TextBlockRTF {
     }
 
     static func insert(_ source: VeritasDocument, at target: TextBlockSnapshot, into destination: VeritasDocument,
-                       dark: Bool, width: CGFloat) throws -> (note: VeritasDocument, first: UUID) {
+                       dark: Bool, width: CGFloat, replacingBlank: UUID? = nil) throws -> (note: VeritasDocument, first: UUID) {
         guard target.noteID == destination.id else { throw TextBlockError.stale }
         let body: NSMutableAttributedString
         let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5),
@@ -5285,7 +5402,8 @@ enum TextBlockRTF {
         }
         let copy = try TextBlockTemplate(source: source, body: body, destination: destination, rich: target.rich,
                                          index: target.index, caret: target.offset,
-                                         separator: NSAttributedString(string: "\n", attributes: attrs), linkKey: .link)
+                                         separator: NSAttributedString(string: "\n", attributes: attrs), linkKey: .link,
+                                         replacingBlank: replacingBlank)
         return (try saving(copy.content, into: copy.note), copy.first)
     }
 
@@ -6398,7 +6516,22 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func insert(_ command: TextDocFormatCommand, prefix: TextDocSlashState?, in tv: UITextView) throws {
             guard !parent.isReadOnly, tv.markedTextRange == nil, owns(tv, parent.noteID, parent.externalDocumentUndoNonce)
             else { throw TextBlockError.stale }
-            guard let prefix else { execute(command, on: tv); return }
+            guard let prefix else {
+                let selection = tv.selectedRange
+                if !tv.isFirstResponder {
+                    tv.becomeFirstResponder()
+                    tv.selectedRange = selection
+                }
+                switch command {
+                case .insertText, .insertDivider:
+                    if selection.length > 0 {
+                        tv.selectedRange = NSRange(location: NSMaxRange(selection), length: 0)
+                    }
+                default: break
+                }
+                execute(command, on: tv)
+                return
+            }
             guard TextDocSlashState.detect(tv.textStorage.string as NSString, selection: tv.selectedRange,
                                            caret: prefix.caretRect) == prefix else { throw TextBlockError.stale }
             endEditGroup()
@@ -6430,6 +6563,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 tv.selectedRange = NSRange(location: safe, length: 0)
                 return
 
+            case .callout:
+                let line = lineScopeRange(in: tv)
+                if line.length > 0 {
+                    registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: storage))
+                    storage.addAttribute(.backgroundColor, value: DocsHighlight.blue.color(dark: parent.isPaperDark), range: line)
+                }
+                tv.typingAttributes[.backgroundColor] = DocsHighlight.blue.color(dark: parent.isPaperDark)
+
             case .applyBlockStyle(let block):
                 activeEditGroup = .none
                 lastEditEndLocation = nil
@@ -6437,6 +6578,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     tv.becomeFirstResponder()
                 }
                 let targetRange = lineScopeRange(in: tv)
+                let shade = DocsHighlight.blue.color(dark: parent.isPaperDark)
+                if block == .body, (tv.typingAttributes[.backgroundColor] as? UIColor) == shade {
+                    tv.typingAttributes.removeValue(forKey: .backgroundColor)
+                }
                 let baseFamily = cleanBodyFontFamily(from: tv.typingAttributes[.font] as? UIFont)
                 let family = (block == .monospaced) ? "Menlo" : baseFamily
                 let newFont: UIFont
@@ -6453,6 +6598,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: tv.attributedText))
                     storage.beginEditing()
                     storage.addAttribute(.font, value: newFont, range: targetRange)
+                    if block == .body {
+                        storage.enumerateAttribute(.backgroundColor, in: targetRange) { value, range, _ in
+                            if (value as? UIColor) == shade { storage.removeAttribute(.backgroundColor, range: range) }
+                        }
+                    }
                     if block == .body, parent.pageStyle != nil, let paragraph = tv.typingAttributes[.paragraphStyle] {
                         storage.addAttribute(.paragraphStyle, value: paragraph, range: targetRange)
                     }
@@ -6526,21 +6676,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     let single = lines.first ?? ""
                     if let regex = try? NSRegularExpression(pattern: "^\\d+\\.\\s+"),
                        let match = regex.firstMatch(in: single, range: NSRange(location: 0, length: (single as NSString).length)) {
-                        let stripped = (single as NSString).replacingCharacters(in: match.range, with: "")
-                        replaceWithUndo(in: tv, range: contentRange, replacement: NSAttributedString(string: stripped, attributes: tv.typingAttributes))
-                        tv.selectedRange = NSRange(location: contentRange.location + (stripped as NSString).length, length: 0)
+                        let marker = NSRange(location: contentRange.location, length: match.range.length)
+                        replaceWithUndo(in: tv, range: marker, replacement: NSAttributedString(string: ""))
+                        tv.selectedRange = NSRange(location: NSMaxRange(contentRange) - marker.length, length: 0)
                     } else {
-                        let cleanLine: String = {
-                            if single.hasPrefix("○ ") || single.hasPrefix("☑ ") || single.hasPrefix("• ") {
-                                return String(single.dropFirst(2))
-                            }
-                            return single
-                        }()
-                        let prefix = "1. "
-                        let result = "\(prefix)\(cleanLine)"
-                        replaceWithUndo(in: tv, range: contentRange, replacement: NSAttributedString(string: result, attributes: tv.typingAttributes))
-                        let cursorOffset = cleanLine.isEmpty ? (prefix as NSString).length : (result as NSString).length
-                        tv.selectedRange = NSRange(location: contentRange.location + cursorOffset, length: 0)
+                        let old = ["○ ", "☑ ", "• "].first { single.hasPrefix($0) } ?? ""
+                        let marker = NSRange(location: contentRange.location, length: old.utf16.count)
+                        let prefix = NSAttributedString(string: "1. ", attributes: tv.typingAttributes)
+                        replaceWithUndo(in: tv, range: marker, replacement: prefix)
+                        tv.selectedRange = NSRange(location: NSMaxRange(contentRange) - marker.length + prefix.length, length: 0)
                     }
                 } else {
                     var step = 1

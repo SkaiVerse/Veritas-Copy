@@ -1,5 +1,7 @@
 # Veritas known issues
 
+DI-09 through DI-11 track 8I.1 menu placement, block entry and command effects. Verify the [device matrix](docs-8i1.md) and pending 8H.2 Page history run. Keyboard occlusion, real provider outcomes and complete visual and per-command parity remain open.
+
 Build 273 Debug passed both Insert keyboard routes. DI-06 and KA-07 are open for mixed Page and typing history. A save expectation received queued and reload. [Follow-up tests](docs-8h2.md#build-273-follow-up) distinguish a recovered first edit from a normal snapshot. Release and iPad results are outstanding.
 
 DI-02, DI-04, DI-08 reopened on the 8H.1 shortcut failure. A clean end-edit save and reload preceded the missing picker. [8H.2](docs-8h2.md) addresses this sequence and stale writes. Apple rerun and physical DI-03 through DI-06 confirmation remain open. No evidence links every reported device failure to this sequence. Empty-store creation stays in L1. PF-30 remains independent.

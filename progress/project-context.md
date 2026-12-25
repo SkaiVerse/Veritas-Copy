@@ -1,5 +1,7 @@
 # Veritas project context
 
+Docs 8I.1 connects the catalogue, caret-relative panel, picker, organizer and table shortcuts. TextBlockPlan reserves an empty sibling and TextBlockTemplate can fill that explicit ID. [Entry points and ownership](docs-8i1.md).
+
 Docs 8H.2 follow-up retains the normalized inserted body until the first history snapshot. The existing coordinator owns both the normal pre-edit route and recovery for a first storage mutation. See [build 273](docs-8h2.md#build-273-follow-up).
 
 Docs 8H.2 uses one pane-local request, checked RTF and block index, an explicit store write for confirmed compound edits, then the existing history, publication and layout path. Ordinary typing stays debounced. See [implementation and verification](docs-8h2.md).

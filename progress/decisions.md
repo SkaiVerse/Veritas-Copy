@@ -1,5 +1,7 @@
 # Veritas decisions
 
+8I.1 uses one action catalogue and the existing pane-local 8H.2 insertion lifecycle. New Cell Block first commits an editable blank after the selected subtree. Filling it must preserve its identity. Body search accepts only recognized multiword title prefixes. Existing saved Collection views remain separate from L1 creation.
+
 Docs 8H.2 mixed history follows live coordinator stacks. Keep the installed insertion body only until the first edit, restore or reload. Record a missing first native edit through the existing chronological text history. Preserve normal grouping, trimming and redo invalidation.
 
 8H.2 supersedes the diagnostic hold for Docs. Flush dirty edits before capture and transfer focus before mounting Insert search. Focus loss alone must never rewrite clean RTF. Acknowledge external revisions after installing the matching body and index. Validate delayed commits against their original pane, revision and generation. Retain the prior query on failure.

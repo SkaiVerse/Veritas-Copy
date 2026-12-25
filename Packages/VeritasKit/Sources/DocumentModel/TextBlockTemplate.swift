@@ -9,7 +9,7 @@ public struct TextBlockTemplate {
 
     public init(source: VeritasDocument, body: NSAttributedString, destination: VeritasDocument,
                 rich: NSAttributedString, index: TextBlockIndex, caret: Int,
-                separator: NSAttributedString, linkKey: NSAttributedString.Key) throws {
+                separator: NSAttributedString, linkKey: NSAttributedString.Key, replacingBlank: UUID? = nil) throws {
         guard source.layoutMode == .textDocument, destination.layoutMode == .textDocument,
               source.deletedAt == nil, source.id != destination.id, separator.string == "\n",
               caret >= 0, caret <= rich.length,
@@ -25,10 +25,20 @@ public struct TextBlockTemplate {
         let split = !start && !atEnd
         let depth = owner.depth + (start || owner.kind == .paragraph ? 0 : 1)
         var copies = template.blocks.map { TextBlock(kind: $0.kind, depth: depth + $0.depth, content: $0.content) }
+        if let replacingBlank {
+            // Only the explicit chooser may fill its freshly reserved paragraph.
+            guard owner.id == replacingBlank, start, atEnd, owner.kind == .paragraph,
+                  owner.content == nil, owner.task == nil else { throw TextBlockError.stale }
+            var slot = owner
+            slot.kind = copies[0].kind
+            slot.content = copies[0].content
+            copies[0] = slot
+        }
         let ids = Dictionary(uniqueKeysWithValues: zip(template.blocks.map(\.id), copies.map(\.id)))
         first = copies[0].id
         if split { copies.append(TextBlock(depth: depth)) }
         var blocks = index.blocks
+        if replacingBlank != nil { blocks.remove(at: i) }
         blocks.insert(contentsOf: copies, at: i + (start ? 0 : 1))
 
         let addition = NSMutableAttributedString(attributedString: body)
@@ -40,7 +50,7 @@ public struct TextBlockTemplate {
             addition.addAttribute(linkKey, value: link.url, range: range)
         }
         if !start { addition.insert(separator, at: 0) }
-        if start || split { addition.append(separator) }
+        if replacingBlank == nil && (start || split) { addition.append(separator) }
         let result = NSMutableAttributedString(attributedString: rich)
         result.insert(addition, at: caret)
         guard TextBlockIndex(result.string, saved: blocks).blocks == blocks else { throw TextBlockError.cannotSave }

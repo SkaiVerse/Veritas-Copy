@@ -126,6 +126,7 @@ struct DocsBlockOrganizer: View {
     let jump: (UUID) throws -> Void
     let copy: (UUID) throws -> Void
     let apply: (TextBlockPlan) throws -> Void
+    let commands: (TextBlockSelection, Bool) throws -> Void
 
     private enum Prompt { case section, page, child }
     private struct Trace: Equatable {
@@ -487,6 +488,11 @@ struct DocsBlockOrganizer: View {
                 .font(.headline).frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Clear selection of \(selected.count) blocks")
             Spacer(minLength: 0)
+            Button {
+                do { try commands(selected, true) } catch { message = error.localizedDescription }
+            } label: {
+                Image(systemName: "plus.square").frame(width: 44, height: 44)
+            }.accessibilityLabel("New Cell Block").help("New Cell Block")
             Menu {
                 Button("Move To…", systemImage: "arrow.right.square") { choosingMove = true }
                 Button("Move Up", systemImage: "arrow.up") { perform(.up) }
@@ -509,6 +515,9 @@ struct DocsBlockOrganizer: View {
             }
             .accessibilityLabel("Group")
             Menu {
+                Button("Block Commands", systemImage: "command") {
+                    do { try commands(selected, false) } catch { message = error.localizedDescription }
+                }.disabled(!one)
                 Button("Go to Text", systemImage: "arrow.up.right") { go(selected.first) }
                 Button("Duplicate", systemImage: "plus.square.on.square") { perform(.duplicate) }
                 Button(copied ? "Copied" : "Copy Block Link", systemImage: "link") {

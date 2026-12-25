@@ -10,10 +10,12 @@ public struct TextDocSlashState: Equatable {
 }
 
 public struct TextDocSlashOption: Identifiable {
-    public enum Kind: Equatable {
+    public enum Kind: Equatable, CaseIterable {
         case text, heading1, heading2, heading3, heading4, todoList, bulletList, numberedList, divider, monospaced, table, image, link, audio, calculator
         case file, scan, excerpt, page, toggle, task, template, code, equation, pageBreak, whiteboard
         case collection, gallery, kanban, manage, customTable
+        case bold, italic, underline, strike, callout, clear, yellow, mint, unmark
+        case blue, red, green, serif, sans, larger, smaller, focus, date, today, card, group
     }
     public let id: String
     public let kind: Kind
@@ -22,6 +24,7 @@ public struct TextDocSlashOption: Identifiable {
     public let badge: String
     public let section: String
     public let keywords: String
+    var dimensions: TableDimensions? = nil
 
     static let allOptions: [TextDocSlashOption] = [
         TextDocSlashOption(id: "text", kind: .text, title: "Text", subtitle: "Plain paragraph writing", badge: "T", section: "Basic blocks", keywords: "text body paragraph plain"),
@@ -32,7 +35,7 @@ public struct TextDocSlashOption: Identifiable {
         TextDocSlashOption(id: "todo", kind: .todoList, title: "To-do list", subtitle: "Interactive checklist items", badge: "checklist", section: "Basic blocks", keywords: "todo checklist checkbox"),
         TextDocSlashOption(id: "bullet", kind: .bulletList, title: "Bulleted list", subtitle: "Simple bulleted list", badge: "list.bullet", section: "Basic blocks", keywords: "bullet list unordered"),
         TextDocSlashOption(id: "number", kind: .numberedList, title: "Numbered list", subtitle: "Ordered numbered steps", badge: "list.number", section: "Basic blocks", keywords: "numbered list ordered"),
-        TextDocSlashOption(id: "divider", kind: .divider, title: "Divider", subtitle: "Visual horizontal separator", badge: "minus", section: "Basic blocks", keywords: "divider line hr separator"),
+        TextDocSlashOption(id: "divider", kind: .divider, title: "Divider", subtitle: "Visual horizontal separator", badge: "minus", section: "Basic blocks", keywords: "divider line hr separator rule"),
         TextDocSlashOption(id: "mono", kind: .monospaced, title: "Monospaced", subtitle: "Fixed-width monospace block", badge: "chevron.left.forwardslash.chevron.right", section: "Basic blocks", keywords: "mono monospace fixed width"),
         TextDocSlashOption(id: "table", kind: .table, title: "Table", subtitle: "3 × 3, custom size or Excel worksheet", badge: "tablecells", section: "Insert & Tools", keywords: "table grid cells excel xlsx"),
         TextDocSlashOption(id: "image", kind: .image, title: "Photo Library", subtitle: "Add movable & text-wrapping photo", badge: "photo", section: "Insert & Tools", keywords: "image photo picture wrap"),
@@ -54,7 +57,28 @@ public struct TextDocSlashOption: Identifiable {
         TextDocSlashOption(id: "collection", kind: .collection, title: "Collection", subtitle: "Place a shared saved view", badge: "rectangle.stack.badge.plus", section: "Collections", keywords: "collection database"),
         TextDocSlashOption(id: "gallery", kind: .gallery, title: "Gallery", subtitle: "Choose a saved Gallery view", badge: "square.grid.2x2", section: "Collections", keywords: "gallery cards"),
         TextDocSlashOption(id: "kanban", kind: .kanban, title: "Kanban", subtitle: "Choose a saved Kanban view", badge: "rectangle.split.3x1", section: "Collections", keywords: "kanban board columns"),
-        TextDocSlashOption(id: "manage", kind: .manage, title: "Manage Collections", subtitle: "Review placements in this note", badge: "rectangle.stack", section: "Collections", keywords: "manage placements")
+        TextDocSlashOption(id: "manage", kind: .manage, title: "Manage Collections", subtitle: "Review placements in this note", badge: "rectangle.stack", section: "Collections", keywords: "manage placements"),
+        TextDocSlashOption(id: "bold", kind: .bold, title: "Bold", subtitle: "Toggle bold text", badge: "bold", section: "Decoration", keywords: "bold strong"),
+        TextDocSlashOption(id: "italic", kind: .italic, title: "Italic", subtitle: "Toggle italic text", badge: "italic", section: "Decoration", keywords: "italic emphasis"),
+        TextDocSlashOption(id: "underline", kind: .underline, title: "Underline", subtitle: "Toggle underline", badge: "underline", section: "Decoration", keywords: "underline"),
+        TextDocSlashOption(id: "strike", kind: .strike, title: "Strikethrough", subtitle: "Cross out text", badge: "strikethrough", section: "Decoration", keywords: "strike strikethrough"),
+        TextDocSlashOption(id: "callout", kind: .callout, title: "Block", subtitle: "Shade the current paragraph", badge: "text.quote", section: "Decoration", keywords: "block callout quote"),
+        TextDocSlashOption(id: "clear", kind: .clear, title: "Clear formatting", subtitle: "Restore default text styling", badge: "eraser", section: "Decoration", keywords: "clear plainformat"),
+        TextDocSlashOption(id: "yellow", kind: .yellow, title: "Yellow highlight", subtitle: "Highlight selected or new text", badge: "highlighter", section: "Colors", keywords: "highlight yellow"),
+        TextDocSlashOption(id: "mint", kind: .mint, title: "Mint highlight", subtitle: "Highlight selected or new text", badge: "highlighter", section: "Colors", keywords: "mint"),
+        TextDocSlashOption(id: "unmark", kind: .unmark, title: "Remove highlight", subtitle: "Remove background color", badge: "highlighter", section: "Colors", keywords: "unmark unhighlight"),
+        TextDocSlashOption(id: "blue", kind: .blue, title: "Blue text", subtitle: "Change text color", badge: "paintpalette", section: "Colors", keywords: "blue color colour"),
+        TextDocSlashOption(id: "red", kind: .red, title: "Red text", subtitle: "Change text color", badge: "paintpalette", section: "Colors", keywords: "red crimson"),
+        TextDocSlashOption(id: "green", kind: .green, title: "Green text", subtitle: "Change text color", badge: "paintpalette", section: "Colors", keywords: "green"),
+        TextDocSlashOption(id: "serif", kind: .serif, title: "Serif", subtitle: "Georgia", badge: "textformat", section: "Fonts", keywords: "serif georgia font"),
+        TextDocSlashOption(id: "sans", kind: .sans, title: "Sans serif", subtitle: "Helvetica Neue", badge: "textformat", section: "Fonts", keywords: "sans helvetica"),
+        TextDocSlashOption(id: "larger", kind: .larger, title: "Larger", subtitle: "Increase font size", badge: "plus.magnifyingglass", section: "Fonts", keywords: "larger bigger"),
+        TextDocSlashOption(id: "smaller", kind: .smaller, title: "Smaller", subtitle: "Decrease font size", badge: "minus.magnifyingglass", section: "Fonts", keywords: "smaller shrink"),
+        TextDocSlashOption(id: "focus", kind: .focus, title: "Focus mode", subtitle: "Show or hide writing controls", badge: "viewfinder", section: "Actions", keywords: "focus zen"),
+        TextDocSlashOption(id: "date", kind: .date, title: "Date", subtitle: "Choose a date to insert as text", badge: "calendar", section: "Actions", keywords: "date calendar"),
+        TextDocSlashOption(id: "today", kind: .today, title: "Today", subtitle: "Insert the current date", badge: "calendar.circle", section: "Actions", keywords: "today"),
+        TextDocSlashOption(id: "card", kind: .card, title: "Page card", subtitle: "Create a named page with an editable child", badge: "rectangle.on.rectangle", section: "Actions", keywords: "card"),
+        TextDocSlashOption(id: "group", kind: .group, title: "Group", subtitle: "Create a named section with a child", badge: "rectangle.3.group", section: "Actions", keywords: "group")
     ]
 
     static func filtered(query: String, scan: Bool = true, excerpt: Bool = true,
@@ -62,10 +86,10 @@ public struct TextDocSlashOption: Identifiable {
         var q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if q.hasPrefix("/") { q.removeFirst() }
         if let size = TableDimensions(query: q) {
-            return [Self(id: "table-\(q)", kind: .table,
+            return [Self(id: "table-\(size.rows)x\(size.columns)", kind: .table,
                          title: "\(size.rows) × \(size.columns) table",
                          subtitle: "\(size.rows) rows · \(size.columns) columns", badge: "tablecells",
-                         section: "Insert & Tools", keywords: q)]
+                         section: "Insert & Tools", keywords: q, dimensions: size)]
         }
         var exact = [Self](), matches = [Self]()
         for var item in allOptions {
@@ -91,19 +115,71 @@ public struct TextDocSlashOption: Identifiable {
         count > 0 ? ((current + delta) % count + count) % count : 0
     }
 
+    enum Route {
+        case format(TextDocFormatCommand), focus, link, manage, picker, insert(DocsInsertResult)
+    }
+
     var formatting: TextDocFormatCommand? {
+        if case .format(let command) = route { return command }
+        return nil
+    }
+
+    // All entry points resolve the same leaf, including the dimensions in
+    // the preview. Never reinterpret search after closing the menu.
+    var route: Route {
         switch kind {
-        case .text: return .applyBlockStyle(.body)
-        case .heading1: return .applyBlockStyle(.heading1)
-        case .heading2: return .applyBlockStyle(.heading2)
-        case .heading3: return .applyBlockStyle(.heading3)
-        case .heading4: return .applyBlockStyle(.heading4)
-        case .monospaced: return .applyBlockStyle(.monospaced)
-        case .todoList: return .toggleChecklist
-        case .bulletList: return .toggleBulletList
-        case .numberedList: return .toggleNumberedList
-        case .divider: return .insertDivider
-        default: return nil
+        case .text: return .format(.applyBlockStyle(.body))
+        case .heading1: return .format(.applyBlockStyle(.heading1))
+        case .heading2: return .format(.applyBlockStyle(.heading2))
+        case .heading3: return .format(.applyBlockStyle(.heading3))
+        case .heading4: return .format(.applyBlockStyle(.heading4))
+        case .monospaced: return .format(.applyBlockStyle(.monospaced))
+        case .todoList: return .format(.toggleChecklist)
+        case .bulletList: return .format(.toggleBulletList)
+        case .numberedList: return .format(.toggleNumberedList)
+        case .divider: return .format(.insertDivider)
+        case .bold: return .format(.toggleBold)
+        case .italic: return .format(.toggleItalic)
+        case .underline: return .format(.toggleUnderline)
+        case .strike: return .format(.toggleStrikethrough)
+        case .callout: return .format(.callout)
+        case .clear: return .format(.clearTextFormatting)
+        case .yellow: return .format(.highlight(.yellow))
+        case .mint: return .format(.highlight(.mint))
+        case .unmark: return .format(.highlight(nil))
+        case .blue: return .format(.setTextColor(ColorRGBA(hex: "#2563EB")))
+        case .red: return .format(.setTextColor(ColorRGBA(hex: "#DC2626")))
+        case .green: return .format(.setTextColor(ColorRGBA(hex: "#16A34A")))
+        case .serif: return .format(.setFontFamily("Georgia"))
+        case .sans: return .format(.setFontFamily("Helvetica Neue"))
+        case .larger: return .format(.adjustFontSize(2))
+        case .smaller: return .format(.adjustFontSize(-2))
+        case .today: return .format(.insertText(Date.now.formatted(date: .abbreviated, time: .omitted)))
+        case .focus: return .focus
+        case .link: return .link
+        case .manage: return .manage
+        case .audio: return .insert(.audio)
+        case .calculator: return .insert(.calculator)
+        case .excerpt: return .insert(.excerpt)
+        case .pageBreak: return .insert(.content(.pageBreak))
+        case .table:
+            guard let dimensions else { return .picker }
+            return .insert(.table(VeritasTableObject(rect: dimensions.canvasRect(center: .zero),
+                                                      rows: dimensions.rows, columns: dimensions.columns)))
+        case .image, .customTable, .file, .scan, .page, .toggle, .group, .card, .date, .task, .template,
+             .whiteboard, .collection, .gallery, .kanban, .code, .equation: return .picker
+        }
+    }
+
+    var category: String {
+        switch kind {
+        case .todoList, .bulletList, .numberedList, .task: return "Lists & Tasks"
+        case .table, .customTable, .template: return "Tables & Templates"
+        case .image, .file, .scan, .audio, .whiteboard: return "Media"
+        case .text, .heading1, .heading2, .heading3, .heading4, .monospaced: return "Text"
+        case .page, .pageBreak, .toggle, .group, .card, .divider: return "Structure"
+        case .code, .equation, .calculator, .link, .excerpt: return "Actions"
+        default: return section
         }
     }
 
@@ -130,7 +206,11 @@ extension TextDocSlashState {
         guard let slash = prefix.firstIndex(of: "/"),
               prefix[..<slash].trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         let query = String(prefix[prefix.index(after: slash)...])
-        guard !query.contains("/"), query.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
+        guard !query.contains("/"), !query.contains("\\"), !query.contains("\t") else { return nil }
+        if query.rangeOfCharacter(from: .whitespacesAndNewlines) != nil {
+            guard TextDocSlashOption.allOptions.contains(where: { $0.title.lowercased().hasPrefix(query.lowercased()) })
+            else { return nil }
+        }
         return Self(slashLocation: end - query.utf16.count - 1, matchLength: query.utf16.count + 1,
                     query: query, caretRect: caret)
     }
@@ -147,6 +227,8 @@ struct DocsInsertion: Identifiable {
     let y: Double
     let anchors: [UUID: Int]
     var originalBody: (plain: String, rtf: Data?)?
+    var reservedBlock: UUID?
+    var selectedBlock: UUID?
 
     func checkBody(_ note: VeritasDocument) throws {
         if let originalBody {
@@ -192,9 +274,86 @@ struct DocsInsertion: Identifiable {
     }
 }
 
+struct DocsInsertNavigation {
+    var category: String?
+    var highlight = 0
+    var scrollID: String?
+    private var previous: (index: Int, scroll: String?)?
+
+    mutating func enter(_ category: String) {
+        previous = (highlight, scrollID)
+        self.category = category
+        highlight = 0
+        scrollID = nil
+    }
+
+    mutating func queryChanged() {
+        highlight = 0
+        scrollID = nil
+        previous = nil
+    }
+
+    mutating func back() {
+        category = nil
+        highlight = previous?.index ?? 0
+        scrollID = previous?.scroll
+        previous = nil
+    }
+
+    func results(in choices: [TextDocSlashOption]) -> [TextDocSlashOption] {
+        guard let category else { return choices }
+        return choices.filter { $0.category == category }
+    }
+}
+
+struct DocsCaretAnchor: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+enum DocsInsertLayout {
+    // The hosting ScrollView already excludes the docked keyboard and toolbars.
+    static func frame(caret: CGRect, pane: CGSize, height: CGFloat, compact: Bool, keyboard: CGRect? = nil) -> CGRect {
+        let normal = fit(caret: caret, pane: pane, height: height, compact: compact)
+        guard let keyboard, normal.intersects(keyboard) else { return normal }
+        let bounds = CGRect(origin: .zero, size: pane)
+        let blocked = bounds.intersection(keyboard)
+        let regions = [
+            CGRect(x: 0, y: 0, width: pane.width, height: blocked.minY),
+            CGRect(x: 0, y: blocked.maxY, width: pane.width, height: pane.height - blocked.maxY),
+            CGRect(x: 0, y: 0, width: blocked.minX, height: pane.height),
+            CGRect(x: blocked.maxX, y: 0, width: pane.width - blocked.maxX, height: pane.height)
+        ]
+        let candidates = regions.filter { $0.width >= 235 && $0.height >= (compact ? 86 : 135) }.map { region in
+            fit(caret: caret.offsetBy(dx: -region.minX, dy: -region.minY), pane: region.size,
+                height: height, compact: compact).offsetBy(dx: region.minX, dy: region.minY)
+        }
+        return candidates.min { lhs, rhs in
+            if lhs.intersects(caret) != rhs.intersects(caret) { return !lhs.intersects(caret) }
+            return hypot(lhs.midX - caret.midX, lhs.midY - caret.midY) < hypot(rhs.midX - caret.midX, rhs.midY - caret.midY)
+        } ?? normal
+    }
+
+    private static func fit(caret: CGRect, pane: CGSize, height: CGFloat, compact: Bool) -> CGRect {
+        let width = min(max(0, pane.width - 12), compact ? 640 : 370)
+        let x = min(max(6, caret.minX - 18), max(6, pane.width - width - 6))
+        let above = max(0, caret.minY - 12)
+        let below = max(0, pane.height - caret.maxY - 12)
+        let down = below >= height || below >= above
+        let h = min(height, max(0, pane.height - 12), max(min(144, height), down ? below : above))
+        let y = down ? caret.maxY + 6 : caret.minY - h - 6
+        return CGRect(x: x, y: min(max(6, y), max(6, pane.height - h - 6)), width: width, height: h)
+    }
+}
+
 struct DocsInsertPanel: View {
     let options: [TextDocSlashOption]
-    let highlighted: Int
+    @Binding var navigation: DocsInsertNavigation
+    let categories: [String]
+    let unavailable: String?
+    private var highlighted: Int { navigation.highlight }
     let slash: Bool
     let availableHeight: CGFloat
     @Binding var query: String
@@ -213,12 +372,28 @@ struct DocsInsertPanel: View {
         VStack(spacing: 0) {
             if slash || expanded {
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    if navigation.category != nil {
+                        Button { navigation.back() } label: {
+                            Image(systemName: "chevron.left").frame(width: 34, height: 44)
+                        }.accessibilityLabel("Back to all commands")
+                    } else if availableHeight < 180 && !categories.isEmpty {
+                        Menu {
+                            ForEach(categories, id: \.self) { category in
+                                Button(category) { navigation.enter(category) }
+                            }
+                        } label: {
+                            Image(systemName: "square.grid.2x2").frame(width: 34, height: 44)
+                        }.accessibilityLabel("Categories")
+                    } else {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    }
                     if slash {
-                        Text("/" + query).lineLimit(1).font(.body.monospaced())
+                        Text("/" + query).lineLimit(1).truncationMode(.head).font(.body.monospaced())
                         Spacer(minLength: 2)
                     } else {
-                        SearchField(query: $query, move: move, accept: accept, close: close)
+                        SearchField(query: $query, move: move, accept: accept, close: {
+                            if navigation.category != nil { navigation.back() } else { close() }
+                        })
                         .frame(height: 44)
                     }
                     if !query.isEmpty {
@@ -227,6 +402,25 @@ struct DocsInsertPanel: View {
                     closeButton
                 }.padding(.leading, 14)
                 Divider()
+                if availableHeight >= 180 {
+                    if let category = navigation.category {
+                        Text(category).font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.horizontal, 10)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(categories, id: \.self) { category in
+                                    Button { navigation.enter(category) } label: {
+                                        Label(category, systemImage: "chevron.right")
+                                            .font(.caption.weight(.semibold))
+                                            .padding(.horizontal, 10).padding(.vertical, 6)
+                                            .background(.quaternary, in: Capsule()).frame(minHeight: 44)
+                                    }
+                                }
+                            }
+                        }.frame(height: 44)
+                    }
+                }
                 results
             } else {
                 HStack(spacing: 0) {
@@ -260,9 +454,8 @@ struct DocsInsertPanel: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.secondary.opacity(0.3)))
         .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .accessibilityAction(.escape) { close() }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { if navigation.category != nil { navigation.back() } else { close() } }
     }
 
     private var closeButton: some View {
@@ -277,21 +470,22 @@ struct DocsInsertPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if options.isEmpty {
-                        Text("No matches. Try table, /3x4 or page.")
+                        Text(unavailable ?? "No matches. Try table, /3x4 or page.")
                             .foregroundStyle(.secondary).font(.subheadline).padding(12)
                     }
                     ForEach(Array(options.enumerated()), id: \.element.id) { i, option in
-                        if query.isEmpty && (i == 0 || options[i - 1].section != option.section) {
+                        if navigation.category == nil && query.isEmpty && (i == 0 || options[i - 1].section != option.section) {
                             Text(option.section).font(.caption.bold()).foregroundStyle(.secondary)
                                 .padding(.horizontal, 12).padding(.top, 8)
                         }
                         row(option, selected: highlighted == i).id(option.id)
                     }
-                }
+                }.scrollTargetLayout()
             }
-            .frame(height: min(max(60, availableHeight * 0.62 - 60), min(344, CGFloat(max(1, options.count)) * 72 + 16)))
+            .scrollPosition(id: $navigation.scrollID, anchor: .top)
+            .frame(height: max(0, availableHeight - (availableHeight >= 180 ? 102 : 58)))
             .onChange(of: highlighted) { _, i in
-                if options.indices.contains(i) { proxy.scrollTo(options[i].id, anchor: .center) }
+                if options.indices.contains(i), navigation.scrollID == nil { proxy.scrollTo(options[i].id, anchor: .center) }
             }
             .onChange(of: query) { _, _ in
                 if let first = options.first { proxy.scrollTo(first.id, anchor: .top) }

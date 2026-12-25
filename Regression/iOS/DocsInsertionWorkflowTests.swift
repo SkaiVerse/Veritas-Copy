@@ -430,6 +430,75 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testInlineCommandCatalogueThroughLiveBody() async throws {
+        // One fresh mount per command keeps neither pending text nor undo from
+        // another leaf. Use real Return, flush through the responder and reopen.
+        let actions = TextDocSlashOption.allOptions.filter { $0.formatting != nil || $0.kind == .focus }
+        for action in actions {
+            try await mounted(try seed()) { run, body in
+                let token = "/" + action.id
+                try await select(token, run: run, body: body, singleInput: true)
+                if body.isFirstResponder { XCTAssertTrue(body.resignFirstResponder(), token) }
+                let disk = try run.reopen()
+                XCTAssertFalse(disk.richBodyPlainText.contains(token), token)
+                XCTAssertTrue(disk.richBodyPlainText.hasPrefix(prefix), token)
+                XCTAssertTrue(disk.richBodyPlainText.hasSuffix(suffix), token)
+                switch action.kind {
+                case .todoList: XCTAssertEqual(disk.richBodyPlainText, prefix + "○ " + suffix)
+                case .bulletList: XCTAssertEqual(disk.richBodyPlainText, prefix + "• " + suffix)
+                case .numberedList: XCTAssertEqual(disk.richBodyPlainText, prefix + "1. " + suffix)
+                case .divider: XCTAssertEqual(disk.richBodyPlainText, prefix + "---\n" + suffix)
+                case .today: XCTAssertGreaterThan(disk.richBodyPlainText.count, (prefix + suffix).count)
+                default: XCTAssertEqual(disk.richBodyPlainText, prefix + suffix, token)
+                }
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["saved"], since: undo)
+                XCTAssertEqual(try decoded(run.reopen()), prefix + token + suffix, token)
+            }
+        }
+    }
+
+    @MainActor
+    func testDatePickerCancelAndInsertAtCapturedGap() async throws {
+        try await mounted(try seed()) { run, body in
+            let picker = try await open("/date", run: run, body: body)
+            let cancel = run.events.count
+            picker.cancel()
+            try await run.waitFor(["dismiss"], since: cancel)
+            try await run.waitFor(["menu"], since: cancel)
+            XCTAssertEqual(try decoded(run.reopen()), prefix + "/date" + suffix)
+            let retry = run.events.count
+            try key("\r", in: body)
+            try await run.waitFor(["picker"], since: retry)
+            _ = try await sheet(in: body, run: run)
+            let current = try XCTUnwrap(run.picker)
+            let date = Date(timeIntervalSince1970: 1_700_000_000)
+            let insert = run.events.count
+            try current.commit(.date(date))
+            try await run.waitFor(["dismiss"], since: insert)
+            try await run.waitFor(["saved"], since: insert)
+            let expected = prefix + date.formatted(date: .abbreviated, time: .omitted) + suffix
+            XCTAssertEqual(try decoded(run.reopen()), expected)
+            XCTAssertThrowsError(try current.commit(.date(date)))
+        }
+    }
+
+    @MainActor
+    func testNamedCardAndGroupRoutes() async throws {
+        for command in ["/card", "/group"] {
+            try await mounted(try seed()) { run, body in
+                let picker = try await open(command, run: run, body: body)
+                let start = run.events.count
+                try picker.insertGroup(named: "Named")
+                let note = try await verify(run, body, since: start, expected: prefix + "Named\n\n" + suffix)
+                let target = try XCTUnwrap(note.textBlocks?.first(where: { $0.id == run.target }))
+                XCTAssertEqual(target.kind, command == "/card" ? .page : .section)
+            }
+        }
+    }
+
+    @MainActor
     func testToggleAfterResponderLossAndEarlyFlush() async throws {
         try await mounted(try seed(), secondary: true, classic: true) { run, body in
             let picker = try await open("/toggle", run: run, body: body, singleInput: true)

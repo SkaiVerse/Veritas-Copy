@@ -29,7 +29,7 @@ public enum TextBlockDestination: Equatable, Sendable {
 public struct TextBlockPlan: Sendable {
     public enum Action: Sendable {
         case up, down, duplicate, wrap(TextBlock.Kind, String), childPage(String)
-        case ungroup, indent, lift, move(TextBlockDestination), delete
+        case ungroup, indent, lift, move(TextBlockDestination), delete, emptySibling
     }
 
     public struct Part: Sendable {
@@ -118,6 +118,10 @@ public struct TextBlockPlan: Sendable {
             target = header.block.id
             for k in range { order[k].block.depth += 1 }
             order.insert(header, at: i)
+        case .emptySibling:
+            let blank = Part(TextBlock(depth: depth), inserted: "")
+            order.insert(blank, at: end)
+            target = blank.block.id
         case .childPage(let title):
             guard i == j else { throw TextBlockError.invalidSelection }
             let childDepth = depth + (blocks[i].kind == .paragraph ? 0 : 1)

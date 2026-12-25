@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested starting Phase 8I.1 while the previous build was running. Keep Docs-only scope, regression, documentation and verified phase pushes. Leave CircleCI to the owner.
+
 The owner requested 8H.2 in Docs only, regression and documentation updates, one phase push and exact SHA verification. The owner checks CircleCI and wants minimal iPad testing. The supplied run identified the Insert shortcut as the failing workflow.
 
 The owner authorized Docs-only 8H.1 testing, documentation and push with remote SHA verification. Commits may be batched per phase. Leave CircleCI review to the owner and stop after verifying the push.

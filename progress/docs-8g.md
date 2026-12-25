@@ -1,6 +1,6 @@
 # Veritas Docs · restart here after 8F
 
-**Planning checkpoint 8G.** [8H.1 workflows and trace guide](docs-8h1.md) are now available. [8H.2](docs-8h2.md) addresses the reported simulator shortcut failure. Apple rerun and device confirmation remain open. Branch `codex/craft-tables`, reviewed base `260741aa74c8808d45461e37b1cb288a52dfcdd4` (reviewed alongside build 270 device evidence). Check Git before resuming. Preserve newer work and the separate WIP checkpoint. The lettered slices are proposals. Phase 9 remains on hold.
+**Planning checkpoint 8G.** [8H.1 workflows and trace guide](docs-8h1.md) are now available. [8H.2](docs-8h2.md) addresses the reported simulator shortcut failure. Apple rerun and device confirmation remain open. [8I.1 command routing and open cases](docs-8i1.md) follow the build 273 repair. Branch `codex/craft-tables`, reviewed base `260741aa74c8808d45461e37b1cb288a52dfcdd4` (reviewed alongside build 270 device evidence). Check Git before resuming. Preserve newer work and the separate WIP checkpoint. The lettered slices are proposals. Phase 9 remains on hold.
 
 | Need | Open |
 |---|---|

@@ -349,10 +349,12 @@ struct DocsPageInspector: View {
 /// Measure the actual overlap of this pane without changing its sibling's layout.
 struct DocsKeyboardGuide: UIViewRepresentable {
     @Binding var inset: CGFloat
+    @Binding var floatingFrame: CGRect?
 
     final class Probe: UIView {
-        var report: ((CGFloat) -> Void)?
+        var report: ((CGFloat, CGRect?) -> Void)?
         private var last: CGFloat = -1
+        private var lastFloating: CGRect?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -365,8 +367,8 @@ struct DocsKeyboardGuide: UIViewRepresentable {
             NSLayoutConstraint.activate([
                 indicator.topAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
                 indicator.bottomAnchor.constraint(equalTo: bottomAnchor),
-                indicator.leadingAnchor.constraint(equalTo: leadingAnchor),
-                indicator.widthAnchor.constraint(equalToConstant: 0)
+                indicator.leadingAnchor.constraint(equalTo: keyboardLayoutGuide.leadingAnchor),
+                indicator.trailingAnchor.constraint(equalTo: keyboardLayoutGuide.trailingAnchor)
             ])
         }
 
@@ -379,11 +381,13 @@ struct DocsKeyboardGuide: UIViewRepresentable {
             let covered = !frame.isNull && frame.maxY >= bounds.maxY - 64
                 ? max(0, bounds.maxY - frame.minY) : 0
             let value = max(safeAreaInsets.bottom, covered)
-            guard value != last else { return }
+            let floating = covered == 0 && !frame.isEmpty && !frame.isNull ? frame : nil
+            guard value != last || floating != lastFloating else { return }
             last = value
+            lastFloating = floating
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.window != nil, self.last == value else { return }
-                self.report?(value)
+                guard let self, self.window != nil, self.last == value, self.lastFloating == floating else { return }
+                self.report?(value, floating)
             }
         }
     }
@@ -391,6 +395,9 @@ struct DocsKeyboardGuide: UIViewRepresentable {
     func makeUIView(context: Context) -> Probe { Probe(frame: .zero) }
 
     func updateUIView(_ view: Probe, context: Context) {
-        view.report = { inset = $0 }
+        view.report = { bottom, frame in
+            if inset != bottom { inset = bottom }
+            if floatingFrame != frame { floatingFrame = frame }
+        }
     }
 }

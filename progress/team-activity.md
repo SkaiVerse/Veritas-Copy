@@ -1,5 +1,7 @@
 # Veritas team activity
 
+8I.1 follows 2a13642 on codex/craft-tables while the owner monitors the 8H.2 rerun. Compare each result with its own revision. No other mode or WIP checkpoint changes. [8I.1 verification](docs-8i1.md).
+
 Owner supplied the build 273 step log. Stay on codex/craft-tables for the Docs 8H.2 history follow-up. Owner checks the new CircleCI run. Await a passing build before requesting the single iPad check.
 
 Docs 8H.2 on codex/craft-tables follows the owner-supplied 8H.1 Debug failure. Owner checks CircleCI. Use [the 8H.2 handoff](docs-8h2.md) before further Docs work. Preserve the WIP checkpoint. No other modes or CI changes.

@@ -8,7 +8,12 @@ final class DocsInsertTests: XCTestCase {
     func testCatalogueAndAliases() throws {
         let all = TextDocSlashOption.allOptions
         XCTAssertEqual(Set(all.map(\.id)).count, all.count)
-        XCTAssertEqual(all.filter { $0.formatting != nil }.count, 10)
+        XCTAssertEqual(all.prefix(31).filter { $0.formatting != nil }.count, 10)
+        XCTAssertEqual(all.filter { $0.formatting != nil }.count, 27)
+        XCTAssertEqual(all.count, TextDocSlashOption.Kind.allCases.count)
+        for kind in TextDocSlashOption.Kind.allCases {
+            XCTAssertEqual(all.filter { $0.kind == kind }.count, 1)
+        }
         XCTAssertEqual(TextDocSlashOption.filtered(query: "").map(\.id), all.map(\.id))
         let examples: [(String, TextDocSlashOption.Kind)] = [
             ("body", .text), ("h1", .heading1), ("H2", .heading2), ("h3", .heading3), ("h4", .heading4),
@@ -18,7 +23,28 @@ final class DocsInsertTests: XCTestCase {
             ("calc", .calculator), ("table", .table), ("custom", .customTable), ("/page", .page),
             ("/toggle", .toggle), ("/task", .task), ("template", .template), ("whiteboard", .whiteboard),
             ("pagebreak", .pageBreak), ("collection", .collection), ("gallery", .gallery), ("kanban", .kanban),
-            ("manage", .manage)
+            ("manage", .manage),
+            ("bold", .bold),
+            ("italic", .italic),
+            ("underline", .underline),
+            ("strike", .strike),
+            ("callout", .callout),
+            ("clear", .clear),
+            ("yellow", .yellow),
+            ("mint", .mint),
+            ("unmark", .unmark),
+            ("blue", .blue),
+            ("red", .red),
+            ("green", .green),
+            ("serif", .serif),
+            ("sans", .sans),
+            ("larger", .larger),
+            ("smaller", .smaller),
+            ("focus", .focus),
+            ("date", .date),
+            ("today", .today),
+            ("card", .card),
+            ("group", .group)
         ]
         XCTAssertEqual(examples.count, all.count)
         for (query, kind) in examples {
@@ -30,6 +56,64 @@ final class DocsInsertTests: XCTestCase {
         XCTAssertEqual(all.first { $0.kind == .gallery }?.layout, .gallery)
         XCTAssertEqual(all.first { $0.kind == .kanban }?.layout, .kanban)
         XCTAssertNil(all.first { $0.kind == .collection }?.layout)
+    }
+
+    func testRouteForEveryCatalogueLeaf() throws {
+        let all = TextDocSlashOption.allOptions
+        let sheets: [TextDocSlashOption.Kind] = [.table, .customTable, .task, .template, .code, .equation,
+            .whiteboard, .collection, .gallery, .kanban, .page, .toggle, .image, .file, .scan, .date, .card, .group]
+        for action in all {
+            let selected = try XCTUnwrap(TextDocSlashOption.filtered(query: "/" + action.id.uppercased()).first)
+            XCTAssertEqual(selected.id, action.id)
+            XCTAssertFalse(selected.category.isEmpty)
+            switch selected.route {
+            case .picker: XCTAssertTrue(sheets.contains(action.kind), action.id)
+            case .focus: XCTAssertEqual(action.kind, .focus)
+            case .link: XCTAssertEqual(action.kind, .link)
+            case .manage: XCTAssertEqual(action.kind, .manage)
+            case .insert(.audio): XCTAssertEqual(action.kind, .audio)
+            case .insert(.calculator): XCTAssertEqual(action.kind, .calculator)
+            case .insert(.excerpt): XCTAssertEqual(action.kind, .excerpt)
+            case .insert(.content(.pageBreak)): XCTAssertEqual(action.kind, .pageBreak)
+            case .insert: XCTFail(action.id)
+            case .format: XCTAssertNotNil(action.formatting)
+            }
+        }
+        let grid = try XCTUnwrap(TextDocSlashOption.filtered(query: "3×4").first)
+        guard case .insert(.table(let table)) = grid.route else { return XCTFail("Missing sized grid") }
+        XCTAssertEqual(table.rows, 3)
+        XCTAssertEqual(table.columns, 4)
+        XCTAssertEqual(TextDocSlashOption.filtered(query: "callout").first?.kind, .callout)
+        XCTAssertEqual(TextDocSlashOption.filtered(query: "block").first?.kind, .callout)
+        XCTAssertEqual(TextDocSlashOption.filtered(query: "reminder").first?.kind, .task)
+    }
+
+    func testCategoryReturnAndCaretPlacement() {
+        let choices = TextDocSlashOption.filtered(query: "pag")
+        var menu = DocsInsertNavigation()
+        menu.highlight = 1
+        menu.scrollID = "pageBreak"
+        menu.enter("Structure")
+        XCTAssertEqual(menu.highlight, 0)
+        XCTAssertEqual(menu.results(in: choices).map(\.id), ["page", "pageBreak"])
+        menu.back()
+        XCTAssertEqual(menu.scrollID, "pageBreak")
+        XCTAssertEqual(menu.highlight, 1)
+        XCTAssertEqual(menu.results(in: choices).map(\.id), choices.map(\.id))
+        let keyboard = CGRect(x: 110, y: 170, width: 352, height: 235)
+        let popup = DocsInsertLayout.frame(caret: CGRect(x: 142, y: 112, width: 2, height: 21),
+                                           pane: CGSize(width: 820, height: 630), height: 330,
+                                           compact: false, keyboard: keyboard)
+        XCTAssertFalse(popup.intersects(keyboard))
+        for size in [CGSize(width: 310, height: 205), CGSize(width: 740, height: 510)] {
+            for y in [CGFloat(4), size.height - 30] {
+                let caret = CGRect(x: size.width - 18, y: y, width: 2, height: 22)
+                let menu = DocsInsertLayout.frame(caret: caret, pane: size, height: 340, compact: false)
+                XCTAssertTrue(CGRect(origin: .zero, size: size).contains(menu))
+                XCTAssertFalse(menu.intersects(caret))
+                XCTAssertGreaterThan(menu.height, 120)
+            }
+        }
     }
 
     func testTableDimensionsAndKeyboardOrder() {
@@ -58,7 +142,11 @@ final class DocsInsertTests: XCTestCase {
         XCTAssertNil(TextDocSlashState.detect(text, selection: slash.range))
         XCTAssertNil(TextDocSlashState.detect("/😀", selection: NSRange(location: 2, length: 0)))
         XCTAssertNil(TextDocSlashState.detect("/e\u{301}", selection: NSRange(location: 2, length: 0)))
-        for invalid in ["a/code", "https://example.org", "/two words", "//", "  /x\ty"] {
+        for query in ["/Page Break", "/pAGe b", "/Heading 2", "/3×4", "/Today"] {
+            XCTAssertNotNil(TextDocSlashState.detect(query as NSString, selection: NSRange(location: query.utf16.count, length: 0)))
+        }
+        for invalid in ["a/code", "https://example.org", "/two words", "//", "  /x\ty",
+                        "12/25/2026", "/tmp/test", "/folder\\file", "/page of notes", "date /today"] {
             XCTAssertNil(TextDocSlashState.detect(invalid as NSString, selection: NSRange(location: invalid.utf16.count, length: 0)))
         }
     }
@@ -176,7 +264,8 @@ final class DocsInsertTests: XCTestCase {
     @MainActor
     func testCompactPanelMountIsInert() {
         for slash in [true, false] {
-            let panel = DocsInsertPanel(options: TextDocSlashOption.allOptions, highlighted: 0, slash: slash,
+            let panel = DocsInsertPanel(options: TextDocSlashOption.allOptions, navigation: .constant(DocsInsertNavigation()),
+                                        categories: ["Text", "Media"], unavailable: nil, slash: slash,
                                         availableHeight: 360, query: .constant(""), move: { _ in XCTFail() },
                                         accept: { XCTFail() }, choose: { _ in XCTFail() }, clear: { XCTFail() }, close: { XCTFail() },
                                         expanded: .constant(false))

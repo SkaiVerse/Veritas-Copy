@@ -32,6 +32,35 @@ final class TextBlockTemplateTests: XCTestCase {
         XCTAssertThrowsError(try insert(note, source: deleted, caret: 0))
     }
 
+    func testReservedSiblingAfterSubtreeIsFilledInPlace() throws {
+        let text = "Header\nChild\nEnd"
+        let blocks = [TextBlock(kind: .section), TextBlock(depth: 1), TextBlock()]
+        let index = TextBlockIndex(text, saved: blocks)
+        let plan = try TextBlockPlan(index, first: blocks[0].id, action: .emptySibling)
+        let rich = try plan.render(NSAttributedString(string: text)) { string, _ in NSAttributedString(string: string) }
+        XCTAssertEqual(rich.string, "Header\nChild\n\nEnd")
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        note.textBlocks = blocks
+        let draft = try plan.applying(to: note, rendered: rich.string)
+        let reserved = TextBlockIndex(rich.string, saved: draft.textBlocks)
+        XCTAssertEqual(reserved.blocks[2].id, plan.destinationID)
+        XCTAssertEqual(reserved.blocks[2].depth, 0)
+        var page = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "New\n")
+        page.textBlocks = [TextBlock(kind: .page), TextBlock(depth: 1)]
+        func fill(_ id: UUID) throws -> TextBlockTemplate {
+            try TextBlockTemplate(source: page, body: NSAttributedString(string: page.richBodyPlainText),
+                                  destination: draft, rich: rich, index: reserved, caret: reserved.starts[2],
+                                  separator: NSAttributedString(string: "\n"), linkKey: key, replacingBlank: id)
+        }
+        XCTAssertThrowsError(try fill(blocks[2].id))
+        let result = try fill(plan.destinationID)
+        XCTAssertEqual(result.content.string, "Header\nChild\nNew\n\nEnd")
+        XCTAssertEqual(result.first, plan.destinationID)
+        XCTAssertEqual(result.note.textBlocks?.last, blocks[2])
+        XCTAssertEqual(result.note.textBlocks?[2].kind, .page)
+        XCTAssertEqual(result.note.textBlocks?[3].depth, 1)
+    }
+
     func testRichTemplateCopiesOwnIdentitiesAndAnchors() throws {
         var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page\nLink")
         source.isContentTemplate = true
