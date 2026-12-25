@@ -692,6 +692,8 @@ The 8H.1 Debug run failed in testInsertShortcutUsesCapturedCaretWithoutSlash bef
 | DT-18 | Use Edit Table repeatedly on first, middle, last, sole and disjoint axes. Insert on each side, move, delete, sort with a header, cut, copy and paste. Repeat locked and with pending changes. | Counts and boundaries are correct. Keep cell identity, column proportions, anchors and reference rewrites. Invalid references are explicit. One undo per operation, no stale writes. |
 | DT-19 | Format sparse mixed cells including a blank, an imported formula and a literal. Set font, code, justification, percent, currency, colors, headers and border. Cancel, apply, reset style, export and reopen. | Preview only captured members. Changes preserve raw inputs and caches. One undo per Apply. Reject stale drafts. Verify Docs PDF, dark paper, VoiceOver, Reduce Motion and unchanged canvas behavior. |
 
+Build 284 reopened DT-04 and DT-16 after the mounted secondary-pane workflow timed out on a text field. Require the equals trigger to leave A1 blank, a focused formula source with its caret after the equals sign, a real result of 44, then Return, undo, redo and reopen. [Repair evidence](docs-8k2.md#build-284).
+
 Reopened DT-04 after a repeated address in a device recording. The old helper could append a second reference after the first collapsed the selection. Track the provisional span in modern Docs. [8K.2 evidence and remaining checks](docs-8k2.md).
 
 Build 281 reopened DT-09. The Classic helper lost view-builder inference after extraction. Require an Apple compile and mounted Classic and modern insertion/reopen tests. [Cause and correction](docs-8k1.md#build-281--dt-09-and-di-04).

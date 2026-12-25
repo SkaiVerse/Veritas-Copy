@@ -69,9 +69,32 @@ private final class DocsFormulaTextField: UITextField {
     var moveSuggestion: ((Int) -> Void)?
     var completion: (() -> Void)?
 
+    var initialCaret: NSRange?
+    var committedInput: ((UITextField) -> Void)?
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { becomeFirstResponder() }
+        focusIfNeeded()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        focusIfNeeded()
+    }
+
+    private func focusIfNeeded() {
+        guard window != nil, let range = initialCaret else { return }
+        initialCaret = nil
+        guard isFirstResponder || becomeFirstResponder() else { initialCaret = range; return }
+        if let start = position(from: beginningOfDocument, offset: range.location),
+           let end = position(from: start, offset: range.length) {
+            selectedTextRange = textRange(from: start, to: end)
+        }
+    }
+
+    override func insertText(_ text: String) {
+        super.insertText(text)
+        if markedTextRange == nil { committedInput?(self) }
     }
 
     override var keyCommands: [UIKeyCommand]? {
@@ -110,12 +133,15 @@ private struct DocsFormulaField: UIViewRepresentable {
         field.returnKeyType = .done
         field.accessibilityLabel = "Formula source"
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.initialCaret = session.buffer.selection
+        field.committedInput = { [weak coordinator = context.coordinator] field in coordinator?.changed(field) }
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
         return field
     }
 
     func updateUIView(_ field: DocsFormulaTextField, context: Context) {
+        if field.initialCaret != nil { field.initialCaret = session.buffer.selection }
         field.moveSuggestion = navigate
         field.completion = complete
         let coordinator = context.coordinator

@@ -1,5 +1,7 @@
 # Veritas team activity
 
+codex/craft-tables · Publish the [284 formula repair](docs-8k2.md#build-284) before 8K.4. The owner monitors CircleCI.
+
 codex/craft-tables · [8K.3](docs-8k3.md) follows verified 9d6c0bc. Only Docs opts into the inspector and typography. The owner checks CircleCI. Leave the WIP branch and 8K.4 untouched.
 
 codex/craft-tables · Build 281 repair pushed and remote verified at `188be045490e4ff1d36a62bafe6719b150a4ee18`. [8K.2](docs-8k2.md) follows separately. Owner checks CircleCI. Keep WIP untouched. No 8K.3 work included.

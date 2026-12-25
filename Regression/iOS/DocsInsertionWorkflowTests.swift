@@ -865,27 +865,28 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             _ = try await verify(run, body, since: start, expected: prefix + suffix, sheet: false)
             let host = try XCTUnwrap(body.window?.rootViewController?.view)
 
-            @MainActor func ready<T>(_ find: () -> T?) async throws -> T {
+            @MainActor func ready<T>(_ stage: String, line: UInt = #line, _ find: () -> T?) async throws -> T {
                 let deadline = Date().addingTimeInterval(15)
                 repeat {
                     host.layoutIfNeeded()
                     if let item = find() { return item }
                     await Task.yield()
                 } while Date() < deadline
-                return try XCTUnwrap(find())
+                return try XCTUnwrap(find(), stage, line: line)
             }
 
-            let cell = try await ready { self.descendants(TableCellUITextView.self, in: host).first }
+            let cell = try await ready("A1 did not mount") { self.descendants(TableCellUITextView.self, in: host).first }
             XCTAssertTrue(cell.becomeFirstResponder())
             cell.insertText("=")
-            let field = try await ready {
-                self.descendants(UITextField.self, in: host).first {
-                    $0.accessibilityLabel == "Formula source" && $0.isFirstResponder
-                }
+            XCTAssertEqual(cell.text, "", "The formula trigger must not enter cell storage")
+            let field = try await ready("Formula field did not mount") {
+                self.descendants(UITextField.self, in: host).first { $0.accessibilityLabel == "Formula source" }
             }
+            _ = try await ready("Formula field did not take focus") { field.isFirstResponder ? field : nil }
             XCTAssertEqual(field.text, "=")
             field.insertText("SUM(12,14,18)")
-            _ = try await ready { field.accessibilityHint == "Result 44" ? field : nil }
+            XCTAssertEqual(field.text, "=SUM(12,14,18)", "First committed input must follow the equals sign")
+            _ = try await ready("Live graph did not preview 44") { field.accessibilityHint == "Result 44" ? field : nil }
             XCTAssertEqual(try run.reopen().tables[0].cell(row: 0, col: 0).text, "")
             let save = run.events.count
             XCTAssertEqual(field.delegate?.textFieldShouldReturn?(field), false)

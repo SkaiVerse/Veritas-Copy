@@ -141,6 +141,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         tv.accessibilityLabel = cellLabel
         tv.isCurrentEditor = isCurrent
         tv.docsInput = docsInput
+        tv.startDocsFormula = docsInput ? onStartFormula : nil
         tv.onPasteFormula = onPasteFormula
         tv.backgroundColor = .clear
         tv.textContainer.lineFragmentPadding = 0
@@ -172,6 +173,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         uiView.accessibilityLabel = cellLabel
         uiView.isCurrentEditor = isCurrent
         uiView.docsInput = docsInput
+        uiView.startDocsFormula = docsInput ? onStartFormula : nil
         uiView.onPasteFormula = onPasteFormula
         uiView.onNavCommand = { [weak coordinator = context.coordinator, weak uiView] action in
             guard let uiView else { return }
@@ -462,6 +464,18 @@ public final class TableCellUITextView: UITextView {
     var isInsertingLiteralNewline = false
     fileprivate var isPastingText = false
     fileprivate var onPasteFormula: (() -> Void)?
+    fileprivate var startDocsFormula: (() -> Void)?
+
+    // UIKeyInput can deliver a committed keystroke directly. Intercept the
+    // standalone trigger before UIKit edits storage or schedules typing undo.
+    public override func insertText(_ text: String) {
+        if docsInput, text == "=", !isPastingText, !composing, textStorage.length == 0,
+           selectedRange == NSRange(location: 0, length: 0), let startDocsFormula {
+            if isCurrentEditor() { startDocsFormula() }
+            return
+        }
+        super.insertText(text)
+    }
 
     public override func paste(_ sender: Any?) {
         guard isCurrentEditor() else { return }

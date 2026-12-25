@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### codex/craft-tables build 284 Docs formula input | DT-04, DT-16, DI-04
+
+Base `29e14fea5a0801e344ca147b9546de9ee194b181`. [Repair and rollback](docs-8k2.md#build-284). Preserve composition, inert paste, selection and chronological undo. Publish before K4.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 284 simulator | DT-04, DT-16 | Debug hosted suite | Failed | 181 of 182 passed. One UITextField timeout. No proof of which field wait failed. Keep the real focus and result assertions. |
+| Windows Python 3.11.9 | DI-04, DT-04, DT-16 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed links and Swift syntax | Passed | 10 portable tests passed, 4 changed links and 3 Swift syntax parses verified. Staged whitespace clean. Full run stopped at missing Swift. |
+| Apple | DT-04, DT-16 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | No Swift, XcodeGen, xcrun, Xcode or iPad on Windows. Owner checks CircleCI. |
+
 ### codex/craft-tables 8K.3 Docs table popovers | DT-06, DT-10, DT-17, DT-18, DT-19
 
 Base `9d6c0bc020a41495ace4997cd44b261c742d3cd1`. [Scope, video observations, tests and rollback](docs-8k3.md). Modern Docs uses a selection-anchored inspector and a single formatting draft. Keep existing history, clipboard trust, formula engine and conversion safeguards.
