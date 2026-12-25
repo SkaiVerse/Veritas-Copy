@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Owner supplied the build 273 step log. Stay on codex/craft-tables for the Docs 8H.2 history follow-up. Owner checks the new CircleCI run. Await a passing build before requesting the single iPad check.
+
 Docs 8H.2 on codex/craft-tables follows the owner-supplied 8H.1 Debug failure. Owner checks CircleCI. Use [the 8H.2 handoff](docs-8h2.md) before further Docs work. Preserve the WIP checkpoint. No other modes or CI changes.
 
 8H.1 diagnostics and hosted workflows on codex/craft-tables await Apple execution. Inspect the first mismatch or collect a paired device reproduction using [the trace guide](docs-8h1.md). Do not start 8H.2 based on an inferred cause. Preserve the WIP checkpoint.

@@ -21,6 +21,7 @@ protocol DocsInsertionObserver: AnyObject {
 
 enum DocsBodyCheckpoint: String {
     case menu, endEditing, saved, rejectedSave, serializationFailed, reload, skippedReload, jump, missingTarget
+    case textUndoRecorded, firstEditRecovered
 }
 
 struct DocsInsertRequest: Identifiable {

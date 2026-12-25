@@ -41,14 +41,14 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
     }
 
     // A callback can fire synchronously within a key action or on a later layout pass.
-    func waitFor(_ names: Set<String>, since start: Int) async throws {
+    func waitFor(_ names: Set<String>, since start: Int, line: UInt = #line) async throws {
         if events.dropFirst(start).contains(where: { names.contains($0) }) { return }
         let signal = XCTestExpectation(description: names.sorted().joined(separator: " or "))
         waiter = (names, signal)
         defer { waiter = nil }
         let result = await XCTWaiter.fulfillment(of: [signal], timeout: 15)
         guard result == .completed else {
-            XCTFail("Missing \(names.sorted()) after \(events.dropFirst(start))")
+            XCTFail("Missing \(names.sorted()) after \(events.dropFirst(start))", line: line)
             throw Failure.noCallback
         }
     }
@@ -366,6 +366,8 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                     in: NSRange(location: child, length: 0), with: "Child")
                 XCTAssertEqual(try decoded(reopened), withChild)
                 XCTAssertEqual(reopened.textBlocks, blocks)
+                XCTAssertEqual(run.events.dropFirst(save).filter { $0 == "textUndoRecorded" }.count, 1,
+                               "Child input must create one step after the Page")
                 let undoText = run.events.count
                 try key("z", in: body, modifiers: .command)
                 try await run.waitFor(["saved"], since: undoText)
@@ -391,6 +393,39 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 XCTAssertEqual(restored.textBlocks, blocks)
                 source = restored
             }
+        }
+    }
+
+    @MainActor
+    func testChildStorageChangeWithoutPreflightUndoesBeforePage() async throws {
+        try await mounted(try seed(), secondary: true) { run, body in
+            let picker = try await open("/page", run: run, body: body)
+            let start = run.events.count
+            try picker.insertGroup(named: "Topic")
+            let text = prefix + "Topic\n\n" + suffix
+            let page = try await verify(run, body, since: start, expected: text)
+            let child = (prefix + "Topic\n").utf16.count
+            body.selectedRange = NSRange(location: child, length: 0)
+            let edit = run.events.count
+            // Model TextKit delivering a mutation without shouldChangeTextIn.
+            body.textStorage.replaceCharacters(in: body.selectedRange, with: "Child")
+            body.selectedRange = NSRange(location: child + 5, length: 0)
+            body.delegate?.textViewDidChange?(body)
+            try await run.waitFor(["saved"], since: edit)
+            XCTAssertEqual(run.events.dropFirst(edit).filter { $0 == "firstEditRecovered" }.count, 1)
+            XCTAssertEqual(run.events.dropFirst(edit).filter { $0 == "textUndoRecorded" }.count, 1)
+            XCTAssertEqual(try decoded(run.reopen()), prefix + "Topic\nChild\n" + suffix)
+
+            let first = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: first)
+            XCTAssertEqual(body.textStorage.string, text)
+            XCTAssertEqual(try run.reopen().textBlocks, page.textBlocks)
+            let second = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["reload"], since: second)
+            XCTAssertEqual(body.textStorage.string, prefix + "/page" + suffix)
+            XCTAssertEqual(try run.reopen().textBlocks, picker.request.insertion.source.index.blocks)
         }
     }
 

@@ -4060,7 +4060,8 @@ public struct TextDocumentEditorView: View {
                 return
 
             case .text:
-                guard canTextUndo else {
+                guard let stacks = textFlushBox.exportTextUndoStacks?() else { return }
+                guard !stacks.0.isEmpty else {
                     docUndoTimeline.removeLast()
                     continue
                 }
@@ -4114,7 +4115,8 @@ public struct TextDocumentEditorView: View {
                 return
 
             case .text:
-                guard canTextRedo else {
+                guard let stacks = textFlushBox.exportTextUndoStacks?() else { return }
+                guard !stacks.1.isEmpty else {
                     docRedoTimeline.removeLast()
                     continue
                 }
@@ -5660,6 +5662,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
                version == externalDocumentUndoNonce {
                 tv.selectedRange = NSRange(location: min(caret, tv.textStorage.length), length: 0)
             }
+            coordinator.endEditGroup()
+            coordinator.firstEditRange = nil
             coordinator.isLocallyEditing = tv.isFirstResponder
             coordinator.savedSelectionRange = tv.selectedRange
             coordinator.lastSavedRTFData = rtfData
@@ -5668,10 +5672,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
             flushBox.insertedCaret = nil
             flushBox.pendingBody = nil
         }
+        coordinator.installedBody = nil
         if let prepared {
             let mutable = NSMutableAttributedString(attributedString: prepared.rich)
             coordinator.normalizeForegroundIfNeeded(mutable, isDark: isPaperDark)
-            tv.attributedText = mutable
+            let installed = NSAttributedString(attributedString: mutable)
+            tv.attributedText = installed
+            coordinator.installedBody = installed
         } else if let data = rtfData,
            let attr = try? NSAttributedString(
                data: data,
@@ -5754,6 +5761,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard edited.location != NSNotFound, NSMaxRange(edited) <= storage.length else { return }
             let original = NSRange(location: edited.location, length: edited.length - storage.changeInLength)
             let replacement = (storage.string as NSString).substring(with: edited)
+            if let before = installedBody, firstEditRange == nil, !isApplyingUndoRedo,
+               NSMaxRange(original) <= before.length, before.string != storage.string {
+                firstEditRange = original
+            }
             blockIndex.replace(original, with: replacement)
             if storage.changeInLength != 0, !parent.collectionOffsets.isEmpty {
                 shiftOffsets(replacing: original, length: edited.length)
@@ -5777,6 +5788,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private var pendingHeadingSearchWorkItem: DispatchWorkItem?
         var savedSelectionRange: NSRange = NSRange(location: 0, length: 0)
 
+        // The first native edit after an insertion may arrive as a storage
+        // change without shouldChangeTextIn. Reuse the decoded body until the
+        // first history entry, never copy the document per keystroke.
+        var installedBody: NSAttributedString?
+        var firstEditRange: NSRange?
         private var undoStack: [TextDocUndoSnapshot] = []
         private var redoStack: [TextDocUndoSnapshot] = []
         private var isApplyingUndoRedo = false
@@ -5991,6 +6007,19 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            if let before = installedBody, !loadingText, !isApplyingUndoRedo, !parent.isReadOnly,
+               owns(textView, parent.noteID, parent.externalDocumentUndoNonce),
+               before.string != textView.textStorage.string {
+                // The model still contains the installed IDs and anchors. The
+                // coordinator's index and pending offsets already follow TextKit.
+                let caret = min(before.length, textView.selectedRange.location)
+                let snapshot = TextDocUndoSnapshot(attributedText: before,
+                                                   selectedRange: firstEditRange ?? NSRange(location: caret, length: 0),
+                                                   typingAttributes: textView.typingAttributes,
+                                                   textBlocks: parent.textBlocks, collectionOffsets: parent.collectionOffsets)
+                recordTextUndo(snapshot, for: textView)
+                observe(.firstEditRecovered, textView)
+            }
             if !isApplyingUndoRedo {
                 sanitizeLinkTypingAttributesIfNeeded(
                     in: textView,
@@ -6772,6 +6801,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func restoreUndoSnapshot(_ snap: TextDocUndoSnapshot, on tv: UITextView) {
+            installedBody = nil
+            firstEditRange = nil
             isApplyingUndoRedo = true
             activeEditGroup = .none
             lastEditEndLocation = nil
@@ -6798,12 +6829,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         private func pushUndoSnapshot(for tv: UITextView, clearRedo: Bool = true) {
             guard !suppressNextUndoPush else { return }
-            let snap = captureUndoSnapshot(for: tv)
+            recordTextUndo(captureUndoSnapshot(for: tv), for: tv, clearRedo: clearRedo)
+        }
+
+        private func recordTextUndo(_ snap: TextDocUndoSnapshot, for tv: UITextView, clearRedo: Bool = true) {
+            installedBody = nil
+            firstEditRange = nil
             undoStack.append(snap)
             trimTextUndo()
             if clearRedo {
                 redoStack.removeAll()
                 parent.onTextUndoPushed()
+                observe(.textUndoRecorded, tv)
             }
             syncUndoRedoState(from: tv)
         }
@@ -6876,11 +6913,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 textBlocks: blockIndex.blocks,
                 collectionOffsets: pendingOffsets ?? parent.collectionOffsets
             )
-            undoStack.append(snap)
-            trimTextUndo()
-            redoStack.removeAll()
-            parent.onTextUndoPushed()
-            syncUndoRedoState(from: tv)
+            recordTextUndo(snap, for: tv)
         }
 
         private func removeLink(in tv: UITextView, charLocation: Int?) {

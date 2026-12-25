@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8H.2 build 273 follow-up | DI-06, DI-08, KA-05, KA-07, AC-12, BM-07
+
+Base `4ed6cac346701050be0459737d21e1bf4529b122`. [Failure, repair and repeat procedure](docs-8h2.md#build-273-follow-up). Preserved the original Page test. Added one secondary-pane case for a mutation without preflight. Scoped the recovery snapshot to the first edit after insertion and used live text stacks for chronological dispatch. No change to the store, keyboard routing, other modes or CI.
+
+| Build and scope | IDs | Command or procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Build 273 Debug, Xcode 26.6 | DI-02, DI-04, DI-06, KA-07 | Owner-supplied simulator log | Failed | 130 of 131 methods passed including both keyboard routes. Page workflow reported a save timeout and a teardown error. No SHA in log. |
+| Windows, Python 3.11 | DI-06, KA-05, KA-07, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, Swift syntax and local link review | Passed | 10 portable tests. 436 case IDs inventoried. 132 hosted methods discovered. |
+| Apple suite and hardware | DI-06, DI-08, KA-07, AC-12, BM-07 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` and iPad workflow | Blocked | No Swift, Xcode, XcodeGen, xcrun or iPad on Windows. Verify both Page workflows in Debug and Release before the minimal hardware check. |
+
+The exact missing callback in build 273 remains unproven. On recurrence compare the failing call site and the two history events in the lifecycle attachment. Revert this follow-up as one unit if necessary, keeping the original 8H.2 assertions and evidence. No migration.
+
 ### codex/craft-tables 8H.2 Docs insertion | DI-02, DI-03, DI-04, DI-05, DI-06, DI-07, DI-08, DA-03
 
 Base `fad1998ad1ef19aac4f21f31f2d8e44a7e676481`. [Implementation, evidence, parity and rollback](docs-8h2.md). Repaired focus transfer, saved-body validation, stale callback handling and revision installation in Docs. Kept existing text and document history, native archive and pane ownership. No other mode, store schema, CI or WIP branch changes.

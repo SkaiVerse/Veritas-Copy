@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Docs 8H.2 mixed history follows live coordinator stacks. Keep the installed insertion body only until the first edit, restore or reload. Record a missing first native edit through the existing chronological text history. Preserve normal grouping, trimming and redo invalidation.
+
 8H.2 supersedes the diagnostic hold for Docs. Flush dirty edits before capture and transfer focus before mounting Insert search. Focus loss alone must never rewrite clean RTF. Acknowledge external revisions after installing the matching body and index. Validate delayed commits against their original pane, revision and generation. Retain the prior query on failure.
 
 Docs 8H.1 preserves the current insertion, focus and save policies pending runtime evidence. Compare cleaned target, candidate, binding, installed index and disk in that order. Never attach user content. The saved-view-only Collection route is separate from the body issue.

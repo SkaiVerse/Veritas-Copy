@@ -19,6 +19,14 @@ The shortcut opens search, which takes first responder. The old delegate forcibl
 | Reload and navigation | Same TextKit view, selection, shared jump route and pane scroll | Install the checked body and index before acknowledging a revision or executing a matching command. Reject obsolete view, note, revision and save generation. A missing destination after commit reports that the content was saved. |
 | External content | Existing asset store, independent Library boards and audio files | Prepare payloads before publishing references. If the Doc write fails after board creation, retain the board in Library and offer reuse. A stopped recording stays attached in memory with a save warning. A started recording remains controllable. Unreferenced deduplicated files follow existing cleanup. No multi-file atomicity claim. |
 
+## Build 273 follow-up
+
+The supplied Debug log reports 131 tests on Xcode 26.6. Eleven of twelve insertion workflows passed, including both Insert keyboard routes. Only `testPageTwiceWithChildTypingAndReopen` failed. The two reported failures came from one method. It expected a text save and saw a queued document save and reload, followed by a teardown error. The shared wait helper did not identify which save wait timed out. The log contains no commit SHA.
+
+DI-06 and KA-07 remain open. A native mutation can take the storage and save path without the usual pre-edit snapshot. The editor now retains the checked body through the first edit, captures the affected UTF-16 range and uses the original IDs and anchors if the normal history path did not record it. Regular snapshots, reload and history restore invalidate that retained body. When following a text history entry, the editor checks the live stack before skipping it. Toolbar availability can lag behind the coordinator. The original failure did not identify which of these paths ran.
+
+Keep the original two-pass Page assertions including child save, separate Undo and Redo operations, native archive restore and another insertion. The first edit must record exactly one `textUndoRecorded`. The secondary-pane `testChildStorageChangeWithoutPreflightUndoesBeforePage` also requires one `firstEditRecovered` after a direct storage mutation. A timeout now points to the calling line. Compare the attachment for the first mismatch on the next Debug and Release runs. Keep the earlier device check unchanged.
+
 ## Verification and next action
 
 Run `python3 Regression/check.py --full` on macOS with Xcode, XcodeGen and an iPad simulator. Compare Debug and optimized Release on the same commit. Use [the hosted tests](../Regression/iOS/DocsInsertionWorkflowTests.swift) and [validation cases](../Regression/iOS/DocsInsertTests.swift). Preserve the **Docs insertion lifecycle** attachment for the first failure. The following checks extend the 8H.1 suite.
