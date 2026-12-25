@@ -34,6 +34,7 @@ struct TableFormulaHost: ViewModifier {
     @Binding var calculations: [UUID: TableCalculation]
     let accent: Color
     var docs = false
+    var inlineDocs = false
     var onCalculated: (() -> Void)? = nil
     let commit: (UUID, VeritasTableCell) -> Void
 
@@ -93,7 +94,7 @@ struct TableFormulaHost: ViewModifier {
                     draft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
                 }
             }
-            .sheet(item: $draft) { item in
+            .sheet(item: inlineDocs ? .constant(nil) : $draft) { item in
                 TableFormulaEditor(draft: item, docs: docs, document: $document) { updated in
                     guard (!docs || draft?.id == item.id), item.matches(document) else { return false }
                     if updated != item.cell { commit(item.table.id, updated) }
@@ -121,6 +122,7 @@ struct TableFormulaEditor: View {
     let draft: TableFormulaDraft
     let docs: Bool
     @Binding var document: VeritasDocument
+    private let liveFallback: Bool
     @State private var confirmReplacement = false
     @State private var discard = false
     @State private var pickingStart = false
@@ -140,21 +142,23 @@ struct TableFormulaEditor: View {
     @State private var extent: TableAddress?
     @StateObject private var input = FormulaInput()
 
-    init(draft: TableFormulaDraft, docs: Bool, document: Binding<VeritasDocument>, commit: @escaping (VeritasTableCell) -> Bool) {
+    init(draft: TableFormulaDraft, docs: Bool, document: Binding<VeritasDocument>, startingSource: String? = nil,
+         commit: @escaping (VeritasTableCell) -> Bool) {
         self.docs = docs
         self._document = document
         self.draft = draft
         self.commit = commit
-        _source = State(initialValue: draft.initialSource)
+        liveFallback = startingSource != nil
+        _source = State(initialValue: startingSource ?? draft.initialSource)
     }
 
-    private static let functions = [
+    static let functions = [
         "SUM","AVERAGE","COUNT","COUNTA","PRODUCT","MIN","MAX","MEDIAN","MODE",
         "ABS","SIGN","INT","ROUND","ABOVE","BELOW","LEFT","RIGHT",
         "PI","E","LN2","LN10","LOG2E","LOG10E","SQRT1_2","SQRT2","TRUE","FALSE"
     ]
 
-    private func suggestion(_ name: String) -> (label: String, insertion: String) {
+    static func suggestion(_ name: String) -> (label: String, insertion: String) {
         if TableValue.formulaConstants.contains(name) { return (name + "()", name + "()") }
         if ["ABOVE","BELOW","LEFT","RIGHT","TRUE","FALSE"].contains(name) { return (name, name) }
         let hint = name == "ROUND" ? "number, digits" :
@@ -169,7 +173,15 @@ struct TableFormulaEditor: View {
         return preview
     }
 
+    private var maySave: Bool {
+        guard liveFallback else { return true }
+        guard source.hasPrefix("="), let latest else { return false }
+        if case .error = latest.value(at: draft.address) { return false }
+        return true
+    }
+
     private func save() {
+        guard maySave else { return }
         guard !docs || input.field?.markedTextRange == nil else { return }
         if docs && draft.needsImportWarning(for: source) {
             confirmReplacement = true
@@ -177,7 +189,7 @@ struct TableFormulaEditor: View {
     }
 
     private func commitSource() {
-        guard !conflict, !submitted else { return }
+        guard maySave, !conflict, !submitted else { return }
         submitted = true
         if commit(draft.editedCell(source)) { dismiss() } else { conflict = true }
     }
@@ -213,7 +225,7 @@ struct TableFormulaEditor: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(Self.functions, id: \.self) { name in
-                            let item = suggestion(name)
+                            let item = Self.suggestion(name)
                             Button(item.label) { input.insert(item.insertion, completing: name) }
                                 .buttonStyle(.bordered)
                                 .font(.caption)
@@ -301,7 +313,7 @@ struct TableFormulaEditor: View {
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: save).disabled(!current || submitted)
+                    Button("Done", action: save).disabled(!current || submitted || !maySave)
                 }
             }
         }
@@ -356,7 +368,7 @@ struct TableFormulaEditor: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(Self.functions, id: \.self) { name in
-                        let item = suggestion(name)
+                        let item = Self.suggestion(name)
                         Button(item.label) { input.insert(item.insertion, completing: name) }
                             .font(.callout.monospaced()).buttonStyle(.bordered)
                     }

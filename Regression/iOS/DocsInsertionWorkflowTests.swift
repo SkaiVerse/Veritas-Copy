@@ -857,6 +857,54 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testLiveDocsFormulaReturnUndoRedoAndReopen() async throws {
+        try await mounted(try seed(), secondary: true) { run, body in
+            let start = run.events.count
+            try await select("/3x4", run: run, body: body)
+            try await run.waitFor(["published"], since: start)
+            _ = try await verify(run, body, since: start, expected: prefix + suffix, sheet: false)
+            let host = try XCTUnwrap(body.window?.rootViewController?.view)
+
+            @MainActor func ready<T>(_ find: () -> T?) async throws -> T {
+                let deadline = Date().addingTimeInterval(15)
+                repeat {
+                    host.layoutIfNeeded()
+                    if let item = find() { return item }
+                    await Task.yield()
+                } while Date() < deadline
+                return try XCTUnwrap(find())
+            }
+
+            let cell = try await ready { self.descendants(TableCellUITextView.self, in: host).first }
+            XCTAssertTrue(cell.becomeFirstResponder())
+            cell.insertText("=")
+            let field = try await ready {
+                self.descendants(UITextField.self, in: host).first {
+                    $0.accessibilityLabel == "Formula source" && $0.isFirstResponder
+                }
+            }
+            XCTAssertEqual(field.text, "=")
+            field.insertText("SUM(12,14,18)")
+            _ = try await ready { field.accessibilityHint == "Result 44" ? field : nil }
+            XCTAssertEqual(try run.reopen().tables[0].cell(row: 0, col: 0).text, "")
+            let save = run.events.count
+            XCTAssertEqual(field.delegate?.textFieldShouldReturn?(field), false)
+            try await run.waitFor(["saved"], since: save)
+            let applied = try run.reopen().tables[0]
+            XCTAssertEqual(applied.cell(row: 0, col: 0).text, "=SUM(12,14,18)")
+            XCTAssertEqual(TableCalculation(applied).value(at: TableAddress(0, 0)), .number(44))
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: undo)
+            XCTAssertEqual(try run.reopen().tables[0].cell(row: 0, col: 0).text, "")
+            let redo = run.events.count
+            try key("z", in: body, modifiers: [.command, .shift])
+            try await run.waitFor(["saved"], since: redo)
+            XCTAssertEqual(try run.reopen().tables[0], applied)
+        }
+    }
+
+    @MainActor
     func testTablePickerAndDirectDimensions() async throws {
         for command in ["/table", "/3x4", "/1x1", "/9x9"] {
             try await mounted(try seed()) { run, body in

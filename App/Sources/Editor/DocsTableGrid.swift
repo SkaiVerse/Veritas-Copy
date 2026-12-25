@@ -236,6 +236,7 @@ struct DocsTableGrid: View {
     let beginResize: () -> Void
     let commitResize: (VeritasTableObject, VeritasTableObject) -> Void
     let dragging: (Bool) -> Void
+    var formula: DocsFormulaSession? = nil
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var scroll = DocsGridScroll()
     @Namespace private var contentSpace
@@ -246,16 +247,17 @@ struct DocsTableGrid: View {
     private var rail: CGFloat { DocsGridLayout.rail }
     private var tint: Color { Color(red: 0.08, green: 0.73, blue: 0.98) }
     private var motion: Animation? { reduce ? nil : .spring(response: 0.24, dampingFraction: 0.9) }
-    private var enabled: Bool { !reading && !table.isLocked }
+    private var enabled: Bool { !reading && !table.isLocked && formula == nil }
     private var current: VeritasTableCellRange? {
-        guard let scope = draft ?? selection, scope.fits(table) else { return nil }
+        guard formula == nil, let scope = draft ?? selection, scope.fits(table) else { return nil }
         return scope
     }
 
     @State private var paneOffset: CGPoint = .zero
 
     private func reveal(searching: Bool = false) {
-        let point = searching ? search : (editing.map { VeritasTableCellCoord(row: $0.row, col: $0.col) } ?? search)
+        let destination = formula.map { VeritasTableCellCoord(row: $0.draft.address.row, col: $0.draft.address.col) }
+        let point = searching ? search : (destination ?? editing.map { VeritasTableCellCoord(row: $0.row, col: $0.col) } ?? search)
         guard let point, (0..<table.rows).contains(point.row), (0..<table.columns).contains(point.col) else { return }
         let target = VeritasTableCellRange(tableID: table.id, anchorRow: point.row, anchorCol: point.col)
         scroll.reveal(layout.box(target), animated: !reduce,
@@ -384,8 +386,15 @@ struct DocsTableGrid: View {
             .frame(width: layout.width, height: layout.height)
             .contentShape(Rectangle())
             .highPriorityGesture(drag(from: nil), including: mode == .range && enabled ? .all : .subviews)
+            .allowsHitTesting(formula == nil)
+            .accessibilityHidden(formula != nil)
             cellActions
             outline
+            if let formula {
+                DocsFormulaSurface(session: formula, layout: layout, rows: rows,
+                                   scroll: scroll, space: contentSpace, dragging: dragging)
+                    .id(formula.draft.id)
+            }
         }
         .frame(width: layout.width, height: layout.height)
         .background(DocsGridOrigin(scroll: scroll))
@@ -424,7 +433,7 @@ struct DocsTableGrid: View {
                 .frame(width: rail, height: layout.totalHeight)
                 .background(Color.secondary.opacity(0.06))
                 .overlay(alignment: .top) {
-                    grip().frame(width: rail, height: rail).background(.regularMaterial).offset(y: sticky)
+                    grip().allowsHitTesting(formula == nil).accessibilityHidden(formula != nil).frame(width: rail, height: rail).background(.regularMaterial).offset(y: sticky)
                 }
                 ScrollView(.horizontal) {
                     grid(visible).padding(.top, rail)
@@ -453,11 +462,13 @@ struct DocsTableGrid: View {
         .onChange(of: mode) { _, _ in finishDrag(); showingMenu = false }
         .onChange(of: reading) { _, _ in finishDrag(); showingMenu = false }
         .onChange(of: selection) { _, _ in showingMenu = false }
+        .onChange(of: formula?.draft.id) { _, _ in finishDrag(); showingMenu = false; reveal() }
         .onChange(of: editing, initial: true) { _, _ in reveal() }
         .onChange(of: search) { _, _ in reveal(searching: true) }
-        .onChange(of: inset) { _, _ in if editing != nil { reveal() } }
+        .onChange(of: inset) { _, _ in if editing != nil || formula != nil { reveal() } }
+        // Changing suggestion rows must not scroll a distant reference back to the destination.
         .onChange(of: viewportHeight) { _, _ in if editing != nil { reveal() } }
-        .onChange(of: keyboard) { _, _ in if editing != nil { reveal() } }
+        .onChange(of: keyboard) { _, _ in if editing != nil || formula != nil { reveal() } }
         .onChange(of: layout.viewport) { _, _ in finishDrag(); reveal() }
         .onChange(of: table) { _, _ in finishDrag(); showingMenu = false }
         .onChange(of: layout.height) { _, _ in if editing != nil { reveal() } }
@@ -465,5 +476,111 @@ struct DocsTableGrid: View {
         .onChange(of: zoom) { _, _ in finishDrag(); reveal() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in finishDrag() }
         .onDisappear { finishDrag() }
+    }
+}
+
+/// Reference controls share the live grid's content coordinates, scroll marker
+/// and visible row window. The cell views underneath remain mounted.
+private struct DocsFormulaSurface: View {
+    @ObservedObject var session: DocsFormulaSession
+    let layout: DocsGridLayout
+    let rows: [Int]
+    let scroll: DocsGridScroll
+    let space: Namespace.ID
+    let dragging: (Bool) -> Void
+    @State private var original: DocsFormulaBuffer?
+    @State private var anchor: TableAddress?
+    @State private var last: TableAddress?
+    @GestureState private var active = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    private func address(_ point: CGPoint) -> TableAddress {
+        let cell = layout.hit(point)
+        return TableAddress(cell.row, cell.col)
+    }
+
+    private func update(_ point: CGPoint) {
+        guard let anchor, original != nil else { return }
+        let cell = address(point)
+        guard cell != last else { return }
+        last = cell
+        session.select(cell, from: anchor)
+    }
+
+    private func finish(cancel: Bool = true) {
+        guard let original else { return }
+        scroll.stop()
+        if cancel { session.buffer = original }
+        self.original = nil
+        anchor = nil
+        last = nil
+        session.dragging = false
+        dragging(false)
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .named(space))
+            .updating($active) { _, value, _ in value = true }
+            .onChanged { value in
+                guard session.buffer.mode == .range, !session.composing, !session.retired else { return }
+                if original == nil {
+                    original = session.buffer
+                    anchor = address(value.startLocation)
+                    session.dragging = true
+                    dragging(true)
+                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                }
+                update(value.location)
+                scroll.follow(value.location) { update($0) }
+            }
+            .onEnded { value in update(value.location); finish(cancel: false) }
+    }
+
+    private func reference(_ cell: TableAddress) -> some View {
+        let destination = cell == session.draft.address
+        let selected = session.buffer.pick?.contains(cell) == true
+        let dependency = session.dependencies.contains(cell)
+        let tint: Color = destination ? .cyan : selected ? .purple : .green
+        let label = destination ? "ƒx" : selected ? cell.name : dependency ? "↳" + cell.name : ""
+        let role = destination ? "destination" : selected ? "selected reference" : dependency ? "dependency" : "reference"
+        return Button { session.select(cell) } label: {
+            ZStack(alignment: .topTrailing) {
+                Rectangle().fill(Color.clear).contentShape(Rectangle())
+                if !label.isEmpty {
+                    RoundedRectangle(cornerRadius: 3).strokeBorder(tint, lineWidth: 1.6)
+                    Text(label).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.5)
+                        .padding(2).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
+                        .padding(2)
+                }
+            }
+            .frame(width: layout.columns.width(cell.col), height: layout.rowHeight(cell.row))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(cell.name + ", " + role)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .animation(reduce || session.dragging ? nil : .easeOut(duration: 0.14), value: label)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(rows, id: \.self) { r in
+                HStack(spacing: 0) {
+                    ForEach(0..<session.draft.table.columns, id: \.self) { c in
+                        reference(TableAddress(r, c))
+                    }
+                }
+                .position(x: layout.width / 2, y: layout.edges[r] + layout.rowHeight(r) / 2)
+            }
+        }
+        .frame(width: layout.width, height: layout.height)
+        .contentShape(Rectangle())
+        .highPriorityGesture(drag, including: session.buffer.mode == .range ? .all : .subviews)
+        .onChange(of: active) { _, now in if !now { finish() } }
+        .onChange(of: layout.width) { _, _ in finish() }
+        .onChange(of: session.buffer.mode) { _, _ in finish() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in finish() }
+        .onDisappear { finish() }
     }
 }

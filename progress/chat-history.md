@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+Owner requested the build 281 repair and push before continuing [8K.2](docs-8k2.md). Keep the recording-based interactions, motion and new table controls in Docs only. Verify origin after publication and leave CircleCI to the owner.
+
 The owner requested [8K.1 Docs](docs-8k1.md) insertion, editing, navigation and motion from the recordings, with regression tests, documentation and a verified push. Leave CircleCI to the owner. Carry forward visual differences for N1.
 
 The owner supplied the [build 279 follow-up](docs-8j2.md#build-279-follow-up) log after 8J.2. Scope stays with the two failed Docs workflows. No next-phase feature work.

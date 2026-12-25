@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[8K.2](docs-8k2.md) reopens DT-04 with DT-14 through DT-16. Verify repeated addresses, focus, keyboard clearance, interrupted drags, imported replacement, stale errors, graph performance and visual timing on iPad. Apple compile and hosted results remain open for both build 281 repair and K2.
+
 [Build 281](docs-8k1.md#build-281--dt-09-and-di-04) · DT-09 reopened for a missing Classic renderer return. Debug compilation failed before simulator execution. Confirm the repair on Apple and retain build 279 verification.
 
 [Docs 8K.1](docs-8k1.md) · DI-04 and DT-11 through DT-13 await Apple execution and physical checks. Verify pinned labels at zoom, edge scroll, multiline text, custom widths, floating keyboard, drag cancellation, long-sheet performance and exact visual timing. Preserve build 279 retests. DT-04 reference selection remains K2.

@@ -142,6 +142,8 @@ Reference clips [V15](docs-8g-recordings.md#v15) [V16](docs-8g-recordings.md#v16
 
 Reference clips [V15](docs-8g-recordings.md#v15) [V19](docs-8g-recordings.md#v19)
 
+[8K.2 implementation, fixtures and open Apple checks](docs-8k2.md). Keep the separate reference grid until the comparison passes.
+
 **After K1.** DT-03–05, DT-10, TB-04–09, TB-12–13, TB-18–21. Compare [TableFormulaEditor](../App/Sources/Tools/TableFormulaEditor.swift), FormulaInput.insert, TableFormulaDraft, TableReferences, TableFormula and TableCalculation. Check the actual path before assigning blame. The existing insertion helper can append if no text is selected. A draft picker must remember what it inserted.
 
 1. Keep a destination ID, source revision, original expression, current draft, UTF-16 insertion span and transient reference selection. Preserve recognizers and cell content while in reference mode. Visually distinguish destination, selection and existing dependencies with labels as well as color. Keep a compact formula bar, suggestions, result/error, Cancel and Apply visible above the keyboard. Match the real table’s scroll and widths. Keep the current separate grid as a fallback until parity is proven.

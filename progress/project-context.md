@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs 8K.2](docs-8k2.md) connects TextDocumentEditorView and DocsTableGrid to DocsFormulaSession, DocsFormulaBuffer and DocsFormulaBar. TableFormulaHost defaults to the prior modal path. The new route is opt-in for modern Docs.
+
 [Docs 8K.1](docs-8k1.md) adds DocsGridLayout, DocsTableGrid, DocsPickMode and DocsGridStep. TextDocumentEditorView hosts the modern grid, shares measured heights with the text stage and retains Classic. DocsTableBar provides cell and table commands. DocsInsert exposes square presets. TableSizeSheet opts into host-owned confirmation for Docs.
 
 [Build 279 follow-up](docs-8j2.md#build-279-follow-up) connects DocsInsertPanel.InputField to inline titles and search. DocsTextBoundaries and WordUndoTextView now share Pageless terminal geometry.

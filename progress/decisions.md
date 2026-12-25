@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Docs 8K.2](docs-8k2.md) keeps one provisional UTF-16 span per pick. Only direct variadic arguments accept nonadjacent lists. Use the existing parser and dependency graph on a copy before offering a close or Apply. Retain the separate reference grid and existing import protection.
+
 [Docs 8K.1](docs-8k1.md) keeps rails and scrolling in presentation coordinates. A tap selects and a second tap edits. Direct insertion keeps A1 focus. Select Range and Select Cells preserve exact membership on mode changes. Modern Tab on the right and Return on the bottom grow their respective axes. Canvas and Classic keep existing navigation.
 
 [Build 279](docs-8j2.md#build-279-follow-up) · Release only the active request’s title field on explicit Cancel or successful save. Validate the original slash selection and respect other responders. Keep reserved Pageless leading outside the insertion caret without editing RTF.

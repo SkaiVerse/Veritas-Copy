@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8K.2 live Docs formulas | DT-04, DT-05, DT-14, DT-15, DT-16
+
+Base and verified repair on origin `188be045490e4ff1d36a62bafe6719b150a4ee18`. [Plan, comparison, test fixture and rollback](docs-8k2.md). Modern Docs uses the live grid, one provisional pick, ordered arguments, keyboard panel and graph-validated Apply. Classic and canvas retain their editor. No data migration.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DT-04, DT-14, DT-15, DT-16 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed links and Swift syntax | Passed | 10 portable tests, staged whitespace, 17 changed links and seven Swift syntax parses passed. 458 catalogue rows and 176 hosted tests inventoried. Syntax parsing does not type-check. |
+| Apple | DT-03–05, DT-09–16, TB-04–09, TB-12–13, TB-18–21 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | Full check stopped at missing Swift after the portable tests passed. Windows also lacks XcodeGen, Xcode and xcrun. Run the full suite on macOS. Owner checks CircleCI. |
+| iPad | DT-04, DT-14, DT-15, DT-16, KA-07, PF-30 | V15 and V19, wide grid, hardware keyboard, drag reversal and performance comparison | Unverified | No attached iPad. Retain fallback and carry open visual checks forward. |
+
+Revert the 8K.2 commit alone if necessary. Next planned unit is 8K.3. Do not mark release-ready without Apple and device evidence.
+
 ### codex/craft-tables build 281 Classic Docs renderer | DT-09, DI-04, DT-11
 
 Base `9f61acd30c18a3d73f88364b5952b8a2c32b7528`. [Diagnosis and rollback](docs-8k1.md#build-281--dt-09-and-di-04). Explicitly return the existing Classic stack and exercise /3x4 from a secondary Classic pane. No table data or canvas changes.

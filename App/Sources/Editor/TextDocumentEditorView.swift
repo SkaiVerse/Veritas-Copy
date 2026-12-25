@@ -297,6 +297,7 @@ public struct TextDocumentEditorView: View {
     @State private var collectionRequest: CollectionPlacementRequest?
     @State private var selectedTableID: UUID?
     @State private var formulaDraft: TableFormulaDraft?
+    @State private var docsFormula: DocsFormulaSession?
     @State private var formulaResults: [UUID: TableCalculation] = [:]
     @State private var cellUndoGroup = 0
     @State private var editingTableCell: VeritasTableCellSelection?
@@ -443,7 +444,7 @@ public struct TextDocumentEditorView: View {
             editingTableCell = nil
             selectedTableID = nil
             selectedTableRange = nil
-            formulaDraft = nil
+            closeFormula()
             collectionRequest = nil
             pageDraft = nil
             showDocsFormatting = false
@@ -557,7 +558,7 @@ public struct TextDocumentEditorView: View {
                 } else if blockSession == nil {
                     if writingFocus { focusBar }
                     else if classicToolbars { LazyTypeErasedNode { topChromeBar }.zIndex(42) }
-                    else { LazyTypeErasedNode { docsHeader }.zIndex(42) }
+                    else { LazyTypeErasedNode { docsHeader }.disabled(docsFormula != nil).zIndex(42) }
                 }
 
                 if blockSession == nil && showSearchBar && !writingFocus {
@@ -582,7 +583,7 @@ public struct TextDocumentEditorView: View {
                                 VStack(alignment: .leading, spacing: 14) {
                                     if openedPage == nil {
                                         titleHeadingSection
-                                            .allowsHitTesting(directLayout == nil)
+                                            .allowsHitTesting(directLayout == nil && docsFormula == nil)
                                             .id("TextDocTopAnchor")
                                     }
 
@@ -742,7 +743,11 @@ public struct TextDocumentEditorView: View {
                 }
                 .animation(selectionMotion, value: directLift)
                 .animation(selectionMotion, value: directLayout?.id)
-                if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
+                if let session = docsFormula, !classicToolbars, !docViewMode.isReadOnly {
+                    LazyTypeErasedNode { formulaPanel(session) }
+                        .id(session.draft.id)
+                        .transition(.scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+                } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
                    let id = selectedTableID, let table = document.tables.first(where: { $0.id == id }) {
                     LazyTypeErasedNode { tableControls(table) }
                 } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
@@ -753,6 +758,7 @@ public struct TextDocumentEditorView: View {
                     LazyTypeErasedNode { docsContextBar }
                 }
             }
+            .animation(selectionMotion, value: docsFormula?.draft.id)
             .padding(.bottom, classicToolbars && selectedTableID == nil && selectedImageID == nil && blockSession == nil && !insertVisible ? 0 : docsKeyboardInset)
             .background { DocsKeyboardGuide(inset: $docsKeyboardInset, floatingFrame: $floatingKeyboard).allowsHitTesting(false) }
             .coordinateSpace(name: docsPaneSpace)
@@ -839,16 +845,49 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    private func closeFormula() {
+        docsFormula = nil
+        formulaDraft = nil
+    }
+
+    private func openFormula() {
+        guard let draft = formulaDraft, !classicToolbars, !docViewMode.isReadOnly,
+              draft.documentID == document.id else { docsFormula = nil; return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        editingTableCell = nil
+        selectedImageID = nil
+        setGridMode(.normal)
+        selectedTableID = draft.table.id
+        selectedTableRange = .init(tableID: draft.table.id, anchorRow: draft.address.row, anchorCol: draft.address.col)
+        docsFormula = DocsFormulaSession(draft, revision: externalDocumentUndoNonce)
+    }
+
+    private func formulaPanel(_ session: DocsFormulaSession) -> some View {
+        DocsFormulaBar(session: session, document: $document, revision: externalDocumentUndoNonce,
+                       cancel: { if docsFormula === session { closeFormula() } }) { updated in
+            let draft = session.draft
+            guard docsFormula === session, formulaDraft?.id == draft.id, !classicToolbars, !docViewMode.isReadOnly,
+                  session.accepts(document, revision: externalDocumentUndoNonce),
+                  updated.id == draft.cell.id, updated.row == draft.address.row, updated.col == draft.address.col,
+                  updated.isFormula == true else { return false }
+            closeFormula()
+            if updated != draft.cell { modifyTable(id: draft.table.id) { $0.updateCell(updated) } }
+            return true
+        }
+    }
+
     private var editorWithTables: some View {
         LazyTypeErasedNode { editorStage }
         .modifier(TableFormulaHost(document: $document, editing: $editingTableCell,
                                    draft: $formulaDraft, calculations: $formulaResults,
-                                   accent: palette.accentBlue, docs: true, onCalculated: {
+                                   accent: palette.accentBlue, docs: true, inlineDocs: !classicToolbars, onCalculated: {
             if !searchQuery.isEmpty { refreshSearchMatches() }
         }) { id, updated in
             editingTableCell = nil
             modifyTable(id: id) { $0.updateCell(updated) }
         })
+        .onChange(of: formulaDraft?.id) { _, _ in openFormula() }
         .modifier(TableCollectionHost(document: $document, store: store, palette: palette,
                                       readOnly: docViewMode.isReadOnly, prepare: {
             textFlushBox.flush?()
@@ -1026,6 +1065,7 @@ public struct TextDocumentEditorView: View {
         .onChange(of: resolvedZoom) { _, _ in closeDirect() }
         .onChange(of: writingFocus) { _, _ in closeDirect() }
         .onChange(of: classicToolbars) { _, _ in
+            closeFormula()
             closeDirect()
             route = DocsPageRoute()
             setGridMode(.normal)
@@ -1106,7 +1146,7 @@ public struct TextDocumentEditorView: View {
             resetInsert()
         }
         .onChange(of: docViewMode) { _, mode in
-            if mode.isReadOnly { dismissTableSelection() }
+            if mode.isReadOnly { closeFormula(); dismissTableSelection() }
             closeDirect()
             editWarning = nil
             styleTarget = nil
@@ -1458,7 +1498,7 @@ public struct TextDocumentEditorView: View {
             )
             .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
 
-            .allowsHitTesting(directLayout == nil && insertRequest?.inlineTitle != true)
+            .allowsHitTesting(directLayout == nil && docsFormula == nil && insertRequest?.inlineTitle != true)
 
             if bodyFocused && !classicToolbars && canSelectBlock && !docViewMode.isReadOnly &&
                 selectedTextForLink.isEmpty && documentAreaWidth - effectiveColumnWidth * resolvedZoom >= 96 {
@@ -1479,11 +1519,13 @@ public struct TextDocumentEditorView: View {
                 LazyTypeErasedNode { movableImageObjectView(imgObj) }
             }
             // Reading mode is read-only: photos/tables stay visible but stop taking drags.
-            .allowsHitTesting(!docViewMode.isReadOnly)
+            .allowsHitTesting(!docViewMode.isReadOnly && docsFormula == nil)
 
             // Movable & text-wrapping Interactive Tables
             ForEach(document.tables.filter { showsObject($0.id, anchored: $0.isAnchored) }, id: \.id) { table in
                 LazyTypeErasedNode { movableTableObjectView(table, viewportHeight: viewportHeight) }
+                    .allowsHitTesting(docsFormula == nil || docsFormula?.draft.table.id == table.id)
+                    .accessibilityHidden(docsFormula != nil && docsFormula?.draft.table.id != table.id)
             }
             .allowsHitTesting(directLayout == nil)
             .animation(selectionMotion, value: document.tables.map(\.id))
@@ -4184,6 +4226,9 @@ public struct TextDocumentEditorView: View {
         let target = activeSearchCell.flatMap { hit -> VeritasTableCellCoord? in
             hit.tableID == table.id ? .init(row: hit.row, col: hit.col) : nil
         }
+        let formula = docsFormula.flatMap { session in
+            session.draft.table.id == table.id && session.accepts(document, revision: externalDocumentUndoNonce) ? session : nil
+        }
         return DocsTableGrid(table: table, layout: grid, selected: selected,
                              selection: selected ? selectedTableRange : nil, mode: selected ? gridMode : .normal,
                              editing: selected ? editingTableCell : nil, search: target, zoom: resolvedZoom,
@@ -4213,7 +4258,9 @@ public struct TextDocumentEditorView: View {
                   imagePreview == nil, tablePreview == nil, !isTextDocRangeDragActive,
                   document.tables.first(where: { $0.id == original.id }) == original else { return }
             modifyTable(id: original.id) { $0.applyGrid(from: updated) }
-        }, dragging: { gridDragActive = $0 })
+        }, dragging: { gridDragActive = $0 }, formula: formula)
+        .allowsHitTesting(docsFormula == nil || formula != nil)
+        .accessibilityHidden(docsFormula != nil && formula == nil)
         .background(isPaperDark ? Color(white: 0.125) : Color.white, in: RoundedRectangle(cornerRadius: 6))
         .position(x: CGFloat(rect.x) + grid.totalWidth / 2, y: top + grid.totalHeight / 2)
         .transition(.scale(scale: 0.975).combined(with: .opacity))
