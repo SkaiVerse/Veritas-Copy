@@ -20,11 +20,8 @@ final class DocsTasksAndDailyTests: XCTestCase {
         let rem = now.addingTimeInterval(7_200)
 
         let page = TextBlock(kind: .page, depth: 0)
-        let openTask = TextBlock(
-            kind: .paragraph,
-            depth: 1,
-            task: TextBlockTask(priority: .high, scheduled: sched, due: pastDue, reminder: rem)
-        )
+        var openTask = TextBlock(kind: .paragraph, depth: 1)
+        openTask.task = TextBlockTask(priority: .high, scheduled: sched, due: pastDue, reminder: rem)
         let doneTask = TextBlock(kind: .paragraph, depth: 1)
         let emptyNativeTask = TextBlock(kind: .paragraph, depth: 1)
 
@@ -52,8 +49,8 @@ final class DocsTasksAndDailyTests: XCTestCase {
 
     func testToggleTaskCompletionMirrorsStateAndPreservesBlockID() throws {
         let sched = Date(timeIntervalSince1970: 1_800_050_000)
-        let taskBlock = TextBlock(kind: .paragraph, depth: 0,
-                                  task: TextBlockTask(priority: .high, scheduled: sched))
+        var taskBlock = TextBlock(kind: .paragraph, depth: 0)
+        taskBlock.task = TextBlockTask(priority: .high, scheduled: sched)
         let tailBlock = TextBlock(kind: .paragraph, depth: 0)
         let plain = "○ Draft notes\nBody paragraph"
         var doc = VeritasDocument(title: "Daily", layoutMode: .textDocument, richBodyPlainText: plain)
@@ -130,7 +127,8 @@ final class DocsTasksAndDailyTests: XCTestCase {
         XCTAssertEqual(DocsTaskMutation.formatRelativeDayHeader(today, now: now, calendar: cal).pillDate, "25 Dec 2026")
 
         let b1 = TextBlock(kind: .paragraph, depth: 0)
-        let b2 = TextBlock(kind: .paragraph, depth: 0, task: TextBlockTask(priority: .high))
+        var b2 = TextBlock(kind: .paragraph, depth: 0)
+        b2.task = TextBlockTask(priority: .high)
         var source = VeritasDocument(title: "Source", layoutMode: .textDocument, richBodyPlainText: "Keep\n○ Move me")
         source.textBlocks = [b1, b2]
         let snap = makeSnapshot(text: source.richBodyPlainText, blocks: [b1, b2], noteID: source.id)

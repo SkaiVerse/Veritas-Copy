@@ -49,3 +49,12 @@ Keyframes were extracted locally outside Git from the supplied recordings and in
 ## Rollback
 
 Revert only the Phase 8M.3 commit on `codex/craft-tables`. Because there are zero schema or storage format changes, existing documents, tasks, reminders, and Daily Notes remain 100% readable by prior builds.
+
+## Build 298 repair
+
+CircleCI build 298 (`xcodebuild test` Debug simulator, Xcode 26.6) failed in `SwiftCompile` on `extra argument 'task' in call` because `TextBlock.init` only accepts `(kind:depth:content:)` (`task` is a mutable stored property assigned after initialization).
+
+- Fixed 3 reported sites in [DocsTasksAndDailyTests.swift](../Regression/iOS/DocsTasksAndDailyTests.swift) (lines 23, 55, 133). The other 3 errors (`items[0].priority`, `extracted.taskDetails.priority`, `trimmingCharacters(in: .whitespacesAndNewlines)`) cascaded from those failed declarations.
+- Proactively fixed 2 identical sites in [DocsTasksAndDaily.swift](../App/Sources/Editor/DocsTasksAndDaily.swift) (lines 144, 267).
+- Full repo scan confirmed zero remaining `TextBlock(` calls with invalid `task:`/`id:`/`focusRule:`/`card:`/`isCellPage:` arguments.
+- Rollback: revert only this repair commit to restore the `extra argument 'task'` compile errors.

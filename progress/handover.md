@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables build 298 TextBlock task init | TK-19, WD-11
+
+Local base `0455bded8f168813475f1db3b7444be403990a23`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m3.md#build-298-repair). `TextBlock.init` only accepts `(kind:depth:content:)` (`task` must be assigned after init). Fixed all 3 reported sites in `Regression/iOS/DocsTasksAndDailyTests.swift` (plus 3 cascading errors) and proactively fixed 2 identical sites in `App/Sources/Editor/DocsTasksAndDaily.swift`. Full single-line and multiline repo scan confirmed zero remaining invalid `TextBlock(...)` initializers. No schema or data change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 298 step 107, Xcode 26.6 | TK-19, WD-11 | Debug simulator `xcodebuild test` (`SwiftCompile`) | Failed | Exit 65 before tests. `extra argument 'task' in call` at `DocsTasksAndDailyTests.swift:26,56,133` plus 3 cascading errors at lines `41,140,141`. |
+| Windows Python 3.15 | TK-19, WD-11 | `python3 Regression/check.py`, `verify_8m3.py`, multiline `TextBlock(` scan, `git diff --check` | Passed | 10 portable tests passed. 481 catalogue entries and 214 hosted methods verified. 0 invalid `TextBlock(` initializers remain across `App/`, `Packages/`, `Regression/iOS/`. Static checks do not compile Swift. |
+| Apple package, simulator & device | TK-07–19, WD-04–11 | `python3 Regression/check.py --full`, CircleCI Debug/Release + iPad walkthrough | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI rerun. |
+
+Revert only this repair commit to restore the `extra argument 'task'` error. Keep `8M.4` separate.
+
 ### codex/craft-tables 8M.3 Docs tasks, reminders and daily notes | TK-19, WD-11, TK-07, TK-08, TK-13, TK-18, WD-04, WD-05, WD-09, WD-10, IT-01, IT-02, ST-02
 
 Base `57a8733a44e9789ea5fed84f6472c5fd301b83b8`. [Implementation, V11/V32/V34/V48/V49/V50/V51 video evidence, safety invariants, tests and rollback](docs-8m3.md). Modern Docs (`!classicToolbars`) now adds Craft-style `DocsDailyNoteHeaderBar` (`Today, Fri, 25 Dec` + `< 25 Dec 2026 >` pill), `DocsDailyTasksCard` (live projection, `+` quick add, collapsible `Completed Tasks`), `DocsTaskDetailsSheet` (editable title, checkbox, priority, distinct Schedule/Deadline/Remind Me with Set/Clear and calm dismissible offline/LiveContainer-safe alerts notice), `DocsQuickTaskComposer`, and `DocsMoveToDailyNoteSheet` (destination saved and flushed before source removal). Fixed `DocsInspectorModel` to recognize native Veritas `"○ "` / `"☑ "` task markers (alongside legacy `"☐ "` / `"- [ ] "`) and added inline checkbox toggle, `+` quick add, priority dot, date/reminder badges, and trailing details button to `DocsInspectorSidebar`. Zero schema changes. Classic toolbars retain `TextTaskSheet`; no new global Calendar/Tasks/Library UI; Whiteboard and Pages Notes untouched. Stop before `8M.4`.

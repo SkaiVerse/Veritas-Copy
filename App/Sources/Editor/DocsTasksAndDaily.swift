@@ -141,8 +141,8 @@ enum DocsTaskMutation {
         let lineString = prefix + "○ " + cleaned
         rich.append(NSAttributedString(string: lineString, attributes: baseAttrs))
 
-        let newBlock = TextBlock(kind: .paragraph, depth: 0,
-                                 task: details == TextBlockTask() ? nil : details)
+        var newBlock = TextBlock(kind: .paragraph, depth: 0)
+        newBlock.task = details == TextBlockTask() ? nil : details
         if existingText.isEmpty {
             blocks = [newBlock]
         } else {
@@ -264,8 +264,8 @@ enum DocsTaskMutation {
         rich.append(NSAttributedString(string: text, attributes: attrs))
 
         var nextBlocks = existingBlocks
-        let newBlock = TextBlock(kind: .paragraph, depth: 0,
-                                 task: (isTask && taskDetails != nil && taskDetails != TextBlockTask()) ? taskDetails : nil)
+        var newBlock = TextBlock(kind: .paragraph, depth: 0)
+        newBlock.task = (isTask && taskDetails != nil && taskDetails != TextBlockTask()) ? taskDetails : nil
         if existingPlain.isEmpty {
             nextBlocks = [newBlock]
         } else {

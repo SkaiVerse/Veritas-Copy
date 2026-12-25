@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**TK-19, WD-11 · [Build 298](docs-8m3.md#build-298-repair)** failed in Debug `SwiftCompile` because `TextBlock.init` does not accept `task:` (`DocsTasksAndDailyTests.swift:26,56,133` plus 3 cascading errors, and 2 proactive sites in `DocsTasksAndDaily.swift:144,267`). All 5 fixed; awaiting CircleCI rerun.
+
 **TK-19, WD-11, TK-07–18, WD-04–10** · [8M.3 Tasks, reminders and daily notes inside Docs](docs-8m3.md) await Apple compilation, Debug/Release hosted tests (`DocsTasksAndDailyTests`), and physical iPad verification against V11, V32, V34, V48–V51 (inline mirroring, editable task title, offline/LiveContainer reminder handling, Move-to-Daily write ordering, DST/midnight rollover, and Page Style preservation on dated Docs).
 
 **IX-08, BL-16 · [Build 296](docs-8m2.md#build-296-repair)** failed in Debug `EmitSwiftModule` because `DocsInspectorFindHit.Source` omitted `Hashable`. Added conformance; awaiting CircleCI rerun.
