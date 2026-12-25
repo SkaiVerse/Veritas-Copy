@@ -1383,6 +1383,10 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     public var displayFit: DocsImageFit? = nil
     public var displaySize: DocsImageSize? = nil
     public var markupFilename: String? = nil
+    /// Canonical authored canvas dimensions for `markupFilename` (8O.4 / G11).
+    /// Nil for legacy drawings so we never distort old ink.
+    public var markupCanvasWidth: Double? = nil
+    public var markupCanvasHeight: Double? = nil
     public var caption: String? = nil
 
     public var isAnchored: Bool { placement == .anchored && anchorCharIndex != nil }
@@ -1417,7 +1421,7 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, isLocked, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode, placement, anchorCharIndex, deepLinkSource, tags, groupID
-        case displayFit, displaySize, markupFilename, caption
+        case displayFit, displaySize, markupFilename, markupCanvasWidth, markupCanvasHeight, caption
     }
 
     public init(from decoder: Decoder) throws {
@@ -1438,6 +1442,8 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         displayFit = try c.decodeIfPresent(DocsImageFit.self, forKey: .displayFit)
         displaySize = try c.decodeIfPresent(DocsImageSize.self, forKey: .displaySize)
         markupFilename = try c.decodeIfPresent(String.self, forKey: .markupFilename)
+        markupCanvasWidth = try c.decodeIfPresent(Double.self, forKey: .markupCanvasWidth)
+        markupCanvasHeight = try c.decodeIfPresent(Double.self, forKey: .markupCanvasHeight)
         caption = try c.decodeIfPresent(String.self, forKey: .caption)
     }
 }

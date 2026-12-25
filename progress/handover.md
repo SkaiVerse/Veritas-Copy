@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 8O.4 Undoable text link conversion, canonical markup & inspector sketches | DS-15, DI-12, IX-08, AC-13, BK-01
+
+Base `b50260a87f2588cd45084944fcc2a75fe62d935a`. [Implementation, tests and rollback](docs-8o4.md). Fixed audit items **G7** (`turnLinkCardIntoText` replaces card with an attributed text link via `TextBlockRTF.saving` + `reloadStructuredText` in one undo step without touching `UIPasteboard.general`), **G11** (optional `markupCanvasWidth`/`markupCanvasHeight` on `VeritasImageObject` persisted from `DocsImageMarkupSheet` and applied in both `DocsImageMarkupOverlay` with `isFill` matching and `DocsExportSheet` PDF export; legacy drawings keep fallback untouched), and **G18** (added `.sketch` to `DocsInspectorAttachmentItem.Kind`, indexed `docsSketches`, and added `findWithLimit` + `"Show more"` truncation banner in `DocsInspectorSidebar`). Added 2 unit tests in `Regression/iOS/DocsParityTests.swift`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | DS-15, DI-12, IX-08, AC-13, BK-01 | `python3 Regression/check.py`, static Swift audit, `git diff --check` | Passed | 10 portable tests passed, 487 catalogue entries, `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple & iPad check | DS-15, DI-12, IX-08, AC-13, BK-01–12 | `swift test`, `table_tests.py`, `DocsParityTests` + portrait/panorama 4-corner markup check | Unverified | Windows lacks Swift/Xcode/simulator/iPad. Owner checks CircleCI. |
+
+Next milestone: **8O.5** (Collections and record pages: `G15`, `G16`, `G17`, `G14`).
+
 ### codex/craft-tables 8O.3 Slash routes, unified editors & block selection export | DI-02, DI-04, DI-06, BM-09, TK-20, AC-13, IT-07
 
 Base `94abced539e5383ab35cb68dcb7506ea4452322d`. [Implementation, tests and rollback](docs-8o3.md). Fixed audit items **G8** (separated true `/file` → generic `Attach File` importer, `/imageFile` → `Choose Image File`, `/sketch` → bounded single-page `DocsSketchSheet`, removed `"sketch"` keyword from `/whiteboard`), **G9** (routed modern `DocsInsertPicker` `/code`, `/equation`, `/template` through `DocsCodeEditorSheet`, `DocsEquationEditorSheet`, and `DocsTemplateGallerySheet`; Classic unchanged), and **G10** (added direct `Copy As` submenu and `Export Selection…` to `DocsDirectBar`, passing ordered `selectedBlockLines` including directly selected media/tables/collections into `DocsExportSheet`). Updated `Regression/iOS/DocsInsertTests.swift` catalogue & route checks. Zero schema changes.

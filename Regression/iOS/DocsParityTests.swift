@@ -80,4 +80,33 @@ final class DocsParityTests: XCTestCase {
             "file-\(unanchored.id.uuidString)"
         ])
     }
+
+    func testInspectorIndexesSketchesAndReportsFindTruncation() {
+        let repeated = Array(repeating: "needle", count: 251).joined(separator: " ")
+        var doc = VeritasDocument(title: "Big", layoutMode: .textDocument, richBodyPlainText: repeated)
+        let sketch = DocsSketchObject(title: "Architecture Sketch", drawingFilename: "s.pkdrawing")
+        doc.docsSketches = [sketch]
+
+        let attachments = DocsInspectorProjection.attachments(document: doc, snapshot: nil)
+        XCTAssertTrue(attachments.contains { $0.kind == .sketch && $0.objectID == sketch.id && $0.title == "Architecture Sketch" })
+
+        let limited = DocsInspectorProjection.findWithLimit(query: "needle", document: doc, snapshot: nil, attachments: attachments, limit: 250)
+        XCTAssertEqual(limited.hits.count, 250)
+        XCTAssertTrue(limited.isTruncated)
+
+        let expanded = DocsInspectorProjection.findWithLimit(query: "needle", document: doc, snapshot: nil, attachments: attachments, limit: 500)
+        XCTAssertEqual(expanded.hits.count, 251)
+        XCTAssertFalse(expanded.isTruncated)
+    }
+
+    func testImageMarkupCanonicalCanvasDimensionsRoundTrip() throws {
+        var img = VeritasImageObject(assetFilename: "p.png", rect: RectD(x: 0, y: 0, width: 320, height: 240))
+        img.markupFilename = "m.pkdrawing"
+        img.markupCanvasWidth = 640
+        img.markupCanvasHeight = 480
+        let data = try JSONEncoder().encode(img)
+        let decoded = try JSONDecoder().decode(VeritasImageObject.self, from: data)
+        XCTAssertEqual(decoded.markupCanvasWidth, 640)
+        XCTAssertEqual(decoded.markupCanvasHeight, 480)
+    }
 }

@@ -30,6 +30,7 @@ struct DocsInspectorSidebar: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var foldedIDs = Set<UUID>()
     @State private var showReplace = false
+    @State private var findBodyLimit = DocsInspectorProjection.defaultBodyFindLimit
     @FocusState private var findFocused: Bool
 
     private var surfaceBG: Color {
@@ -48,11 +49,16 @@ struct DocsInspectorSidebar: View {
         DocsInspectorProjection.attachments(document: document, snapshot: snapshot)
     }
 
-    private var findHits: [DocsInspectorFindHit] {
-        guard !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
-        return DocsInspectorProjection.find(query: searchQuery, document: document,
-                                            snapshot: snapshot, attachments: attachmentItems)
+    private var findResult: DocsInspectorProjection.FindResult {
+        guard !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .init(hits: [], isTruncated: false, limit: findBodyLimit)
+        }
+        return DocsInspectorProjection.findWithLimit(query: searchQuery, document: document,
+                                                     snapshot: snapshot, attachments: attachmentItems,
+                                                     limit: findBodyLimit)
     }
+
+    private var findHits: [DocsInspectorFindHit] { findResult.hits }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -560,6 +566,18 @@ struct DocsInspectorSidebar: View {
                             ForEach(grouped[group] ?? []) { hit in
                                 findRow(hit)
                             }
+                        }
+                        if findResult.isTruncated {
+                            HStack(spacing: 8) {
+                                Text("Showing first \(findResult.limit) body matches.")
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.secondaryText)
+                                Spacer()
+                                Button("Show more") { findBodyLimit += 250 }
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.top, 8)
                         }
                     }
                 }

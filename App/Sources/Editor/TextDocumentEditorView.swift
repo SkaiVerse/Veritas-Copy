@@ -1229,8 +1229,8 @@ public struct TextDocumentEditorView: View {
                     return try? Data(contentsOf: mURL)
                 }
                 if let uiImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0) {
-                    DocsImageMarkupSheet(baseImage: uiImage, existingDrawingData: existingData) { newData in
-                        saveImageMarkup(imageID: target.id, data: newData)
+                    DocsImageMarkupSheet(baseImage: uiImage, existingDrawingData: existingData) { newData, canvasSize in
+                        saveImageMarkup(imageID: target.id, data: newData, canvasSize: canvasSize)
                     }
                 } else {
                     ContentUnavailableView("Image Unavailable", systemImage: "photo.badge.exclamationmark")
@@ -4745,7 +4745,14 @@ public struct TextDocumentEditorView: View {
                         }
                         if !classicToolbars, let markupName = imgObj.markupFilename {
                             let mURL = PDFAndExportManager.resolveAssetURL(filename: markupName, assetDirectory: assetDirectory)
-                            DocsImageMarkupOverlay(drawingURL: mURL, size: CGSize(width: w, height: h))
+                            let canvasSize: CGSize? = {
+                                if let cw = imgObj.markupCanvasWidth, let ch = imgObj.markupCanvasHeight, cw > 1, ch > 1 {
+                                    return CGSize(width: cw, height: ch)
+                                }
+                                return nil
+                            }()
+                            DocsImageMarkupOverlay(drawingURL: mURL, size: CGSize(width: w, height: h),
+                                                   canvasSize: canvasSize, isFill: !isDocsFit)
                         }
                     }
                 } else {
@@ -7093,7 +7100,7 @@ public struct TextDocumentEditorView: View {
         onSaveDocument(document)
     }
 
-    private func saveImageMarkup(imageID: UUID, data: Data?) {
+    private func saveImageMarkup(imageID: UUID, data: Data?, canvasSize: CGSize?) {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID,
               let idx = document.images.firstIndex(where: { $0.id == imageID }) else { return }
         do {
@@ -7105,6 +7112,13 @@ public struct TextDocumentEditorView: View {
             }
             pushDocUndo()
             document.images[idx].markupFilename = filename
+            if filename != nil, let canvasSize, canvasSize.width > 1, canvasSize.height > 1 {
+                document.images[idx].markupCanvasWidth = Double(canvasSize.width)
+                document.images[idx].markupCanvasHeight = Double(canvasSize.height)
+            } else {
+                document.images[idx].markupCanvasWidth = nil
+                document.images[idx].markupCanvasHeight = nil
+            }
             document.modifiedAt = Date()
             onSaveDocument(document)
             showToast(filename == nil ? "Markup cleared" : "Markup saved")
@@ -7236,11 +7250,52 @@ public struct TextDocumentEditorView: View {
     }
 
     private func turnLinkCardIntoText(id: UUID) {
+        // 8O.4 / G7: Replace card with an attributed text link in ONE undoable edit without touching clipboard.
         guard !docViewMode.isReadOnly, document.id == textDocSessionID,
-              let card = document.docsLinkCards?.first(where: { $0.id == id }) else { return }
-        UIPasteboard.general.string = card.urlString
-        removeLinkCard(id: id)
-        showToast("URL copied & card removed")
+              let card = document.docsLinkCards?.first(where: { $0.id == id }),
+              let url = card.validURL else { return }
+        textFlushBox.flush?()
+        let snapshot = textFlushBox.snapshot?()
+        let baseRich = snapshot?.rich ?? NSAttributedString(string: document.richBodyPlainText)
+        let mutable = NSMutableAttributedString(attributedString: baseRich)
+        let insertLocation: Int = {
+            if let blockID = card.blockID, let snapshot,
+               let row = snapshot.index.blocks.firstIndex(where: { $0.id == blockID }) {
+                return min(mutable.length, NSMaxRange(snapshot.index.range(row)))
+            }
+            return mutable.length
+        }()
+        let needsLeadingNewline = insertLocation > 0 && (mutable.string as NSString).substring(with: NSRange(location: insertLocation - 1, length: 1)) != "\n"
+        let display = card.displayTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let linkLabel = display.isEmpty ? card.urlString : display
+        let linkText = NSAttributedString(string: linkLabel, attributes: [
+            .link: url,
+            .foregroundColor: UIColor.systemBlue,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .font: UIFont.preferredFont(forTextStyle: .body)
+        ])
+        let insertion = NSMutableAttributedString()
+        if needsLeadingNewline {
+            insertion.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.preferredFont(forTextStyle: .body)]))
+        }
+        insertion.append(linkText)
+        mutable.insert(insertion, at: insertLocation)
+
+        do {
+            var updated = try TextBlockRTF.saving(mutable, into: document)
+            var list = updated.docsLinkCards ?? []
+            list.removeAll { $0.id == id }
+            updated.docsLinkCards = list.isEmpty ? nil : list
+            updated.modifiedAt = Date()
+            textFlushBox.endEditGroup?()
+            pushDocUndo()
+            document = updated
+            reloadStructuredText()
+            onSaveDocument(updated)
+            showToast("Converted to text link")
+        } catch {
+            showToast("Could not convert link card: \(error.localizedDescription)")
+        }
     }
 
     private func saveSketch(existingID: UUID?, title: String, background: DocsSketchBackground, data: Data) {

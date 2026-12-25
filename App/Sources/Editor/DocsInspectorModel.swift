@@ -69,6 +69,7 @@ struct DocsInspectorTaskItem: Identifiable, Hashable, Sendable {
 struct DocsInspectorAttachmentItem: Identifiable, Hashable, Sendable {
     enum Kind: String, CaseIterable, Sendable {
         case image = "Images"
+        case sketch = "Sketches"
         case file = "Files"
         case table = "Tables"
         case collection = "Collections"
@@ -78,6 +79,7 @@ struct DocsInspectorAttachmentItem: Identifiable, Hashable, Sendable {
         var systemImage: String {
             switch self {
             case .image: return "photo"
+            case .sketch: return "scribble"
             case .file: return "doc"
             case .table: return "tablecells"
             case .collection: return "square.grid.2x2"
@@ -353,6 +355,19 @@ enum DocsInspectorProjection {
             ))
         }
 
+        for sketch in document.docsSketches ?? [] {
+            items.append(DocsInspectorAttachmentItem(
+                id: "skt-\(sketch.id.uuidString)",
+                kind: .sketch,
+                title: sketch.title.isEmpty ? "Sketch" : sketch.title,
+                subtitle: "Single-page sketch",
+                assetFilename: sketch.drawingFilename,
+                url: nil,
+                blockID: sketch.blockID,
+                objectID: sketch.id
+            ))
+        }
+
         for card in document.docsLinkCards ?? [] {
             items.append(DocsInspectorAttachmentItem(
                 id: "lcd-\(card.id.uuidString)",
@@ -369,25 +384,50 @@ enum DocsInspectorProjection {
         return items
     }
 
+    struct FindResult: Sendable {
+        let hits: [DocsInspectorFindHit]
+        let isTruncated: Bool
+        let limit: Int
+    }
+
+    static let defaultBodyFindLimit = 250
+
     static func find(
         query: String,
         document: VeritasDocument,
         snapshot: TextBlockSnapshot?,
         attachments: [DocsInspectorAttachmentItem]
     ) -> [DocsInspectorFindHit] {
+        findWithLimit(query: query, document: document, snapshot: snapshot, attachments: attachments,
+                      limit: defaultBodyFindLimit).hits
+    }
+
+    static func findWithLimit(
+        query: String,
+        document: VeritasDocument,
+        snapshot: TextBlockSnapshot?,
+        attachments: [DocsInspectorAttachmentItem],
+        limit: Int
+    ) -> FindResult {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
+        guard !trimmed.isEmpty else { return FindResult(hits: [], isTruncated: false, limit: limit) }
+        let safeLimit = max(1, limit)
         let options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
         var hits: [DocsInspectorFindHit] = []
+        var isTruncated = false
         let docTitle = document.title.isEmpty ? "Document" : document.title
 
         if let snapshot {
             let text = snapshot.rich.string as NSString
             var searchStart = 0
-            while searchStart < text.length && hits.count < 250 {
+            while searchStart < text.length {
                 let remaining = NSRange(location: searchStart, length: text.length - searchStart)
                 let found = text.range(of: trimmed, options: options, range: remaining)
                 guard found.location != NSNotFound else { break }
+                if hits.count >= safeLimit {
+                    isTruncated = true
+                    break
+                }
                 let row = snapshot.index.index(at: found.location)
                 let rowRange = snapshot.index.range(row)
                 let rawLine = text.substring(with: rowRange)
@@ -409,10 +449,14 @@ enum DocsInspectorProjection {
         } else {
             let plain = document.richBodyPlainText as NSString
             var searchStart = 0
-            while searchStart < plain.length && hits.count < 250 {
+            while searchStart < plain.length {
                 let remaining = NSRange(location: searchStart, length: plain.length - searchStart)
                 let found = plain.range(of: trimmed, options: options, range: remaining)
                 guard found.location != NSNotFound else { break }
+                if hits.count >= safeLimit {
+                    isTruncated = true
+                    break
+                }
                 let lineRange = plain.lineRange(for: found)
                 let line = plain.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
                 hits.append(DocsInspectorFindHit(
@@ -438,7 +482,7 @@ enum DocsInspectorProjection {
                 ))
             }
         }
-        return hits
+        return FindResult(hits: hits, isTruncated: isTruncated, limit: safeLimit)
     }
 
     static func stats(

@@ -136,18 +136,35 @@ struct DocsImageStylePopover: View {
 struct DocsImageMarkupOverlay: View {
     let drawingURL: URL
     let size: CGSize
+    var canvasSize: CGSize? = nil
+    var isFill: Bool = false
 
     var body: some View {
         if size.width > 1, size.height > 1,
            let data = try? Data(contentsOf: drawingURL),
            let drawing = try? PKDrawing(data: data),
            !drawing.strokes.isEmpty {
-            let rendered = drawing.image(from: drawing.bounds.union(CGRect(origin: .zero, size: CGSize(width: 1000, height: 1000))), scale: 1.0)
-            Image(uiImage: rendered)
-                .resizable()
-                .scaledToFit()
-                .frame(width: size.width, height: size.height)
-                .allowsHitTesting(false)
+            // 8O.4 / G11: Use canonical authored canvas dimensions when stored; keep legacy fallback untouched.
+            let sourceRect: CGRect = {
+                if let canvasSize, canvasSize.width > 1, canvasSize.height > 1 {
+                    return CGRect(origin: .zero, size: canvasSize)
+                }
+                return drawing.bounds.union(CGRect(origin: .zero, size: CGSize(width: 1000, height: 1000)))
+            }()
+            let rendered = drawing.image(from: sourceRect, scale: 1.0)
+            Group {
+                if isFill {
+                    Image(uiImage: rendered)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(uiImage: rendered)
+                        .resizable()
+                        .scaledToFit()
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .allowsHitTesting(false)
         }
     }
 }
@@ -157,15 +174,16 @@ struct DocsImageMarkupOverlay: View {
 struct DocsImageMarkupSheet: View {
     let baseImage: UIImage
     let existingDrawingData: Data?
-    let onSave: (Data?) -> Void
+    let onSave: (Data?, CGSize?) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var drawing: PKDrawing
     @State private var canvasUndoTrigger = 0
     @State private var canvasRedoTrigger = 0
     @State private var clearTrigger = 0
+    @State private var lastCanvasSize: CGSize = .zero
 
-    init(baseImage: UIImage, existingDrawingData: Data?, onSave: @escaping (Data?) -> Void) {
+    init(baseImage: UIImage, existingDrawingData: Data?, onSave: @escaping (Data?, CGSize?) -> Void) {
         self.baseImage = baseImage
         self.existingDrawingData = existingDrawingData
         self.onSave = onSave
@@ -195,6 +213,8 @@ struct DocsImageMarkupSheet: View {
                     .frame(width: fitted.width, height: fitted.height)
                     .clipped()
                 }
+                .onAppear { lastCanvasSize = fitted }
+                .onChange(of: fitted) { _, next in lastCanvasSize = next }
             }
             .navigationTitle("Markup Photo")
             .navigationBarTitleDisplayMode(.inline)
@@ -223,7 +243,12 @@ struct DocsImageMarkupSheet: View {
                         .accessibilityLabel("Clear markup")
                     }
                     Button {
-                        onSave(drawing.strokes.isEmpty ? nil : drawing.dataRepresentation())
+                        if drawing.strokes.isEmpty {
+                            onSave(nil, nil)
+                        } else {
+                            let validSize = (lastCanvasSize.width > 1 && lastCanvasSize.height > 1) ? lastCanvasSize : nil
+                            onSave(drawing.dataRepresentation(), validSize)
+                        }
                         dismiss()
                     } label: {
                         Image(systemName: "checkmark")

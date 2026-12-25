@@ -200,10 +200,14 @@ enum DocsExportRenderer {
                         if let mData = try? Data(contentsOf: mURL),
                            let drawing = try? PKDrawing(data: mData),
                            !drawing.strokes.isEmpty {
-                            let overlay = drawing.image(
-                                from: drawing.bounds.union(CGRect(origin: .zero, size: CGSize(width: 1000, height: 1000))),
-                                scale: 1.0
-                            )
+                            // 8O.4 / G11: Match canonical authored canvas rect when saved; preserve legacy fallback.
+                            let sourceRect: CGRect = {
+                                if let cw = imgObj.markupCanvasWidth, let ch = imgObj.markupCanvasHeight, cw > 1, ch > 1 {
+                                    return CGRect(origin: .zero, size: CGSize(width: cw, height: ch))
+                                }
+                                return drawing.bounds.union(CGRect(origin: .zero, size: CGSize(width: 1000, height: 1000)))
+                            }()
+                            let overlay = drawing.image(from: sourceRect, scale: 1.0)
                             overlay.draw(in: imgRect)
                         }
                     }
