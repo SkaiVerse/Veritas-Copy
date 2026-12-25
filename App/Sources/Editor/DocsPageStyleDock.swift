@@ -145,7 +145,7 @@ struct DocsPageStyleDock: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .padding(.top, 6)
-                    .frame(maxWidth: .infinity, height: 82)
+                    .frame(maxWidth: .infinity, minHeight: 82, maxHeight: 82)
                     .background(tileFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .accessibilityLabel("Backdrop")
@@ -208,7 +208,7 @@ struct DocsPageStyleDock: View {
                                              height: 16)
                     }
                     .padding(8)
-                    .frame(maxWidth: .infinity, height: 74, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: 74, maxHeight: 74, alignment: .topLeading)
                     .background(tileFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .accessibilityLabel("Separators")
@@ -242,7 +242,7 @@ struct DocsPageStyleDock: View {
                             .foregroundStyle(.secondary)
                             .padding(8)
                     }
-                    .frame(maxWidth: .infinity, height: 74)
+                    .frame(maxWidth: .infinity, minHeight: 74, maxHeight: 74)
                     .background(tileFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }

@@ -52,6 +52,16 @@ Valid dark cases in `PaperThemeColor` are `.dark`, `.charcoal`, and `.chalkboard
 
 Rollback by reverting this repair commit to reproduce the compile failure. No model, schema, or data changes.
 
+## Build 294 repair
+
+Supplied CircleCI step 107 log (`Debug-iphonesimulator`, Xcode `26.6`, base `9084f834eba0172a5e7acdeb6837d43b5d9ababd`) passed `EmitSwiftModule` and failed compiling `DocsPageStyleDock.swift:148` with exit 65:
+
+- `extra argument 'height' in call` (SwiftUI forbids mixing `maxWidth:` with `height:` in one `.frame()` overload).
+
+Scanned all `8M.1` and `8L.3` editor files for mixed fixed/flexible `.frame()` arguments and replaced all 3 occurrences in `DocsPageStyleDock.swift` (`lines 148, 211, 245`) with `minHeight: ..., maxHeight: ...`. Zero mixed `.frame()` calls remain.
+
+Rollback by reverting this repair commit. No model, schema, or data changes.
+
 ## Known gaps and next steps
 
 1. **Apple & device verification open:** Windows lacks `swift`, `xcodegen`, `xcodebuild`, Apple simulator, and physical iPad. Run `python3 Regression/check.py --full`, `swift test --package-path Packages/VeritasKit` (Debug/Release), and physical iPad checks for `DS-03`–`DS-08`, `DS-13`, `DS-14`, `WD-01`–`WD-03`, `AC-10`–`AC-11`.

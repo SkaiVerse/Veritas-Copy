@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables build 294 DocsPageStyleDock frame | DS-13, DS-14
+
+Local base `9084f834eba0172a5e7acdeb6837d43b5d9ababd`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m1.md#build-294-repair). Replaced all 3 invalid mixed `.frame(maxWidth:height:)` calls in `DocsPageStyleDock.swift:148,211,245` with `.frame(maxWidth:minHeight:maxHeight:)`. Scanned all `8L.3` and `8M.1` Docs editor files; zero remaining mixed `.frame()` calls. No model or data change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 294 step 107, Xcode 26.6 | DS-13, DS-14 | Debug simulator `xcodebuild test` (`SwiftCompile`) | Failed | Exit 65 before tests. One error reported at `DocsPageStyleDock.swift:148`: `extra argument 'height' in call`. `EmitSwiftModule` passed with zero `.obsidian` errors. |
+| Windows Python 3.15 | DS-13, DS-14 | `python3 Regression/check.py`, mixed-`.frame()` scan, `git diff --check` | Passed | 10 portable tests passed (`0.236s`). 477 catalogue entries and 205 hosted methods verified. 0 mixed fixed/flexible `.frame()` calls remain across `8L.3` and `8M.1` editor files. 423 Markdown links checked, 0 broken. All 9 Swift files passed static checks. `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple package, simulator & device | DS-13, DS-14, DS-03–08, WD-01–03 | `python3 Regression/check.py --full`, CircleCI Debug/Release + iPad walkthrough | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI rerun. |
+
+Revert only this repair commit to restore the `.frame()` overload error. Keep `8M.2` separate.
+
 ### codex/craft-tables build 293 PaperThemeColor | DS-13, DS-14
 
 Local base `355426a2c523e33712f7c94f387e284739aab73a`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m1.md#build-293-repair). Replaced invalid `PaperThemeColor.obsidian` with `.dark` in all 3 reported `DocsStyleGallery.swift` lines and 2 additional `DocsPageStyleDock.swift` lines. Zero `.obsidian` references remain. No model or data change.

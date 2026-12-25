@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**DS-13, DS-14 · [Build 294](docs-8m1.md#build-294-repair)** passed `EmitSwiftModule` (confirming the build 293 `.dark` fix) and failed in `SwiftCompile` on mixed `.frame(maxWidth:height:)` at `DocsPageStyleDock.swift:148` (plus lines `211` and `245`). All 3 replaced with `minHeight:/maxHeight:`; awaiting CircleCI rerun.
+
 **DS-13, DS-14 · [Build 293](docs-8m1.md#build-293-repair)** failed during Debug `EmitSwiftModule` on `PaperThemeColor.obsidian` in `DocsStyleGallery.swift:27,67,75` (plus 2 additional sites found in `DocsPageStyleDock.swift`). All 5 replaced with `.dark`; awaiting CircleCI rerun and Apple/device verification.
 
 **DS-13, DS-14, DS-03–08, WD-01–03** · [8M.1 Page style, layout and Focus](docs-8m1.md) await Apple compilation, Debug/Release package & hosted tests (`TextPageStyleTests`, `DocsPageStyleFocusTests`), and physical iPad verification against V07, V08, V31, V35, V36 and V51 (backdrop blur perf, live preview cancellation, contrast warnings, Focus exit/audio controls, PDF export with custom paper/ink). Ghidra 12.2 + JDK 27 + REA 6.10.1 are now verified healthy locally at `C:\rea-work\tools\ghidra_12.2_PUBLIC`.
