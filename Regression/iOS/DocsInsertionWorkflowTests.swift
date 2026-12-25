@@ -887,21 +887,37 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             field.insertText("SUM(12,14,18)")
             XCTAssertEqual(field.text, "=SUM(12,14,18)", "First committed input must follow the equals sign")
             _ = try await ready("Live graph did not preview 44") { field.accessibilityHint == "Result 44" ? field : nil }
-            XCTAssertEqual(try run.reopen().tables[0].cell(row: 0, col: 0).text, "")
+            let preview = try run.reopen()
+            let original = try XCTUnwrap(preview.tables.first)
+            XCTAssertEqual(original.cell(row: 0, col: 0).text, "")
+            XCTAssertEqual(run.note.tables, [original], "Preview must leave the live grid untouched")
+
+            // Table edits use onSaveDocument. Only a body RTF commit emits "saved".
+            // A queued callback alone cannot prove the new grid reached disk.
+            @MainActor func persistedTable(since start: Int, line: UInt = #line) async throws -> VeritasTableObject {
+                try await run.waitFor(["queued"], since: start, line: line)
+                let disk = try run.reopen()
+                XCTAssertEqual(disk.tables, run.note.tables, "Persisted grid differs from the editor", line: line)
+                XCTAssertEqual(disk.tables.count, 1, line: line)
+                let table = try XCTUnwrap(disk.tables.first, line: line)
+                XCTAssertEqual(table.id, original.id, line: line)
+                return table
+            }
+
             let save = run.events.count
             XCTAssertEqual(field.delegate?.textFieldShouldReturn?(field), false)
-            try await run.waitFor(["saved"], since: save)
-            let applied = try run.reopen().tables[0]
+            let applied = try await persistedTable(since: save)
+            XCTAssertEqual(applied.cell(row: 0, col: 0).isFormula, true)
             XCTAssertEqual(applied.cell(row: 0, col: 0).text, "=SUM(12,14,18)")
             XCTAssertEqual(TableCalculation(applied).value(at: TableAddress(0, 0)), .number(44))
             let undo = run.events.count
             try key("z", in: body, modifiers: .command)
-            try await run.waitFor(["saved"], since: undo)
-            XCTAssertEqual(try run.reopen().tables[0].cell(row: 0, col: 0).text, "")
+            let undone = try await persistedTable(since: undo)
+            XCTAssertEqual(undone, original, "One undo must restore the entire pre-formula grid")
             let redo = run.events.count
             try key("z", in: body, modifiers: [.command, .shift])
-            try await run.waitFor(["saved"], since: redo)
-            XCTAssertEqual(try run.reopen().tables[0], applied)
+            let redone = try await persistedTable(since: redo)
+            XCTAssertEqual(redone, applied)
         }
     }
 

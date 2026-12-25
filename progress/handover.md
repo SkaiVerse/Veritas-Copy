@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables build 286 Docs formula regression | DT-04, DT-16, DI-04
+
+Local base `fbedccd9d04c9093a554bb76dd1dce534f3ba5ac`. The supplied log has no explicit commit SHA. [Evidence and rollback](docs-8k2.md#build-286). Test and documentation only. Preserve the 284 input fix, DT-20 through DT-23 and the other pane sentinel.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 286, step 107, Xcode 26.6 | DT-04, DT-16, DI-04 | Debug simulator hosted tests | Failed | 185 of 186 tests passed including all four DocsCellPageTests. One workflow failed at line 893 with two diagnostics. After preview 44, Return queued a document write. The test waited for a body-only RTF event. |
+| Windows Python 3.11.9 | DT-04, DT-16 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed links, Swift syntax and test inventory | Passed | 10 portable tests passed. Inventory found 465 cases and 186 hosted tests. Five changed links resolved. Swift syntax and staged whitespace passed. |
+| Apple and device | DT-04, DT-16, DI-04 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` and secondary pane Return, Undo, Redo, reopen | Unverified | Full command stopped at missing Swift. No XcodeGen, Xcode, simulator or iPad on this host. Owner checks CircleCI. Require persisted grid equality and unchanged sibling. |
+
+Revert this test follow-up alone to restore the incorrect waits. Leave 8L.1 untouched.
+
 ### codex/craft-tables 8K.4 Docs table pages | DT-20, DT-21, DT-22, DT-23, DT-04, DT-16
 
 Base and verified build 284 repair `f2017c98d043f1428e770d39da6fb1cfedecfc54`. [Ownership, V15/V17 evidence, decisions, tests and rollback](docs-8k4.md). Preserve BL-05–10, TB-03, TB-08–13 and DT-01, DT-04–07, DT-10, DT-16, DT-19. Stop before 8L.1.

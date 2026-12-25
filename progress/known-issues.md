@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**Build 286** · [DT-04 and DT-16](docs-8k2.md#build-286) now reach formula preview 44 and queue Return. The mounted test waited on an RTF checkpoint. Rerun with the document save and disk checks before closing. All four DocsCellPageTests passed in Debug. Release and iPad checks remain open.
+
 **Docs 8K.4** · DT-20–23 await package, hosted and [iPad checks](docs-8k4.md). Check transition reversal, first responder, large grids, scroll restoration, stale prompts and PDF clipping. Build 284 DT-04 and DT-16 remain open until rerun. Cross-note clipboard transfer carries literal titles.
 
 [Build 284](docs-8k2.md#build-284) reopened DT-04 and DT-16. One of 182 hosted tests failed. UITextField lookup and preview previously shared a failure line. Retest the revised workflow on Apple. All six DocsTableInspectorTests passed in the supplied run.

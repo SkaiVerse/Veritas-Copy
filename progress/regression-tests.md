@@ -698,6 +698,8 @@ The 8H.1 Debug run failed in testInsertShortcutUsesCapturedCaretWithoutSlash bef
 
 Build 284 reopened DT-04 and DT-16 after the mounted secondary-pane workflow timed out on a text field. Require the equals trigger to leave A1 blank, a focused formula source with its caret after the equals sign, a real result of 44, then Return, undo, redo and reopen. [Repair evidence](docs-8k2.md#build-284).
 
+[Build 286](docs-8k2.md#build-286) reached 44 and queued Return. For DT-04 and DT-16 require a fresh document save request after each Return, Undo and Redo, then flush and reopen the exact grid. The body-only saved checkpoint cannot observe table commits. Keep the preview write-free and the other pane unchanged.
+
 Reopened DT-04 after a repeated address in a device recording. The old helper could append a second reference after the first collapsed the selection. Track the provisional span in modern Docs. [8K.2 evidence and remaining checks](docs-8k2.md).
 
 Build 281 reopened DT-09. The Classic helper lost view-builder inference after extraction. Require an Apple compile and mounted Classic and modern insertion/reopen tests. [Cause and correction](docs-8k1.md#build-281--dt-09-and-di-04).

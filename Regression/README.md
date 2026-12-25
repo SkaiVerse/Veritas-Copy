@@ -4,6 +4,8 @@ For DT-20 through DT-23 use [8K.4 cell pages](../progress/docs-8k4.md). Include 
 
 For DT-17 through DT-19 run [8K.3 table popovers and formatting](../progress/docs-8k3.md) alongside the full suite. Include DocsTableInspectorTests, DocsTableTests, DocsFormulaTests, DocsAcceptanceTests, TableLayoutTests and TableOperationsTests. Device checks include VoiceOver, dark paper, both panes, typing history and exported PDFs.
 
+For the [build 286 workflow](../progress/docs-8k2.md#build-286) verify a document save request and reopened table after Return, Undo and Redo. Keep body RTF save assertions separate.
+
 For DT-04, DT-05 and DT-14 through DT-16 use the [8K.2 formula fixture and device checks](../progress/docs-8k2.md). Include DocsFormulaTests, DocsInsertionWorkflowTests, DocsTableTests, DocsAcceptanceTests, the full package and simulator suites, and the PF-30 comparison. Inventory alone cannot verify typing, gesture cancellation, accessibility or performance.
 
 For DI-04 and DT-01 through DT-03 and DT-07 through DT-13 follow the [8K.1 Docs grid review](../progress/docs-8k1.md). Run DocsInsertTests, DocsInsertionWorkflowTests, DocsTableTests, DocsAcceptanceTests, TextKeyboardHistoryTests, TableLayoutTests and TableOperationsTests alongside the full suite. Check horizontal scroll, fixed labels, keyboard clearance and cancellation on hardware.

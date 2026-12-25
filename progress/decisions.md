@@ -1,5 +1,7 @@
 # Veritas decisions
 
+**[Build 286](docs-8k2.md#build-286)** · Distinguish document changes that invoke onSaveDocument from text commits that emit saved. A queued callback identifies the document action. Prove persistence separately by flushing and reopening the note through a fresh store.
+
 **Docs 8K.4** · [Page cells](docs-8k4.md) count as text even when numeric. Confirm occupied Paste and Link, preserve displaced pages in Outline and support undo. Copy independently, move on first cut paste and expose Link separately. Flatten exports to title and excerpt.
 
 [Docs 8K.3](docs-8k3.md) keeps the menu on a visible selected member. Use side-by-side panels when space allows and a Back path on compact panes. Preserve a captured style draft, raw values, sparse coordinates, independent authored headers, and existing formula, undo and conversion paths.
