@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**DS-15, DI-12 · [Build 301](docs-8m4.md#build-301-repair)** passed all `262/262` `VeritasKit` package tests (`0.820s`) and failed only in `Regression/table_tests.py` because `DocsMediaAndLinks.swift` was missing from the symlink list. Added `DocsMediaAndLinks.swift` and `DocsMediaAndLinksTests.swift`; awaiting CircleCI rerun.
+
 **DS-15, DI-12, DI-03, DI-07, DS-06** · [8M.4 Media, files, rich links and markup](docs-8m4.md) await Apple compilation, Debug/Release package & hosted tests (`DocsMediaAndLinksTests`, `DocsMediaAndLinksHostedTests`), and physical iPad verification against V12, V13, V37, V38, V44, V45, V47 (markup alignment on resize/rotation, QuickLook return, provider denial/size error, offline/stale link fetch, `.pkdrawing` backup/restore).
 
 **TK-19, WD-11 · [Build 299](docs-8m3.md#build-299-repair)** failed in Debug `SwiftCompile` on one error: `TextBlockIndex.offsets` is `internal` to `DocumentModel` (`DocsTasksAndDaily.swift:241:63`). Replaced with public `TextBlockIndex(existingPlain, saved: destination.textBlocks).blocks`; awaiting CircleCI rerun.

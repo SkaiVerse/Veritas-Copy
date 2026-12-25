@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### codex/craft-tables build 301 table_tests.py symlink | DS-15, DI-12
+
+Local base `e01008df422c65de88610d5339b4c8491eb524bf`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m4.md#build-301-repair). Build 301 step 105 passed all `262/262` `VeritasKit` package tests (`0.820s`), including all 5 new `DocsMediaAndLinksTests`. Only `Regression/table_tests.py` failed because its explicit symlink list omitted `DocsMediaAndLinks.swift`. Added `DocsMediaAndLinks.swift` and `DocsMediaAndLinksTests.swift` to `Regression/table_tests.py`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 301 step 105 | DS-15, DI-12 | `swift test --package-path Packages/VeritasKit` | Passed | `262/262` tests passed, `0` failures (`0.820s`). |
+| Supplied 301 step 105 | DS-15, DI-12 | `python3 Regression/table_tests.py` | Failed | Exit 1. `cannot find type 'DocsImageFit'/'DocsImageSize'/'DocsFileAttachment'/'DocsRichLinkCard' in scope` because `DocsMediaAndLinks.swift` was not symlinked. |
+| Windows Python 3.15 | DS-15, DI-12 | `python3 Regression/check.py`, `git diff --check` | Passed | 10 portable tests passed. 483 catalogue entries verified. `git diff --check HEAD` clean. |
+| Apple focused runner, simulator & device | DS-15, DI-12, PF-30 | `table_tests.py` (Debug/Release), hosted simulator Debug/Release + iPad walkthrough | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI rerun. |
+
+Revert only this repair commit to restore the missing symlink in `table_tests.py`. Keep `8M.5` separate.
+
 ### codex/craft-tables 8M.4 Docs media, files, rich links and markup | DS-15, DI-12, DI-03, DI-07, DS-06, BL-05, DT-07, IT-03, IT-04
 
 Base `0cb5c9054f3ce0ceab82a8a7d115c326b0c08b53`. [Implementation, V12/V13/V37/V38/V44/V45/V47 video evidence, tests, limitations and rollback](docs-8m4.md). Modern Docs (`!classicToolbars`) now adds optional default-`nil` `VeritasImageObject` metadata (`displayFit`, `displaySize`, `markupFilename`, `caption`), optional `VeritasDocument.docsFiles` / `docsLinkCards`, Craft V38 `DocsImageStylePopover` (`Fit`/`Fill`, `Auto`/`Large`, `Markup`, `Caption`), Craft V37 non-destructive `DocsImageMarkupSheet` (`PKCanvasView` + `PKToolPicker` saved separately as SHA-256 `.pkdrawing`), Craft V12/V44 `DocsFileAttachmentCard` + `DocsQuickLookSheet` (distinct from content import, 250 MB local safety cap), Craft V45 `DocsRichLinkCardView` (`Small`/`Regular`/`Card`, offline-first, `Convert to Card`, explicit-only `DocsMetadataFetcher` with stale-response discard), and Inspector `.file`/`.link` indexing. Classic, Whiteboard, Infinite Canvas, Pages Notes, PDF reader, Library and standalone Collections remain untouched. Stop before `8M.5`.

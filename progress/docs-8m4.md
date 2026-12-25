@@ -43,3 +43,10 @@ Keyframes were extracted locally outside Git and inspected directly:
 ## Rollback
 
 Revert only the Phase 8M.4 commit on `codex/craft-tables`. All new model fields are optional (`decodeIfPresent`), so older notes decode cleanly and unreferenced assets remain preserved until manual cleanup.
+
+## Build 301 repair
+
+CircleCI build 301 step 105 passed all **262/262 `VeritasKit` package tests** (0 failures in `0.820s`, including all 5 new `DocsMediaAndLinksTests` and all `TextPageStyleTests`). The focused runner `Regression/table_tests.py` failed because its explicit `Sources/DocumentModel` symlink list omitted `DocsMediaAndLinks.swift`.
+
+- Added `DocsMediaAndLinks.swift` to `Sources/DocumentModel` and `DocsMediaAndLinksTests.swift` to `Tests/VeritasKitTests` in [table_tests.py](../Regression/table_tests.py).
+- Rollback: revert only this repair commit to restore the missing symlink error in `table_tests.py`.
