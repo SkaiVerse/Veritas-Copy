@@ -167,6 +167,10 @@ struct DocsRecordProperty: View {
         }
     }
 
+    var relationField: CollectionRelationField {
+        CollectionRelationField(field: field, store: context.store.collections, record: $draft.record, labels: labels)
+    }
+
     private var popover: some View {
         VStack(alignment: .leading, spacing: 10) {
             switch field.kind {
@@ -175,7 +179,7 @@ struct DocsRecordProperty: View {
             case .relation:
                 ScrollView {
                     VStack(alignment: .leading) {
-                        CollectionRelationField(field: field, store: context.store, record: $draft.record, labels: labels)
+                        relationField
                     }
                 }.frame(height: 255)
             case .url where field.docsFormat == .block: blocks

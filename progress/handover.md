@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables build 289 Docs relation picker | CL-100, CL-51, CL-52, CL-53, CL-54
+
+Local base `36de4d7700efc35b0d7f5b476a77fd3442f844b5`. The supplied step log does not identify its SHA. [Diagnosis, regression and rollback](docs-8l2.md#build-289). Only the Docs outgoing relation control changes. Keep block and asset lookups on the library and the shared model unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 289 step 107, Xcode 26.6 | CL-100 | Debug simulator xcodebuild test | Failed | Exit 65 before tests. One distinct error at DocsRecordProperty.swift:178. The relation picker expected CollectionStore and received VeritasLibraryStore. |
+| Windows Python 3.11.9 | CL-100, CL-51 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, local links, Swift syntax and hosted inventory | Passed | 10 portable tests passed. Inventory counted 471 cases and 195 hosted tests. Six local links, two Swift syntax scans and staged whitespace passed. |
+| Apple and device | CL-100, CL-51 through CL-54 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full`, hosted DocsRecordPageTests and relation picker in both panes | Unverified | Full run stopped at missing Swift. No XcodeGen, Xcode, simulator or iPad here. Owner checks CircleCI. Verify self-link, cancel, commit and reopen. |
+
+Revert only this repair to reproduce the type mismatch. No data changes. Keep 8L.3 separate.
+
 ### codex/craft-tables 8L.2 Docs record pages and fields | CL-99, CL-100, CL-101, CL-94, DT-08
 
 Base `aad004091ade47ef972c6d1cb12f02174616f5f6`. [Record pages, video evidence, schema 5 compatibility, rollback and device checks](docs-8l2.md). Opt-in Docs presentation, typed edits, bounded covers and one checked Collection save. Keep note history separate.

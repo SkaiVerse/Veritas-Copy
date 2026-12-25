@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import UIKit
 import ImageIO
 import DocumentModel
@@ -9,6 +10,30 @@ final class DocsRecordPageTests: XCTestCase {
     override func tearDown() {
         try? FileManager.default.removeItem(at: root)
         super.tearDown()
+    }
+
+    // CL-100, build 289. Exercise the actual control used in the property popover.
+    @MainActor
+    func testRelationPickerUsesActiveCollectionStoreAndOnlyEditsDraft() async throws {
+        let library = VeritasLibraryStore(rootDirectory: root)
+        let field = CollectionField(name: "Related", kind: .relation)
+        let row = CollectionRecord(pageText: "Origin")
+        let item = try await library.collections.create(
+            VeritasCollection(name: "Projects", fields: [field], records: [row]))
+        let page = try XCTUnwrap(CollectionRecordPage(item: item, searchID: row.id))
+        var draft = DocsRecordDraft(page)
+        let property = DocsRecordProperty(field: field, draft: Binding(get: { draft }, set: { draft = $0 }),
+                                          context: DocsRecordContext(store: library, summaries: []),
+                                          labels: [:], follow: { _ in XCTFail("Unexpected block navigation") })
+        let picker = property.relationField
+        let target = CollectionRelation(collectionID: item.id, recordID: row.id)
+        let labels = try await picker.store.labels(for: [target])
+        XCTAssertEqual(labels[target], .available(collection: "Projects", title: "Origin"))
+        picker.record.values[field.id] = .relation([target])
+        XCTAssertEqual(draft.record.values[field.id], .relation([target]))
+        XCTAssertTrue(draft.dirty)
+        let disk = try await library.collections.load(id: item.id)
+        XCTAssertEqual(disk, item)
     }
 
     func testAllLayoutsUseTheSameRecordAndAtomicDraft() async throws {

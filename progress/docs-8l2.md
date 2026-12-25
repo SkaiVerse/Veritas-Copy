@@ -36,3 +36,9 @@ Derive schema 5 only while new metadata is present. Older writers must reject th
 3. CL-100. Try similar labels, zero, false, an invalid number, a leading-zero phone, an unresolved link, multiple choices, a self-link and a cycle. Cancel an added field. Delete a board grouping field, undo and verify all affected views. Race another writer and retain the stale draft.
 4. CL-101. Pick different covers on adjacent cards. Cancel a replacement, remove one, undo, duplicate and check independent edits against V26 and V42. Edit plain text in Library. Run cleanup and restore full folder, ZIP and legacy backups. Check search, trash, recovery, note-only privacy and unchanged Whiteboard and Pages Notes behavior. Older apps cannot open Collections using schema 5. Export a native backup before downgrading.
 5. Keep [8L.3](docs-8g-work.md#l3) separate. No rich record bodies, automatic reciprocal links, online image provider or move-out conversion in this step. See the [handover](handover.md) for observed results.
+
+## Build 289
+
+CL-100 and CL-51 through CL-54. The Debug simulator build stopped during Swift compilation at DocsRecordProperty.swift line 178. The outgoing relation picker received the entire library where it needed CollectionStore. The incoming inspector and label resolver already used the correct store. The earlier syntax scan cannot check Swift argument types.
+
+[The property](../App/Sources/Editor/DocsRecordProperty.swift) now passes the active library’s Collections handle and the existing draft binding. Block lookup and image import still use the library. [DocsRecordPageTests](../Regression/iOS/DocsRecordPageTests.swift) constructs that picker, resolves a self-link in a temporary library and checks that changing the binding leaves the stored revision untouched. Rerun Debug and Release and verify link, cancel, save and reopen in each pane. Reverting this repair alone restores the compile failure without changing saved data.

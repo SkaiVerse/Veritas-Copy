@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables · [Build 289](docs-8l2.md#build-289)** follows 36de4d7. Docs relation picker and hosted regression only. Owner checks CircleCI. Keep 8L.3 separate.
+
 **codex/craft-tables 8L.2** · [Record pages and fields](docs-8l2.md) follow aad0040. Only modern Docs opts into the UI. Preserve optional Collection metadata, atomic page edits, the other editors and 8L.1 recovery. Owner checks CircleCI. Keep 8L.3 separate.
 
 **codex/craft-tables 8L.1** · [Docs Collection changes](docs-8l1.md) follow the build 286 test repair. Owner checks CircleCI. Keep Apple execution and physical review open. Preserve the opt-in preview path and local recovery files when continuing.
