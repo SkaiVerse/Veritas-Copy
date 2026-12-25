@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables · [Build 290](docs-8i1.md#build-290)** Test-only Insert focus repair over 20bf663, published separately before Docs 8L.3. Owner checks CircleCI.
+
 **codex/craft-tables · [Build 289](docs-8l2.md#build-289)** follows 36de4d7. Docs relation picker and hosted regression only. Owner checks CircleCI. Keep 8L.3 separate.
 
 **codex/craft-tables 8L.2** · [Record pages and fields](docs-8l2.md) follow aad0040. Only modern Docs opts into the UI. Preserve optional Collection metadata, atomic page edits, the other editors and 8L.1 recovery. Owner checks CircleCI. Keep 8L.3 separate.

@@ -647,7 +647,7 @@ Build 279 passed BM-09 in Debug. Reopen BM-10 and DI-03, DI-06, DI-09, BL-13. Th
 | ID | Exercise | Expected result |
 |---|---|---|
 | DI-01 | Compare +, All, slash and Classic. Filter labels and aliases including code, mono, task, todo, page, toggle and page break. | Same ordered choices, correct first match and no lost legacy commands. |
-| DI-02 | Use arrows, Return, Escape, unknown commands, empty results and Clear. Repeat with marked input, emoji, pasted links, Focus and hardware shortcuts. | Wrap and reveal the highlight. Native composition wins. Dismissal leaves text intact. |
+| DI-02 | Use arrows, Return, Escape, unknown commands, empty results and Clear. Repeat with marked input, emoji, pasted links, Focus and hardware shortcuts. | Wrap and reveal the highlight. Native composition wins. Dismissal leaves text intact. [Build 290](docs-8i1.md#build-290) requires actual search focus before arrows, Return or Escape. |
 | DI-03 | Cancel and retry link, image, Files, scan, task, template, equation, code and whiteboard. Change note, selection or revision before completion. | Only a current successful choice consumes the exact prefix. Keep caret, selection, UTF-16 anchors and undo on cancellation. |
 | DI-04 | Try /table, /3x4, 1×9, invalid sizes, grid, steppers, Cancel and XLSX. | Preview rows first and insert once at the captured caret. Preserve imported cells and formula safeguards. No canvas changes. |
 | DI-05 | Pick Collection, Gallery and Kanban. Try missing or incompatible views and retry. Open Manage from +. | Create from zero or place compatible active views. Preserve management and retry. Include CL-96 through CL-98. |

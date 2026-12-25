@@ -36,3 +36,9 @@ In the [organizer](../App/Sources/Editor/DocsBlockOrganizer.swift), select one b
 Inspect the owner's Apple result before calling this verified. I2 covers direct gap gestures, native cross-block selection and full in-place chooser behavior. I3 adds styling depth. J2 handles card appearance and page navigation. [L1](docs-8g-work.md#l1) owns empty-library Collection creation and interrupted-write recovery. Dedicated sketches and broader file support remain in M6 and M4. Avoid switching on unsupported actions without real handlers.
 
 Rollback this slice as one reviewed revert including the editor, picker, guide, organizer and two Docs model helpers. Retain prior regression evidence and preserve any content already inserted. There is no migration.
+
+## Build 290
+
+DI-02, DI-08, DI-09 and BM-10. The supplied Debug run passed 195 tests. Release failed only testInsertSearchReturnUsesLatestArrowAndCapturedCaret at the immediate field lookup. The body emits the menu checkpoint during updateUIView. The search control requests focus separately in didMoveToWindow. The old observation did not establish that the control had mounted or taken focus.
+
+Both keyboard workflows in [DocsInsertionWorkflowTests](../Regression/iOS/DocsInsertionWorkflowTests.swift) now wait for the labelled field in the same window to own first responder. They yield between checks, fail with focus diagnostics at the deadline and never request focus on behalf of the app. Keep the menu checkpoint, arrow dispatch, Return, captured offset, Escape, reserved blank, save and sibling assertions. Repeat Debug and Release and check hardware keyboard focus in both panes. No app or data change. Reverting restores the premature lookup.

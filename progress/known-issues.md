@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**DI-02, DI-09 · [Build 290](docs-8i1.md#build-290)** Release missed the Insert search responder. The test now checks readiness before sending keys. Confirm on Apple. Both configurations passed DocsRecordPageTests including the CL-100 build 289 repair.
+
 **CL-100 · [Build 289](docs-8l2.md#build-289)** stopped during Debug compilation of the Docs relation picker. The store argument is corrected. Apple compilation and picker verification remain open.
 
 **CL-99 through CL-101** · [8L.2 device checks](docs-8l2.md) await Apple execution and video comparison. Older builds reject schema 5. Profile large cover sets, keyboard transitions and split-pane return. Test shared Library edits and all archive paths including cleanup before release. External relations remain directed and covers use Files or Photos.

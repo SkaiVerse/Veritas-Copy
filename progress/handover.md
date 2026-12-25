@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables build 290 Insert search readiness | DI-02, DI-08, DI-09, BM-10, CL-100
+
+Local base `20bf6639019162e94d1dd9687a2dd37bdc2ab291`. No explicit SHA in the supplied step log. [Failure, correction and rollback](docs-8i1.md#build-290). No production change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 290 step 107, Xcode 26.6 | DI-02, DI-09, CL-100 | iPad simulator Debug and Release | Failed | Debug 195/195, Release 194/195. Only the immediate focused search lookup at line 1072 failed. Both passed DocsRecordPageTests. |
+| Windows Python 3.11.9 | DI-02, DI-09, BM-10 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, local links, Swift syntax and hosted inventory | Passed | 10 portable tests passed. Inventory counted 471 cases and 195 hosted tests. Five links, Swift syntax and staged whitespace passed. Full run stopped at missing Swift. |
+| Apple and device | DI-02, DI-08, DI-09, BM-10 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full`, keyboard in both panes | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and device. Owner checks CircleCI. Rerun Arrow, Return and Escape. |
+
+Revert the repair to restore the immediate lookup. Continue 8L.3 separately after verifying the push.
+
 ### codex/craft-tables build 289 Docs relation picker | CL-100, CL-51, CL-52, CL-53, CL-54
 
 Local base `36de4d7700efc35b0d7f5b476a77fd3442f844b5`. The supplied step log does not identify its SHA. [Diagnosis, regression and rollback](docs-8l2.md#build-289). Only the Docs outgoing relation control changes. Keep block and asset lookups on the library and the shared model unchanged.

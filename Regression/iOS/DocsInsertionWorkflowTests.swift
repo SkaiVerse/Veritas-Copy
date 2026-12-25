@@ -173,6 +173,30 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         return view.subviews.flatMap { descendants(type, in: $0) }
     }
 
+    // DI-02, DI-09. The body reports .menu during updateUIView. The search
+    // field requests focus separately in didMoveToWindow, possibly on a later turn.
+    @MainActor
+    private func focusedInsertSearch(in body: WordUndoTextView, line: UInt = #line) async throws -> UITextField {
+        let window = try XCTUnwrap(body.window, line: line)
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(15))
+        repeat {
+            window.layoutIfNeeded()
+            if let field = descendants(UITextField.self, in: window).first(where: {
+                $0.accessibilityLabel == "Search insert commands" && $0.isFirstResponder
+            }) {
+                XCTAssertTrue(field.window === window, line: line)
+                XCTAssertFalse(body.isFirstResponder, line: line)
+                return field
+            }
+            await Task.yield()
+        } while clock.now < deadline
+        let fields = descendants(UITextField.self, in: window).filter { $0.accessibilityLabel == "Search insert commands" }
+        return try XCTUnwrap(fields.first { $0.isFirstResponder },
+                             "Insert search never focused. Mounted fields \(fields.count), body focused \(body.isFirstResponder)",
+                             line: line)
+    }
+
     @MainActor
     private func sheet(in body: WordUndoTextView, run: InsertionRun) async throws -> UIView {
         if run.picker?.request.inlineTitle == true {
@@ -412,10 +436,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let start = run.events.count
             XCTAssertTrue(body.onBodyAction?(.choose) == true)
             try await run.waitFor(["menu"], since: start)
-            let window = try XCTUnwrap(body.window)
-            let field = try XCTUnwrap(descendants(UITextField.self, in: window).first {
-                $0.accessibilityLabel == "Search insert commands" && $0.isFirstResponder
-            })
+            let field = try await focusedInsertSearch(in: body)
             let escape = try XCTUnwrap(field.keyCommands?.first { $0.input == UIKeyCommand.inputEscape })
             let reserved = try XCTUnwrap(run.note.textBlocks)
             XCTAssertEqual(reserved.count, (initial.textBlocks?.count ?? 0) + 1)
@@ -1068,10 +1089,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let start = run.events.count
             try key(TextNoteShortcut.insert.rawValue, in: body, modifiers: [.control, .command])
             try await run.waitFor(["menu"], since: start)
-            let window = try XCTUnwrap(body.window)
-            let field = try XCTUnwrap(descendants(UITextField.self, in: window).first {
-                $0.accessibilityLabel == "Search insert commands" && $0.isFirstResponder
-            })
+            let field = try await focusedInsertSearch(in: body)
             let down = try XCTUnwrap(field.keyCommands?.first { $0.input == UIKeyCommand.inputDownArrow })
             let row = try XCTUnwrap(TextDocSlashOption.allOptions.firstIndex { $0.kind == .table })
             for _ in 0..<row {
