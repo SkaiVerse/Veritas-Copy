@@ -635,6 +635,8 @@ struct DocsDirectBar: View {
     let apply: (TextBlockPlan.Action) -> Void
     let style: () -> Void
     let organize: () -> Void
+    var copyAs: ((DocsCopy) -> Void)? = nil
+    var exportSelection: (() -> Void)? = nil
     @State private var pageStyle = false
     @State private var deleting = false
     @State private var kind: TextBlock.Kind?
@@ -681,6 +683,16 @@ struct DocsDirectBar: View {
             } label: { item("Group", "wand.and.stars", .mint) }.disabled(locked)
             Menu {
                 Button("Duplicate", systemImage: "plus.square.on.square") { apply(.duplicate) }.disabled(locked)
+                if let copyAs {
+                    Menu("Copy As", systemImage: "doc.on.doc") {
+                        ForEach(DocsCopy.allCases, id: \.self) { mode in
+                            Button(mode.rawValue) { copyAs(mode) }
+                        }
+                    }
+                }
+                if let exportSelection {
+                    Button("Export Selection…", systemImage: "square.and.arrow.up", action: exportSelection)
+                }
                 Button("Organize Blocks", systemImage: "list.bullet.indent", action: organize)
             } label: { item("Actions", "square.and.arrow.up") }
             Button { apply(.emptySibling) } label: { item("New Cell Block", "plus.square", .cyan) }

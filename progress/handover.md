@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 8O.3 Slash routes, unified editors & block selection export | DI-02, DI-04, DI-06, BM-09, TK-20, AC-13, IT-07
+
+Base `94abced539e5383ab35cb68dcb7506ea4452322d`. [Implementation, tests and rollback](docs-8o3.md). Fixed audit items **G8** (separated true `/file` → generic `Attach File` importer, `/imageFile` → `Choose Image File`, `/sketch` → bounded single-page `DocsSketchSheet`, removed `"sketch"` keyword from `/whiteboard`), **G9** (routed modern `DocsInsertPicker` `/code`, `/equation`, `/template` through `DocsCodeEditorSheet`, `DocsEquationEditorSheet`, and `DocsTemplateGallerySheet`; Classic unchanged), and **G10** (added direct `Copy As` submenu and `Export Selection…` to `DocsDirectBar`, passing ordered `selectedBlockLines` including directly selected media/tables/collections into `DocsExportSheet`). Updated `Regression/iOS/DocsInsertTests.swift` catalogue & route checks. Zero schema changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | DI-02, DI-04, DI-06, BM-09, TK-20, AC-13, IT-07 | `python3 Regression/check.py`, static Swift audit, `git diff --check` | Passed | 10 portable tests passed, 487 catalogue entries, `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple & iPad check | DI-02–12, BM-09–14, TK-20, AC-13, IT-07 | `swift test`, `table_tests.py`, `DocsInsertTests` + Release keyboard responder checks | Unverified | Windows lacks Swift/Xcode/simulator/iPad. Owner checks CircleCI. |
+
+Next milestone: **8O.4** (Attachments, links, sketches & markup: `G7`, `G11`, `G18`).
+
 ### codex/craft-tables 8O.2 Unified document blocks & margin-bound placement | BM-03, DT-01, DT-07, DI-04, CL-63, DS-15, AC-13
 
 Base `8b0abd48818980d7fb2439f22f7faa8bf6e4c79b`. [Implementation, limitations, tests and rollback](docs-8o2.md). Fixed audit items **G5** (removed `Anchored`/`Floating`, `Wrap Text`/`Break Text`/`In Front of Text`, `Float Table`/`Follow Text`, and free horizontal alignment from modern Docs `!classicToolbars`; locked `DocsImageDraft` (`marginBound: true`) and `tableGesture` horizontal drag to `rect.x = 0`; ignored legacy `rect.x` in `gridLayout`/`modernTableObjectView` so modern images center and tables left-align inside the writing column while keeping horizontal grid scrolling and preserving legacy stored geometry) and **G6** (captured `blockID` on creation of `DocsFileAttachment`, `DocsRichLinkCard`, and `DocsSketchObject`; indexed all three via `blockID` in `DocsBlockSession`; replaced category-grouped loops in `docsMediaSection` with a single `DocsMediaFlowOrder` interleaved list plus undoable `Move Up`/`Move Down` anchor swapping and `Reveal Block`). Zero schema changes. Honest note: `docsMediaSection` remains below the single body `UITextView` to preserve native cross-paragraph selection.

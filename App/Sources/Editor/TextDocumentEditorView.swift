@@ -319,6 +319,7 @@ public struct TextDocumentEditorView: View {
     @State private var quickLookTarget: DocsFileAttachment?
     @State private var reloadingLinkCardIDs = Set<UUID>()
     @State private var showDocsExportSheet = false
+    @State private var exportSelectedBlockLines: [String]? = nil
     @State private var showNewSketchSheet = false
     @State private var editingSketch: DocsSketchObject?
     @State private var fontSearchQuery = ""
@@ -1239,7 +1240,7 @@ public struct TextDocumentEditorView: View {
                 let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
                 DocsQuickLookSheet(url: url, title: file.displayName)
             }
-            .sheet(isPresented: $showDocsExportSheet) {
+            .sheet(isPresented: $showDocsExportSheet, onDismiss: { exportSelectedBlockLines = nil }) {
                 let snap = textFlushBox.snapshot?()
                 let wholeBody = snap?.rich.string ?? document.richBodyPlainText
                 let selectedText: String? = {
@@ -1266,7 +1267,7 @@ public struct TextDocumentEditorView: View {
                     activePageTitle: pagePair.title,
                     activePageBody: pagePair.body,
                     selectedText: selectedText,
-                    selectedBlockLines: nil,
+                    selectedBlockLines: exportSelectedBlockLines,
                     assetDirectory: assetDirectory,
                     onExportVeritas: onExportVeritas
                 )
@@ -2621,7 +2622,64 @@ public struct TextDocumentEditorView: View {
             let offset = layout.rows.first(where: { ids.contains($0.id) }).map { layout.index.starts[$0.owner] }
             closeDirect()
             organizeBlocks(at: offset)
+        }, copyAs: { mode in
+            let rich = selectedDirectAttributedString(layout: layout, pick: pick)
+            do {
+                UIPasteboard.general.items = [try mode.payload(rich)]
+                showToast("Copied as " + mode.rawValue)
+            } catch {
+                showToast(error.localizedDescription)
+            }
+        }, exportSelection: {
+            let lines = selectedDirectBlockLines(layout: layout, pick: pick)
+            guard !lines.isEmpty else {
+                showToast("Select at least one block to export.")
+                return
+            }
+            closeDirect()
+            exportSelectedBlockLines = lines
+            showDocsExportSheet = true
         })
+    }
+
+    private func selectedDirectBlockLines(layout: DocsDirectLayout, pick: DocsDirectLayout.Pick) -> [String] {
+        var lines = [String]()
+        let covered = pick.covered
+        let snapshot = layout.session.snapshot
+        for idx in covered where snapshot.titles.indices.contains(idx) {
+            let text = snapshot.titles[idx].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { lines.append(text) }
+        }
+        for obj in pick.objects {
+            if let img = document.images.first(where: { $0.id == obj.id }) {
+                let cap = img.caption?.trimmingCharacters(in: .whitespacesAndNewlines)
+                lines.append(cap?.isEmpty == false ? "[Image: \(cap!)]" : "[Image]")
+            } else if let tbl = document.tables.first(where: { $0.id == obj.id }) {
+                let header = (0..<tbl.columns).map { tbl.cell(row: 0, col: $0).text }.joined(separator: " | ")
+                lines.append("[Table (\(tbl.rows)×\(tbl.columns)): \(header)]")
+            } else if let ref = document.collectionReferences.first(where: { $0.id == obj.id }) {
+                lines.append("[Collection Reference: \(ref.collectionID.uuidString.prefix(8))]")
+            }
+        }
+        return lines
+    }
+
+    private func selectedDirectAttributedString(layout: DocsDirectLayout, pick: DocsDirectLayout.Pick) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let snapshot = layout.session.snapshot
+        let indices = Array(pick.covered).sorted()
+        for (offset, idx) in indices.enumerated() where snapshot.index.blocks.indices.contains(idx) {
+            if offset > 0 { out.append(NSAttributedString(string: "\n")) }
+            let range = snapshot.index.range(idx)
+            if NSMaxRange(range) <= snapshot.rich.length {
+                out.append(snapshot.rich.attributedSubstring(from: range))
+            }
+        }
+        if out.length == 0 {
+            let fallback = selectedDirectBlockLines(layout: layout, pick: pick).joined(separator: "\n")
+            return NSAttributedString(string: fallback)
+        }
+        return out
     }
 
     private func directRange(_ layout: DocsDirectLayout, pick: DocsDirectLayout.Pick) -> TextBlockSelection? {
@@ -6596,7 +6654,7 @@ public struct TextDocumentEditorView: View {
                                                 pageIndex: 0, textWrapMode: .wrapSquare, placement: .anchored, anchorCharIndex: caret))
                 }
             case .excerpt: try appendExcerpt(to: &updated, caret: caret)
-            case .audio, .calculator: break
+            case .audio, .calculator, .attachFile, .sketch: break
             default: throw TextBlockError.stale
             }
         }
@@ -6626,6 +6684,16 @@ public struct TextDocumentEditorView: View {
         if case .calculator = result, insertion.slash == nil {
             showCalculator = true
             insertRequest = nil
+            return
+        }
+        if case .attachFile = result, insertion.slash == nil {
+            insertRequest = nil
+            showAttachFileImporter = true
+            return
+        }
+        if case .sketch = result, insertion.slash == nil {
+            insertRequest = nil
+            showNewSketchSheet = true
             return
         }
         insertionObserver?.candidate(updated, focus: focus)
@@ -6660,6 +6728,8 @@ public struct TextDocumentEditorView: View {
             throw TextBlockError.cannotSave
         }
         if case .calculator = result { showCalculator = true }
+        if case .attachFile = result { showAttachFileImporter = true }
+        if case .sketch = result { showNewSketchSheet = true }
         if let board = boardToSave { publishBoard?(board) }
         request.titleFocus.releaseField()
         insertRequest = nil

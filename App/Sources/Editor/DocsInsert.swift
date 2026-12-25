@@ -12,7 +12,7 @@ public struct TextDocSlashState: Equatable {
 public struct TextDocSlashOption: Identifiable {
     public enum Kind: Equatable, CaseIterable {
         case text, heading1, heading2, heading3, heading4, todoList, bulletList, numberedList, divider, monospaced, table, image, link, audio, calculator
-        case file, scan, excerpt, page, toggle, task, template, code, equation, pageBreak, whiteboard
+        case file, imageFile, sketch, scan, excerpt, page, toggle, task, template, code, equation, pageBreak, whiteboard
         case collection, gallery, kanban, manage, customTable
         case bold, italic, underline, strike, callout, clear, yellow, mint, unmark
         case blue, red, green, serif, sans, larger, smaller, focus, date, today, card, group
@@ -43,7 +43,9 @@ public struct TextDocSlashOption: Identifiable {
         TextDocSlashOption(id: "audio", kind: .audio, title: "Record Audio", subtitle: "Record synced voice/lecture audio", badge: "mic", section: "Insert & Tools", keywords: "audio mic voice record"),
         TextDocSlashOption(id: "calc", kind: .calculator, title: "Calculator", subtitle: "Open floating +/- calculator", badge: "plus.forwardslash.minus", section: "Insert & Tools", keywords: "calculator math"),
         TextDocSlashOption(id: "customTable", kind: .customTable, title: "Custom Table", subtitle: "Select a grid size or import a worksheet", badge: "tablecells.badge.ellipsis", section: "Insert & Tools", keywords: "custom size spreadsheet"),
-        TextDocSlashOption(id: "file", kind: .file, title: "Choose Image File", subtitle: "Import an image from Files", badge: "folder", section: "Insert & Tools", keywords: "file image png jpeg"),
+        TextDocSlashOption(id: "file", kind: .file, title: "Attach File", subtitle: "Attach a PDF or any file", badge: "paperclip", section: "Insert & Tools", keywords: "file attach attachment pdf document"),
+        TextDocSlashOption(id: "imageFile", kind: .imageFile, title: "Choose Image File", subtitle: "Import an image from Files", badge: "folder", section: "Insert & Tools", keywords: "imagefile picture png jpeg"),
+        TextDocSlashOption(id: "sketch", kind: .sketch, title: "Sketch", subtitle: "Create a bounded single-page sketch", badge: "scribble", section: "Structure & content", keywords: "sketch draw doodle ink"),
         TextDocSlashOption(id: "scan", kind: .scan, title: "Scan Document", subtitle: "Capture pages with the camera", badge: "doc.viewfinder", section: "Insert & Tools", keywords: "scan camera"),
         TextDocSlashOption(id: "excerpt", kind: .excerpt, title: "Paste Linked Excerpt", subtitle: "Keep the link to the source note", badge: "doc.on.clipboard", section: "Insert & Tools", keywords: "excerpt clipboard paste"),
         TextDocSlashOption(id: "page", kind: .page, title: "Page", subtitle: "Insert a named page with a child paragraph", badge: "doc.text", section: "Structure & content", keywords: "page subpage child"),
@@ -53,7 +55,7 @@ public struct TextDocSlashOption: Identifiable {
         TextDocSlashOption(id: "code", kind: .code, title: "Code Snippet", subtitle: "Insert a source card with a language", badge: "chevron.left.forwardslash.chevron.right", section: "Structure & content", keywords: "code snippet source"),
         TextDocSlashOption(id: "equation", kind: .equation, title: "Equation", subtitle: "Write mathematical notation", badge: "function", section: "Structure & content", keywords: "equation formula latex math"),
         TextDocSlashOption(id: "pageBreak", kind: .pageBreak, title: "Page Break", subtitle: "Start a new printed page", badge: "rectangle.split.1x2", section: "Structure & content", keywords: "break pagebreak"),
-        TextDocSlashOption(id: "whiteboard", kind: .whiteboard, title: "Whiteboard", subtitle: "Embed a new or existing drawing", badge: "scribble.variable", section: "Structure & content", keywords: "whiteboard board drawing sketch"),
+        TextDocSlashOption(id: "whiteboard", kind: .whiteboard, title: "Whiteboard", subtitle: "Embed a new or existing drawing", badge: "scribble.variable", section: "Structure & content", keywords: "whiteboard board drawing"),
         TextDocSlashOption(id: "collection", kind: .collection, title: "Collection", subtitle: "Create a Table or link a saved view", badge: "rectangle.stack.badge.plus", section: "Collections", keywords: "collection database"),
         TextDocSlashOption(id: "gallery", kind: .gallery, title: "Gallery", subtitle: "Create or link a Gallery", badge: "square.grid.2x2", section: "Collections", keywords: "gallery cards"),
         TextDocSlashOption(id: "kanban", kind: .kanban, title: "Kanban", subtitle: "Create or link a Kanban board", badge: "rectangle.split.3x1", section: "Collections", keywords: "kanban board columns"),
@@ -179,13 +181,15 @@ public struct TextDocSlashOption: Identifiable {
         case .manage: return .manage
         case .audio: return .insert(.audio)
         case .calculator: return .insert(.calculator)
+        case .file: return .insert(.attachFile)
+        case .sketch: return .insert(.sketch)
         case .excerpt: return .insert(.excerpt)
         case .pageBreak: return .insert(.content(.pageBreak))
         case .table:
             guard let dimensions else { return .picker }
             return .insert(.table(VeritasTableObject(rect: dimensions.canvasRect(center: .zero),
                                                       rows: dimensions.rows, columns: dimensions.columns)))
-        case .image, .customTable, .file, .scan, .page, .toggle, .group, .card, .date, .task, .template,
+        case .image, .imageFile, .customTable, .scan, .page, .toggle, .group, .card, .date, .task, .template,
              .whiteboard, .collection, .gallery, .kanban, .code, .equation: return .picker
         }
     }
@@ -194,7 +198,7 @@ public struct TextDocSlashOption: Identifiable {
         switch kind {
         case .todoList, .bulletList, .numberedList, .task: return "Lists & Tasks"
         case .table, .customTable, .template: return "Tables & Templates"
-        case .image, .file, .scan, .audio, .whiteboard: return "Media"
+        case .image, .imageFile, .file, .sketch, .scan, .audio, .whiteboard: return "Media"
         case .text, .heading1, .heading2, .heading3, .heading4, .monospaced: return "Text"
         case .page, .pageBreak, .toggle, .group, .card, .divider: return "Structure"
         case .code, .equation, .calculator, .link, .excerpt: return "Actions"

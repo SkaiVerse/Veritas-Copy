@@ -19,7 +19,7 @@ final class DocsInsertTests: XCTestCase {
             ("body", .text), ("h1", .heading1), ("H2", .heading2), ("h3", .heading3), ("h4", .heading4),
             ("checklist", .todoList), ("bullet", .bulletList), ("number", .numberedList), ("hr", .divider),
             ("/mono", .monospaced), ("/code", .code), ("equation", .equation), ("photo", .image),
-            ("file", .file), ("scan", .scan), ("excerpt", .excerpt), ("link", .link), ("audio", .audio),
+            ("file", .file), ("imagefile", .imageFile), ("sketch", .sketch), ("scan", .scan), ("excerpt", .excerpt), ("link", .link), ("audio", .audio),
             ("calc", .calculator), ("table", .table), ("custom", .customTable), ("/page", .page),
             ("/toggle", .toggle), ("/task", .task), ("template", .template), ("whiteboard", .whiteboard),
             ("pagebreak", .pageBreak), ("collection", .collection), ("gallery", .gallery), ("kanban", .kanban),
@@ -61,7 +61,7 @@ final class DocsInsertTests: XCTestCase {
     func testRouteForEveryCatalogueLeaf() throws {
         let all = TextDocSlashOption.allOptions
         let sheets: [TextDocSlashOption.Kind] = [.table, .customTable, .task, .template, .code, .equation,
-            .whiteboard, .collection, .gallery, .kanban, .page, .toggle, .image, .file, .scan, .date, .card, .group]
+            .whiteboard, .collection, .gallery, .kanban, .page, .toggle, .image, .imageFile, .scan, .date, .card, .group]
         for action in all {
             let selected = try XCTUnwrap(TextDocSlashOption.filtered(query: "/" + action.id.uppercased()).first)
             XCTAssertEqual(selected.id, action.id)
@@ -73,6 +73,8 @@ final class DocsInsertTests: XCTestCase {
             case .manage: XCTAssertEqual(action.kind, .manage)
             case .insert(.audio): XCTAssertEqual(action.kind, .audio)
             case .insert(.calculator): XCTAssertEqual(action.kind, .calculator)
+            case .insert(.attachFile): XCTAssertEqual(action.kind, .file)
+            case .insert(.sketch): XCTAssertEqual(action.kind, .sketch)
             case .insert(.excerpt): XCTAssertEqual(action.kind, .excerpt)
             case .insert(.content(.pageBreak)): XCTAssertEqual(action.kind, .pageBreak)
             case .insert: XCTFail(action.id)

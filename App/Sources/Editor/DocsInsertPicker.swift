@@ -42,7 +42,7 @@ enum DocsInsertResult {
     case content(TextBlockContent)
     case board(UUID?, String?)
     case date(Date)
-    case designation, excerpt, audio, calculator
+    case designation, excerpt, audio, calculator, attachFile, sketch
 }
 
 struct DocsInsertPicker: View {
@@ -81,13 +81,20 @@ struct DocsInsertPicker: View {
         case .task:
             TextTaskSheet(draft: TextTaskDraft(request.target)) { try commit(.task($0, $1)) }
         case .template:
-            TextTemplateSheet(store: store, summaries: summaries, currentID: request.target.noteID,
-                              designated: designated, toggle: { try commit(.designation) },
-                              insert: { try commit(.source($0)) })
-        case .code, .equation:
-            let content: TextBlockContent = request.option.kind == .code ? .code(.swift, "") : .equation("")
-            AdvancedTextSheet(request: .init(snapshot: request.target, existing: nil, content: content),
-                              readOnly: false) { value in
+            // 8O.3 / G9: Route modern Docs /template through the same categorized gallery as +.
+            DocsTemplateGallerySheet(store: store, summaries: summaries, currentID: request.target.noteID,
+                                     designated: designated, toggle: { try commit(.designation) },
+                                     insert: { try commit(.source($0)) })
+        case .code:
+            // 8O.3 / G9: Route modern Docs /code through DocsCodeEditorSheet (Craft V46).
+            DocsCodeEditorSheet(request: .init(snapshot: request.target, existing: nil, content: .code(.swift, "")),
+                                readOnly: false) { value in
+                if let value { try commit(.content(value)) }
+            }
+        case .equation:
+            // 8O.3 / G9: Route modern Docs /equation through DocsEquationEditorSheet.
+            DocsEquationEditorSheet(request: .init(snapshot: request.target, existing: nil, content: .equation("")),
+                                    readOnly: false) { value in
                 if let value { try commit(.content(value)) }
             }
         case .whiteboard:
@@ -116,7 +123,7 @@ struct DocsInsertPicker: View {
             }
         case .image:
             PhotoLibraryPickerView { submit(.images($0)) }
-        case .file:
+        case .imageFile:
             ImageFileDocumentPicker { url in
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer {
