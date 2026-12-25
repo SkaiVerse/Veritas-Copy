@@ -327,15 +327,8 @@ struct DocsTableBar: View {
         Menu {
             Button(table.isLocked ? "Unlock Table" : "Lock Table") { perform(.lock) }
             if !table.isLocked {
-                Button(table.isAnchored ? "Float Table" : "Follow Text") { perform(.placement) }
-                ForEach([TextFlowWrapMode.wrapSquare, .breakText, .inFront], id: \.self) { mode in
-                    Button {
-                        change { $0.textWrapMode = mode }
-                    } label: {
-                        Label(mode == .wrapSquare ? "Wrap Text" : mode == .breakText ? "Break Text" : "In Front",
-                              systemImage: mode == table.textWrapMode ? "checkmark" : "text.alignleft")
-                    }
-                }
+                // 8O.2 / G5: Modern Docs tables are margin-bound document blocks.
+                // Free-floating and wrap/front placement controls stay strictly in Classic.
                 Button("Duplicate Table") { perform(.duplicate) }
                 if let convertTable {
                     Button("Convert Table to Collection…") { if valid(table, selection) { convertTable(table) } }

@@ -199,13 +199,15 @@ struct DocsImageDraft {
     let original: VeritasImageObject
     let resize: Bool
     let startY: Double
+    let marginBound: Bool
     var rect: RectD
 
-    init(note: UUID, image: VeritasImageObject, resize: Bool, startY: Double) {
+    init(note: UUID, image: VeritasImageObject, resize: Bool, startY: Double, marginBound: Bool = false) {
         self.note = note
         original = image
         self.resize = resize
         self.startY = startY
+        self.marginBound = marginBound
         rect = image.rect
     }
 
@@ -214,10 +216,12 @@ struct DocsImageDraft {
         guard translation != .zero else { rect = base; return }
         if resize {
             let aspect = max(0.25, base.height / max(base.width, 1))
-            rect.width = max(90, min(width - base.x, base.width + Double(translation.width)))
+            let maxWidth = marginBound ? width : (width - base.x)
+            rect.width = max(90, min(maxWidth, base.width + Double(translation.width)))
             rect.height = max(65, rect.width * aspect)
+            if marginBound { rect.x = 0 }
         } else {
-            rect.x = max(0, min(width - base.width, base.x + Double(translation.width)))
+            rect.x = marginBound ? 0 : max(0, min(width - base.width, base.x + Double(translation.width)))
             rect.y = max(4, startY + Double(translation.height))
         }
     }

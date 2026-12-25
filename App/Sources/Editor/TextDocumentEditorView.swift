@@ -4638,7 +4638,8 @@ public struct TextDocumentEditorView: View {
                     selectedImageID = image.id
                 }
                 var draft = imagePreview ?? DocsImageDraft(note: document.id, image: image, resize: resize,
-                    startY: Double(displayTopY(id: image.id, modelY: image.rect.y, isAnchored: image.isAnchored)))
+                    startY: Double(displayTopY(id: image.id, modelY: image.rect.y, isAnchored: image.isAnchored)),
+                    marginBound: !classicToolbars)
                 guard draft.original.id == image.id, draft.resize == resize else { return }
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                 draft.update(value.translation, width: Double(effectiveColumnWidth))
@@ -4667,7 +4668,8 @@ public struct TextDocumentEditorView: View {
         let isDocsFit = !classicToolbars && imgObj.displayFit == .fit
         let w = isDocsLarge ? max(90, effectiveColumnWidth) : max(90, min(effectiveColumnWidth, CGFloat(rect.width)))
         let h = max(70, CGFloat(rect.height))
-        let cx = isDocsLarge ? (effectiveColumnWidth * 0.5) : (CGFloat(rect.x) + w * 0.5)
+        // 8O.2 / G5: Modern Docs images center cleanly inside the writing column (no free X offset).
+        let cx = classicToolbars ? (CGFloat(rect.x) + w * 0.5) : (effectiveColumnWidth * 0.5)
         let cy = displayTopY(id: imgObj.id, modelY: imgObj.rect.y, isAnchored: imgObj.isAnchored) + h * 0.5
 
         ZStack(alignment: .topLeading) {
@@ -4826,56 +4828,60 @@ public struct TextDocumentEditorView: View {
 
                 Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
             }
-            Button {
-                setImagePlacement(id: imgObj.id, placement: imgObj.isAnchored ? .floating : .anchored)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: imgObj.isAnchored ? "text.alignleft" : "square.on.square")
-                    Text(imgObj.isAnchored ? "Anchored" : "Floating")
-                        .font(.caption2.weight(.semibold))
-                }
-            }
-            .help(imgObj.isAnchored ? "Switch to Floating (free position)" : "Follow Text (anchored)")
-
-            Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
-
-            Menu {
+            // 8O.2 / G5: Modern Docs images are margin-bound blocks — free placement,
+            // Wrap Text, In Front of Text, and free X alignment live strictly in Classic.
+            if classicToolbars {
                 Button {
-                    setImageWrapMode(id: imgObj.id, mode: .wrapSquare)
+                    setImagePlacement(id: imgObj.id, placement: imgObj.isAnchored ? .floating : .anchored)
                 } label: {
-                    Label("Wrap Text", systemImage: imgObj.textWrapMode == .wrapSquare ? "checkmark" : "text.alignleft")
+                    HStack(spacing: 4) {
+                        Image(systemName: imgObj.isAnchored ? "text.alignleft" : "square.on.square")
+                        Text(imgObj.isAnchored ? "Anchored" : "Floating")
+                            .font(.caption2.weight(.semibold))
+                    }
                 }
-                Button {
-                    setImageWrapMode(id: imgObj.id, mode: .breakText)
+                .help(imgObj.isAnchored ? "Switch to Floating (free position)" : "Follow Text (anchored)")
+
+                Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
+
+                Menu {
+                    Button {
+                        setImageWrapMode(id: imgObj.id, mode: .wrapSquare)
+                    } label: {
+                        Label("Wrap Text", systemImage: imgObj.textWrapMode == .wrapSquare ? "checkmark" : "text.alignleft")
+                    }
+                    Button {
+                        setImageWrapMode(id: imgObj.id, mode: .breakText)
+                    } label: {
+                        Label("Break Text (Above & Below)", systemImage: imgObj.textWrapMode == .breakText ? "checkmark" : "rectangle.split.1x2")
+                    }
+                    Button {
+                        setImageWrapMode(id: imgObj.id, mode: .inFront)
+                    } label: {
+                        Label("In Front of Text", systemImage: imgObj.textWrapMode == .inFront ? "checkmark" : "square.on.square")
+                    }
                 } label: {
-                    Label("Break Text (Above & Below)", systemImage: imgObj.textWrapMode == .breakText ? "checkmark" : "rectangle.split.1x2")
+                    HStack(spacing: 4) {
+                        Image(systemName: "text.word.spacing")
+                        Text(wrapModeLabel(imgObj.textWrapMode))
+                            .font(.caption2.weight(.semibold))
+                    }
                 }
-                Button {
-                    setImageWrapMode(id: imgObj.id, mode: .inFront)
-                } label: {
-                    Label("In Front of Text", systemImage: imgObj.textWrapMode == .inFront ? "checkmark" : "square.on.square")
+
+                Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
+
+                Button { alignImage(id: imgObj.id, alignment: 0) } label: {
+                    Image(systemName: "arrow.left.to.line").frame(width: 44, height: 44).accessibilityLabel("Align left")
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "text.word.spacing")
-                    Text(wrapModeLabel(imgObj.textWrapMode))
-                        .font(.caption2.weight(.semibold))
+                Button { alignImage(id: imgObj.id, alignment: 1) } label: {
+                    Image(systemName: "arrow.left.and.right").frame(width: 44, height: 44).accessibilityLabel("Center image")
                 }
-            }
+                Button { alignImage(id: imgObj.id, alignment: 2) } label: {
+                    Image(systemName: "arrow.right.to.line").frame(width: 44, height: 44).accessibilityLabel("Align right")
+                }
 
-            Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
-
-            Button { alignImage(id: imgObj.id, alignment: 0) } label: {
-                Image(systemName: "arrow.left.to.line").frame(width: 44, height: 44).accessibilityLabel("Align left")
+                Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
             }
-            Button { alignImage(id: imgObj.id, alignment: 1) } label: {
-                Image(systemName: "arrow.left.and.right").frame(width: 44, height: 44).accessibilityLabel("Center image")
-            }
-            Button { alignImage(id: imgObj.id, alignment: 2) } label: {
-                Image(systemName: "arrow.right.to.line").frame(width: 44, height: 44).accessibilityLabel("Align right")
-            }
-
-            Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
 
             Button {
                 let payload = makeImageExcerptPayload(imgObj)
@@ -4965,10 +4971,13 @@ public struct TextDocumentEditorView: View {
                 let dx = Double(value.translation.width)
                 let dy = Double(value.translation.height)
                 if resize {
-                    draft.rect.width = max(160, min(Double(effectiveColumnWidth) - base.x, base.width + dx))
+                    let maxW = classicToolbars ? (Double(effectiveColumnWidth) - base.x) : Double(effectiveColumnWidth)
+                    draft.rect.width = max(160, min(maxW, base.width + dx))
                     draft.rect.height = max(72, base.height + dy)
+                    if !classicToolbars { draft.rect.x = 0 }
                 } else {
-                    draft.rect.x = max(0, min(Double(effectiveColumnWidth) - base.width, base.x + dx))
+                    // 8O.2 / G5: Modern Docs tables stay aligned to the writing column (no free X offset).
+                    draft.rect.x = classicToolbars ? max(0, min(Double(effectiveColumnWidth) - base.width, base.x + dx)) : 0
                     draft.rect.y = max(4, (tableStartY ?? base.y) + dy)
                 }
                 tablePreview = draft
@@ -4986,7 +4995,8 @@ public struct TextDocumentEditorView: View {
     @ViewBuilder
     private func gridLayout(_ table: VeritasTableObject) -> DocsGridLayout {
         let rect = displayedRect(table)
-        return DocsGridLayout(table, rect: rect, available: effectiveColumnWidth - max(0, CGFloat(rect.x)))
+        let available = classicToolbars ? (effectiveColumnWidth - max(0, CGFloat(rect.x))) : effectiveColumnWidth
+        return DocsGridLayout(table, rect: rect, available: available)
     }
 
     private func gridHeight(_ table: VeritasTableObject) -> CGFloat {
@@ -5130,7 +5140,8 @@ public struct TextDocumentEditorView: View {
         .allowsHitTesting(docsFormula == nil || formula != nil)
         .accessibilityHidden(docsFormula != nil && formula == nil)
         .background(isPaperDark ? Color(white: 0.125) : Color.white, in: RoundedRectangle(cornerRadius: 6))
-        .position(x: CGFloat(rect.x) + grid.totalWidth / 2, y: top + grid.totalHeight / 2)
+        // 8O.2 / G5: Left-align modern Docs tables to the writing column margin; keep horizontal grid scroll.
+        .position(x: grid.totalWidth / 2, y: top + grid.totalHeight / 2)
         .transition(.scale(scale: 0.975).combined(with: .opacity))
         .zIndex(selected ? 31 : 14)
     }
@@ -5609,6 +5620,7 @@ public struct TextDocumentEditorView: View {
                 guard !table.isLocked, cell.docsPageID == nil else { return }
                 formulaDraft = TableFormulaDraft(documentID: owner, table: table, cell: cell)
             case .placement:
+                guard classicToolbars else { return }
                 setTablePlacement(id: table.id, placement: table.isAnchored ? .floating : .anchored)
             case .structure(let edit):
                 guard !table.isLocked, edit.table.id == table.id, edit.selection.fits(edit.table) else { return }
@@ -6847,51 +6859,149 @@ public struct TextDocumentEditorView: View {
     /// Switches an image between floating (free) and text-anchored (follows text) placement.
     // MARK: - Modern Docs Media, Attachments & Rich Link Cards (8M.4)
 
+    private func capturedActiveBlockID() -> UUID? {
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+              snapshot.index.blocks.indices.contains(snapshot.caret) else { return nil }
+        return snapshot.index.blocks[snapshot.caret].id
+    }
+
+    private var orderedDocsMediaFlow: [DocsMediaFlowItem] {
+        let blockOrder: [UUID: Int]
+        if let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id {
+            var map = [UUID: Int](minimumCapacity: snapshot.index.blocks.count)
+            for (idx, block) in snapshot.index.blocks.enumerated() {
+                map[block.id] = idx
+            }
+            blockOrder = map
+        } else {
+            blockOrder = [:]
+        }
+        return DocsMediaFlowOrder.sorted(
+            files: document.docsFiles ?? [],
+            links: document.docsLinkCards ?? [],
+            sketches: document.docsSketches ?? [],
+            blockOrder: blockOrder
+        )
+    }
+
     @ViewBuilder
     private var docsMediaSection: some View {
-        let files = document.docsFiles ?? []
-        let links = document.docsLinkCards ?? []
-        let sketches = document.docsSketches ?? []
-        if !files.isEmpty || !links.isEmpty || !sketches.isEmpty {
+        let items = orderedDocsMediaFlow
+        if !items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(sketches) { sketch in
-                    DocsSketchCardView(
-                        sketch: sketch,
-                        assetDirectory: assetDirectory,
-                        palette: palette,
-                        readOnly: docViewMode.isReadOnly,
-                        edit: { editingSketch = sketch },
-                        remove: { removeSketch(id: sketch.id) }
-                    )
-                }
-                ForEach(files) { file in
-                    let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
-                    let exists = FileManager.default.fileExists(atPath: url.path)
-                    DocsFileAttachmentCard(
-                        attachment: file,
-                        fileURL: exists ? url : nil,
-                        palette: palette,
-                        readOnly: docViewMode.isReadOnly,
-                        openPreview: { quickLookTarget = file },
-                        remove: { removeAttachedFile(id: file.id) }
-                    )
-                }
-                ForEach(links) { card in
-                    DocsRichLinkCardView(
-                        card: card,
-                        assetDirectory: assetDirectory,
-                        palette: palette,
-                        readOnly: docViewMode.isReadOnly,
-                        isReloading: reloadingLinkCardIDs.contains(card.id),
-                        openURL: { url in UIApplication.shared.open(url) },
-                        setStyle: { style in setLinkCardStyle(id: card.id, style: style) },
-                        reloadInfo: { reloadLinkCardMetadata(id: card.id) },
-                        turnIntoText: { turnLinkCardIntoText(id: card.id) },
-                        remove: { removeLinkCard(id: card.id) }
-                    )
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    VStack(alignment: .trailing, spacing: 4) {
+                        switch item {
+                        case .sketch(let sketch):
+                            DocsSketchCardView(
+                                sketch: sketch,
+                                assetDirectory: assetDirectory,
+                                palette: palette,
+                                readOnly: docViewMode.isReadOnly,
+                                edit: { editingSketch = sketch },
+                                remove: { removeSketch(id: sketch.id) }
+                            )
+                        case .file(let file):
+                            let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
+                            let exists = FileManager.default.fileExists(atPath: url.path)
+                            DocsFileAttachmentCard(
+                                attachment: file,
+                                fileURL: exists ? url : nil,
+                                palette: palette,
+                                readOnly: docViewMode.isReadOnly,
+                                openPreview: { quickLookTarget = file },
+                                remove: { removeAttachedFile(id: file.id) }
+                            )
+                        case .link(let card):
+                            DocsRichLinkCardView(
+                                card: card,
+                                assetDirectory: assetDirectory,
+                                palette: palette,
+                                readOnly: docViewMode.isReadOnly,
+                                isReloading: reloadingLinkCardIDs.contains(card.id),
+                                openURL: { url in UIApplication.shared.open(url) },
+                                setStyle: { style in setLinkCardStyle(id: card.id, style: style) },
+                                reloadInfo: { reloadLinkCardMetadata(id: card.id) },
+                                turnIntoText: { turnLinkCardIntoText(id: card.id) },
+                                remove: { removeLinkCard(id: card.id) }
+                            )
+                        }
+                        if !docViewMode.isReadOnly && (items.count > 1 || item.blockID != nil) {
+                            HStack(spacing: 10) {
+                                if let blockID = item.blockID {
+                                    Button {
+                                        revealBlock(blockID)
+                                    } label: {
+                                        Label("Reveal Block", systemImage: "arrow.up.left.square")
+                                            .font(.caption2.weight(.medium))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(palette.secondaryText)
+                                }
+                                if index > 0 {
+                                    Button {
+                                        swapDocsMediaOrder(items[index], items[index - 1])
+                                    } label: {
+                                        Label("Move Up", systemImage: "arrow.up")
+                                            .font(.caption2.weight(.medium))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(palette.secondaryText)
+                                    .accessibilityLabel("Move \(item.accessibilityKind) up")
+                                }
+                                if index < items.count - 1 {
+                                    Button {
+                                        swapDocsMediaOrder(items[index], items[index + 1])
+                                    } label: {
+                                        Label("Move Down", systemImage: "arrow.down")
+                                            .font(.caption2.weight(.medium))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(palette.secondaryText)
+                                    .accessibilityLabel("Move \(item.accessibilityKind) down")
+                                }
+                            }
+                            .padding(.trailing, 4)
+                        }
+                    }
                 }
             }
             .padding(.top, 8)
+        }
+    }
+
+    private func swapDocsMediaOrder(_ first: DocsMediaFlowItem, _ second: DocsMediaFlowItem) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        let firstAnchor = first.anchor
+        let secondAnchor = second.anchor
+        // Ensure timestamps remain strictly distinct even if both were created in the same instant.
+        let bumpedFirstDate = secondAnchor.timestamp == firstAnchor.timestamp
+            ? firstAnchor.timestamp.addingTimeInterval(0.001)
+            : secondAnchor.timestamp
+        pushDocUndo()
+        applyDocsMediaAnchor(for: first, blockID: secondAnchor.blockID, timestamp: bumpedFirstDate)
+        applyDocsMediaAnchor(for: second, blockID: firstAnchor.blockID, timestamp: firstAnchor.timestamp)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func applyDocsMediaAnchor(for item: DocsMediaFlowItem, blockID: UUID?, timestamp: Date) {
+        switch item {
+        case .file(let f):
+            guard var list = document.docsFiles, let idx = list.firstIndex(where: { $0.id == f.id }) else { return }
+            list[idx].blockID = blockID
+            list[idx].addedAt = timestamp
+            document.docsFiles = list
+        case .link(let l):
+            guard var list = document.docsLinkCards, let idx = list.firstIndex(where: { $0.id == l.id }) else { return }
+            list[idx].blockID = blockID
+            list[idx].addedAt = timestamp
+            document.docsLinkCards = list
+        case .sketch(let s):
+            guard var list = document.docsSketches, let idx = list.firstIndex(where: { $0.id == s.id }) else { return }
+            list[idx].blockID = blockID
+            list[idx].createdAt = timestamp
+            document.docsSketches = list
         }
     }
 
@@ -6970,7 +7080,8 @@ public struct TextDocumentEditorView: View {
                     assetFilename: assetName,
                     displayName: values.name ?? url.lastPathComponent,
                     fileExtension: ext,
-                    byteCount: Int64(data.count)
+                    byteCount: Int64(data.count),
+                    blockID: capturedActiveBlockID()
                 )
                 pushDocUndo()
                 var list = document.docsFiles ?? []
@@ -7000,7 +7111,7 @@ public struct TextDocumentEditorView: View {
               DocsMediaValidation.safeExternalURL(from: url.absoluteString) != nil else { return }
         pushDocUndo()
         var list = document.docsLinkCards ?? []
-        list.append(DocsRichLinkCard(urlString: url.absoluteString, displayStyle: .regular))
+        list.append(DocsRichLinkCard(urlString: url.absoluteString, displayStyle: .regular, blockID: capturedActiveBlockID()))
         document.docsLinkCards = list
         document.modifiedAt = Date()
         onSaveDocument(document)
@@ -7074,7 +7185,7 @@ public struct TextDocumentEditorView: View {
                 list[idx].drawingFilename = filename
                 list[idx].modifiedAt = Date()
             } else {
-                list.append(DocsSketchObject(title: title, drawingFilename: filename, background: background))
+                list.append(DocsSketchObject(title: title, drawingFilename: filename, background: background, blockID: capturedActiveBlockID()))
             }
             document.docsSketches = list
             document.modifiedAt = Date()

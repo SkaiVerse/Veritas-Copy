@@ -15,7 +15,7 @@ struct DocsBlockSession: Identifiable {
         self.snapshot = snapshot
         self.revision = revision
         initial = offset.map { snapshot.index.index(at: $0) } ?? snapshot.caret
-        let objects = Self.anchors(note)
+        let objects = Self.anchors(note, index: snapshot.index)
         ownership = objects.mapValues { $0.offset }
         var names = [Int: [String]]()
         for object in objects.values {
@@ -24,7 +24,7 @@ struct DocsBlockSession: Identifiable {
         attachments = names.mapValues { $0.sorted() }
     }
 
-    private static func anchors(_ note: VeritasDocument) -> [UUID: (offset: Int, name: String)] {
+    private static func anchors(_ note: VeritasDocument, index: TextBlockIndex) -> [UUID: (offset: Int, name: String)] {
         var result = [UUID: (offset: Int, name: String)]()
         for item in note.images where item.isAnchored {
             if let offset = item.anchorCharIndex { result[item.id] = (offset, "Photo") }
@@ -35,12 +35,28 @@ struct DocsBlockSession: Identifiable {
         for item in note.collectionReferences {
             result[item.id] = (item.position(in: note).textIndex, "Collection")
         }
+        // 8O.2 / G6: Include block-owned files, link cards, and sketches in the organizer.
+        for item in note.docsFiles ?? [] {
+            if let blockID = item.blockID, let offset = index.location(of: blockID) {
+                result[item.id] = (offset, "File")
+            }
+        }
+        for item in note.docsLinkCards ?? [] {
+            if let blockID = item.blockID, let offset = index.location(of: blockID) {
+                result[item.id] = (offset, "Link")
+            }
+        }
+        for item in note.docsSketches ?? [] {
+            if let blockID = item.blockID, let offset = index.location(of: blockID) {
+                result[item.id] = (offset, "Sketch")
+            }
+        }
         return result
     }
 
     func accepts(_ note: VeritasDocument, revision: Int) -> Bool {
         note.layoutMode == .textDocument && note.id == snapshot.noteID && self.revision == revision &&
-            Self.anchors(note).mapValues { $0.offset } == ownership
+            Self.anchors(note, index: snapshot.index).mapValues { $0.offset } == ownership
     }
 
     func pages(containing row: Int) -> [Int] {
@@ -595,5 +611,70 @@ struct DocsBlockOrganizer: View {
         .overlay(RoundedRectangle(cornerRadius: 17).stroke(.primary.opacity(0.12)))
         .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
         .padding(10)
+    }
+}
+
+/// Unified interleaved media-flow entry for modern Docs (8O.2 / G6).
+/// Keeps sketches, file attachments, and rich link cards ordered by block ownership
+/// and creation timestamp instead of separate category-grouped loops.
+enum DocsMediaFlowItem: Identifiable, Equatable {
+    case file(DocsFileAttachment)
+    case link(DocsRichLinkCard)
+    case sketch(DocsSketchObject)
+
+    struct Anchor: Equatable {
+        let blockID: UUID?
+        let timestamp: Date
+    }
+
+    var id: String {
+        switch self {
+        case .file(let f): return "file-\(f.id.uuidString)"
+        case .link(let l): return "link-\(l.id.uuidString)"
+        case .sketch(let s): return "sketch-\(s.id.uuidString)"
+        }
+    }
+
+    var blockID: UUID? { anchor.blockID }
+
+    var anchor: Anchor {
+        switch self {
+        case .file(let f): return Anchor(blockID: f.blockID, timestamp: f.addedAt)
+        case .link(let l): return Anchor(blockID: l.blockID, timestamp: l.addedAt)
+        case .sketch(let s): return Anchor(blockID: s.blockID, timestamp: s.createdAt)
+        }
+    }
+
+    var accessibilityKind: String {
+        switch self {
+        case .file: return "file"
+        case .link: return "link card"
+        case .sketch: return "sketch"
+        }
+    }
+}
+
+enum DocsMediaFlowOrder {
+    /// Sorts mixed media items by their owning block's document index (unanchored items last),
+    /// then timestamp ascending, then stable ID.
+    static func sorted(
+        files: [DocsFileAttachment],
+        links: [DocsRichLinkCard],
+        sketches: [DocsSketchObject],
+        blockOrder: [UUID: Int]
+    ) -> [DocsMediaFlowItem] {
+        let combined: [DocsMediaFlowItem] =
+            sketches.map(DocsMediaFlowItem.sketch) +
+            files.map(DocsMediaFlowItem.file) +
+            links.map(DocsMediaFlowItem.link)
+        return combined.sorted { lhs, rhs in
+            let li = lhs.blockID.flatMap { blockOrder[$0] } ?? Int.max
+            let ri = rhs.blockID.flatMap { blockOrder[$0] } ?? Int.max
+            if li != ri { return li < ri }
+            let lt = lhs.anchor.timestamp
+            let rt = rhs.anchor.timestamp
+            if lt != rt { return lt < rt }
+            return lhs.id < rhs.id
+        }
     }
 }

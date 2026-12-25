@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 8O.2 Unified document blocks & margin-bound placement | BM-03, DT-01, DT-07, DI-04, CL-63, DS-15, AC-13
+
+Base `8b0abd48818980d7fb2439f22f7faa8bf6e4c79b`. [Implementation, limitations, tests and rollback](docs-8o2.md). Fixed audit items **G5** (removed `Anchored`/`Floating`, `Wrap Text`/`Break Text`/`In Front of Text`, `Float Table`/`Follow Text`, and free horizontal alignment from modern Docs `!classicToolbars`; locked `DocsImageDraft` (`marginBound: true`) and `tableGesture` horizontal drag to `rect.x = 0`; ignored legacy `rect.x` in `gridLayout`/`modernTableObjectView` so modern images center and tables left-align inside the writing column while keeping horizontal grid scrolling and preserving legacy stored geometry) and **G6** (captured `blockID` on creation of `DocsFileAttachment`, `DocsRichLinkCard`, and `DocsSketchObject`; indexed all three via `blockID` in `DocsBlockSession`; replaced category-grouped loops in `docsMediaSection` with a single `DocsMediaFlowOrder` interleaved list plus undoable `Move Up`/`Move Down` anchor swapping and `Reveal Block`). Zero schema changes. Honest note: `docsMediaSection` remains below the single body `UITextView` to preserve native cross-paragraph selection.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | BM-03, DT-01, DI-04, DS-15, AC-13 | `python3 Regression/check.py`, static Swift audit, `git diff --check` | Passed | 10 portable tests passed, 487 catalogue entries, `git diff --check HEAD` clean. Delimiters balanced across all edited hunks. Static checks do not compile Swift. |
+| Apple & iPad check | BM-03–14, DT-01, DT-07, DI-04, DS-15, AC-13 | `swift test`, `table_tests.py`, `DocsParityTests` + both Split View panes & print layout | Unverified | Windows lacks Swift/Xcode/simulator/iPad. Owner checks CircleCI. |
+
+Next milestone: **8O.3** (Slash commands & insertion workflows: `G8`, `G9`, `G10`).
+
 ### codex/craft-tables 8O.1 Backup integrity & export correctness | BK-01, BK-07, IT-07, CL-82, DS-15, AC-13
 
 Base `ccf13e859e92aa67c1fe429b7c6ee6b00650d848`. [Root causes, fixes, tests and rollback](docs-8o1.md). Fixed audit items **G1** (pack & remap `markupFilename`, `docsFiles`, `docsSketches`, `docsLinkCards.thumbnailFilename` in `.veritas` portable archives), **G2** (fail-closed `DocsExportScopedContent`, explicit full-note backup confirmation), **G26** (children-only `activePageBody` prevents title duplication/leak), **G3** (line-by-line PDF paragraph pagination, actual table grids, Markdown/HTML tables, PNG `2200 pt` clamp removed with explicit truncation banner), **G4** (honest `includeCollectionPreviews` output), and **G25** (Craft V29 `Fit Document`/`Portrait`/`Landscape`/`Square` + `Small`/`Regular`/`Large` + `Show Cover`). Pre-commit caught non-optional `VeritasTableObject.cell(row:col:)`. Zero schema changes.
