@@ -115,6 +115,19 @@ public enum CollectionViewError: LocalizedError {
 }
 
 public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
+    public enum DocsCardSize: String, CaseIterable, Codable, Sendable {
+        case small, medium, large
+    }
+    public enum DocsPreviewMode: String, CaseIterable, Codable, Sendable {
+        case none, document, immersive
+    }
+    public enum DocsColumnWidth: String, CaseIterable, Codable, Sendable {
+        case narrow, regular, wide
+    }
+    public enum DocsGroupOrder: String, CaseIterable, Codable, Sendable {
+        case firstToLast, lastToFirst, manual
+    }
+
     public var mode: CollectionFilterMode = .all
     public var filters: [CollectionFilter] = []
     public var sorts: [CollectionSort] = []
@@ -125,6 +138,40 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
     public var summaries: [CollectionSummary] {
         get { calculations ?? [] }
         set { calculations = newValue.isEmpty ? nil : newValue }
+    }
+    /// Optional Docs-only view presentation (schema 5 when any value is non-nil).
+    public var docsCardSize: DocsCardSize?
+    public var docsPreviewMode: DocsPreviewMode?
+    public var docsLimitFieldSpace: Bool?
+    public var docsColumnWidth: DocsColumnWidth?
+    public var docsShowColumnColors: Bool?
+    public var docsGroupOrder: DocsGroupOrder?
+    public var docsManualLaneOrder: [UUID]?
+    public var docsHiddenLanes: Set<UUID>?
+    public var docsHideUnassignedLane: Bool?
+
+    public var hasDocsMetadata: Bool {
+        docsCardSize != nil || docsPreviewMode != nil || docsLimitFieldSpace != nil ||
+        docsColumnWidth != nil || docsShowColumnColors != nil || docsGroupOrder != nil ||
+        docsManualLaneOrder != nil || docsHiddenLanes != nil || docsHideUnassignedLane != nil
+    }
+
+    public mutating func clearDocsLaneMetadata() {
+        docsGroupOrder = nil
+        docsManualLaneOrder = nil
+        docsHiddenLanes = nil
+        docsHideUnassignedLane = nil
+    }
+
+    public mutating func pruneDocsChoices(keeping validChoices: Set<UUID>) {
+        if let manual = docsManualLaneOrder {
+            let filtered = manual.filter(validChoices.contains)
+            docsManualLaneOrder = filtered.isEmpty ? nil : filtered
+        }
+        if let hidden = docsHiddenLanes {
+            let filtered = hidden.intersection(validChoices)
+            docsHiddenLanes = filtered.isEmpty ? nil : filtered
+        }
     }
 
     public init() {}
@@ -155,6 +202,20 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
             guard let field = byID[filter.fieldID] else { throw CollectionViewError.invalidFields }
             try filter.validate(for: field)
         }
+        if let manual = docsManualLaneOrder {
+            guard Set(manual).count == manual.count else { throw CollectionViewError.invalidFields }
+        }
+        if let groupID = grouping?.fieldID, let groupField = byID[groupID], groupField.supportsBoard {
+            let choiceIDs = Set(groupField.choices.map(\.id))
+            if let manual = docsManualLaneOrder, !choiceIDs.isSuperset(of: manual) {
+                throw CollectionViewError.invalidFields
+            }
+            if let hidden = docsHiddenLanes, !choiceIDs.isSuperset(of: hidden) {
+                throw CollectionViewError.invalidFields
+            }
+        } else if docsManualLaneOrder != nil || docsHiddenLanes != nil {
+            throw CollectionViewError.invalidFields
+        }
     }
 
     public func references(_ field: UUID) -> Bool {
@@ -166,7 +227,10 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
         summaries.removeAll { $0.fieldID == id }
         filters.removeAll { $0.fieldID == id }
         sorts.removeAll { $0.fieldID == id }
-        if grouping?.fieldID == id { grouping = nil }
+        if grouping?.fieldID == id {
+            grouping = nil
+            clearDocsLaneMetadata()
+        }
         presentation.order.removeAll { $0 == id }
         presentation.hidden.remove(id)
         if let first = remaining.first, presentation.hidden.count == remaining.count {
@@ -194,6 +258,8 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
         result.grouping = grouping.map(criterion)
         result.presentation.order = presentation.order.map(fresh)
         result.presentation.hidden = Set(presentation.hidden.map(fresh))
+        result.docsManualLaneOrder = docsManualLaneOrder?.map(fresh)
+        result.docsHiddenLanes = docsHiddenLanes.map { Set($0.map(fresh)) }
         return result
     }
 }

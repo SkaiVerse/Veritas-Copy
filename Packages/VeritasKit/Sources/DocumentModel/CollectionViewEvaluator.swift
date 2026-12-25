@@ -31,7 +31,20 @@ public enum CollectionViewEvaluator {
         let field = try view.boardField(in: item.fields)
         let existing = Dictionary(uniqueKeysWithValues: result.groups.map { ($0.id, $0) })
         var choices = field.choices
-        if view.configuration.grouping?.ascending == false { choices.reverse() }
+        switch view.configuration.docsGroupOrder {
+        case .firstToLast:
+            break
+        case .lastToFirst:
+            choices.reverse()
+        case .manual:
+            if let manual = view.configuration.docsManualLaneOrder, !manual.isEmpty {
+                var remaining = Dictionary(uniqueKeysWithValues: choices.map { ($0.id, $0) })
+                let ordered = manual.compactMap { remaining.removeValue(forKey: $0) }
+                choices = ordered + choices.filter { remaining[$0.id] != nil }
+            }
+        case nil:
+            if view.configuration.grouping?.ascending == false { choices.reverse() }
+        }
         var columns = try choices.map { option in
             try Task.checkCancellation()
             let key = CollectionValue.singleChoice(option.id)

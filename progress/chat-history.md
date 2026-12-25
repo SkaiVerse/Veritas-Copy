@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+**8L.3** · Completed full Phase 1–8L.2 onboarding report, inspected keyframes from V21, V23, V25, V26, V27 and V35, and implemented all four Docs-only inline Collection milestones (8L.3a–d). Preserved gated `Move Out`, Classic/Canvas boundaries, and independent placement styling. Owner checks CircleCI. Stop before 8M.1.
+
 **8L.2** · Use V22, V25, V26 and V42 for Docs record pages and fields. The owner delegated storage judgment while explicitly protecting Whiteboard and Pages Notes. Verify the push and leave CircleCI with the owner.
 
 **8L.1** · Continue the [Docs-only Collection plan](docs-8l1.md) using the recorded UI, interactions and animations. Run regression checks and publish with exact remote verification. Owner handles CircleCI.

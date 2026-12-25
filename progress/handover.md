@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8L.3 Docs inline Collection views and summaries | CL-102, CL-103, CL-104, CL-105, CL-21, CL-38, CL-50, CL-61, CL-71
+
+Base `d45f52bc92530a49f0828e092e0edd4d11e24db4`. [Implementation, video evidence, schema 5 compatibility, tests, limitations and rollback](docs-8l3.md). Modern Docs (`!classicToolbars`) now render real browsable inline Table, Gallery, and Kanban views over `DocsCollectionInlineProjection` instead of the truncated `CollectionPreview.Sample`. Added optional Docs-only view metadata (`docsFavorite`, `docsCardSize`, `docsPreviewMode`, `docsLimitFieldSpace`, `docsColumnWidth`, `docsShowColumnColors`, `docsGroupOrder`, `docsManualLaneOrder`, `docsHiddenLanes`, `docsHideUnassignedLane`) keeping schema 1–4 untouched, and note-owned `CollectionPlacement.docsStyle` preserving strict placement isolation across text shifts and resizes. `Move Out` remains gated. Stop before 8M.1.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | CL-102 through CL-105, CL-38, CL-50, CL-61, CL-71 | `python3 Regression/check.py`, static Swift delimiter/async-inout check, local link check, `git diff --check` | Passed | 10 portable tests passed (`0.231s`). Inventory counted 475 catalogue entries and 200 hosted methods across 32 files (5 new in `DocsCollectionInlineTests.swift`, 5 new model tests in `CollectionDocsInlineModelTests.swift`). 609 changed-file Markdown links checked with 0 broken. All 17 Swift files passed static delimiter/async-inout checks; `CollectionTablePresentation.swift` verified Foundation-only. `git diff --check HEAD` clean. Static checks do not type-check or compile Swift. |
+| Apple package & simulator | CL-21–50, CL-55–71, CL-82–86, CL-91–105, DI-02, DI-09 | `python3 Regression/check.py --full`, `swift test --package-path Packages/VeritasKit` (Debug/Release), `Regression/table_tests.py` (Debug/Release) | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI. Run new `CollectionDocsInlineModelTests` (including 5k/10k/50k scale fixtures) and `DocsCollectionInlineTests`. |
+| Physical iPad | CL-102 through CL-105, PF-30 | V21, V23, V25, V26, V27, V35 walkthrough across single/both panes, portrait/landscape, light/dark, keyboard, VoiceOver, Reduce Motion | Unverified | No attached device. Verify horizontal summary alignment, Kanban drag cyan indicator, pinned-gutter refinement candidate, and Instruments profiling on 5k/10k/50k collections. |
+
+Rollback by reverting the 8L.3 commit(s) after native backup while keeping schema 5 readers for Collections containing new optional view metadata and preserving existing placement IDs. Next planned milestone is 8M.1 (not started).
+
 ### codex/craft-tables build 290 Insert search readiness | DI-02, DI-08, DI-09, BM-10, CL-100
 
 Local base `20bf6639019162e94d1dd9687a2dd37bdc2ab291`. No explicit SHA in the supplied step log. [Failure, correction and rollback](docs-8i1.md#build-290). No production change.

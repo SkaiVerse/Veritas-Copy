@@ -1,5 +1,7 @@
 # Veritas decisions
 
+**8L.3** · [Inline Collection views](docs-8l3.md) reuse authoritative `CollectionViewEvaluator`, `CollectionSummary`, `CollectionBoard` and `CollectionEditingSession` over a full revision-keyed `DocsCollectionInlineProjection` (modern Docs only). Optional Docs view metadata uses schema 5 only when non-nil; untouched schema 1–4 files stay unchanged. Placement container styling (`CollectionPlacement.docsStyle`) belongs strictly to the note placement and survives text shifts and resizes. Hidden Kanban lanes filter display only without changing counts, summaries or exports. `Move Out` remains gated pending owner conversion rules.
+
 **8L.2** · [Storage contract](docs-8l2.md#storage-contract-before-implementation) preserves the eight typed values and ordinary page text. Use schema 5 only for new metadata. The bounded cover is record-owned and self-contained for restore. Incoming properties project same-Collection edges. No second writer or hidden reverse link. Preserve Whiteboard and Pages Notes behavior.
 
 **8L.1** · [Collection creation](docs-8l1.md) uses IDs and layout in a per-Doc recovery file before either payload is published. Retry checks current ownership and links the existing Collection. Never delete shared data on failure, dismissal or note Undo. Use Link view to share and Make a copy to remap identities. No schema change.

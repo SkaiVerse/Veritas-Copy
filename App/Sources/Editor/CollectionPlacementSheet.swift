@@ -149,7 +149,7 @@ struct CollectionPlacementSheet: View {
             Button("Change Collection or View") { replacing = link }
             Picker("Preview size", selection: Binding(get: { position.size }, set: { size in
                 var next = link
-                next.placement = CollectionPlacement(position.anchor, size: size)
+                next.placement = CollectionPlacement(position.anchor, size: size, docsStyle: position.docsStyle)
                 submit(link, next)
             })) {
                 ForEach(CollectionPlacement.Size.allCases, id: \.self) { size in
@@ -158,7 +158,7 @@ struct CollectionPlacementSheet: View {
             }.pickerStyle(.segmented)
             Button(note.layoutMode == .textDocument ? "Move to Caret" : "Move to Viewport Center") {
                 var next = link
-                next.placement = CollectionPlacement(request.anchor, size: position.size)
+                next.placement = CollectionPlacement(request.anchor, size: position.size, docsStyle: position.docsStyle)
                 submit(link, next)
             }
             Button("Remove from Note", role: .destructive) { removing = link }

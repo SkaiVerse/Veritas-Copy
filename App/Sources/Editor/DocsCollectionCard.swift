@@ -15,8 +15,10 @@ struct DocsCollectionRoute: Identifiable {
     let revision: UUID
 }
 
+/// Modern Docs inline Collection surface (8L.3a–d, V21, V23, V25, V26, V27, V35).
+/// Renders real browsable Table, Gallery and Kanban layouts directly over
+/// `DocsCollectionInlineProjection` (never the truncated `CollectionPreview.Sample`).
 struct DocsCollectionCard: View {
-    typealias Sample = CollectionPreview.Sample
     let link: CollectionReference
     let preview: CollectionPreview?
     let palette: VeritasThemePalette
@@ -31,45 +33,81 @@ struct DocsCollectionCard: View {
     let context: DocsRecordContext
     let presentPage: (DocsRecordDestination) -> Void
     let selectedRecord: UUID?
+    var onSelectPlacement: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var backup: FilesFolderBackupManager
+
+    @State private var cache = DocsCollectionInlineCache()
+    @State private var uiState = DocsCollectionUIState()
     @State private var route: DocsCollectionRoute?
+    @State private var popover: DocsCollectionPopover?
+    @State private var pendingPopover: DocsCollectionPopover?
     @State private var expanded = false
+    @State private var exporting = false
     @State private var failure: String?
     @State private var working = false
     @State private var removal: (id: UUID, revision: UUID)?
-    @EnvironmentObject private var backup: FilesFolderBackupManager
+    @State private var pendingDeleteView: (id: UUID, name: String, revision: UUID, placements: Int, notes: Int)?
+
+    private var previewKey: CollectionPreview.Key { .init(link) }
+    private var placementStyle: DocsPlacementStyle? { link.placement?.docsStyle }
+
+    private struct LoadKey: Equatable {
+        let collectionID: UUID
+        let viewID: UUID
+        let generation: Int
+    }
+
+    private var loadKey: LoadKey {
+        LoadKey(collectionID: link.collectionID, viewID: link.viewID, generation: cache.generation)
+    }
+
+    private var activeState: DocsCollectionInlineProjection.State? {
+        cache.states[previewKey]
+    }
 
     var body: some View {
+        let state = activeState
         Group {
-            if case let .available(sample) = preview, let targets = sample.docs {
-                GeometryReader { proxy in
-                    let compact = proxy.size.width < 355 || typeSize.isAccessibilitySize
-                    VStack(alignment: .leading, spacing: 5) {
-                        header(sample, targets, compact: compact)
-                        if proxy.size.height >= 160 && !typeSize.isAccessibilitySize {
-                            switch sample.layout {
-                            case .table: table(sample, targets, height: proxy.size.height)
-                            case .gallery: cards(sample, targets, board: false)
-                            case .kanban: cards(sample, targets, board: true)
-                            }
-                        } else {
-                            Button { expanded = true } label: {
-                                Label("Open \(sample.count) records", systemImage: sample.layout.symbol)
-                                    .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
-                            }
-                        }
-                    }
-                    .padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .font(.subheadline).lineLimit(1).buttonStyle(.plain)
-                    .foregroundStyle(palette.primaryText)
-                    .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 14))
-                    .disabled(readOnly || working)
-                }
+            if case let .available(projection) = state {
+                cardShell(projection)
+            } else if case .missingCollection = state {
+                fallbackCard(.missingCollection)
+            } else if case .missingView = state {
+                fallbackCard(.missingView)
+            } else if case .trashed = state {
+                fallbackCard(.trashed)
+            } else if case .unreadable = state {
+                fallbackCard(.unreadable)
+            } else if let preview, !isAvailable(preview) {
+                fallbackCard(preview)
             } else {
-                CollectionPreviewCard(link: link, preview: preview, palette: palette, movable: false,
-                                      readOnly: readOnly, present: present, retry: retry, docs: true)
+                loadingShell
+            }
+        }
+        .task(id: loadKey) {
+            await reloadProjection()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: CollectionStore.didChange)) { event in
+            if let id = event.object as? UUID, id == link.collectionID {
+                cache.invalidate(id)
+            }
+        }
+        .onChange(of: selectedRecord, initial: true) { _, next in
+            if let next { uiState.activeRecordID = next }
+        }
+        .onChange(of: link.viewID) { _, _ in
+            uiState.collapsedGroups.removeAll()
+        }
+        .onChange(of: readOnly) { _, value in
+            if value {
+                route = nil
+                popover = nil
+                expanded = false
+                exporting = false
+                uiState.isSearching = false
             }
         }
         .animation(reduce ? nil : .easeOut(duration: 0.18), value: link.viewID)
@@ -77,259 +115,1088 @@ struct DocsCollectionCard: View {
             DocsCollectionTool(link: link, route: target, context: context, history: $history)
                 .tint(palette.accentBlue).preferredColorScheme(palette.isDark ? .dark : .light)
         }
-        .fullScreenCover(isPresented: $expanded) {
-            DocsCollectionExpanded(link: link, store: store, palette: palette, context: context)
+        .sheet(item: $popover, onDismiss: {
+            if let next = pendingPopover {
+                pendingPopover = nil
+                popover = next
+            }
+        }) { sheet in
+            if case let .available(projection) = activeState {
+                popoverContent(sheet, projection: projection)
+            }
         }
-        .onChange(of: readOnly) { _, value in if value { route = nil; expanded = false } }
+        .sheet(isPresented: $exporting) {
+            if case let .available(projection) = activeState {
+                CollectionExportSheet(source: .collection(projection.item, projection.view, store.collections))
+            }
+        }
+        .fullScreenCover(isPresented: $expanded, onDismiss: {
+            cache.invalidate(link.collectionID)
+        }) {
+            DocsCollectionExpanded(
+                link: link,
+                store: store,
+                palette: palette,
+                context: context,
+                history: $history,
+                uiState: $uiState,
+                noteID: noteID,
+                changePlacement: change,
+                onWriteBelow: writeBelow,
+                onManagePlacement: { present(.manage(link)) },
+                onRefresh: { cache.invalidate(link.collectionID) }
+            )
+        }
         .collectionError($failure)
         .confirmationDialog("Delete this item from every view?", isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }
         ), titleVisibility: .visible, presenting: removal) { target in
-            Button("Delete Item", role: .destructive) { delete(target.id, revision: target.revision) }
+            Button("Delete Item", role: .destructive) { deleteRecord(target.id, revision: target.revision) }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("This removes the page, cover and values. Links to it become unavailable.")
         }
-    }
-
-    private func open(_ action: DocsCollectionRoute.Action, _ targets: DocsCollectionTargets) {
-        guard !readOnly, !working else { return }
-        let request = DocsCollectionRoute(action: action, revision: targets.revision)
-        switch action {
-        case .record, .add, .duplicate: presentPage(.init(link: link, route: request))
-        default: route = request
+        .confirmationDialog(
+            "Delete “\(pendingDeleteView?.name ?? "View")”?",
+            isPresented: Binding(get: { pendingDeleteView != nil }, set: { if !$0 { pendingDeleteView = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingDeleteView
+        ) { target in
+            Button("Delete View", role: .destructive) {
+                deleteView(target.id, revision: target.revision)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in
+            let refNote = target.placements > 0
+                ? "This view is linked \(target.placements) time(s) across \(target.notes) note(s). Those links will show a missing-view recovery state until restored or relinked. "
+                : ""
+            Text("\(refNote)Records stay in this Collection. Undo restores the original view ID and reconnects links.")
         }
     }
 
-    private func header(_ sample: Sample, _ targets: DocsCollectionTargets, compact: Bool) -> some View {
-        HStack(alignment: .top, spacing: 5) {
-            VStack(alignment: .leading, spacing: 1) {
-                Button(sample.name) { open(.rename, targets) }
-                    .font(.headline).accessibilityLabel("Rename \(sample.name)")
-                Menu {
-                    ForEach(targets.views) { view in
-                        Button { switchView(view.id, targets) } label: {
-                            Label(view.name, systemImage: view.id == link.viewID ? "checkmark" : view.layout.symbol)
-                        }
+    private func isAvailable(_ preview: CollectionPreview) -> Bool {
+        if case .available = preview { return true }
+        return false
+    }
+
+    private var loadingShell: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(preview?.title ?? "Loading Collection…")
+                .font(.subheadline).foregroundStyle(palette.secondaryText)
+            Spacer()
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(DocsPlacementPalette.backgroundColor(for: placementStyle, palette: palette),
+                    in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14)
+            .strokeBorder(DocsPlacementPalette.borderColor(for: placementStyle, palette: palette),
+                          lineWidth: DocsPlacementPalette.borderWidth(for: placementStyle))
+            .allowsHitTesting(false))
+    }
+
+    private func fallbackCard(_ preview: CollectionPreview) -> some View {
+        CollectionPreviewCard(link: link, preview: preview, palette: palette, movable: false,
+                              readOnly: readOnly, present: present, retry: {
+            cache.invalidate(link.collectionID)
+            retry()
+        }, docs: true)
+    }
+
+    private func cardShell(_ projection: DocsCollectionInlineProjection) -> some View {
+        let style = placementStyle
+        return GeometryReader { proxy in
+            let compact = proxy.size.width < 360 || typeSize.isAccessibilitySize
+            VStack(alignment: .leading, spacing: 8) {
+                header(projection, compact: compact)
+                if uiState.isSearching {
+                    searchBar(projection)
+                }
+                if proxy.size.height >= 165 && !typeSize.isAccessibilitySize {
+                    contentArea(projection)
+                } else {
+                    Button { expanded = true } label: {
+                        Label("Open \(projection.matchingCount) records", systemImage: projection.view.layout.symbol)
+                            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
                     }
-                    Divider()
-                    Button("Manage placement", systemImage: "ellipsis.circle") { present(.manage(link)) }
-                    Button("Write below", systemImage: "return", action: writeBelow)
-                    if history?.item.id == link.collectionID && history?.item.revision == targets.revision {
-                        if history?.canUndo == true { Button("Undo Collection edit") { replay(.undo) } }
-                        if history?.canRedo == true { Button("Redo Collection edit") { replay(.redo) } }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(sample.viewName)
-                        Image(systemName: "chevron.down").font(.caption2)
-                    }.frame(minHeight: 28)
-                }.accessibilityLabel("Shared view, \(sample.viewName), \(sample.count) records")
+                    .buttonStyle(.plain)
+                }
             }
-            Spacer(minLength: 0)
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .foregroundStyle(palette.primaryText)
+            .background(DocsPlacementPalette.backgroundColor(for: style, palette: palette),
+                        in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(DocsPlacementPalette.borderColor(for: style, palette: palette),
+                              lineWidth: DocsPlacementPalette.borderWidth(for: style))
+                .allowsHitTesting(false))
+            .disabled(working)
+        }
+    }
+
+    /// Craft V21 12s header: Title + view selector on left; standalone Search + grouped (+, sliders, expand) pill on right.
+    private func header(_ projection: DocsCollectionInlineProjection, compact: Bool) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Button {
+                    if !readOnly { popover = .renameCollection }
+                } label: {
+                    Text(projection.item.name)
+                        .font(.headline.weight(.bold))
+                        .lineLimit(1)
+                        .foregroundStyle(palette.primaryText)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Collection \(projection.item.name). Tap to rename")
+
+                viewSelectorMenu(projection)
+            }
+
+            Spacer(minLength: 4)
+
             if compact {
-                Menu {
-                    Button("Search", systemImage: "magnifyingglass") { open(.search, targets) }
-                    Button("Add record", systemImage: "plus.circle.fill") { open(.add(nil), targets) }
-                    Button("Configure", systemImage: "slider.horizontal.3") { open(.configure, targets) }
-                    Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { expanded = true }
-                    Button("Manage placement") { present(.manage(link)) }
-                    Button("Write below", action: writeBelow)
-                } label: {
-                    Image(systemName: "ellipsis").frame(width: 44, height: 44)
-                }.accessibilityLabel("Collection actions")
+                compactActionsMenu(projection)
             } else {
-                icon("Search Collection", "magnifyingglass") { open(.search, targets) }
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 9))
-                HStack(spacing: 0) {
-                    icon("Add record", "plus.circle.fill") { open(.add(nil), targets) }
-                    icon("Configure", "slider.horizontal.3") { open(.configure, targets) }
-                    icon("Full Screen", "arrow.up.left.and.arrow.down.right") { expanded = true }
-                }.background(.thinMaterial, in: RoundedRectangle(cornerRadius: 9))
+                HStack(spacing: 6) {
+                    Button {
+                        withAnimation(reduce ? nil : .easeOut(duration: 0.16)) {
+                            uiState.isSearching.toggle()
+                            if !uiState.isSearching { uiState.searchQuery = "" }
+                        }
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .background(uiState.isSearching ? palette.accentBlue.opacity(0.18) : Color.secondary.opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 9))
+                    .accessibilityLabel("Search Collection")
+
+                    HStack(spacing: 0) {
+                        Button {
+                            open(.add(nil), revision: projection.item.revision)
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .frame(width: 38, height: 38)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(readOnly)
+                        .accessibilityLabel("Add record")
+
+                        DocsCollectionSlidersMenu(
+                            item: projection.item,
+                            view: projection.view,
+                            readOnly: readOnly,
+                            canUndo: canUndoHistory(projection.item),
+                            canRedo: canRedoHistory(projection.item),
+                            onSelect: {
+                                if let onSelectPlacement { onSelectPlacement() }
+                                else { present(.manage(link)) }
+                            },
+                            onOpen: { popover = $0 },
+                            onToggleFavorite: { toggleFavorite(projection) },
+                            onRequestDeleteView: { requestDeleteView(projection) },
+                            onExport: { exporting = true },
+                            onManagePlacement: { present(.manage(link)) },
+                            onWriteBelow: writeBelow,
+                            onUndo: { replay(.undo, item: projection.item) },
+                            onRedo: { replay(.redo, item: projection.item) }
+                        )
+
+                        Button { expanded = true } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .frame(width: 38, height: 38)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Expand Collection")
+                    }
+                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                }
             }
         }
     }
 
-    private func icon(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).frame(width: 42, height: 42).contentShape(Rectangle()) }
-            .accessibilityLabel(label)
+    private func viewSelectorMenu(_ projection: DocsCollectionInlineProjection) -> some View {
+        Menu {
+            ForEach(projection.allViews) { option in
+                Button {
+                    switchView(option.id, revision: projection.item.revision)
+                } label: {
+                    Label(option.isFavorite ? "\(option.name) ★" : option.name,
+                          systemImage: option.id == link.viewID ? "checkmark" : option.layout.symbol)
+                }
+            }
+            if !readOnly {
+                Divider()
+                Button("New View", systemImage: "plus") { popover = .newView }
+                Button("Rename View", systemImage: "pencil") { popover = .renameView }
+                Button("Duplicate View", systemImage: "doc.on.doc") { popover = .duplicateView }
+                Button("Manage Placement", systemImage: "ellipsis.circle") { present(.manage(link)) }
+                Button("Write Below", systemImage: "return", action: writeBelow)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                if projection.view.docsFavorite == true {
+                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                }
+                Text(projection.view.name).font(.subheadline).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2)
+            }
+            .foregroundStyle(palette.secondaryText)
+            .frame(minHeight: 24)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("View \(projection.view.name), \(projection.matchingCount) records")
     }
 
-    private func table(_ sample: Sample, _ targets: DocsCollectionTargets, height: CGFloat) -> some View {
-        let count = min(height < 220 ? 1 : 3, sample.rows.count)
-        return VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Text("#").frame(width: 26)
-                ForEach(sample.headings.indices, id: \.self) { i in
-                    Button { open(.field(targets.fields[i]), targets) } label: {
-                        Label(sample.headings[i], systemImage: targets.icons[i] ?? (i == 0 ? "textformat" : "list.bullet"))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+    private func compactActionsMenu(_ projection: DocsCollectionInlineProjection) -> some View {
+        Menu {
+            Button("Search", systemImage: "magnifyingglass") {
+                uiState.isSearching.toggle()
+            }
+            if !readOnly {
+                Button("Add Record", systemImage: "plus.circle.fill") {
+                    open(.add(nil), revision: projection.item.revision)
                 }
-                Button { open(.field(nil), targets) } label: { Image(systemName: "plus").frame(width: 28, height: 30) }
-                    .accessibilityLabel("Add field")
-            }.font(.caption).foregroundStyle(palette.secondaryText).background(Color.secondary.opacity(0.08))
-            ForEach(0..<count, id: \.self) { i in
-                Divider()
-                if let id = targets.recordIDs[i] {
-                    Button { open(.record(id), targets) } label: {
-                        HStack(spacing: 6) {
-                            Text("\(i + 1)").monospacedDigit().foregroundStyle(palette.secondaryText).frame(width: 26)
-                            ForEach(sample.rows[i].indices, id: \.self) { j in
-                                let text = sample.rows[i][j]
-                                Text(text == "—" ? " " : text).frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            Color.clear.frame(width: 28)
-                        }
-                        .frame(maxHeight: .infinity).contentShape(Rectangle())
-                    }.background(selectedRecord == id ? Color.cyan.opacity(0.12) : Color.clear)
-                    .contextMenu { itemActions(id, targets) }
-                    .accessibilityLabel("Open record \(i + 1), " + sample.rows[i].joined(separator: ", "))
+                Button("Layout & Visibility", systemImage: "rectangle.grid.1x2") { popover = .layout }
+                Button("Filter", systemImage: "line.3.horizontal.decrease") { popover = .filter }
+                Button("Sort", systemImage: "arrow.up.arrow.down") { popover = .sort }
+                Button("Group", systemImage: "square.stack.3d.down.right") { popover = .group }
+                Button("Configure Collection", systemImage: "circle.grid.2x1") { popover = .configure }
+                Button("Style Container…", systemImage: "paintpalette") { popover = .placementStyle }
+                Button("New View", systemImage: "plus") { popover = .newView }
+                Button("Rename View", systemImage: "pencil") { popover = .renameView }
+                Button("Duplicate View", systemImage: "doc.on.doc") { popover = .duplicateView }
+                Button(projection.view.docsFavorite == true ? "Unstar View" : "Star View",
+                       systemImage: projection.view.docsFavorite == true ? "star.fill" : "star") {
+                    toggleFavorite(projection)
                 }
+                Button(role: .destructive) { requestDeleteView(projection) } label: {
+                    Label("Delete View", systemImage: "trash")
+                }
+                .disabled(projection.item.views.count <= 1)
+                Button("Export…", systemImage: "square.and.arrow.up") { exporting = true }
             }
             Divider()
-            HStack {
-                Button { open(.add(nil), targets) } label: { Image(systemName: "plus").frame(width: 34, height: 34) }
-                    .accessibilityLabel("Add row")
-                Spacer()
-                Button { expanded = true } label: { Text("\(sample.count) records").font(.caption) }
-                Spacer()
-                Button { open(.configure, targets) } label: { Text("#").frame(width: 34, height: 34) }
-                    .accessibilityLabel("Configure summaries")
-            }.foregroundStyle(palette.secondaryText)
+            Button("Expand Collection", systemImage: "arrow.up.left.and.arrow.down.right") { expanded = true }
+            Button("Manage Placement", systemImage: "ellipsis.circle") { present(.manage(link)) }
+            Button("Write Below", systemImage: "return", action: writeBelow)
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 40, height: 40).contentShape(Rectangle())
         }
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.cardBorder).allowsHitTesting(false))
+        .buttonStyle(.plain)
+        .accessibilityLabel("Collection actions")
     }
 
-    private func cards(_ sample: Sample, _ targets: DocsCollectionTargets, board: Bool) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 9) {
-                    ForEach(sample.rows.indices, id: \.self) { i in
-                        let tint = [Color.red, .yellow, .green][i % 3]
-                        VStack(alignment: .leading, spacing: 6) {
-                            if board {
-                                HStack {
-                                    Text(sample.columns[i]).font(.caption.weight(.medium))
-                                    Spacer()
-                                    Button { open(.add(targets.columns[i]), targets) } label: {
-                                        Image(systemName: "plus").frame(width: 28, height: 28)
-                                    }.accessibilityLabel("Add to \(sample.columns[i])")
-                                }
-                            }
-                            if let id = targets.recordIDs[i] {
-                                Button { open(.record(id), targets) } label: {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        if !board {
-                                            if let bytes = targets.covers[id] {
-                                                DocsCoverView(data: bytes, pixels: 340).frame(height: 86)
-                                            } else {
-                                                RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.08))
-                                                    .frame(maxHeight: 90)
-                                            }
-                                        }
-                                        let title = sample.rows[i].first ?? "—"
-                                        Text(title == "—" ? "Title" : title).font(.subheadline.weight(.medium))
-                                        if let detail = sample.rows[i].dropFirst().first, detail != "—" {
-                                            Text(detail).font(.caption).padding(.horizontal, 5)
-                                                .background(tint.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
-                                        }
-                                    }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 7))
-                                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(selectedRecord == id ? Color.cyan : palette.cardBorder))
-                                }.accessibilityHint("Open record page")
-                                    .contextMenu { itemActions(id, targets) }
-                            }
-                            Spacer(minLength: 0)
-                        }.padding(board ? 7 : 1).frame(width: board ? 176 : 148)
-                            .background(board ? tint.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-                            .id(i)
-                    }
-                    Button { open(.add(nil), targets) } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
-                        .accessibilityLabel("Add record")
+    private func searchBar(_ projection: DocsCollectionInlineProjection) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(palette.secondaryText)
+            TextField("Search visible fields", text: $uiState.searchQuery)
+                .font(.subheadline)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+            if !uiState.searchQuery.isEmpty {
+                Button { uiState.searchQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(palette.secondaryText)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
-            .onChange(of: selectedRecord, initial: true) { _, id in
-                if let id, let index = targets.recordIDs.firstIndex(of: id) {
-                    withAnimation(reduce ? nil : .easeOut(duration: 0.24)) { proxy.scrollTo(index, anchor: .center) }
-                }
+            Button("Done") {
+                uiState.isSearching = false
+                uiState.searchQuery = ""
+            }
+            .font(.caption.weight(.medium))
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder
+    private func contentArea(_ projection: DocsCollectionInlineProjection) -> some View {
+        switch projection.view.layout {
+        case .table:
+            DocsCollectionTable(
+                projection: projection,
+                palette: palette,
+                searchQuery: uiState.searchQuery,
+                collapsedGroups: $uiState.collapsedGroups,
+                selectedRecord: uiState.activeRecordID ?? selectedRecord,
+                readOnly: readOnly,
+                isExpanded: false,
+                onOpenRecord: { open(.record($0), revision: projection.item.revision) },
+                onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
+                onDeleteRecord: { removal = ($0, projection.item.revision) },
+                onAddRecord: { open(.add($0), revision: projection.item.revision) },
+                onEditField: { open(.field($0?.id), revision: projection.item.revision) },
+                onSetSummary: { fieldID, op, scope in setSummary(projection, fieldID: fieldID, operation: op, scope: scope) }
+            )
+        case .gallery:
+            DocsCollectionGallery(
+                projection: projection,
+                palette: palette,
+                searchQuery: uiState.searchQuery,
+                collapsedGroups: $uiState.collapsedGroups,
+                selectedRecord: uiState.activeRecordID ?? selectedRecord,
+                readOnly: readOnly,
+                onOpenRecord: { open(.record($0), revision: projection.item.revision) },
+                onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
+                onDeleteRecord: { removal = ($0, projection.item.revision) },
+                onAddRecord: { open(.add($0), revision: projection.item.revision) }
+            )
+        case .kanban:
+            DocsCollectionBoard(
+                projection: projection,
+                palette: palette,
+                searchQuery: uiState.searchQuery,
+                selectedRecord: uiState.activeRecordID ?? selectedRecord,
+                readOnly: readOnly,
+                onOpenRecord: { open(.record($0), revision: projection.item.revision) },
+                onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
+                onDeleteRecord: { removal = ($0, projection.item.revision) },
+                onAddRecord: { open(.add($0), revision: projection.item.revision) },
+                onMoveCard: { source, dest, confirm in moveCard(source, to: dest, confirmClear: confirm) },
+                onHideLane: { hideLane(projection, choiceID: $0) },
+                onMoveLane: { choiceID, offset in moveLane(projection, choiceID: choiceID, offset: offset) },
+                onOpenGroupSettings: { popover = .group }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func popoverContent(_ sheet: DocsCollectionPopover, projection: DocsCollectionInlineProjection) -> some View {
+        switch sheet {
+        case .layout:
+            DocsLayoutVisibilityPopover(item: projection.item, view: projection.view, palette: palette, onCommit: { edit in
+                try await commit(edit, revision: projection.item.revision)
+            }, onRequestKanbanPrompt: {
+                pendingPopover = .switchToKanban
+            })
+        case .filter:
+            DocsFilterPopover(item: projection.item, view: projection.view, palette: palette) { edit in
+                try await commit(edit, revision: projection.item.revision)
+            }
+        case .sort:
+            DocsSortPopover(item: projection.item, view: projection.view, palette: palette) { edit in
+                try await commit(edit, revision: projection.item.revision)
+            }
+        case .group:
+            DocsGroupByPopover(item: projection.item, view: projection.view, palette: palette) { edit in
+                try await commit(edit, revision: projection.item.revision)
+            }
+        case .switchToKanban:
+            DocsSwitchToKanbanPopover(item: projection.item, view: projection.view, palette: palette, onAddChoiceField: {
+                pendingPopover = .field(nil)
+            }) { edit in
+                try await commit(edit, revision: projection.item.revision)
+            }
+        case .configure:
+            DocsConfigureCollectionSheet(item: projection.item, palette: palette, onCommit: { edit in
+                try await commit(edit, revision: projection.item.revision)
+            }, onEditField: { field in
+                pendingPopover = .field(field?.id)
+            })
+        case .newView:
+            CollectionViewOptionsSheet(draft: CollectionViewDraft(.create, current: projection.view, item: projection.item),
+                                       fields: projection.item.fields) { edit in
+                try await commit(edit, revision: projection.item.revision, switchToNewView: true)
+            }
+        case .renameView:
+            CollectionViewOptionsSheet(draft: CollectionViewDraft(.rename, current: projection.view, item: projection.item),
+                                       fields: projection.item.fields) { edit in
+                try await commit(edit, revision: projection.item.revision)
+            }
+        case .duplicateView:
+            CollectionViewOptionsSheet(draft: CollectionViewDraft(.duplicate, current: projection.view, item: projection.item),
+                                       fields: projection.item.fields) { edit in
+                try await commit(edit, revision: projection.item.revision, switchToNewView: true)
+            }
+        case .renameCollection:
+            CollectionDraftView(draft: .rename, item: projection.item, store: store.collections) { edit in
+                try await commit(edit, revision: projection.item.revision)
+            }
+        case .field(let id):
+            DocsFieldEditor(item: projection.item, field: projection.item.fields.first { $0.id == id }) { edit in
+                try await commit(edit, revision: projection.item.revision)
+            }
+        case .placementStyle:
+            DocsPlacementStylePopover(style: placementStyle, palette: palette) { nextStyle in
+                applyPlacementStyle(nextStyle)
             }
         }
     }
 
-    @ViewBuilder private func itemActions(_ id: UUID, _ targets: DocsCollectionTargets) -> some View {
-        Button("Edit Properties", systemImage: "slider.horizontal.3") { open(.record(id), targets) }
-        Button("Duplicate Item", systemImage: "doc.on.doc") { open(.duplicate(id), targets) }
-        Button(role: .destructive) { removal = (id, targets.revision) } label: { Label("Delete Item", systemImage: "trash") }
+    // MARK: - Data & Actions
+
+    private func reloadProjection() async {
+        let key = previewKey
+        let gen = cache.generation
+        do {
+            let state = try await DocsCollectionInlineProjection.load(link, from: store.collections)
+            try Task.checkCancellation()
+            cache.publish(key, state: state, generation: gen)
+        } catch is CancellationError {
+            return
+        } catch {
+            if !Task.isCancelled {
+                cache.publish(key, state: .unreadable, generation: gen)
+            }
+        }
     }
 
-    private func delete(_ id: UUID, revision: UUID) {
+    private func open(_ action: DocsCollectionRoute.Action, revision: UUID) {
+        guard !readOnly, !working else { return }
+        let request = DocsCollectionRoute(action: action, revision: revision)
+        switch action {
+        case .record(let id):
+            uiState.activeRecordID = id
+            presentPage(.init(link: link, route: request))
+        case .add, .duplicate:
+            presentPage(.init(link: link, route: request))
+        default:
+            route = request
+        }
+    }
+
+    private func canUndoHistory(_ item: VeritasCollection) -> Bool {
+        history?.item.id == item.id && history?.item.revision == item.revision && history?.canUndo == true
+    }
+
+    private func canRedoHistory(_ item: VeritasCollection) -> Bool {
+        history?.item.id == item.id && history?.item.revision == item.revision && history?.canRedo == true
+    }
+
+    @MainActor
+    private func commit(_ edit: CollectionEdit, revision: UUID, switchToNewView: Bool = false) async throws {
+        guard !readOnly else { throw CollectionPlacementError.stale }
+        let outcome = try await DocsCollectionEditRunner.commit(
+            edit,
+            collectionID: link.collectionID,
+            expectedRevision: revision,
+            store: store,
+            currentHistory: history,
+            verifyNewRelations: true
+        )
+        history = outcome.history
+        backup.scheduleAutoSync(store: store)
+        if switchToNewView, case .addView(let added) = edit, outcome.item.views.contains(where: { $0.id == added.id }) {
+            var replacement = link
+            replacement.viewID = added.id
+            try change(.init(noteID: noteID, original: link, replacement: replacement))
+        }
+        cache.invalidate(link.collectionID)
+    }
+
+    private func applyPlacementStyle(_ nextStyle: DocsPlacementStyle?) {
+        guard !readOnly else { return }
+        let current = link.position(in: VeritasDocument(layoutMode: .textDocument))
+        let anchor = link.placement?.anchor ?? current.anchor
+        let size = link.placement?.size ?? current.size
+        var replacement = link
+        replacement.placement = CollectionPlacement(anchor, size: size, docsStyle: nextStyle)
+        do {
+            try change(.init(noteID: noteID, original: link, replacement: replacement))
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func toggleFavorite(_ projection: DocsCollectionInlineProjection) {
         guard !readOnly, !working else { return }
         working = true
         Task { @MainActor in
             defer { working = false }
             do {
-                let current = try await store.collections.load(id: link.collectionID)
-                guard current.revision == revision, current.deletedAt == nil else { throw CollectionPlacementError.stale }
-                let session: CollectionEditingSession
-                if let existing = history, existing.item.id == current.id && existing.item.revision == revision {
-                    session = existing
-                } else {
-                    session = CollectionEditingSession(current, limit: veritasUndoHistoryLimit, budget: veritasUndoMemoryBudgetBytes)
-                }
-                history = try await session.committing(.deleteRecord(id), to: store.collections)
-                backup.scheduleAutoSync(store: store)
-            } catch { failure = collectionErrorMessage(error); retry() }
+                var next = projection.view
+                next.docsFavorite = (next.docsFavorite == true) ? nil : true
+                try await commit(.changeView(next), revision: projection.item.revision)
+            } catch { failure = collectionErrorMessage(error) }
         }
     }
 
-    private func switchView(_ id: UUID, _ targets: DocsCollectionTargets) {
+    private func requestDeleteView(_ projection: DocsCollectionInlineProjection) {
+        guard projection.item.views.count > 1 else {
+            failure = CollectionViewError.lastView.localizedDescription
+            return
+        }
+        let placements = DocsViewReferenceInspector.referencingPlacementCount(
+            collectionID: link.collectionID, viewID: projection.view.id, in: store)
+        let notes = DocsViewReferenceInspector.referencingNoteCount(
+            collectionID: link.collectionID, viewID: projection.view.id, in: store)
+        pendingDeleteView = (projection.view.id, projection.view.name, projection.item.revision, placements, notes)
+    }
+
+    private func deleteView(_ id: UUID, revision: UUID) {
+        guard !readOnly, !working else { return }
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                try await commit(.deleteView(id), revision: revision)
+                // Do NOT silently retarget this note link; leave recovery state explicit (CL-23, CL-94).
+            } catch {
+                failure = collectionErrorMessage(error)
+                cache.invalidate(link.collectionID)
+            }
+        }
+    }
+
+    private func setSummary(_ projection: DocsCollectionInlineProjection, fieldID: UUID,
+                            operation: CollectionSummary.Operation?, scope: CollectionSummary.Scope) {
+        guard !readOnly, !working else { return }
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                var next = projection.view
+                next.configuration.summaries.removeAll { $0.fieldID == fieldID }
+                if let operation {
+                    next.configuration.summaries.append(CollectionSummary(fieldID, operation, scope: scope))
+                }
+                try await commit(.changeView(next), revision: projection.item.revision)
+            } catch { failure = collectionErrorMessage(error) }
+        }
+    }
+
+    private func moveCard(_ source: CollectionCardSource, to destination: UUID?, confirmClear: Bool) {
+        guard !readOnly, !working else { return }
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                let outcome = try await DocsCollectionEditRunner.commit(
+                    .moveCard(source, to: destination, confirmClear: confirmClear),
+                    collectionID: source.collectionID,
+                    expectedRevision: source.revision,
+                    store: store,
+                    currentHistory: history
+                )
+                history = outcome.history
+                uiState.activeRecordID = source.recordID
+                backup.scheduleAutoSync(store: store)
+                cache.invalidate(link.collectionID)
+            } catch {
+                failure = collectionErrorMessage(error)
+                cache.invalidate(link.collectionID)
+            }
+        }
+    }
+
+    private func hideLane(_ projection: DocsCollectionInlineProjection, choiceID: UUID?) {
+        guard !readOnly, !working else { return }
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                var draft = CollectionViewDraft(.options, current: projection.view, item: projection.item)
+                if let choiceID { draft.setLaneHidden(choiceID, hidden: true) }
+                else { draft.setUnassignedHidden(true) }
+                try await commit(draft.edit(), revision: projection.item.revision)
+            } catch { failure = collectionErrorMessage(error) }
+        }
+    }
+
+    private func moveLane(_ projection: DocsCollectionInlineProjection, choiceID: UUID, offset: Int) {
+        guard !readOnly, !working, let field = projection.boardField else { return }
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                var draft = CollectionViewDraft(.options, current: projection.view, item: projection.item)
+                draft.moveLane(choiceID, by: offset, field: field)
+                try await commit(draft.edit(), revision: projection.item.revision)
+            } catch { failure = collectionErrorMessage(error) }
+        }
+    }
+
+    private func deleteRecord(_ id: UUID, revision: UUID) {
+        guard !readOnly, !working else { return }
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                try await commit(.deleteRecord(id), revision: revision)
+                if uiState.activeRecordID == id { uiState.activeRecordID = nil }
+            } catch {
+                failure = collectionErrorMessage(error)
+                cache.invalidate(link.collectionID)
+            }
+        }
+    }
+
+    private func switchView(_ id: UUID, revision: UUID) {
         guard id != link.viewID, !readOnly, !working else { return }
         working = true
         Task { @MainActor in
             defer { working = false }
             do {
                 let item = try await store.collections.load(id: link.collectionID)
-                guard item.revision == targets.revision, item.deletedAt == nil,
+                guard item.revision == revision, item.deletedAt == nil,
                       item.views.contains(where: { $0.id == id }) else { throw CollectionPlacementError.stale }
                 var replacement = link
                 replacement.viewID = id
                 try change(.init(noteID: noteID, original: link, replacement: replacement))
-            } catch { failure = collectionErrorMessage(error); retry() }
+            } catch {
+                failure = collectionErrorMessage(error)
+                cache.invalidate(link.collectionID)
+            }
         }
     }
 
-    private func replay(_ edit: CollectionEdit) {
-        guard let current = history, current.item.id == link.collectionID, !working, !readOnly else { return }
+    private func replay(_ edit: CollectionEdit, item: VeritasCollection) {
+        guard !working, !readOnly else { return }
         working = true
         Task { @MainActor in
             defer { working = false }
             do {
-                history = try await current.committing(edit, to: store.collections)
-                backup.scheduleAutoSync(store: store)
-            }
-            catch { failure = collectionErrorMessage(error) }
+                try await commit(edit, revision: item.revision)
+            } catch { failure = collectionErrorMessage(error) }
         }
     }
 }
 
-private struct DocsCollectionExpanded: View {
+/// Full-screen expanded Collection surface (V35).
+/// Preserves view, search, selected record, collapsed groups, and returns without toggling Focus mode.
+struct DocsCollectionExpanded: View {
     let link: CollectionReference
     let store: VeritasLibraryStore
     let palette: VeritasThemePalette
     let context: DocsRecordContext
+    @Binding var history: CollectionEditingSession?
+    @Binding var uiState: DocsCollectionUIState
+    let noteID: UUID
+    let changePlacement: (CollectionPlacementChange) throws -> Void
+    let onWriteBelow: () -> Void
+    let onManagePlacement: () -> Void
+    let onRefresh: () -> Void
+
     @EnvironmentObject private var backup: FilesFolderBackupManager
     @Environment(\.dismiss) private var dismiss
+    @State private var cache = DocsCollectionInlineCache()
+    @State private var popover: DocsCollectionPopover?
+    @State private var pendingPopover: DocsCollectionPopover?
+    @State private var route: DocsCollectionRoute?
+    @State private var exporting = false
+    @State private var failure: String?
+    @State private var working = false
+    @State private var removal: (id: UUID, revision: UUID)?
+    @State private var pendingDeleteView: (id: UUID, name: String, revision: UUID, placements: Int, notes: Int)?
+
+    private var previewKey: CollectionPreview.Key { .init(link) }
 
     var body: some View {
         NavigationStack {
-            CollectionEditor(id: link.collectionID, store: store.collections, palette: palette,
-                             didSave: { backup.scheduleAutoSync(store: store) }, initialViewID: link.viewID, docsContext: context)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            Group {
+                if case let .available(projection) = cache.states[previewKey] {
+                    VStack(spacing: 10) {
+                        if uiState.isSearching {
+                            searchBar
+                        }
+                        expandedContent(projection)
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .navigationTitle(projection.item.name)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button {
+                                onRefresh()
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "chevron.left")
+                                    Text("Back")
+                                }
+                            }
+                            .keyboardShortcut(.cancelAction)
+                            .accessibilityLabel("Return to document")
+                        }
+                        ToolbarItem(placement: .principal) {
+                            Menu {
+                                ForEach(projection.allViews) { option in
+                                    Button {
+                                        switchView(option.id, revision: projection.item.revision)
+                                    } label: {
+                                        Label(option.isFavorite ? "\(option.name) ★" : option.name,
+                                              systemImage: option.id == link.viewID ? "checkmark" : option.layout.symbol)
+                                    }
+                                }
+                                Divider()
+                                Button("New View", systemImage: "plus") { popover = .newView }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(projection.item.name).font(.headline)
+                                    Text("· \(projection.view.name)").font(.subheadline).foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.down").font(.caption2)
+                                }
+                            }
+                        }
+                        ToolbarItemGroup(placement: .primaryAction) {
+                            Button {
+                                uiState.isSearching.toggle()
+                                if !uiState.isSearching { uiState.searchQuery = "" }
+                            } label: {
+                                Image(systemName: "magnifyingglass")
+                            }
+                            .accessibilityLabel("Search Collection")
+
+                            Button {
+                                open(.add(nil), revision: projection.item.revision)
+                            } label: {
+                                Image(systemName: "plus.circle.fill")
+                            }
+                            .accessibilityLabel("Add record")
+
+                            DocsCollectionSlidersMenu(
+                                item: projection.item,
+                                view: projection.view,
+                                readOnly: false,
+                                canUndo: history?.item.id == projection.item.id && history?.canUndo == true,
+                                canRedo: history?.item.id == projection.item.id && history?.canRedo == true,
+                                onSelect: onManagePlacement,
+                                onOpen: { popover = $0 },
+                                onToggleFavorite: { toggleFavorite(projection) },
+                                onRequestDeleteView: { requestDeleteView(projection) },
+                                onExport: { exporting = true },
+                                onManagePlacement: onManagePlacement,
+                                onWriteBelow: onWriteBelow,
+                                onUndo: { replay(.undo, item: projection.item) },
+                                onRedo: { replay(.redo, item: projection.item) }
+                            )
+                        }
+                    }
+                    .sheet(item: $popover, onDismiss: {
+                        if let next = pendingPopover {
+                            pendingPopover = nil
+                            popover = next
+                        }
+                    }) { sheet in
+                        popoverView(sheet, projection: projection)
+                    }
+                    .sheet(isPresented: $exporting) {
+                        CollectionExportSheet(source: .collection(projection.item, projection.view, store.collections))
+                    }
+                } else if let state = cache.states[previewKey] {
+                    ContentUnavailableView {
+                        Label("Collection unavailable", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(stateDescription(state))
+                    } actions: {
+                        Button("Return to document") { onRefresh(); dismiss() }
+                        Button("Retry") { cache.invalidate(link.collectionID) }
+                    }
+                } else {
+                    ProgressView("Opening Collection…")
                 }
-        }.tint(palette.accentBlue).preferredColorScheme(palette.isDark ? .dark : .light)
+            }
+            .background(palette.libraryBackground)
+        }
+        .task(id: "\(link.collectionID)-\(link.viewID)-\(cache.generation)") {
+            await load()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: CollectionStore.didChange)) { event in
+            if let id = event.object as? UUID, id == link.collectionID {
+                cache.invalidate(id)
+            }
+        }
+        .fullScreenCover(item: $route) { target in
+            DocsCollectionTool(link: link, route: target, context: context, history: $history)
+                .tint(palette.accentBlue).preferredColorScheme(palette.isDark ? .dark : .light)
+        }
+        .confirmationDialog("Delete this item from every view?", isPresented: Binding(
+            get: { removal != nil }, set: { if !$0 { removal = nil } }
+        ), titleVisibility: .visible, presenting: removal) { target in
+            Button("Delete Item", role: .destructive) { deleteRecord(target.id, revision: target.revision) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete “\(pendingDeleteView?.name ?? "View")”?",
+                            isPresented: Binding(get: { pendingDeleteView != nil }, set: { if !$0 { pendingDeleteView = nil } }),
+                            titleVisibility: .visible, presenting: pendingDeleteView) { target in
+            Button("Delete View", role: .destructive) { deleteView(target.id, revision: target.revision) }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in
+            Text(target.placements > 0
+                 ? "Linked \(target.placements) time(s) across \(target.notes) note(s). Records remain safe. Undo restores the original view."
+                 : "Records remain in this Collection. Undo restores the view.")
+        }
+        .collectionError($failure)
+        .tint(palette.accentBlue)
+        .preferredColorScheme(palette.isDark ? .dark : .light)
+    }
+
+    private func stateDescription(_ state: DocsCollectionInlineProjection.State) -> String {
+        switch state {
+        case .missingCollection: return "This Collection could not be found."
+        case .missingView: return "This saved view was deleted. Return to relink or restore."
+        case .trashed: return "Restore this Collection in Library → Collections."
+        case .unreadable: return "This Collection file is unreadable or needs a newer version."
+        case .available: return ""
+        }
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(palette.secondaryText)
+            TextField("Search visible fields", text: $uiState.searchQuery)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+            if !uiState.searchQuery.isEmpty {
+                Button { uiState.searchQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(palette.secondaryText)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func expandedContent(_ projection: DocsCollectionInlineProjection) -> some View {
+        switch projection.view.layout {
+        case .table:
+            DocsCollectionTable(
+                projection: projection, palette: palette, searchQuery: uiState.searchQuery,
+                collapsedGroups: $uiState.collapsedGroups, selectedRecord: uiState.activeRecordID,
+                readOnly: false, isExpanded: true,
+                onOpenRecord: { open(.record($0), revision: projection.item.revision) },
+                onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
+                onDeleteRecord: { removal = ($0, projection.item.revision) },
+                onAddRecord: { open(.add($0), revision: projection.item.revision) },
+                onEditField: { open(.field($0?.id), revision: projection.item.revision) },
+                onSetSummary: { f, op, scope in setSummary(projection, fieldID: f, operation: op, scope: scope) }
+            )
+        case .gallery:
+            DocsCollectionGallery(
+                projection: projection, palette: palette, searchQuery: uiState.searchQuery,
+                collapsedGroups: $uiState.collapsedGroups, selectedRecord: uiState.activeRecordID,
+                readOnly: false,
+                onOpenRecord: { open(.record($0), revision: projection.item.revision) },
+                onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
+                onDeleteRecord: { removal = ($0, projection.item.revision) },
+                onAddRecord: { open(.add($0), revision: projection.item.revision) }
+            )
+        case .kanban:
+            DocsCollectionBoard(
+                projection: projection, palette: palette, searchQuery: uiState.searchQuery,
+                selectedRecord: uiState.activeRecordID, readOnly: false,
+                onOpenRecord: { open(.record($0), revision: projection.item.revision) },
+                onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
+                onDeleteRecord: { removal = ($0, projection.item.revision) },
+                onAddRecord: { open(.add($0), revision: projection.item.revision) },
+                onMoveCard: { src, dst, confirm in moveCard(src, to: dst, confirmClear: confirm) },
+                onHideLane: { hideLane(projection, choiceID: $0) },
+                onMoveLane: { id, offset in moveLane(projection, choiceID: id, offset: offset) },
+                onOpenGroupSettings: { popover = .group }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func popoverView(_ sheet: DocsCollectionPopover, projection: DocsCollectionInlineProjection) -> some View {
+        switch sheet {
+        case .layout:
+            DocsLayoutVisibilityPopover(item: projection.item, view: projection.view, palette: palette, onCommit: {
+                try await commit($0, revision: projection.item.revision)
+            }, onRequestKanbanPrompt: { pendingPopover = .switchToKanban })
+        case .filter:
+            DocsFilterPopover(item: projection.item, view: projection.view, palette: palette) {
+                try await commit($0, revision: projection.item.revision)
+            }
+        case .sort:
+            DocsSortPopover(item: projection.item, view: projection.view, palette: palette) {
+                try await commit($0, revision: projection.item.revision)
+            }
+        case .group:
+            DocsGroupByPopover(item: projection.item, view: projection.view, palette: palette) {
+                try await commit($0, revision: projection.item.revision)
+            }
+        case .switchToKanban:
+            DocsSwitchToKanbanPopover(item: projection.item, view: projection.view, palette: palette, onAddChoiceField: {
+                pendingPopover = .field(nil)
+            }) { try await commit($0, revision: projection.item.revision) }
+        case .configure:
+            DocsConfigureCollectionSheet(item: projection.item, palette: palette, onCommit: {
+                try await commit($0, revision: projection.item.revision)
+            }, onEditField: { field in pendingPopover = .field(field?.id) })
+        case .newView:
+            CollectionViewOptionsSheet(draft: CollectionViewDraft(.create, current: projection.view, item: projection.item),
+                                       fields: projection.item.fields) {
+                try await commit($0, revision: projection.item.revision, switchToNewView: true)
+            }
+        case .renameView:
+            CollectionViewOptionsSheet(draft: CollectionViewDraft(.rename, current: projection.view, item: projection.item),
+                                       fields: projection.item.fields) {
+                try await commit($0, revision: projection.item.revision)
+            }
+        case .duplicateView:
+            CollectionViewOptionsSheet(draft: CollectionViewDraft(.duplicate, current: projection.view, item: projection.item),
+                                       fields: projection.item.fields) {
+                try await commit($0, revision: projection.item.revision, switchToNewView: true)
+            }
+        case .renameCollection:
+            CollectionDraftView(draft: .rename, item: projection.item, store: store.collections) {
+                try await commit($0, revision: projection.item.revision)
+            }
+        case .field(let id):
+            DocsFieldEditor(item: projection.item, field: projection.item.fields.first { $0.id == id }) {
+                try await commit($0, revision: projection.item.revision)
+            }
+        case .placementStyle:
+            DocsPlacementStylePopover(style: link.placement?.docsStyle, palette: palette) { next in
+                let current = link.position(in: VeritasDocument(layoutMode: .textDocument))
+                var replacement = link
+                replacement.placement = CollectionPlacement(link.placement?.anchor ?? current.anchor,
+                                                            size: link.placement?.size ?? current.size, docsStyle: next)
+                try? changePlacement(.init(noteID: noteID, original: link, replacement: replacement))
+            }
+        }
+    }
+
+    private func load() async {
+        let gen = cache.generation
+        do {
+            let state = try await DocsCollectionInlineProjection.load(link, from: store.collections)
+            try Task.checkCancellation()
+            cache.publish(previewKey, state: state, generation: gen)
+        } catch is CancellationError { return }
+        catch { if !Task.isCancelled { cache.publish(previewKey, state: .unreadable, generation: gen) } }
+    }
+
+    private func open(_ action: DocsCollectionRoute.Action, revision: UUID) {
+        if case .record(let id) = action { uiState.activeRecordID = id }
+        route = DocsCollectionRoute(action: action, revision: revision)
+    }
+
+    @MainActor
+    private func commit(_ edit: CollectionEdit, revision: UUID, switchToNewView: Bool = false) async throws {
+        let outcome = try await DocsCollectionEditRunner.commit(
+            edit, collectionID: link.collectionID, expectedRevision: revision,
+            store: store, currentHistory: history, verifyNewRelations: true)
+        history = outcome.history
+        backup.scheduleAutoSync(store: store)
+        if switchToNewView, case .addView(let added) = edit, outcome.item.views.contains(where: { $0.id == added.id }) {
+            var replacement = link
+            replacement.viewID = added.id
+            try changePlacement(.init(noteID: noteID, original: link, replacement: replacement))
+        }
+        cache.invalidate(link.collectionID)
+    }
+
+    private func toggleFavorite(_ projection: DocsCollectionInlineProjection) {
+        Task { @MainActor in
+            do {
+                var next = projection.view
+                next.docsFavorite = (next.docsFavorite == true) ? nil : true
+                try await commit(.changeView(next), revision: projection.item.revision)
+            } catch { failure = collectionErrorMessage(error) }
+        }
+    }
+
+    private func requestDeleteView(_ projection: DocsCollectionInlineProjection) {
+        guard projection.item.views.count > 1 else {
+            failure = CollectionViewError.lastView.localizedDescription
+            return
+        }
+        let placements = DocsViewReferenceInspector.referencingPlacementCount(
+            collectionID: link.collectionID, viewID: projection.view.id, in: store)
+        let notes = DocsViewReferenceInspector.referencingNoteCount(
+            collectionID: link.collectionID, viewID: projection.view.id, in: store)
+        pendingDeleteView = (projection.view.id, projection.view.name, projection.item.revision, placements, notes)
+    }
+
+    private func deleteView(_ id: UUID, revision: UUID) {
+        Task { @MainActor in
+            do {
+                try await commit(.deleteView(id), revision: revision)
+            } catch { failure = collectionErrorMessage(error); cache.invalidate(link.collectionID) }
+        }
+    }
+
+    private func setSummary(_ projection: DocsCollectionInlineProjection, fieldID: UUID,
+                            operation: CollectionSummary.Operation?, scope: CollectionSummary.Scope) {
+        Task { @MainActor in
+            do {
+                var next = projection.view
+                next.configuration.summaries.removeAll { $0.fieldID == fieldID }
+                if let operation { next.configuration.summaries.append(CollectionSummary(fieldID, operation, scope: scope)) }
+                try await commit(.changeView(next), revision: projection.item.revision)
+            } catch { failure = collectionErrorMessage(error) }
+        }
+    }
+
+    private func moveCard(_ source: CollectionCardSource, to destination: UUID?, confirmClear: Bool) {
+        Task { @MainActor in
+            do {
+                let outcome = try await DocsCollectionEditRunner.commit(
+                    .moveCard(source, to: destination, confirmClear: confirmClear),
+                    collectionID: source.collectionID, expectedRevision: source.revision,
+                    store: store, currentHistory: history)
+                history = outcome.history
+                uiState.activeRecordID = source.recordID
+                backup.scheduleAutoSync(store: store)
+                cache.invalidate(link.collectionID)
+            } catch { failure = collectionErrorMessage(error); cache.invalidate(link.collectionID) }
+        }
+    }
+
+    private func hideLane(_ projection: DocsCollectionInlineProjection, choiceID: UUID?) {
+        Task { @MainActor in
+            do {
+                var draft = CollectionViewDraft(.options, current: projection.view, item: projection.item)
+                if let choiceID { draft.setLaneHidden(choiceID, hidden: true) }
+                else { draft.setUnassignedHidden(true) }
+                try await commit(draft.edit(), revision: projection.item.revision)
+            } catch { failure = collectionErrorMessage(error) }
+        }
+    }
+
+    private func moveLane(_ projection: DocsCollectionInlineProjection, choiceID: UUID, offset: Int) {
+        guard let field = projection.boardField else { return }
+        Task { @MainActor in
+            do {
+                var draft = CollectionViewDraft(.options, current: projection.view, item: projection.item)
+                draft.moveLane(choiceID, by: offset, field: field)
+                try await commit(draft.edit(), revision: projection.item.revision)
+            } catch { failure = collectionErrorMessage(error) }
+        }
+    }
+
+    private func deleteRecord(_ id: UUID, revision: UUID) {
+        Task { @MainActor in
+            do {
+                try await commit(.deleteRecord(id), revision: revision)
+                if uiState.activeRecordID == id { uiState.activeRecordID = nil }
+            } catch { failure = collectionErrorMessage(error); cache.invalidate(link.collectionID) }
+        }
+    }
+
+    private func switchView(_ id: UUID, revision: UUID) {
+        guard id != link.viewID else { return }
+        Task { @MainActor in
+            do {
+                let item = try await store.collections.load(id: link.collectionID)
+                guard item.revision == revision, item.deletedAt == nil,
+                      item.views.contains(where: { $0.id == id }) else { throw CollectionPlacementError.stale }
+                var replacement = link
+                replacement.viewID = id
+                try changePlacement(.init(noteID: noteID, original: link, replacement: replacement))
+            } catch { failure = collectionErrorMessage(error); cache.invalidate(link.collectionID) }
+        }
+    }
+
+    private func replay(_ edit: CollectionEdit, item: VeritasCollection) {
+        Task { @MainActor in
+            do { try await commit(edit, revision: item.revision) }
+            catch { failure = collectionErrorMessage(error) }
+        }
     }
 }
 
@@ -439,24 +1306,19 @@ struct DocsCollectionTool: View {
 
     @MainActor private func save(_ edit: CollectionEdit, in item: VeritasCollection) async throws {
         guard canSave() else { throw CollectionPlacementError.stale }
-        let session: CollectionEditingSession
-        if let history, history.item.id == item.id, history.item.revision == item.revision {
-            session = history
-        } else {
-            session = CollectionEditingSession(item, limit: veritasUndoHistoryLimit, budget: veritasUndoMemoryBudgetBytes)
-        }
-        let committed = try await session.committing(edit, to: store.collections, verifyNewRelations: true)
-        history = committed
+        let outcome = try await DocsCollectionEditRunner.commit(
+            edit, collectionID: item.id, expectedRevision: item.revision,
+            store: store, currentHistory: history, verifyNewRelations: true)
+        history = outcome.history
         changed = true
         backup.scheduleAutoSync(store: store)
         if case .docsPage(let row, _, _) = edit, let saved,
-           let view = committed.item.views.first(where: { $0.id == link.viewID }) {
-            let result = try? await CollectionTablePresentation.make(committed.item, view: view, savedRecord: row.id)
+           let view = outcome.item.views.first(where: { $0.id == link.viewID }) {
+            let result = try? await CollectionTablePresentation.make(outcome.item, view: view, savedRecord: row.id)
             let message: String?
             if result?.filteredOut == true { message = "Saved. This view’s filters hide the record." }
-            else if let result, !DocsCollectionTargets(committed.item, view, result.result)
-                .shown(in: view.layout, size: link.placement?.size ?? .standard).contains(row.id) {
-                message = "Saved outside the preview. Expand the Collection to see this record."
+            else if let result, !result.pageOrder.contains(where: { $0.id == row.id }) {
+                message = "Saved outside the visible list. Expand the Collection to inspect this record."
             } else { message = nil }
             saved(row.id, message)
         }

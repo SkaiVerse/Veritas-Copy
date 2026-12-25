@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables · [8L.3 Docs inline Collection views and summaries](docs-8l3.md)** Implemented over verified build 290 `d45f52b` (`CL-102–105`). Owner checks CircleCI. Stop before `8M.1`.
+
 **codex/craft-tables · [Build 290](docs-8i1.md#build-290)** Test-only Insert focus repair over 20bf663, published separately before Docs 8L.3. Owner checks CircleCI.
 
 **codex/craft-tables · [Build 289](docs-8l2.md#build-289)** follows 36de4d7. Docs relation picker and hosted regression only. Owner checks CircleCI. Keep 8L.3 separate.

@@ -1,5 +1,7 @@
 # Veritas project context
 
+**Docs 8L.3** · [Inline Collection views and summaries](docs-8l3.md) replace the truncated modern Docs `CollectionPreview.Sample` with `DocsCollectionInlineProjection`, `DocsCollectionInlineCache`, `DocsCollectionMenus`, `DocsCollectionTable`, `DocsCollectionGallery` and `DocsCollectionBoard`. Schema 5 gains optional Docs view metadata (`docsFavorite`, card/preview/column/lane options) and `CollectionPlacement` gains note-owned `DocsPlacementStyle`. Classic, canvas previews and exports stay bounded.
+
 **Docs 8L.2** · [Record pages](docs-8l2.md) use DocsRecordDraft, DocsRecordPage, DocsRecordProperty, DocsFieldEditor and DocsCoverImage from DocsCollectionCard and the opt-in expanded editor. CollectionModel owns optional presentation metadata. CollectionEditingSession commits one page with its field changes.
 
 **Docs 8L.1** · [Create or place Collections](docs-8l1.md) maps DocsInsertPicker, DocsCollectionStart, DocsCollectionPlacement, TextDocumentEditorView and DocsCollectionCard. Only modern Docs ask CollectionPreview for inline targets. Library, canvas and export callers retain ordinary samples.

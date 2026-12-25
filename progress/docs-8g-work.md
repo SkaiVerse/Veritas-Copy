@@ -214,6 +214,8 @@ Reference clips [V22](docs-8g-recordings.md#v22) [V25](docs-8g-recordings.md#v25
 
 ## L3 · Inline views and summaries
 
+[8L.3 implementation, video evidence, tests, limitations and rollback](docs-8l3.md) · CL-102 through CL-105. Apple execution and device comparison remain open. `Move Out` remains gated.
+
 Reference clips [V21](docs-8g-recordings.md#v21) [V23](docs-8g-recordings.md#v23) [V25](docs-8g-recordings.md#v25) [V26](docs-8g-recordings.md#v26) [V27](docs-8g-recordings.md#v27) [V35](docs-8g-recordings.md#v35)
 
 **After L1, L2 for new field types.** CL-21–50, CL-55–71, CL-82–86 and CL-91–95. Use CollectionViewConfiguration, CollectionViewEvaluator, CollectionSummary, CollectionBoard and the existing view components through a Docs-specific presentation. [View controls](https://support.craft.do/en/organize-and-find/collections/views), [Gallery](https://support.craft.do/en/organize-and-find/collections/gallery-view) and [Kanban](https://support.craft.do/en/organize-and-find/collections/kanban-view).

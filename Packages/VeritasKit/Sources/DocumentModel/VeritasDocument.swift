@@ -2499,7 +2499,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
             guard let index = offsets[links[i].id], index >= 0 else { continue }
             let old = links[i].position(in: self)
             if index != old.textIndex {
-                links[i].placement = .init(.text(index), size: old.size)
+                links[i].placement = .init(.text(index), size: old.size, docsStyle: old.docsStyle)
             }
         }
         if links != collectionReferences { storedCollectionReferences = links }

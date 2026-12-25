@@ -1,0 +1,362 @@
+import SwiftUI
+import CoreTransferable
+import UniformTypeIdentifiers
+import DocumentModel
+
+/// Own-process identity-only payload matching CollectionCards' drag contract.
+private struct DocsBoardDrag: Codable, Transferable {
+    let source: CollectionCardSource
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.veritas.notes.collection-card", conformingTo: .data))
+            .visibility(.ownProcess)
+    }
+}
+
+/// Craft V25-matched Kanban board for modern Docs Collections (8L.3d).
+/// Preserves multi-choice memberships, cyan drop indicator, accessible Move menu,
+/// lane colors, hidden/empty lanes, and confirmation before clearing multiple choices.
+struct DocsCollectionBoard: View {
+    let projection: DocsCollectionInlineProjection
+    let palette: VeritasThemePalette
+    let searchQuery: String
+    let selectedRecord: UUID?
+    let readOnly: Bool
+    let onOpenRecord: (UUID) -> Void
+    let onDuplicateRecord: (UUID) -> Void
+    let onDeleteRecord: (UUID) -> Void
+    let onAddRecord: (UUID?) -> Void
+    let onMoveCard: (CollectionCardSource, UUID?, Bool) -> Void
+    let onHideLane: (UUID?) -> Void
+    let onMoveLane: (UUID, Int) -> Void
+    let onOpenGroupSettings: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var targetedLaneKey: String?
+    @State private var draggingRecordID: UUID?
+    @State private var clearingSource: CollectionCardSource?
+
+    private var boardField: CollectionField? { projection.boardField }
+    private var showColors: Bool { projection.view.configuration.docsShowColumnColors ?? true }
+    private var limitFieldSpace: Bool { projection.view.configuration.docsLimitFieldSpace ?? false }
+    private var laneWidth: CGFloat { CGFloat((projection.view.configuration.docsColumnWidth ?? .regular).points) }
+
+    var body: some View {
+        if let field = boardField {
+            VStack(alignment: .leading, spacing: 6) {
+                if projection.hiddenLaneCount > 0 {
+                    Button {
+                        onOpenGroupSettings()
+                    } label: {
+                        Label("\(projection.hiddenLaneCount) hidden \(projection.hiddenLaneCount == 1 ? "lane" : "lanes") — Manage",
+                              systemImage: "eye.slash")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(Array(projection.visibleGroups.enumerated()), id: \.element.id) { index, group in
+                            laneView(group, field: field, index: index)
+                                .frame(width: laneWidth)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            .confirmationDialog("Clear all choices for \(field.name)?", isPresented: Binding(
+                get: { clearingSource != nil }, set: { if !$0 { clearingSource = nil } }
+            ), titleVisibility: .visible, presenting: clearingSource) { source in
+                Button("Move to Unassigned", role: .destructive) {
+                    onMoveCard(source, nil, true)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("This record will leave every assigned column for this field.")
+            }
+        } else {
+            VStack(spacing: 8) {
+                Text("Choose a Single Select or Multi Select field for Kanban columns.")
+                    .font(.subheadline).foregroundStyle(palette.secondaryText)
+                Button("Configure Columns", action: onOpenGroupSettings)
+                    .buttonStyle(.borderedProminent)
+            }
+            .frame(maxWidth: .infinity, minHeight: 120)
+        }
+    }
+
+    private func laneKey(_ choiceID: UUID?) -> String {
+        choiceID?.uuidString ?? "unassigned"
+    }
+
+    private func laneView(_ group: CollectionViewResult.Group, field: CollectionField, index: Int) -> some View {
+        let choiceID: UUID? = {
+            if case .singleChoice(let id) = group.id { return id }
+            return nil
+        }()
+        let choice = choiceID.flatMap { id in field.choices.first { $0.id == id } }
+        let choiceIdx = choiceID.flatMap { id in field.choices.firstIndex { $0.id == id } } ?? index
+        let title = choice?.name ?? "Unassigned"
+        let tint = showColors ? DocsPlacementPalette.laneTint(for: choice, fallbackIndex: choiceIdx) : Color.secondary
+        let rows = projection.matchingRows(in: group, query: searchQuery)
+        let key = laneKey(choiceID)
+        let isTargeted = targetedLaneKey == key
+
+        return VStack(alignment: .leading, spacing: 8) {
+            laneHeader(title: title, choice: choice, choiceID: choiceID, tint: tint, count: rows.count, field: field)
+
+            // Craft V25 30.8s bright cyan horizontal drop target line right below lane header.
+            if isTargeted {
+                Capsule()
+                    .fill(Color.cyan)
+                    .frame(height: 2.5)
+                    .transition(reduce ? .identity : .opacity)
+                    .allowsHitTesting(false)
+            }
+
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 7) {
+                    ForEach(rows) { row in
+                        let record = projection.item.records[row.index]
+                        boardCard(record, field: field, columnID: choiceID)
+                    }
+
+                    if !readOnly {
+                        Button { onAddRecord(choiceID) } label: {
+                            Image(systemName: "plus")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(palette.secondaryText)
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .background(Color.primary.opacity(palette.isDark ? 0.06 : 0.04),
+                                            in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8)
+                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add record to \(title)")
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(showColors ? tint.opacity(palette.isDark ? 0.14 : 0.09) : Color.secondary.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
+        .dropDestination(for: DocsBoardDrag.self) { items, _ in
+            targetedLaneKey = nil
+            draggingRecordID = nil
+            guard !readOnly, items.count == 1, let source = items.first?.source,
+                  source.collectionID == projection.item.id,
+                  source.revision == projection.item.revision,
+                  source.viewID == projection.view.id,
+                  source.column != choiceID else { return false }
+            requestMove(source, to: choiceID, field: field)
+            return true
+        } isTargeted: { active in
+            withAnimation(reduce ? nil : .easeInOut(duration: 0.12)) {
+                if active { targetedLaneKey = key }
+                else if targetedLaneKey == key { targetedLaneKey = nil }
+            }
+        }
+    }
+
+    private func laneHeader(title: String, choice: CollectionChoice?, choiceID: UUID?,
+                            tint: Color, count: Int, field: CollectionField) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(showColors && choice != nil ? tint : palette.primaryText)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(tint.opacity(showColors ? (palette.isDark ? 0.24 : 0.18) : 0.12),
+                            in: RoundedRectangle(cornerRadius: 6))
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityLabel("\(title), \(count) records")
+
+            if count > 0 {
+                Text("\(count)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(palette.secondaryText)
+                    .accessibilityHidden(true)
+            }
+
+            Spacer(minLength: 2)
+
+            if !readOnly {
+                Menu {
+                    Button("Add Record", systemImage: "plus") { onAddRecord(choiceID) }
+                    if let choiceID {
+                        let ordered = projection.orderedBoardChoices()
+                        if let pos = ordered.firstIndex(where: { $0.id == choiceID }) {
+                            Divider()
+                            Button("Move Lane Left", systemImage: "arrow.left") { onMoveLane(choiceID, -1) }
+                                .disabled(pos == 0)
+                            Button("Move Lane Right", systemImage: "arrow.right") { onMoveLane(choiceID, 1) }
+                                .disabled(pos + 1 == ordered.count)
+                        }
+                    }
+                    Divider()
+                    Button("Hide Lane", systemImage: "eye.slash") { onHideLane(choiceID) }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.caption)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(palette.secondaryText)
+                .accessibilityLabel("Lane options for \(title)")
+
+                Button { onAddRecord(choiceID) } label: {
+                    Image(systemName: "plus")
+                        .font(.caption.weight(.medium))
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(palette.secondaryText)
+                .accessibilityLabel("Add to \(title)")
+            }
+        }
+    }
+
+    private func boardCard(_ record: CollectionRecord, field: CollectionField, columnID: UUID?) -> some View {
+        let source = CollectionCardSource(item: projection.item, viewID: projection.view.id, recordID: record.id, column: columnID)
+        let fields = projection.result.fields
+        let titleField = fields.first
+        let titleText = titleField.flatMap { $0.display(record.values[$0.id]) } ?? ""
+        let secondaryFields = Array(fields.dropFirst())
+        let shownFields = limitFieldSpace ? Array(secondaryFields.prefix(2)) : secondaryFields
+        let isSelected = selectedRecord == record.id
+        let isDragging = draggingRecordID == record.id
+
+        return Button {
+            if !readOnly { onOpenRecord(record.id) }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(titleText.isEmpty ? "Title" : titleText)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(titleText.isEmpty ? palette.secondaryText : palette.primaryText)
+                    .lineLimit(2)
+
+                if !shownFields.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(shownFields) { f in
+                            if let value = record.values[f.id] {
+                                compactPropertyBadge(field: f, value: value)
+                            }
+                        }
+                    }
+                    .lineLimit(1)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9)
+                .strokeBorder(isSelected ? Color.cyan : palette.cardBorder.opacity(0.75), lineWidth: isSelected ? 2 : 0.75))
+            .opacity(isDragging ? 0.55 : 1.0)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .draggable(DocsBoardDrag(source: source)) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(titleText.isEmpty ? "Title" : titleText)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .lineLimit(1)
+                if let choiceID = columnID, let idx = field.choices.firstIndex(where: { $0.id == choiceID }) {
+                    DocsChip.label(field.choices[idx], fallback: idx)
+                }
+            }
+            .padding(10)
+            .frame(width: min(laneWidth - 20, 220), alignment: .leading)
+            .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10))
+            .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+            .onAppear { draggingRecordID = record.id }
+            .onDisappear { if draggingRecordID == record.id { draggingRecordID = nil } }
+        }
+        .contextMenu {
+            if !readOnly {
+                Button("Edit Properties", systemImage: "slider.horizontal.3") { onOpenRecord(record.id) }
+                Button("Duplicate Item", systemImage: "doc.on.doc") { onDuplicateRecord(record.id) }
+                Menu("Move to…", systemImage: "arrow.left.arrow.right") {
+                    ForEach(projection.result.groups) { destination in
+                        let destID: UUID? = {
+                            if case .singleChoice(let id) = destination.id { return id }
+                            return nil
+                        }()
+                        if destID != columnID {
+                            let destName = field.display(destination.id) ?? "Unassigned"
+                            Button(destName) {
+                                requestMove(source, to: destID, field: field)
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button(role: .destructive) { onDeleteRecord(record.id) } label: {
+                    Label("Delete Item", systemImage: "trash")
+                }
+            }
+        }
+        .accessibilityLabel((titleText.isEmpty ? "Untitled" : titleText) + ", in \(field.display(columnID.map { .singleChoice($0) }) ?? "Unassigned")")
+        .accessibilityActions {
+            if !readOnly {
+                ForEach(projection.result.groups) { destination in
+                    let destID: UUID? = {
+                        if case .singleChoice(let id) = destination.id { return id }
+                        return nil
+                    }()
+                    if destID != columnID {
+                        let destName = field.display(destination.id) ?? "Unassigned"
+                        Button("Move to \(destName)") {
+                            requestMove(source, to: destID, field: field)
+                        }
+                    }
+                }
+                Button("Duplicate Item") { onDuplicateRecord(record.id) }
+                Button("Delete Item") { onDeleteRecord(record.id) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func compactPropertyBadge(field: CollectionField, value: CollectionValue) -> some View {
+        switch value {
+        case .singleChoice(let choiceID):
+            if let idx = field.choices.firstIndex(where: { $0.id == choiceID }) {
+                DocsChip.label(field.choices[idx], fallback: idx)
+            }
+        case .multipleChoice(let ids):
+            if let firstID = ids.first, let idx = field.choices.firstIndex(where: { $0.id == firstID }) {
+                DocsChip.label(field.choices[idx], fallback: idx)
+            }
+        case .checkbox(let checked):
+            Image(systemName: checked ? "checkmark.square.fill" : "square")
+                .font(.caption)
+                .foregroundStyle(checked ? palette.accentBlue : palette.secondaryText)
+        default:
+            if let text = field.display(value), !text.isEmpty {
+                Text(text)
+                    .font(.caption2)
+                    .foregroundStyle(palette.secondaryText)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
+            }
+        }
+    }
+
+    private func requestMove(_ source: CollectionCardSource, to destination: UUID?, field: CollectionField) {
+        if destination == nil, field.kind == .multipleChoice,
+           let record = projection.item.records.first(where: { $0.id == source.recordID }),
+           case .multipleChoice(let choices) = record.values[field.id], choices.count > 1 {
+            clearingSource = source
+        } else {
+            onMoveCard(source, destination, false)
+        }
+    }
+}

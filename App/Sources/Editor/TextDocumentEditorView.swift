@@ -1333,7 +1333,7 @@ public struct TextDocumentEditorView: View {
     @ViewBuilder
     private func documentCanvasStage(scrollProxy: ScrollViewProxy, viewportHeight: CGFloat) -> some View {
         let collectionBottom = document.collectionReferences.filter { !hiddenObjects.contains($0.id) }.map { link in
-            (anchoredYById[link.id] ?? 0) + CGFloat(link.position(in: document).size.height)
+            (anchoredYById[link.id] ?? 0) + collectionDisplayHeight(link.position(in: document).size)
         }.max() ?? 0
         let advancedBottom = (document.textBlocks ?? []).reduce(CGFloat.zero) { bottom, block in
             guard let content = block.content, let y = anchoredYById[block.id] else { return bottom }
@@ -1799,9 +1799,9 @@ public struct TextDocumentEditorView: View {
                                                    selectedRecord: lastRecord?.placement == link.id ? lastRecord?.record : nil)
                             }
                         }
-                        .frame(width: width, height: CGFloat(size.height))
+                        .frame(width: width, height: collectionDisplayHeight(size))
                         .id(link.id)
-                        .position(x: effectiveColumnWidth / 2, y: y + CGFloat(size.height) / 2)
+                        .position(x: effectiveColumnWidth / 2, y: y + collectionDisplayHeight(size) / 2)
                         .transition(reduceSelectionMotion ? .identity : .offset(y: 18).combined(with: .opacity))
                     }
                 }
@@ -2116,7 +2116,7 @@ public struct TextDocumentEditorView: View {
             let size = link.position(in: document).size
             let width = collectionWidth(size)
             let box = CGRect(x: (effectiveColumnWidth - width) / 2, y: y,
-                             width: width - 44, height: CGFloat(size.height))
+                             width: width - 44, height: collectionDisplayHeight(size))
             if box.contains(point) { return link.id }
         }
         return nil
@@ -2519,6 +2519,15 @@ public struct TextDocumentEditorView: View {
             .disabled(docViewMode.isReadOnly)
     }
 
+    private func collectionDisplayHeight(_ size: CollectionPlacement.Size) -> CGFloat {
+        guard !classicToolbars else { return CGFloat(size.height) }
+        switch size {
+        case .compact: return 196
+        case .standard: return 312
+        case .large: return 420
+        }
+    }
+
     /// Full-width text exclusions are shared by images, tables and Collections.
     private var anchoredObjectSpecs: [TextDocAnchoredObject] {
         var specs: [TextDocAnchoredObject] = []
@@ -2541,7 +2550,7 @@ public struct TextDocumentEditorView: View {
         for link in document.collectionReferences {
             let placement = link.position(in: document)
             specs.append(.init(id: link.id, charIndex: placement.textIndex,
-                               height: CGFloat(placement.size.height), gap: CGFloat(Self.tableTextGap)))
+                               height: collectionDisplayHeight(placement.size), gap: CGFloat(Self.tableTextGap)))
         }
         for block in document.textBlocks ?? [] {
             if let content = block.content {

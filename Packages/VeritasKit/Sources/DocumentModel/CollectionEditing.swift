@@ -156,6 +156,12 @@ public struct CollectionEditingSession: Sendable {
                 }
             }
             item.fields[index] = field
+            if !removed.isEmpty {
+                let valid = Set(field.choices.map(\.id))
+                for i in item.views.indices where item.views[i].configuration.grouping?.fieldID == field.id {
+                    item.views[i].configuration.pruneDocsChoices(keeping: valid)
+                }
+            }
         case .deleteField(let id):
             guard let index = item.fields.firstIndex(where: { $0.id == id }) else { throw CollectionEditError.missing }
             item.fields.remove(at: index)

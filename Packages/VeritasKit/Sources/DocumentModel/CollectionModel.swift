@@ -158,6 +158,8 @@ public struct CollectionSavedView: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
     public var name: String
     public var layout: Layout
+    /// Optional Docs-only favorite flag; nil/false omitted so schema 1–4 files stay unchanged.
+    public var docsFavorite: Bool?
 
     // Omit default settings so an untouched schema 1 file stays compatible.
     private var settings: CollectionViewConfiguration?
@@ -167,10 +169,11 @@ public struct CollectionSavedView: Identifiable, Codable, Hashable, Sendable {
     }
 
     public init(id: UUID = UUID(), name: String = "Table", layout: Layout = .table,
-                configuration: CollectionViewConfiguration = .init()) {
+                configuration: CollectionViewConfiguration = .init(), docsFavorite: Bool? = nil) {
         self.id = id
         self.name = name
         self.layout = layout
+        self.docsFavorite = docsFavorite == true ? true : nil
         self.configuration = configuration
     }
 }
@@ -190,7 +193,8 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
     // deletion into repeated scans of a potentially large collection.
     public var schemaVersion: Int {
         if fields.contains(where: { $0.docsIcon != nil || $0.docsFormat != nil || $0.docsIncomingName != nil || $0.choices.contains { $0.docsColor != nil } })
-            || records.contains(where: { $0.docsCoverJPEG != nil }) { return 5 }
+            || records.contains(where: { $0.docsCoverJPEG != nil })
+            || views.contains(where: { $0.docsFavorite == true || $0.configuration.hasDocsMetadata }) { return 5 }
         if views.contains(where: { !$0.configuration.summaries.isEmpty }) { return 4 }
         if views.contains(where: { $0.layout != .table }) || records.contains(where: { $0.pageText != nil }) {
             return 3
@@ -318,7 +322,8 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
         }
         let ownedRecords = Set(records.map(\.id))
         copy.views = views.map {
-            CollectionSavedView(name: $0.name, layout: $0.layout, configuration: $0.configuration.remapped(freshID))
+            CollectionSavedView(name: $0.name, layout: $0.layout, configuration: $0.configuration.remapped(freshID),
+                                docsFavorite: $0.docsFavorite)
         }
         copy.fields = fields.map { field in
             var result = CollectionField(id: freshID(field.id), name: field.name, kind: field.kind)

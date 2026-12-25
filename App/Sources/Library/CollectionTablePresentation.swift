@@ -120,7 +120,7 @@ struct CollectionViewDraft: Identifiable {
         revision = item.revision
         switch action {
         case .create: view = CollectionSavedView(name: "")
-        case .duplicate: view = CollectionSavedView(name: current.name + " Copy", layout: current.layout, configuration: current.configuration)
+        case .duplicate: view = CollectionSavedView(name: current.name + " Copy", layout: current.layout, configuration: current.configuration, docsFavorite: nil)
         case .rename, .options: view = current
         }
     }
@@ -131,9 +131,55 @@ struct CollectionViewDraft: Identifiable {
             guard let first = eligible.first else { return }
             if !eligible.contains(where: { $0.id == view.configuration.grouping?.fieldID }) {
                 view.configuration.grouping = CollectionSort(first.id)
+                view.configuration.clearDocsLaneMetadata()
             }
         }
         view.layout = layout
+    }
+
+    mutating func setGroupingField(_ id: UUID?, fields: [CollectionField]) {
+        let previous = view.configuration.grouping?.fieldID
+        view.configuration.grouping = id.map { CollectionSort($0) }
+        if previous != id {
+            view.configuration.clearDocsLaneMetadata()
+        }
+    }
+
+    mutating func setGroupOrder(_ order: CollectionViewConfiguration.DocsGroupOrder, field: CollectionField) {
+        view.configuration.docsGroupOrder = order
+        if order == .lastToFirst {
+            view.configuration.grouping?.ascending = false
+        } else {
+            view.configuration.grouping?.ascending = true
+        }
+        if order == .manual && (view.configuration.docsManualLaneOrder ?? []).isEmpty {
+            view.configuration.docsManualLaneOrder = field.choices.map(\.id)
+        }
+    }
+
+    mutating func moveLane(_ choiceID: UUID, by offset: Int, field: CollectionField) {
+        let valid = field.choices.map(\.id)
+        var order: [UUID]
+        if let existing = view.configuration.docsManualLaneOrder, !existing.isEmpty {
+            let existingSet = Set(existing)
+            order = existing.filter(valid.contains) + valid.filter { !existingSet.contains($0) }
+        } else {
+            order = view.configuration.docsGroupOrder == .lastToFirst ? valid.reversed() : valid
+        }
+        guard let from = order.firstIndex(of: choiceID), order.indices.contains(from + offset) else { return }
+        order.swapAt(from, from + offset)
+        view.configuration.docsGroupOrder = .manual
+        view.configuration.docsManualLaneOrder = order
+    }
+
+    mutating func setLaneHidden(_ choiceID: UUID, hidden: Bool) {
+        var set = view.configuration.docsHiddenLanes ?? []
+        if hidden { set.insert(choiceID) } else { set.remove(choiceID) }
+        view.configuration.docsHiddenLanes = set.isEmpty ? nil : set
+    }
+
+    mutating func setUnassignedHidden(_ hidden: Bool) {
+        view.configuration.docsHideUnassignedLane = hidden ? true : nil
     }
 
     func edit() -> CollectionEdit {
@@ -307,6 +353,280 @@ struct DocsCollectionTargets: Equatable, Sendable {
             for row in item.records where visible.contains(row.id) { images[row.id] = row.docsCoverJPEG }
         }
         covers = images
+    }
+}
+
+/// Pure-Foundation helpers for modern Docs inline Collections (8L.3).
+/// Kept UIKit/SwiftUI-free so `Regression/table_tests.py` compiles directly.
+struct DocsCollectionViewOption: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let name: String
+    let layout: CollectionSavedView.Layout
+    let isFavorite: Bool
+}
+
+struct DocsCollectionInlineProjection: Sendable {
+    enum State: Sendable {
+        case available(DocsCollectionInlineProjection)
+        case missingCollection, missingView, trashed, unreadable
+    }
+
+    let key: CollectionTablePresentation.Key
+    let item: VeritasCollection
+    let view: CollectionSavedView
+    let result: CollectionViewResult
+    let pageOrder: [CollectionViewResult.Row]
+    let allViews: [DocsCollectionViewOption]
+    let filteredOut: Bool
+
+    var recordCount: Int { item.records.count }
+    var matchingCount: Int { result.count }
+
+    var groupedField: CollectionField? {
+        guard let id = view.configuration.grouping?.fieldID else { return nil }
+        return item.fields.first { $0.id == id }
+    }
+
+    var boardField: CollectionField? {
+        guard view.layout == .kanban else { return nil }
+        return try? view.boardField(in: item.fields)
+    }
+
+    var hiddenChoiceIDs: Set<UUID> {
+        view.configuration.docsHiddenLanes ?? []
+    }
+
+    var hidesUnassignedLane: Bool {
+        view.configuration.docsHideUnassignedLane == true
+    }
+
+    /// Groups displayed on Kanban after applying presentation-only hidden lanes.
+    /// `result.count` and `result.summaries` ALWAYS remain authoritative over the full scope.
+    var visibleGroups: [CollectionViewResult.Group] {
+        guard view.layout == .kanban else { return result.groups }
+        let hidden = hiddenChoiceIDs
+        return result.groups.filter { group in
+            if case .singleChoice(let choiceID) = group.id {
+                return !hidden.contains(choiceID)
+            }
+            return !hidesUnassignedLane
+        }
+    }
+
+    /// Membership count across all displayed board lanes (may exceed `matchingCount` for multi-choice).
+    var visibleMembershipCount: Int {
+        visibleGroups.reduce(0) { $0 + $1.rows.count }
+    }
+
+    var hiddenLaneCount: Int {
+        guard view.layout == .kanban else { return 0 }
+        return result.groups.count - visibleGroups.count
+    }
+
+    /// Ordered choices for the Group By / Lane Visibility editor (V25 111s).
+    func orderedBoardChoices() -> [CollectionChoice] {
+        guard let field = boardField ?? groupedField, field.supportsBoard else { return [] }
+        let choices = field.choices
+        switch view.configuration.docsGroupOrder {
+        case .firstToLast:
+            return choices
+        case .lastToFirst:
+            return choices.reversed()
+        case .manual:
+            guard let manual = view.configuration.docsManualLaneOrder, !manual.isEmpty else { return choices }
+            var remaining = Dictionary(uniqueKeysWithValues: choices.map { ($0.id, $0) })
+            let ordered = manual.compactMap { remaining.removeValue(forKey: $0) }
+            return ordered + choices.filter { remaining[$0.id] != nil }
+        case nil:
+            return view.configuration.grouping?.ascending == false ? choices.reversed() : choices
+        }
+    }
+
+    /// Non-empty search over visible fields only (never exposes hidden fields).
+    func matchingRows(in group: CollectionViewResult.Group, query: String) -> [CollectionViewResult.Row] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return group.rows }
+        return group.rows.filter { row in
+            guard item.records.indices.contains(row.index) else { return false }
+            let record = item.records[row.index]
+            if result.fields.isEmpty {
+                return record.relationTitle.localizedCaseInsensitiveContains(trimmed)
+            }
+            return result.fields.contains { field in
+                field.display(record.values[field.id])?.localizedCaseInsensitiveContains(trimmed) == true
+            }
+        }
+    }
+
+    static func make(_ item: VeritasCollection, viewID: UUID, savedRecord: UUID? = nil) async throws -> Self {
+        guard let view = item.views.first(where: { $0.id == viewID }) else {
+            throw CollectionStoreError.missing(viewID)
+        }
+        let presentation = try await CollectionTablePresentation.make(item, view: view, savedRecord: savedRecord)
+        let views = item.views.map {
+            DocsCollectionViewOption(id: $0.id, name: $0.name, layout: $0.layout, isFavorite: $0.docsFavorite == true)
+        }
+        // Sort favorites first while preserving relative order? Keep stored order with star indicator so view switching never jumps unexpectedly.
+        return Self(key: presentation.key, item: item, view: view, result: presentation.result,
+                    pageOrder: presentation.pageOrder, allViews: views, filteredOut: presentation.filteredOut)
+    }
+
+    static func load(_ reference: CollectionReference, from store: CollectionStore) async throws -> State {
+        do {
+            try Task.checkCancellation()
+            let item = try await store.load(id: reference.collectionID)
+            try Task.checkCancellation()
+            guard item.deletedAt == nil else { return .trashed }
+            guard item.views.contains(where: { $0.id == reference.viewID }) else { return .missingView }
+            let projection = try await make(item, viewID: reference.viewID)
+            try Task.checkCancellation()
+            return .available(projection)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch CollectionStoreError.missing {
+            return .missingCollection
+        } catch {
+            return .unreadable
+        }
+    }
+}
+
+extension CollectionSummary.Operation {
+    /// Craft-aligned vocabulary (V27) while retaining authoritative model operations.
+    var docsLabel: String {
+        switch self {
+        case .total: return "Count all"
+        case .empty: return "Count empty"
+        case .populated: return "Count not empty"
+        case .unique: return "Count unique"
+        case .emptyPercent: return "Percent empty"
+        case .populatedPercent: return "Percent not empty"
+        case .sum: return "Sum"
+        case .mean: return "Average"
+        case .median: return "Median"
+        case .minimum: return "Min"
+        case .maximum: return "Max"
+        case .spread: return "Range"
+        case .earliest: return "Earliest date"
+        case .latest: return "Latest date"
+        case .days: return "Date span (days)"
+        case .months: return "Date span (months)"
+        case .checked: return "Checked"
+        case .unchecked: return "Unchecked"
+        case .checkedPercent: return "Percent checked"
+        case .uncheckedPercent: return "Percent unchecked"
+        }
+    }
+
+    /// Subdued uppercase footer prefix matching V27 (`SUM 70`, `DATE MIN 2026-1...`).
+    var docsShortCode: String {
+        switch self {
+        case .total: return "COUNT"
+        case .empty: return "EMPTY"
+        case .populated: return "VALUES"
+        case .unique: return "UNIQUE"
+        case .emptyPercent: return "EMPTY %"
+        case .populatedPercent: return "FILLED %"
+        case .sum: return "SUM"
+        case .mean: return "AVG"
+        case .median: return "MED"
+        case .minimum: return "MIN"
+        case .maximum: return "MAX"
+        case .spread: return "RANGE"
+        case .earliest: return "DATE MIN"
+        case .latest: return "DATE MAX"
+        case .days: return "DAYS"
+        case .months: return "MONTHS"
+        case .checked: return "CHECKED"
+        case .unchecked: return "UNCHECKED"
+        case .checkedPercent: return "CHECKED %"
+        case .uncheckedPercent: return "UNCHECKED %"
+        }
+    }
+
+    static func docsCountOperations(for kind: CollectionField.Kind) -> [Self] {
+        let available = Set(Self.available(for: kind))
+        return [.total, .empty, .populated, .unique].filter(available.contains)
+    }
+
+    static func docsPercentOperations(for kind: CollectionField.Kind) -> [Self] {
+        let available = Set(Self.available(for: kind))
+        return [.emptyPercent, .populatedPercent, .checkedPercent, .uncheckedPercent].filter(available.contains)
+    }
+
+    static func docsMoreOperations(for kind: CollectionField.Kind) -> [Self] {
+        let available = Set(Self.available(for: kind))
+        return [.sum, .mean, .median, .minimum, .maximum, .spread,
+                .earliest, .latest, .days, .months,
+                .checked, .unchecked].filter(available.contains)
+    }
+}
+
+extension CollectionSummary.Result {
+    func docsDisplay(field: CollectionField) -> String {
+        switch self {
+        case .number(let n): return field.display(.number(n)) ?? "—"
+        case .day(let date): return field.display(date) ?? "—"
+        case .count(let n): return n.formatted()
+        case .fraction(let n): return n.formatted(.percent.precision(.fractionLength(0...2)))
+        case .unavailable: return "—"
+        }
+    }
+}
+
+extension CollectionViewConfiguration.DocsCardSize {
+    var label: String {
+        switch self {
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .large: return "Large"
+        }
+    }
+
+    var minCardWidth: Double {
+        switch self {
+        case .small: return 156
+        case .medium: return 212
+        case .large: return 272
+        }
+    }
+}
+
+extension CollectionViewConfiguration.DocsPreviewMode {
+    var label: String {
+        switch self {
+        case .none: return "No Preview"
+        case .document: return "Document"
+        case .immersive: return "Immersive"
+        }
+    }
+}
+
+extension CollectionViewConfiguration.DocsColumnWidth {
+    var label: String {
+        switch self {
+        case .narrow: return "Narrow"
+        case .regular: return "Regular"
+        case .wide: return "Wide"
+        }
+    }
+
+    var points: Double {
+        switch self {
+        case .narrow: return 216
+        case .regular: return 272
+        case .wide: return 328
+        }
+    }
+}
+
+extension CollectionViewConfiguration.DocsGroupOrder {
+    var label: String {
+        switch self {
+        case .firstToLast: return "First → Last"
+        case .lastToFirst: return "Last → First"
+        case .manual: return "Manual"
+        }
     }
 }
 

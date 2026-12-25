@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**CL-102 through CL-105** · [8L.3 inline Collection views and summaries](docs-8l3.md) await Apple compilation, Debug/Release package & hosted test execution (including 5k/10k/50k scale fixtures), and iPad visual/gesture verification against V21, V23, V25, V26, V27 and V35. `Move Out` remains gated pending owner decision. Left `#`/`1..N`/`+` table gutter currently scrolls inside the shared horizontal `ScrollView` to guarantee zero vertical row-number drift; pinned gutter and per-card drag insertion markers are tracked for `8N.1`.
+
 **DI-02, DI-09 · [Build 290](docs-8i1.md#build-290)** Release missed the Insert search responder. The test now checks readiness before sending keys. Confirm on Apple. Both configurations passed DocsRecordPageTests including the CL-100 build 289 repair.
 
 **CL-100 · [Build 289](docs-8l2.md#build-289)** stopped during Debug compilation of the Docs relation picker. The store argument is corrected. Apple compilation and picker verification remain open.

@@ -1,0 +1,422 @@
+import SwiftUI
+import DocumentModel
+
+/// Real browsable inline Table for modern Docs Collections (8L.3b, V21 & V27).
+/// Header, rows and summary footer share one horizontal ScrollView so columns and
+/// summaries stay aligned while scrolling, with the `#` / row-number / `+` gutter pinned.
+struct DocsCollectionTable: View {
+    let projection: DocsCollectionInlineProjection
+    let palette: VeritasThemePalette
+    let searchQuery: String
+    @Binding var collapsedGroups: Set<CollectionValue?>
+    let selectedRecord: UUID?
+    let readOnly: Bool
+    let isExpanded: Bool
+    let onOpenRecord: (UUID) -> Void
+    let onDuplicateRecord: (UUID) -> Void
+    let onDeleteRecord: (UUID) -> Void
+    let onAddRecord: (UUID?) -> Void
+    let onEditField: (CollectionField?) -> Void
+    let onSetSummary: (UUID, CollectionSummary.Operation?, CollectionSummary.Scope) -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var baseColumnWidth: CGFloat = 152
+
+    private var gutterWidth: CGFloat { 36 }
+    private var trailingPlusWidth: CGFloat { 34 }
+    private var rowHeight: CGFloat { typeSize.isAccessibilitySize ? 52 : 36 }
+    private var headerHeight: CGFloat { 34 }
+    private var footerHeight: CGFloat { 34 }
+
+    private var visibleFields: [CollectionField] { projection.result.fields }
+    private var groupedField: CollectionField? { projection.groupedField }
+    private var isGrouped: Bool { projection.view.configuration.grouping != nil && groupedField != nil }
+
+    private func columnWidth(for field: CollectionField, index: Int) -> CGFloat {
+        if index == 0 && field.kind == .text {
+            return max(baseColumnWidth + 38, isExpanded ? 240 : 196)
+        }
+        switch field.kind {
+        case .checkbox: return max(88, baseColumnWidth * 0.62)
+        case .number: return max(112, baseColumnWidth * 0.78)
+        default: return max(128, baseColumnWidth)
+        }
+    }
+
+    private func summaryRule(for fieldID: UUID) -> CollectionSummary? {
+        projection.view.configuration.summaries.first { $0.fieldID == fieldID }
+    }
+
+    var body: some View {
+        let fields = visibleFields
+        if fields.isEmpty {
+            VStack(spacing: 8) {
+                Text("No visible fields").font(.subheadline).foregroundStyle(palette.secondaryText)
+                if !readOnly {
+                    Button("Add Field", systemImage: "plus") { onEditField(nil) }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 100)
+        } else {
+            GeometryReader { proxy in
+                let dataWidth = fields.enumerated().reduce(CGFloat.zero) { $0 + columnWidth(for: $1.element, index: $1.offset) }
+                let minFill = max(0, proxy.size.width - gutterWidth - trailingPlusWidth)
+                let totalDataWidth = max(dataWidth, minFill)
+                let extraPerCol = dataWidth < minFill && !fields.isEmpty ? (minFill - dataWidth) / CGFloat(fields.count) : 0
+
+                ScrollView(.horizontal, showsIndicators: isExpanded) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        headerRow(fields, extra: extraPerCol)
+                        Divider()
+                        rowsArea(fields, extra: extraPerCol, availableHeight: max(60, proxy.size.height - headerHeight - footerHeight - 2))
+                        Divider()
+                        footerRow(fields, extra: extraPerCol)
+                    }
+                    .frame(minWidth: gutterWidth + totalDataWidth + trailingPlusWidth, alignment: .leading)
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.cardBorder.opacity(0.85)).allowsHitTesting(false))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    private func headerRow(_ fields: [CollectionField], extra: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            Text("#")
+                .font(.caption.weight(.medium)).monospacedDigit()
+                .foregroundStyle(palette.secondaryText)
+                .frame(width: gutterWidth, height: headerHeight)
+                .background(Color.secondary.opacity(0.08))
+            Divider().frame(height: headerHeight)
+            ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
+                Button {
+                    if !readOnly { onEditField(field) }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: field.docsSymbol).font(.caption2)
+                        Text(field.name).font(.caption.weight(.medium)).lineLimit(1)
+                        Spacer(minLength: 2)
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(width: columnWidth(for: field, index: index) + extra, height: headerHeight, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(palette.secondaryText)
+                .accessibilityLabel("Edit field \(field.name), \(field.docsLabel)")
+                Divider().frame(height: headerHeight)
+            }
+            Button {
+                if !readOnly { onEditField(nil) }
+            } label: {
+                Image(systemName: "plus").font(.caption.weight(.medium))
+                    .frame(width: trailingPlusWidth, height: headerHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.secondaryText)
+            .disabled(readOnly)
+            .accessibilityLabel("Add field")
+        }
+        .background(Color.secondary.opacity(0.06))
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func rowsArea(_ fields: [CollectionField], extra: CGFloat, availableHeight: CGFloat) -> some View {
+        let groupsWithRows = projection.result.groups.map { group in
+            (group: group, rows: projection.matchingRows(in: group, query: searchQuery))
+        }
+        let totalMatched = groupsWithRows.reduce(0) { $0 + $1.rows.count }
+        return ScrollView(.vertical, showsIndicators: isExpanded || totalMatched > 6) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if totalMatched == 0 {
+                    emptyState(extra: extra, fields: fields)
+                } else {
+                    ForEach(groupsWithRows, id: \.group.id) { entry in
+                        if isGrouped, let gf = groupedField {
+                            groupHeader(entry.group, field: gf, visibleCount: entry.rows.count)
+                        }
+                        if !isGrouped || !collapsedGroups.contains(entry.group.id) {
+                            ForEach(Array(entry.rows.enumerated()), id: \.element.id) { localIndex, row in
+                                dataRow(row, displayNumber: localIndex + 1, fields: fields, extra: extra, groupID: entry.group.id)
+                                Divider().opacity(0.55)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(height: availableHeight)
+    }
+
+    private func emptyState(extra: CGFloat, fields: [CollectionField]) -> some View {
+        let message: String
+        if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            message = "No matching records for “\(searchQuery)”."
+        } else if !projection.view.configuration.filters.isEmpty {
+            message = "No records match the current filters."
+        } else {
+            message = "No records yet. Tap + to add one."
+        }
+        return Text(message)
+            .font(.caption)
+            .foregroundStyle(palette.secondaryText)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+    }
+
+    private func groupHeader(_ group: CollectionViewResult.Group, field: CollectionField, visibleCount: Int) -> some View {
+        let closed = collapsedGroups.contains(group.id)
+        let title = field.display(group.id) ?? "Unassigned"
+        return Button {
+            if closed { collapsedGroups.remove(group.id) } else { collapsedGroups.insert(group.id) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: closed ? "chevron.right" : "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .frame(width: 20)
+                Text(title).font(.caption.weight(.semibold)).lineLimit(1)
+                Text("\(visibleCount)").font(.caption2.monospacedDigit())
+                    .foregroundStyle(palette.secondaryText)
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+            .background(Color.secondary.opacity(0.10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(field.name), \(title), \(visibleCount) records")
+        .accessibilityValue(closed ? "Collapsed" : "Expanded")
+    }
+
+    private func dataRow(_ row: CollectionViewResult.Row, displayNumber: Int,
+                         fields: [CollectionField], extra: CGFloat, groupID: CollectionValue?) -> some View {
+        let record = projection.item.records[row.index]
+        let isSelected = selectedRecord == record.id
+        return Button {
+            if !readOnly { onOpenRecord(record.id) }
+        } label: {
+            HStack(spacing: 0) {
+                Text("\(displayNumber)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(palette.secondaryText)
+                    .frame(width: gutterWidth, height: rowHeight)
+                Divider().frame(height: rowHeight).opacity(0.45)
+                ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
+                    cellContent(record, field: field, index: index, width: columnWidth(for: field, index: index) + extra)
+                    Divider().frame(height: rowHeight).opacity(0.45)
+                }
+                Color.clear.frame(width: trailingPlusWidth, height: rowHeight)
+            }
+            .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if !readOnly {
+                Button("Edit Properties", systemImage: "slider.horizontal.3") { onOpenRecord(record.id) }
+                Button("Duplicate Item", systemImage: "doc.on.doc") { onDuplicateRecord(record.id) }
+                Button(role: .destructive) { onDeleteRecord(record.id) } label: {
+                    Label("Delete Item", systemImage: "trash")
+                }
+            }
+        }
+        .accessibilityLabel("Row \(displayNumber), " + fields.compactMap { $0.display(record.values[$0.id]) }.joined(separator: ", "))
+        .accessibilityHint("Open record page")
+        .id("\(String(describing: groupID))-\(record.id.uuidString)")
+    }
+
+    @ViewBuilder
+    private func cellContent(_ record: CollectionRecord, field: CollectionField, index: Int, width: CGFloat) -> some View {
+        let value = record.values[field.id]
+        Group {
+            switch value {
+            case .singleChoice(let choiceID):
+                if let choice = field.choices.first(where: { $0.id == choiceID }),
+                   let choiceIdx = field.choices.firstIndex(where: { $0.id == choiceID }) {
+                    DocsChip.label(choice, fallback: choiceIdx).lineLimit(1)
+                } else {
+                    Text("—").foregroundStyle(palette.secondaryText)
+                }
+            case .multipleChoice(let ids):
+                let chosen = field.choices.enumerated().filter { ids.contains($0.element.id) }
+                if chosen.isEmpty {
+                    Text("—").foregroundStyle(palette.secondaryText)
+                } else {
+                    HStack(spacing: 4) {
+                        ForEach(chosen.prefix(3), id: \.element.id) { idx, choice in
+                            DocsChip.label(choice, fallback: idx).lineLimit(1)
+                        }
+                        if chosen.count > 3 {
+                            Text("+\(chosen.count - 3)").font(.caption2).foregroundStyle(palette.secondaryText)
+                        }
+                    }
+                }
+            case .checkbox(let checked):
+                Image(systemName: checked ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(checked ? palette.accentBlue : palette.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            case .number:
+                Text(field.display(value) ?? "")
+                    .font(.subheadline.monospacedDigit())
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            case .relation(let links):
+                Label("\(links.count)", systemImage: "arrow.triangle.branch")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+            case .none:
+                Text(index == 0 ? "" : " ")
+            default:
+                Text(field.display(value) ?? "")
+                    .font(.subheadline)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(width: width, height: rowHeight, alignment: .leading)
+    }
+
+    private func footerRow(_ fields: [CollectionField], extra: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                if !readOnly { onAddRecord(nil) }
+            } label: {
+                Image(systemName: "plus").font(.caption.weight(.medium))
+                    .frame(width: gutterWidth, height: footerHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.secondaryText)
+            .disabled(readOnly)
+            .accessibilityLabel("Add row")
+
+            Divider().frame(height: footerHeight).opacity(0.4)
+
+            ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
+                DocsSummaryFooterCell(
+                    field: field,
+                    rule: summaryRule(for: field.id),
+                    result: projection.result.summaries[field.id],
+                    palette: palette,
+                    readOnly: readOnly,
+                    width: columnWidth(for: field, index: index) + extra,
+                    height: footerHeight,
+                    onSelect: { op, scope in onSetSummary(field.id, op, scope) }
+                )
+                Divider().frame(height: footerHeight).opacity(0.4)
+            }
+            Color.clear.frame(width: trailingPlusWidth, height: footerHeight)
+        }
+        .background(Color.secondary.opacity(0.04))
+    }
+}
+
+/// Craft V27 74s / 108s / 142s nested column calculation menu (`None`, `Count >`, `Percent >`, `More >` + `Scope`).
+struct DocsSummaryFooterCell: View {
+    let field: CollectionField
+    let rule: CollectionSummary?
+    let result: CollectionSummary.Result?
+    let palette: VeritasThemePalette
+    let readOnly: Bool
+    let width: CGFloat
+    let height: CGFloat
+    let onSelect: (CollectionSummary.Operation?, CollectionSummary.Scope) -> Void
+
+    private var currentScope: CollectionSummary.Scope { rule?.scope ?? .visible }
+
+    var body: some View {
+        Menu {
+            Button {
+                onSelect(nil, currentScope)
+            } label: {
+                Label("None", systemImage: rule == nil ? "checkmark" : "")
+            }
+
+            let counts = CollectionSummary.Operation.docsCountOperations(for: field.kind)
+            if !counts.isEmpty {
+                Menu("Count") {
+                    ForEach(counts, id: \.self) { op in
+                        Button {
+                            onSelect(op, currentScope)
+                        } label: {
+                            Label(op.docsLabel, systemImage: rule?.operation == op ? "checkmark" : "")
+                        }
+                    }
+                }
+            }
+
+            let percents = CollectionSummary.Operation.docsPercentOperations(for: field.kind)
+            if !percents.isEmpty {
+                Menu("Percent") {
+                    ForEach(percents, id: \.self) { op in
+                        Button {
+                            onSelect(op, currentScope)
+                        } label: {
+                            Label(op.docsLabel, systemImage: rule?.operation == op ? "checkmark" : "")
+                        }
+                    }
+                }
+            }
+
+            let more = CollectionSummary.Operation.docsMoreOperations(for: field.kind)
+            if !more.isEmpty {
+                Menu("More") {
+                    ForEach(more, id: \.self) { op in
+                        Button {
+                            onSelect(op, currentScope)
+                        } label: {
+                            Label(op.docsLabel, systemImage: rule?.operation == op ? "checkmark" : "")
+                        }
+                    }
+                }
+            }
+
+            if let rule {
+                Divider()
+                Menu("Scope: \(rule.scope == .visible ? "Matching" : "All")") {
+                    Button {
+                        onSelect(rule.operation, .visible)
+                    } label: {
+                        Label("Matching (filtered)", systemImage: rule.scope == .visible ? "checkmark" : "")
+                    }
+                    Button {
+                        onSelect(rule.operation, .all)
+                    } label: {
+                        Label("All records", systemImage: rule.scope == .all ? "checkmark" : "")
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Spacer(minLength: 2)
+                if let rule, let result {
+                    Text(rule.operation.docsShortCode)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(palette.secondaryText.opacity(0.85))
+                    Text(result.docsDisplay(field: field))
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(1)
+                } else {
+                    Text("#")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.secondaryText.opacity(0.6))
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(width: width, height: height, alignment: .trailing)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(readOnly)
+        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var accessibilityLabel: String {
+        guard let rule, let result else { return "Calculate \(field.name)" }
+        let scope = rule.scope == .visible ? "Matching" : "All"
+        return "\(field.name) \(rule.operation.docsLabel) (\(scope)): \(result.docsDisplay(field: field))"
+    }
+}

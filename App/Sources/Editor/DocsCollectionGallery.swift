@@ -1,0 +1,259 @@
+import SwiftUI
+import DocumentModel
+
+/// Adaptive lazy Gallery view for modern Docs Collections (8L.3c, V23 149s, V26, V42).
+/// Note: `Move Out` remains intentionally gated until property/relation conversion rules are agreed.
+struct DocsCollectionGallery: View {
+    let projection: DocsCollectionInlineProjection
+    let palette: VeritasThemePalette
+    let searchQuery: String
+    @Binding var collapsedGroups: Set<CollectionValue?>
+    let selectedRecord: UUID?
+    let readOnly: Bool
+    let onOpenRecord: (UUID) -> Void
+    let onDuplicateRecord: (UUID) -> Void
+    let onDeleteRecord: (UUID) -> Void
+    let onAddRecord: (UUID?) -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var cardSize: CollectionViewConfiguration.DocsCardSize {
+        projection.view.configuration.docsCardSize ?? .medium
+    }
+
+    private var previewMode: CollectionViewConfiguration.DocsPreviewMode {
+        projection.view.configuration.docsPreviewMode ?? .immersive
+    }
+
+    private var limitFieldSpace: Bool {
+        projection.view.configuration.docsLimitFieldSpace ?? false
+    }
+
+    private var groupedField: CollectionField? { projection.groupedField }
+    private var isGrouped: Bool { projection.view.configuration.grouping != nil && groupedField != nil }
+
+    private var coverHeight: CGFloat {
+        switch cardSize {
+        case .small: return 68
+        case .medium: return 96
+        case .large: return 132
+        }
+    }
+
+    private var columns: [GridItem] {
+        if typeSize.isAccessibilitySize {
+            return [GridItem(.flexible(), spacing: 10, alignment: .top)]
+        }
+        return [GridItem(.adaptive(minimum: CGFloat(cardSize.minCardWidth), maximum: 380), spacing: 10, alignment: .top)]
+    }
+
+    var body: some View {
+        let totalMatched = projection.result.groups.reduce(0) { $0 + projection.matchingRows(in: $1, query: searchQuery).count }
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: true) {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if totalMatched == 0 {
+                        emptyState
+                    } else {
+                        ForEach(projection.result.groups) { group in
+                            let rows = projection.matchingRows(in: group, query: searchQuery)
+                            if isGrouped, let gf = groupedField {
+                                groupHeader(group, field: gf, count: rows.count)
+                            }
+                            if !isGrouped || !collapsedGroups.contains(group.id) {
+                                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                                    ForEach(rows) { row in
+                                        let record = projection.item.records[row.index]
+                                        card(record)
+                                            .id(record.id)
+                                    }
+                                    if !readOnly && !isGrouped {
+                                        addCardTile
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .onChange(of: selectedRecord, initial: true) { _, id in
+                if let id {
+                    proxy.scrollTo(id, anchor: .center)
+                }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(projection.view.configuration.filters.isEmpty && searchQuery.isEmpty
+                 ? "No records yet." : "No matching records.")
+                .font(.subheadline).foregroundStyle(palette.secondaryText)
+            if !readOnly {
+                Button("Add Record", systemImage: "plus") { onAddRecord(nil) }
+                    .buttonStyle(.bordered)
+            }
+        }
+        .padding(.vertical, 16)
+    }
+
+    private func groupHeader(_ group: CollectionViewResult.Group, field: CollectionField, count: Int) -> some View {
+        let closed = collapsedGroups.contains(group.id)
+        let title = field.display(group.id) ?? "Unassigned"
+        return Button {
+            if closed { collapsedGroups.remove(group.id) } else { collapsedGroups.insert(group.id) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: closed ? "chevron.right" : "chevron.down").font(.caption2.weight(.semibold))
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(palette.secondaryText)
+                Spacer()
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(field.name), \(title), \(count) records")
+        .accessibilityValue(closed ? "Collapsed" : "Expanded")
+    }
+
+    private func card(_ record: CollectionRecord) -> some View {
+        let fields = projection.result.fields
+        let titleField = fields.first
+        let titleText = titleField.flatMap { $0.display(record.values[$0.id]) } ?? ""
+        let secondaryFields = Array(fields.dropFirst())
+        let shownFields = limitFieldSpace ? Array(secondaryFields.prefix(3)) : secondaryFields
+        let isSelected = selectedRecord == record.id
+
+        return Button {
+            if !readOnly { onOpenRecord(record.id) }
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                previewArea(record)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(titleText.isEmpty ? "Title" : titleText)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(titleText.isEmpty ? palette.secondaryText : palette.primaryText)
+                        .lineLimit(2)
+                    if !shownFields.isEmpty {
+                        propertyChips(record, fields: shownFields)
+                    }
+                    if limitFieldSpace && secondaryFields.count > shownFields.count {
+                        Text("+\(secondaryFields.count - shownFields.count) more")
+                            .font(.caption2).foregroundStyle(palette.secondaryText)
+                    }
+                }
+                .padding(10)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(isSelected ? Color.cyan : palette.cardBorder, lineWidth: isSelected ? 2 : 0.75))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if !readOnly {
+                Button("Edit Properties", systemImage: "slider.horizontal.3") { onOpenRecord(record.id) }
+                Button("Duplicate Item", systemImage: "doc.on.doc") { onDuplicateRecord(record.id) }
+                Divider()
+                Button(role: .destructive) { onDeleteRecord(record.id) } label: {
+                    Label("Delete Item", systemImage: "trash")
+                }
+            }
+        }
+        .accessibilityLabel((titleText.isEmpty ? "Untitled" : titleText) + ", open record page")
+    }
+
+    @ViewBuilder
+    private func previewArea(_ record: CollectionRecord) -> some View {
+        switch previewMode {
+        case .none:
+            EmptyView()
+        case .document:
+            if let page = record.pageText, !page.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(String(page.prefix(200)))
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryText)
+                    .lineLimit(4)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, minHeight: coverHeight * 0.75, alignment: .topLeading)
+                    .background(Color.secondary.opacity(0.06))
+            } else if let cover = record.docsCoverJPEG {
+                DocsCoverView(data: cover, pixels: cardSize == .large ? 560 : 380)
+                    .frame(height: coverHeight)
+                    .clipped()
+            } else {
+                Rectangle()
+                    .fill(Color.secondary.opacity(0.06))
+                    .frame(height: coverHeight * 0.65)
+            }
+        case .immersive:
+            if let cover = record.docsCoverJPEG {
+                DocsCoverView(data: cover, pixels: cardSize == .large ? 560 : 380)
+                    .frame(height: coverHeight)
+                    .clipped()
+            } else {
+                Rectangle()
+                    .fill(Color.secondary.opacity(0.08))
+                    .frame(height: coverHeight)
+            }
+        }
+    }
+
+    private func propertyChips(_ record: CollectionRecord, fields: [CollectionField]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(fields) { field in
+                if let value = record.values[field.id] {
+                    propertyBadge(field: field, value: value)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func propertyBadge(field: CollectionField, value: CollectionValue) -> some View {
+        switch value {
+        case .singleChoice(let choiceID):
+            if let idx = field.choices.firstIndex(where: { $0.id == choiceID }) {
+                DocsChip.label(field.choices[idx], fallback: idx).lineLimit(1)
+            }
+        case .multipleChoice(let ids):
+            HStack(spacing: 4) {
+                ForEach(Array(field.choices.enumerated().filter { ids.contains($0.element.id) }.prefix(3)), id: \.element.id) { idx, choice in
+                    DocsChip.label(choice, fallback: idx).lineLimit(1)
+                }
+            }
+        case .checkbox(let checked):
+            Label(field.name, systemImage: checked ? "checkmark.square.fill" : "square")
+                .font(.caption)
+                .foregroundStyle(checked ? palette.accentBlue : palette.secondaryText)
+        default:
+            if let text = field.display(value), !text.isEmpty {
+                Text(text)
+                    .font(.caption)
+                    .foregroundStyle(palette.primaryText)
+                    .lineLimit(1)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+            }
+        }
+    }
+
+    private var addCardTile: some View {
+        Button { onAddRecord(nil) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "plus").font(.title3)
+                Text("New").font(.caption)
+            }
+            .foregroundStyle(palette.secondaryText)
+            .frame(maxWidth: .infinity, minHeight: max(96, coverHeight))
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(palette.cardBorder.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add record")
+    }
+}

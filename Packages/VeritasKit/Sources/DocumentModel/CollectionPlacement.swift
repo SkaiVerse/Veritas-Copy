@@ -1,5 +1,41 @@
 import Foundation
 
+/// Note-owned container styling for an individual Docs placement (V26).
+/// Stored strictly on `CollectionPlacement`, never on the shared Collection or view.
+public struct DocsPlacementStyle: Codable, Hashable, Sendable {
+    public enum BorderStyle: String, CaseIterable, Codable, Sendable {
+        case none, subtle, accent
+    }
+    public enum BlockStyle: String, CaseIterable, Codable, Sendable {
+        case card, tinted, outline
+    }
+    public var tintIndex: Int?
+    public var customHex: String?
+    public var borderStyle: BorderStyle?
+    public var blockStyle: BlockStyle?
+
+    public init(tintIndex: Int? = nil, customHex: String? = nil,
+                borderStyle: BorderStyle? = nil, blockStyle: BlockStyle? = nil) {
+        self.tintIndex = tintIndex
+        self.customHex = customHex
+        self.borderStyle = borderStyle
+        self.blockStyle = blockStyle
+    }
+
+    public var isDefault: Bool {
+        tintIndex == nil && customHex == nil && borderStyle == nil && blockStyle == nil
+    }
+
+    var isValid: Bool {
+        if let tintIndex, !(0...11).contains(tintIndex) { return false }
+        if let hex = customHex {
+            let trimmed = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+            guard trimmed.count == 6, trimmed.allSatisfy(\.isHexDigit) else { return false }
+        }
+        return true
+    }
+}
+
 /// Geometry belongs to the note. Position is a centre in page-local or world
 /// units. UTF-16 offsets use the same text layout path as anchored tables.
 public struct CollectionPlacement: Hashable, Codable, Sendable {
@@ -19,13 +55,16 @@ public struct CollectionPlacement: Hashable, Codable, Sendable {
     }
     public var anchor: Anchor
     public var size: Size
+    public var docsStyle: DocsPlacementStyle?
 
-    public init(_ anchor: Anchor, size: Size = .standard) {
+    public init(_ anchor: Anchor, size: Size = .standard, docsStyle: DocsPlacementStyle? = nil) {
         self.anchor = anchor
         self.size = size
+        self.docsStyle = docsStyle?.isDefault == true ? nil : docsStyle
     }
 
     var isValid: Bool {
+        if let docsStyle, !docsStyle.isValid { return false }
         switch anchor {
         case .text(let index): return index >= 0
         case .canvas(let p), .page(_, let p): return p.x.isFinite && p.y.isFinite

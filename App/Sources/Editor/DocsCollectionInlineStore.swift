@@ -1,0 +1,193 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+
+/// Transient per-placement UI state preserved across inline <-> expanded transitions (V35).
+/// Never persisted inside the shared Collection or document undo history.
+struct DocsCollectionUIState: Equatable {
+    var searchQuery = ""
+    var isSearching = false
+    var collapsedGroups = Set<CollectionValue?>()
+    var activeRecordID: UUID?
+    var scrollRowID: String?
+    var scrollColumnID: UUID?
+}
+
+/// Revision- and generation-keyed projection cache for mounted modern Docs Collection cards.
+/// Offscreen or cancelled requests never overwrite a newer revision.
+struct DocsCollectionInlineCache {
+    typealias Key = CollectionPreview.Key
+    private(set) var states = [Key: DocsCollectionInlineProjection.State]()
+    private(set) var generation = 0
+
+    mutating func invalidate(_ collectionID: UUID) {
+        generation &+= 1
+        states = states.filter { $0.key.collectionID != collectionID }
+    }
+
+    mutating func invalidateAll() {
+        generation &+= 1
+        states.removeAll()
+    }
+
+    mutating func prepare(_ keys: Set<Key>) -> Set<Key> {
+        states = states.filter { keys.contains($0.key) }
+        return keys.subtracting(states.keys)
+    }
+
+    mutating func publish(_ key: Key, state: DocsCollectionInlineProjection.State, generation: Int) {
+        guard self.generation == generation else { return }
+        states[key] = state
+    }
+
+    mutating func publish(_ projection: DocsCollectionInlineProjection, generation: Int) {
+        guard self.generation == generation else { return }
+        let key = CollectionPreview.Key(.init(collectionID: projection.key.collectionID, viewID: projection.key.viewID))
+        states[key] = .available(projection)
+    }
+}
+
+/// Counts active note placements referencing a given Collection saved view.
+/// Used before destructive view deletion so users see the exact impact (CL-23, CL-94).
+enum DocsViewReferenceInspector {
+    static func referencingPlacementCount(collectionID: UUID, viewID: UUID, in store: VeritasLibraryStore) -> Int {
+        let manifest = store.loadManifestOrBootstrap()
+        var count = 0
+        for summary in manifest.summaries where summary.deletedAt == nil {
+            guard let doc = try? store.loadDocument(id: summary.id), doc.deletedAt == nil else { continue }
+            count += doc.collectionReferences.filter {
+                $0.collectionID == collectionID && $0.viewID == viewID
+            }.count
+        }
+        return count
+    }
+
+    static func referencingNoteCount(collectionID: UUID, viewID: UUID, in store: VeritasLibraryStore) -> Int {
+        let manifest = store.loadManifestOrBootstrap()
+        var count = 0
+        for summary in manifest.summaries where summary.deletedAt == nil {
+            guard let doc = try? store.loadDocument(id: summary.id), doc.deletedAt == nil else { continue }
+            if doc.collectionReferences.contains(where: { $0.collectionID == collectionID && $0.viewID == viewID }) {
+                count += 1
+            }
+        }
+        return count
+    }
+}
+
+/// Visual tokens matching V26 2x6 rounded-square placement palette (isolated to Docs placements).
+enum DocsPlacementPalette {
+    struct Swatch: Identifiable {
+        let id: Int
+        let name: String
+        let color: Color
+    }
+
+    static let swatches: [Swatch] = [
+        .init(id: 0, name: "White", color: Color(red: 0.96, green: 0.96, blue: 0.97)),
+        .init(id: 1, name: "Gray", color: Color(red: 0.58, green: 0.59, blue: 0.63)),
+        .init(id: 2, name: "Slate", color: Color(red: 0.31, green: 0.31, blue: 0.36)),
+        .init(id: 3, name: "Purple", color: Color(red: 0.80, green: 0.25, blue: 0.95)),
+        .init(id: 4, name: "Blue", color: Color(red: 0.27, green: 0.58, blue: 1.0)),
+        .init(id: 5, name: "Cyan", color: Color(red: 0.05, green: 0.86, blue: 0.96)),
+        .init(id: 6, name: "Mint", color: Color(red: 0.24, green: 0.93, blue: 0.78)),
+        .init(id: 7, name: "Green", color: Color(red: 0.30, green: 0.90, blue: 0.55)),
+        .init(id: 8, name: "Lemon", color: Color(red: 1.0, green: 0.93, blue: 0.45)),
+        .init(id: 9, name: "Amber", color: Color(red: 0.98, green: 0.80, blue: 0.20)),
+        .init(id: 10, name: "Coral", color: Color(red: 0.96, green: 0.33, blue: 0.40)),
+        .init(id: 11, name: "Indigo", color: Color(red: 0.38, green: 0.40, blue: 0.95))
+    ]
+
+    static func color(for style: DocsPlacementStyle?) -> Color? {
+        guard let style else { return nil }
+        if let hex = style.customHex, let parsed = color(fromHex: hex) {
+            return parsed
+        }
+        guard let index = style.tintIndex, swatches.indices.contains(index) else { return nil }
+        return swatches[index].color
+    }
+
+    static func color(fromHex hex: String) -> Color? {
+        let trimmed = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard trimmed.count == 6, let value = UInt64(trimmed, radix: 16) else { return nil }
+        let r = Double((value >> 16) & 0xff) / 255.0
+        let g = Double((value >> 8) & 0xff) / 255.0
+        let b = Double(value & 0xff) / 255.0
+        return Color(red: r, green: g, blue: b)
+    }
+
+    static func hexString(from color: Color) -> String? {
+        let ui = UIColor(color)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard ui.getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
+        return String(format: "#%02X%02X%02X",
+                      Int(max(0, min(255, (r * 255).rounded()))),
+                      Int(max(0, min(255, (g * 255).rounded()))),
+                      Int(max(0, min(255, (b * 255).rounded()))))
+    }
+
+    static func backgroundColor(for style: DocsPlacementStyle?, palette: VeritasThemePalette) -> Color {
+        guard let tint = color(for: style) else { return palette.cardBackground }
+        switch style?.blockStyle ?? .tinted {
+        case .card:
+            return palette.cardBackground
+        case .tinted:
+            return tint.opacity(palette.isDark ? 0.16 : 0.12)
+        case .outline:
+            return palette.cardBackground
+        }
+    }
+
+    static func borderColor(for style: DocsPlacementStyle?, palette: VeritasThemePalette) -> Color {
+        let tint = color(for: style)
+        switch style?.borderStyle ?? (style?.blockStyle == .outline ? .accent : .subtle) {
+        case .none:
+            return .clear
+        case .subtle:
+            return (tint ?? palette.cardBorder).opacity(tint == nil ? 1.0 : 0.35)
+        case .accent:
+            return (tint ?? palette.accentBlue).opacity(0.85)
+        }
+    }
+
+    static func borderWidth(for style: DocsPlacementStyle?) -> CGFloat {
+        switch style?.borderStyle ?? (style?.blockStyle == .outline ? .accent : .subtle) {
+        case .none: return 0
+        case .subtle: return 1
+        case .accent: return 1.75
+        }
+    }
+
+    /// Subtle Kanban lane tint matching V25 (red/yellow/green/etc.) from option docsColor.
+    static func laneTint(for choice: CollectionChoice?, fallbackIndex: Int) -> Color {
+        guard let choice else { return Color.secondary }
+        let idx = max(0, choice.docsColor ?? fallbackIndex) % DocsChip.colors.count
+        return DocsChip.colors[idx]
+    }
+}
+
+/// Shared Collection edit helper for modern Docs inline surfaces.
+enum DocsCollectionEditRunner {
+    @MainActor
+    static func commit(
+        _ edit: CollectionEdit,
+        collectionID: UUID,
+        expectedRevision: UUID,
+        store: VeritasLibraryStore,
+        currentHistory: CollectionEditingSession?,
+        verifyNewRelations: Bool = false
+    ) async throws -> (item: VeritasCollection, history: CollectionEditingSession) {
+        let session: CollectionEditingSession
+        if let existing = currentHistory, existing.item.id == collectionID, existing.item.revision == expectedRevision {
+            session = existing
+        } else {
+            let latest = try await store.collections.load(id: collectionID)
+            guard latest.deletedAt == nil, latest.revision == expectedRevision else {
+                throw CollectionStoreError.staleRevision(collectionID)
+            }
+            session = CollectionEditingSession(latest, limit: veritasUndoHistoryLimit, budget: veritasUndoMemoryBudgetBytes)
+        }
+        let updated = try await session.committing(edit, to: store.collections, verifyNewRelations: verifyNewRelations)
+        return (updated.item, updated)
+    }
+}
