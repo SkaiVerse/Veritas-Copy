@@ -56,6 +56,10 @@ struct DocsPageFlow: Equatable {
         var i = start
         while i < limit {
             let block = blocks[i]
+            if block.kind == .page && block.isCellPage == true && i != current {
+                i = index.end(of: i)
+                continue
+            }
             visible.append(i)
             let indent = min(6, max(0, block.depth - depth))
             if indent > 0 || block.kind == .section {

@@ -1699,6 +1699,7 @@ public enum PDFAndExportManager {
         contentMatchesTheme: Bool,
         shouldCancel: (() -> Bool)? = nil
     ) -> Data {
+        let cellPages = DocsCellPages(document)
         let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
         let margin: CGFloat = 48.0
         let contentWidth: CGFloat = pageBounds.width - margin * 2.0
@@ -1846,7 +1847,7 @@ public enum PDFAndExportManager {
                 case .table(let tbl):
                     var positioned = tbl
                     positioned.rect = RectD(x: Double(origin.x), y: Double(origin.y), width: Double(entry.width), height: Double(entry.height))
-                    drawTables([positioned], yShift: 0, invertColor: darkPaper && contentMatchesTheme, docs: true, in: cg)
+                    drawTables([positioned], yShift: 0, invertColor: darkPaper && contentMatchesTheme, docs: true, pages: cellPages, in: cg)
                 }
             }
 
@@ -2124,7 +2125,7 @@ public enum PDFAndExportManager {
         return wasCancelled ? Data() : out
     }
 
-    private static func drawTables(_ tables: [VeritasTableObject], yShift: Double, invertColor: Bool, docs: Bool = false, in cg: CGContext) {
+    private static func drawTables(_ tables: [VeritasTableObject], yShift: Double, invertColor: Bool, docs: Bool = false, pages: DocsCellPages? = nil, in cg: CGContext) {
         for table in tables {
             let calculation = TableCalculation(table)
             let rows = max(1, table.rows)
@@ -2161,7 +2162,7 @@ public enum PDFAndExportManager {
                         cg.fill(cellRect)
                     }
                     cg.stroke(cellRect)
-                    let displayed = calculation.display(cell)
+                    let displayed = pages?.display(cell, calculation: calculation) ?? calculation.display(cell)
                     if !displayed.isEmpty, !cellRect.isEmpty {
                         let baseFont = UIFont.systemFont(ofSize: CGFloat(cell.fontSize), weight: cell.isBold || header ? .bold : .regular)
                         var traits: UIFontDescriptor.SymbolicTraits = []
@@ -2481,13 +2482,14 @@ public enum PDFAndExportManager {
         TextContentRenderer.replaceDividers(in: body, with: NSAttributedString(string: "\n────────────────────────\n"))
         out.append(body)
 
+        let cellPages = DocsCellPages(document)
         for tbl in document.tables {
             let calculation = TableCalculation(tbl)
             out.append(NSAttributedString(string: "\n\n"))
             for r in 0..<tbl.rows {
                 for c in 0..<tbl.columns {
                     let weight: UIFont.Weight = tbl.isHeader(row: r, col: c) ? .bold : .regular
-                    let value = calculation.display(at: TableAddress(r, c))
+                    let value = cellPages.display(tbl.cell(row: r, col: c), calculation: calculation)
                     out.append(NSAttributedString(
                         string: value + (c + 1 == tbl.columns ? "\n" : "\t|\t"),
                         attributes: [.font: UIFont.monospacedSystemFont(ofSize: 12, weight: weight)]
@@ -2507,13 +2509,16 @@ public enum PDFAndExportManager {
         var md = "# \(document.title.isEmpty ? "Untitled Note" : document.title)\n\n"
         if document.textPageStyle?.showTitle == false { md = "" }
         md += richBodyMarkdown(document)
+        let cellPages = DocsCellPages(document)
         if !document.tables.isEmpty {
             md += "\n\n"
             for tbl in document.tables {
                 let calculation = TableCalculation(tbl)
                 for r in 0..<tbl.rows {
                     let rowCells = (0..<tbl.columns).map { c -> String in
-                        let value = calculation.display(at: TableAddress(r, c)).replacingOccurrences(of: "\n", with: " ")
+                        let cell = tbl.cell(row: r, col: c)
+                        var value = cellPages.display(cell, calculation: calculation).replacingOccurrences(of: "\n", with: " ")
+                        if cell.docsPageID != nil { value = value.replacingOccurrences(of: "|", with: "\\|") }
                         // Markdown's first row is already a header.
                         return r > 0 && tbl.hasHeaderColumn && c == 0 && !value.isEmpty ? "**" + value + "**" : value
                     }

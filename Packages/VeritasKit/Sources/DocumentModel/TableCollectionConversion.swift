@@ -28,7 +28,7 @@ public struct TableCollectionSource: Identifiable, Sendable {
 
     public func canReplace(in note: VeritasDocument) -> Bool {
         guard matches(note), let placement, placement.isValid, table.groupID == nil,
-              !table.cells.contains(where: { $0.isFormula == true || $0.spreadsheetFormula != nil }),
+              !table.cells.contains(where: { $0.isFormula == true || $0.spreadsheetFormula != nil || $0.docsPageID != nil }),
               placement == Self(note: note, table: table).placement else { return false }
         if layout != .whiteboard && layout != .textDocument && note.pages.isEmpty { return false }
         return !note.shapes.contains { shape in
@@ -149,7 +149,7 @@ public struct TableCollectionConversion: Sendable {
         switch value {
         case .number: return .number
         case .boolean: return .checkbox
-        case .error: return .text
+        case .error, .pageTitle: return .text
         case .text(let text):
             guard text == text.trimmingCharacters(in: .whitespacesAndNewlines) else { return .text }
             if text.lowercased() == "true" || text.lowercased() == "false" { return .checkbox }

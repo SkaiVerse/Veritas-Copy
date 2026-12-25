@@ -63,6 +63,7 @@ extension VeritasTableCellRange {
 
 struct DocsTableInspector: View {
     enum Panel: String {
+        case content = "Add Content", links = "Link to Page"
         case edit = "Edit Table", select = "Select Cells", format = "Format"
         case actions = "Actions", sort = "Sort", header = "Header", dimensions = "Table Style"
     }
@@ -73,6 +74,7 @@ struct DocsTableInspector: View {
     let paneWidth: CGFloat
     let darkPaper: Bool
     let invert: Bool
+    let pages: [DocsCellPages.Entry]
     let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool
     let perform: (DocsTableAction) -> Void
     let additional: () -> AnyView
@@ -152,6 +154,13 @@ struct DocsTableInspector: View {
                 }.padding(.horizontal, 4)
                 Divider()
                 switch page {
+                case .content: contentChoices
+                case .links:
+                    if pages.isEmpty { Text("No pages in this document").foregroundStyle(.secondary).padding() }
+                    ForEach(pages) { page in
+                        row(page.title, "doc.text") { send(.linkPage(page.id)) }
+                            .disabled(page.id == first.docsPageID)
+                    }
                 case .edit: structure
                 case .actions: actions
                 case .sort: sort
@@ -202,10 +211,13 @@ struct DocsTableInspector: View {
                 tile("Select Cells", "square.on.square", active: panel == .select || mode == .cells) { panel = .select }
                 tile("Format", "textformat", active: panel == .format) { panel = .format }
             }
-            row("Add Content", "plus.circle", centered: true) { send(.edit) }.disabled(range.cellCount != 1)
-            row("Insert Formula", "function", centered: true) {
-                send(.formula(table.cell(row: range.rowRange.lowerBound, col: range.colRange.lowerBound)))
-            }.disabled(range.cellCount != 1)
+            row("Add Content", "plus.circle", centered: true) { panel = .content }.disabled(range.cellCount != 1)
+            if range.cellCount == 1 && first.docsPageID != nil {
+                row("Open Page", "doc.text", centered: true) { send(.edit) }
+            } else {
+                row("Insert Formula", "function", centered: true) { send(.formula(first)) }
+                    .disabled(range.cellCount != 1)
+            }
             Divider().padding(.vertical, 4)
             row("Actions", "command", detail: .actions) { panel = .actions }
             row("Sort", "arrow.up.arrow.down.circle", detail: .sort) { panel = .sort }
@@ -233,12 +245,31 @@ struct DocsTableInspector: View {
         }
     }
 
+    private var first: VeritasTableCell {
+        table.cell(row: range.rowRange.lowerBound, col: range.colRange.lowerBound)
+    }
+
+    @ViewBuilder private var contentChoices: some View {
+        if first.docsPageID != nil {
+            row("Open Page", "doc.text") { send(.edit) }
+            row("Remove from Cell", "link.badge.minus", destructive: true) { clear(cut: false) }
+        } else {
+            row("Text", "textformat") { send(.edit) }
+            row("Page", "doc.badge.plus") { send(.createPage) }
+                .disabled(first.isFormula == true || first.spreadsheetFormula != nil)
+            if first.isFormula == true || first.spreadsheetFormula != nil {
+                Text("Clear the formula before creating a page.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        row("Link to Page", "link", detail: .links) { panel = .links }
+    }
+
     private var actions: some View {
         Group {
             row("Cut", "scissors") { clear(cut: true) }.keyboardShortcut("x")
             row("Copy", "doc.on.doc") { copy(formulas: true) }.keyboardShortcut("c")
             row(range.isRectangle ? "Paste" : "Paste requires a rectangle", "doc.on.clipboard") {
-                update(keep: false) { VeritasTableRangeHelper.pasteClipboard(into: &$0, startingAt: range) }
+                send(.paste)
             }.keyboardShortcut("v").disabled(!range.isRectangle)
             Divider()
             row("Copy Values", "number") { copy(formulas: false) }
@@ -250,14 +281,15 @@ struct DocsTableInspector: View {
 
     private func copy(formulas: Bool) {
         guard current else { return }
-        _ = VeritasTableRangeHelper.copyTSV(from: table, range: range, formulas: formulas)
+        if formulas { send(.copyCells(cut: false)); return }
+        _ = VeritasTableRangeHelper.copyTSV(from: table, range: range)
         UIAccessibility.post(notification: .announcement, argument: "\(range.cellCount) cells copied")
         dismiss()
     }
 
     private func clear(cut: Bool) {
         confirm("\(cut ? "Cut" : "Clear") \(range.cellCount) cells?", "Contents at \(range.docsLabel) will be removed. Formatting stays.") {
-            if cut { _ = VeritasTableRangeHelper.copyTSV(from: table, range: range, formulas: true) }
+            if cut { send(.copyCells(cut: true)); return }
             update(keep: false) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
         }
     }

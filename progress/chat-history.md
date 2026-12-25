@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+**8K.4** · Owner requested the build 284 repair and push before ordinary Docs cell pages. Confirmed SUM skips page titles, COUNTA counts them, and occupied Paste or Link asks before replacing with Outline recovery and undo. Export fallback delegated. [Decisions](docs-8k4.md).
+
 Owner requested a separate build 284 repair and push, followed by Docs 8K.4. Keep independent copies and explicit links.
 
 Owner requested [8K.3](docs-8k3.md) only, following Craft recordings for popovers, operations, styling and motion. Run regressions, document the work, push and verify the exact SHA. The owner monitors CircleCI.

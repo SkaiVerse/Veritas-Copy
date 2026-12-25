@@ -2,7 +2,7 @@
 
 [Start here](docs-8g.md) · [Locate a recording](docs-8g-recordings.md) · [Case definitions](regression-tests.md)
 
-[8H.1 diagnostics and test instructions](docs-8h1.md) are available. [8H.2 repairs and evidence](docs-8h2.md) await Apple verification. [8I.1 command routing](docs-8i1.md) is implemented with Apple and device checks pending. [8I.2 text selection, gaps and chooser](docs-8i2.md) includes the build 275 search repair. Apple and device checks remain open. [8I.3 editing bars and lists](docs-8i3.md) is implemented with Apple and physical comparison pending. [8J.1 direct manipulation](docs-8j1.md) has implementation and test coverage awaiting Apple execution. [8J.2 pages, cards and toggles](docs-8j2.md) includes the build 278 repairs. Apple and iPad verification remain open. [8K.1 table insertion, editing and navigation](docs-8k1.md) awaits Apple and iPad verification. K2 is next. The short keys identify planned work. Use permanent case IDs for regression reports. For each unit first reopen affected permanent IDs with evidence. Register new IDs for uncovered behavior, add executable failing tests where feasible and report the device gaps. Preserve independent passing cases. The named files below live in [Editor](../App/Sources/Editor), [DocumentModel](../Packages/VeritasKit/Sources/DocumentModel), [hosted tests](../Regression/iOS) or [package tests](../Packages/VeritasKit/Tests/VeritasKitTests) unless otherwise indicated. Recheck symbols at the current SHA.
+[8H.1 diagnostics and test instructions](docs-8h1.md) are available. [8H.2 repairs and evidence](docs-8h2.md) await Apple verification. [8I.1 command routing](docs-8i1.md) is implemented with Apple and device checks pending. [8I.2 text selection, gaps and chooser](docs-8i2.md) includes the build 275 search repair. Apple and device checks remain open. [8I.3 editing bars and lists](docs-8i3.md) is implemented with Apple and physical comparison pending. [8J.1 direct manipulation](docs-8j1.md) has implementation and test coverage awaiting Apple execution. [8J.2 pages, cards and toggles](docs-8j2.md) includes the build 278 repairs. Apple and iPad verification remain open. [8K.1 table insertion, editing and navigation](docs-8k1.md) awaits Apple and iPad verification. K2 and K3 are implemented. [K4 cell pages](docs-8k4.md) await Apple and iPad verification. L1 follows K4. The short keys identify planned work. Use permanent case IDs for regression reports. For each unit first reopen affected permanent IDs with evidence. Register new IDs for uncovered behavior, add executable failing tests where feasible and report the device gaps. Preserve independent passing cases. The named files below live in [Editor](../App/Sources/Editor), [DocumentModel](../Packages/VeritasKit/Sources/DocumentModel), [hosted tests](../Regression/iOS) or [package tests](../Packages/VeritasKit/Tests/VeritasKitTests) unless otherwise indicated. Recheck symbols at the current SHA.
 
 ### Visual and motion requirements for every remaining Docs unit
 
@@ -169,6 +169,8 @@ Reference clips [V16](docs-8g-recordings.md#v16) [V18](docs-8g-recordings.md#v18
 <a id="k4"></a>
 
 ## K4 · Pages in ordinary table cells
+
+[Implementation, decisions and outstanding device checks](docs-8k4.md) · DT-20 through DT-23.
 
 Reference clips [V15](docs-8g-recordings.md#v15) [V17](docs-8g-recordings.md#v17)
 

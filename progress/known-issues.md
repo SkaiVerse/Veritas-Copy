@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**Docs 8K.4** · DT-20–23 await package, hosted and [iPad checks](docs-8k4.md). Check transition reversal, first responder, large grids, scroll restoration, stale prompts and PDF clipping. Build 284 DT-04 and DT-16 remain open until rerun. Cross-note clipboard transfer carries literal titles.
+
 [Build 284](docs-8k2.md#build-284) reopened DT-04 and DT-16. One of 182 hosted tests failed. UITextField lookup and preview previously shared a failure line. Retest the revised workflow on Apple. All six DocsTableInspectorTests passed in the supplied run.
 
 [8K.3](docs-8k3.md) · DT-17 through DT-19 need Apple execution and iPad checks for popover placement, keyboard priority, repeated structure edits, selection changes, large type, dark-paper contrast and exported typography. Preserve earlier 281 and 8K.2 verification items. Older readers can drop the optional Docs font and code overrides on resave.

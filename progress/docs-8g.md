@@ -66,7 +66,7 @@ These are suggested labels for recovery work within Docs. All implementation uni
 ### Questions to resolve only when their unit is reached
 
 - **I2 and J1** · The owner specified a single selected block. Multiple parents, nonadjacent selection and permanent side-by-side layout after a vertical drop need separate proof. Test a persistent example before defining new layout storage.
-- **K4** · Ordinary cell pages need an agreed calculation and plain export rule. Copy and link semantics are confirmed. Do not choose a numeric coercion by guesswork.
+- **K4** · Resolved in [8K.4](docs-8k4.md). Page titles are literal text. Confirm occupied replacements. Export the title and first preview line.
 - **L2** · Confirm whether richer record data can survive all current readers without changing behavior outside Docs. Defer incompatible writes for an explicit scope decision.
 - **M5–M7** · A locked preview establishes an entry point only. For exact output or a feature behind a paywall, obtain a reference result or explicit specification before promising parity. Do not add accounts or copy unrelated product limitations.
 

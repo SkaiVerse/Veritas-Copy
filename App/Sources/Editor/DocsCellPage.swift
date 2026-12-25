@@ -1,0 +1,196 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+
+/// A projection of the ordinary Docs body, never a second editable copy.
+struct DocsCellPages {
+    struct Entry: Identifiable {
+        let id: UUID
+        let title: String
+        let preview: String
+        let inTable: Bool
+        var flattened: String { preview.isEmpty ? title : title + " — " + preview }
+    }
+
+    private(set) var entries = [Entry]()
+    private var byID = [UUID: Entry]()
+    subscript(id: UUID) -> Entry? { byID[id] }
+
+    init(_ note: VeritasDocument) {
+        guard note.layoutMode == .textDocument, let blocks = note.textBlocks,
+              blocks.contains(where: { $0.kind == .page }) else { return }
+        let index = TextBlockIndex(note.richBodyPlainText, saved: blocks)
+        guard blocks == index.blocks else { return }
+        let source = note.richBodyPlainText as NSString
+        func line(_ i: Int) -> String {
+            source.substring(with: index.range(i)).trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\t", with: " ")
+        }
+        for i in blocks.indices where blocks[i].kind == .page {
+            let title = line(i)
+            var preview = ""
+            var j = i + 1
+            while j < blocks.count && blocks[j].depth > blocks[i].depth {
+                preview = String(line(j).prefix(120))
+                if !preview.isEmpty { break }
+                j += 1
+            }
+            let entry = Entry(id: blocks[i].id, title: title.isEmpty ? "Page Title" : title,
+                              preview: preview, inTable: blocks[i].isCellPage == true)
+            entries.append(entry)
+            byID[entry.id] = entry
+        }
+    }
+
+    func display(_ cell: VeritasTableCell, calculation: TableCalculation) -> String {
+        if let id = cell.docsPageID { return byID[id]?.flattened ?? cell.text }
+        return calculation.display(cell)
+    }
+
+    static func replacesContent(_ old: VeritasTableObject, with grid: VeritasTableObject,
+                                pages: [TableAddress: UUID]) -> Bool {
+        old.cells.contains { cell in
+            guard !cell.text.isEmpty || cell.isFormula == true || cell.docsPageID != nil ||
+                    cell.spreadsheetFormula != nil else { return false }
+            return pages[TableAddress(cell.row, cell.col)] != nil || grid.cell(row: cell.row, col: cell.col) != cell
+        }
+    }
+
+    static func sync(_ note: inout VeritasDocument) {
+        guard note.layoutMode == .textDocument,
+              note.tables.contains(where: { $0.cells.contains { $0.docsPageID != nil } }) else { return }
+        let pages = Self(note)
+        for t in note.tables.indices {
+            for c in note.tables[t].cells.indices {
+                let cell = note.tables[t].cells[c]
+                guard let id = cell.docsPageID, let page = pages[id], cell.text != page.title else { continue }
+                note.tables[t].cells[c].text = page.title
+            }
+        }
+    }
+}
+
+struct DocsCellOrigin {
+    let table: UUID
+    let cell: UUID
+    let path: [UUID]
+
+    func selection(in document: VeritasDocument, page: UUID) -> VeritasTableCellRange? {
+        guard let grid = document.tables.first(where: { $0.id == table }),
+              let target = grid.cells.first(where: { $0.id == cell && $0.docsPageID == page }) else { return nil }
+        return .init(tableID: table, anchorRow: target.row, anchorCol: target.col)
+    }
+}
+
+/// Work on a private body until its RTF, IDs, attachments and target cells all validate.
+@MainActor
+struct DocsCellPageEdit {
+    var note: VeritasDocument
+    var rich: NSAttributedString
+
+    mutating func create(from cell: VeritasTableCell) throws -> (page: UUID, child: UUID) {
+        guard cell.docsPageID == nil, cell.isFormula != true, cell.spreadsheetFormula == nil,
+              note.layoutMode == .textDocument, var blocks = note.textBlocks,
+              TextBlockIndex(rich.string, saved: blocks).blocks == blocks else { throw TextBlockError.stale }
+        let lines = cell.text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
+        let heading = lines.first?.trimmingCharacters(in: .whitespaces) ?? ""
+        let title = heading.isEmpty ? "Page Title" : heading
+        let children = lines.count > 1 ? Array(lines.dropFirst()) : [""]
+        var page = TextBlock(kind: .page)
+        page.isCellPage = true
+        blocks.append(page)
+        let content = NSMutableAttributedString(attributedString: rich)
+        content.append(NSAttributedString(string: "\n" + title, attributes: [.font: UIFont.boldSystemFont(ofSize: 22)]))
+        let child = TextBlock(depth: 1)
+        for (offset, line) in children.enumerated() {
+            blocks.append(offset == 0 ? child : TextBlock(depth: 1))
+            content.append(NSAttributedString(string: "\n" + line, attributes: [.font: UIFont.systemFont(ofSize: 15.5)]))
+        }
+        note.textBlocks = blocks
+        rich = content
+        return (page.id, child.id)
+    }
+
+    mutating func clone(_ source: UUID) throws -> UUID {
+        let index = TextBlockIndex(rich.string, saved: note.textBlocks)
+        guard note.textBlocks == index.blocks else { throw TextBlockError.stale }
+        let plan = try TextBlockPlan(index, first: source, action: .duplicate, asCellPage: true)
+        let result = try plan.render(rich, noteID: note.id, linkKey: .link) { text, _ in
+            NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 15.5)])
+        }
+        note = try plan.applying(to: note, rendered: result.string)
+        rich = result
+        return plan.destinationID
+    }
+
+    mutating func finish() throws -> VeritasDocument {
+        guard let blocks = note.textBlocks, TextBlockIndex(rich.string, saved: blocks).blocks == blocks else {
+            throw TextBlockError.cannotSave
+        }
+        return try TextBlockRTF.saving(rich, into: note)
+    }
+}
+
+/// Never put page identifiers on the system clipboard or in a canvas formula payload.
+@MainActor
+enum DocsPageClipboard {
+    struct Payload {
+        let owner: UUID
+        let generation: Int
+        let origin: TableAddress
+        let cells: [VeritasTableCell]
+        var move: Bool
+
+        func targets(in grid: VeritasTableObject, at range: VeritasTableCellRange) -> [TableAddress: UUID] {
+            var pages = [TableAddress: UUID]()
+            for source in cells {
+                let row = range.rowRange.lowerBound + (source.row - origin.row)
+                let col = range.colRange.lowerBound + (source.col - origin.col)
+                guard (0..<grid.rows).contains(row), (0..<grid.columns).contains(col) else { continue }
+                pages[TableAddress(row, col)] = source.docsPageID
+            }
+            return pages
+        }
+    }
+
+    private static var saved: Payload?
+    static func current(_ owner: UUID) -> Payload? {
+        guard let saved, saved.owner == owner, saved.generation == UIPasteboard.general.changeCount else { return nil }
+        return saved
+    }
+    static func consumed(_ payload: Payload) {
+        if saved?.generation == payload.generation { saved?.move = false }
+    }
+
+    static func copy(_ table: VeritasTableObject, range: VeritasTableCellRange, owner: UUID, cut: Bool) {
+        let cells = table.cells.filter { $0.docsPageID != nil && range.contains(row: $0.row, col: $0.col) }
+        var literals = table
+        for i in literals.cells.indices where literals.cells[i].docsPageID != nil {
+            literals.cells[i].docsPageID = nil
+        }
+        _ = VeritasTableRangeHelper.copyTSV(from: literals, range: range, formulas: true)
+        saved = cells.isEmpty ? nil : Payload(owner: owner, generation: UIPasteboard.general.changeCount,
+            origin: TableAddress(range.rowRange.lowerBound, range.colRange.lowerBound), cells: cells, move: cut)
+    }
+}
+
+struct DocsCellPreview: View {
+    let entry: DocsCellPages.Entry?
+    let fallback: String
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "doc.text").font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary).frame(width: 26, height: 34)
+                .background(.background, in: RoundedRectangle(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.25)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry?.title ?? fallback).font(.subheadline.weight(.semibold))
+                Text(entry?.preview ?? "Page unavailable").font(.caption).foregroundStyle(.secondary)
+            }.lineLimit(1).truncationMode(.tail)
+        }
+        .padding(.trailing, 14)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Tap to select, tap again to open the page")
+    }
+}

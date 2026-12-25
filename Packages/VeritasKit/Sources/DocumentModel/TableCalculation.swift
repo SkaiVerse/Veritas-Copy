@@ -4,6 +4,7 @@ import Foundation
 public struct TableCalculation: Sendable {
   private struct Input: Equatable, Sendable {
     let text: String
+    let page: Bool
     let formula: Bool
     let unsupported: Bool
   }
@@ -20,7 +21,8 @@ public struct TableCalculation: Sendable {
   private var dependencies = [TableAddress: Set<TableAddress>]()
 
   public func value(at address: TableAddress) -> TableValue {
-    results[address] ?? .text(inputs[address]?.text ?? "")
+    if let input = inputs[address], input.page { return .pageTitle(input.text) }
+    return results[address] ?? .text(inputs[address]?.text ?? "")
   }
 
   public func references(at address: TableAddress) -> Set<TableAddress> {
@@ -43,7 +45,7 @@ public struct TableCalculation: Sendable {
     headerColumn = table.hasHeaderColumn
     for cell in table.cells {
       let address = TableAddress(cell.row, cell.col)
-      inputs[address] = Input(text: cell.text, formula: cell.isFormula == true, unsupported: cell.hasUnsupportedFormula)
+      inputs[address] = Input(text: cell.text, page: cell.docsPageID != nil, formula: cell.isFormula == true, unsupported: cell.hasUnsupportedFormula)
     }
     if let old = previous, !old.exhausted, old.id == id, old.rows == rows, old.columns == columns,
        old.headerRow == headerRow, old.headerColumn == headerColumn {
@@ -63,7 +65,7 @@ public struct TableCalculation: Sendable {
   private mutating func evaluate(_ table: VeritasTableObject) {
     var programs = [TableAddress: [FormulaStep]]()
     var budget = 250_000
-    for cell in table.cells where cell.isFormula == true {
+    for cell in table.cells where cell.isFormula == true && cell.docsPageID == nil {
       let origin = TableAddress(cell.row, cell.col)
       if cell.hasUnsupportedFormula {
         results[origin] = .error(.unsupported)
@@ -190,6 +192,7 @@ public struct TableCalculation: Sendable {
           let v = value(at: a)
           if case .error(let e) = v { throw e }
           if case .text(let s) = v, s.utf8.count > 8192 { throw TableFormulaError.limit }
+          if case .pageTitle(let s) = v, s.utf8.count > 8192 { throw TableFormulaError.limit }
           return v
         }
         stack.append(values)

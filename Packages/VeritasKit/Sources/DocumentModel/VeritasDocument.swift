@@ -1851,6 +1851,8 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     /// Optional presentation overrides used only by Docs tables.
     public var docsFont: String?
     public var docsCode: Bool?
+    /// Note-local Docs page. Text is its literal title for search and calculations.
+    public var docsPageID: UUID?
     public var fillColor: ColorRGBA?
     public var textColor: ColorRGBA?
     public var fontSize: Double
@@ -1889,7 +1891,7 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, row, col, text, isFormula, spreadsheetFormula, numberFormat, docsFont, docsCode, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
+        case id, row, col, text, isFormula, spreadsheetFormula, numberFormat, docsFont, docsCode, docsPageID, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
     }
 
     public init(from decoder: Decoder) throws {
@@ -1906,6 +1908,7 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
         numberFormat = try? c.decode(TableNumberFormat.self, forKey: .numberFormat)
         docsFont = try c.decodeIfPresent(String.self, forKey: .docsFont)
         docsCode = try c.decodeIfPresent(Bool.self, forKey: .docsCode)
+        docsPageID = try c.decodeIfPresent(UUID.self, forKey: .docsPageID)
         fillColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .fillColor)
         textColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .textColor)
         fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 15.0
@@ -2032,13 +2035,13 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
 
     /// Reject callbacks from a departed field after a move, delete, lock or formula edit.
     public func canEditCell(_ original: VeritasTableCell) -> Bool {
-        guard !isLocked, original.isFormula != true, (0..<rows).contains(original.row),
+        guard !isLocked, original.docsPageID == nil, original.isFormula != true, (0..<rows).contains(original.row),
               (0..<columns).contains(original.col) else { return false }
         guard let i = cellIndex(row: original.row, col: original.col) else {
             // A sparse, never-written coordinate is materialized on its first edit.
             return original.text.isEmpty
         }
-        return cells[i].id == original.id && cells[i].isFormula != true
+        return cells[i].id == original.id && cells[i].docsPageID == nil && cells[i].isFormula != true
     }
 
     private func cellIndex(row: Int, col: Int) -> Int? {

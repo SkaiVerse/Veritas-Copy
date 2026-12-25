@@ -51,7 +51,7 @@ public struct TextBlockPlan: Sendable {
     public let parts: [Part]
     public let destinationID: UUID
 
-    public init(_ index: TextBlockIndex, first: UUID, through last: UUID? = nil, action: Action) throws {
+    public init(_ index: TextBlockIndex, first: UUID, through last: UUID? = nil, action: Action, asCellPage: Bool = false) throws {
         let blocks = index.blocks
         guard let i = blocks.firstIndex(where: { $0.id == first }),
               let j = blocks.firstIndex(where: { $0.id == (last ?? first) }), j >= i
@@ -108,14 +108,21 @@ public struct TextBlockPlan: Sendable {
             order.removeSubrange(end..<nextEnd)
             order.insert(contentsOf: next, at: i)
         case .duplicate:
+            if asCellPage && (i != j || blocks[i].kind != .page) { throw TextBlockError.invalidSelection }
             let copies = order[range].map { part in
                 var copy = TextBlock(kind: part.block.kind, depth: part.block.depth, content: part.block.content)
                 copy.focusRule = part.block.focusRule
                 copy.card = part.block.card
+                copy.isCellPage = part.block.isCellPage
+                if blocks[i].isCellPage == true || asCellPage { copy.task = part.block.task }
+                if asCellPage {
+                    copy.depth -= depth
+                    if part.block.id == first { copy.isCellPage = true }
+                }
                 return Part(copy, source: part.source, copy: true)
             }
             target = copies[0].block.id
-            order.insert(contentsOf: copies, at: end)
+            order.insert(contentsOf: copies, at: asCellPage ? order.count : end)
         case .wrap(let kind, let title):
             guard kind != .paragraph else { throw TextBlockError.invalidSelection }
             let header = try heading(title, kind: kind, depth: depth)
@@ -257,6 +264,7 @@ public struct TextBlockPlan: Sendable {
                         var copy = TextBlock(kind: source.kind, depth: source.depth, content: source.content)
                         copy.focusRule = source.focusRule
                         copy.card = source.card
+                        copy.isCellPage = source.isCellPage
                         part = Part(copy, source: row, copy: true)
                     }
                     if starts.contains(row) { base = source.depth }
@@ -396,7 +404,13 @@ public struct TextBlockPlan: Sendable {
                 var copy = table
                 copy.id = UUID()
                 copy.groupID = group(table.groupID)
-                for k in copy.cells.indices { copy.cells[k].id = UUID() }
+                for k in copy.cells.indices {
+                    copy.cells[k].id = UUID()
+                    if let page = copy.cells[k].docsPageID,
+                       let row = original.blocks.firstIndex(where: { $0.id == page }), let new = copied[row] {
+                        copy.cells[k].docsPageID = updated.blocks[new].id
+                    }
+                }
                 copy.anchorCharIndex = location
                 result.tables.append(copy)
             }

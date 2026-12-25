@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For DT-20 through DT-23 use [8K.4 cell pages](../progress/docs-8k4.md). Include TableCellPageTests and DocsCellPageTests, BL-05 through BL-10, table operations and formula suites, archive and export coverage. On iPad compare V15 and V17 and keep DT-04 and DT-16 open until the build 284 repair passes.
+
 For DT-17 through DT-19 run [8K.3 table popovers and formatting](../progress/docs-8k3.md) alongside the full suite. Include DocsTableInspectorTests, DocsTableTests, DocsFormulaTests, DocsAcceptanceTests, TableLayoutTests and TableOperationsTests. Device checks include VoiceOver, dark paper, both panes, typing history and exported PDFs.
 
 For DT-04, DT-05 and DT-14 through DT-16 use the [8K.2 formula fixture and device checks](../progress/docs-8k2.md). Include DocsFormulaTests, DocsInsertionWorkflowTests, DocsTableTests, DocsAcceptanceTests, the full package and simulator suites, and the PF-30 comparison. Inventory alone cannot verify typing, gesture cancellation, accessibility or performance.

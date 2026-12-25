@@ -235,6 +235,7 @@ public enum VeritasTableRangeHelper {
                 guard c < table.columns else { break }
                 var cell = table.cell(row: r, col: c)
                 cell.isFormula = nil
+                cell.docsPageID = nil
                 cell.text = val
                 table.updateCell(cell)
                 didModify = true
@@ -299,6 +300,7 @@ public enum VeritasTableRangeHelper {
         for coord in range.resolvedCells {
             var cell = table.cell(row: coord.row, col: coord.col)
             cell.isFormula = nil
+            cell.docsPageID = nil
             cell.text = ""
             table.updateCell(cell)
         }

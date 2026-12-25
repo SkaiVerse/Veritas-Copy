@@ -223,6 +223,9 @@ public struct TextDocumentEditorView: View {
     @State private var pageRows = [DocsPageRow]()
     @State private var parentNames = [UUID: String]()
     @State private var hiddenObjects = Set<UUID>()
+    @State private var cellPages: DocsCellPages?
+    @State private var cellOrigins = [UUID: DocsCellOrigin]()
+    @State private var gridPositions = DocsGridPositions()
     @State private var parentPositions = [UUID: DocsPagePosition]()
     @State private var cardRequest: DocsCardRequest?
     @State private var pageReturn: DocsPagePosition?
@@ -1102,6 +1105,9 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: document.id) { _, _ in
+            cellPages = DocsCellPages(document)
+            cellOrigins.removeAll()
+            gridPositions = DocsGridPositions()
             closeDirect()
             editWarning = nil
             styleTarget = nil
@@ -1163,12 +1169,16 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: document.textBlocks) { _, blocks in
+            cellPages = DocsCellPages(document)
             TextTaskAlerts.shared.changed(document)
             if route.current != nil, route.reconcile(TextBlockIndex(document.richBodyPlainText, saved: blocks)) {
                 showToast("Page unavailable. Returned to its parent.")
             }
         }
-        .onChange(of: document.richBodyPlainText) { _, _ in TextTaskAlerts.shared.changed(document) }
+        .onChange(of: document.richBodyPlainText, initial: true) { old, new in
+            cellPages = DocsCellPages(document)
+            if old != new { TextTaskAlerts.shared.changed(document) }
+        }
         .onChange(of: document.isContentTemplate) { _, _ in TextTaskAlerts.shared.changed(document) }
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedTableRange?.tableID != newID {
@@ -1178,6 +1188,9 @@ public struct TextDocumentEditorView: View {
         }
         .onChange(of: editingTableCell) { _, newCell in
             if let cell = newCell {
+                if document.tables.first(where: { $0.id == cell.tableID })?.cell(row: cell.row, col: cell.col).docsPageID != nil {
+                    editingTableCell = nil
+                }
                 selectedTableRange = VeritasTableCellRange(tableID: cell.tableID, anchorRow: cell.row, anchorCol: cell.col)
             }
         }
@@ -1217,7 +1230,8 @@ public struct TextDocumentEditorView: View {
 
             Divider().overlay(palette.cardBorder)
 
-            if detectedHeadings.isEmpty {
+            let pages: [DocsCellPages.Entry] = classicToolbars ? [] : (cellPages?.entries ?? [])
+            if detectedHeadings.isEmpty && pages.isEmpty {
                 Text("No headings yet. Use Heading 1–4 to build an outline.")
                     .font(.caption)
                     .foregroundStyle(palette.secondaryText)
@@ -1227,6 +1241,14 @@ public struct TextDocumentEditorView: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(pages) { page in
+                            Button { enterPage(page.id) } label: {
+                                Label(page.title, systemImage: "doc.text")
+                                    .font(.subheadline).lineLimit(2)
+                                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                                    .padding(.horizontal, 12)
+                            }.buttonStyle(.plain)
+                        }
                         ForEach(detectedHeadings) { item in
                             Button {
                                 showHeading(item, proxy: scrollProxy)
@@ -1841,6 +1863,22 @@ public struct TextDocumentEditorView: View {
               blockJump == nil, insertRequest == nil else { return }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
+        if let page = route.current, id == route.path.dropLast().last,
+           let origin = cellOrigins.removeValue(forKey: page) {
+            pageReturn = parentPositions.removeValue(forKey: page)
+            withAnimation(selectionMotion) { route.path = origin.path }
+            dismissTableSelection()
+            if let selection = origin.selection(in: document, page: page), !docViewMode.isReadOnly,
+               document.tables.first(where: { $0.id == origin.table })?.isLocked == false {
+                selectedTableID = origin.table
+                selectedTableRange = selection
+                setGridMode(.normal)
+            }
+            let jump = TextBlockJump(address: .init(noteID: document.id, blockID: page))
+            pageLanding = jump.id
+            blockJump = jump
+            return
+        }
         let count = id.flatMap { route.path.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
         guard count < route.path.count else { return }
         let row = route.path[count]
@@ -1892,7 +1930,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func pageName(_ id: UUID) -> String {
-        let name = pageRows.first(where: { $0.id == id })?.title ?? parentNames[id]
+        let name = cellPages?[id]?.title ?? pageRows.first(where: { $0.id == id })?.title ?? parentNames[id]
         return name?.isEmpty == false ? (name ?? "Page") : "Page Title"
     }
 
@@ -2301,6 +2339,7 @@ public struct TextDocumentEditorView: View {
         updated.richBodyPlainText = plain
         if let data { updated.richBodyRTFData = data }
         updated.textBlocks = blocks
+        DocsCellPages.sync(&updated)
         if let offsets {
             updated.updateCollectionTextOffsets(offsets)
             for (i, image) in document.images.enumerated() where image.isAnchored {
@@ -3213,7 +3252,7 @@ public struct TextDocumentEditorView: View {
             let topY = displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored)
             for cell in table.cells {
                 let sourceHits = searchRanges(in: cell.text, query: q)
-                var hits: [NSRange?] = sourceHits.map { $0 }
+                var hits: [NSRange?] = sourceHits.map { cell.docsPageID == nil ? $0 : nil }
                 // A derived match is a navigation target, never a source offset.
                 if cell.isFormula == true || cell.numberFormat != nil, sourceHits.isEmpty,
                    let result = formulaResults[table.id]?.display(cell),
@@ -3352,6 +3391,7 @@ public struct TextDocumentEditorView: View {
         guard let tableIndex = document.tables.firstIndex(where: { $0.id == tableID }),
               let cellIndex = document.tables[tableIndex].cells.firstIndex(where: { $0.row == row && $0.col == col }) else { return }
         guard !document.tables[tableIndex].isLocked,
+              document.tables[tableIndex].cells[cellIndex].docsPageID == nil,
               document.tables[tableIndex].cells[cellIndex].isFormula != true else {
             showToast("Locked cells and formulas are protected from Replace")
             return
@@ -3374,7 +3414,8 @@ public struct TextDocumentEditorView: View {
         var updates: [(table: Int, cell: Int, text: String)] = []
         for tableIndex in document.tables.indices where !document.tables[tableIndex].isLocked {
             for cellIndex in document.tables[tableIndex].cells.indices {
-                guard document.tables[tableIndex].cells[cellIndex].isFormula != true else { continue }
+                guard document.tables[tableIndex].cells[cellIndex].docsPageID == nil,
+                      document.tables[tableIndex].cells[cellIndex].isFormula != true else { continue }
                 let text = document.tables[tableIndex].cells[cellIndex].text
                 guard !text.isEmpty else { continue }
                 let ns = text as NSString
@@ -4175,6 +4216,10 @@ public struct TextDocumentEditorView: View {
         guard !docViewMode.isReadOnly, !table.isLocked else { return }
         setGridMode(.normal)
         let cell = table.cell(row: row, col: col)
+        if cell.docsPageID != nil {
+            if !classicToolbars { openCellPage(table, cell) }
+            return
+        }
         if cell.isFormula == true {
             formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
         } else {
@@ -4199,6 +4244,18 @@ public struct TextDocumentEditorView: View {
 
     private func gridCell(_ table: VeritasTableObject, row: Int, col: Int) -> AnyView {
         let hit = TextDocSearchCellHighlight(tableID: table.id, row: row, col: col)
+        let cell = table.cell(row: row, col: col)
+        if cell.docsPageID != nil && (docViewMode.isReadOnly || table.isLocked) {
+            return AnyView(Button { openCellPage(table, cell) } label: {
+                DocsCellPreview(entry: cell.docsPageID.flatMap { cellPages?[$0] }, fallback: cell.text)
+                    .padding(.horizontal, 6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .foregroundStyle(cell.textColor.map(tableColor) ?? paperForegroundColor)
+                    .background(table.fillColor(for: cell).map(tableColor) ?? Color.clear)
+                    .overlay(Rectangle().stroke(Color.secondary.opacity(0.36), lineWidth: 0.6))
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint("Open page"))
+        }
         let color = table.hasCustomBorder ? tableColor(table.borderColor) : Color.secondary.opacity(0.36)
         return AnyView(inlineTableCell(table: table, row: row, col: col, borderColor: color)
             .allowsHitTesting(!docViewMode.isReadOnly && !table.isLocked)
@@ -4258,7 +4315,7 @@ public struct TextDocumentEditorView: View {
                   imagePreview == nil, tablePreview == nil, !isTextDocRangeDragActive,
                   document.tables.first(where: { $0.id == original.id }) == original else { return }
             modifyTable(id: original.id) { $0.applyGrid(from: updated) }
-        }, dragging: { gridDragActive = $0 }, formula: formula)
+        }, dragging: { gridDragActive = $0 }, formula: formula, positions: gridPositions)
         .allowsHitTesting(docsFormula == nil || formula != nil)
         .accessibilityHidden(docsFormula != nil && formula == nil)
         .background(isPaperDark ? Color(white: 0.125) : Color.white, in: RoundedRectangle(cornerRadius: 6))
@@ -4511,14 +4568,134 @@ public struct TextDocumentEditorView: View {
         .zIndex(isSel ? 31 : 14)
     }
 
+    private func openCellPage(_ table: VeritasTableObject, _ cell: VeritasTableCell) {
+        guard let id = cell.docsPageID, id != route.current, blockJump == nil,
+              document.tables.first(where: { $0.id == table.id }) == table,
+              cellPages?[id] != nil else { showToast("Page unavailable. Check Outline or Undo."); return }
+        let origin = DocsCellOrigin(table: table.id, cell: cell.id, path: route.path)
+        gridPositions.capture(table.id)
+        enterPage(id)
+        if route.current == id { cellOrigins[id] = origin }
+    }
+
+    private func pageEdit(_ table: VeritasTableObject) throws -> DocsCellPageEdit {
+        guard !docViewMode.isReadOnly, !table.isLocked, docsFormula == nil, blockJump == nil,
+              textFlushBox.endBodyEditing?() == true else { throw TextBlockError.stale }
+        textFlushBox.flush?()
+        guard let snapshot = textFlushBox.snapshot?() else { throw TextBlockError.stale }
+        try checkSnapshot(snapshot, immediate: true)
+        guard document.tables.first(where: { $0.id == table.id }) == table,
+              document.textBlocks == nil || document.textBlocks == snapshot.index.blocks else { throw TextBlockError.stale }
+        var base = document
+        base.textBlocks = snapshot.index.blocks
+        return DocsCellPageEdit(note: base, rich: snapshot.rich)
+    }
+
+    private func createCellPage(_ table: VeritasTableObject, cell: VeritasTableCell) {
+        do {
+            var edit = try pageEdit(table)
+            guard let i = edit.note.tables.firstIndex(where: { $0.id == table.id }) else { throw TextBlockError.stale }
+            let target = try edit.create(from: cell)
+            var linked = cell
+            linked.docsPageID = target.page
+            edit.note.tables[i].updateCell(linked)
+            let updated = try edit.finish()
+            let body = try DocsInsertionBody(updated, focus: target.page, caret: 0, dark: isPaperDark,
+                                             width: max(220, effectiveColumnWidth - 4))
+            try persistInsertion(updated)
+            cellOrigins[target.page] = DocsCellOrigin(table: table.id, cell: linked.id, path: route.path)
+            gridPositions.capture(table.id)
+            rememberParent(target.page)
+            withAnimation(selectionMotion) { route.reveal(target.page, in: body.index, enter: true) }
+            pageAdvance = target.child
+            commitStructuredEdit(updated, focus: target.page, prepared: body)
+        } catch { showToast(error.localizedDescription) }
+    }
+
+    private func copyPageCells(_ table: VeritasTableObject, into grid: VeritasTableObject,
+                               targets: [TableAddress: UUID], duplicate: Bool = false) -> Bool {
+        do {
+            var edit = try pageEdit(table)
+            var result = grid
+            for address in targets.keys.sorted(by: { ($0.row, $0.col) < ($1.row, $1.col) }) {
+                guard let source = targets[address] else { continue }
+                var cell = result.cell(row: address.row, col: address.col)
+                cell.docsPageID = try edit.clone(source)
+                result.updateCell(cell)
+            }
+            if duplicate {
+                edit.note.tables.append(result)
+            } else {
+                guard let i = edit.note.tables.firstIndex(where: { $0.id == table.id }) else { throw TextBlockError.stale }
+                edit.note.tables[i].cells = result.cells
+            }
+            let updated = try edit.finish()
+            let body = try DocsInsertionBody(updated, focus: nil, caret: 0, dark: isPaperDark,
+                                             width: max(220, effectiveColumnWidth - 4))
+            try persistInsertion(updated)
+            textFlushBox.endEditGroup?()
+            pushDocUndo()
+            editingTableCell = nil
+            document = updated
+            reloadStructuredText(prepared: body)
+            if duplicate { selectWholeTable(result.id) }
+            onSaveDocument(updated)
+            ocrIndexer.syncImagesImmediately(document: updated)
+            return true
+        } catch { showToast(error.localizedDescription); return false }
+    }
+
+    private func replaceCells(_ table: VeritasTableObject, with grid: VeritasTableObject,
+                              pages: [TableAddress: UUID] = [:], payload: DocsPageClipboard.Payload? = nil) {
+        guard table != grid || !pages.isEmpty, !table.isLocked, !docViewMode.isReadOnly else { return }
+        let owner = document.id
+        let revision = externalDocumentUndoNonce
+        let selection = selectedTableRange
+        let generation = UIPasteboard.general.changeCount
+        let apply: () -> Void = {
+            textFlushBox.flush?()
+            guard document.id == owner, textDocSessionID == owner, externalDocumentUndoNonce == revision,
+                  !docViewMode.isReadOnly, docsFormula == nil, selectedTableID == table.id,
+                  selectedTableRange == selection, document.tables.first(where: { $0.id == table.id }) == table,
+                  payload == nil || generation == UIPasteboard.general.changeCount else {
+                showToast("Table or clipboard changed. Select the cell again.")
+                return
+            }
+            if let payload, DocsPageClipboard.current(owner)?.move != payload.move {
+                showToast("Clipboard changed. Paste again.")
+                return
+            }
+            let catalog = DocsCellPages(document)
+            guard pages.values.allSatisfy({ catalog[$0] != nil }) else { showToast("Page unavailable"); return }
+            if let payload, !payload.move, !pages.isEmpty {
+                guard copyPageCells(table, into: grid, targets: pages) else { return }
+            } else {
+                var result = grid
+                for (address, id) in pages {
+                    var cell = result.cell(row: address.row, col: address.col)
+                    cell.docsPageID = id
+                    cell.text = catalog[id]?.title ?? cell.text
+                    cell.isFormula = nil
+                    result.updateCell(cell)
+                }
+                editingTableCell = nil
+                modifyTable(id: table.id) { $0.cells = result.cells }
+            }
+            if let payload, !pages.isEmpty { DocsPageClipboard.consumed(payload) }
+        }
+        if DocsCellPages.replacesContent(table, with: grid, pages: pages) {
+            editWarning = DocsEditWarning(message: "Replace existing cell contents? Pages stay in Outline. You can undo this change.", apply: apply)
+        } else { apply() }
+    }
+
     private func pasteCells(_ table: VeritasTableObject, range: VeritasTableCellRange) {
-        guard let current = document.tables.first(where: { $0.id == table.id }),
-              current == table, !current.isLocked else { return }
-        var updated = current
+        guard range.isRectangle, range.fits(table), !table.isLocked,
+              document.tables.first(where: { $0.id == table.id }) == table else { return }
+        var updated = table
         VeritasTableRangeHelper.pasteClipboard(into: &updated, startingAt: range)
-        guard updated != current else { return }
-        editingTableCell = nil
-        modifyTable(id: table.id) { $0.cells = updated.cells }
+        let payload = DocsPageClipboard.current(document.id)
+        let targets = payload?.targets(in: table, at: range) ?? [:]
+        replaceCells(table, with: updated, pages: targets, payload: payload)
     }
 
     private func selectWholeTable(_ id: UUID) {
@@ -4573,9 +4750,26 @@ public struct TextDocumentEditorView: View {
         return DocsTableBar(table: table, selection: scope, modifying: isMultiSelectCellMode,
                             canSelectBlock: !classicToolbars && editingTableCell == nil, modern: !classicToolbars,
                             pickingRange: isPickingRange, popup: popup, paneWidth: documentAreaWidth,
-                            darkPaper: isPaperDark, invert: isPaperDark && settings.contentMatchesTheme, valid: valid) { action in
+                            darkPaper: isPaperDark, invert: isPaperDark && settings.contentMatchesTheme,
+                            pages: cellPages?.entries ?? [], valid: valid) { action in
             guard valid(table, scope) else { showToast("Table changed. Select it again."); return }
             switch action {
+            case .copyCells(let cut):
+                guard !table.isLocked || !cut else { return }
+                let range = scope ?? .axis(table)
+                DocsPageClipboard.copy(table, range: range, owner: owner, cut: cut)
+                if cut {
+                    editingTableCell = nil
+                    modifyTable(id: table.id) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
+                }
+            case .paste:
+                pasteCells(table, range: scope ?? .axis(table))
+            case .createPage, .linkPage:
+                guard !classicToolbars, !table.isLocked, let scope, scope.cellCount == 1 else { return }
+                let cell = table.cell(row: scope.rowRange.lowerBound, col: scope.colRange.lowerBound)
+                if case .linkPage(let id) = action {
+                    replaceCells(table, with: table, pages: [TableAddress(cell.row, cell.col): id])
+                } else { createCellPage(table, cell: cell) }
             case .writeBelow:
                 writeBelow(table)
             case .edit:
@@ -4601,7 +4795,7 @@ public struct TextDocumentEditorView: View {
                 setGridMode(modify ? .cells : .normal)
                 selectedTableRange = range
             case .formula(let cell):
-                guard !table.isLocked else { return }
+                guard !table.isLocked, cell.docsPageID == nil else { return }
                 formulaDraft = TableFormulaDraft(documentID: owner, table: table, cell: cell)
             case .placement:
                 setTablePlacement(id: table.id, placement: table.isAnchored ? .floating : .anchored)
@@ -4632,6 +4826,14 @@ public struct TextDocumentEditorView: View {
             case .lock, .duplicate, .remove:
                 guard let i = document.tables.firstIndex(where: { $0.id == table.id }) else { return }
                 if table.isLocked { guard case .lock = action else { return } }
+                if case .duplicate = action, table.cells.contains(where: { $0.docsPageID != nil }) {
+                    let top = Double(anchoredYById[table.id] ?? CGFloat(table.rect.y))
+                    let copy = table.docsCopy(below: top + table.rect.height + 16)
+                    var targets = [TableAddress: UUID]()
+                    for cell in copy.cells { targets[TableAddress(cell.row, cell.col)] = cell.docsPageID }
+                    _ = copyPageCells(table, into: copy, targets: targets, duplicate: true)
+                    return
+                }
                 editingTableCell = nil
                 selectedTableRange = nil
                 setGridMode(.normal)
@@ -4676,7 +4878,7 @@ public struct TextDocumentEditorView: View {
         let cellTextAlignment: TextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
 
         return Group {
-            if isEditing && cell.isFormula != true && !table.isLocked && !docViewMode.isReadOnly {
+            if isEditing && cell.docsPageID == nil && cell.isFormula != true && !table.isLocked && !docViewMode.isReadOnly {
                 TableCellTextEditorView(
                     text: Binding(
                         get: {
@@ -4693,7 +4895,7 @@ public struct TextDocumentEditorView: View {
                             } ?? cell
                             guard !docViewMode.isReadOnly, document.id == documentID,
                                   editingTableCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
-                                  updated.id == cell.id, updated.isFormula != true, !document.tables[idx].isLocked else { return }
+                                  updated.id == cell.id, updated.docsPageID == nil, updated.isFormula != true, !document.tables[idx].isLocked else { return }
                             updated.text = newVal
                             document.tables[idx].updateCell(updated)
                             document.modifiedAt = Date()
@@ -4767,7 +4969,9 @@ public struct TextDocumentEditorView: View {
                 .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.5))
             } else {
                 Group {
-                    if cell.alignmentRaw == 3 {
+                    if !classicToolbars, let page = cell.docsPageID {
+                        DocsCellPreview(entry: cellPages?[page], fallback: cell.text).foregroundStyle(textColor)
+                    } else if cell.alignmentRaw == 3 {
                         DocsJustifiedCell(text: displayed, cell: cell, header: isHeader, color: UIColor(textColor))
                     } else {
                         Text(displayed.isEmpty ? " " : displayed)
@@ -4839,7 +5043,11 @@ public struct TextDocumentEditorView: View {
         }
         .modifier(TableCellAccessibility(
             table: table, cell: cell, displayed: displayed, calculation: formulaResults[table.id],
-            editing: $editingTableCell, selection: Binding(get: { selectedTableRange }, set: { selection in
+            editing: Binding(get: { editingTableCell }, set: { target in
+                if target != nil, !classicToolbars, cell.docsPageID != nil {
+                    openCellPage(table, cell)
+                } else { editingTableCell = target }
+            }), selection: Binding(get: { selectedTableRange }, set: { selection in
                 if let selection { selectedTableRange = selection }
                 else { dismissTableSelection() }
             }), multiSelect: Binding(get: { isMultiSelectCellMode }, set: { setGridMode($0 ? .cells : .normal) }),
@@ -4848,7 +5056,7 @@ public struct TextDocumentEditorView: View {
                 selectedImageID = nil
                 selectedTableID = table.id
             }, reopenFormula: {
-                guard !docViewMode.isReadOnly && !table.isLocked else { return }
+                guard !docViewMode.isReadOnly && !table.isLocked && cell.docsPageID == nil else { return }
                 formulaDraft = TableFormulaDraft(documentID: documentID, table: table, cell: cell)
             }))
         .disabled(docViewMode.isReadOnly)
@@ -6476,7 +6684,20 @@ enum TextBlockRTF {
             return NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: foreground])
         }
         let updated = try plan.applying(to: note, rendered: rendered.string)
-        return try saving(rendered, into: updated)
+        // A block-level duplicate can include an anchored grid. Its cell pages
+        // may live outside the copied paragraph span. Clone those roots too.
+        guard updated.tables.count > note.tables.count else { return try saving(rendered, into: updated) }
+        let originalTables = Set(note.tables.map(\.id))
+        let originals = Set(plan.original.blocks.filter { $0.kind == .page }.map(\.id))
+        var edit = DocsCellPageEdit(note: updated, rich: rendered)
+        for (t, table) in updated.tables.enumerated() where !originalTables.contains(table.id) {
+            for (c, cell) in table.cells.enumerated() {
+                guard let id = cell.docsPageID, originals.contains(id) else { continue }
+                let newID = try edit.clone(id)
+                edit.note.tables[t].cells[c].docsPageID = newID
+            }
+        }
+        return try saving(edit.rich, into: edit.note)
     }
 
     static func insert(_ source: VeritasDocument, at target: TextBlockSnapshot, into destination: VeritasDocument,
@@ -6509,6 +6730,7 @@ enum TextBlockRTF {
         updated.richBodyRTFData = try body.data(from: NSRange(location: 0, length: body.length),
                                               documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
         updated.richBodyPlainText = plain
+        DocsCellPages.sync(&updated)
         updated.modifiedAt = Date()
         return updated
     }

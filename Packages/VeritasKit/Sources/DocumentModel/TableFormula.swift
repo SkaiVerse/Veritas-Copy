@@ -61,13 +61,14 @@ public enum TableFormulaError: String, Error, Sendable {
 public enum TableValue: Equatable, Sendable {
   case number(Double)
   case text(String)
+  case pageTitle(String) // Literal text even when the title looks numeric.
   case boolean(Bool)
   case error(TableFormulaError)
 
   public var display: String {
     switch self {
     case .number(let n): return n == 0 ? "0" : String(format: "%.15g", n)
-    case .text(let s): return s
+    case .text(let s), .pageTitle(let s): return s
     case .boolean(let b): return b ? "TRUE" : "FALSE"
     case .error(let e): return e.rawValue
     }

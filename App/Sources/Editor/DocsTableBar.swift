@@ -41,6 +41,7 @@ extension VeritasTableObject {
 
 enum DocsTableAction {
     case block, edit, writeBelow, clearPick
+    case createPage, linkPage(UUID), paste, copyCells(cut: Bool)
     case mode(DocsPickMode)
     case select(VeritasTableCellRange?, modify: Bool = false)
     case formula(VeritasTableCell), placement, duplicate, lock, remove, close
@@ -109,6 +110,7 @@ struct DocsTableBar: View {
     var paneWidth: CGFloat = 320
     var darkPaper = false
     var invert = false
+    var pages: [DocsCellPages.Entry] = []
     @Environment(\.dismiss) private var dismiss
     private var mode: DocsPickMode { modifying ? .cells : (pickingRange ? .range : .normal) }
     let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool
@@ -175,9 +177,9 @@ struct DocsTableBar: View {
                                 Button("Insert Column") { insert(false, range.colRange.upperBound + 1) }
                             } label: { Image(systemName: "tablecells.badge.ellipsis") }
                             .accessibilityLabel("Insert row or column")
-                            formulaButton
-                            Button { perform(.edit) } label: { Image(systemName: "square.and.pencil") }
-                                .accessibilityLabel("Edit cell")
+                            if rangeCell.docsPageID == nil { formulaButton }
+                            Button { perform(.edit) } label: { Image(systemName: rangeCell.docsPageID == nil ? "square.and.pencil" : "doc.text") }
+                                .accessibilityLabel(rangeCell.docsPageID == nil ? "Edit cell" : "Open page")
                         }
                         modeButtons
                     }
@@ -225,7 +227,7 @@ struct DocsTableBar: View {
         Group {
             if popup, let selection {
                 DocsTableInspector(table: table, range: selection, mode: mode, paneWidth: paneWidth,
-                                   darkPaper: darkPaper, invert: invert, valid: valid, perform: perform) {
+                                   darkPaper: darkPaper, invert: invert, pages: pages, valid: valid, perform: perform) {
                     AnyView(HStack { calculationMenu; tableMenu })
                 }
             } else { strip }
@@ -289,6 +291,10 @@ struct DocsTableBar: View {
         style = DocsStyleRequest(tab: tab, table: table, selection: selection)
     }
 
+    private var rangeCell: VeritasTableCell {
+        table.cell(row: range.rowRange.lowerBound, col: range.colRange.lowerBound)
+    }
+
     private var formulaButton: some View {
         Button {
             perform(.formula(table.cell(row: range.rowRange.lowerBound, col: range.colRange.lowerBound)))
@@ -297,7 +303,7 @@ struct DocsTableBar: View {
 
     private var cellTools: some View {
         Group {
-            if range.cellCount == 1 && (!modern || mode != .normal) { formulaButton }
+            if range.cellCount == 1 && (!modern || mode != .normal) && rangeCell.docsPageID == nil { formulaButton }
             if !modern {
                 Button(modifying ? "Finish Selecting" : "Select Cells", systemImage: modifying ? "checkmark.circle" : "checklist") {
                     perform(.select(range, modify: !modifying))
@@ -346,11 +352,11 @@ struct DocsTableBar: View {
     private var clipboard: some View {
         Menu {
             Button("Copy Values") { _ = VeritasTableRangeHelper.copyTSV(from: table, range: range) }
-            Button("Copy Formulas") { _ = VeritasTableRangeHelper.copyTSV(from: table, range: range, formulas: true) }
+            Button("Copy Formulas") { perform(.copyCells(cut: false)) }
                 .disabled(!table.cells.contains { $0.isFormula == true && range.contains(row: $0.row, col: $0.col) })
             if !table.isLocked {
                 Button(range.isRectangle ? "Paste Cells" : "Paste requires a rectangle") {
-                    change(keep: false) { VeritasTableRangeHelper.pasteClipboard(into: &$0, startingAt: range) }
+                    perform(.paste)
                 }.disabled(!range.isRectangle)
                 Button("Clear Cell Formatting") {
                     confirm("Clear formatting?", "\(range.cellCount) cells. Contents will stay.") {

@@ -1,0 +1,134 @@
+import XCTest
+import UIKit
+import DocumentModel
+@testable import Veritas
+
+final class DocsCellPageTests: XCTestCase {
+    @MainActor
+    private func fixture(_ title: String = "Budget\nApril") throws -> (VeritasDocument, UUID) {
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Parent")
+        note.textBlocks = [TextBlock()]
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 320, height: 100), rows: 2, columns: 3)
+        table.placement = .anchored
+        table.anchorCharIndex = 0
+        var cell = table.cells[0]
+        cell.text = title
+        table.updateCell(cell)
+        note.tables = [table]
+        var edit = DocsCellPageEdit(note: note, rich: NSAttributedString(string: "Parent"))
+        let target = try edit.create(from: cell)
+        cell.docsPageID = target.page
+        edit.note.tables[0].updateCell(cell)
+        return (try edit.finish(), target.page)
+    }
+
+    @MainActor
+    func testPageProjectionBackAndRecoveryAfterLastCellDisappears() throws {
+        var (note, page) = try fixture()
+        let body = try DocsInsertionBody(note, focus: page, caret: 0, dark: false, width: 320)
+        var route = DocsPageRoute()
+        XCTAssertEqual(DocsPageFlow(body.index, route: route).visible, [0])
+        route.reveal(page, in: body.index, enter: true)
+        XCTAssertEqual(DocsPageFlow(body.index, route: route).visible, [1, 2])
+        let grid = note.tables[0]
+        XCTAssertGreaterThanOrEqual(DocsGridLayout(grid, rect: grid.rect, available: 320).rowHeight(0), 58)
+        let origin = DocsCellOrigin(table: grid.id, cell: grid.cells[0].id, path: [])
+        note.tables[0].moveColumn(from: 0, to: 2)
+        let selection = try XCTUnwrap(origin.selection(in: note, page: page))
+        XCTAssertEqual(selection.anchorCol, 2)
+        VeritasTableRangeHelper.clearCells(in: &note.tables[0], range: selection)
+        XCTAssertNil(origin.selection(in: note, page: page))
+        XCTAssertNil(note.tables[0].cell(row: 0, col: 2).docsPageID)
+        note.tables.removeAll()
+        let archive = try PDFAndExportManager.exportVeritasArchive(document: note)
+        let restored = try PDFAndExportManager.importVeritasArchive(from: archive).document
+        XCTAssertEqual(DocsCellPages(restored)[page]?.flattened, "Budget — April")
+        XCTAssertEqual(DocsCellPages(restored)[page]?.inTable, true)
+    }
+
+    @MainActor
+    func testIndependentCopyRemapsDescendantsAndPreservesExternalLinks() throws {
+        let (note, page) = try fixture()
+        let body = try DocsInsertionBody(note, focus: page, caret: 0, dark: false, width: 320)
+        let rich = NSMutableAttributedString(attributedString: body.rich)
+        let start = body.index.starts[2]
+        let internalURL = TextBlockAddress(noteID: note.id, blockID: page).url
+        let external = try XCTUnwrap(URL(string: "https://example.org"))
+        rich.addAttribute(.link, value: internalURL, range: NSRange(location: start, length: 2))
+        rich.addAttribute(.link, value: external, range: NSRange(location: start + 2, length: 2))
+        var edit = DocsCellPageEdit(note: note, rich: rich)
+        let copy = try edit.clone(page)
+        let index = TextBlockIndex(edit.rich.string, saved: edit.note.textBlocks)
+        XCTAssertNotEqual(copy, page)
+        XCTAssertEqual(index.blocks.count, 5)
+        guard index.blocks.count == 5 else { return }
+        XCTAssertNotEqual(index.blocks[2].id, index.blocks[4].id)
+        let target = index.starts[4]
+        XCTAssertEqual(edit.rich.attribute(.link, at: target, effectiveRange: nil) as? URL,
+                       TextBlockAddress(noteID: note.id, blockID: copy).url)
+        XCTAssertEqual(edit.rich.attribute(.link, at: target + 2, effectiveRange: nil) as? URL, external)
+        edit.note.tables[0].cells[1].docsPageID = copy
+        edit.note.tables[0].cells[2].docsPageID = page
+        let revised = NSMutableAttributedString(attributedString: edit.rich)
+        revised.replaceCharacters(in: NSRange(location: index.starts[3], length: 6), with: "Travel")
+        revised.replaceCharacters(in: NSRange(location: target, length: 5), with: "June")
+        edit.rich = revised
+        let saved = try edit.finish()
+        XCTAssertEqual(saved.tables[0].cells.prefix(3).map(\.text), ["Budget", "Travel", "Budget"])
+        XCTAssertEqual(DocsCellPages(saved)[copy]?.preview, "June")
+        XCTAssertEqual(DocsCellPages(saved)[page]?.preview, "April")
+        let archive = try PDFAndExportManager.exportVeritasArchive(document: saved)
+        let restored = try PDFAndExportManager.importVeritasArchive(from: archive).document
+        XCTAssertEqual(restored.tables[0].cells.prefix(3).compactMap(\.docsPageID), [page, copy, page])
+        XCTAssertEqual(DocsCellPages(restored)[copy]?.title, "Travel")
+    }
+
+    @MainActor
+    func testClipboardMoveOnceAndOverwriteGuard() throws {
+        let (note, page) = try fixture()
+        let grid = note.tables[0]
+        let a = VeritasTableCellRange(tableID: grid.id, anchorRow: 0, anchorCol: 0)
+        let b = VeritasTableCellRange(tableID: grid.id, anchorRow: 0, anchorCol: 1)
+        DocsPageClipboard.copy(grid, range: a, owner: note.id, cut: true)
+        let transfer = try XCTUnwrap(DocsPageClipboard.current(note.id))
+        XCTAssertTrue(transfer.move)
+        XCTAssertNil(DocsPageClipboard.current(UUID()))
+        var pasted = grid
+        VeritasTableRangeHelper.pasteClipboard(into: &pasted, startingAt: b)
+        XCTAssertNil(pasted.cells[1].docsPageID)
+        XCTAssertEqual(pasted.cells[1].text, "Budget")
+        let targets = transfer.targets(in: grid, at: b)
+        XCTAssertEqual(targets[TableAddress(0, 1)], page)
+        XCTAssertFalse(DocsCellPages.replacesContent(grid, with: pasted, pages: targets))
+        XCTAssertTrue(DocsCellPages.replacesContent(grid, with: grid, pages: transfer.targets(in: grid, at: a)))
+        DocsPageClipboard.consumed(transfer)
+        XCTAssertEqual(DocsPageClipboard.current(note.id)?.move, false)
+        UIPasteboard.general.string = "=2+3"
+        XCTAssertNil(DocsPageClipboard.current(note.id))
+        VeritasTableRangeHelper.pasteClipboard(into: &pasted, startingAt: a)
+        XCTAssertNil(pasted.cells[0].docsPageID)
+        XCTAssertNotEqual(pasted.cells[0].isFormula, true)
+        XCTAssertTrue(DocsCellPages.replacesContent(grid, with: pasted, pages: [:]))
+    }
+
+    @MainActor
+    func testBlankCreationExportsAndFormulaProtection() throws {
+        let (blank, page) = try fixture("")
+        XCTAssertEqual(DocsCellPages(blank)[page]?.title, "Page Title")
+        _ = try DocsInsertionBody(blank, focus: page, caret: 0, dark: true, width: 320)
+        let (note, _) = try fixture()
+        let md = try XCTUnwrap(PDFAndExportManager.exportTextDocumentMarkdown(document: note))
+        XCTAssertTrue(String(decoding: md, as: UTF8.self).contains("Budget — April"))
+        let data = try XCTUnwrap(PDFAndExportManager.exportTextDocumentRTF(document: note))
+        let rich = try NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                          documentAttributes: nil)
+        XCTAssertTrue(rich.string.contains("Budget — April"))
+        var edit = DocsCellPageEdit(note: note, rich: NSAttributedString(string: note.richBodyPlainText))
+        var formula = note.tables[0].cells[1]
+        formula.text = "=1+1"
+        formula.isFormula = true
+        XCTAssertThrowsError(try edit.create(from: formula))
+        XCTAssertThrowsError(try edit.clone(UUID()))
+        XCTAssertEqual(edit.note.textBlocks, note.textBlocks)
+    }
+}

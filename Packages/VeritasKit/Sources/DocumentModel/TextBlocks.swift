@@ -8,6 +8,8 @@ public struct TextBlock: Identifiable, Codable, Hashable, Sendable {
     /// A margin rule belongs to the paragraph, independent of its text and ink.
     public var focusRule: Bool? = nil
     public var card: TextPageCard? = nil
+    /// Pages created inside tables remain reachable from Outline after unlinking.
+    public var isCellPage: Bool? = nil
     public var task: TextBlockTask? = nil
     public var content: TextBlockContent? = nil
     public internal(set) var kind: Kind

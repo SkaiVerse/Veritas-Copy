@@ -27,6 +27,10 @@ struct DocsGridLayout {
         var heights = Array(repeating: minimum, count: m)
         for cell in table.cells where !cell.text.isEmpty && cell.isFormula != true &&
             heights.indices.contains(cell.row) && (0..<n).contains(cell.col) {
+            if cell.docsPageID != nil {
+                heights[cell.row] = max(heights[cell.row], 58)
+                continue
+            }
             let font = cell.docsTypeface(header: table.isHeader(row: cell.row, col: cell.col))
             let usable = max(1, layout.width(cell.col) - 34)
             let text = cell.text.hasSuffix("\n") ? cell.text + " " : cell.text
@@ -221,10 +225,57 @@ private final class DocsGridScroll: NSObject {
     }
 }
 
+/// Stored per editor pane. Only capture an offset on page entry.
+@MainActor
+final class DocsGridPositions {
+    private var markers = NSMapTable<NSUUID, UIView>.strongToWeakObjects()
+    private var offsets = [UUID: CGFloat]()
+    private var pending = Set<UUID>()
+
+    func register(_ marker: UIView, table: UUID) {
+        markers.setObject(marker, forKey: table as NSUUID)
+        if offsets[table] != nil { pending.insert(table) }
+    }
+
+    private func horizontal(_ marker: UIView?) -> UIScrollView? {
+        var view = marker?.superview
+        while let parent = view {
+            if let scroll = parent as? UIScrollView { return scroll }
+            view = parent.superview
+        }
+        return nil
+    }
+
+    func capture(_ table: UUID) {
+        offsets[table] = horizontal(markers.object(forKey: table as NSUUID))?.contentOffset.x
+    }
+
+    func restore(_ table: UUID) {
+        guard pending.contains(table), let offset = offsets[table], let scroll = horizontal(markers.object(forKey: table as NSUUID)),
+              scroll.bounds.width > 0, scroll.contentSize.width > 0 else { return }
+        pending.remove(table)
+        offsets[table] = nil
+        scroll.contentOffset.x = max(0, min(offset, scroll.contentSize.width - scroll.bounds.width))
+    }
+}
+
 private struct DocsGridOrigin: UIViewRepresentable {
     let scroll: DocsGridScroll
+    let table: UUID
+    let positions: DocsGridPositions?
+
+    final class Marker: UIView {
+        var onLayout: (() -> Void)?
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            onLayout?()
+        }
+    }
+
     func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+        let view = Marker()
+        positions?.register(view, table: table)
+        view.onLayout = { [weak positions, table] in positions?.restore(table) }
         view.isUserInteractionEnabled = false
         scroll.marker = view
         return view
@@ -255,6 +306,7 @@ struct DocsTableGrid: View {
     let commitResize: (VeritasTableObject, VeritasTableObject) -> Void
     let dragging: (Bool) -> Void
     var formula: DocsFormulaSession? = nil
+    var positions: DocsGridPositions? = nil
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var scroll = DocsGridScroll()
     @Namespace private var contentSpace
@@ -424,7 +476,7 @@ struct DocsTableGrid: View {
             }
         }
         .frame(width: layout.width, height: layout.height)
-        .background(DocsGridOrigin(scroll: scroll))
+        .background(DocsGridOrigin(scroll: scroll, table: table.id, positions: positions))
         .coordinateSpace(name: contentSpace)
     }
 

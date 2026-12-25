@@ -1,5 +1,7 @@
 # Veritas decisions
 
+**Docs 8K.4** · [Page cells](docs-8k4.md) count as text even when numeric. Confirm occupied Paste and Link, preserve displaced pages in Outline and support undo. Copy independently, move on first cut paste and expose Link separately. Flatten exports to title and excerpt.
+
 [Docs 8K.3](docs-8k3.md) keeps the menu on a visible selected member. Use side-by-side panels when space allows and a Back path on compact panes. Preserve a captured style draft, raw values, sparse coordinates, independent authored headers, and existing formula, undo and conversion paths.
 
 [Docs 8K.2](docs-8k2.md) keeps one provisional UTF-16 span per pick. Only direct variadic arguments accept nonadjacent lists. Use the existing parser and dependency graph on a copy before offering a close or Apply. Retain the separate reference grid and existing import protection.

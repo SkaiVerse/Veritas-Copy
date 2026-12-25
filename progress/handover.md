@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8K.4 Docs table pages | DT-20, DT-21, DT-22, DT-23, DT-04, DT-16
+
+Base and verified build 284 repair `f2017c98d043f1428e770d39da6fb1cfedecfc54`. [Ownership, V15/V17 evidence, decisions, tests and rollback](docs-8k4.md). Preserve BL-05–10, TB-03, TB-08–13 and DT-01, DT-04–07, DT-10, DT-16, DT-19. Stop before 8L.1.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DT-20, DT-21, DT-22, DT-23 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed links, simulator inventory and Swift syntax | Passed | 10 portable tests passed. 465 cases inventoried, 186 hosted methods discovered, 19 changed Swift files parsed and 29 changed links checked. Staged whitespace clean. |
+| Apple package and hosted suite | DT-04, DT-16, DT-20–23 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | Full command stopped at missing Swift. Windows lacks XcodeGen, Xcode and simulator. Owner checks CircleCI including the build 284 repair. |
+| iPad | DT-20–23, BL-05–10, TB-03, TB-08–13 | Compare V15/V17 and run the linked checks on device | Unverified | No iPad attached. Include Split View, failed saves, motion, focus, clipboard, undo and PDF fit. |
+
+Rollback only 8K.4 after native backup. Older writers can lose optional page associations. Keep the build 284 repair.
+
 ### codex/craft-tables build 284 Docs formula input | DT-04, DT-16, DI-04
 
 Base `29e14fea5a0801e344ca147b9546de9ee194b181`. [Repair and rollback](docs-8k2.md#build-284). Preserve composition, inert paste, selection and chronological undo. Publish before K4.

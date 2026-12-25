@@ -28,6 +28,7 @@ public struct TextBlockTemplate {
             var block = TextBlock(kind: original.kind, depth: depth + original.depth, content: original.content)
             block.focusRule = original.focusRule
             block.card = original.card
+            block.isCellPage = original.isCellPage
             return block
         }
         if let replacingBlank {
@@ -38,6 +39,7 @@ public struct TextBlockTemplate {
             slot.kind = copies[0].kind
             slot.content = copies[0].content
             slot.card = copies[0].card
+            slot.isCellPage = copies[0].isCellPage
             slot.focusRule = copies[0].focusRule ?? owner.focusRule
             copies[0] = slot
         }
@@ -100,7 +102,11 @@ public struct TextBlockTemplate {
             table.groupID = group(table.groupID)
             table.anchorCharIndex = inserted(table.isAnchored ? table.anchorCharIndex : nil)
             table.placement = .anchored
-            for j in table.cells.indices { table.cells[j].id = UUID() }
+            for j in table.cells.indices {
+                table.cells[j].id = UUID()
+                let page = table.cells[j].docsPageID
+                table.cells[j].docsPageID = page.flatMap { ids[$0] }
+            }
             updated.tables.append(table)
         }
         var links = destination.collectionReferences.map { link -> CollectionReference in
