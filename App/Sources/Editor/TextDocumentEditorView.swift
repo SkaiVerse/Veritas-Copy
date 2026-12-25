@@ -212,6 +212,10 @@ public struct TextDocumentEditorView: View {
     private let onOrganizeBlocks: () -> Void
     private let openBlock: ((TextBlockAddress) -> Void)?
     @State private var blockBrowser: TextBlockSnapshot?
+    @State private var directLayout: DocsDirectLayout?
+    @State private var directSelection = Set<UUID>()
+    @State private var directLift = false
+    @Environment(\.accessibilityReduceMotion) private var reduceSelectionMotion
     @State private var blockSession: DocsBlockSession?
     @State private var editWarning: DocsEditWarning?
     @State private var foldedBlocks: Set<UUID> = []
@@ -534,7 +538,9 @@ public struct TextDocumentEditorView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                if blockSession == nil {
+                if directLayout != nil && !directLift {
+                    LazyTypeErasedNode { directHeader }
+                } else if blockSession == nil {
                     if writingFocus { focusBar }
                     else if classicToolbars { LazyTypeErasedNode { topChromeBar }.zIndex(42) }
                     else { LazyTypeErasedNode { docsHeader }.zIndex(42) }
@@ -561,6 +567,7 @@ public struct TextDocumentEditorView: View {
                             ScrollView(.vertical, showsIndicators: true) {
                                 VStack(alignment: .leading, spacing: 14) {
                                     titleHeadingSection
+                                        .allowsHitTesting(directLayout == nil)
                                         .id("TextDocTopAnchor")
 
                                     LazyTypeErasedNode { documentCanvasStage(scrollProxy: scrollProxy) }
@@ -647,6 +654,7 @@ public struct TextDocumentEditorView: View {
                                 scrollProxy.scrollTo("TextDocCaret", anchor: .center)
                             }
                             .onChange(of: areaGeo.size.width) { _, w in
+                                closeDirect()
                                 documentAreaWidth = w
                             }
                             .onChange(of: activeCursorY) { _, newY in
@@ -696,13 +704,21 @@ public struct TextDocumentEditorView: View {
                 .disabled(blockSession != nil)
                 .accessibilityHidden(blockSession != nil)
                 .overlay { blockOrganizer }
+                .overlay(alignment: .bottom) {
+                    if let layout = directLayout, !directLift, !directSelection.isEmpty {
+                        LazyTypeErasedNode { directBar(layout) }
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(selectionMotion, value: directLift)
+                .animation(selectionMotion, value: directLayout?.id)
                 if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
                    let id = selectedTableID, let table = document.tables.first(where: { $0.id == id }) {
                     LazyTypeErasedNode { tableControls(table) }
                 } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
                           let id = selectedImageID, let image = document.images.first(where: { $0.id == id }) {
                     LazyTypeErasedNode { photoControls(image) }
-                } else if !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
+                } else if directLayout == nil && !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
                     selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
                     LazyTypeErasedNode { docsContextBar }
                 }
@@ -971,7 +987,11 @@ public struct TextDocumentEditorView: View {
                   primaryButton: .destructive(Text("Continue"), action: warning.apply),
                   secondaryButton: .cancel())
         }
+        .onChange(of: resolvedZoom) { _, _ in closeDirect() }
+        .onChange(of: writingFocus) { _, _ in closeDirect() }
+        .onChange(of: classicToolbars) { _, _ in closeDirect() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            closeDirect()
             editWarning = nil
             clearImagePreview()
             clearTablePreview()
@@ -983,6 +1003,7 @@ public struct TextDocumentEditorView: View {
             restoreSessionUndoFromCommandBus(for: document.id)
         }
         .onDisappear {
+            closeDirect()
             editWarning = nil
             clearImagePreview()
             textFlushBox.flush?()
@@ -1001,6 +1022,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: document.id) { _, _ in
+            closeDirect()
             editWarning = nil
             styleTarget = nil
             showDocsFormatting = false
@@ -1013,9 +1035,13 @@ public struct TextDocumentEditorView: View {
             foldedBlocks.removeAll()
         }
         .onChange(of: blockJump?.id) { _, token in
-            if token != nil, blockJump?.address.noteID == document.id { blockSession = nil }
+            if token != nil, blockJump?.address.noteID == document.id {
+                closeDirect()
+                blockSession = nil
+            }
         }
         .onChange(of: externalDocumentUndoNonce) { _, _ in
+            closeDirect()
             editWarning = nil
             styleTarget = nil
             showDocsFormatting = false
@@ -1026,6 +1052,7 @@ public struct TextDocumentEditorView: View {
             resetInsert()
         }
         .onChange(of: docViewMode) { _, mode in
+            closeDirect()
             editWarning = nil
             styleTarget = nil
             showDocsFormatting = false
@@ -1270,7 +1297,7 @@ public struct TextDocumentEditorView: View {
                 writingFocus: writingFocus,
                 allowBlockSwipe: canSelectBlock && !classicToolbars && !docViewMode.isReadOnly,
                 bodyFocused: $bodyFocused,
-                selectBlock: { offset in organizeBlocks(at: offset) },
+                selectBlock: { offset in selectInline(at: offset) },
                 onShortcut: handleShortcut,
                 hasOppositeSplitPane: onSendLinkedExcerptToOtherPane != nil,
                 onTextUndoPushed: {
@@ -1351,9 +1378,11 @@ public struct TextDocumentEditorView: View {
             )
             .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
 
+            .allowsHitTesting(directLayout == nil)
+
             if bodyFocused && !classicToolbars && canSelectBlock && !docViewMode.isReadOnly &&
                 selectedTextForLink.isEmpty && documentAreaWidth - effectiveColumnWidth * resolvedZoom >= 96 {
-                Button { organizeBlocks() } label: {
+                Button { selectInline() } label: {
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 17 / resolvedZoom, weight: .semibold))
                         .foregroundStyle(paperSecondaryText)
@@ -1383,6 +1412,19 @@ public struct TextDocumentEditorView: View {
             }
 
             LazyTypeErasedNode { advancedPreviews }
+
+            if !classicToolbars && !docViewMode.isReadOnly && !writingFocus {
+                DocsDirectSurface(layout: directLayout, selection: $directSelection, lifting: $directLift,
+                                  target: pickupTarget, pickup: { id in
+                    selectInline(at: collectionOffsets[id], object: id)
+                    return directLayout
+                }, move: { layout, ids, target in
+                    runDirect(layout, ids: ids, action: .move(target))
+                }, cancelPickup: closeDirect)
+                .frame(width: effectiveColumnWidth, height: stageHeight)
+                .allowsHitTesting(directLayout != nil)
+                .zIndex(100)
+            }
 
             // Scroll target used when stepping through Find & Replace matches.
             Color.clear
@@ -1475,6 +1517,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: anchoredYById) { _, map in
+            if directLayout != nil { closeDirect() }
             guard document.id == textDocSessionID,
                   let updated = TextDocAnchoredObject.applying(map, to: document) else { return }
             document = updated
@@ -1597,6 +1640,7 @@ public struct TextDocumentEditorView: View {
     private func handleShortcut(_ item: TextNoteShortcut) {
         guard document.id == textDocSessionID, item.allowed(readOnly: docViewMode.isReadOnly),
               slashMenuState == nil else { return }
+        if directLayout != nil { closeDirect() }
         switch item {
         case .blocks: presentBlocks()
         case .organize: organizeBlocks()
@@ -1615,8 +1659,147 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    private var selectionMotion: Animation? {
+        reduceSelectionMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86)
+    }
+
+    private func closeDirect() {
+        directLayout = nil
+        directSelection = []
+        directLift = false
+    }
+
+    private func pickupTarget(_ point: CGPoint) -> UUID? {
+        guard canSelectBlock, !UIAccessibility.isVoiceOverRunning, !bodyFocused,
+              !showOutlinePanel, !showHeadingOutlineCard, !showCalculator,
+              textFlushBox.activeView?.selectedRange.length == 0 else { return nil }
+        for table in document.tables.reversed() where table.isAnchored && !table.isLocked {
+            guard let y = anchoredYById[table.id] else { continue }
+            let header = CGRect(x: CGFloat(table.rect.x), y: y, width: CGFloat(table.rect.width), height: 22)
+            if header.contains(point) { return table.id }
+        }
+        for image in document.images.reversed() where image.isAnchored && !image.isLocked {
+            guard let y = anchoredYById[image.id] else { continue }
+            let box = CGRect(x: CGFloat(image.rect.x), y: y, width: CGFloat(image.rect.width),
+                             height: CGFloat(image.rect.height))
+            if box.contains(point), image.deepLinkSource == nil || point.y > y + 44 { return image.id }
+        }
+        for link in document.collectionReferences {
+            guard let y = anchoredYById[link.id] else { continue }
+            let size = link.position(in: document).size
+            let width = min(effectiveColumnWidth, CGFloat(size.width))
+            let box = CGRect(x: (effectiveColumnWidth - width) / 2, y: y,
+                             width: width - 44, height: CGFloat(size.height))
+            if box.contains(point) { return link.id }
+        }
+        return nil
+    }
+
+    private func selectInline(at offset: Int? = nil, object: UUID? = nil) {
+        if classicToolbars || docViewMode.isReadOnly || UIAccessibility.isVoiceOverRunning {
+            organizeBlocks(at: offset)
+            return
+        }
+        guard canSelectBlock, document.id == textDocSessionID, blockJump?.address.noteID != document.id,
+              let body = textFlushBox.activeView, body.markedTextRange == nil,
+              textFlushBox.endBodyEditing?() == true else {
+            showToast("Finish editing before selecting a block")
+            return
+        }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
+        do {
+            let session = DocsBlockSession(snapshot, note: document, revision: externalDocumentUndoNonce, offset: offset)
+            let frames = try DocsDirectLayout.measure(body, index: snapshot.index, width: effectiveColumnWidth)
+            let layout = try DocsDirectLayout(session: session, note: document, text: frames,
+                                              placements: anchoredObjectSpecs, tops: anchoredYById,
+                                              zoom: resolvedZoom, requested: object)
+            if object != nil && layout.blocked(layout.pick([layout.initial])) {
+                throw TextBlockError.lockedAttachment
+            }
+            onOrganizeBlocks()
+            styleTarget = nil
+            activeTappedLinkURL = nil
+            directSelection = [layout.initial]
+            directLayout = layout
+        } catch { showToast(error.localizedDescription) }
+    }
+
+    private func runDirect(_ layout: DocsDirectLayout, ids: Set<UUID>, action: TextBlockPlan.Action) {
+        do {
+            guard layout.id == directLayout?.id, layout.accepts(document, revision: externalDocumentUndoNonce),
+                  layout.zoom == resolvedZoom, !writingFocus, !classicToolbars, !docViewMode.isReadOnly,
+                  blockJump == nil, !insertVisible, textFlushBox.activeView?.markedTextRange == nil
+            else { throw TextBlockError.stale }
+            let pick = layout.pick(ids)
+            if case .emptySibling = action {
+                guard let last = layout.rows.last(where: { ids.contains($0.id) }) else { return }
+                let parent = layout.index.blocks[last.owner].id
+                let plan = try TextBlockPlan(layout.index, first: parent, action: action)
+                try applyBlockPlan(plan, from: layout.session.snapshot, openChooser: true, immediate: true)
+            } else {
+                guard !layout.blocked(pick) else { throw TextBlockError.lockedAttachment }
+                let plan = try TextBlockPlan(layout.index, selected: pick.roots, objects: pick.objects, action: action)
+                try applyBlockPlan(plan, from: layout.session.snapshot, immediate: true)
+                insertionJumpID = nil
+                if case .move = action { gapJump = blockJump?.id }
+            }
+            closeDirect()
+        } catch { showToast(error.localizedDescription) }
+    }
+
+    private func directBar(_ layout: DocsDirectLayout) -> some View {
+        let ids = directSelection
+        let pick = layout.pick(ids)
+        let selection = directRange(layout, pick: pick)
+        return DocsDirectBar(count: pick.count, canStyle: selection != nil, locked: layout.blocked(pick),
+                             apply: { runDirect(layout, ids: ids, action: $0) }, style: {
+            do {
+                guard let selection, let body = textFlushBox.activeView, directLayout?.id == layout.id,
+                      layout.accepts(document, revision: externalDocumentUndoNonce) else { throw TextBlockError.stale }
+                try checkSnapshot(layout.session.snapshot, immediate: true)
+                closeDirect()
+                body.selectedRange = DocsLists.contentRange(selection, in: layout.session.snapshot)
+                openStyle()
+            } catch { showToast(error.localizedDescription) }
+        }, organize: {
+            guard directLayout?.id == layout.id else { return }
+            let offset = layout.rows.first(where: { ids.contains($0.id) }).map { layout.index.starts[$0.owner] }
+            closeDirect()
+            organizeBlocks(at: offset)
+        })
+    }
+
+    private func directRange(_ layout: DocsDirectLayout, pick: DocsDirectLayout.Pick) -> TextBlockSelection? {
+        let index = layout.index
+        let rows = index.blocks.indices.filter { pick.roots.contains(index.blocks[$0].id) }
+        guard pick.objects.isEmpty, let first = rows.first, let last = rows.last,
+              let range = try? TextBlockSelection(index, from: first, to: last),
+              range.range.count == pick.covered.count else { return nil }
+        return range
+    }
+
+    private var directHeader: some View {
+        HStack {
+            docsButton("Organize Blocks", "sidebar.left") {
+                closeDirect()
+                organizeBlocks()
+            }
+            if audioManager.isRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
+            Spacer()
+            Button(action: closeDirect) {
+                Image(systemName: "checkmark").font(.title3.weight(.medium)).foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Color(red: 0.16, green: 0.75, blue: 1), in: Circle())
+                    .frame(width: 44, height: 44)
+            }.accessibilityLabel("Done selecting blocks")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 5)
+    }
+
     private var canSelectBlock: Bool {
-        editWarning == nil && blockSession == nil && !writingFocus && !isTitleFocused && !insertVisible &&
+        directLayout == nil && editWarning == nil && blockSession == nil && !writingFocus && !isTitleFocused && !insertVisible &&
             selectedTableID == nil && selectedImageID == nil && editingTableCell == nil &&
             !isTextDocRangeDragActive && !tableTransformActive && imagePreview == nil &&
             anchorResolutionRequests.isEmpty && resolvedAnchorIndices.isEmpty
@@ -2035,8 +2218,12 @@ public struct TextDocumentEditorView: View {
 
     @ViewBuilder private var moreItems: some View {
         Button(docViewMode.isReadOnly ? "Browse Blocks" : "Select Block",
-               systemImage: "checkmark.circle") { organizeBlocks() }
+               systemImage: "checkmark.circle") { selectInline() }
             .disabled(!canSelectBlock)
+        if !classicToolbars && !docViewMode.isReadOnly {
+            Button("Organize Blocks", systemImage: "list.bullet.indent") { organizeBlocks() }
+                .disabled(!canSelectBlock)
+        }
         if !docViewMode.isReadOnly {
             Button {
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
@@ -2261,7 +2448,7 @@ public struct TextDocumentEditorView: View {
                 Menu {
                     Button("Style", action: openStyle)
                     Button("Underline") { styleCommand(.toggleUnderline) }
-                    Button("Select Block") { organizeBlocks() }
+                    Button("Select Block") { selectInline() }
                     Button("Insert") { openInsert() }
                     copyMenu
                     Button("Copy Format", action: copyFormat)
@@ -2285,7 +2472,7 @@ public struct TextDocumentEditorView: View {
                 Button(action: openStyle) { Text("Aa").font(.headline).frame(width: 44, height: 44) }
                     .accessibilityLabel("Text style")
                 Menu {
-                    Button("Select Block", systemImage: "checkmark.circle") { organizeBlocks() }.disabled(!canSelectBlock)
+                    Button("Select Block", systemImage: "checkmark.circle") { selectInline() }.disabled(!canSelectBlock)
                     Button("Create or edit task", systemImage: "checklist") { presentBlocks(task: true) }
                     Button("Insert table", systemImage: "tablecells") { runTableCommand() }
                     Button("Photo Library", systemImage: "photo", action: onInsertPhotoLibrary)
@@ -3303,7 +3490,7 @@ public struct TextDocumentEditorView: View {
         DragGesture(minimumDistance: resize ? 2 : 3, coordinateSpace: .named("TextDocStageSpace"))
             .updating($imageTransformActive) { _, active, _ in active = true }
             .onChanged { value in
-                guard !image.isLocked, !docViewMode.isReadOnly, !tableTransformActive, !isTextDocRangeDragActive,
+                guard directLayout == nil, !image.isLocked, !docViewMode.isReadOnly, !tableTransformActive, !isTextDocRangeDragActive,
                       blockSession == nil, !insertVisible else { return }
                 if imagePreview == nil {
                     guard textFlushBox.endBodyEditing?() == true else { return }
@@ -3424,6 +3611,12 @@ public struct TextDocumentEditorView: View {
 
     private func photoActions(_ imgObj: VeritasImageObject) -> some View {
         HStack(spacing: 12) {
+            if imgObj.isAnchored && !classicToolbars && !imgObj.isLocked {
+                Button("Select Block", systemImage: "checkmark.circle") {
+                    selectedImageID = nil
+                    selectInline(at: imgObj.anchorCharIndex, object: imgObj.id)
+                }
+            }
             Button {
                 setImagePlacement(id: imgObj.id, placement: imgObj.isAnchored ? .floating : .anchored)
             } label: {
@@ -3548,7 +3741,7 @@ public struct TextDocumentEditorView: View {
         DragGesture(minimumDistance: 2, coordinateSpace: .named("TextDocStageSpace"))
             .updating($tableTransformActive) { _, active, _ in active = true }
             .onChanged { value in
-                guard !table.isLocked, imagePreview == nil, !isTextDocRangeDragActive,
+                guard directLayout == nil, !table.isLocked, imagePreview == nil, !isTextDocRangeDragActive,
                       !docViewMode.isReadOnly, !insertVisible, blockSession == nil else { return }
                 if tablePreview == nil && textFlushBox.endBodyEditing?() != true { return }
                 var draft = tablePreview ?? TableTransformDraft(documentID: document.id, table: table)
@@ -3862,9 +4055,12 @@ public struct TextDocumentEditorView: View {
                 document.tables.first(where: { $0.id == original.id }) == original
         }
         return DocsTableBar(table: table, selection: scope, modifying: isMultiSelectCellMode,
-                            valid: valid) { action in
+                            canSelectBlock: !classicToolbars && editingTableCell == nil, valid: valid) { action in
             guard valid(table, scope) else { showToast("Table changed. Select it again."); return }
             switch action {
+            case .block:
+                dismissTableSelection()
+                selectInline(at: table.anchorCharIndex, object: table.id)
             case .close:
                 dismissTableSelection()
             case .select(let range, let modify):
@@ -4459,7 +4655,7 @@ public struct TextDocumentEditorView: View {
 
     private var canInsert: Bool {
         document.layoutMode == .textDocument && document.id == textDocSessionID && !docViewMode.isReadOnly &&
-            blockSession == nil && !isTitleFocused && editingTableCell == nil && !tableTransformActive &&
+            directLayout == nil && blockSession == nil && !isTitleFocused && editingTableCell == nil && !tableTransformActive &&
             !isTextDocRangeDragActive && imagePreview == nil && blockJump?.address.noteID != document.id
     }
 

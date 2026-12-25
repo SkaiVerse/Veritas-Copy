@@ -24,6 +24,90 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testDirectSweepPickAndLegalIndicators() throws {
+        let (note, session) = example()
+        let index = session.snapshot.index
+        let frames = index.blocks.indices.map { CGRect(x: 0, y: CGFloat($0) * 40, width: 300, height: 30) }
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                          placements: [], tops: [:], zoom: 2)
+        let ids = index.blocks.map(\.id)
+        XCTAssertEqual(layout.initial, ids[4])
+        let swept = layout.sweep([ids[5]], from: 3, through: 1)
+        XCTAssertEqual(swept, [ids[1], ids[2], ids[3], ids[5]])
+        XCTAssertEqual(layout.sweep(swept, from: 1, through: 3), [ids[5]])
+        let selected = layout.pick(swept)
+        XCTAssertEqual(selected.count, 3)
+        XCTAssertTrue(selected.covered.contains(4))
+        XCTAssertNil(layout.drop(CGPoint(x: 2, y: 165), pick: selected))
+        XCTAssertNil(layout.drop(CGPoint(x: -1, y: 15), pick: selected))
+        let last = layout.pick([ids[5]])
+        let inside = try XCTUnwrap(layout.drop(CGPoint(x: 2, y: 94), pick: last))
+        XCTAssertEqual(inside.destination, .inside(ids[2]))
+        XCTAssertTrue(inside.inside)
+        XCTAssertEqual(inside.rect, frames[2])
+        let above = try XCTUnwrap(layout.drop(CGPoint(x: 35, y: 82), pick: last))
+        XCTAssertEqual(above.destination, .before(ids[2]))
+        XCTAssertEqual(above.rect.height, 1)
+        let below = try XCTUnwrap(layout.drop(CGPoint(x: 32, y: 108), pick: last))
+        XCTAssertEqual(below.destination, .before(ids[3]))
+        XCTAssertFalse(below.inside)
+        XCTAssertNil(layout.drop(CGPoint(x: 50, y: 260), pick: last))
+    }
+
+    @MainActor
+    func testDirectTableKeepsTextLinkAndRejectsStaleOwner() throws {
+        let (source, session) = example()
+        var note = source
+        let snapshot = session.snapshot
+        let index = snapshot.index
+        let frames = index.blocks.indices.map { CGRect(x: 0, y: CGFloat($0) * 80, width: 300, height: 20) }
+        let table = note.tables[0]
+        let spec = TextDocAnchoredObject(id: table.id, charIndex: try XCTUnwrap(table.anchorCharIndex), height: 50, gap: 5)
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                          placements: [spec], tops: [table.id: 345], zoom: 1, requested: table.id)
+        XCTAssertEqual(layout.initial, table.id)
+        XCTAssertEqual(layout.hit(CGPoint(x: 90, y: 375)), 5)
+        let pick = layout.pick([table.id])
+        XCTAssertEqual(pick.count, 1)
+        XCTAssertTrue(pick.roots.isEmpty)
+        XCTAssertEqual(layout.pick([table.id, index.blocks[4].id]).count, 1)
+        XCTAssertTrue(layout.accepts(note, revision: 9))
+        XCTAssertFalse(layout.accepts(note, revision: 10))
+        let plan = try TextBlockPlan(index, selected: pick.roots, objects: pick.objects,
+                                     action: .move(.before(index.blocks[2].id)))
+        let edited = try TextBlockRTF.applying(plan, rich: snapshot.rich, to: note, foreground: .black)
+        let body = try DocsInsertionBody(edited, focus: plan.destinationID, caret: 0, dark: false, width: 300)
+        XCTAssertEqual(edited.tables[0].id, table.id)
+        XCTAssertEqual(edited.tables[0].anchorCharIndex, body.index.starts[2])
+        XCTAssertEqual(body.index.blocks[5].id, index.blocks[4].id)
+        XCTAssertNotNil(body.rich.attribute(.link, at: body.index.starts[5], effectiveRange: nil))
+        note.tables[0].isLocked = true
+        XCTAssertFalse(layout.accepts(note, revision: 9))
+        let locked = try DocsDirectLayout(session: session, note: note, text: frames,
+                                         placements: [spec], tops: [table.id: 345], zoom: 1)
+        XCTAssertTrue(locked.blocked(locked.pick([index.blocks[0].id])))
+        XCTAssertNil(locked.drop(CGPoint(x: 20, y: 4), pick: pick))
+        XCTAssertThrowsError(try DocsDirectLayout(session: session, note: note, text: frames,
+                                                 placements: [spec], tops: [:], zoom: 1))
+    }
+
+    @MainActor
+    func testDirectMeasuresLiveTextKitIncludingFinalBlank() throws {
+        let view = UITextView(frame: CGRect(x: 0, y: 0, width: 220, height: 400))
+        view.isScrollEnabled = false
+        view.textContainerInset = UIEdgeInsets(top: 23, left: 5, bottom: 10, right: 5)
+        view.text = "First\nSecond\n"
+        view.layoutIfNeeded()
+        let index = TextBlockIndex(view.text)
+        let rects = try DocsDirectLayout.measure(view, index: index, width: 220)
+        XCTAssertEqual(rects.count, 3)
+        XCTAssertGreaterThanOrEqual(rects[0].minY, 22)
+        XCTAssertGreaterThan(rects[1].minY, rects[0].minY)
+        XCTAssertGreaterThan(rects[2].minY, rects[1].minY)
+        XCTAssertGreaterThan(rects[2].height, 0)
+    }
+
+    @MainActor
     func testVisibleGapsRejectFoldsPageBreaksAndStaleNeighbors() throws {
         let (_, session) = example()
         let snapshot = session.snapshot

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8J.1 Docs inline selection and movement | BM-03, BM-04, BM-05, BM-12, BM-13, BM-14, BL-04, BL-05, BL-10, CL-63, DT-07, DT-08, DS-09, DI-10, TK-09, DA-05, PF-30
+
+Base `c15b111cc28e1b3ddf220873eca894619a6d48c5`. [References, parity, paths, tests and rollback](docs-8j1.md). Added in-place selection, media holds, counted lift, legal drop indicators and ordered edits. Kept the organizer, native text and placement tools. [Queue and final retrospective](docs-8g-work.md#n1) record the owner's UI and animation requirement. No CI, schema, WIP or canvas changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | BM-12 through BM-14, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed Markdown links and Swift syntax | Passed | 10 portable passes before and after. 449 cases and 154 hosted methods inventoried. All six touched Swift files parsed and 28 changed links resolved. The initial pre-handover gate correctly required this entry. |
+| Apple tooling | BM-01 through BM-14, BL-03 through BL-06, BL-10, DT-07, DT-08, CL-63, TK-09 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | Full run stopped at missing Swift. No Xcode, XcodeGen or xcrun on Windows. Package tests, Debug and Release hosted suites and Release build require Apple tooling. Owner monitors CircleCI. |
+| Physical iPad | BM-03 through BM-05, BM-12 through BM-14, DS-09, DI-10, DA-05, PF-30 | Record the two journeys in the 8J.1 guide | Unverified | No attached hardware. Verify gestures, focus, visual timing, undo, asset identity and reopening. Native PDF cards await M4. |
+
+Next planned unit is J2. Preserve open device cases. Roll back this 8J.1 unit together after backup to restore the prior organizer entry and retain 8I.3.
+
 ### codex/craft-tables 8I.3 Docs editing bars and lists | DS-02, DS-05, DS-08, DS-09, DS-10, DS-11, DS-12, BM-07, BM-08, BM-09, BL-11, BL-12, TK-07, TK-08, TK-09, DI-09, DI-10, DI-11, DA-05
 
 Base `93618c32eaa59cbd56fbf7637b7e5ee5cba0121d`. [UI references, code paths, parity, tests and rollback](docs-8i3.md). Replaced the modern contextual strip, added Style and clipboard controls, retained the advanced tools, changed list edits to preserve rich runs and added five divider choices. Optional TextBlock.focusRule carries the margin rule. Owner monitors CircleCI, including the previous SHA.

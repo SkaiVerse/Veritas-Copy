@@ -40,6 +40,7 @@ extension VeritasTableObject {
 }
 
 enum DocsTableAction {
+    case block
     case select(VeritasTableCellRange?, modify: Bool = false)
     case formula(VeritasTableCell), placement, duplicate, lock, remove, close
     case update(VeritasTableObject, keepSelection: Bool)
@@ -80,6 +81,7 @@ struct DocsTableBar: View {
     let table: VeritasTableObject
     let selection: VeritasTableCellRange?
     let modifying: Bool
+    var canSelectBlock = false
     let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool
     let perform: (DocsTableAction) -> Void
     @Environment(\.convertTable) private var convertTable
@@ -94,6 +96,9 @@ struct DocsTableBar: View {
         HStack(spacing: 6) {
             Menu {
                 Button("Select Table") { perform(.select(nil)) }
+                if canSelectBlock && table.isAnchored && !table.isLocked {
+                    Button("Select Block") { perform(.block) }
+                }
                 if !table.isLocked {
                     Button("All Cells") { perform(.select(.axis(table))) }
                     axisPicker(rows: true)

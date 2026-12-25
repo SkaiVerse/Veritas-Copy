@@ -2,7 +2,11 @@
 
 [Start here](docs-8g.md) · [Locate a recording](docs-8g-recordings.md) · [Case definitions](regression-tests.md)
 
-[8H.1 diagnostics and test instructions](docs-8h1.md) are available. [8H.2 repairs and evidence](docs-8h2.md) await Apple verification. [8I.1 command routing](docs-8i1.md) is implemented with Apple and device checks pending. [8I.2 text selection, gaps and chooser](docs-8i2.md) includes the build 275 search repair. Apple and device checks remain open. [8I.3 editing bars and lists](docs-8i3.md) is implemented with Apple and physical comparison pending. J1 and later work have not started. The short keys identify planned work. Use permanent case IDs for regression reports. For each unit first reopen affected permanent IDs with evidence. Register new IDs for uncovered behavior, add executable failing tests where feasible and report the device gaps. Preserve independent passing cases. The named files below live in [Editor](../App/Sources/Editor), [DocumentModel](../Packages/VeritasKit/Sources/DocumentModel), [hosted tests](../Regression/iOS) or [package tests](../Packages/VeritasKit/Tests/VeritasKitTests) unless otherwise indicated. Recheck symbols at the current SHA.
+[8H.1 diagnostics and test instructions](docs-8h1.md) are available. [8H.2 repairs and evidence](docs-8h2.md) await Apple verification. [8I.1 command routing](docs-8i1.md) is implemented with Apple and device checks pending. [8I.2 text selection, gaps and chooser](docs-8i2.md) includes the build 275 search repair. Apple and device checks remain open. [8I.3 editing bars and lists](docs-8i3.md) is implemented with Apple and physical comparison pending. [8J.1 direct manipulation](docs-8j1.md) has implementation and test coverage awaiting Apple execution. J2 is next. The short keys identify planned work. Use permanent case IDs for regression reports. For each unit first reopen affected permanent IDs with evidence. Register new IDs for uncovered behavior, add executable failing tests where feasible and report the device gaps. Preserve independent passing cases. The named files below live in [Editor](../App/Sources/Editor), [DocumentModel](../Packages/VeritasKit/Sources/DocumentModel), [hosted tests](../Regression/iOS) or [package tests](../Packages/VeritasKit/Tests/VeritasKitTests) unless otherwise indicated. Recheck symbols at the current SHA.
+
+### Visual and motion requirements for every remaining Docs unit
+
+Copy the UI, interactions and animations from the supplied Craft recordings for each feature. Inspect the relevant clips before coding. Record the clip, time window, initial state, touch or pointer action, intermediate frames, final state, interruption and reversal. Include small controls, icons, spacing, material, tint, keyboard position and focus. Retain requested Veritas extensions and accessible alternatives. Check Reduce Motion. Document inferred timing separately from measured timing. Keep unobserved behavior open for clarification. Compare the same states on iPad before marking visual acceptance.
 
 <a id="h1"></a>
 
@@ -298,7 +302,7 @@ V03, V08, V28, V29, V38 and V43 show service or collaboration entry points. Pres
 
 ## N1 · Integration and physical acceptance
 
-Use all 52 references and the earlier failures for final review.
+Use all 52 references and the earlier failures for final review. Before sign-off revisit every already completed Docs feature. Inventory omissions in the shell, blocks, Insert and slash menus, style and formatting, tables, formulas, cards and auxiliary popups. Include every earlier phase with a visible Docs interaction. For each missing UI state or animation, copy it from the corresponding reference, add regression coverage and repeat the comparison. Track clip and time, screen, gesture, remaining difference, fix SHA and device result. The retrospective includes work predating 8J.1.
 
 **After the relevant units.** DA-01–05, KA-01–07, ST-01–07, PF-30 and the full current catalogue. Always run the PF-30 optimized launch check first on the affected iPad before using the private repro note. Keep diagnosis separate from feature work. If it fails, stop that device run, retain private evidence and prioritize the incident.
 

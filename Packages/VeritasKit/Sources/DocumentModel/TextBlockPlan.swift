@@ -169,6 +169,111 @@ public struct TextBlockPlan: Sendable {
         destinationID = target
     }
 
+    /// Objects sharing a populated line may be picked up without its text.
+    /// Only a detached object needs a new empty paragraph at its destination.
+    private var directRows = IndexSet()
+    private var directOwners = [UUID: Int]()
+    private var detached = [UUID: UUID]()
+    private var removedObjects = Set<UUID>()
+    private var copiedObjects = Set<UUID>()
+
+    public init(_ index: TextBlockIndex, selected: Set<UUID>,
+                objects: [(id: UUID, owner: Int)] = [], action: Action) throws {
+        let blocks = index.blocks
+        let rows = blocks.indices.filter { selected.contains(blocks[$0].id) }
+        guard rows.count == selected.count, objects.allSatisfy({ blocks.indices.contains($0.owner) }),
+              Set(objects.map { $0.id }).count == objects.count else { throw TextBlockError.stale }
+        var roots = [Range<Int>]()
+        for row in rows where row >= (roots.last?.upperBound ?? 0) {
+            roots.append(row..<index.end(of: row))
+        }
+        var taken = IndexSet()
+        for range in roots { taken.insert(integersIn: range) }
+        directRows = taken
+        directOwners = Dictionary(uniqueKeysWithValues: objects.map { ($0.id, $0.owner) })
+        let free = objects.filter { !taken.contains($0.owner) }
+        guard let first = (roots.map(\.lowerBound) + free.map { $0.owner }).min() else {
+            throw TextBlockError.invalidSelection
+        }
+        let all = blocks.enumerated().map { Part($0.element, source: $0.offset) }
+        var result = all.indices.filter { !taken.contains($0) }.map { all[$0] }
+        var target: UUID
+        switch action {
+        case .delete:
+            removedObjects = Set(free.map { $0.id })
+            if result.isEmpty { result = [Part(TextBlock(), inserted: "")] }
+            target = result[min(first, result.count - 1)].block.id
+        case .move, .duplicate, .wrap:
+            let boundary: Int, depth: Int
+            var headingParts = [Part]()
+            var copying = false
+            switch action {
+            case .move(let destination):
+                switch destination {
+                case .documentEnd:
+                    boundary = blocks.count
+                    depth = 0
+                case .before(let id), .after(let id), .inside(let id):
+                    guard let row = blocks.firstIndex(where: { $0.id == id }) else { throw TextBlockError.stale }
+                    let inside = destination == .inside(id)
+                    guard !taken.contains(row), !inside || blocks[row].kind != .paragraph else {
+                        throw TextBlockError.invalidDestination
+                    }
+                    boundary = destination == .before(id) ? row : index.end(of: row)
+                    depth = blocks[row].depth + (inside ? 1 : 0)
+                }
+            case .duplicate:
+                copying = true
+                result = all
+                let last = max(roots.last?.lowerBound ?? first, free.map { $0.owner }.max() ?? first)
+                boundary = index.end(of: last)
+                depth = blocks[last].depth
+            case .wrap(let kind, let title):
+                let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard kind != .paragraph, !name.isEmpty, name.rangeOfCharacter(from: .newlines) == nil else {
+                    throw TextBlockError.invalidSelection
+                }
+                boundary = taken.contains(first) ? first : index.end(of: first)
+                depth = blocks[first].depth + 1
+                headingParts = [Part(TextBlock(kind: kind, depth: depth - 1), inserted: name)]
+            default: throw TextBlockError.invalidSelection
+            }
+            let grouped = Dictionary(grouping: free, by: { $0.owner })
+            var batch = headingParts
+            let starts = Set(roots.map(\.lowerBound))
+            var base = 0
+            for row in blocks.indices {
+                if taken.contains(row) {
+                    let source = blocks[row]
+                    var part = all[row]
+                    if copying {
+                        var copy = TextBlock(kind: source.kind, depth: source.depth, content: source.content)
+                        copy.focusRule = source.focusRule
+                        part = Part(copy, source: row, copy: true)
+                    }
+                    if starts.contains(row) { base = source.depth }
+                    part.block.depth += depth - base
+                    batch.append(part)
+                }
+                for object in grouped[row] ?? [] {
+                    let slot = TextBlock(depth: depth)
+                    detached[object.id] = slot.id
+                    if copying { copiedObjects.insert(object.id) }
+                    batch.append(Part(slot, inserted: ""))
+                }
+            }
+            target = batch[0].block.id
+            let slot = copying ? boundary : boundary - taken.count(in: 0..<boundary)
+            result.insert(contentsOf: batch, at: slot)
+            guard result.map(\.block) != blocks else { throw TextBlockError.invalidDestination }
+        default: throw TextBlockError.invalidSelection
+        }
+        guard TextBlockIndex.valid(result.map(\.block)) else { throw TextBlockError.invalidSelection }
+        original = index
+        parts = result
+        destinationID = target
+    }
+
     /// Newline attributes travel with their paragraph. A final unterminated
     /// paragraph moved into the middle needs a new, unlinked separator.
     public func render(_ text: NSAttributedString, inserted: (String, TextBlock.Kind) -> NSAttributedString) throws -> NSAttributedString {
@@ -200,6 +305,27 @@ public struct TextBlockPlan: Sendable {
         guard note.layoutMode == .textDocument, note.textBlocks == nil || note.textBlocks == original.blocks else {
             throw TextBlockError.stale
         }
+        if !directRows.isEmpty || !directOwners.isEmpty {
+            var missing = directOwners
+            func verify(_ id: UUID, anchor: Int?, locked: Bool) throws {
+                guard let anchor else { return }
+                let row = original.index(at: anchor)
+                if let owner = missing.removeValue(forKey: id), owner != row { throw TextBlockError.stale }
+                if locked && (directRows.contains(row) || directOwners[id] != nil) {
+                    throw TextBlockError.lockedAttachment
+                }
+            }
+            for item in note.images where item.isAnchored {
+                try verify(item.id, anchor: item.anchorCharIndex, locked: item.isLocked)
+            }
+            for item in note.tables where item.isAnchored {
+                try verify(item.id, anchor: item.anchorCharIndex, locked: item.isLocked)
+            }
+            for item in note.collectionReferences {
+                try verify(item.id, anchor: item.position(in: note).textIndex, locked: false)
+            }
+            guard missing.isEmpty else { throw TextBlockError.stale }
+        }
         let updated = TextBlockIndex(rendered, saved: parts.map(\.block))
         guard updated.blocks.map(\.id) == parts.map(\.block.id) else { throw TextBlockError.cannotSave }
         var moved = [Int: Int](), copied = [Int: Int]()
@@ -207,7 +333,9 @@ public struct TextBlockPlan: Sendable {
             guard let old = part.source else { continue }
             if part.copy { copied[old] = new } else { moved[old] = new }
         }
-        func remap(_ location: Int, copy: Bool = false) -> Int? {
+        func remap(_ location: Int, id: UUID, copy: Bool = false) -> Int? {
+            if removedObjects.contains(id) { return nil }
+            if let slot = detached[id], copy == copiedObjects.contains(id) { return updated.location(of: slot) }
             let old = original.index(at: location)
             guard let new = (copy ? copied : moved)[old] else { return nil }
             let relative = max(0, location - original.starts[old])
@@ -228,8 +356,8 @@ public struct TextBlockPlan: Sendable {
         }
         for (i, image) in note.images.enumerated() where image.isAnchored {
             guard let anchor = image.anchorCharIndex else { continue }
-            result.images[i].anchorCharIndex = remap(anchor)
-            if let location = remap(anchor, copy: true) {
+            result.images[i].anchorCharIndex = remap(anchor, id: image.id)
+            if let location = remap(anchor, id: image.id, copy: true) {
                 var copy = image
                 copy.id = UUID()
                 copy.groupID = group(image.groupID)
@@ -239,8 +367,8 @@ public struct TextBlockPlan: Sendable {
         }
         for (i, table) in note.tables.enumerated() where table.isAnchored {
             guard let anchor = table.anchorCharIndex else { continue }
-            result.tables[i].anchorCharIndex = remap(anchor)
-            if let location = remap(anchor, copy: true) {
+            result.tables[i].anchorCharIndex = remap(anchor, id: table.id)
+            if let location = remap(anchor, id: table.id, copy: true) {
                 var copy = table
                 copy.id = UUID()
                 copy.groupID = group(table.groupID)
@@ -251,17 +379,17 @@ public struct TextBlockPlan: Sendable {
         }
         // Only deletion can orphan an anchor. Filter after remapping so that the
         // original array indices remain valid throughout the loops above.
-        if moved.count < original.blocks.count {
+        if moved.count < original.blocks.count || !removedObjects.isEmpty {
             for i in note.images.indices.reversed() {
                 let image = note.images[i]
-                if image.isAnchored, let anchor = image.anchorCharIndex, remap(anchor) == nil {
+                if image.isAnchored, let anchor = image.anchorCharIndex, remap(anchor, id: image.id) == nil {
                     guard !image.isLocked else { throw TextBlockError.lockedAttachment }
                     result.images.remove(at: i)
                 }
             }
             for i in note.tables.indices.reversed() {
                 let table = note.tables[i]
-                if table.isAnchored, let anchor = table.anchorCharIndex, remap(anchor) == nil {
+                if table.isAnchored, let anchor = table.anchorCharIndex, remap(anchor, id: table.id) == nil {
                     guard !table.isLocked else { throw TextBlockError.lockedAttachment }
                     result.tables.remove(at: i)
                 }
@@ -271,15 +399,15 @@ public struct TextBlockPlan: Sendable {
         for (i, link) in note.collectionReferences.enumerated() {
             let position = link.position(in: note)
             let anchor = position.textIndex
-            if let location = remap(anchor) { links[i].placement = .init(.text(location), size: position.size) }
-            if let location = remap(anchor, copy: true) {
+            if let location = remap(anchor, id: link.id) { links[i].placement = .init(.text(location), size: position.size) }
+            if let location = remap(anchor, id: link.id, copy: true) {
                 links.append(.init(collectionID: link.collectionID, viewID: link.viewID,
                                    placement: .init(.text(location), size: position.size)))
             }
         }
-        if moved.count < original.blocks.count {
+        if moved.count < original.blocks.count || !removedObjects.isEmpty {
             for i in note.collectionReferences.indices.reversed()
-                where remap(note.collectionReferences[i].position(in: note).textIndex) == nil {
+                where remap(note.collectionReferences[i].position(in: note).textIndex, id: note.collectionReferences[i].id) == nil {
                 links.remove(at: i)
             }
         }

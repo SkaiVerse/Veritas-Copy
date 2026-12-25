@@ -1,5 +1,7 @@
 # Veritas project context
 
+Docs 8J.1 adds a pane-local selection and drag surface over the live text stage and a disjoint selection initializer for TextBlockPlan. [Ownership, sources and tests](docs-8j1.md). No storage schema changes.
+
 Docs 8I.3 connects the editing strip, Style panel, block actions, list markers, clipboard representations and divider rendering. [Implementation and persistence map](docs-8i3.md). Only the optional focusRule flag extends the saved paragraph model.
 
 Docs 8I.2 adds [visible gap checks, selection safeguards and photo drafts](docs-8i2.md) to the pane-local TextKit coordinator. TextBlockPlan.emptyBefore preserves the right neighbor’s depth. The prior emptySibling route keeps its subtree behavior.

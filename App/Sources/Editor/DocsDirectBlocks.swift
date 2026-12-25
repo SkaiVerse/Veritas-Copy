@@ -1,0 +1,679 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+
+/// All offsets, ownership and geometry refer to one pane and one TextKit layout.
+struct DocsDirectLayout: Identifiable {
+    struct Row {
+        let id: UUID
+        let owner: Int
+        let rect: CGRect
+        let object: Bool
+    }
+    struct Pick {
+        var roots = Set<UUID>()
+        var objects = [(id: UUID, owner: Int)]()
+        var covered = IndexSet()
+        var placementIDs = Set<UUID>()
+        var count: Int { roots.count + objects.count }
+        func contains(_ row: Row) -> Bool {
+            covered.contains(row.owner) || placementIDs.contains(row.id)
+        }
+    }
+    struct Drop: Equatable {
+        let destination: TextBlockDestination
+        let rect: CGRect
+        let inside: Bool
+    }
+    let session: DocsBlockSession
+    let rows: [Row]
+    private let hitOrder: [Int]
+    let outlined: Set<UUID>
+    let locked: IndexSet
+    let images: [VeritasImageObject]
+    let tables: [VeritasTableObject]
+    let links: [CollectionReference]
+    let zoom: CGFloat
+    let initial: UUID
+    var id: UUID { session.id }
+    var index: TextBlockIndex { session.snapshot.index }
+
+    init(session: DocsBlockSession, note: VeritasDocument, text: [CGRect],
+         placements: [TextDocAnchoredObject], tops: [UUID: CGFloat], zoom: CGFloat,
+         requested: UUID? = nil) throws {
+        self.session = session
+        self.zoom = zoom
+        images = note.images
+        tables = note.tables
+        links = note.collectionReferences
+        let snapshot = session.snapshot
+        let source = snapshot.index
+        guard text.count == source.blocks.count, zoom > 0 else { throw TextBlockError.stale }
+        let locks = Set(images.filter(\.isLocked).map(\.id) + tables.filter(\.isLocked).map(\.id))
+        let owners = Dictionary(grouping: placements.filter { $0.charIndex >= 0 }) {
+            source.index(at: $0.charIndex)
+        }
+        let cards = Dictionary(grouping: placements.filter { $0.charIndex < 0 }, by: \.id)
+        var list = [Row]()
+        let grids = Set(tables.map(\.id))
+        var outlines = Set<UUID>()
+        var blocked = IndexSet()
+        var start = source.blocks[session.initial].id
+        for i in source.blocks.indices {
+            let block = source.blocks[i]
+            var rect = text[i]
+            guard rect.height > 0, rect.maxY.isFinite else { throw TextBlockError.stale }
+            if let card = cards[block.id]?.first, let top = tops[card.id] {
+                rect = rect.union(CGRect(x: 0, y: top, width: rect.width, height: card.height))
+            }
+            let items = (owners[i] ?? []).sorted { (tops[$0.id] ?? 0) < (tops[$1.id] ?? 0) }
+            let sole = items.count == 1 && snapshot.titles[i].isEmpty && block.kind == .paragraph &&
+                block.content == nil && block.task == nil
+            var extra = [Row]()
+            for item in items {
+                guard let top = tops[item.id], top.isFinite else { throw TextBlockError.stale }
+                if locks.contains(item.id) { blocked.insert(i) }
+                if grids.contains(item.id) { outlines.insert(sole ? block.id : item.id) }
+                let box = CGRect(x: 0, y: top, width: rect.width, height: item.height)
+                if sole { rect = rect.union(box) }
+                else { extra.append(Row(id: item.id, owner: i, rect: box, object: true)) }
+                if requested == item.id { start = sole ? block.id : item.id }
+            }
+            list.append(Row(id: block.id, owner: i, rect: rect, object: false))
+            list.append(contentsOf: extra)
+        }
+        guard Set(list.map(\.id)).count == list.count else { throw TextBlockError.stale }
+        rows = list
+        hitOrder = list.indices.sorted { list[$0].rect.minY < list[$1].rect.minY }
+        outlined = outlines
+        locked = blocked
+        initial = start
+    }
+
+    @MainActor static func measure(_ body: UITextView, index: TextBlockIndex, width: CGFloat) throws -> [CGRect] {
+        let manager = body.layoutManager
+        let container = body.textContainer
+        manager.ensureLayout(for: container)
+        return try index.blocks.indices.map { i in
+            let range = index.range(i)
+            guard NSMaxRange(range) <= body.textStorage.length,
+                  let pos = body.position(from: body.beginningOfDocument, offset: range.location)
+            else { throw TextBlockError.stale }
+            var rect = body.caretRect(for: pos)
+            if rect.isEmpty { rect = .null }
+            if range.length > 0 {
+                let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                let bounds = manager.boundingRect(forGlyphRange: glyphs, in: container)
+                if !bounds.isEmpty { rect = rect.union(bounds.offsetBy(dx: 0, dy: body.textContainerInset.top)) }
+            }
+            if rect.isNull, range.length == 0, manager.extraLineFragmentTextContainer === container {
+                rect = manager.extraLineFragmentRect.offsetBy(dx: 0, dy: body.textContainerInset.top)
+            }
+            guard !rect.isNull else { throw TextBlockError.stale }
+            return CGRect(x: 0, y: rect.minY - body.contentOffset.y, width: width, height: max(1, rect.height))
+        }
+    }
+
+    func accepts(_ note: VeritasDocument, revision: Int) -> Bool {
+        session.accepts(note, revision: revision) && images == note.images &&
+            tables == note.tables && links == note.collectionReferences
+    }
+
+    func pick(_ ids: Set<UUID>) -> Pick {
+        var result = Pick()
+        for row in rows where ids.contains(row.id) && !result.covered.contains(row.owner) {
+            if row.object {
+                result.placementIDs.insert(row.id)
+                result.objects.append((row.id, row.owner))
+            }
+            else {
+                result.roots.insert(row.id)
+                result.covered.insert(integersIn: row.owner..<index.end(of: row.owner))
+            }
+        }
+        return result
+    }
+
+    func blocked(_ pick: Pick) -> Bool {
+        !locked.intersection(pick.covered).isEmpty || pick.objects.contains { locked.contains($0.owner) }
+    }
+
+    func sweep(_ base: Set<UUID>, from: Int, through: Int) -> Set<UUID> {
+        let hits = rows[min(from, through)...max(from, through)].map(\.id)
+        return base.contains(rows[from].id) ? base.subtracting(hits) : base.union(hits)
+    }
+
+    // Keep hit testing independent of the number of offscreen paragraphs.
+    private func nearest(_ point: CGPoint) -> Int? {
+        var lo = 0, hi = hitOrder.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if rows[hitOrder[mid]].rect.minY <= point.y { lo = mid + 1 }
+            else { hi = mid }
+        }
+        guard lo > 0 else { return hitOrder.first }
+        let above = hitOrder[lo - 1]
+        if lo == hitOrder.count || point.y - rows[above].rect.maxY <= rows[hitOrder[lo]].rect.minY - point.y {
+            return above
+        }
+        return hitOrder[lo]
+    }
+
+    func hit(_ point: CGPoint) -> Int? {
+        guard let i = nearest(point), rows[i].rect.contains(point) else { return nil }
+        return i
+    }
+
+    func drop(_ point: CGPoint, pick: Pick) -> Drop? {
+        guard pick.count > 0, !blocked(pick), let first = rows.first,
+              point.x >= 0, point.x <= first.rect.width else { return nil }
+        guard let hitIndex = nearest(point) else { return nil }
+        let row = rows[hitIndex]
+        let i = row.owner
+        let rect = row.rect
+        guard !pick.contains(row), !pick.covered.contains(i), !locked.contains(i),
+              point.y >= rect.minY - 16 / zoom, point.y <= rect.maxY + 16 / zoom else { return nil }
+        let block = index.blocks[i]
+        let fraction = (point.y - rect.minY) / rect.height
+        let nest = !row.object && block.kind != .paragraph && (0.22...0.78).contains(fraction)
+        let below = fraction >= 0.5
+        var destination: TextBlockDestination
+        var line = below ? rect.maxY : rect.minY
+        if nest { destination = .inside(block.id) }
+        else if below && !row.object && i + 1 < index.blocks.count && index.blocks[i + 1].depth > block.depth {
+            guard !pick.covered.contains(i + 1), !locked.contains(i + 1) else { return nil }
+            destination = .before(index.blocks[i + 1].id)
+        } else {
+            // A free placement belongs after its text line. Do not offer a
+            // fictional slot between two objects sharing a character offset.
+            if row.object && !below { return nil }
+            if below, hitIndex + 1 < rows.count, rows[hitIndex + 1].owner == i { return nil }
+            destination = below ? .after(block.id) : .before(block.id)
+            if below, index.end(of: i) > i + 1 { return nil }
+        }
+        if pick.objects.isEmpty, let start = pick.covered.first, let end = pick.covered.last,
+           pick.covered.count == end - start + 1, index.blocks[start].depth == block.depth + (nest ? 1 : 0) {
+            let slot = nest ? index.end(of: i) : (below ? i + 1 : i)
+            if slot == start || slot == end + 1 { return nil }
+        }
+        if pick.roots.isEmpty, let firstObject = pick.objects.first,
+           pick.objects.allSatisfy({ $0.owner == firstObject.owner }),
+           firstObject.owner + 1 == i, destination == .before(block.id),
+           index.blocks[firstObject.owner].depth == block.depth {
+            let trailing = rows.prefix(hitIndex).reversed().prefix(pick.count)
+            if trailing.allSatisfy({ pick.contains($0) }) { return nil }
+        }
+        line -= 1 / zoom
+        return Drop(destination: destination, rect: nest ? rect : CGRect(x: 0, y: line, width: rect.width, height: 2 / zoom),
+                    inside: nest)
+    }
+}
+
+/// This view shares the stage's transform. Gesture locations stay in stage
+/// points, including while the enclosing ScrollView moves under the finger.
+struct DocsDirectSurface: UIViewRepresentable {
+    let layout: DocsDirectLayout?
+    @Binding var selection: Set<UUID>
+    @Binding var lifting: Bool
+    let target: (CGPoint) -> UUID?
+    let pickup: (UUID) -> DocsDirectLayout?
+    let move: (DocsDirectLayout, Set<UUID>, TextBlockDestination) -> Void
+    let cancelPickup: () -> Void
+
+    func makeUIView(context: Context) -> Host { Host(self) }
+    func updateUIView(_ view: Host, context: Context) { view.update(self) }
+    static func dismantleUIView(_ view: Host, coordinator: ()) { view.detach() }
+
+    /// Listen on this stage's scroll view so a stationary hold on media
+    /// can continue into a lift without stealing the table's tap or resize.
+    final class Host: UIView, UIGestureRecognizerDelegate {
+        private var input: DocsDirectSurface
+        private var surface: Surface?
+        private let pickup = UILongPressGestureRecognizer()
+        private var forwarding = false
+
+        init(_ input: DocsDirectSurface) {
+            self.input = input
+            super.init(frame: .zero)
+            pickup.minimumPressDuration = 0.34
+            pickup.delegate = self
+            pickup.addTarget(self, action: #selector(liftObject(_:)))
+            update(input)
+        }
+
+        required init?(coder: NSCoder) { fatalError("Programmatic only") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            pickup.view?.removeGestureRecognizer(pickup)
+            guard window != nil else { surface?.stop(); return }
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            ancestor?.addGestureRecognizer(pickup)
+        }
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            surface != nil && super.point(inside: point, with: event)
+        }
+
+        func update(_ input: DocsDirectSurface) {
+            self.input = input
+            if surface?.model.id != input.layout?.id {
+                detachSurface()
+                if let layout = input.layout { install(layout) }
+            }
+            surface?.input = input
+            if let surface, !surface.active { surface.paint(input.selection) }
+        }
+
+        private func install(_ layout: DocsDirectLayout) {
+            let child = Surface(input, model: layout)
+            child.frame = bounds
+            child.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(child)
+            surface = child
+        }
+
+        private func detachSurface() {
+            forwarding = false
+            surface?.stop()
+            surface?.removeFromSuperview()
+            surface = nil
+        }
+
+        func detach() {
+            pickup.view?.removeGestureRecognizer(pickup)
+            detachSurface()
+        }
+
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === pickup, surface == nil, window != nil else { return false }
+            let point = pickup.location(in: self)
+            return bounds.contains(point) && input.target(point) != nil
+        }
+
+        @objc private func liftObject(_ gesture: UILongPressGestureRecognizer) {
+            if gesture.state == .began, surface == nil,
+               let id = input.target(gesture.location(in: self)), let layout = input.pickup(id) {
+                if surface == nil { install(layout) }
+                forwarding = true
+            }
+            guard forwarding else { return }
+            surface?.drag(gesture)
+            if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+                forwarding = false
+                input.cancelPickup()
+            }
+        }
+    }
+
+    final class Surface: UIView, UIGestureRecognizerDelegate {
+        var input: DocsDirectSurface
+        private let tint = UIColor(red: 0.16, green: 0.75, blue: 1, alpha: 1)
+        private let highlights = CAShapeLayer()
+        private let borders = CAShapeLayer()
+        private let rings = CAShapeLayer()
+        private let dots = CAShapeLayer()
+        private let marker = CAShapeLayer()
+        private let pan = UIPanGestureRecognizer()
+        private let hold = UILongPressGestureRecognizer()
+        private var base = Set<UUID>()
+        private var current = Set<UUID>()
+        private var sweepStart: Int?
+        private var pick: DocsDirectLayout.Pick?
+        private var preview: UIView?
+        private var target: DocsDirectLayout.Drop?
+        private weak var scroll: UIScrollView?
+        private var finger: CGPoint = .zero
+        private var clock: CADisplayLink?
+        var active: Bool { pick != nil || sweepStart != nil }
+        let model: DocsDirectLayout
+
+        init(_ input: DocsDirectSurface, model: DocsDirectLayout) {
+            self.model = model
+            self.input = input
+            super.init(frame: .zero)
+            isOpaque = false
+            accessibilityElementsHidden = true
+            for layer in [highlights, borders, rings, dots, marker] { self.layer.addSublayer(layer) }
+            borders.fillColor = nil
+            borders.strokeColor = tint.cgColor
+            borders.lineWidth = 1 / model.zoom
+            rings.fillColor = nil
+            rings.strokeColor = UIColor.secondaryLabel.withAlphaComponent(0.36).cgColor
+            rings.lineWidth = 1 / model.zoom
+            dots.fillColor = tint.cgColor
+            highlights.fillColor = tint.withAlphaComponent(0.18).cgColor
+            highlights.strokeColor = tint.withAlphaComponent(0.38).cgColor
+            highlights.lineWidth = 0.6 / model.zoom
+            pan.maximumNumberOfTouches = 1
+            hold.minimumPressDuration = 0.32
+            for recognizer: UIGestureRecognizer in [pan, hold] {
+                recognizer.delegate = self
+                recognizer.addTarget(self, action: #selector(drag(_:)))
+                addGestureRecognizer(recognizer)
+            }
+            addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap(_:))))
+            paint(input.selection)
+        }
+
+        required init?(coder: NSCoder) { fatalError("Programmatic only") }
+
+        func paint(_ ids: Set<UUID>) {
+            let fill = UIBezierPath(), empty = UIBezierPath(), checked = UIBezierPath()
+            let outlines = UIBezierPath()
+            let selected = model.pick(ids)
+            let radius = 6 / model.zoom
+            for row in model.rows {
+                let on = selected.contains(row)
+                if on {
+                    let path = model.outlined.contains(row.id) ? outlines : fill
+                    path.append(UIBezierPath(roundedRect: row.rect, cornerRadius: radius))
+                }
+                let r = min(radius, row.rect.height * 0.38)
+                let center = CGPoint(x: row.rect.maxX - 18 / model.zoom, y: row.rect.midY)
+                let circle = UIBezierPath(ovalIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
+                (on ? checked : empty).append(circle)
+            }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            highlights.path = fill.cgPath
+            borders.path = outlines.cgPath
+            rings.path = empty.cgPath
+            dots.path = checked.cgPath
+            CATransaction.commit()
+        }
+
+        @objc private func tap(_ gesture: UITapGestureRecognizer) {
+            guard !active, let i = model.hit(gesture.location(in: self)) else { return }
+            input.selection = model.sweep(input.selection, from: i, through: i)
+            if !UIAccessibility.isReduceMotionEnabled {
+                let reveal = CATransition()
+                reveal.type = .fade
+                reveal.duration = 0.14
+                for layer in [dots, highlights] { layer.add(reveal, forKey: "selection") }
+            }
+        }
+
+        private func origin(_ gesture: UIGestureRecognizer) -> CGPoint {
+            let at = gesture.location(in: self)
+            guard gesture === pan else { return at }
+            let delta = pan.translation(in: self)
+            return CGPoint(x: at.x - delta.x, y: at.y - delta.y)
+        }
+
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === pan || gestureRecognizer === hold else { return !active }
+            let point = origin(gestureRecognizer)
+            guard !active, let i = model.hit(point) else { return false }
+            if point.x >= bounds.maxX - 44 / model.zoom { return gestureRecognizer === pan }
+            let chosen = model.pick(input.selection)
+            if gestureRecognizer === hold && !chosen.contains(model.rows[i]) {
+                return !model.locked.contains(model.rows[i].owner)
+            }
+            return chosen.contains(model.rows[i]) && !model.blocked(chosen)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            gestureRecognizer === pan && otherGestureRecognizer.view is UIScrollView
+        }
+
+        @objc func drag(_ gesture: UIGestureRecognizer) {
+            switch gesture.state {
+            case .began:
+                let external = gesture !== pan && gesture !== hold
+                let start = external ? model.rows.firstIndex(where: { $0.id == model.initial }) : model.hit(origin(gesture))
+                guard !active, let window, let i = start else { return }
+                var ancestor = superview
+                while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+                guard let pane = ancestor as? UIScrollView else { return }
+                scroll = pane
+                base = input.selection
+                current = base
+                let row = model.rows[i]
+                if !external && origin(gesture).x >= bounds.maxX - 44 / model.zoom {
+                    sweepStart = i
+                } else {
+                    if !model.pick(base).contains(row) { current = [row.id] }
+                    let lifted = model.pick(current)
+                    guard !model.blocked(lifted) else { return }
+                    pick = lifted
+                    lift(lifted, in: pane, at: gesture.location(in: self))
+                    input.lifting = true
+                }
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                finger = gesture.location(in: window)
+                clock = CADisplayLink(target: self, selector: #selector(tick(_:)))
+                clock?.add(to: .main, forMode: .common)
+                track()
+            case .changed:
+                guard active else { return }
+                finger = gesture.location(in: window)
+                track()
+            case .ended:
+                guard active else { return }
+                finger = gesture.location(in: window)
+                track()
+                let drop = target
+                let sweeping = sweepStart != nil
+                stop()
+                if sweeping { input.selection = current }
+                else {
+                    input.lifting = false
+                    if let drop { input.move(model, current, drop.destination) }
+                }
+            case .failed, .cancelled:
+                if active {
+                    stop()
+                    input.lifting = false
+                }
+            default: break
+            }
+        }
+
+        @objc private func tick(_ link: CADisplayLink) {
+            guard let scroll, let window else {
+                stop()
+                input.lifting = false
+                return
+            }
+            let point = scroll.convert(finger, from: window)
+            let viewport = scroll.bounds.inset(by: scroll.adjustedContentInset)
+            guard viewport.contains(point) else { return }
+            let edge = min(56, viewport.height / 4)
+            let speed = max(0, point.y - viewport.maxY + edge) - max(0, viewport.minY + edge - point.y)
+            guard speed != 0 else { return }
+            let minY = -scroll.adjustedContentInset.top
+            let maxY = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+            let y = scroll.contentOffset.y + speed * 12 * CGFloat(link.targetTimestamp - link.timestamp)
+            scroll.contentOffset.y = max(minY, min(maxY, y))
+            track()
+        }
+
+        private func track() {
+            guard let scroll, let window else { return }
+            let point = convert(finger, from: window)
+            let inside = scroll.bounds.contains(scroll.convert(finger, from: window)) && bounds.contains(point)
+            if let start = sweepStart {
+                if inside, let i = model.hit(point) {
+                    let ids = model.sweep(base, from: start, through: i)
+                    if current != ids { current = ids; paint(ids) }
+                }
+            } else if let pick {
+                preview?.center = point
+                let next = inside ? model.drop(point, pick: pick) : nil
+                if next == target { return }
+                target = next
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                marker.path = next.map { UIBezierPath(roundedRect: $0.rect, cornerRadius: $0.inside ? 6 : 1).cgPath }
+                marker.fillColor = tint.withAlphaComponent(next?.inside == true ? 0.14 : 1).cgColor
+                marker.strokeColor = next?.inside == true ? tint.cgColor : nil
+                marker.lineWidth = 1.5 / model.zoom
+                CATransaction.commit()
+            }
+        }
+
+        private func lift(_ pick: DocsDirectLayout.Pick, in pane: UIScrollView, at point: CGPoint) {
+            let scale = model.zoom
+            let width = pick.count == 1 ? bounds.width : min(bounds.width * 0.65, 340 / scale)
+            let stack = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 0))
+            stack.isUserInteractionEnabled = false
+            highlights.isHidden = true
+            borders.isHidden = true
+            dots.isHidden = true
+            rings.isHidden = true
+            var y: CGFloat = 0
+            var tiles = 0
+            for row in model.rows where pick.contains(row) {
+                if tiles == 3 { break }
+                let crop = convert(row.rect, to: pane).intersection(pane.bounds)
+                guard !crop.isEmpty else { continue }
+                let box = CGRect(x: crop.minX, y: crop.minY, width: crop.width, height: min(170, crop.height))
+                guard let tile = pane.resizableSnapshotView(from: box, afterScreenUpdates: false,
+                                                            withCapInsets: .zero) else { continue }
+                tile.frame = CGRect(x: 0, y: y, width: width, height: width * box.height / box.width)
+                tile.layer.cornerRadius = 5
+                tile.clipsToBounds = true
+                stack.addSubview(tile)
+                tiles += 1
+                y = tile.frame.maxY + 2
+            }
+            if y == 0 {
+                let label = UILabel()
+                label.text = "  \(pick.count) selected"
+                label.frame = CGRect(x: 0, y: 0, width: width, height: 34)
+                label.backgroundColor = .secondarySystemBackground
+                stack.addSubview(label)
+                y = 34
+            }
+            stack.bounds.size.height = y
+            stack.center = point
+            stack.layer.shadowOpacity = 0.32
+            stack.layer.shadowRadius = 12
+            if pick.count > 1 {
+                let badge = UILabel()
+                badge.font = .boldSystemFont(ofSize: 14 / scale)
+                badge.textColor = .white
+                badge.backgroundColor = .systemBlue
+                badge.textAlignment = .center
+                badge.text = String(pick.count)
+                badge.sizeToFit()
+                badge.bounds.size = CGSize(width: max(22 / scale, badge.bounds.width + 10 / scale), height: 22 / scale)
+                badge.center = CGPoint(x: width, y: 0)
+                badge.layer.borderColor = UIColor.white.cgColor
+                badge.layer.borderWidth = 1 / scale
+                badge.layer.cornerRadius = 11 / scale
+                badge.clipsToBounds = true
+                stack.addSubview(badge)
+            }
+            preview = stack
+            addSubview(stack)
+            let shaded = UIBezierPath()
+            for row in model.rows where pick.contains(row) { shaded.append(UIBezierPath(rect: row.rect)) }
+            highlights.fillColor = UIColor.systemBackground.withAlphaComponent(0.62).cgColor
+            highlights.strokeColor = nil
+            highlights.path = shaded.cgPath
+            highlights.isHidden = false
+            if !UIAccessibility.isReduceMotionEnabled {
+                let startScale: CGFloat = pick.count == 1 ? 0.95 : 1.35
+                stack.transform = CGAffineTransform(scaleX: startScale, y: startScale)
+                UIView.animate(withDuration: 0.26, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0) {
+                    stack.transform = .identity
+                }
+            }
+        }
+
+        func stop() {
+            clock?.invalidate()
+            clock = nil
+            guard active else { return }
+            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            sweepStart = nil
+            pick = nil
+            target = nil
+            marker.path = nil
+            preview?.removeFromSuperview()
+            preview = nil
+            borders.isHidden = false
+            dots.isHidden = false
+            rings.isHidden = false
+            highlights.fillColor = tint.withAlphaComponent(0.18).cgColor
+            highlights.strokeColor = tint.withAlphaComponent(0.38).cgColor
+            paint(base)
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil { stop() }
+        }
+    }
+}
+
+struct DocsDirectBar: View {
+    let count: Int
+    let canStyle: Bool
+    let locked: Bool
+    let apply: (TextBlockPlan.Action) -> Void
+    let style: () -> Void
+    let organize: () -> Void
+    @State private var deleting = false
+    @State private var kind: TextBlock.Kind?
+    @State private var title = ""
+
+    private func item(_ title: String, _ icon: String, _ color: Color = .primary) -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 19, weight: .medium)).frame(height: 24)
+            Text(title).font(.caption2).lineLimit(1)
+        }
+        .foregroundStyle(color)
+        .frame(minWidth: 58, minHeight: 62)
+        .contentShape(Rectangle())
+    }
+
+    private var tools: some View {
+        HStack(spacing: 6) {
+            if canStyle {
+                Button(action: style) { item("Style", "textformat", .purple) }
+            }
+            Menu {
+                Button("Group as Section") { title = ""; kind = .section }
+                Button("Group as Page") { title = ""; kind = .page }
+            } label: { item("Group", "wand.and.stars", .mint) }.disabled(locked)
+            Menu {
+                Button("Duplicate", systemImage: "plus.square.on.square") { apply(.duplicate) }.disabled(locked)
+                Button("Organize Blocks", systemImage: "list.bullet.indent", action: organize)
+            } label: { item("Actions", "square.and.arrow.up") }
+            Button { apply(.emptySibling) } label: { item("New Cell Block", "plus.square", .cyan) }
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                tools.fixedSize(horizontal: true, vertical: false)
+                ScrollView(.horizontal, showsIndicators: false) { tools }
+            }
+            Button { deleting = true } label: { item("Delete", "trash", .red) }
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
+                .disabled(locked)
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 10).padding(4)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.17), radius: 14, y: 4)
+        .padding(12)
+        .alert("Are you sure?", isPresented: $deleting) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { apply(.delete) }
+        } message: { Text(count == 1 ? "Delete 1 item?" : "Delete \(count) items?") }
+        .alert("Group", isPresented: Binding(get: { kind != nil }, set: { if !$0 { kind = nil } })) {
+            TextField("Title", text: $title)
+            Button("Cancel", role: .cancel) {}
+            Button("Group") {
+                if let kind { apply(.wrap(kind, title)) }
+            }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+}

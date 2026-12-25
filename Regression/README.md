@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For BM-03 through BM-05 and BM-12 through BM-14 use the [Docs inline block walkthrough](../progress/docs-8j1.md). Run TextBlockMoveTests, DocsBlockOrganizerTests, TextBlockEditorTests, DocsInsertionWorkflowTests, DocsTableTests and TextKeyboardHistoryTests. Check gestures, animation, interruption and undo on a physical iPad.
+
 For DS-09 through DS-12 use the [Docs editing bar and list checks](../progress/docs-8i3.md). Run DocsWritingTests, DocsInsertionWorkflowTests, DocsBlockOrganizerTests, TextTaskEditorTests, TextBlockEditorTests, TextBreakTests and the package TextBlockTemplateTests. Compare both keyboard states on iPad before visual acceptance.
 
 For BM-09 through BM-11 and DI-09 through DI-10 run [Docs selection and gaps](../progress/docs-8i2.md). Keep the original build 275 category assertion. Run TextBlockTemplateTests and the hosted DocsInsertTests, DocsBlockOrganizerTests and DocsInsertionWorkflowTests. Verify actual touches, keyboard, alerts and cancellation separately.

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+For 8J.1 modern Docs, swipe and Select Block enter inline selection. Keep Organize Blocks for precise movement, folding and accessible navigation. Honor the owner's requirement to copy the recorded UI and animations for each subsequent Docs unit and implement missing earlier states during [final review](docs-8g-work.md#n1). [Scope and rollback](docs-8j1.md).
+
 8I.3 follows the owner's direction to copy the Craft Docs UI in the supplied recordings. Keep native selection, Veritas additions and one live body. List depth uses RTF indentation, structural Toggle and Page use child blocks. Copy Format cannot transfer a source URL, task or attachment. [Details](docs-8i3.md).
 
 8I.2 keeps a single native body and uses layout-only spacing for the modern Pageless editor. A verified gap inserts before the right neighbor. Insert Below and New Cell Block follow a subtree. Preserve Page card as a multiword command while keeping it out of single-word Page results. [Parity and rollback](docs-8i2.md).
