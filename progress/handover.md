@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 8O.6 Preserve rich runs, conflict guard & alerts on Move to Daily | TK-07, TK-19, WD-01, WD-11, KA-01, BL-07
+
+Base `39ee6ba03b5c26ce1fd5b707507338968a61c9f0`. [Implementation, G21 boundary and rollback](docs-8o6.md). Fixed **G12** (`DocsTaskMutation.extractBlock`/`appendingMovedItem` preserve rich attributed runs; `moveBlockToDaily` rejects same-day move, verifies destination `modifiedAt` against concurrent edits before write, and reconciles alerts on both source and destination). Documented **G21** (recurrence & global Inbox/Calendar) as gated pending separate scope approval. Zero schema changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | TK-07, TK-19, WD-01, WD-11, KA-01, BL-07 | `python3 Regression/check.py`, static Swift audit, `git diff --check` | Passed | 10 portable tests passed, 487 catalogue entries, `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple & iPad check | TK-07–19, WD-01–11, KA-01–07, BL-07–16 | `swift test`, `table_tests.py`, `DocsTasksAndDailyTests` + alert reconciliation on device | Unverified | Windows lacks Swift/Xcode/simulator/iPad. Owner checks CircleCI. |
+
+Next milestone: **8O.7** (Templates & document interchange: `G13`, `G20`).
+
 ### codex/craft-tables 8O.5 Async view deletion inspection, table dedup & drag handles | CL-23, CL-55, CL-82, CL-94, CL-102, CL-103
 
 Base `b55ad50e2e8c5d627a508b213276529e7e6e140a`. [Implementation, tests, G14 boundary and rollback](docs-8o5.md). Fixed **G15** (single-pass async `DocsViewReferenceInspector.inspect` with `unreadableNotes` warning in both inline & expanded delete confirmation dialogs), **G16** (eliminated duplicate `matchingRows` filtering between `DocsCollectionTable` gutter and grid using `CollectionViewResult.Group`/`Row`), and **G17** (added native drag-and-drop handles alongside accessible reorder buttons in `DocsCollectionMenus`, clarified `"Matching (saved filters)"` scope + live search note in `DocsSummaryFooterCell`). Documented **G14** rich record bodies & two-way links as gated pending storage approval. Added `testViewReferenceInspectorReportMarksUnreadableNotesIncomplete`. Zero schema changes.

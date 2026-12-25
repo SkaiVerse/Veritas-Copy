@@ -2846,6 +2846,11 @@ public struct TextDocumentEditorView: View {
     private func moveBlockToDaily(snapshot: TextBlockSnapshot, day: TextNoteDay) throws {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID,
               snapshot.noteID == document.id, openDaily != nil else { throw TextBlockError.stale }
+        // 8O.6 / G12: Reject same-day move onto the active Daily Note.
+        guard document.dailyDate != day else {
+            showToast("Already on \(day.key)")
+            return
+        }
         let index = DailyNoteIndex(textSummaries)
         let row = snapshot.caret
         let rawLine = snapshot.titles[row]
@@ -2856,29 +2861,40 @@ public struct TextDocumentEditorView: View {
         // Resolve or create destination Daily Note FIRST so source is never removed on write failure.
         let creating: Bool
         var destination: VeritasDocument
+        let expectedDestinationModifiedAt: Date?
         if let existing = index.entries[day]?.first {
             creating = false
             destination = try store.loadDocument(id: existing.id)
             guard destination.deletedAt == nil, destination.layoutMode == .textDocument,
                   destination.dailyDate == day else { throw TextBlockError.stale }
+            expectedDestinationModifiedAt = destination.modifiedAt
         } else {
             creating = true
             destination = try DailyNoteWorkflow.make(day: day, subject: document.subjectId,
                                                      paper: document.paperColor, narrow: settings.narrowMargins,
                                                      template: nil)
+            expectedDestinationModifiedAt = nil
         }
         destination = try DocsTaskMutation.appendingMovedItem(
             title: extracted.plainTitle,
             taskDetails: isTask ? extracted.taskDetails : nil,
             completed: extracted.completed,
             isTask: isTask,
+            richContent: extracted.richContent,
             to: destination
         )
+        // Guard against concurrent modification of an existing destination note before writing.
+        if !creating, let expected = expectedDestinationModifiedAt,
+           let latest = try? store.loadDocument(id: destination.id),
+           latest.modifiedAt != expected {
+            throw TextBlockError.stale
+        }
         try store.saveDocument(destination)
         store.flushPendingSaves(for: destination.id)
 
         let focusID = extracted.sourceAfterRemoval.textBlocks?.first?.id ?? UUID()
         commitStructuredEdit(extracted.sourceAfterRemoval, focus: focusID)
+        TextTaskAlerts.shared.changed(extracted.sourceAfterRemoval)
         TextTaskAlerts.shared.changed(destination)
         showToast("Moved to \(day.key)")
         if !creating {

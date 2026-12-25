@@ -162,7 +162,7 @@ enum DocsTaskMutation {
         blockID: UUID,
         from note: VeritasDocument,
         snapshot: TextBlockSnapshot
-    ) throws -> (sourceAfterRemoval: VeritasDocument, plainTitle: String, taskDetails: TextBlockTask, completed: Bool) {
+    ) throws -> (sourceAfterRemoval: VeritasDocument, plainTitle: String, taskDetails: TextBlockTask, completed: Bool, richContent: NSAttributedString) {
         guard snapshot.noteID == note.id, note.deletedAt == nil, note.layoutMode == .textDocument,
               note.textBlocks == nil || note.textBlocks == snapshot.index.blocks,
               let row = snapshot.index.blocks.firstIndex(where: { $0.id == blockID }) else {
@@ -182,6 +182,8 @@ enum DocsTaskMutation {
         guard range.location != NSNotFound, NSMaxRange(range) <= rich.length else {
             throw TextBlockError.stale
         }
+        // 8O.6 / G12: Preserve original attributed runs (bold/italic/colors/links) for move destination.
+        let extractedRich = rich.attributedSubstring(from: range)
 
         // Include trailing newline if present, otherwise leading newline if not the first block.
         var deleteRange = range
@@ -219,16 +221,17 @@ enum DocsTaskMutation {
             throw TextBlockError.cannotSave
         }
         updated = try TextBlockRTF.saving(rich, into: updated)
-        return (updated, plainTitle, details, completed)
+        return (updated, plainTitle, details, completed, extractedRich)
     }
 
-    /// Appends a plain paragraph or task line directly to a destination Daily Note (saved independently on disk).
+    /// Appends a rich paragraph or task line directly to a destination Daily Note (saved independently on disk).
     @MainActor
     static func appendingMovedItem(
         title: String,
         taskDetails: TextBlockTask?,
         completed: Bool,
         isTask: Bool,
+        richContent: NSAttributedString? = nil,
         to destination: VeritasDocument
     ) throws -> VeritasDocument {
         let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -250,13 +253,30 @@ enum DocsTaskMutation {
             rich.append(NSAttributedString(string: existingPlain, attributes: [.font: UIFont.systemFont(ofSize: 15.5)]))
         }
         let needsNewline = !rich.string.isEmpty && !rich.string.hasSuffix("\n")
-        let marker = isTask ? (completed ? "☑ " : "○ ") : ""
-        let text = (needsNewline ? "\n" : "") + marker + cleaned
-        var attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5)]
-        if isTask && completed {
-            attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+        if needsNewline {
+            rich.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: 15.5)]))
         }
-        rich.append(NSAttributedString(string: text, attributes: attrs))
+        if let richContent, richContent.length > 0 {
+            let trimmedRich = NSMutableAttributedString(attributedString: richContent)
+            while trimmedRich.string.hasSuffix("\n") {
+                trimmedRich.deleteCharacters(in: NSRange(location: trimmedRich.length - 1, length: 1))
+            }
+            if trimmedRich.length > 0 {
+                rich.append(trimmedRich)
+            } else {
+                let marker = isTask ? (completed ? "☑ " : "○ ") : ""
+                var attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5)]
+                if isTask && completed { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+                rich.append(NSAttributedString(string: marker + cleaned, attributes: attrs))
+            }
+        } else {
+            let marker = isTask ? (completed ? "☑ " : "○ ") : ""
+            var attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5)]
+            if isTask && completed {
+                attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+            }
+            rich.append(NSAttributedString(string: marker + cleaned, attributes: attrs))
+        }
 
         var nextBlocks = existingBlocks
         var newBlock = TextBlock(kind: .paragraph, depth: 0)
