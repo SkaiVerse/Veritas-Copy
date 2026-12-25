@@ -1,6 +1,6 @@
 # Veritas Docs · restart here after 8F
 
-**Planning checkpoint 8G. No editor implementation is included.** The next executable unit is [**H1, reproduce a failed insertion in a live editor**](docs-8g-work.md#h1). Branch `codex/craft-tables`, reviewed base `260741aa74c8808d45461e37b1cb288a52dfcdd4` (reviewed alongside build 270 device evidence). Check Git before resuming. Preserve newer work and the separate WIP checkpoint. The lettered slices are proposals. Phase 9 remains on hold.
+**Planning checkpoint 8G.** [8H.1 workflows and trace guide](docs-8h1.md) are now available. [H1](docs-8g-work.md#h1) still requires runtime evidence. Branch `codex/craft-tables`, reviewed base `260741aa74c8808d45461e37b1cb288a52dfcdd4` (reviewed alongside build 270 device evidence). Check Git before resuming. Preserve newer work and the separate WIP checkpoint. The lettered slices are proposals. Phase 9 remains on hold.
 
 | Need | Open |
 |---|---|

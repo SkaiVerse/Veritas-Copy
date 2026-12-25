@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8H.1 Docs insertion diagnostics | DI-02, DI-03, DI-04, DI-05, DI-06, DI-08, DA-03, PF-30
+
+Base `b11807ecbbfa4d32bb35710a52fe4340cf1cdcea`. [Trace guide and device sequence](docs-8h1.md) · [Hosted workflows](../Regression/iOS/DocsInsertionWorkflowTests.swift). Added optional Docs-only observation and extracted the existing picker submit handlers. Reopened the original cases. No repair, migration, non-Docs changes or 8H.2 work.
+
+| Build and scope | IDs | Command or procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows, Python 3.11 | DI-02 through DI-06, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, local link and Swift syntax review | Passed | 10 portable tests. 436 case IDs inventoried. Simulator discovery found 126 methods including eight new Docs workflows. Syntax parsing does not establish Swift type correctness. |
+| Apple build and hosted tests | DA-02 through DA-05, BL-01 through BL-03, AC-01, AC-03, DT-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Blocked | Swift, XcodeGen, xcrun and Xcode unavailable on Windows. No Apple results or CI status inferred. |
+| Physical iPad | PF-30, DI-03 through DI-06, DI-08, BM-06 | Optimized launch first, then the device sequence in the guide | Open | No attached iPad. Existing recordings show failed results. Reproduce with the new revision to locate the first divergence. |
+
+Next compare the lifecycle attachments from the same revision and the private device sequence. Record the first divergence for each failure, or paired good and bad traces if intermittent. An empty Collection store cannot satisfy the existing picker. Keep L1 separate. Roll back the observer, handler extraction, workflow suite and its inventory reference together if needed. Retain the historical evidence.
+
 ### codex/craft-tables Docs planning checkpoint 8G | DI-03, DI-04, DI-05, DI-06, BM-05, DT-04, DA-03, PF-30
 
 [Restart here](docs-8g.md) · [52 recording references](docs-8g-recordings.md) · [Work queue](docs-8g-work.md). Reviewed base `260741aa74c8808d45461e37b1cb288a52dfcdd4` after 8F. Planning and evidence only. All implementation is open. No changes to other modes, the app, test definitions or the WIP checkpoint.

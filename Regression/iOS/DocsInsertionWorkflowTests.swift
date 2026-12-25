@@ -1,0 +1,529 @@
+import XCTest
+import SwiftUI
+import UIKit
+import DocumentModel
+@testable import Veritas
+
+// DI-02...06. Only synthetic documents enter this observer. Record identities and
+// comparisons, never attributed strings, user input, file paths or serialized bytes.
+@MainActor
+private final class InsertionRun: ObservableObject, DocsInsertionObserver {
+    @Published var note: VeritasDocument
+    @Published var jump: TextBlockJump?
+    let store: VeritasLibraryStore
+    let secondary: Bool
+    let audio = AudioSyncManager()
+    let indexer = VisionOCRIndexer()
+    var picker: DocsInsertPicker?
+    var candidateNote: VeritasDocument?
+    var target: UUID?
+    var liveIndex: TextBlockIndex?
+    var events = [String]()
+    var log = [String]()
+    var depth = 0
+    private var operation: UUID?
+    private var waiter: (Set<String>, XCTestExpectation)?
+
+    init(_ note: VeritasDocument, store: VeritasLibraryStore, secondary: Bool) {
+        self.note = note
+        self.store = store
+        self.secondary = secondary
+        log.append("note=\(note.id) secondary=\(secondary)")
+    }
+
+    func mark(_ event: String, _ details: String = "") {
+        events.append(event)
+        log.append("\(operation?.uuidString ?? "-") \(event) \(details)")
+        if let (names, expectation) = waiter, names.contains(event) {
+            waiter = nil
+            expectation.fulfill()
+        }
+    }
+
+    // A callback can fire synchronously within a key action or on a later layout pass.
+    func waitFor(_ names: Set<String>, since start: Int) async throws {
+        if events.dropFirst(start).contains(where: { names.contains($0) }) { return }
+        let signal = XCTestExpectation(description: names.sorted().joined(separator: " or "))
+        waiter = (names, signal)
+        defer { waiter = nil }
+        let result = await XCTWaiter.fulfillment(of: [signal], timeout: 15)
+        guard result == .completed else {
+            XCTFail("Missing \(names.sorted()) after \(events.dropFirst(start))")
+            throw Failure.noCallback
+        }
+    }
+
+    enum Failure: Error { case noCallback }
+
+    func captured(_ insertion: DocsInsertion, secondary: Bool, undoDepth: Int) {
+        operation = insertion.id
+        depth = undoDepth
+        XCTAssertEqual(secondary, self.secondary)
+        XCTAssertEqual(insertion.source.noteID, note.id)
+        mark("capture", "rev=\(insertion.revision) depth=\(depth) selection=\(insertion.selection) " +
+             "range=\(String(describing: insertion.slash?.range)) ids=\(insertion.source.index.blocks.map(\.id))")
+    }
+
+    func prepared(_ request: DocsInsertRequest) {
+        XCTAssertEqual(request.id, operation)
+        var expected = request.insertion.source.rich.string as NSString
+        if let range = request.insertion.slash?.range {
+            expected = expected.replacingCharacters(in: range, with: "") as NSString
+        }
+        mark("prepared", "offset=\(request.target.offset) clean=\(request.target.rich.string == expected as String)")
+        XCTAssertEqual(request.target.rich.string, expected as String)
+        XCTAssertEqual(request.target.index.blocks, request.insertion.source.index.blocks)
+    }
+
+    func presented(_ picker: DocsInsertPicker) {
+        self.picker = picker
+        mark("picker")
+    }
+
+    func dismissed() {
+        picker = nil
+        mark("dismiss")
+    }
+
+    func candidate(_ note: VeritasDocument, focus: UUID?) {
+        candidateNote = note
+        target = focus
+        mark("candidate", "target=\(String(describing: focus)) ids=\(note.textBlocks?.map(\.id) ?? []) " +
+             "tables=\(note.tables.count) links=\(note.collectionReferences.count)")
+    }
+
+    func published(_ note: VeritasDocument, revision: Int, undoDepth: Int) {
+        mark("published", "rev=\(revision) delta=\(undoDepth - depth) matches=\(note == candidateNote)")
+        XCTAssertEqual(undoDepth - depth, 1)
+        XCTAssertEqual(note.richBodyRTFData, candidateNote?.richBodyRTFData)
+        XCTAssertEqual(note.textBlocks, candidateNote?.textBlocks)
+        XCTAssertEqual(note.richBodyPlainText, candidateNote?.richBodyPlainText)
+    }
+
+    func body(_ stage: DocsBodyCheckpoint, view: UITextView, index: TextBlockIndex,
+              owner: UUID, revision: Int, generation: Int) {
+        liveIndex = index
+        let matches = view.textStorage.string == note.richBodyPlainText
+        mark(stage.rawValue, "owner=\(owner) rev=\(revision) gen=\(generation) responder=\(view.isFirstResponder) " +
+             "selection=\(view.selectedRange) matchesBinding=\(matches) ids=\(index.blocks.map(\.id))")
+    }
+
+    func reopen() throws -> VeritasDocument {
+        store.flushPendingSaves(for: note.id)
+        let disk = try VeritasLibraryStore(rootDirectory: store.rootDirectory).loadDocument(id: note.id)
+        mark("disk", "body=\(disk.richBodyPlainText == note.richBodyPlainText) ids=\(disk.textBlocks == note.textBlocks) " +
+             "tables=\(disk.tables.count) links=\(disk.collectionReferences.count)")
+        XCTAssertEqual(disk.id, note.id)
+        XCTAssertEqual(disk.richBodyPlainText, note.richBodyPlainText)
+        XCTAssertEqual(disk.richBodyRTFData, note.richBodyRTFData)
+        XCTAssertEqual(disk.textBlocks, note.textBlocks)
+        XCTAssertEqual(disk.tables.map(\.id), note.tables.map(\.id))
+        XCTAssertEqual(disk.collectionReferences, note.collectionReferences)
+        return disk
+    }
+}
+
+private struct InsertionPane: View {
+    @ObservedObject var run: InsertionRun
+
+    var body: some View {
+        editor.onAppear { run.mark("mounted") }
+    }
+
+    private var editor: TextDocumentEditorView {
+        var editor = TextDocumentEditorView(
+            document: $run.note, settings: .constant(VeritasSettings()), store: run.store,
+            ocrIndexer: run.indexer, audioManager: run.audio,
+            palette: VeritasThemePalette.palette(for: .coreLight),
+            assetDirectory: run.store.assetDirectory(for: run.note.id),
+            hasNoteSwitcherTarget: true, onBack: {}, onToggleSwitcher: {},
+            onSaveDocument: { doc in
+                run.store.scheduleSaveDocument(doc, debounce: run.secondary ? 0.35 : 0.25)
+                run.mark("queued")
+            }, onOpenSettings: {}, onOpenTemplates: {}, onOpenAudioSheet: {},
+            onInsertPhotoLibrary: {}, onInsertImageFile: {}, onScanDocument: nil,
+            onExportPDF: {}, onExportVeritas: {}, isSplitSecondary: run.secondary,
+            blockJump: $run.jump
+        )
+        editor.insertionObserver = run
+        return editor
+    }
+}
+
+final class DocsInsertionWorkflowTests: XCTestCase {
+    private let prefix = "Heading\nRepeat \u{1F30A}\n"
+    private let suffix = "\nRepeat \u{1F30A}\nEnd"
+
+    @MainActor
+    private func seed() throws -> VeritasDocument {
+        let text = prefix + suffix
+        let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 16)])
+        rich.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 24), range: NSRange(location: 0, length: 7))
+        var note = VeritasDocument(layoutMode: .textDocument)
+        note.textBlocks = TextBlockIndex(text).blocks
+        return try TextBlockRTF.saving(rich, into: note)
+    }
+
+    @MainActor
+    private func descendants<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
+        if let match = view as? T { return [match] }
+        return view.subviews.flatMap { descendants(type, in: $0) }
+    }
+
+    @MainActor
+    private func sheet(in body: WordUndoTextView, run: InsertionRun) async throws -> UIView {
+        let controller = try XCTUnwrap(body.window?.rootViewController?.presentedViewController)
+        if let transition = controller.transitionCoordinator {
+            let start = run.events.count
+            let registered = transition.animate(alongsideTransition: nil) { _ in run.mark("transition") }
+            if registered { try await run.waitFor(["transition"], since: start) }
+        }
+        controller.view.layoutIfNeeded()
+        return controller.view
+    }
+
+    @MainActor
+    private func enterTitle(_ title: String, in sheet: UIView) throws -> String {
+        let field = try XCTUnwrap(descendants(UITextField.self, in: sheet).first)
+        XCTAssertTrue(field.becomeFirstResponder())
+        for character in title { field.insertText(String(character)) }
+        XCTAssertEqual(field.text, title)
+        return try XCTUnwrap(field.text)
+    }
+
+    @MainActor
+    private func mounted(_ initial: VeritasDocument, secondary: Bool = false, classic: Bool = false,
+                         exercise: (InsertionRun, WordUndoTextView) async throws -> Void) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: { $0.isKeyWindow })
+        let window = UIWindow(windowScene: scene)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VeritasLibraryStore(rootDirectory: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let other = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Other sentinel")
+        try store.saveDocument(initial)
+        try store.saveDocument(other)
+        let run = InsertionRun(initial, store: store, secondary: secondary)
+        let control = InsertionRun(other, store: store, secondary: !secondary)
+        let defaults = UserDefaults.standard
+        let keys = ["veritas.textDocViewMode", "veritas.docs.classicToolbars", "veritas.textDocZoom"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        let idle = UIApplication.shared.isIdleTimerDisabled
+        TextDocViewMode.pageless.persist()
+        defaults.set(classic, forKey: keys[1])
+        defaults.set(1.0, forKey: keys[2])
+        let host = UIHostingController(rootView: HStack(spacing: 1) {
+            InsertionPane(run: secondary ? control : run)
+            InsertionPane(run: secondary ? run : control)
+        })
+        defer {
+            host.dismiss(animated: false)
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKey()
+            run.picker = nil
+            store.flushPendingSaves()
+            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
+            UIApplication.shared.isIdleTimerDisabled = idle
+            let trace = XCTAttachment(string: (run.log + control.log).joined(separator: "\n"))
+            trace.name = "Docs insertion lifecycle"
+            trace.lifetime = .keepAlways
+            add(trace)
+        }
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        try await run.waitFor(["mounted"], since: 0)
+        try await control.waitFor(["mounted"], since: 0)
+        host.view.layoutIfNeeded()
+        let views = descendants(WordUndoTextView.self, in: host.view)
+        XCTAssertEqual(views.count, 2)
+        let body = try XCTUnwrap(views.first { $0.text == initial.richBodyPlainText })
+        let sentinel = try XCTUnwrap(views.first { $0 !== body })
+        XCTAssertTrue(body.becomeFirstResponder())
+        try await exercise(run, body)
+        XCTAssertEqual(sentinel.text, other.richBodyPlainText)
+        XCTAssertEqual(control.note, other)
+        XCTAssertEqual(try control.reopen().richBodyPlainText, other.richBodyPlainText)
+    }
+
+    @MainActor
+    private func key(_ input: String, in body: WordUndoTextView, modifiers: UIKeyModifierFlags = []) throws {
+        let key = try XCTUnwrap(body.keyCommands?.first { $0.input == input && $0.modifierFlags == modifiers })
+        XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(key.action), to: body, from: key, for: nil))
+    }
+
+    @MainActor
+    private func select(_ command: String, run: InsertionRun, body: WordUndoTextView,
+                        replacement: NSRange? = nil, singleInput: Bool = false) async throws {
+        let start = run.events.count
+        let offset = run.note.richBodyPlainText.isEmpty ? 0 : prefix.utf16.count
+        body.selectedRange = replacement ?? NSRange(location: offset, length: 0)
+        if singleInput {
+            body.insertText(command)
+        } else {
+            for character in command { body.insertText(String(character)) }
+        }
+        try await run.waitFor(["menu"], since: start)
+        XCTAssertTrue(body.isSlashMenuOpen)
+        XCTAssertEqual(body.selectedRange.location, (replacement?.location ?? offset) + command.utf16.count)
+        try key("\r", in: body)
+    }
+
+    @MainActor
+    private func open(_ command: String, run: InsertionRun, body: WordUndoTextView,
+                      replacement: NSRange? = nil, singleInput: Bool = false) async throws -> DocsInsertPicker {
+        let start = run.events.count
+        try await select(command, run: run, body: body, replacement: replacement, singleInput: singleInput)
+        try await run.waitFor(["picker"], since: start)
+        _ = try await sheet(in: body, run: run)
+        let picker = try XCTUnwrap(run.picker)
+        XCTAssertEqual(picker.request.insertion.slash?.query, String(command.dropFirst()))
+        XCTAssertEqual(run.note.richBodyPlainText, body.textStorage.string)
+        XCTAssertTrue(body.textStorage.string.contains(command))
+        XCTAssertFalse(run.events.dropFirst(start).contains("published"))
+        return picker
+    }
+
+    @MainActor
+    private func decoded(_ note: VeritasDocument) throws -> String {
+        let data = try XCTUnwrap(note.richBodyRTFData)
+        return try NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                      documentAttributes: nil).string
+    }
+
+    @MainActor
+    private func verify(_ run: InsertionRun, _ body: WordUndoTextView, since start: Int,
+                        expected: String, sheet: Bool = true) async throws -> VeritasDocument {
+        let candidate = try XCTUnwrap(run.candidateNote)
+        XCTAssertEqual(candidate.richBodyPlainText, expected, "Candidate body")
+        XCTAssertEqual(try decoded(candidate), expected, "Candidate RTF")
+        let blocks = try XCTUnwrap(candidate.textBlocks)
+        let index = TextBlockIndex(expected, saved: blocks)
+        XCTAssertEqual(index.blocks, blocks, "Candidate block count or hierarchy")
+        if sheet { try await run.waitFor(["dismiss"], since: start) }
+        try await run.waitFor(["reload", "skippedReload"], since: start)
+        if let target = run.target {
+            try await run.waitFor(["jump", "missingTarget"], since: start)
+            let offset = try XCTUnwrap(index.location(of: target))
+            XCTAssertEqual(body.selectedRange.location, offset, "Jump into the published revision")
+        }
+        let events = run.events.dropFirst(start)
+        for once in ["candidate", "published"] { XCTAssertEqual(events.filter { $0 == once }.count, 1) }
+        XCTAssertFalse(events.contains("missingTarget"))
+        XCTAssertFalse(events.contains("skippedReload"))
+        XCTAssertFalse(events.contains("serializationFailed"))
+        XCTAssertEqual(run.liveIndex?.blocks, blocks, "Installed TextKit index")
+        XCTAssertEqual(body.textStorage.string, expected, "Visible body")
+        XCTAssertEqual(run.note.richBodyPlainText, expected, "Binding after dismissal")
+        XCTAssertEqual(run.note.textBlocks, blocks)
+        let disk = try run.reopen()
+        XCTAssertEqual(try decoded(disk), expected, "Reopened RTF")
+        XCTAssertEqual(disk.textBlocks, blocks)
+        return disk
+    }
+
+    @MainActor
+    func testPageTwiceWithChildTypingAndReopen() async throws {
+        var source = try seed()
+        for attempt in 1...2 {
+            try await mounted(source) { run, body in
+                let picker = try await open("/page", run: run, body: body)
+                XCTAssertEqual(picker.request.option.kind, .page)
+                let before = run.note
+                let old = try XCTUnwrap(before.textBlocks)
+                let title = "Page \(attempt)"
+                let form = try await sheet(in: body, run: run)
+                let entered = try enterTitle(title, in: form)
+                let start = run.events.count
+                try picker.insertGroup(named: entered)
+                if attempt == 1 {
+                    // Force the store queue through its barrier before dismissal on the first pass.
+                    let early = try run.reopen()
+                    XCTAssertEqual(early.textBlocks, run.candidateNote?.textBlocks)
+                }
+                let expected = (source.richBodyPlainText as NSString).replacingCharacters(
+                    in: NSRange(location: prefix.utf16.count, length: 0), with: title + "\n\n")
+                let inserted = try await verify(run, body, since: start, expected: expected)
+                XCTAssertThrowsError(try picker.insertGroup(named: title), "Duplicate completion must be stale")
+                let blocks = try XCTUnwrap(inserted.textBlocks)
+                XCTAssertEqual(blocks.filter { old.contains($0) }, old)
+                let position = try XCTUnwrap(blocks.firstIndex { $0.id == run.target })
+                XCTAssertEqual(blocks[position].kind, .page)
+                let index = TextBlockIndex(expected, saved: blocks)
+                let child = try XCTUnwrap(index.starts.dropFirst(position + 1).first)
+                XCTAssertEqual(blocks[position + 1].depth, blocks[position].depth + 1)
+                XCTAssertTrue(body.becomeFirstResponder())
+                body.selectedRange = NSRange(location: child, length: 0)
+                let save = run.events.count
+                body.insertText("Child")
+                XCTAssertTrue(body.resignFirstResponder())
+                try await run.waitFor(["saved"], since: save)
+                let reopened = try run.reopen()
+                let withChild = (expected as NSString).replacingCharacters(
+                    in: NSRange(location: child, length: 0), with: "Child")
+                XCTAssertEqual(try decoded(reopened), withChild)
+                XCTAssertEqual(reopened.textBlocks, blocks)
+                source = reopened
+            }
+        }
+    }
+
+    @MainActor
+    func testToggleAfterResponderLossAndEarlyFlush() async throws {
+        try await mounted(try seed(), secondary: true, classic: true) { run, body in
+            let picker = try await open("/toggle", run: run, body: body, singleInput: true)
+            let form = try await sheet(in: body, run: run)
+            let title = try enterTitle("Topic", in: form)
+            XCTAssertFalse(body.isFirstResponder)
+            XCTAssertEqual(try run.reopen().richBodyPlainText, prefix + "/toggle" + suffix)
+            let start = run.events.count
+            try picker.insertGroup(named: title)
+            let note = try await verify(run, body, since: start, expected: prefix + "Topic\n\n" + suffix)
+            XCTAssertEqual(note.textBlocks?.first(where: { $0.id == run.target })?.kind, .section)
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["reload"], since: undo)
+            XCTAssertEqual(body.textStorage.string, prefix + "/toggle" + suffix)
+            XCTAssertEqual(try run.reopen().textBlocks, picker.request.insertion.source.index.blocks)
+            let redo = run.events.count
+            try key("z", in: body, modifiers: [.command, .shift])
+            try await run.waitFor(["reload"], since: redo)
+            XCTAssertEqual(body.textStorage.string, note.richBodyPlainText)
+            XCTAssertEqual(try run.reopen().textBlocks, note.textBlocks)
+        }
+    }
+
+    @MainActor
+    func testCodeAndFormulaAtEndOfBlankDoc() async throws {
+        let cases: [(String, TextBlockContent)] = [("/code", .code(.swift, "let a = 1")), ("/formula", .equation("x^{2}"))]
+        for (command, content) in cases {
+            try await mounted(VeritasDocument(layoutMode: .textDocument)) { run, body in
+                let picker = try await open(command, run: run, body: body)
+                XCTAssertEqual(picker.request.option.kind, command == "/code" ? .code : .equation)
+                let form = try await sheet(in: body, run: run)
+                let field = try XCTUnwrap(descendants(UITextView.self, in: form).first { $0.accessibilityLabel == "Source" })
+                XCTAssertTrue(field.becomeFirstResponder())
+                field.insertText(content.source)
+                let entered = try XCTUnwrap(field.text)
+                XCTAssertEqual(entered, content.source)
+                let draft: TextBlockContent = command == "/code" ? .code(.swift, entered) : .equation(entered)
+                let start = run.events.count
+                try picker.commit(.content(draft))
+                let note = try await verify(run, body, since: start, expected: content.title + "\n")
+                XCTAssertEqual(note.textBlocks?.first?.content, content)
+            }
+        }
+    }
+
+    @MainActor
+    func testTablePickerAndDirectDimensions() async throws {
+        for command in ["/table", "/3x4"] {
+            try await mounted(try seed()) { run, body in
+                let start = run.events.count
+                if command == "/table" {
+                    let picker = try await open(command, run: run, body: body)
+                    XCTAssertEqual(picker.request.option.kind, .table)
+                    let grid = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 280, height: 144), rows: 3, columns: 4)
+                    try picker.commit(.table(grid))
+                } else {
+                    try await select(command, run: run, body: body)
+                    try await run.waitFor(["published"], since: start)
+                }
+                let note = try await verify(run, body, since: start, expected: prefix + suffix, sheet: command == "/table")
+                XCTAssertEqual(note.tables.count, 1)
+                let table = try XCTUnwrap(note.tables.first)
+                XCTAssertEqual(table.anchorCharIndex, prefix.utf16.count)
+                XCTAssertEqual(table.rows, 3)
+                XCTAssertEqual(table.columns, 4)
+            }
+        }
+    }
+
+    @MainActor
+    func testEmptyAndPopulatedCollectionPickers() async throws {
+        for command in ["/collection", "/gallery"] {
+            try await mounted(try seed(), secondary: command == "/gallery") { run, body in
+                let picker = try await open(command, run: run, body: body)
+                XCTAssertEqual(picker.request.option.kind, command == "/gallery" ? .gallery : .collection)
+                let listings = try await run.store.collections.list()
+                XCTAssertTrue(listings.isEmpty)
+                XCTAssertTrue(run.note.collectionReferences.isEmpty)
+                XCTAssertNil(run.candidateNote)
+                run.mark("emptyStore")
+                let item = try await run.store.collections.create(
+                    VeritasCollection(name: "Synthetic", views: [.init(), .init(name: "Gallery", layout: .gallery)]))
+                let views = picker.compatibleViews(in: item)
+                XCTAssertEqual(views.count, command == "/gallery" ? 1 : 2)
+                let view = try XCTUnwrap(views.first)
+                XCTAssertEqual(view.layout, command == "/gallery" ? .gallery : .table)
+                let start = run.events.count
+                try await picker.insertView(view, from: item.id)
+                let note = try await verify(run, body, since: start, expected: prefix + suffix)
+                XCTAssertEqual(note.collectionReferences.count, 1)
+                let link = try XCTUnwrap(note.collectionReferences.first)
+                XCTAssertEqual(link.collectionID, item.id)
+                XCTAssertEqual(link.viewID, view.id)
+                XCTAssertEqual(link.position(in: note).textIndex, prefix.utf16.count)
+            }
+        }
+    }
+
+    @MainActor
+    func testStalePickerCannotPublishAfterSelectionChange() async throws {
+        let initial = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Replace")
+        try await mounted(initial) { run, body in
+            let picker = try await open("/page", run: run, body: body,
+                                        replacement: NSRange(location: 0, length: 7), singleInput: true)
+            XCTAssertEqual(body.textStorage.string, "/page")
+            body.selectedRange = NSRange(location: 0, length: 0)
+            XCTAssertThrowsError(try picker.insertGroup(named: "Stale"))
+            XCTAssertFalse(run.events.contains("published"))
+            XCTAssertNil(run.candidateNote)
+            XCTAssertEqual(try run.reopen().richBodyPlainText, "/page")
+        }
+    }
+
+    @MainActor
+    func testLatePageCompletionAfterNoteSwitch() async throws {
+        try await mounted(try seed()) { run, body in
+            let picker = try await open("/page", run: run, body: body)
+            let original = try run.reopen()
+            let replacement = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Replacement")
+            try run.store.saveDocument(replacement)
+            run.note = replacement
+            XCTAssertThrowsError(try picker.insertGroup(named: "Late"))
+            XCTAssertNil(run.candidateNote)
+            XCTAssertEqual(run.note, replacement)
+            XCTAssertEqual(try run.reopen().richBodyPlainText, replacement.richBodyPlainText)
+            XCTAssertEqual(try run.store.loadDocument(id: original.id).richBodyPlainText, prefix + "/page" + suffix)
+        }
+    }
+
+    @MainActor
+    func testInsertShortcutUsesCapturedCaretWithoutSlash() async throws {
+        try await mounted(try seed()) { run, body in
+            body.selectedRange = NSRange(location: prefix.utf16.count, length: 0)
+            let start = run.events.count
+            try key(TextNoteShortcut.insert.rawValue, in: body, modifiers: [.control, .command])
+            try await run.waitFor(["menu"], since: start)
+            // Table precedes all capability-dependent rows in the unfiltered catalogue.
+            let row = try XCTUnwrap(TextDocSlashOption.allOptions.firstIndex { $0.kind == .table })
+            for _ in 0..<row { try key(UIKeyCommand.inputDownArrow, in: body) }
+            try key("\r", in: body)
+            try await run.waitFor(["picker"], since: start)
+            _ = try await sheet(in: body, run: run)
+            let picker = try XCTUnwrap(run.picker)
+            XCTAssertNil(picker.request.insertion.slash)
+            XCTAssertEqual(picker.request.option.kind, .table)
+            let insert = run.events.count
+            let grid = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 280, height: 144), rows: 2, columns: 2)
+            try picker.commit(.table(grid))
+            try await run.waitFor(["dismiss"], since: insert)
+            XCTAssertEqual(body.textStorage.string, prefix + suffix)
+            let disk = try run.reopen()
+            XCTAssertEqual(try decoded(disk), prefix + suffix)
+            XCTAssertEqual(disk.tables.count, 1)
+            XCTAssertEqual(disk.tables.first?.anchorCharIndex, prefix.utf16.count)
+        }
+    }
+}

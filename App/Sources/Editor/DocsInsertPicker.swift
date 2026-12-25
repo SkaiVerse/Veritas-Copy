@@ -5,6 +5,24 @@ import DocumentModel
 import VisionKit
 #endif
 
+/// Optional pane-local diagnostics. No observer, logging or snapshot work in normal use.
+/// Consumers must not mutate the editor during a callback.
+@MainActor
+protocol DocsInsertionObserver: AnyObject {
+    func captured(_ insertion: DocsInsertion, secondary: Bool, undoDepth: Int)
+    func prepared(_ request: DocsInsertRequest)
+    func presented(_ picker: DocsInsertPicker)
+    func dismissed()
+    func candidate(_ note: VeritasDocument, focus: UUID?)
+    func published(_ note: VeritasDocument, revision: Int, undoDepth: Int)
+    func body(_ stage: DocsBodyCheckpoint, view: UITextView, index: TextBlockIndex,
+              owner: UUID, revision: Int, generation: Int)
+}
+
+enum DocsBodyCheckpoint: String {
+    case menu, endEditing, saved, rejectedSave, serializationFailed, reload, skippedReload, jump, missingTarget
+}
+
 struct DocsInsertRequest: Identifiable {
     let insertion: DocsInsertion
     let option: TextDocSlashOption
@@ -107,12 +125,7 @@ struct DocsInsertPicker: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Insert") {
                         do {
-                            let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !name.isEmpty, name.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.emptyTitle }
-                            var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: name + "\n")
-                            source.textBlocks = [TextBlock(kind: request.option.kind == .page ? .page : .section),
-                                                 TextBlock(depth: 1)]
-                            try commit(.source(source))
+                            try insertGroup(named: title)
                         } catch { self.error = error.localizedDescription }
                     }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -120,8 +133,29 @@ struct DocsInsertPicker: View {
         }
     }
 
+    func insertGroup(named title: String) throws {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.emptyTitle }
+        var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: name + "\n")
+        source.textBlocks = [TextBlock(kind: request.option.kind == .page ? .page : .section),
+                             TextBlock(depth: 1)]
+        try commit(.source(source))
+    }
+
+    func compatibleViews(in item: VeritasCollection) -> [CollectionSavedView] {
+        item.views.filter { request.option.layout == nil || $0.layout == request.option.layout }
+    }
+
+    func insertView(_ view: CollectionSavedView, from id: UUID) async throws {
+        let current = try await store.collections.load(id: id)
+        guard current.deletedAt == nil, current.views.contains(view) else {
+            throw CollectionPlacementError.stale
+        }
+        try commit(.collection(id, view.id))
+    }
+
     private func savedViews(_ item: VeritasCollection) -> some View {
-        let views = item.views.filter { request.option.layout == nil || $0.layout == request.option.layout }
+        let views = compatibleViews(in: item)
         return List {
             Section("Saved views") {
                 if views.isEmpty { Text("No matching saved views. Choose another Collection.") }
@@ -132,11 +166,7 @@ struct DocsInsertPicker: View {
                         Task { @MainActor in
                             defer { choosing = false }
                             do {
-                                let current = try await store.collections.load(id: item.id)
-                                guard current.deletedAt == nil, current.views.contains(view) else {
-                                    throw CollectionPlacementError.stale
-                                }
-                                try commit(.collection(item.id, view.id))
+                                try await insertView(view, from: item.id)
                             } catch { self.error = error.localizedDescription }
                         }
                     } label: { Label(view.name, systemImage: view.layout.symbol) }

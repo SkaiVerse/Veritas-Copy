@@ -1,5 +1,7 @@
 # Veritas team activity
 
+8H.1 diagnostics and hosted workflows on codex/craft-tables await Apple execution. Inspect the first mismatch or collect a paired device reproduction using [the trace guide](docs-8h1.md). Do not start 8H.2 based on an inferred cause. Preserve the WIP checkpoint.
+
 Docs 8G is a planning handoff on codex/craft-tables after 8F. [H1](docs-8g-work.md#h1) is open for the live editor and hosted test owner when implementation is authorized. Keep one integrator for TextDocumentEditorView. No changes to the WIP branch or other modes.
 
 Phase 8F automated review through f562681 passed in [job 269](https://app.circleci.com/workflow/9f748548-a3e6-4eec-813c-2d684d50a79c/job/b716965b-7f2e-4bff-ab24-fe1bdf49696f). The [review](docs-8f.md) covers 436 cases and four Release captures. Keep PF-30 and physical acceptance open. No Phase 9 work.

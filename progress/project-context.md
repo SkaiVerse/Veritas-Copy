@@ -1,5 +1,7 @@
 # Veritas project context
 
+Docs 8H.1 adds a pane-local insertion observer and [hosted workflows](../Regression/iOS/DocsInsertionWorkflowTests.swift) with writable document and jump bindings. Only the synthetic tests install the observer. See [trace interpretation](docs-8h1.md).
+
 Docs planning checkpoint 8G on codex/craft-tables. [Restart guide](docs-8g.md), [52 reference recordings](docs-8g-recordings.md) and [implementation queue](docs-8g-work.md). H1 starts at DocsInsert, DocsInsertPicker, the live TextDocumentEditorView and persisted revision. No app, model or test changes.
 
 Phase 8F — [Docs acceptance tests](../Regression/iOS/DocsAcceptanceTests.swift) exercise mounted panes, Reading, large type, input composition, a dense note, formula and style views and a mixed document round trip. The [simulator runner](../Regression/simulator.py) verifies named tests in both configurations and exports synthetic Release attachments.

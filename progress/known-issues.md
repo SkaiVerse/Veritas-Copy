@@ -1,5 +1,7 @@
 # Veritas known issues
 
+DI-03, DI-04 and DI-06 remain open. [8H.1](docs-8h1.md) adds tests for retained prefixes, stale completions, target loss and persistence. A command sharing a reload pass can consume the revision without installing the body. Whether that ordering occurred on the affected device is unknown. DI-05 still requires an existing saved view. No PF-30 change.
+
 Docs device evidence after 8F reopens DI-03, DI-04, DI-06 and DT-04 for live verification. Page, Toggle and Code can leave slash text. A table can coexist with its prefix. An equation preview did not establish visible insertion. A range pick produced an adjacent repeated reference. No root cause or repair is established. DI-05 covers saved views, while creation from an empty store is a missing route. BM-05 remains a direct manipulation gap. [Reproductions and timestamps](docs-8g.md) · [First divergence procedure](docs-8g-work.md#h1). PF-30 still needs hardware evidence.
 
 DA-02 and PF-30 — Job 269 showed centered sheets and readable text under the resolved table in both modes. Check stale positions on the first frame, large type with truncated dates, horizontal popup controls and the original startup incident on iPad. The DA-01 console parsing failure in job 268 was corrected using structured test results. See [evidence](docs-8f.md).

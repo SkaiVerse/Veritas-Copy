@@ -633,6 +633,10 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | DI-07 | Mix recording, calculator, linked excerpt, photo and multi-page scan. Reject permissions or cancel. | Only successful actions consume the prefix. Keep assets and the existing recording controls. |
 | DI-08 | Repeat with two panes, rotation, keyboard, large type, VoiceOver, dark paper, Reading and the organizer. | One pane owns the picker and insertion. No mutation in Reading, no stale or competing panel. |
 
+### DI-03, DI-04, DI-05 and DI-06 · recurrence after 8F
+
+Run [the live workflow](docs-8h1.md) in addition to the original rows. In a blank Doc and between duplicate paragraphs beside emoji, submit /page twice, /toggle, /code and /formula. Verify the exact token disappears, the target resolves, the first child accepts typing and native reopen retains the intended structure. Also submit /table and /3x4. A visible table with a retained query fails DI-04. For DI-05 distinguish no available saved view from an attempted placement that failed. Check the saved-view path on a populated store. Compare the candidate, binding, live storage and a fresh disk read before assigning a cause. Helper-only tests and synthetic model round trips previously missed these reports. H1 adds evidence collection. Repair and physical confirmation remain open.
+
 ## DT Docs tables and cards
 
 | ID | Action | Expected |

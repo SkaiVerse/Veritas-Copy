@@ -131,7 +131,7 @@ class EvidenceTests(unittest.TestCase):
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for name in ["DocsPageTests", "DocsBlockOrganizerTests", "DocsInsertTests",
-                     "DocsOpeningTests", "DocsTableTests", "DocsAcceptanceTests",
+                     "DocsOpeningTests", "DocsTableTests", "DocsAcceptanceTests", "DocsInsertionWorkflowTests",
                      "TextStressTests", "TextStorageIntegrationTests", "TextKeyboardHistoryTests"]:
             self.assertIn(name, {suite for suite, _ in expected})
 

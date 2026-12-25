@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Docs 8H.1 preserves the current insertion, focus and save policies pending runtime evidence. Compare cleaned target, candidate, binding, installed index and disk in that order. Never attach user content. The saved-view-only Collection route is separate from the body issue.
+
 Docs 8G planning only. The receiving textDocument pane owns gap insertion, cross-block text handles, touch range and individual selection, and Excel-style address rails. New Cell Block inserts a sibling and opens a type chooser. Dismissal keeps a focused empty text block. A copied cell page is independent. Link to Page is explicit. Use native Whiteboard and a separate single-page Sketch in Docs. [Requirements and remaining decisions](docs-8g.md).
 
 Phase 8F — Preserve the full Debug simulator run. Require the complete hosted XCTest inventory in both Debug and Release with testability enabled. Keep device acceptance separate. In Docs, marked text owns editing and navigation keys, including previously cached commands. The canvas cell editor retains its default input policy.
