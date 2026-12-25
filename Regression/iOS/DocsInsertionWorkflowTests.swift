@@ -841,6 +841,22 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testClassicTableInsertionAndReopen() async throws {
+        try await mounted(try seed(), secondary: true, classic: true) { run, body in
+            let start = run.events.count
+            try await select("/3x4", run: run, body: body)
+            try await run.waitFor(["published"], since: start)
+            let saved = try await verify(run, body, since: start, expected: prefix + suffix, sheet: false)
+            XCTAssertEqual(saved.tables.count, 1)
+            let table = try XCTUnwrap(saved.tables.first)
+            XCTAssertEqual(table.rows, 3)
+            XCTAssertEqual(table.columns, 4)
+            XCTAssertTrue(table.isAnchored)
+            XCTAssertEqual(table.anchorCharIndex, prefix.utf16.count)
+        }
+    }
+
+    @MainActor
     func testTablePickerAndDirectDimensions() async throws {
         for command in ["/table", "/3x4", "/1x1", "/9x9"] {
             try await mounted(try seed()) { run, body in

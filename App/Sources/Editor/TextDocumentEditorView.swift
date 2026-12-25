@@ -4237,7 +4237,7 @@ public struct TextDocumentEditorView: View {
         let moving = tablePreview?.id == table.id && rect.y != table.rect.y
         let cy = displayTopY(id: table.id, modelY: rect.y, isAnchored: table.isAnchored && !moving) + h * 0.5
 
-        ZStack(alignment: .topLeading) {
+        return ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
                 let header = HStack(spacing: 6) {
                     Image(systemName: docViewMode.isReadOnly ? "tablecells" : "line.3.horizontal")

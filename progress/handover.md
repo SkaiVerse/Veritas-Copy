@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables build 281 Classic Docs renderer | DT-09, DI-04, DT-11
+
+Base `9f61acd30c18a3d73f88364b5952b8a2c32b7528`. [Diagnosis and rollback](docs-8k1.md#build-281--dt-09-and-di-04). Explicitly return the existing Classic stack and exercise /3x4 from a secondary Classic pane. No table data or canvas changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 281 Debug | DT-09 | Compile Veritas for simulator | Failed | Exit 65 at TextDocumentEditorView.swift line 4223. No hosted results or confirmed SHA from this log. |
+| Windows Python 3.11.9 | DT-09, DI-04 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed links and Swift syntax | Passed | 10 portable tests passed before and after, 455 cases and 168 hosted tests inventoried. Four changed links, two Swift syntax parses and staged whitespace passed. Syntax parsing does not type-check. |
+| Apple and iPad | DT-09, DT-11 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full`, Classic and modern insertion, reopen | Unverified | Full run stopped at missing Swift. Windows lacks Xcode, XcodeGen, xcrun and attached iPad. Owner checks CircleCI. |
+
+Verify the remote SHA before 8K.2. Revert this repair only if necessary. Keep 8K.1 and earlier follow-ups.
+
 ### codex/craft-tables 8K.1 Docs table insertion and navigation | DI-04, DT-01, DT-02, DT-03, DT-07, DT-08, DT-09, DT-10, DT-11, DT-12, DT-13, TB-01, TB-02, TB-03, TB-04, TB-14, TB-15, TB-16, TB-17, TB-20, TB-21, BM-12, BM-13, BM-14, KA-07, PF-30
 
 Base `5936c08a0e7a39469c001700d914813ecc148d24`. [Parity, recordings, source map, checks and rollback](docs-8k1.md). Added square slash presets, checked chooser dismissal, a modern scrollable grid with address rails, tap selection and editing, cell actions, exact selection modes, writing below, drag previews and edge navigation. No model or CI changes. The shared chooser defaults to existing canvas behavior.

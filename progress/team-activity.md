@@ -1,5 +1,7 @@
 # Veritas team activity
 
+codex/craft-tables · Publish the [281 Classic Docs repair](docs-8k1.md#build-281--dt-09-and-di-04) separately from K2. Owner monitors CircleCI.
+
 codex/craft-tables · [Docs 8K.1](docs-8k1.md) follows 5936c08. Owner monitors CircleCI. Next planned work is K2. The shared size chooser opts in only for Docs. No pipeline, WIP branch or stored grid changes.
 
 codex/craft-tables · [Build 279 repair](docs-8j2.md#build-279-follow-up) follows 7b43930. Owner checks CircleCI. Keep 8K.1 separate. WIP branch untouched.

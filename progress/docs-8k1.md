@@ -35,3 +35,7 @@ See [handover](handover.md) for current results. [Regression guide](../Regressio
 2. In a narrow Split pane use a 22-column and a 28-column worksheet. Pan through Z9 and AA10. Change both headers, resize first and last dividers, add a multiline value and search. Select A1 and C3, format and clear. Verify B2 is unchanged. Select a rectangle in reverse, cancel a drag, copy and paste, move a row, undo, redo and reopen. Leave the opposite pane unchanged.
 
 For acceptance also inspect portrait, landscape, zoom, floating and docked keyboards, dark paper, VoiceOver, locked and Reading states, Classic and canvas controls. Compare the recorded selection, popover placement, animation timing and Reduce Motion on iPad. Widths and timing are estimates. Confirm long-sheet scrolling and keyboard avoidance with actual hardware. Do not infer visual parity from portable checks.
+
+## Build 281 · DT-09 and DI-04
+
+Preserve both Docs rendering paths, Classic insertion, keyboard history and canvas defaults. The 8K.1 split left the view builder on the dispatcher. The extracted Classic helper has local bindings and must return its stack explicitly. The supplied Debug compile stopped at TextDocumentEditorView.swift line 4223 before hosted tests. Syntax parsing did not check opaque return inference. Add a mounted Classic /3x4 workflow alongside modern dimensions and run the full Apple suite. Revert only this follow-up if necessary, keeping DT-09 open.

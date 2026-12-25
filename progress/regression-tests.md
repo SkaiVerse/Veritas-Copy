@@ -686,6 +686,8 @@ The 8H.1 Debug run failed in testInsertShortcutUsesCapturedCaretWithoutSlash bef
 | DT-12 | Pan 22 and 28 columns through Z9 and AA10. Resize first and last dividers, wrap text, toggle headers and navigate with docked and floating keyboards. | Rails, actual cells, hit targets and search stay aligned across zoom and split panes. Only the receiving grid scrolls horizontally. Tab and Return extend the correct edge once. |
 | DT-13 | Select C3 to A1 by tap and drag. Cancel near an edge. Switch modes and pick A1 and C3 only. Try paste, style, clear and undo. | Cancel restores prior membership. No widening on mode change. Exact counts and highlights, sparse paste refused. Editing, three-dot menu, grip and divider drags remain distinct. |
 
+Build 281 reopened DT-09. The Classic helper lost view-builder inference after extraction. Require an Apple compile and mounted Classic and modern insertion/reopen tests. [Cause and correction](docs-8k1.md#build-281--dt-09-and-di-04).
+
 ## DA Docs acceptance
 
 | ID | Action | Expected |

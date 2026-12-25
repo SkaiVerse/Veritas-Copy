@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Build 281](docs-8k1.md#build-281--dt-09-and-di-04) · DT-09 reopened for a missing Classic renderer return. Debug compilation failed before simulator execution. Confirm the repair on Apple and retain build 279 verification.
+
 [Docs 8K.1](docs-8k1.md) · DI-04 and DT-11 through DT-13 await Apple execution and physical checks. Verify pinned labels at zoom, edge scroll, multiline text, custom widths, floating keyboard, drag cancellation, long-sheet performance and exact visual timing. Preserve build 279 retests. DT-04 reference selection remains K2.
 
 [Build 279](docs-8j2.md#build-279-follow-up) · Debug passed BM-09, nested creation and card archive tests. BM-10 failed again with overlapping adjacent carets. DI-03, DI-06, DI-09 and BL-13 remain open after missing menu restoration on Cancel and a transition error in teardown. Both repairs await Apple reruns and a physical check.
