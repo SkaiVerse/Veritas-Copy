@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 8O.8 & 8O.9 Final reconciliation & regression review | PF-30, DA-01, KA-01, ST-01, BK-01, IT-07, DS-16
+
+Base `4cb8d47ebcf38916b243620432c744f036dd0ea6`. [Complete Phase 8O ledger (`G1`–`G26`), `G19` audit, gated decisions, honest limits, minimal iPad walkthrough and rollback](docs-8o8-and-8o9.md). Completed `8O.1` (`8b0abd4`), `8O.2` (`94abced`), `8O.3` (`b50260a`), `8O.4` (`b55ad50`), `8O.5` (`39ee6ba`), `8O.6` (`bb4e640`), and `8O.7` (`4cb8d47`). All portable checks passed across every commit. Apple compilation, Debug/Release tests, `5k`/`10k`/`50k` profiling, visual `G19` iPad comparison, and physical device acceptance remain unverified pending CircleCI and iPad. **Stopped after Phase 8O.9 as requested (do not start Phase 9).**
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | PF-30, BK-01, IT-07, DS-16 | `python3 Regression/check.py`, `git diff --check HEAD` | Passed | 10 portable tests passed, 487 catalogue entries, docs-only closeout clean. |
+| Apple & iPad release gate | PF-30, DA-01–05, KA-01–07, ST-01–07, full catalogue | CircleCI Debug/Release + minimal owner walkthrough | Unverified | Windows lacks Swift/Xcode/simulator/iPad. Owner checks CircleCI. |
+
+Next step: Owner verifies CircleCI on `codex/craft-tables` and runs the 3-step iPad walkthrough in [docs-8o8-and-8o9.md](docs-8o8-and-8o9.md). Do not start Phase 9.
+
 ### codex/craft-tables 8O.7 Structured built-in templates & TextBundle v2 manifest | TK-01, TK-02, TK-20, CL-96, IT-03, IT-07, BK-01
 
 Base `bb4e6408e5d3a184c8e2441db0f8c88814c9a01b`. [Implementation, G20 gate and rollback](docs-8o7.md). Fixed **G13** (`Meeting Notes`, `Weekly Review`, `Reading Log` now build structured `.section` headings, nested children, real `TextBlockTask()` metadata, and fresh UUIDs per insert via `structuredTemplate(title:sections:)`) and **G20** (added pure-Foundation `DocsTextBundleManifest` with TextBundle v2 `info.json`, Markdown, Unicode support, and collision-safe relative `assets/` deduplication; `.docx` writer remains explicitly gated). Added `testTextBundleManifestDeduplicatesCollidingFilenames`. Zero schema changes.

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**PF-30, DA-01–05, KA-01–07, ST-01–07 · [8O.1–8O.9 Remediation & Final Review](docs-8o8-and-8o9.md)** implemented fixes for `G1`–`G13`, `G15`–`G18`, `G20` (TextBundle v2 manifest), `G25`, and `G26` across commits `8b0abd4`–`4cb8d47`. Awaiting CircleCI Debug/Release verification, `5k`/`10k`/`50k` profiling, `G19` iPad typography measurement, and physical device walkthrough. `G14`, `G20` (`.docx` writer), `G21`, and `G22`–`G24` remain explicitly gated awaiting owner scope decisions.
+
 **BK-01, IT-07, DS-15, AC-13 · [8O.1 Backup integrity & export correctness](docs-8o1.md)** implemented fixes for `G1`, `G2`, `G26`, `G3`, `G4`, and `G25`. Awaiting Apple compilation, Debug/Release package/focused/hosted suites, and empty-library clean-restore verification on iPad.
 
 **DS-16, PF-30, DA-01–05, KA-01–07, ST-01–07** · [8M.7 & 8N.1 scope decisions & retrospective Craft parity audit](docs-8m7-and-8n1.md) fixed dynamic title scaling (`default.css` tiers) and pinned `#`/`1..N`/`+` gutter in `DocsCollectionTable`. Full CircleCI Debug/Release (`226` hosted methods) and physical iPad matrix (starting with `-O` `PF-30` launch) remain open before release sign-off. Local comments/reactions, `Move Out`, `M6d` Mermaid, and `.docx` writer stay explicitly gated.
